@@ -27,6 +27,8 @@ Node 20+ 및 Docker
 
 [10분 만에 시작하기](https://cuttlely.com/quickstart/) · [GitHub에서 스타 주기](https://github.com/cuttlely/cuttlely) · [이미 플로우가 있나요? 가져오세요](https://cuttlely.com/flowise/)
 
+**다음 릴리스** · **1.8.0에서는 인스턴스 운영자가 작업을 중지하고 PostgreSQL 스토리지 업그레이드 진행 상황을 확인할 수 있습니다.** [업그레이드 안내](./docs/upgrading.md#upgrading-to-180).
+
 **1.7.17에서는 컨테이너를 교체한 후에도 PostgreSQL에서 저장된 채팅, 런타임 설정 및 메모를 복원할 수 있습니다.** [업그레이드 안내](./docs/upgrading.md#upgrading-to-1717).
 
 **1.7.16에서는 PostgreSQL 스토리지로 마이그레이션할 때 수정하지 않은 기본 제공 스킬에 표시되던 경고를 수정했습니다.** [업그레이드 안내](./docs/upgrading.md#upgrading-to-1716).

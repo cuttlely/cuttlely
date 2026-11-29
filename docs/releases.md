@@ -2,6 +2,8 @@
 
 This page covers how Cuttlely is versioned, what counts as a breaking change, and which versions get fixes. The [changelog](../CHANGELOG.md) lists what changed in each release.
 
+Version **1.8.0** adds controls to stop jobs before a PostgreSQL storage cutover and shows live upgrade and restore progress. API and health probes report loss of the PostgreSQL storage coordinator. See the [upgrade guide](./upgrading.md#upgrading-to-180) and [changelog](../CHANGELOG.md) for the dependency security updates.
+
 Version **1.7.17** simplifies the PostgreSQL storage upgrade and enables recovery of saved chats, runtime settings and memory notes on replacement web and worker containers. [Upgrade guide](./upgrading.md#upgrading-to-1717).
 
 Version **1.7.16** fixes a PostgreSQL migration warning for unchanged bundled skills and updates the Node.js HTTP adapter to address a reverse-proxy path handling vulnerability. [Upgrade guide](./upgrading.md#upgrading-to-1716) · [Security advisory](https://github.com/advisories/GHSA-jpvv-r467-5p4w).
@@ -65,7 +67,7 @@ A setting or route that will be removed is marked **Deprecated** in the changelo
 
 | Version                 | Gets fixes         |
 | ----------------------- | ------------------ |
-| Latest minor (`1.7.x`)  | Yes                |
+| Latest stable minor     | Yes                |
 | Older minors and majors | No. Upgrade first. |
 
 **1.7.0** uses the security exception: back up before upgrading, arrange operator-only service settings access with host-log proof from the hosting dashboard or Docker/Compose logs, and retain host/CLI recovery. Enforcement stays **Off** by default. Read the [upgrade warnings](./upgrading.md).

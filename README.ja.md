@@ -27,6 +27,8 @@ Node 20+ と Docker
 
 [10 分で始める](https://cuttlely.com/quickstart/) · [GitHub でスターを付ける](https://github.com/cuttlely/cuttlely) · [フローをお持ちですか？持ち込めます](https://cuttlely.com/flowise/)
 
+**次回** · **1.8.0 では、インスタンスの運用担当者がジョブを停止し、PostgreSQL ストレージのアップグレードの進行状況を確認できます。** [アップグレードガイド](./docs/upgrading.md#upgrading-to-180).
+
 **1.7.17 では、コンテナの交換後も、保存したチャット、ランタイム設定、メモを PostgreSQL から復元できます。** [アップグレードガイド](./docs/upgrading.md#upgrading-to-1717).
 
 **1.7.16 では、PostgreSQL ストレージへの移行時に未変更の同梱スキルに対して表示されていた警告を修正しました。** [アップグレードガイド](./docs/upgrading.md#upgrading-to-1716).

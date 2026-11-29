@@ -6,6 +6,12 @@ Read the release's entry in the [changelog](../CHANGELOG.md) first. Anything you
 
 On the starting page after an in-place restart, liveness can already answer 200 while sign-in and `/api` still answer 503. Wait for startup to finish before signing in or calling the API.
 
+## Upgrading to 1.8.0
+
+Verify an off-host backup of the application database, runtime data and original installation key before replacing a container or changing storage. To move supported data to PostgreSQL, keep the original disk available and open **Server Settings → Database → Upgrade storage**. **Stop all jobs** cancels active work, clears abandoned waits and pauses new jobs through cutover. The panel shows what is still stopping and the current upgrade or restore step.
+
+If the API reports `coordinator_connection_lost`, both readiness and liveness return HTTP 503. Restore PostgreSQL connectivity and let the host restart Cuttlely so it can reacquire the storage lock and check the durable state. Verify readiness before resuming work or retiring the original disk. Follow the [storage upgrade and rollback guide](./how-to/postgres-side-stores.md).
+
 ## Upgrading to 1.7.17
 
 For an existing installation, quiesce writers and verify an off-host backup of the application database, runtime data and original installation key before replacing the container. Start with the original data or a restored copy, then use **Server Settings → Database → Upgrade storage**. The screen lists blockers and the required PostgreSQL space.

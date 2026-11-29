@@ -27,6 +27,8 @@ Node 20+ and Docker
 
 [Get started in 10 minutes](https://cuttlely.com/quickstart/) · [Star on GitHub](https://github.com/cuttlely/cuttlely) · [Already have flows? Bring them over](https://cuttlely.com/flowise/)
 
+**Upcoming** · **1.8.0 lets instance operators stop jobs and follow PostgreSQL storage upgrade progress.** [Upgrade guide](./docs/upgrading.md#upgrading-to-180).
+
 **1.7.17 restores saved agent chats, runtime settings and memory notes from PostgreSQL when a container is replaced.** [Upgrade guide](./docs/upgrading.md#upgrading-to-1717).
 
 **1.7.16 fixes a PostgreSQL storage migration warning for unmodified bundled skills.** [Upgrade guide](./docs/upgrading.md#upgrading-to-1716).
