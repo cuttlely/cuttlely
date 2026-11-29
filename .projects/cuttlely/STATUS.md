@@ -8,7 +8,7 @@ The homepage and platform page use “The anatomy of intelligence.” with “Sp
 
 ## Website navigation
 
-The header puts Chromata directly between the Platform menu and Developers, followed by Learn, Docs and Get Started. The Platform menu links to the platform overview, Enterprise and the other four towers. On small screens these routes share a single Menu disclosure. Benchmarks is available from Resources in the footer. The footer groups Platform, Resources and Project links, with social channels in a homepage disclosure.
+The header puts Chromata directly between the Platform menu and Developers, followed by Learn, Docs and Get Started. The desktop Platform flyout links to the platform overview, Enterprise and all five towers, including Chromata. On small screens these routes share a single Menu disclosure with one Chromata entry. Benchmarks is available from Resources in the footer. The footer groups Platform, Resources and Project links, with social channels in a homepage disclosure.
 
 ## Streamlined Cuttlely 2.0 homepage
 
