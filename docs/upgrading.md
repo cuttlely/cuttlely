@@ -11,7 +11,7 @@ On the starting page after an in-place restart, liveness can already answer 200 
 
 ## Upgrading to 2.0.0
 
-Cuttlely 2.0 runs agent teams on CHROMATA. Upgrade the API and workers together and use the same application database, installation key and managed file store on each host.
+Cuttlely 2.0 runs agent teams on CHROMATA. Upgrade the API and workers together and use the same application database, installation key and managed file store on each host. On local storage, keep `harnesses/` and its saved-team records as regular files and directories. To place them on another volume, configure `CUTTLELY_DATA_DIR` to that volume and migrate the data directory as a unit.
 
 1. Back up the existing deployment and record its image tag, database, file store and installation key. On ephemeral hosts, finish and verify the [PostgreSQL storage cutover](./how-to/postgres-side-stores.md) on the previous release before replacing the original disk. SQLite installations still need persistent storage.
 2. Rehearse on a copy of the installation. Export the saved teams and run [native upgrade preflight](./reference/kraken-native-runtime.md#guided-upgrade-for-a-targeted-release). Verify new and existing chats, scoped credentials, tools, and any required downloads through the clients that will use them. Configure and test the offline worker for teams that need general Python or shell. Configure and test browser grants for teams that browse.

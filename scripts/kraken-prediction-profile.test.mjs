@@ -104,6 +104,7 @@ for (const managedFiles of [true, false]) {
             await once(fixture, 'listening')
             const target = nativePackageRoot() || root
             const dualEngine = managedFiles && !fs.existsSync(path.join(target, 'packages/harness/native-distribution.json'))
+            env.CUTTLELY_TEST_LEGACY_RUNTIME = dualEngine ? '1' : ''
             const selectionReceipt = path.join(dir, 'qa-engine-selection')
             const boot = async () => {
                 app = await startServer(target, env, {

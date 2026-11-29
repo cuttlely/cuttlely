@@ -517,7 +517,10 @@ test('native delegation uses the saved clock, search, and vector credentials and
                         if (last.content.includes('Look up the catalog entry.')) return call('catalog', { input: 'catalog' })
                         if (last.content.includes('The source page confirms 19.')) return { content: 'The catalog number is 19.' }
                         assert.match(last.content, /The catalog number is 19/)
-                        assert.ok(last.content.includes('https://example.invalid/manual'))
+                        const sourceUrls = last.content.split(/[\s<>"'`(){}[\]]+/)
+                        assert.ok(
+                            sourceUrls.some((token) => URL.canParse(token) && new URL(token).href === 'https://example.invalid/manual')
+                        )
                         assert.ok(!last.content.includes('/private/workspace'))
                         return call('web-browser', { input: address })
                     }

@@ -432,9 +432,11 @@ python3 -I packages/etl/runtime-recovery/room_archive.py restore "$ROOM_ARCHIVE_
 
 Capture reserves SQLite against concurrent writers. An idle standalone gateway can write again after capture, so keep it stopped throughout the handoff. The tagged gateway needs persistent storage while actively accepting room changes. After further changes, stop it and the application again, then run `capture --replace "$ROOM_ARCHIVE_SHA256"` from the disk holding the current receipt. Save the new digest. An older disk cannot replace a newer generation. If a previously archived room database disappears, restore on a fresh disk. Rollback preserves the gateway’s own roster and authority. Native session search uses a Cuttlely turn receipt or an admitted historical queue ticket tied to the authenticated caller, workspace, published team and chat.
 
-### Rebuilding the bundled gateway on a replacement host
+<a id="rebuilding-the-bundled-gateway-on-a-replacement-host"></a>
 
-When a PostgreSQL installation from v1.7.15 has no saved compiled profiles, the Kraken API can rebuild a private named team's bundled profiles during API startup. It verifies the workspace, canvas, and current saved chief and specialist assignments. A draft-only canvas cannot establish these bindings. After replacement, continue a chat as its original owner and run a specialist that actually calls a tool. Verify the saved history and response.
+### Restore a 1.x gateway after rollback
+
+After rolling back to a 1.x image on a replacement host, restore the backed-up application database and runtime data with the original installation key. Use the recovery procedure for the exact target release. Continue a chat as its original owner, verify its saved history, and run a specialist that calls a tool before reopening traffic.
 
 If you roll the server binary back to stock v1.7.15 on a blank disk with warm-up off, the child model gateway can return HTTP 401 even though the conversation and its owner are present in PostgreSQL. A tested recovery is to let the child profiles regenerate and restart the owning API process. Other tested options are startup Probe or an authorized save of the unchanged Live canvas before serving traffic. Repeat the signed specialist turn after recovery.
 

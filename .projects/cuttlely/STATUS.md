@@ -1,6 +1,6 @@
 ## 2.0 release candidate
 
-The Kraken candidate integrates the 1.8.0 storage controls and the approved launch website. CHROMATA runs agent teams using Cuttlely’s native engine. The source and image exclude the former bundled runtime. Compatibility tests use the exact 1.8.0 writer outside the product build to exercise migration and replacement. Native file, tabular and upload workers return private payloads through inherited subprocess pipes. The protected release gates verify the assembled tree and the image before publication. [Upgrade guide](../../docs/upgrading.md) · [Release process](../../docs/releases.md).
+The Kraken candidate integrates the 1.8.0 storage controls and the approved launch website. CHROMATA runs agent teams using Cuttlely’s native engine. The source and image exclude the former bundled runtime. Compatibility tests use the exact 1.8.0 writer outside the product build to exercise migration and replacement. Native file, tabular and upload workers return private payloads through inherited subprocess pipes. Local saved-team records stay within the configured data directory and open only regular files. The protected release gates verify the assembled tree and the image before publication. [Upgrade guide](../../docs/upgrading.md) · [Release process](../../docs/releases.md).
 
 ## The anatomy of intelligence
 

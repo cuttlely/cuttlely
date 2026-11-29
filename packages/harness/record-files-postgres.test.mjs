@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { once } from 'node:events'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
@@ -7,6 +10,7 @@ import { MessageChannel, Worker, isMainThread, parentPort, workerData } from 'no
 import { createTestDatabase, skipReason } from '../etl/check/pg-source.mjs'
 import { configureHarnessPostgres, harnessRecordDatabase } from './side-store-postgres.mjs'
 import { getHarness } from './store.mjs'
+import { readRecord, recordEntries, recordExists, removeRecord, restoreRecord, stageRecord, writeRecord } from './record-files.mjs'
 
 const name = 'roster-qa'
 const entry = name + '.json'
@@ -27,6 +31,92 @@ if (!isMainThread) {
     })
     parentPort.postMessage({ ready: true })
 } else {
+    function storageFixture(t) {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'roster-files-'))
+        const previous = process.env.CUTTLELY_DATA_DIR
+        t.after(() => {
+            if (previous === undefined) delete process.env.CUTTLELY_DATA_DIR
+            else process.env.CUTTLELY_DATA_DIR = previous
+            fs.rmSync(root, { force: true, recursive: true })
+        })
+        return root
+    }
+
+    test('local records keep legacy basenames, exact bytes and staging in the selected data directory', (t) => {
+        const root = storageFixture(t)
+        const first = path.join(root, 'first')
+        const second = path.join(root, 'second')
+        const name = 'Legacy-Team_9' + 'A'.repeat(51)
+        const entry = name + '.json'
+        const staged = entry + '.deleting'
+        const content = '{"text":"Café ☕"}\n'
+        process.env.CUTTLELY_DATA_DIR = first
+        assert.equal(readRecord(entry), null)
+        writeRecord(entry, content)
+        assert.equal(readRecord(entry), content)
+        assert.deepEqual(recordEntries(), [entry])
+        for (const rejected of ['../outside.json', path.join(root, 'outside.json'), 'nested/file.json', 'nested\\file.json', [entry]]) {
+            assert.throws(() => readRecord(rejected), /Invalid harness record name/)
+            assert.throws(() => writeRecord(rejected, content), /Invalid harness record name/)
+        }
+        assert.equal(fs.existsSync(path.join(root, 'outside.json')), false)
+
+        const location = path.join(first, 'harnesses', entry)
+        if (process.platform !== 'win32') fs.chmodSync(location, 0o600)
+        stageRecord(name)
+        assert.equal(readRecord(entry), null)
+        assert.equal(readRecord(staged), content)
+        restoreRecord(name)
+        assert.equal(fs.readFileSync(location, 'utf8'), content)
+        if (process.platform !== 'win32') assert.equal(fs.statSync(location).mode & 0o777, 0o600)
+        assert.equal(recordExists(staged), false)
+        stageRecord(name)
+        writeRecord(entry, '{}')
+        restoreRecord(name)
+        assert.equal(readRecord(entry), '{}')
+        assert.equal(recordExists(staged), false)
+
+        process.env.CUTTLELY_DATA_DIR = second
+        assert.equal(readRecord(entry), null)
+        writeRecord(entry, content)
+        removeRecord(entry)
+        assert.equal(recordExists(entry), false)
+        process.env.CUTTLELY_DATA_DIR = first
+        assert.equal(readRecord(entry), '{}')
+    })
+
+    test(
+        'local record reads and writes refuse linked entries while allowing an operator-selected data mount',
+        { skip: process.platform !== 'linux' },
+        (t) => {
+            const root = storageFixture(t)
+            const data = path.join(root, 'data')
+            const store = path.join(data, 'harnesses')
+            const mount = path.join(root, 'mount')
+            const outside = path.join(root, 'outside.json')
+            fs.mkdirSync(store, { recursive: true })
+            fs.symlinkSync(data, mount, 'dir')
+            fs.writeFileSync(outside, 'untouched')
+            process.env.CUTTLELY_DATA_DIR = mount
+            writeRecord('Good.json', '{}')
+            assert.equal(fs.readFileSync(path.join(store, 'Good.json'), 'utf8'), '{}')
+            fs.symlinkSync(outside, path.join(store, 'Linked.json'))
+            assert.throws(() => readRecord('Linked.json'), { code: 'ELOOP' })
+            assert.throws(() => writeRecord('Linked.json', 'replacement'), { code: 'ELOOP' })
+            fs.symlinkSync(outside, path.join(store, 'Staged.json.deleting'))
+            assert.throws(() => restoreRecord('Staged'), { code: 'ELOOP' })
+            assert.equal(recordExists('Staged.json'), false)
+            assert.equal(fs.readFileSync(outside, 'utf8'), 'untouched')
+
+            fs.renameSync(store, path.join(data, 'original'))
+            fs.symlinkSync(root, store, 'dir')
+            assert.throws(() => recordEntries(), /record directory must be a real directory/)
+            assert.throws(() => readRecord('Outside.json'), /record directory must be a real directory/)
+            assert.throws(() => writeRecord('Outside.json', 'replacement'), /record directory must be a real directory/)
+            assert.equal(fs.readFileSync(outside, 'utf8'), 'untouched')
+        }
+    )
+
     test('roster reads respect outstanding publications, staged deletions and their own transaction', { skip: skipReason }, async () => {
         const fixture = await createTestDatabase()
         const { Client } = createRequire(new URL('../server/package.json', import.meta.url))('pg')

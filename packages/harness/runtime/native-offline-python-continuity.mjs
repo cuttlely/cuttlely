@@ -30,7 +30,8 @@ function scope(context, specialist) {
     const saved = roster.tryId ? publishedCanvasSource(roster, { livePrediction: true }) : roster
     if (!saved?.workspaceId || !saved.chatflowId || !saved.createdAt || !saved.updatedAt) return null
     return {
-        key: hash([saved.workspaceId, saved.chatflowId, actor, context.chatId, specialist.name]),
+        // This tuple is used only to compare callers in this process’s idle and borrowed maps.
+        key: JSON.stringify([saved.workspaceId, saved.chatflowId, actor, context.chatId, specialist.name]),
         revision: hash([saved.createdAt, saved.updatedAt, process.env.CUTTLELY_NATIVE_WORKER_IMAGE])
     }
 }

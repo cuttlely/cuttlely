@@ -19,6 +19,7 @@ function answer(tools, messages) {
         last = texts.at(-1)
     // Check what the simulated provider actually receives on both browser paths.
     assert.ok(!history.includes('ghp_' + 'Q'.repeat(36)), 'page marker reached provider unmasked')
+    const readsLinkedPage = history.split(/[\s<>"'`(){}[\]]+/).some((token) => URL.canParse(token) && new URL(token).href === linked)
     const names = tools.map((t) => t.name || t.function?.name)
     const marker = last?.match(/Shipping reference [a-f0-9]{8}\./)?.[0]
     const outline = 'Read the reviewed heading.'
@@ -31,7 +32,7 @@ function answer(tools, messages) {
             name: 'browser',
             task: history.includes('headings on')
                 ? outline
-                : history.includes(linked)
+                : readsLinkedPage
                 ? linkTask(history)
                 : history.includes('other action')
                 ? 'Read the other action fixture.'
@@ -46,7 +47,7 @@ function answer(tools, messages) {
                         specialist: 'browser',
                         task: history.includes('headings on')
                             ? outline
-                            : history.includes(linked)
+                            : readsLinkedPage
                             ? linkTask(history)
                             : 'Report the shipping desk text.'
                     }
