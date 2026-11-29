@@ -104,7 +104,34 @@ test('verified primary copy preserves accounts, workspace-bound ciphertext and f
         await assert.rejects(copySqliteApplication(file, env), /Source tables differ/)
         assert.deepEqual(await source.query("SELECT tablename FROM pg_tables WHERE schemaname='public'"), [])
         await sqlite.query('DROP TABLE custom_workflow_state')
-        const report = await copySqliteApplication(file, env)
+        await sqlite.query('CREATE TABLE harness_request_window (id INTEGER PRIMARY KEY)')
+        await assert.rejects(copySqliteApplication(file, env), /Source tables differ/)
+        await sqlite.query('DROP TABLE harness_request_window')
+        const { newCredentialGeneration, openApplicationRecord, sealApplicationRecord } = require('./credential-envelope.cjs')
+        const suppliedId = randomUUID().toUpperCase()
+        const payload = JSON.stringify({ token: randomUUID() })
+        const sourceGeneration = { CUTTLELY_CREDENTIAL_GENERATION: newCredentialGeneration() }
+        const sealed = sealApplicationRecord(payload, passphrase, ['credential', suppliedId], sourceGeneration)
+        await sqlite.query('INSERT INTO credential (id,name,credentialName,encryptedData,workspaceId) VALUES (?,?,?,?,?)', [
+            suppliedId,
+            'Exact ID fixture',
+            'test',
+            sealed,
+            workspace
+        ])
+        await assert.rejects(copySqliteApplication(file, env), /Supply the original installation key/)
+        await assert.rejects(
+            copySqliteApplication(file, { ...env, ...sourceGeneration, CUTTLELY_SECRETKEY_OVERWRITE: randomUUID() }),
+            /copy failed/
+        )
+        assert.deepEqual(await source.query("SELECT tablename FROM pg_tables WHERE schemaname='public'"), [])
+        const report = await copySqliteApplication(file, { ...env, ...sourceGeneration, CUTTLELY_SECRETKEY_OVERWRITE: passphrase })
+        const [converted] = await source.query('SELECT id,"workspaceId","encryptedData" FROM credential WHERE id=$1', [suppliedId])
+        assert.equal(converted.id, suppliedId.toLowerCase())
+        assert.equal(converted.workspaceId, workspace)
+        assert.equal(openApplicationRecord(converted.encryptedData, passphrase, ['credential', converted.id], sourceGeneration), payload)
+        assert.deepEqual(await sqlite.query('SELECT encryptedData FROM credential WHERE id=?', [suppliedId]), [{ encryptedData: sealed }])
+        assert.deepEqual(await source.query('SELECT hits FROM harness_request_window'), [])
         assert.equal(report.user, 1)
         assert.equal(report.role, 6)
         const [account] = await source.query('SELECT id, credential FROM public."user"')
@@ -321,6 +348,83 @@ test('version history imports existing SHAs, survives an empty disk, and records
         if (previous === undefined) delete process.env.CUTTLELY_VERSIONS_DIR
         else process.env.CUTTLELY_VERSIONS_DIR = previous
         await source.cleanup()
+        rmSync(root, { recursive: true, force: true })
+    }
+})
+
+test('primary copy preserves SQLite expiry instants and ordinary text across time zones and daylight saving changes', async (t) => {
+    const { createTestSource, skipReason } = await import('../packages/etl/check/pg-source.mjs')
+    if (skipReason) return t.skip(skipReason)
+    const previousZone = process.env.TZ
+    const root = mkdtempSync(path.join(tmpdir(), 'sqlite-copy-time-'))
+    const file = path.join(root, 'database.sqlite')
+    const { DataSource } = server('typeorm')
+    const { copySqliteApplication } = server('./dist/settings/copySqliteApplication')
+    const sqlite = new DataSource({
+        type: 'sqlite',
+        database: file,
+        migrations: server('./dist/database/migrations/sqlite').sqliteMigrations
+    })
+    try {
+        await sqlite.initialize()
+        await sqlite.runMigrations()
+        const instant = '2026-11-01T07:30:00.000Z'
+        const beforeSpring = '2026-03-08 07:59:59.999'
+        const afterSpring = '2026-03-08T03:00:00.123456-05:00'
+        const [role, nonstandard] = await sqlite.query('SELECT id FROM role ORDER BY id LIMIT 2')
+        await sqlite.query('UPDATE role SET updatedDate=? WHERE id=?', ['2026-05-12 10:13:14.12', nonstandard.id])
+        await sqlite.query('UPDATE role SET name=?, createdDate=?, updatedDate=? WHERE id=?', [
+            beforeSpring,
+            beforeSpring,
+            afterSpring,
+            role.id
+        ])
+        for (const zone of ['America/Winnipeg', 'UTC']) {
+            process.env.TZ = zone
+            const target = await createTestSource()
+            try {
+                const { host, port, user, password, database } = target.connection
+                const env = {
+                    DATABASE_HOST: host,
+                    DATABASE_PORT: String(port),
+                    DATABASE_USER: user,
+                    DATABASE_PASSWORD: password,
+                    DATABASE_NAME: database
+                }
+                const setCutoff = (ms) =>
+                    sqlite.query('INSERT OR REPLACE INTO identity_session_convergence (id,cutoffAt) VALUES (1,?)', [ms])
+                await setCutoff(Date.parse(instant))
+                const firstOccurrence = '2026-11-01T06:30:00.000Z'
+                if (zone === 'America/Winnipeg') {
+                    await assert.rejects(copySqliteApplication(file, env), /Use TZ=UTC/)
+                    assert.deepEqual(await target.query("SELECT to_regclass('public.role') AS leftover"), [{ leftover: null }])
+                    assert.equal(
+                        (await sqlite.query('SELECT cutoffAt FROM identity_session_convergence WHERE id=1'))[0].cutoffAt,
+                        Date.parse(instant)
+                    )
+                    await setCutoff(Date.parse(firstOccurrence))
+                }
+                await copySqliteApplication(file, env)
+                const [cutoff] = await target.query('SELECT "cutoffAt" FROM identity_session_convergence WHERE id=1')
+                assert.equal(cutoff.cutoffAt.toISOString(), zone === 'UTC' ? instant : firstOccurrence)
+                const [copied] = await target.query(
+                    'SELECT name, "createdDate", "updatedDate", to_char("updatedDate", \'US\') AS micros FROM role WHERE id=$1',
+                    [role.id]
+                )
+                assert.equal(copied.name, beforeSpring)
+                assert.equal(copied.createdDate.toISOString(), '2026-03-08T07:59:59.999Z')
+                assert.equal(copied.updatedDate.toISOString(), '2026-03-08T08:00:00.123Z')
+                assert.equal(copied.micros, '123456')
+                const [unconverted] = await target.query('SELECT "updatedDate"::text AS wall FROM role WHERE id=$1', [nonstandard.id])
+                assert.equal(unconverted.wall, '2026-05-12 10:13:14.12')
+            } finally {
+                await target.cleanup()
+            }
+        }
+    } finally {
+        if (previousZone === undefined) delete process.env.TZ
+        else process.env.TZ = previousZone
+        if (sqlite.isInitialized) await sqlite.destroy()
         rmSync(root, { recursive: true, force: true })
     }
 })

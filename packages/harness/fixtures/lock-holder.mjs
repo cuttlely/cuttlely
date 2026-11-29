@@ -1,6 +1,9 @@
-import { acquireTurn, database, releaseTurn, startTurnRenewal } from '../lock.mjs'
+import { mock } from 'node:test'
+import { acquireTurn, database, startTurnRenewal } from '../lock.mjs'
 
-const [mode, chatId] = process.argv.slice(2)
+const [mode, chatId, origin] = process.argv.slice(2)
+let clock = Number(origin)
+mock.method(Date, 'now', () => clock)
 const name = 'crash-lease'
 if (mode === 'hold') {
     const held = acquireTurn(name, chatId)
@@ -8,6 +11,9 @@ if (mode === 'hold') {
     startTurnRenewal(held)
     const initial = row()
     process.send({ type: 'held', ...initial })
+    process.on('message', (instant) => {
+        clock = instant
+    })
     let reported = false
     setInterval(() => {
         if (!reported && row().expires_at > initial.expires_at) {
@@ -18,13 +24,13 @@ if (mode === 'hold') {
 } else {
     // A fresh database open, like boot, does not delete another process's turns.
     process.send({ type: 'opened', rows: database().prepare('SELECT * FROM turns').all() })
-    process.on('message', () => {
+    process.on('message', (instant) => {
+        clock = instant
         try {
             const held = acquireTurn(name, chatId)
-            releaseTurn(held)
-            process.send({ type: 'attempt', acquired: true, at: Date.now() })
+            process.send({ held })
         } catch (error) {
-            process.send({ type: 'attempt', code: error.code, message: error.message, at: Date.now() })
+            process.send({ code: error.code, message: error.message })
         }
     })
 }

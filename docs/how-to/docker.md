@@ -56,7 +56,7 @@ An empty rollout value leaves the saved mode effective and unlocked; an empty ig
 
 With Node.js 20 or newer and Docker running:
 
-The version pin in these examples selects the `1.8.0` maintenance release. The 1.7.0 security-exception upgrade requirements still apply.
+The version pin in these examples selects the `2.0.0` maintenance release. The 1.7.0 security-exception upgrade requirements still apply.
 
 ```bash
 npx cuttlely start
@@ -69,10 +69,10 @@ npx cuttlely stop
 npx cuttlely status
 npx cuttlely logs
 npx cuttlely upgrade
-npx cuttlely start --port 8080 --tag 1.8.0 --env-file .env --no-open
+npx cuttlely start --port 8080 --tag 2.0.0 --env-file .env --no-open
 ```
 
-`--port` is the host and container port (default `43117`). `--tag` selects the image tag (default is the package version; `latest` follows the newest release, and a version such as `1.8.0` pins one). `--env-file` is passed to Docker for extra settings such as `CUTTLELY_ANALYST`. `--no-open` prints the URL and skips the browser. A global install is `npm install -g cuttlely`, then `cuttlely start`.
+`--port` is the host and container port (default `43117`). `--tag` selects the image tag (default is the package version; `latest` follows the newest release, and a version such as `2.0.0` pins one). `--env-file` is passed to Docker for extra settings such as `CUTTLELY_ANALYST`. `--no-open` prints the URL and skips the browser. A global install is `npm install -g cuttlely`, then `cuttlely start`.
 
 If Docker is missing or not running, the command says so and links to this page. The first account is the same as Compose: the one-time setup link is in `npx cuttlely logs`.
 
@@ -87,37 +87,23 @@ Pulling, building and the first start can take minutes. They never sit silent:
 
 ### Health checks
 
-Use these public endpoints with any gateway, reverse proxy or load balancer:
+Use public `GET /api/v1/ping/live` for service liveness and `GET /api/v1/ping` for readiness. Both report database and storage coordinator failures. During startup, wait for readiness before routing application requests. [Reverse proxy guidance](./reverse-proxy.md#health-checks).
 
-| Check     | Endpoint                | Use                                                                                                                                   |
-| --------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Liveness  | `GET /api/v1/ping/live` | Restart on sustained failure. Returns 200 while Node and its database can serve, including runtime failures and exhaustion cooldowns. |
-| Readiness | `GET /api/v1/ping`      | Route agent traffic only while 200. Keeps the existing runtime, database and boot compile checks.                                     |
+-   **Render:** set the health check path to `/api/v1/ping/live` and check readiness separately.
+-   **Docker Compose:** run `docker compose exec cuttlely curl -fsS http://127.0.0.1:43117/api/v1/ping/live`.
+-   **Plain Docker:** use `--restart unless-stopped` and a stop timeout that allows for draining.
 
-Both return 503 during the first startup profile compile gate (`bootPassBlocksPing`) and when the database is unreachable. Strict readiness keeps its existing behavior: a `down` runtime returns `503 hermes down`; `up`, `degraded` and `restarting` can pass once the other checks pass. Agent requests, including Orchestrate and A2A execution calls, return an immediate `503 RUNTIME_UNAVAILABLE` with `Retry-After` before charging the access key while the runtime is `down`, `restarting`, `cooldown` or `exhausted`, including until its first successful health check. Ordinary flows, UI and recovery routes remain usable during runtime recovery. Both probes retain the `X-Cuttlely-Hermes`, `X-Cuttlely-Analyst` and `X-Cuttlely-Database` headers. [Profiles at startup](./harnesses.md#profiles-at-startup).
-
-The image and the main-server Compose probes use a 15-second interval, 5-second timeout, 20 retries and a 300-second start period. Docker applies the start period only to the container's first start, so it cannot cover a later restart in place. Liveness handles that instead: on the first boot `/api/v1/ping/live` answers 503 until the boot profile compile finishes, but after a restart in place (a settings restart or exhausted-runtime recovery) it answers 200 as soon as the server listens and has opened the database, and the recompile gates readiness (`/api/v1/ping`) only. The only liveness gap is the short window while the old server stops and the new one starts listening and opens the database; a recovery restart limits shutdown to five seconds, which keeps that gap far below 15 × 20 = 300 seconds. Runtime exhaustion waits 300 seconds with liveness green before restarting the stack, so the cooldown does not use this budget. An unreachable database still fails liveness, including during a restart in place. If you raise the drain timeout or your server takes long to start listening, raise your probes' failure budget too.
-
--   **Render:** set **Health Check Path** to `/api/v1/ping/live`, as in `render.yaml`; check strict readiness separately before agent traffic. [Render guide](./render.md).
--   **Docker Compose:** `docker compose exec cuttlely curl -fsS http://127.0.0.1:43117/api/v1/ping/live`; the supplied main-server services retain `restart: unless-stopped` or `always`.
--   **Plain Docker:** `docker run -d --restart unless-stopped -p 43117:43117 -v cuttlely-data:/var/cuttlely 'ghcr.io/cuttlely/cuttlely:<version>'`. Plain `docker run` should use `--restart unless-stopped`. The image's recovery loop restarts the agent runtime in place without exiting the container; the restart policy covers the container process if it exits.
--   **VM behind nginx/Caddy:** probe `http://127.0.0.1:43117/api/v1/ping/live` for service restart decisions with a failure budget of at least a few minutes (the image uses 15 s × 20); use strict `/api/v1/ping` for agent routing while keeping UI/recovery traffic available. [Reverse proxy guide](./reverse-proxy.md).
-
-On the starting page after an in-place restart, liveness can already answer 200 while sign-in and `/api` still answer 503. Wait for startup to finish before signing in or calling the API.
-
-An exhausted runtime burst takes a diagnostic snapshot, stays in cooldown with readiness 503, resets the burst and restarts the whole stack in place. The main container process continues running. Only `CUTTLELY_EXIT_ON_EXHAUSTED=1` requests a non-zero container exit instead. [Runtime recovery settings](./server-settings.md#agent-runtime-recovery).
-
-Verify custom gateway probe paths and timing after upgrading; these do not change automatically. A database failure still makes both probes fail. A start that never opened its database needs a restart after the cause is fixed: `docker compose restart cuttlely`.
+The image and Compose probes use a 15-second interval, a 5-second timeout, 20 retries and a 300-second start period. If a database or storage coordinator cannot reconnect, fix connectivity and restart the service, then check readiness.
 
 `docker compose up -d` reuses the image you already have. `docker compose down` keeps the volume. `docker compose down -v` deletes it.
 
-**Stopping.** `docker compose stop`, `down` and an upgrade let answers that are running finish first, for up to 25 seconds (set `CUTTLELY_DRAIN_TIMEOUT_MS`, in milliseconds, from 0 to 300000, under `environment` in the compose file or in Server settings; 0 does not wait). A value saved in Server settings applies on the next shutdown without a restart. New requests get `503` with `Retry-After` meanwhile. The agent runtime then receives SIGTERM. Its stop grace (`CUTTLELY_HERMES_STOP_GRACE_SECONDS`, a non-negative whole number; default and invalid-input fallback 15 seconds) is capped by the time remaining in a 28-second total shutdown budget, measured from the start of Node draining. A full 25-second drain leaves about 2–3 seconds for the runtime; a shorter drain leaves up to 15 seconds. Runtime-only restarts use the full configured grace. Every supervisor SIGKILL logs the effective grace. The Compose files retain a 35-second container stop allowance. With plain `docker run`, use `--stop-timeout 35` or longer; Docker's 10-second default already cuts off the default drain. A custom drain longer than 28 seconds needs a matching platform stop allowance: the runtime still gets at least 2 seconds (or the configured grace if lower) after the drain, plus a moment for cleanup.
+**Stopping.** The server stops admitting new work and drains accepted work for up to 25 seconds by default. `CUTTLELY_DRAIN_TIMEOUT_MS` sets the limit from 0 to 300000 milliseconds. New requests receive HTTP 503 with `Retry-After` during the drain. The Compose files allow a 35-second container stop timeout. If you increase the drain period, give the host enough time before its final kill signal.
 
 ## Image versions
 
 Each release is published as `ghcr.io/cuttlely/cuttlely:X.Y.Z`, and the newest release is also `:latest`. The [changelog](../../CHANGELOG.md) lists what changed in each one.
 
--   **Pin a release.** Set `CUTTLELY_IMAGE=ghcr.io/cuttlely/cuttlely:X.Y.Z` in `.env`, for example `ghcr.io/cuttlely/cuttlely:1.8.0`, then run `docker compose up -d`.
+-   **Pin a release.** Set `CUTTLELY_IMAGE=ghcr.io/cuttlely/cuttlely:X.Y.Z` in `.env`, for example `ghcr.io/cuttlely/cuttlely:2.0.0`, then run `docker compose up -d`.
 -   **Move to the newest release.** Run `docker compose pull`, then `docker compose up -d`. Back up the volume first and read the release's upgrade notes in the changelog. [Upgrading Cuttlely](../upgrading.md) has the backup, upgrade and roll back steps.
 -   **Build your own checkout.** Run `docker compose up -d --build`. The build is tagged with the `CUTTLELY_IMAGE` name, so set `CUTTLELY_IMAGE=cuttlely:local` in `.env` to keep it apart from the published image. [Smaller images](#smaller-images) covers leaving Chromium, optional node packs, or the geolocation database out of that build.
 
@@ -139,7 +125,7 @@ Chromium is there for the Puppeteer and Playwright document loaders. To leave it
 INCLUDE_BROWSER=0 docker compose up -d --build
 ```
 
-`docker build --build-arg INCLUDE_BROWSER=0 -t cuttlely:no-browser .` is the same build. In that image those two loaders fail with `this image has no browser`. The agent runtime's browser tool also cannot browse there: it returns success: false, and the server keeps running. `INCLUDE_BROWSER` accepts only `0` and `1`. The default is `1`.
+`docker build --build-arg INCLUDE_BROWSER=0 -t cuttlely:no-browser .` is the same build. In that image those two loaders fail with `this image has no browser`. Interactive browser roles also need the [native browser setup](../reference/kraken-native-runtime.md#open-an-interactive-offline-browser-session). `INCLUDE_BROWSER` accepts only `0` and `1`. The default is `1`.
 
 ### Leave out the geolocation database
 
@@ -206,7 +192,7 @@ Copy `.env.example` to `.env` only to change a default. `.env` is gitignored.
 | `SECRETKEY_PATH`                   | `/var/cuttlely/data`               | `encryption.key` and auth-secret files.                                                                                                                                                                                                                                                  |
 | `BLOB_STORAGE_PATH`                | `/var/cuttlely/storage`            | Uploads.                                                                                                                                                                                                                                                                                 |
 | `CUTTLELY_DATA_DIR`                | `/var/cuttlely`                    | Harness records and `harness-queue.sqlite`.                                                                                                                                                                                                                                              |
-| `CUTTLELY_HERMES_HOME`             | `/var/cuttlely/hermes`             | Agent runtime state. `HERMES_HOME` matches it.                                                                                                                                                                                                                                           |
+| `CUTTLELY_HERMES_HOME`             | `/var/cuttlely/hermes`             | Compatibility path for the existing runtime data directory. Preserve it when upgrading or rolling back an older installation.                                                                                                                                                            |
 | `CUTTLELY_ETL_DIR`                 | `/var/cuttlely/etl`                | ETL sqlite and files.                                                                                                                                                                                                                                                                    |
 | `CUTTLELY_VERSIONS`                | unset                              | Version history is on. Set `CUTTLELY_VERSIONS=off` in `.env`, then `docker compose up -d`, to turn it off. [History settings](../reference/versioning-settings.md).                                                                                                                      |
 | `CUTTLELY_DRAFTS`                  | unset                              | Drafts are on. Set `CUTTLELY_DRAFTS=off` in `.env`, then `docker compose up -d`, to save to Live. [History settings](../reference/versioning-settings.md).                                                                                                                               |

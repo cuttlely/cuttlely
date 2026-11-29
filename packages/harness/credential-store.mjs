@@ -35,7 +35,17 @@ function formatUpdatedDate(value) {
 }
 
 function formatStamp(ids, rows) {
-    return ids.map((id) => `${id}@${formatUpdatedDate(rows.find((row) => row.id === id)?.updatedDate) ?? 'missing'}`).join(',')
+    const dates = new Map(rows.map((row) => [row.id, formatUpdatedDate(row.updatedDate)]))
+    return ids
+        .map((id) => {
+            // PostgreSQL returns UUID columns in canonical lowercase. Opaque IDs and SQLite text retain their spelling.
+            const storedId =
+                credentialSource?.dialect === 'postgres' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)
+                    ? id.toLowerCase()
+                    : id
+            return `${id}@${dates.get(storedId) ?? 'missing'}`
+        })
+        .join(',')
 }
 
 export function readCredentialRow(credentialId) {

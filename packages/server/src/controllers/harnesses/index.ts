@@ -19,8 +19,9 @@ import type { IHarnessCaller } from '../../Interface'
 import { trackBackgroundRun } from '../../settings/runs'
 import { chatImages } from '../../services/harnesses/chatImages'
 import { watchClientDisconnect } from '../../utils/clientAbort'
+import { assertVerifiedHarnessDelivery, isVerifiedAnswerEvent } from '../../utils/verifiedHarnessDelivery'
 import { isStreamingRequest } from '../../utils/streaming'
-import { assertRuntimeAvailable } from '../../utils/runtimeAvailability'
+import { assertSelectedHarnessAvailable } from '../../utils/runtimeAvailability'
 
 // The caller's active team. An API key's user carries that key's workspace. A missing id is 400, not every harness.
 function activeWorkspace(req: Request): string {
@@ -71,7 +72,10 @@ const deleteHarness = async (req: Request, res: Response, next: NextFunction) =>
 
 const listRuns = async (req: Request, res: Response, next: NextFunction) => {
     try {
-        const runs = await harnessesService.listRuns(req.params.name, activeWorkspace(req), { apiKeyId: callerApiKeyId(req) })
+        const runs = await harnessesService.listRuns(req.params.name, activeWorkspace(req), {
+            apiKeyId: callerApiKeyId(req),
+            sessionUserId: req.user?.id
+        })
         await completeAccessKeyAdmission(req)
         return res.json(runs)
     } catch (error) {
@@ -82,7 +86,8 @@ const listRuns = async (req: Request, res: Response, next: NextFunction) => {
 const getRun = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const run = await harnessesService.getRun(req.params.name, req.params.runId, activeWorkspace(req), {
-            apiKeyId: callerApiKeyId(req)
+            apiKeyId: callerApiKeyId(req),
+            sessionUserId: req.user?.id
         })
         await completeAccessKeyAdmission(req)
         return res.json(run)
@@ -95,7 +100,11 @@ const getRunDiagnostics = async (req: Request, res: Response, next: NextFunction
     try {
         // Rejected claims are author diagnostics, never a public-chat or API-key response surface.
         if (isApiKeyCaller(req)) return res.status(StatusCodes.FORBIDDEN).json({ message: 'Diagnostics require a signed-in author.' })
-        return res.json(await harnessesService.getRunDiagnostics(req.params.name, req.params.runId, activeWorkspace(req)))
+        return res.json(
+            await harnessesService.getRunDiagnostics(req.params.name, req.params.runId, activeWorkspace(req), {
+                sessionUserId: req.user?.id
+            })
+        )
     } catch (error) {
         next(error)
     }
@@ -115,8 +124,10 @@ const createRun = async (req: Request, res: Response, next: NextFunction) => {
         workspaceId = activeWorkspace(req)
         caller = await harnessCallerFor(req)
         expectedChatflowId = caller.via === 'api_key' ? caller.harnessIds?.[req.params.name] : undefined
-        await harnessesService.assertRunRequest(req.params.name, req.body || {}, workspaceId, caller, { expectedChatflowId })
-        assertRuntimeAvailable()
+        const prepared = await harnessesService.assertRunRequest(req.params.name, req.body || {}, workspaceId, caller, {
+            expectedChatflowId
+        })
+        await assertSelectedHarnessAvailable(req.params.name, { record: prepared.harness })
         await completeAccessKeyAdmission(req)
         caller = await harnessCallerFor(req)
     } catch (error) {
@@ -128,6 +139,7 @@ const createRun = async (req: Request, res: Response, next: NextFunction) => {
     if (!isStreamingRequest(req)) {
         try {
             const outcome = await harnessesService.startRun(req.params.name, req.body || {}, runOptions)
+            assertVerifiedHarnessDelivery(outcome.payload, undefined, signal)
             return res.json({ chatId: outcome.chatId, run: outcome.run, ...outcome.payload })
         } catch (error) {
             next(error)
@@ -140,13 +152,20 @@ const createRun = async (req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Connection', 'keep-alive')
     res.setHeader('X-Accel-Buffering', 'no')
     res.flushHeaders()
+    const deferred: Array<{ type: string }> = []
     try {
         const outcome = await harnessesService.startRun(req.params.name, req.body || {}, {
             ...runOptions,
-            onEvent: (event) => writeSse(res, `harness.${event.type}`, event)
+            onEvent: (event) => {
+                // Keep the named run's original event order after its first protected answer.
+                if (deferred.length || isVerifiedAnswerEvent(event)) deferred.push(event)
+                else writeSse(res, `harness.${event.type}`, event)
+            }
         })
         // Images a specialist made: the events named them, the chat shows them.
         const images = chatImages((outcome.payload as { artifacts?: unknown } | undefined)?.artifacts)
+        assertVerifiedHarnessDelivery(outcome.payload, images.length, signal)
+        for (const event of deferred) writeSse(res, `harness.${event.type}`, event)
         if (images.length) writeSse(res, 'artifacts', images)
         writeSse(res, 'harness.recorded', { run: outcome.run, chatId: outcome.chatId })
         res.end()
@@ -188,10 +207,26 @@ const getRunResult = async (req: Request, res: Response, next: NextFunction) => 
     try {
         res.setHeader('Cache-Control', 'no-store')
         const result = await harnessesService.getRunResult(req.params.name, req.params.runId, activeWorkspace(req), {
-            apiKeyId: callerApiKeyId(req)
+            apiKeyId: callerApiKeyId(req),
+            sessionUserId: req.user?.id
         })
         await completeAccessKeyAdmission(req)
         return res.json(result)
+    } catch (error) {
+        next(error)
+    }
+}
+
+const getRunArtifact = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        res.setHeader('Cache-Control', 'no-store')
+        const file = await harnessesService.getRunArtifact(req.params.name, req.params.runId, req.params.slot, activeWorkspace(req), {
+            apiKeyId: callerApiKeyId(req),
+            sessionUserId: req.user?.id
+        })
+        await completeAccessKeyAdmission(req)
+        res.setHeader('X-Content-Type-Options', 'nosniff')
+        res.attachment(file.name).type(file.mime).send(file.bytes)
     } catch (error) {
         next(error)
     }
@@ -277,6 +312,7 @@ export default {
     createRun,
     startBackgroundRun,
     getRunResult,
+    getRunArtifact,
     getSchedule,
     saveSchedule,
     pauseSchedule,

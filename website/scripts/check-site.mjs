@@ -11,6 +11,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { mediaHrefProblems, repoMediaLinkProblems } from './media-version.mjs'
 import { releaseVersion } from './release-version.mjs'
+import { actionLine, platform, siteTitle, towers } from '../src/data/brands.mjs'
 
 const SITE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -48,23 +49,26 @@ const OTHER_APPS = ['n8n', ['lang', 'flow'].join(''), 'dify', ['keel', 'flow'].j
 const OTHER_APPS_RE = new RegExp(`\\b(${OTHER_APPS.join('|')})\\b`, 'i')
 
 const RETIRED_TAGLINE = 'The visual agent builder, ready for production.'
-const HOME_TITLE = 'Cuttlely | Context-aware agent orchestration, open source'
-const HOME_META =
-    'Open-source, context-aware agent orchestration (Apache-2.0). Build AI agent teams that are lean by design, see what each run uses and costs, and replay real questions before you publish.'
+const HOME_TITLE = siteTitle
+const HOME_META = platform.summary
 // Retired with the old Cost and context heading; allowed nowhere on the site.
 const GROUND_UP = /built from the ground up/gi
 
 const HOME_LINES = [
-    'Context-aware agent orchestration · Open source, Apache-2.0',
-    'Your applications deserve agents',
-    'Orchestrate AI agent teams that are lean by design, so each agent sees only what it needs. See what each run uses and costs, and replay real questions before you publish.',
-    'Get started in 10 minutes',
-    'Star on GitHub',
+    `Introducing ${platform.edition}`,
+    platform.positioning,
+    platform.headline,
+    platform.tagline,
+    platform.promise,
+    'Powered by Chromata.',
+    platform.summary,
+    platform.signoff,
+    actionLine,
+    ...towers.flatMap(({ name, identity, tagline }) => [name, identity, tagline]),
+    'Discover Chromata',
+    'Get Started',
     'npx cuttlely start',
     'Node 20+ and Docker',
-    'Put your agents on a token diet.',
-    'In our internal benchmarks, ticking only the needed tables on the PostgreSQL MCP node cut 2,562 tokens to 663.',
-    'Roll back the Live flow in one step',
     'Copyright 2026 The Cuttlely Authors'
 ]
 
@@ -231,6 +235,7 @@ export function checkSite(dist, { csp = null } = {}) {
         'index.html',
         '404.html',
         'quickstart/index.html',
+        'platform-tour/index.html',
         'docs/index.html',
         'faq/index.html',
         'flowise/index.html',
@@ -290,11 +295,26 @@ export function checkSite(dist, { csp = null } = {}) {
     if (!home.includes('Already have flows? Bring them over')) {
         problems.push('index.html: missing Already have flows? Bring them over home link')
     }
-    const integrations = home.match(/<section id="integrations"[\s\S]*?<\/section>/)
-    if (!integrations) {
-        problems.push('index.html: missing the Integrations section')
-    } else if (/flowise/i.test(integrations[0])) {
-        problems.push('index.html: the Integrations section names Flowise')
+    const tourFile = path.join(dist, 'platform-tour/index.html')
+    const tour = fs.existsSync(tourFile) ? fs.readFileSync(tourFile, 'utf8') : ''
+    const tourText = visibleText(tour).replace(/\s+/g, ' ')
+    for (const line of [
+        'Put your agents on a token diet.',
+        'In our internal benchmarks, ticking only the needed tables on the PostgreSQL MCP node cut 2,562 tokens to 663.',
+        'Roll back the Live flow in one step'
+    ]) {
+        if (!tourText.includes(line)) problems.push(`platform-tour/index.html: missing "${line}"`)
+    }
+    for (const [page, markup] of [
+        ['index.html', home],
+        ['platform-tour/index.html', tour]
+    ]) {
+        const integrations = markup.match(/<section id="integrations"[\s\S]*?<\/section>/)
+        if (!integrations) {
+            problems.push(`${page}: missing the Integrations section`)
+        } else if (/flowise/i.test(integrations[0])) {
+            problems.push(`${page}: the Integrations section names Flowise`)
+        }
     }
     const flowiseFile = path.join(dist, 'flowise/index.html')
     if (fs.existsSync(flowiseFile)) {

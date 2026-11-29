@@ -1,3 +1,6 @@
+import { publishedCanvasRevision } from '../../utils/publishedCanvasRevision'
+import { callerApiKeyId } from '../../services/harnesses/apiAccess'
+import { loadHarness, managedFileOwnerTag } from '../../services/harnesses'
 import { Request, Response, NextFunction } from 'express'
 import { ChatType, IReactFlowObject } from '../../Interface'
 import chatflowsService from '../../services/chatflows'
@@ -5,6 +8,7 @@ import chatMessagesService from '../../services/chat-messages'
 import { aMonthAgo, clearSessionMemory } from '../../utils'
 import { getRunningExpressApp } from '../../utils/getRunningExpressApp'
 import { Between, DeleteResult, FindOptionsWhere, In } from 'typeorm'
+import { ChatFlow } from '../../database/entities/ChatFlow'
 import { ChatMessage } from '../../database/entities/ChatMessage'
 import { AppError } from '../../errors/appError'
 import { StatusCodes } from 'http-status-codes'
@@ -21,7 +25,7 @@ const createChatMessage = async (req: Request, res: Response, next: NextFunction
             )
         }
         const apiResponse = await chatMessagesService.createChatMessage(req.body)
-        return res.json(parseAPIResponse(apiResponse))
+        return res.json(await visibleChatMessages(req, apiResponse))
     } catch (error) {
         next(error)
     }
@@ -74,7 +78,7 @@ const getAllChatMessages = async (req: Request, res: Response, next: NextFunctio
             page,
             limit
         )
-        return res.json(parseAPIResponse(apiResponse))
+        return res.json(await visibleChatMessages(req, apiResponse))
     } catch (error) {
         next(error)
     }
@@ -106,7 +110,7 @@ const getAllInternalChatMessages = async (req: Request, res: Response, next: Nex
             feedbackTypes,
             activeWorkspaceId
         )
-        return res.json(parseAPIResponse(apiResponse))
+        return res.json(await visibleChatMessages(req, apiResponse))
     } catch (error) {
         next(error)
     }
@@ -282,11 +286,57 @@ const abortChatMessage = async (req: Request, res: Response, next: NextFunction)
                 `Error: chatMessagesController.abortChatMessage - chatflowid or chatid not provided!`
             )
         }
-        await chatMessagesService.abortChatMessage(req.params.chatid, req.params.chatflowid)
+        const { chatid, chatflowid } = req.params
+        let handled = false
+        const workspaceId = req.user?.activeWorkspaceId
+        if (process.env.CUTTLELY_HARNESS_QUEUE === 'external' && workspaceId) {
+            const flow = await getRunningExpressApp()
+                .AppDataSource.getRepository(ChatFlow)
+                .findOne({
+                    where: { id: chatflowid, workspaceId },
+                    select: { id: true, name: true, type: true, createdDate: true, updatedDate: true }
+                })
+            if (!flow) throw new AppError(StatusCodes.NOT_FOUND, 'Chatflow not found.')
+            const apiKeyId = callerApiKeyId(req)
+            const actor = apiKeyId
+                ? { via: 'api_key', apiKeyId }
+                : req.user?.id
+                ? { via: 'session', tryOwner: `user:${req.user.id}` }
+                : undefined
+            const queue = await loadHarness('queue.mjs')
+            const origin = { id: flow.id, type: flow.type, name: flow.name, revision: publishedCanvasRevision(flow) }
+            handled = queue.cancelOwnedPublishedTurn(origin, chatid, workspaceId, actor) !== null
+        }
+        if (!handled) await chatMessagesService.abortChatMessage(chatid, chatflowid)
         return res.json({ status: 200, message: 'Chat message aborted' })
     } catch (error) {
         next(error)
     }
+}
+
+// Workspace viewers retain released chat-history access. A row containing a managed file
+// result is visible only to the actor attested by that result when it was produced.
+async function visibleChatMessages(req: Request, input: ChatMessage | ChatMessage[]) {
+    const parsed = parseAPIResponse(input)
+    const workspace = req.user?.activeWorkspaceId || ''
+    const caller = { apiKeyId: callerApiKeyId(req), sessionUserId: req.user?.id }
+    const expected = new Map<string, Promise<string | null>>()
+    async function visible(row: ChatMessage) {
+        let payload: { trace?: { managedFileOwner?: string } } | undefined
+        try {
+            payload = typeof row.harnessPayload === 'string' ? JSON.parse(row.harnessPayload) : (row.harnessPayload as typeof payload)
+        } catch {
+            return false
+        }
+        const tag = payload?.trace?.managedFileOwner
+        if (!tag) return true
+        if (!row.chatId || !workspace) return false
+        if (!expected.has(row.chatId)) expected.set(row.chatId, managedFileOwnerTag(caller, workspace, row.chatId))
+        return tag === (await expected.get(row.chatId))
+    }
+    if (!Array.isArray(parsed)) return (await visible(parsed)) ? parsed : []
+    const allowed = await Promise.all(parsed.map(visible))
+    return parsed.filter((_row, index) => allowed[index])
 }
 
 const parseAPIResponse = (apiResponse: ChatMessage | ChatMessage[]): ChatMessage | ChatMessage[] => {

@@ -1,27 +1,19 @@
 import { Request, Response } from 'express'
-import { assertRuntimeAvailable } from '../../utils/runtimeAvailability'
+import { assertVerifiedHarnessDelivery, isVerifiedAnswerEvent } from '../../utils/verifiedHarnessDelivery'
+import { assertFlowRuntimeAvailable, selectAgentEngine } from '../../utils/runtimeAvailability'
 import { StatusCodes } from 'http-status-codes'
 import { removeSpecificFileFromUpload } from '@cuttlely/components'
 import { AppError } from '../../errors/appError'
 import { getErrorMessage } from '../../errors/utils'
 import type { IHarnessCaller } from '../../Interface'
 import harnessesService from '../../services/harnesses'
+import flowDraftsService from '../../services/flow-drafts'
 import { watchClientDisconnect } from '../../utils/clientAbort'
 import { isStreamingRequest } from '../../utils/streaming'
 import { tryOwnerFor } from '../../utils/tryOwner'
 
 const hasBodyUploads = (uploads: unknown) =>
     uploads !== undefined && uploads !== null && uploads !== '' && !(Array.isArray(uploads) && uploads.length === 0)
-
-function assertVerifiedDeliveryDeadline(payload: unknown) {
-    const result = payload as { trustedOutput?: boolean; trustedOutputDeadlineAt?: number; trace?: { handoff?: { reason?: string } } }
-    if (
-        (result?.trustedOutput || result?.trace?.handoff?.reason === 'trustedOutput') &&
-        typeof result.trustedOutputDeadlineAt === 'number' &&
-        Date.now() >= result.trustedOutputDeadlineAt
-    )
-        throw new AppError(StatusCodes.BAD_REQUEST, 'The turn budget expired before verified output could be delivered.')
-}
 
 // A harness canvas run takes the question as text and does not read attachments. A request with files or uploads is
 // refused with 400 before the run, and the multipart files multer already stored are removed.
@@ -47,18 +39,47 @@ export async function runHarnessCanvasChat(
     res: Response,
     chatflow: { id: string; name: string; flowData: string; workspaceId: string },
     caller: IHarnessCaller,
-    options: { canvas: 'live' | 'draft'; sessionToken?: string }
+    options:
+        | { canvas: 'draft'; sessionToken?: never; recheckCanvasAccess?: never }
+        | { canvas: 'live'; sessionToken?: string; recheckCanvasAccess?: () => Promise<void> }
 ) {
-    assertRuntimeAvailable()
+    let selection: Awaited<ReturnType<typeof flowDraftsService.canvasForTestChat>> | undefined
+    const tryOwner = tryOwnerFor(caller, req.user?.id)
+    if (
+        options.canvas === 'draft' &&
+        caller.via === 'session' &&
+        process.env.CUTTLELY_NATIVE_ROLE_POLICY === 'on-demand' &&
+        selectAgentEngine(chatflow.name) === 'native'
+    ) {
+        selection = await flowDraftsService.selectOwnedHarnessDraft({ ...chatflow, type: 'HARNESS' }, tryOwner)
+    }
+    await assertFlowRuntimeAvailable(
+        { ...chatflow, type: 'HARNESS' },
+        undefined,
+        options.canvas === 'draft'
+            ? async () => {
+                  selection ??= await flowDraftsService.canvasForTestChat(chatflow)
+                  return { ...selection, tryOwner }
+              }
+            : undefined
+    )
     await refuseUploads(req)
     const streaming = isStreamingRequest(req)
     const source = 'playground'
-    const tryOwner = tryOwnerFor(caller, req.user?.id)
+    const recheckCanvasAccess = options.canvas === 'live' && caller.via === 'api_key' ? options.recheckCanvasAccess : undefined
     const run = (extra: { signal?: AbortSignal; onEvent?: (event: { type: string }) => void } = {}) =>
-        harnessesService.startCanvasRun(chatflow, req.body || {}, { source, caller, tryOwner, canvas: options.canvas, ...extra })
+        harnessesService.startCanvasRun(chatflow, req.body || {}, {
+            source,
+            caller,
+            tryOwner,
+            canvas: options.canvas,
+            recheckCanvasAccess,
+            ...(selection && { selection }),
+            ...extra
+        })
     if (!streaming) {
-        const outcome = await run()
-        assertVerifiedDeliveryDeadline(outcome.payload)
+        const outcome = await run(recheckCanvasAccess ? { signal: watchClientDisconnect(res) } : {})
+        assertVerifiedHarnessDelivery(outcome.payload)
         return res.json({
             chatId: outcome.chatId,
             run: outcome.run,
@@ -82,25 +103,14 @@ export async function runHarnessCanvasChat(
         const outcome = await run({
             signal,
             onEvent: (event) => {
-                const shaped = event as { type: string; phase?: string; trustedOutput?: boolean }
-                if (shaped.trustedOutput && (shaped.type === 'final' || (shaped.type === 'partial' && shaped.phase === 'answer')))
+                if (isVerifiedAnswerEvent(event) || (selection && 'draftAuthority' in selection && event.type === 'final'))
                     deferred.push(event)
                 else write(`harness.${event.type}`, event)
             }
         })
         const images = harnessesService.chatImages((outcome.payload as { artifacts?: unknown } | undefined)?.artifacts)
         if (signal.aborted) throw new AppError(StatusCodes.BAD_REQUEST, 'Run was cancelled.')
-        assertVerifiedDeliveryDeadline(outcome.payload)
-        const payload = (outcome.payload || {}) as {
-            trustedOutput?: boolean
-            artifacts?: unknown[]
-            trace?: { handoff?: { reason?: string } }
-        }
-        if (
-            (payload.trustedOutput || payload.trace?.handoff?.reason === 'trustedOutput') &&
-            images.length !== (payload.artifacts?.length || 0)
-        )
-            throw new AppError(StatusCodes.INTERNAL_SERVER_ERROR, 'Verified attachments could not be delivered.')
+        assertVerifiedHarnessDelivery(outcome.payload, images.length, signal)
         if (images.length) write('artifacts', images)
         for (const event of deferred) write(`harness.${event.type}`, event)
         write('harness.recorded', {

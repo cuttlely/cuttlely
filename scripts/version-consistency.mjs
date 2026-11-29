@@ -1,4 +1,4 @@
-// Release-facing notices and example pins must follow the root product version.
+// Stable notices and example pins follow the published stable release.
 // This deliberately does not scan changelogs, audit records, or arbitrary version mentions.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -83,11 +83,26 @@ const COMPANION_PINS = {
 }
 export const RELEASE_DOC_FILES = [...new Set([...RELEASE_SPOTS.map((spot) => spot.file), ...Object.keys(COMPANION_PINS)])]
 
+export function latestStableVersion(changelog) {
+    const match = /^## \[(\d+\.\d+\.\d+)\][ \t]+-[ \t]+\d{4}-\d{2}-\d{2}(?:[ \t]|$)/m.exec(changelog)
+    if (!match) throw new Error('CHANGELOG.md has no dated stable release heading')
+    return match[1]
+}
+
+// Prerelease artifacts have their own package instructions. The website and
+// repository install instructions continue to describe the stable channel.
 // Draft headlines sit above the current one with a visible "Upcoming" label. Promote
 // only the requested version; earlier release descriptions and their links retain their dates.
-export function releaseDocText(file, source, previous, version) {
-    if (previous === version) return source
-    const replaceVersion = (value) => value.replace(VERSION, (found) => (found === previous ? version : found))
+export function releaseDocText(file, source, previous, version, previousStable = previous) {
+    const cli = file === 'packages/cli/README.md'
+    const widget = file === 'packages/chat-widget/README.md'
+    const prerelease = version.split('+', 1)[0].includes('-')
+    const previousPrerelease = previous.split('+', 1)[0].includes('-')
+    const packageDocs = cli || widget
+    if (prerelease && !packageDocs) return source
+    const sourceVersion = packageDocs ? previous : previousStable
+    if (sourceVersion === version) return source
+    const replaceVersion = (value) => value.replace(VERSION, (found) => (found === sourceVersion ? version : found))
     const lines = source.split('\n')
     for (const spot of RELEASE_SPOTS.filter((spot) => spot.file === file)) {
         if (spot.label === 'release headline' || spot.label === 'New in heading') continue
@@ -100,6 +115,20 @@ export function releaseDocText(file, source, previous, version) {
     const companion = COMPANION_PINS[file]
     if (companion) {
         for (const { line } of currentLines(source, false)) lines[line - 1] = lines[line - 1].replace(companion, replaceVersion)
+    }
+    if (packageDocs && (prerelease || previousPrerelease)) {
+        const suffix = prerelease ? `@${version}` : ''
+        for (const { line } of currentLines(source, false)) {
+            lines[line - 1] = cli
+                ? lines[line - 1]
+                      .replace(/\b(npx cuttlely|npm install -g cuttlely)(?:@[\w.-]+)?(?=[ `])/g, `$1${suffix}`)
+                      .replace(/selects the [\w.-]+ (?:maintenance release|image)/, `selects the ${version} image`)
+                      .replace(
+                          'The full server needs the Python agent runtime that ships in the Docker image, so this package does not install the server.',
+                          'This package starts the server from its Docker image.'
+                      )
+                : lines[line - 1].replace(/(npm install @cuttlely\/chat)(?:@[\w.-]+)?$/, `$1${suffix}`)
+        }
     }
     if (path.basename(file).startsWith('README') && file !== 'docs/how-to/README.md') {
         const marker = /^(?:\*\*(?:Upcoming|次回|다음 릴리스|即将发布|即將發布)\*\* · )/
@@ -120,6 +149,9 @@ export function checkVersionConsistency(
     files = new Map()
 ) {
     if (typeof expected !== 'string' || !expected) throw new Error('package.json:1: missing root version')
+    const prerelease = expected.split('+', 1)[0].includes('-')
+    const documentationVersion = prerelease ? latestStableVersion(fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8')) : expected
+    const versionSource = prerelease ? 'latest stable in CHANGELOG.md' : 'root package.json'
     const errors = []
     for (const spot of RELEASE_SPOTS) {
         if (!files.has(spot.file)) {
@@ -133,7 +165,7 @@ export function checkVersionConsistency(
         const text = files.get(spot.file)
         const report = (line, found) =>
             errors.push(
-                `VERSION-CONSISTENCY ${spot.file}:${line} (${spot.label}): found ${found}; expected ${expected} (root package.json)`
+                `VERSION-CONSISTENCY ${spot.file}:${line} (${spot.label}): found ${found}; expected ${documentationVersion} (${versionSource})`
             )
         if (text === null) {
             report(1, '<missing file>')
@@ -149,10 +181,10 @@ export function checkVersionConsistency(
             const value = spot.values ? (text.match(spot.values) ?? []).join('\n') : text
             const versions = new Set(value.match(VERSION) ?? [])
             if (!versions.size && !(spot.expression && /\{\s*version\s*\}/.test(value))) report(line, '<missing version>')
-            for (const version of versions) if (version !== expected) report(line, version)
+            for (const version of versions) if (version !== documentationVersion) report(line, version)
         }
     }
-    return { expected, spots: RELEASE_SPOTS.length, errors }
+    return { expected: documentationVersion, spots: RELEASE_SPOTS.length, errors }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

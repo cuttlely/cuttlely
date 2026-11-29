@@ -3,7 +3,7 @@
 <p align="center">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="./assets/brand/readme/cuttlely-readme-header-dark.png">
-<img src="./assets/brand/readme/cuttlely-readme-header-light.png" alt="Cuttlely. 컨텍스트 인식 에이전트 오케스트레이션. 오픈소스, Apache-2.0." width="880">
+<img src="./assets/brand/readme/cuttlely-readme-header-light.png" alt="Cuttlely. 에이전트 애플리케이션을 위한 네이티브 플랫폼. Powered by Chromata." width="880">
 </picture>
 </p>
 
@@ -15,7 +15,32 @@
 [![npm](https://img.shields.io/npm/v/cuttlely)](https://www.npmjs.com/package/cuttlely)
 [![CI](https://github.com/cuttlely/cuttlely/actions/workflows/main.yml/badge.svg?branch=main)](https://github.com/cuttlely/cuttlely/actions/workflows/main.yml)
 
-컨텍스트 인식 에이전트 오케스트레이션. 오픈소스, Apache-2.0.
+**CUTTLELY 2.0 — Native Agentic Application Platform**
+
+**The native platform for agentic applications. Powered by Chromata.**
+
+Built for developers. Engineered for enterprise.
+
+Chromata는 Cuttlely 2.0의 기반이 되는 확장 가능한 네이티브 에이전트 하네스입니다. Cuttlely 서버를 통해 모델, 전문가, 도구, 영속 대화 상태를 조율합니다. [Chromata](./docs/reference/chromata-architecture.md).
+
+**The anatomy of intelligence.**
+
+_Specialized by design. United by Cuttlely._
+
+**Design. Execute. Verify. Understand. Scale.**
+
+| Brand        | Product identity                    | Action     |
+| ------------ | ----------------------------------- | ---------- |
+| **CUTTLELY** | Native Agentic Application Platform | Unite      |
+| **STUDIO**   | Agent Development Platform          | Design     |
+| **CHROMATA** | Scalable Native Agent Harness       | Execute    |
+| **ANCHOR**   | Trusted Intelligence Engine         | Verify     |
+| **GRASP**    | Agentic Business Intelligence       | Understand |
+| **SQWD**     | Managed Agent Infrastructure        | Scale      |
+
+**One intelligent platform. Specialized capabilities. A native execution core.**
+
+Cuttlely는 서로 연결된 다섯 기술 영역을 하나로 통합합니다. 애플리케이션의 요구 사항에 맞게 타워를 구성하세요. 각 동작은 실행 순서를 뜻하지 않습니다. [브랜드 아키텍처와 제품별 제공 상태](./docs/reference/brand-architecture.md). 아래 명령은 현재 안정 버전을 설치합니다. Cuttlely는 Apache-2.0 라이선스의 오픈소스입니다.
 
 Cuttlely에서는 AI 에이전트 팀을 시각적으로 만들고, 각 에이전트는 필요한 컨텍스트만 받으므로 게시하기 전에 모든 실행이 무엇을 쓰고 비용이 얼마인지 확인할 수 있습니다. 무엇이든 바뀌기 전에 실제 질문을 Live와 초안에서 나란히 다시 실행해 보세요.
 
@@ -26,6 +51,8 @@ npx cuttlely start
 Node 20+ 및 Docker
 
 [10분 만에 시작하기](https://cuttlely.com/quickstart/) · [GitHub에서 스타 주기](https://github.com/cuttlely/cuttlely) · [이미 플로우가 있나요? 가져오세요](https://cuttlely.com/flowise/)
+
+**2.0.0에서는 CHROMATA를 통해 네이티브 에이전트 실행을 지원합니다.** [업그레이드 안내](./docs/upgrading.md#upgrading-to-200).
 
 **1.8.0에서는 인스턴스 운영자가 작업을 중지하고 PostgreSQL 스토리지 업그레이드 진행 상황을 확인할 수 있습니다.** [업그레이드 안내](./docs/upgrading.md#upgrading-to-180).
 
@@ -51,7 +78,7 @@ Node 20+ 및 Docker
 
 **1.7.6은 가져온 에이전트 팀 검증과 로컬 사용자 관리를 개선합니다.** **Import & verify**가 저장된 쿼리의 날짜·기간·숫자 테스트 값을 안전하게 선택하며, 아직 게시하지 않은 harness도 첫 Publish 전에 시험할 수 있습니다. **User Management**에 비밀번호 재설정 링크, Disable/Reactivate, **View team access**가 추가되었습니다. 대기 중인 초대는 실제 상태로 표시되고, 다시 초대하지 않고 팀 역할을 바꿀 수 있습니다. [가져오기와 검증](./docs/how-to/import-verify.md) · [사용자와 팀 관리](./docs/how-to/users-without-authkit.md). [모델 비용 추정치](./docs/reference/model-list.md)에는 Together AI Kimi K3의 현재 표준 요금을 반영했습니다.
 
-최신 안정 버전은 **1.8.0**입니다. 이미지 `1.8.0`를 지정하거나 `cuttlely@1.8.0`를 설치하세요. [1.8.0 릴리스 노트](https://github.com/cuttlely/cuttlely/releases/tag/v1.8.0) · [변경 기록](./CHANGELOG.md).
+최신 안정 버전은 **2.0.0**입니다. 이미지 `2.0.0`를 지정하거나 `cuttlely@2.0.0`를 설치하세요. [2.0.0 릴리스 노트](https://github.com/cuttlely/cuttlely/releases/tag/v2.0.0) · [변경 기록](./CHANGELOG.md).
 
 **1.7.0은 보안 예외 릴리스입니다. 이전 버전에서 업그레이드하는 경우 작업이 필요합니다.** 데이터베이스, 암호화 키, 설정을 백업한 다음, 브라우저 관리에서 잠기지 않도록 배포 전에 [운영자 지정 및 복구](./docs/how-to/instance-operator.md)를 읽으세요. 호스트 로그 일회용 코드로 하는 신청, `CUTTLELY_INSTANCE_OPERATOR`, 액세스 키 적용이 기본적으로 꺼져 있다는 점을 포함한 전체 체크리스트는 [업그레이드 주의사항](./docs/upgrading.md)("1.7.0 security-exception upgrade" 절)과 [변경 기록](./CHANGELOG.md)에 있습니다. 설정 코드는 첫 계정만 만들며, 호스트에서 로컬 로그인이 이미 켜져 있어야 합니다(Docker와 `npx cuttlely start`는 기본적으로 이를 켭니다). 이 코드로 서비스를 구성하거나 인스턴스 운영자를 지정할 수는 없습니다. [로그인](./docs/how-to/sign-in.md) · [처음 10분](#your-first-10-minutes).
 
@@ -301,6 +328,7 @@ Harness Prime이 질문을 나눴습니다. `baker`는 주문 가격을 계산�
 -   [Docker](./docs/how-to/docker.md). SQLite를 사용해 컨테이너 하나로 Cuttlely를 설치하고 실행합니다. `npx cuttlely`도 같은 이미지를 시작합니다.
 -   [소스에서 빌드하고 개발 서버 실행하기](./docs/how-to/from-source.md). Cuttlely를 직접 빌드해 실행하고, 라이브 리로드로 코드를 바꿉니다.
 -   [하네스](./docs/how-to/harnesses.md). 에이전트 팀을 만들고, 사용해 보고, 챗플로우에서 호출합니다.
+-   [CHROMATA 호환성 안내](./docs/reference/kraken-native-runtime.md)에서 저장된 팀의 네이티브 런타임 호환성, 도구와 다운로드 파일을 확인하고 롤백 경로를 준비하는 방법을 알아보세요.
 -   [컨텍스트와 토큰](./docs/how-to/context-and-tokens.md). 팀이 각 프롬프트를 눈앞의 일로만 한정하는 방법과, 실행이 사용한 토큰을 보여 주는 위치.
 -   [애널리스트 모드](./docs/how-to/analyst.md). 스페셜리스트에게 전용 데이터베이스를 줍니다.
 -   [ETL](./docs/how-to/etl.md). 여러분의 데이터를 불러오고, 임베딩하고, 검색합니다.
@@ -333,7 +361,7 @@ Harness Prime이 질문을 나눴습니다. `baker`는 주문 가격을 계산�
 
 Cuttlely는 Apache 2.0 라이선스의 오픈소스입니다. 릴리스마다 바뀐 내용은 [변경 기록](./CHANGELOG.md)에, 어떤 버전이 수정을 받는지는 [릴리스와 지원](./docs/releases.md)에 있습니다. 1.3.1에는 1.3.0까지의 버전을 위한 보안 수정 두 건이 들어 있습니다: [GHSA-2v98-33pc-jj6f](https://github.com/cuttlely/cuttlely/security/advisories/GHSA-2v98-33pc-jj6f), [GHSA-4p9j-8j59-gwr7](https://github.com/cuttlely/cuttlely/security/advisories/GHSA-4p9j-8j59-gwr7). 라이선스 전문은 [LICENSE.md](./LICENSE.md)에, 저작자 표시는 [NOTICE](./NOTICE)에 있습니다.
 
-Cuttlely에는 Flowise, Nous Research의 Hermes, React Flow의 오픈소스 작업이 포함되어 있습니다. [CREDITS.md](./CREDITS.md)에 각 프로젝트의 라이선스와 링크가 정리되어 있습니다.
+Cuttlely에는 Flowise와 React Flow의 오픈소스 작업이 포함되어 있습니다. [CREDITS.md](./CREDITS.md)에 각 프로젝트의 라이선스와 링크가 정리되어 있습니다.
 
 ## 연락처
 

@@ -11,15 +11,23 @@ after(() => {
 })
 
 describe('releaseVersion', () => {
-    it('reads the root package.json version', () => {
+    it('reads the stable release version from the package or changelog', () => {
         const version = releaseVersion()
         const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot(), 'package.json'), 'utf8'))
-        assert.equal(version, pkg.version)
+        assert.equal(version, pkg.version.includes('-') ? changelogLatestVersion() : pkg.version)
         assert.match(version, /^\d+\.\d+\.\d+$/)
     })
 
     it('matches the latest dated CHANGELOG heading', () => {
         assert.equal(releaseVersion(), changelogLatestVersion())
+    })
+
+    it('keeps the latest stable release on a prerelease checkout', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-version-'))
+        tmpDirs.add(dir)
+        fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'cuttlely-workspace', version: '10.0.0-rc.1' }))
+        fs.writeFileSync(path.join(dir, 'CHANGELOG.md'), '## [10.0.0-rc.1] - 2026-11-28\n## [9.9.9] - 2026-11-27\n')
+        assert.equal(releaseVersion(dir), '9.9.9')
     })
 
     it('throws when package.json has no release version', () => {

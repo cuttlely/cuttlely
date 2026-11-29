@@ -2,6 +2,8 @@
 
 This page covers how Cuttlely is versioned, what counts as a breaking change, and which versions get fixes. The [changelog](../CHANGELOG.md) lists what changed in each release.
 
+Version **2.0.0** brings Cuttlely’s five technology towers together around CHROMATA, the native agent harness. Existing installations should rehearse required tool and file workflows before changing images. [2.0 upgrade guide](./upgrading.md#upgrading-to-200).
+
 Version **1.8.0** adds controls to stop jobs before a PostgreSQL storage cutover and shows live upgrade and restore progress. API and health probes report loss of the PostgreSQL storage coordinator. See the [upgrade guide](./upgrading.md#upgrading-to-180) and [changelog](../CHANGELOG.md) for the dependency security updates.
 
 Version **1.7.17** simplifies the PostgreSQL storage upgrade and enables recovery of saved chats, runtime settings and memory notes on replacement web and worker containers. [Upgrade guide](./upgrading.md#upgrading-to-1717).

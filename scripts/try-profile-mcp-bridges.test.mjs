@@ -184,8 +184,8 @@ test(
         const live = 'trybbbb0003'
         tryFolders(live, { sticky: true })
         noteLiveTry(live)
-        const runtime = spawn(process.execPath, [runtimeScript, path.join(profiles, live)], { stdio: 'ignore' })
-        const deadRuntime = spawn(process.execPath, [runtimeScript, path.join(profiles, stale)], { stdio: 'ignore' })
+        const runtime = spawn(process.execPath, [runtimeScript, path.join(profiles, live)], { detached: true, stdio: 'ignore' })
+        const deadRuntime = spawn(process.execPath, [runtimeScript, path.join(profiles, stale)], { detached: true, stdio: 'ignore' })
         spawned.push(runtime, deadRuntime)
         const pgOfChild = (parent) => {
             for (const name of fs.readdirSync('/proc').filter((item) => /^\d+$/.test(item))) {
@@ -203,14 +203,31 @@ test(
         const liveGroup = pgOfChild(runtime.pid)
         const staleGroup = pgOfChild(deadRuntime.pid)
         spawned.push({ pid: liveGroup }, { pid: staleGroup })
-        assert.ok(
-            await waitFor(() => groupMembers(liveGroup) === 2 && groupMembers(staleGroup) === 2 && groupMembers(goneBridge.pid) === 2)
-        )
+        const groups = [liveGroup, staleGroup, goneBridge.pid, published.pid, tryLikePublished.pid]
+        assert.ok(await waitFor(() => groups.every((pgid) => groupMembers(pgid) === 2)))
         deadRuntime.kill('SIGKILL')
         assert.ok(await waitFor(() => deadRuntime.exitCode !== null || deadRuntime.signalCode !== null))
         fs.rmSync(path.join(profiles, gone), { recursive: true, force: true })
 
-        await sweepOrphanTryBridges()
+        // A container init or child subreaper can itself be running the full test suite. Mentioning
+        // a Hermes test or launcher as an argument does not make it a live runtime for adopted bridges.
+        const stat = fs.readFileSync(`/proc/${staleGroup}/stat`, 'utf8')
+        const adopter = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1])
+        assert.ok(adopter > 0 && adopter !== deadRuntime.pid)
+        const adopterCmdline = `/proc/${adopter}/cmdline`
+        const read = fs.readFileSync
+        fs.readFileSync = function (file, ...args) {
+            if (file === adopterCmdline)
+                return ['/usr/bin/node', '/cuttlely/scripts/verify.mjs', runtimeScript, '/cuttlely/scripts/hermes-lifecycle.test.mjs'].join(
+                    '\0'
+                )
+            return read.call(fs, file, ...args)
+        }
+        try {
+            await sweepOrphanTryBridges()
+        } finally {
+            fs.readFileSync = read
+        }
 
         assert.equal(groupMembers(goneBridge.pid), 0, 'a bridge of a deleted try folder still runs')
         assert.equal(groupMembers(staleGroup), 0, 'a bridge of a dead runtime still runs')

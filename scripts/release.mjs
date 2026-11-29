@@ -26,7 +26,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { checkVersionConsistency, RELEASE_DOC_FILES, releaseDocText } from './version-consistency.mjs'
+import { checkVersionConsistency, latestStableVersion, RELEASE_DOC_FILES, releaseDocText } from './version-consistency.mjs'
 
 export const VERSION_FILES = [
     'package.json',
@@ -406,14 +406,19 @@ export function dockerPlan({ image, version, sha, slug, created, multiArch, push
     const tags = imageTags(image, version)
     const labelArgs = Object.entries(imageLabels({ version, sha, slug, created })).flatMap(([k, v]) => ['--label', `${k}=${v}`])
     const tagArgs = tags.flatMap((t) => ['-t', t])
-    const local = ['build', '--platform', 'linux/amd64', ...tagArgs, ...labelArgs, '.']
+    const local = ['build', '--platform', 'linux/amd64', ...tagArgs, ...labelArgs, '-']
     let pushCommands = []
     if (push) {
         pushCommands = multiArch
-            ? [['buildx', 'build', '--platform', 'linux/amd64,linux/arm64', ...tagArgs, ...labelArgs, '--push', '.']]
+            ? [['buildx', 'build', '--platform', 'linux/amd64,linux/arm64', ...tagArgs, ...labelArgs, '--push', '-']]
             : tags.map((t) => ['push', t])
     }
     return { tags, local, push: pushCommands }
+}
+
+// Native build and buildx consume exactly the archived release revision on stdin.
+function imageCommand(args, sha) {
+    return args.at(-1) === '-' ? ['bash', ['scripts/native-build-context.sh', 'build', sha, ...args]] : ['docker', args]
 }
 
 // Preflight: every reason to refuse, in one list.
@@ -886,6 +891,15 @@ export async function main(argv = process.argv.slice(2), root = gitRoot(), deps 
         ? null
         : updateChangelog(state.changelogText, { version: state.version, date, slug: state.slug, previousTag: prevTag })
     const notes = nextChangelog ? releaseNotes(nextChangelog, state.version, { image: state.image, slug: state.slug }) : null
+    const releaseDocs = new Map()
+    if (!state.resume && nextChangelog) {
+        const previousStable = isPrerelease(state.currentVersion) ? latestStableVersion(state.changelogText) : state.currentVersion
+        for (const file of RELEASE_DOC_FILES) {
+            const source = fs.readFileSync(path.join(root, file), 'utf8')
+            releaseDocs.set(file, releaseDocText(file, source, state.currentVersion, state.version, previousStable))
+        }
+        problems.push(...checkVersionConsistency(root, state.version, releaseDocs).errors)
+    }
     const plan = state.localImage
         ? dockerPlan({
               image: state.image,
@@ -904,18 +918,22 @@ export async function main(argv = process.argv.slice(2), root = gitRoot(), deps 
         if (!state.resume) {
             lines.push('pnpm verify')
             lines.push(`set "version" to ${state.version} in ${formatList(VERSION_FILES)}`)
-            lines.push('promote prepared release headlines and update current install pins')
+            lines.push(
+                isPrerelease(state.version)
+                    ? 'update the prerelease package instructions and retain stable install pins'
+                    : 'promote prepared release headlines and update current install pins'
+            )
             lines.push(`CHANGELOG.md: "## [${state.version}] - ${date}", a fresh "## [Unreleased]", compare links`)
             lines.push(formatCommand('git', ['commit', '-m', `Release v${state.version}`]))
             lines.push(formatCommand('git', ['tag', '-a', `v${state.version}`, '-m', `Cuttlely ${state.version}`]))
         }
         if (state.localImage) {
-            lines.push(formatCommand('docker', plan.local))
+            lines.push(formatCommand(...imageCommand(plan.local, state.resume ? state.head : '<release commit>')))
             if (!opts.skipImageCheck) lines.push(`start ${plan.tags[0]} with a temporary volume and wait for /api/v1/ping to answer pong`)
         }
         if (!opts.local) {
             lines.push(formatCommand('git', ['push', '--atomic', 'origin', 'HEAD:main', `refs/tags/v${state.version}`]))
-            for (const cmd of plan.push) lines.push(formatCommand('docker', cmd))
+            for (const cmd of plan.push) lines.push(formatCommand(...imageCommand(cmd, state.resume ? state.head : '<release commit>')))
             if (!opts.push)
                 lines.push(
                     `wait for the ${RELEASE_IMAGE_WORKFLOW} run for v${state.version} to pass and ${state.workflowImage}:${state.version} to be available`
@@ -972,13 +990,6 @@ export async function main(argv = process.argv.slice(2), root = gitRoot(), deps 
         run('pnpm', ['verify'], { cwd: root, capture: false, env: { CUTTLELY_VERIFY_DISK_LOSS: '1' } })
 
         step(`Bump to ${state.version} and update CHANGELOG.md`)
-        const releaseDocs = new Map()
-        for (const file of RELEASE_DOC_FILES) {
-            const source = fs.readFileSync(path.join(root, file), 'utf8')
-            releaseDocs.set(file, releaseDocText(file, source, state.currentVersion, state.version))
-        }
-        const { errors } = checkVersionConsistency(root, state.version, releaseDocs)
-        if (errors.length) throw new ReleaseError(errors.join('\n'))
         for (const file of VERSION_FILES) {
             const full = path.join(root, file)
             fs.writeFileSync(full, setPackageVersion(fs.readFileSync(full, 'utf8'), state.version))
@@ -1024,8 +1035,8 @@ export async function main(argv = process.argv.slice(2), root = gitRoot(), deps 
         if (existing.status === 0 && existing.stdout === sha) {
             say('  Already built from this commit.')
         } else {
-            say(`  ${formatCommand('docker', realPlan.local)}`)
-            run('docker', realPlan.local, { cwd: root, capture: false })
+            say(`  ${formatCommand(...imageCommand(realPlan.local, sha))}`)
+            run(...imageCommand(realPlan.local, sha), { cwd: root, capture: false })
         }
         if (!opts.skipImageCheck) {
             step('Start the image and wait for /api/v1/ping')
@@ -1057,8 +1068,8 @@ export async function main(argv = process.argv.slice(2), root = gitRoot(), deps 
     if (opts.push) {
         step(`Push ${realPlan.tags.join(' and ')}${state.multiArch ? ' (linux/amd64 and linux/arm64)' : ' (linux/amd64)'}`)
         for (const cmd of realPlan.push) {
-            say(`  ${formatCommand('docker', cmd)}`)
-            run('docker', cmd, { cwd: root, capture: false })
+            say(`  ${formatCommand(...imageCommand(cmd, sha))}`)
+            run(...imageCommand(cmd, sha), { cwd: root, capture: false })
         }
     }
 
@@ -1213,12 +1224,15 @@ async function publishNpmPackages(opts, root, deps) {
     for (const [label, ok] of checks)
         log(`  ${ok === true ? 'ok  ' : typeof ok === 'string' ? '--  ' : 'FAIL'} ${label}${typeof ok === 'string' ? `: ${ok}` : ''}`)
 
+    const distributionTag = isPrerelease(version) ? 'next' : null
+    const publishTagArgs = distributionTag ? ['--tag', distributionTag] : []
+    const tagOption = distributionTag ? ' --tag ' + distributionTag : ''
     const plan = [
         'pnpm --dir packages/chat-widget build',
         'npm pack --dry-run (packages/cli)',
         'npm pack --dry-run (packages/chat-widget)',
-        'npm publish ./packages/cli (skipped when that version is already on npm)',
-        'npm publish ./packages/chat-widget (skipped when that version is already on npm)'
+        `npm publish ./packages/cli${tagOption} (skipped when that version is already on npm)`,
+        `npm publish ./packages/chat-widget${tagOption} (skipped when that version is already on npm)`
     ]
     if (opts.dryRun) {
         stepTitle('Plan (nothing below runs in a dry run)')
@@ -1261,7 +1275,7 @@ async function publishNpmPackages(opts, root, deps) {
                 log(`  ${spec} is already on npm, skipped`)
                 continue
             }
-            const args = ['publish', dir, '--userconfig', userconfig]
+            const args = ['publish', dir, ...publishTagArgs, '--userconfig', userconfig]
             const published = exec('npm', args, { cwd: root, allowFail: true })
             if (published.status !== 0) throw new ReleaseError(commandFailed(published, 'npm', args, token))
             log(`  published ${dir}`)

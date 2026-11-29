@@ -4,7 +4,7 @@
 
 开发环境、测试和环境变量以英文 [CONTRIBUTING.md](../CONTRIBUTING.md) 为准。
 
-Cuttlely 是一个服务器：具名的 Hermes harness，以及按名字选用 harness 的对话流。本地同时启动 Cuttlely 与 Hermes：
+Cuttlely 服务器可通过 Chromata 运行具名的智能体团队，也可从对话流调用这些团队。在仓库根目录启动 Cuttlely：
 
 ```bash
 pnpm install

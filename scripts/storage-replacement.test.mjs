@@ -14,12 +14,13 @@ import { test } from 'node:test'
 import { promisify } from 'node:util'
 import { dataEnv, freePort, request, startServer, waitForPing } from './upgrade-check.mjs'
 import { smokeFlow } from './smoke-server.mjs'
+import { legacyRuntimeFixture, nativePackageRoot } from './kraken-package-fixture.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const server = createRequire(path.join(root, 'packages/server/package.json'))
 
 function runtimeMessage(env, write, message, member) {
-    const python = process.env.HERMES_PYTHON || path.join(root, 'hermes', '.venv', 'bin', 'python')
+    const { home: legacy, python } = legacyRuntimeFixture()
     const script = `
 import os, signal, sys
 from pathlib import Path
@@ -42,8 +43,8 @@ if sys.argv[1] == "write":
 db.close()
 `
     const result = spawnSync(python, ['-c', script, write ? 'write' : 'read', message, 'recovery-fixture-' + member], {
-        cwd: path.join(root, 'hermes'),
-        env,
+        cwd: legacy,
+        env: { ...env, PYTHONDONTWRITEBYTECODE: '1' },
         encoding: 'utf8',
         timeout: 30000
     })
@@ -55,7 +56,7 @@ db.close()
 
 function saveRuntimeSetting(env, member, value) {
     const profile = path.join(env.CUTTLELY_HERMES_HOME, 'profiles/research')
-    const python = process.env.HERMES_PYTHON || path.join(root, 'hermes', '.venv', 'bin', 'python')
+    const { home: legacy, python } = legacyRuntimeFixture()
     const script = `
 import sys
 from hermes_cli.config import atomic_config_replace, get_config_path, save_env_value
@@ -69,8 +70,8 @@ else:
     assert memory.add("user", "Remember the replacement check")["success"]
 `
     execFileSync(python, ['-c', script, member, value], {
-        cwd: path.join(root, 'hermes'),
-        env: { ...env, HERMES_HOME: profile },
+        cwd: legacy,
+        env: { ...env, HERMES_HOME: profile, PYTHONDONTWRITEBYTECODE: '1' },
         stdio: ['ignore', 'pipe', 'pipe'],
         timeout: 30000
     })
@@ -120,6 +121,46 @@ if (process.argv.includes('--fixture-worker')) {
     if (process.env.CUTTLELY_VERIFY_DISK_LOSS === '1' && skipReason) {
         throw new Error('Release verification requires the PostgreSQL disk-loss tests to run. ' + skipReason)
     }
+    test('offline room archive preserves the tagged import marker and fences stale hosts', { skip: skipReason }, async () => {
+        const { home: legacy, python } = legacyRuntimeFixture()
+        const db = await createTestDatabase()
+        const home = fs.mkdtempSync(path.join(os.tmpdir(), 'kraken-room-handoff-'))
+        try {
+            const { host, port, user, password, database } = db.connection
+            const archiveRoot = nativePackageRoot() || root
+            execFileSync(
+                python,
+                [
+                    '-B',
+                    path.join(root, 'scripts/fixtures/kraken-room-handoff.py'),
+                    path.join(archiveRoot, 'packages/etl/runtime-recovery/room_archive.py'),
+                    home
+                ],
+                {
+                    env: {
+                        ...process.env,
+                        HOME: home,
+                        HERMES_HOME: path.join(home, 'runtime'),
+                        PYTHONPATH: legacy,
+                        DATABASE_TYPE: 'postgres',
+                        DATABASE_HOST: host,
+                        DATABASE_PORT: String(port),
+                        DATABASE_USER: user,
+                        DATABASE_PASSWORD: password,
+                        DATABASE_NAME: database,
+                        CUTTLELY_SECRETKEY_OVERWRITE: randomUUID(),
+                        FLOWISE_SECRETKEY_OVERWRITE: '',
+                        PYTHONDONTWRITEBYTECODE: '1'
+                    },
+                    timeout: 45000
+                }
+            )
+        } finally {
+            await db.cleanup()
+            fs.rmSync(home, { recursive: true, force: true })
+        }
+    })
+
     for (const initial of ['new-postgres', 'existing-postgres', 'sqlite', 'shell-post-cutover-crash', 'managed-post-cutover-crash'])
         test(initial + ' recovers on empty server and worker disks', { skip: skipReason }, async () => {
             const crash = initial.endsWith('post-cutover-crash')
@@ -386,7 +427,7 @@ if (process.argv.includes('--fixture-worker')) {
                     const peer = path.join(rootDir, 'concurrent-worker')
                     await worker(peer, 'recover')
                     const envFor = (dir) => dataEnv(dir, port, { ...host, ...pg, ...stores })
-                    const python = process.env.HERMES_PYTHON || path.join(root, 'hermes', '.venv', 'bin', 'python')
+                    const { home: legacy, python } = legacyRuntimeFixture()
                     const run = async (dir, statement) => {
                         const { stdout } = await promisify(execFile)(
                             python,
@@ -399,7 +440,7 @@ from hermes_state import SessionDB
 db = SessionDB(Path(os.environ["HERMES_HOME"]) / "profiles" / "research" / "state.db")
 ` + statement
                             ],
-                            { cwd: path.join(root, 'hermes'), env: envFor(dir), timeout: 30000 }
+                            { cwd: legacy, env: { ...envFor(dir), PYTHONDONTWRITEBYTECODE: '1' }, timeout: 30000 }
                         )
                         return stdout.trim()
                     }

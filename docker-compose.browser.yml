@@ -1,0 +1,11 @@
+# Opt in on every Cuttlely service that executes native interactive browser turns.
+services:
+    cuttlely:
+        user: '1000:1000'
+        environment:
+            CUTTLELY_NATIVE_BROWSER_SESSIONS:
+        cap_drop:
+            - ALL
+        security_opt:
+            - no-new-privileges:true
+            - seccomp:./docker/native-browser-seccomp.json

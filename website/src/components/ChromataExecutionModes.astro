@@ -1,0 +1,97 @@
+---
+import { anchor, chromata, platform } from '../data/brands.mjs'
+import EngineeringManifesto from './EngineeringManifesto.astro'
+
+const onProductPage = Astro.url.pathname === chromata.url
+---
+
+<section id="execution-modes" class="cl-section" aria-labelledby="execution-modes-title" style={`--mode-router-accent: ${chromata.accent}`}>
+    <p class="cl-kicker">Chromata execution modes</p>
+    <h2 id="execution-modes-title">Two execution philosophies. One native agent harness.</h2>
+    <p>Start with Router Mode for production applications that need a repeatable execution structure. Choose Agent Mode when the chief needs to explore, adapt and decide what to do next.</p>
+
+    <div class="cl-mode-grid">
+        <article class="cl-mode-card cl-mode-router">
+            <h3>Chromata Router</h3>
+            <p class="cl-mode-tagline">Intelligent planning. Controlled execution.</p>
+            <dl>
+                <dt>Orchestration</dt><dd>The runtime schedules structured specialist tasks and their dependencies.</dd>
+                <dt>Optimization</dt><dd>Scoped context and controlled handoffs limit unnecessary inference and execution overhead.</dd>
+                <dt>Best fit</dt><dd>Enterprise applications, analytics and repeatable work that benefits from operational predictability.</dd>
+            </dl>
+            <figure>
+                <figcaption>Typical Router Mode flow</figcaption>
+                <ol class="cl-mode-flow">
+                    <li>User request</li>
+                    <li>Intelligent routing plan</li>
+                    <li>Runtime schedules specialist tasks</li>
+                    <li>Specialists and tools run</li>
+                    <li>Controlled result delivery</li>
+                </ol>
+            </figure>
+        </article>
+        <article class="cl-mode-card cl-mode-agent">
+            <h3>Chromata Agent</h3>
+            <p class="cl-mode-tagline">Autonomous reasoning. Dynamic execution.</p>
+            <dl>
+                <dt>Orchestration</dt><dd>The chief model decides whether and when to delegate through the specialist roster.</dd>
+                <dt>Optimization</dt><dd>The chief can adapt its next action as new results arrive, within configured grants and limits.</dd>
+                <dt>Best fit</dt><dd>Research, investigation and open-ended tasks that benefit from agent autonomy.</dd>
+            </dl>
+            <figure>
+                <figcaption>Typical Agent Mode flow</figcaption>
+                <ol class="cl-mode-flow">
+                    <li>User request</li>
+                    <li>Chief agent reasons about the task</li>
+                    <li>Chief delegates when needed</li>
+                    <li>Chief observes results and reasons again if needed</li>
+                    <li>Chief delivers the final answer, subject to configured output contracts</li>
+                </ol>
+            </figure>
+        </article>
+    </div>
+    <p>Router is the default for named harness runs. Select Agent Mode with <code>"mode": "agent"</code>. <a href="/developers/#choose-execution-mode">See how to select a mode</a>.</p>
+</section>
+
+<EngineeringManifesto compact={onProductPage} />
+
+<section id="router-mode" class="cl-section" aria-labelledby="router-mode-title">
+    <span id="small-context-big-answers" class="cl-anchor" aria-hidden="true"></span>
+    <h2 id="router-mode-title">Not everything needs an LLM.</h2>
+    <p>In Router Mode, a model can choose specialists and frame their tasks. The runtime starts independent steps in parallel and waits for required earlier results before starting dependent steps. Specialists receive scoped context and bounded handoffs. Models can still plan, reason and synthesize where the workload calls for it.</p>
+    <div class="cl-feature-grid cl-mode-shortcuts">
+        <article class="cl-feature-card">
+            <h3>Run an eligible tool directly</h3>
+            <p>For a compatible single-tool harness, the runtime can skip routing and final synthesis. If tool arguments can be supplied without a model, an eligible workload such as a Calculator request can complete with zero model calls.</p>
+            <ol class="cl-mode-path" aria-label="Eligible direct tool path">
+                <li>User request</li><li>Direct tool call</li><li>Result</li>
+            </ol>
+        </article>
+        <article class="cl-feature-card">
+            <h3>Skip a generative handoff</h3>
+            <p>For an eligible single specialist step, Answer Direct can return the specialist’s answer without a chief rewrite. A matching Pin First rule can execute a tested query and render its rows without a specialist model. With one specialist and no images, routing can also be skipped. A successful Pin First match can skip chief synthesis.</p>
+            <ol class="cl-mode-path" aria-label="Eligible Pin First path">
+                <li>Matched rule</li><li>Tested query</li><li>Rendered rows</li>
+            </ol>
+        </article>
+        <article class="cl-feature-card">
+            <h3>Deliver protected evidence</h3>
+            <p>Configured trusted output contracts can render source-owned fields and files without a generative rewrite. Models may still choose tools or provide interpretation. Provenance and delivery checks apply to the configured source and contract.</p>
+            <ol class="cl-mode-path" aria-label="Trusted output delivery path">
+                <li>Captured source</li><li>Contract checks</li><li>Source-owned output</li>
+            </ol>
+        </article>
+    </div>
+    <p><a href="/docs/reference/chromata-architecture/#execution-modes">Read the execution architecture</a> · <a href="/docs/reference/trusted-outputs/">Trusted output contracts</a></p>
+</section>
+
+<section id="execution-evidence" class="cl-section" aria-labelledby="execution-evidence-title">
+    <h2 id="execution-evidence-title">Execution, coordination and evidence</h2>
+    <p><strong>Chromata powers intelligence. Router disciplines execution. Anchor grounds the results.</strong></p>
+    <dl class="cl-mode-responsibilities">
+        <div><dt>Chromata Native Runtime</dt><dd>Runs agent workloads. Worker and runtime capacity shape performance and scalability.</dd></div>
+        <div><dt>Chromata Router</dt><dd>Coordinates execution in software. Structured scheduling supports predictable execution. Eligible paths can skip model routing or rewriting.</dd></div>
+        <div><dt><a href={anchor.url}>{anchor.fullName}</a></dt><dd>Protects configured source facts and records their provenance so teams can verify business outputs.</dd></div>
+    </dl>
+    <p>{platform.promise} <a href="/enterprise/#execution-controls">See the execution and evidence controls</a>.</p>
+</section>

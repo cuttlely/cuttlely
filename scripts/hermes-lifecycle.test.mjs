@@ -8,14 +8,14 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { legacyRuntimeFixture } from './kraken-package-fixture.mjs'
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const VENV_PYTHON = path.join(ROOT, 'hermes', '.venv', 'bin', 'python')
-const PYTHON = process.env.HERMES_PYTHON || (fs.existsSync(VENV_PYTHON) ? VENV_PYTHON : 'python3')
-const available = spawnSync(PYTHON, ['-c', 'import aiohttp, mcp']).status === 0
-if (!available && (process.env.CUTTLELY_REQUIRE_HERMES_RUNTIME === '1' || process.env.HERMES_PYTHON || fs.existsSync(VENV_PYTHON))) {
-    assert.fail('The configured Hermes Python must import aiohttp and mcp; repair the runtime instead of skipping lifecycle tests.')
+const releasedRuntime = process.env.CUTTLELY_LEGACY_RUNTIME_DIR ? legacyRuntimeFixture() : undefined
+const ROOT = releasedRuntime && path.dirname(releasedRuntime.home)
+const PYTHON = releasedRuntime?.python
+const available = Boolean(PYTHON && spawnSync(PYTHON, ['-c', 'import aiohttp, mcp']).status === 0)
+if (!available && (releasedRuntime || process.env.CUTTLELY_REQUIRE_HERMES_RUNTIME === '1')) {
+    assert.fail('Install the pinned 1.x writer with scripts/setup-recovery-fixture.sh.')
 }
 
 async function waitFor(check, diagnostics) {

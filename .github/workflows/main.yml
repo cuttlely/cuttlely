@@ -187,10 +187,12 @@ jobs:
                   grep -qx '# fail 0' "$RUNNER_TEMP/analyst-role.tap"
                   grep -qx '# skipped 0' "$RUNNER_TEMP/analyst-role.tap"
                   awk '/^# pass /{found=1; if ($3 < 28) exit 1} END{if (!found) exit 1}' "$RUNNER_TEMP/analyst-role.tap"
-            - name: Install the agent runtime for the disk-loss test
+            - name: Install the pinned 1.8.0 writer for upgrade tests
               run: |
                   pipx install uv==0.12.3
-                  bash scripts/setup-hermes.sh
+                  bash scripts/setup-recovery-fixture.sh "$RUNNER_TEMP/legacy-release-writer"
+            - name: Install the native verification assets
+              run: bash scripts/setup-native-verification.sh "$RUNNER_TEMP/native-verification-assets"
             - name: Postgres server settings survive container replacement
               env:
                   PGPASSWORD: postgres
@@ -211,6 +213,7 @@ jobs:
               run: pnpm --filter @cuttlely/ui test --runInBand src/views/users
             - run: pnpm test:coverage
               env:
+                  CUTTLELY_TEST_LEGACY_RUNTIME: '1'
                   PGPASSWORD: postgres
             # Fails if the live Postgres session test was skipped instead of run.
             - name: Live Postgres session test ran

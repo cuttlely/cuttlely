@@ -18,14 +18,12 @@ catalog, and the prediction API in this tree include code from that project.
 Flowise names and trademarks remain with their owners. Cuttlely is not
 affiliated with FlowiseAI.
 
-Hermes
+Managed-file helpers
 Copyright (c) 2025 Nous Research
 
-The hermes/ directory is vendored Hermes and is licensed under the MIT License.
-The MIT text is in hermes/LICENSE. Other notices under hermes/ stay with those
-components.
-Cuttlely ships a patched subset of Hermes: hermes/CUTTLELY_EXCLUDE.txt lists the
-upstream folders left out, and hermes/patches holds Cuttlely's changes.
+The native file worker retains selected MIT-licensed routines. The full
+copyright and license notices for those routines accompany the source in
+packages/harness/runtime/managed-files/NOTICE and LICENSE-hermes.
 
 React Flow
 The canvas UI is built on React Flow (the reactflow package), which is

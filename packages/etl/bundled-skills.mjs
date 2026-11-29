@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 export function installedSkillCatalog() {
     if (process.env.HERMES_BUNDLED_SKILLS?.trim()) return {}
     try {
-        return JSON.parse(fs.readFileSync(new URL('./bundled-skill-files.generated.json', import.meta.url), 'utf8'))
+        return JSON.parse(fs.readFileSync(new URL('./legacy-bundled-skill-files.json', import.meta.url), 'utf8'))
     } catch {
         return {}
     }

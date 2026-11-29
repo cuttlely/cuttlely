@@ -7,6 +7,8 @@ import { postgresMigrations } from '../database/migrations/postgres'
 import { sqliteMigrations } from '../database/migrations/sqlite'
 import { applicationStorageDependencies, StoredCanvas } from './storageDependencies'
 import { applicationPostgresOptions } from './applicationPostgres'
+import { isCredentialEnvelope, openApplicationRecord, sealApplicationRecord } from './credentialEnvelope'
+import { encryptionKeyOverwrite } from './settingAlias'
 
 const identifier = (value: string) => '"' + value.replaceAll('"', '""') + '"'
 const systemTables = new Set(['sqlite_sequence', 'migrations'])
@@ -43,6 +45,35 @@ async function destinationColumns(runner: QueryRunner, table: string): Promise<C
     )
 }
 
+// pg binds a Date to a timestamp without time zone using the application process's local clock.
+function destinationTimestamp(instant: Date, submillis = '') {
+    if (!Number.isFinite(instant.getTime())) throw new Error('Invalid source timestamp.')
+    const local = new Date(instant.getTime())
+    local.setMilliseconds(local.getMilliseconds())
+    // Two instants can share one local wall time at the end of daylight saving. The pg
+    // reader selects the earlier one. Silently copying the later one changes its expiry.
+    if (local.getTime() !== instant.getTime()) {
+        throw new Error('Use TZ=UTC for the copy and PostgreSQL application processes to preserve this ambiguous local timestamp.')
+    }
+    if (!submillis) return instant
+    // The application normally stores milliseconds. Preserve finer precision if present.
+    const wall = new Date(0)
+    wall.setUTCFullYear(instant.getFullYear(), instant.getMonth(), instant.getDate())
+    wall.setUTCHours(instant.getHours(), instant.getMinutes(), instant.getSeconds(), instant.getMilliseconds())
+    return wall.toISOString().slice(0, -1) + submillis
+}
+
+function copiedTimeText(value: string) {
+    // SQLite CURRENT_TIMESTAMP and TypeORM Date columns are UTC. Explicit offsets identify an instant too.
+    const parts = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)(\.\d{1,6})?(Z|[+-]\d{2}:?\d{2})?$/.exec(value)
+    if (!parts) return value
+    const [, day, time, fraction = '', zone = 'Z'] = parts
+    // Other zone-less fractional widths are not UTC-normalized by SQLite's entity reader.
+    if (!parts[4] && fraction && fraction.length !== 4) return value
+    if (new Date(day + 'T00:00:00Z').toISOString().slice(0, 10) !== day) throw new Error('Invalid source timestamp.')
+    return destinationTimestamp(new Date(day + 'T' + time + fraction + zone), fraction.slice(4))
+}
+
 function parameter(value: SQLInputValue, type: string) {
     if (value === null) return null
     if (
@@ -50,8 +81,10 @@ function parameter(value: SQLInputValue, type: string) {
         (typeof value === 'bigint' || typeof value === 'number' || (typeof value === 'string' && /^-?\d{12,}$/.test(value)))
     ) {
         // SQLite identity records store JavaScript epoch milliseconds. PostgreSQL expects a calendar timestamp.
-        return new Date(Number(value)).toISOString()
+        const instant = new Date(Number(value))
+        return type === 'timestamp' ? destinationTimestamp(instant) : instant.toISOString()
     }
+    if (type === 'timestamp' && typeof value === 'string') return copiedTimeText(value)
     if (type === 'bool') {
         if (['0', 'false'].includes(String(value))) return false
         if (['1', 'true'].includes(String(value))) return true
@@ -61,7 +94,25 @@ function parameter(value: SQLInputValue, type: string) {
     return typeof value === 'bigint' ? value.toString() : value
 }
 
-async function copyTable(source: DatabaseSync, runner: QueryRunner, name: string): Promise<number> {
+// SQLite treats the credential ID as text; PostgreSQL's UUID type uses canonical lowercase.
+// Rebind only a ciphertext whose authenticated row identity would change in the destination.
+async function rebindCopiedCredential(row: Record<string, SQLInputValue>, runner: QueryRunner, env: Record<string, string | undefined>) {
+    const { id, encryptedData } = row
+    if (typeof id !== 'string' || typeof encryptedData !== 'string' || !isCredentialEnvelope(encryptedData)) return
+    if (/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)) return
+    const [target] = await runner.query('SELECT $1::uuid::text AS id', [id])
+    const key = encryptionKeyOverwrite(env)
+    if (!key) throw new Error('Supply the original installation key through CUTTLELY_SECRETKEY_OVERWRITE to copy this credential.')
+    const plaintext = openApplicationRecord(encryptedData, key, ['credential', id], env)
+    row.encryptedData = sealApplicationRecord(plaintext, key, ['credential', target.id], env)
+}
+
+async function copyTable(
+    source: DatabaseSync,
+    runner: QueryRunner,
+    name: string,
+    env: Record<string, string | undefined>
+): Promise<number> {
     const table = publicTable(name)
     const columns = await destinationColumns(runner, name)
     const local = source
@@ -86,6 +137,7 @@ async function copyTable(source: DatabaseSync, runner: QueryRunner, name: string
         bytes = 0
     }
     for (const row of read.iterate()) {
+        if (name === 'credential') await rebindCopiedCredential(row, runner, env)
         const tuple = columns.map((col) => {
             const value = parameter(row[col.name], col.type)
             values.push(value)
@@ -158,8 +210,9 @@ export async function copySqliteApplication(file: string, env: Record<string, st
                 .some((col) => col.name === 'createdDate')
         )
             await runner.query('ALTER TABLE public.apikey ADD COLUMN IF NOT EXISTS "createdDate" timestamp')
+        // PostgreSQL creates its replica admission counters empty. A same-named operator table on SQLite is still unknown.
         const expected: Array<{ name: string }> = await runner.query(
-            "SELECT table_name AS name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name <> 'migrations'"
+            "SELECT table_name AS name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name NOT IN ('migrations', 'harness_request_window')"
         )
         if (tables.length !== expected.length || tables.some((name) => !expected.some((row) => row.name === name)))
             throw new Error('Source tables differ from the application schema. Account for extension and workflow tables before migrating.')
@@ -175,7 +228,7 @@ export async function copySqliteApplication(file: string, env: Record<string, st
         const report: Record<string, number> = {}
         for (const name of tables) {
             stage = 'copying and verifying ' + name
-            report[name] = await copyTable(source, runner, name)
+            report[name] = await copyTable(source, runner, name, env)
         }
         stage = 'verifying foreign keys and sequences'
         await runner.query('SET CONSTRAINTS ALL IMMEDIATE')
@@ -208,7 +261,9 @@ export async function copySqliteApplication(file: string, env: Record<string, st
             (error.message.startsWith('Resolve storage dependencies') ||
                 error.message.startsWith('Select an empty') ||
                 error.message.startsWith('Source tables differ') ||
-                error.message.startsWith('Start the current'))
+                error.message.startsWith('Start the current') ||
+                error.message.startsWith('Supply the original installation key') ||
+                error.message.startsWith('Use TZ=UTC for the copy'))
         )
             throw error
         const code = (error as { code?: string }).code

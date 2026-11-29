@@ -1,6 +1,10 @@
 ---
 import { REPO_URL } from '../../scripts/site-config.mjs'
+import { platform, towers } from '../data/brands.mjs'
+import SocialLinks from './SocialLinks.astro'
+
 const year = 2026
+const isHome = Astro.url.pathname === '/'
 ---
 
 <footer class="cl-site-footer not-content">
@@ -8,22 +12,48 @@ const year = 2026
         <a href="/" class="cl-footer-brand" aria-label="Cuttlely home">
             <img src="/logo/cuttlely-mark.svg" alt="" width="28" height="28" />
             <span>
-                <strong>Cuttlely</strong>
-                <small>Context-aware agent orchestration. Open source, Apache-2.0.</small>
+                <strong>{platform.name}</strong>
+                <small>{platform.identity}</small>
             </span>
         </a>
         <nav aria-label="Footer">
-            <a href="/docs/">Docs</a>
-            <a href="/quickstart/">Quickstart</a>
-            <a href="/changelog/">Changelog</a>
-            <a href="/faq/">FAQ</a>
-            <a href="/security/">Security policy</a>
-            <a href="/credits/">Credits</a>
-            <a href={`${REPO_URL}/blob/main/LICENSE.md`}>License</a>
-            <a href={`${REPO_URL}/blob/main/CONTRIBUTING.md`}>Contributing</a>
-            <a href={REPO_URL}>GitHub</a>
-            <a href="mailto:info@cuttlely.com">info@cuttlely.com</a>
+            <div class="cl-footer-group">
+                <h2>Platform</h2>
+                <ul>
+                    <li><a href={platform.url}>Platform overview</a></li>
+                    {towers.map((tower) => <li><a href={tower.url}>{tower.name}</a></li>)}
+                    <li><a href="/enterprise/">Enterprise</a></li>
+                </ul>
+            </div>
+            <div class="cl-footer-group">
+                <h2>Resources</h2>
+                <ul>
+                    <li><a href="/quickstart/">Quickstart</a></li>
+                    <li><a href="/developers/">Developers</a></li>
+                    <li><a href="/docs/">Documentation</a></li>
+                    <li><a href={platform.learn}>Videos and tutorials</a></li>
+                    <li><a href="/benchmarks/">Benchmarks</a></li>
+                    <li><a href="/faq/">FAQ</a></li>
+                </ul>
+            </div>
+            <div class="cl-footer-group">
+                <h2>Project</h2>
+                <ul>
+                    <li><a href="/introducing-2-0/">Introducing Cuttlely 2.0</a></li>
+                    <li><a href="/changelog/">Changelog</a></li>
+                    <li><a href="/security/">Security policy</a></li>
+                    <li><a href={REPO_URL}>GitHub</a></li>
+                    <li><a href={`${REPO_URL}/blob/main/CONTRIBUTING.md`}>Contributing</a></li>
+                    <li><a href="mailto:info@cuttlely.com">Contact</a></li>
+                </ul>
+                {isHome && (
+                    <details class="cl-footer-social">
+                        <summary>Social channels</summary>
+                        <SocialLinks />
+                    </details>
+                )}
+            </div>
         </nav>
-        <p class="cl-copyright">Copyright {year} The Cuttlely Authors. Apache License 2.0. Includes open-source code from other projects, see <a href="/credits/">Credits</a>.</p>
+        <p class="cl-copyright">Copyright {year} The Cuttlely Authors. Published Cuttlely 1.x releases use the <a href={`${REPO_URL}/blob/main/LICENSE.md`}>Apache License 2.0</a>. <a href="/credits/">Third-party credits</a>.</p>
     </div>
 </footer>

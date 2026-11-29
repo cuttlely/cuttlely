@@ -4,7 +4,7 @@ English | [中文](./README-ZH.md)
 
 Node server for Cuttlely. It serves chat flows, harnesses, and `POST /api/v1/prediction/:id`.
 
-Start Cuttlely and Hermes together from the repository root:
+Start Cuttlely from the repository root:
 
 ```bash
 bash scripts/start-cuttlely.sh

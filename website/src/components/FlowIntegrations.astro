@@ -1,0 +1,69 @@
+---
+import path from 'node:path'
+import { Icon } from '@astrojs/starlight/components'
+import { mediaUrl as versionedMedia } from '../../scripts/media-version.mjs'
+
+const mediaUrl = (url: string) => versionedMedia(url, path.resolve(process.cwd(), 'public'))
+---
+
+<section id="every-flow-an-mcp-server" class="cl-section" aria-labelledby="mcp-title">
+    <div class="cl-center">
+        <p class="cl-kicker">MCP</p>
+        <h2 id="mcp-title" class="cl-display">Every flow an MCP server.</h2>
+        <p class="cl-lead">Other agents can call your Live flow over MCP. Your edits wait in a draft until you publish, and side-by-side replay shows what changed first.</p>
+    </div>
+    <ul class="cl-steps">
+        <li><strong>Off until you turn it on.</strong> Turn on MCP Server for a flow and you get an endpoint and a bearer token.</li>
+        <li><strong>Live or published flows only, each flow is one tool call.</strong> Calls run the published version, never the draft, with no memory between calls.</li>
+    </ul>
+    <p>Works with MCP clients via mcp-remote.</p>
+    <a class="cl-link-arrow" href="/docs/api/#mcp-endpoint">MCP endpoint guide <Icon name="right-arrow" /></a>
+</section>
+
+<section id="integrations" class="cl-section cl-band" aria-labelledby="integrations-orchestrate-title">
+    <span id="call-your-flows-from-orchestrate" class="cl-anchor" aria-hidden="true"></span>
+    <p class="cl-kicker">Integrations</p>
+    <h2 id="integrations-orchestrate-title" class="cl-display">Call your flows from IBM watsonx Orchestrate</h2>
+    <p>Cuttlely agents answer over a standard chat API, so enterprise platforms can call them. Here's one we tested live: IBM watsonx Orchestrate.</p>
+    <ul class="cl-checks">
+        <li>
+            <strong>External agent.</strong> Register a published chatflow under <strong>AI Gateway</strong> → <strong>Agent directory</strong> →
+            <strong>Add agent</strong>. A native agent calls it as a collaborator, and chats keep context across turns. The flow must be private and accept a key with prediction access; enforcement off uses the legacy binding.
+            <a href="/docs/how-to/orchestrate/">Orchestrate guide</a>.
+        </li>
+        <li>
+            <strong>MCP toolkit.</strong> The guide shows how to import a flow with MCP Server turned on as a remote MCP toolkit.
+            <a href="/docs/how-to/orchestrate-mcp/">MCP toolkit guide</a>.
+        </li>
+    </ul>
+    <figure class="cl-demo-window">
+        <div class="cl-video-stage">
+            <video
+                class="cl-demo-video"
+                data-demo-video
+                controls
+                playsinline
+                preload="none"
+                width="1280"
+                height="720"
+                poster={mediaUrl('/media/orchestrate-demo-poster.webp')}
+                aria-label="Demo video: a Cuttlely agent called from IBM watsonx Orchestrate, with captions"
+                aria-describedby="cl-orchestrate-caption"
+            >
+                <source src={mediaUrl('/media/orchestrate-demo.mp4')} type="video/mp4" />
+            </video>
+            <button type="button" class="cl-play-overlay" data-play-with-sound aria-label="Play the Orchestrate demo with sound">
+                <svg viewBox="0 0 24 24" width="36" height="36" aria-hidden="true">
+                    <path d="M8 5v14l12-7z" fill="currentColor" />
+                </svg>
+            </button>
+        </div>
+        <figcaption id="cl-orchestrate-caption" class="cl-demo-caption">
+            A 72-second narrated walkthrough with captions. A Cuttlely flow is added in Orchestrate as an external agent, a native agent hands it
+            questions, the flow remembers the chat, and a wrong key gets no answer.
+        </figcaption>
+    </figure>
+    <p>
+        <a class="cl-link-arrow" href="/docs/api/#call-a-chatflow-from-orchestrate">External agent guide <Icon name="right-arrow" /></a>
+    </p>
+</section>

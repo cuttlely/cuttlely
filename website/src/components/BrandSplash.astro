@@ -1,0 +1,18 @@
+---
+import { Image } from 'astro:assets'
+import { brandArtwork } from '../data/brand-artwork.mjs'
+import BrandIcon from './BrandIcon.astro'
+const { brand } = Astro.props
+const artwork = brandArtwork[brand.artwork]
+---
+
+<figure class="cl-brand-splash" style={`--tower-accent: ${brand.accent}`}>
+    <div class="cl-splash-orbit" aria-hidden="true"></div>
+    <Image src={artwork.image} alt={artwork.alt} widths={[240, 320, 480]} sizes="(min-width: 64rem) 320px, 240px" loading="eager" class="cl-splash-mascot" />
+    <figcaption>
+        <span class="cl-splash-marker" aria-hidden="true">
+            {typeof brand.icon === 'string' ? <img src={brand.icon} alt="" width="28" height="28" /> : <BrandIcon icon={brand.icon} />}
+        </span>
+        <strong>{brand.name}</strong><span>{brand.action}</span>
+    </figcaption>
+</figure>

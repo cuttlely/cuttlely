@@ -1,4 +1,4 @@
-import { saveRuntimeSetting } from './side-store-postgres.mjs'
+import { harnessUsesPostgres, saveRuntimeSetting } from './side-store-postgres.mjs'
 import { recordEntries, recordExists } from './record-files.mjs'
 import { defaultEvidenceBytes, evidenceBudget, specialistContextModel } from './evidence-budget.mjs'
 import crypto from 'node:crypto'
@@ -911,7 +911,7 @@ function noteTreeMutation(logical) {
     if (typeof profileWriteTest.beforeTreeMutation === 'function') profileWriteTest.beforeTreeMutation(logical)
 }
 
-function readTextNoFollow(file, hook = false) {
+function readTextNoFollow(file, hook = false, maxBytes = Infinity) {
     const parent = path.dirname(path.resolve(file))
     const opened = openDirNoFollow(parent)
     if (!opened) return null
@@ -941,6 +941,7 @@ function readTextNoFollow(file, hook = false) {
             const rootReal = containingRootReal(file)
             if (!rootReal || !insideRoot(rootReal, fileReal)) throwLink(file)
         }
+        if (st.size > maxBytes) throw new HarnessError('profile_size', 'The profile file exceeds the inspection limit.')
         const text = fs.readFileSync(fileFd, 'utf8')
         // Check again after the read, so text from a file that left the root meanwhile is not returned.
         if (process.platform === 'linux') {
@@ -1129,6 +1130,28 @@ export function profileEnvPath(name) {
 
 export function readProfileEnv(name) {
     return readEnvFile(profileEnvPath(name))
+}
+
+// Only labels leave this inspection. Read legacy profile files with the same directory
+// descriptors used for runtime settings, including when a draft is unpublished.
+export function specialistFileServiceRequirements(profile, credentials) {
+    try {
+        const configText = readTextNoFollow(path.join(profileDir(profile), 'config.yaml'), false, 2 * 1024 ** 2)
+        const yaml = createRequire(new URL('../components/package.json', import.meta.url))('js-yaml')
+        const config = (configText && yaml.load(configText, { schema: yaml.JSON_SCHEMA })) || {}
+        const env = readProfileEnv(profile)
+        const needs = []
+        if (
+            config.file_tools?.hosted_ocr !== false &&
+            (credentials?.FIRECRAWL_API_KEY || env.FIRECRAWL_API_KEY || process.env.FIRECRAWL_API_KEY)
+        )
+            needs.push('configured hosted document OCR')
+        if (config.lsp?.enabled !== false && (config.lsp?.enabled === true || Object.keys(config.lsp?.servers || {}).length > 0))
+            needs.push('configured workspace language server')
+        return needs
+    } catch {
+        return ['unverified workspace file service configuration']
+    }
 }
 
 function isGatewayPair(env) {
@@ -1506,10 +1529,31 @@ function resolveRoster(record, profileName = record.name) {
     return { chiefModel, specialists, mixed }
 }
 
-function chiefPrompt(record, options = {}) {
+export function chiefRoleDescription(specialist, analystCount) {
+    const tools = [
+        ...(specialist.modules || []).map((mod) => mod.nodeName || mod.label),
+        ...(specialist.mcpServers || []).map((mcp) => mcp.nodeName || mcp.label || mcp.serverName)
+    ].filter(Boolean)
+    const modelName = describedModel(specialist.model)
+    const modelNote = modelName ? ` Model: ${modelName}.` : ''
+    const tablesNote = analystCount > 1 ? analystTablesNote(specialist) : ''
+    const description = `- ${specialist.name}: ${specialistSummary(specialist)} Tools: ${
+        tools.join(', ') || 'none'
+    }.${tablesNote}${modelNote}`
+    if (!specialist.shell && !specialist.browser && !specialist.codeExecution) {
+        return description + `\n  ${specialist.name} does not have shell, browser, or code execution.`
+    }
+    return description
+}
+
+export function chiefPrompt(record, options = {}) {
     const specialists = options.specialists || record.specialists || []
     const lines = [`You are Harness Prime for the "${record.name}" harness.`]
-    lines.push('You may only use run_specialist, memory, and session_search.')
+    lines.push(
+        options.offeredTools
+            ? `Your available tools are ${options.offeredTools.join(', ')}.`
+            : 'You may only use run_specialist, memory, and session_search.'
+    )
     lines.push('Do not use delegate_task. Specialists run in their own profiles.')
     lines.push('Call run_specialist with the specialist name and the task.')
     lines.push('If one specialist fails, answer from the specialists that finished and name the failure.')
@@ -1517,19 +1561,12 @@ function chiefPrompt(record, options = {}) {
     if (analystCount === 1) lines.push(CHIEF_ANALYST)
     if (analystCount > 1) lines.push(CHIEF_ANALYSTS)
     if (record.chief?.instructions) lines.push(`Instructions: ${record.chief.instructions}`)
+    if (options.compactRoster)
+        lines.push('Use describe_specialist to review a role’s duties, tools and source scope before delegating when needed.')
     lines.push('Specialists:')
     for (const specialist of specialists) {
-        const tools = [
-            ...(specialist.modules || []).map((mod) => mod.nodeName || mod.label),
-            ...(specialist.mcpServers || []).map((mcp) => mcp.nodeName || mcp.label || mcp.serverName)
-        ].filter(Boolean)
-        const modelName = describedModel(specialist.model)
-        const modelNote = modelName ? ` Model: ${modelName}.` : ''
-        const tablesNote = analystCount > 1 ? analystTablesNote(specialist) : ''
-        lines.push(`- ${specialist.name}: ${specialistSummary(specialist)} Tools: ${tools.join(', ') || 'none'}.${tablesNote}${modelNote}`)
-        if (!specialist.shell && !specialist.browser && !specialist.codeExecution) {
-            lines.push(`  ${specialist.name} does not have shell, browser, or code execution.`)
-        }
+        if (options.compactRoster) lines.push(`- ${specialist.name}`)
+        else lines.push(chiefRoleDescription(specialist, analystCount))
     }
     return lines.filter(Boolean).join('\n')
 }
@@ -1858,6 +1895,10 @@ export function specialistSoul(specialist, env = process.env) {
     return lines.join('\n') + '\n'
 }
 
+export function playbookMarkdown(playbook) {
+    return ['---', `name: ${playbook.name}`, `description: ${yamlQuote(playbook.description)}`, '---', '', playbook.content, ''].join('\n')
+}
+
 // Each playbook is a Hermes skill: skills/harness-playbooks/<name>/SKILL.md. Folders for playbooks that were
 // removed are deleted; nothing outside harness-playbooks is touched.
 export function writePlaybooks(dir, playbooks) {
@@ -1889,16 +1930,7 @@ export function writePlaybooks(dir, playbooks) {
             keep.add(playbook.name)
             const folder = path.join(root, playbook.name)
             ensureChildDir(booksFd, root, playbook.name, fds, anchor)
-            const text = [
-                '---',
-                `name: ${playbook.name}`,
-                `description: ${yamlQuote(playbook.description)}`,
-                '---',
-                '',
-                playbook.content,
-                ''
-            ].join('\n')
-            writeIfChanged(path.join(folder, 'SKILL.md'), text)
+            writeIfChanged(path.join(folder, 'SKILL.md'), playbookMarkdown(playbook))
         }
         for (const entry of namesIn(booksFd, root)) {
             if (!entry || entry === '.' || entry === '..') continue
@@ -3317,10 +3349,23 @@ function linkedProfileDirs(record, profileName = record?.name) {
     return [...dirs].filter(isLink)
 }
 
+// This is a missing local tree only. The boot caller separately proves the stored Live canvas and generation.
+export function needsPublishedProfileRecovery(record) {
+    return Boolean(
+        harnessUsesPostgres() &&
+            process.env.CUTTLELY_HARNESS_QUEUE?.trim().toLowerCase() === 'external' &&
+            record?.workspaceId &&
+            record.chatflowId &&
+            record.createdAt &&
+            !record.tryId &&
+            !lstatNoFollow(profileDir(record.name))
+    )
+}
+
 // Runs at server start, before the gateway answers and so before Hermes loads any profile. Recompiles each saved
 // harness whose published profile directory is on disk from an older compiler. Profiles never compiled stay uncompiled, and
 // a second run finds nothing to do. The caller holds the profile lock.
-export function recompileOutdatedProfiles(records, { log = console } = {}) {
+export function recompileOutdatedProfiles(records, { log = console, recoverMissing = false } = {}) {
     const results = []
     for (const record of records) {
         if (!record?.name) continue
@@ -3351,7 +3396,7 @@ export function recompileOutdatedProfiles(records, { log = console } = {}) {
         }
         let outdated
         try {
-            outdated = parkedStale || profileOutdated(record)
+            outdated = parkedStale || profileOutdated(record) || (recoverMissing && needsPublishedProfileRecovery(record))
         } catch (error) {
             results.push({ name: record.name, status: 'failed', error: error.message })
             continue

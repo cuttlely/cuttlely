@@ -28,6 +28,6 @@ export const {
         context: RecordContext | undefined,
         env?: Record<string, string | undefined>
     ): string
-    sealApplicationRecord(plaintext: string, passphrase: string, context: RecordContext): string
+    sealApplicationRecord(plaintext: string, passphrase: string, context: RecordContext, env?: Record<string, string | undefined>): string
     parseAuthenticatedCredential(plaintext: string | undefined): Record<string, unknown>
 }

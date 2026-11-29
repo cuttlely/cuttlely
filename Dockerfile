@@ -1,31 +1,18 @@
-# Build Cuttlely and the vendored Hermes runtime.
 # docker build -t cuttlely .
-#
-# Hermes uv.lock installs on CPython 3.14 with glibc wheels. Alpine/musl is not
-# that lockfile's environment. Bookworm is glibc 2.36, and the sqlite3 napi
-# prebuild needs GLIBC_2.38 and GLIBCXX_3.4.31, so this image is Debian trixie.
-# Node stays 24. The harness queue uses node:sqlite.
-#
-# Render sets PORT. The server listens on HOST:PORT. The start script defaults
-# PORT to 43117 only when the platform did not set it.
-# scripts/start-cuttlely.sh starts Hermes on 127.0.0.1 and then Cuttlely.
-#
-# Two stages. The build stage has the compilers and every package the build needs. The runtime stage gets the
-# built tree with production packages only, Hermes and its Python, and the system packages Cuttlely runs with.
-
+# Debian trixie provides the glibc and libstdc++ versions needed by the SQLite prebuild.
+# Node stays on 24 for the harness queue and its node:sqlite storage.
 FROM node:24-trixie-slim AS build
 
-# uv is pinned to the release hermes/pm/lock.json pins and checked against the same sha256. To update it, change
-# UV_VERSION and both checksums (linux-x64 and linux-arm64 in hermes/pm/lock.json).
-ARG TARGETARCH
-ARG UV_VERSION=0.12.3
+# Retain the old native-only build argument for existing deployment files.
+ARG INCLUDE_BUNDLED_RUNTIME=0
+RUN test "$INCLUDE_BUNDLED_RUNTIME" = 0
 
-RUN echo "Cuttlely image, step 1 of 5: build tools (a few minutes on the first build)" \
+RUN echo "Cuttlely image, step 1 of 4: build tools (a few minutes on the first build)" \
     && apt-get update && apt-get install -y --no-install-recommends \
         bash \
         ca-certificates \
         curl \
-        python3 \
+        python3 python3-pip \
         make \
         g++ \
         build-essential \
@@ -37,42 +24,33 @@ RUN echo "Cuttlely image, step 1 of 5: build tools (a few minutes on the first b
         libgif-dev \
         librsvg2-dev \
     && rm -rf /var/lib/apt/lists/* \
-    && npm install -g pnpm@10.33.4 \
-    && case "${TARGETARCH:-amd64}" in \
-        amd64) UV_ARCH=x86_64; UV_SHA256=600cf9a742aca00d292673b16b5acffaa7b8c269a364ad0c2e79498dcb1fe101 ;; \
-        arm64) UV_ARCH=aarch64; UV_SHA256=bb66cb52e7b1823aed1183630d8d8e5c958840d584a4c55ec10a4cfc168dcca2 ;; \
-        *) echo "No pinned uv for ${TARGETARCH}" >&2; exit 1 ;; \
-       esac \
-    && curl -fsSL -o /tmp/uv.tar.gz "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-${UV_ARCH}-unknown-linux-gnu.tar.gz" \
-    && echo "${UV_SHA256}  /tmp/uv.tar.gz" | sha256sum -c - \
-    && tar -xzf /tmp/uv.tar.gz -C /usr/local/bin --strip-components=1 \
-    && rm /tmp/uv.tar.gz \
-    && uv --version
+    && npm install -g pnpm@10.33.4
 
 ENV PUPPETEER_SKIP_DOWNLOAD=true
 ENV CYPRESS_INSTALL_BINARY=0
 # The image build needs a large heap. The runtime stage sets its own value.
 ENV NODE_OPTIONS=--max-old-space-size=8192
-# uv's CPython lives outside the venv. The runtime stage copies it to the same path.
-ENV UV_PYTHON_INSTALL_DIR=/opt/uv-python
 
 WORKDIR /usr/src/cuttlely
 
 COPY . .
+RUN bash scripts/native-build-context.sh check .
+RUN python3 scripts/install-native-file-decoder.py /opt/cuttlely-file-decoder \
+    && python3 scripts/install-native-report-assets.py /opt/cuttlely-report-assets \
+    && python3 scripts/install-native-analysis-assets.py /opt/cuttlely-analysis-assets
 
 # After the build, node_modules is installed again from the store with production packages only. That install
 # skips install scripts (the root one sets up git hooks), so the native drivers are built again and the sqlite3
 # check confirms the server can open a database.
-RUN mkdir -p /opt/uv-python \
-    && chmod 755 scripts/render-entrypoint.sh scripts/start-cuttlely.sh scripts/setup-hermes.sh \
-    && echo "Cuttlely image, step 2 of 5: installing packages (several minutes on the first build)" \
+# The package-owned recovery helper reads durable data saved by older releases.
+RUN test -s packages/etl/runtime-recovery/cuttlely_session_store.py \
+    && printf '%s\n' '{"engine":"native"}' > packages/harness/native-distribution.json \
+    && chmod 755 scripts/render-entrypoint.sh scripts/start-cuttlely.sh \
+    && echo "Cuttlely image, step 2 of 4: installing packages" \
     && pnpm install --frozen-lockfile \
-    && echo "Cuttlely image, step 3 of 5: building Cuttlely (several minutes)" \
+    && echo "Cuttlely image, step 3 of 4: building Cuttlely" \
     && pnpm build:docker \
-    && echo "Cuttlely image, step 4 of 5: setting up the agent runtime" \
-    && bash scripts/setup-hermes.sh \
-    && chmod -R a+rX /opt/uv-python \
-    && echo "Cuttlely image, step 5 of 5: keeping production packages only" \
+    && echo "Cuttlely image, step 4 of 4: keeping production packages only" \
     && rm -rf node_modules packages/*/node_modules \
     && CI=true pnpm install --frozen-lockfile --prod --offline --ignore-scripts \
     && pnpm -r rebuild sqlite3 faiss-node \
@@ -99,21 +77,16 @@ RUN if [ "$INCLUDE_NODE_PACKS" != "0" ] && [ "$INCLUDE_NODE_PACKS" != "1" ]; the
     && if [ "$INCLUDE_NODE_PACKS" = "0" ]; then \
         echo "Cuttlely image: leaving out optional node packs" \
         && INCLUDE_NODE_PACKS=0 node scripts/omit-node-packs.mjs; \
-    fi \
-    && chmod -R go=rX /usr/src/cuttlely
+    fi
 
 FROM node:24-trixie-slim
 
-ARG TARGETARCH
 # 1 (the default) installs Chromium. 0 leaves it out. Browser document loaders then fail with a clear error.
 ARG INCLUDE_BROWSER=1
 # 1 (the default) keeps node packs. 0 leaves them out and writes /etc/cuttlely/no-node-packs.
 ARG INCLUDE_NODE_PACKS=1
 
-# Runtime system packages: git for version history and ETL sources, Chromium for browser tools, python3 as the
-# fallback Python, curl for the health check, util-linux for setpriv in the entrypoint. Graphviz (`dot`), fontconfig,
-# and the Inter, Noto and DejaVu fonts are for the agent runtime's chart and document libraries
-# (scripts/hermes-assets/requirements.txt).
+# Runtime dependencies include the file tools, report fonts and PostgreSQL recovery adapter.
 # INCLUDE_BROWSER=0 skips Chromium and the cuttlely-chromium symlink, and writes /etc/cuttlely/no-browser.
 RUN if [ "$INCLUDE_BROWSER" != "0" ] && [ "$INCLUDE_BROWSER" != "1" ]; then \
         echo "INCLUDE_BROWSER must be 0 or 1" >&2; \
@@ -129,7 +102,7 @@ RUN if [ "$INCLUDE_BROWSER" != "0" ] && [ "$INCLUDE_BROWSER" != "1" ]; then \
         fonts-noto-core \
         git \
         graphviz \
-        python3 \
+        python3 libseccomp2 ripgrep python3-ruamel.yaml python3-pg8000 python3-cryptography \
         $(if [ "$INCLUDE_BROWSER" = "1" ]; then echo chromium; fi) \
         util-linux \
     && rm -rf /var/lib/apt/lists/* \
@@ -148,13 +121,19 @@ RUN if [ "$INCLUDE_BROWSER" != "0" ] && [ "$INCLUDE_BROWSER" != "1" ]; then \
         && : > /etc/cuttlely/no-node-packs; \
     fi
 
-COPY --from=build /usr/local/bin/uv /usr/local/bin/uvx /usr/local/bin/
-COPY --from=build /opt/uv-python /opt/uv-python
-COPY --from=build --chown=node:node /usr/src/cuttlely /usr/src/cuttlely
+COPY --from=build /opt/cuttlely-analysis-assets/ /opt/cuttlely-analysis-assets/
+COPY --from=build /opt/cuttlely-report-assets/ /opt/cuttlely-report-assets/
+COPY --from=build /opt/cuttlely-file-decoder/ /opt/cuttlely-file-decoder/
+# Files remain root-owned so the serving UID cannot replace the native marker or the recovery helper.
+RUN --mount=type=bind,from=build,source=/usr/src/cuttlely,target=/opt/cuttlely-build \
+    mkdir -p /usr/src/cuttlely \
+    && cp -a /opt/cuttlely-build/. /usr/src/cuttlely/ \
+    && chmod -R go=rX /usr/src/cuttlely \
+    && bash /usr/src/cuttlely/scripts/native-build-context.sh check /usr/src/cuttlely \
+    && python3 -I -c 'import pg8000.native, sqlite3; from cryptography.hazmat.primitives.ciphers.aead import AESGCM; assert hasattr(sqlite3.Connection, "serialize")'
 
 ENV PUPPETEER_SKIP_DOWNLOAD=true
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/local/bin/cuttlely-chromium
-ENV UV_PYTHON_INSTALL_DIR=/opt/uv-python
 # Plotly static export (kaleido) drives this Chromium. With INCLUDE_BROWSER=0 the path is missing and only that export fails.
 ENV BROWSER_PATH=/usr/local/bin/cuttlely-chromium
 

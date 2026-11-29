@@ -36,9 +36,12 @@ test('each social link is an icon with an accessible label and a title, opening 
     assert.doesNotMatch(component, /<img|<script|src=/)
 })
 
-test('the home page shows the social links right under the sign-off line', () => {
-    const footer = fs.readFileSync(path.join(root, 'src/components/Footer.astro'), 'utf8')
-    assert.ok(footer.indexOf('cl-signoff') < footer.indexOf('{isHome && <SocialLinks />}'))
+test('the home page keeps social links in the footer disclosure', () => {
+    const footer = fs.readFileSync(path.join(root, 'src/components/SiteFooter.astro'), 'utf8')
+    assert.match(
+        footer,
+        /\{isHome && \([\s\S]*?<details class="cl-footer-social">[\s\S]*?<summary>Social channels<\/summary>[\s\S]*?<SocialLinks \/>/
+    )
 })
 
 test('the built home page has the seven links, hrefs and labels', (t) => {

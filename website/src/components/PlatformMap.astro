@@ -1,0 +1,27 @@
+---
+import { chromata, platform, towers } from '../data/brands.mjs'
+import BrandIcon from './BrandIcon.astro'
+---
+
+<figure class="cl-platform-map">
+    <p class="cl-kicker">{platform.name} · {platform.identity}</p>
+    <div class="cl-platform-network" role="group" aria-label="Five interconnected technology domains united by Cuttlely">
+        <svg class="cl-platform-connections" viewBox="0 0 1000 640" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M500 310 Q430 140 240 110 M500 310 Q570 140 760 110 M500 310 Q600 490 760 520 M500 310 Q400 490 240 520" />
+        </svg>
+        <a class="cl-platform-hub" href={chromata.url}>
+            <BrandIcon icon={chromata.icon} />
+            <strong>{chromata.name}</strong>
+            <span>{chromata.identity}</span>
+            <small>Native execution foundation</small>
+        </a>
+        {towers.filter((tower) => tower !== chromata).map((tower) => (
+            <a class={`cl-platform-node cl-platform-node-${tower.slug}`} style={`--tower-accent: ${tower.accent}`} href={tower.url}>
+                <BrandIcon icon={tower.icon} />
+                <strong>{tower.name}</strong>
+                <span>{tower.action}</span>
+            </a>
+        ))}
+    </div>
+    <figcaption>Chromata powers agent execution. The other domains support development, evidence, business insight and operations. This product map shows how the domains relate. Self-hosting is supported, with SQWD as an optional managed direction.</figcaption>
+</figure>

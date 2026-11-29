@@ -97,10 +97,16 @@ jobs:
                   registry: ghcr.io
                   username: ${{ github.actor }}
                   password: ${{ secrets.GITHUB_TOKEN }}
+            - name: Prepare the native release context
+              run: |
+                  set -euo pipefail
+                  mkdir "$RUNNER_TEMP/native-release-context"
+                  bash scripts/native-build-context.sh archive HEAD | tar -xf - -C "$RUNNER_TEMP/native-release-context"
+                  bash scripts/native-build-context.sh check "$RUNNER_TEMP/native-release-context"
             - name: Build linux/amd64 release check
               uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
               with:
-                  context: .
+                  context: ${{ runner.temp }}/native-release-context
                   file: ./Dockerfile
                   platforms: linux/amd64
                   load: true
@@ -114,6 +120,11 @@ jobs:
               env:
                   IMAGE_TAG: cuttlely-release-check:${{ github.run_id }}
               run: |
+                  docker run --rm --network none --entrypoint /bin/sh "$IMAGE_TAG" -ec '
+                      bash /usr/src/cuttlely/scripts/native-build-context.sh check /usr/src/cuttlely
+                      test -s /usr/src/cuttlely/packages/harness/native-distribution.json
+                      test -s /usr/src/cuttlely/packages/harness/runtime/managed-files/LICENSE-hermes
+                  '
                   node --input-type=module <<'NODE'
                   import { checkImage } from './scripts/release.mjs'
 
@@ -129,7 +140,7 @@ jobs:
               id: build
               uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
               with:
-                  context: .
+                  context: ${{ runner.temp }}/native-release-context
                   file: ./Dockerfile
                   platforms: ${{ steps.plan.outputs.platforms }}
                   push: true

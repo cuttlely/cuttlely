@@ -2,7 +2,7 @@
 
 Use [Time limits and caps](../../docs/how-to/server-settings.md#time-limits-and-caps) for field defaults and bounds. A saved limit overrides the original host value; clearing returns to that host or the default. Live limits update the server environment on a settings-file write or removal. Restart limits stay pending until the next start; saving never stops active work. The start helper records numeric host limits in `CUTTLELY_SETTINGS_HOST_LIMITS` before saved settings replace environment values. Fixed fields are display-only and read no environment variable.
 
-Terminal settings are exported before Hermes imports its tools. Routed multiplex profiles also require the conditional `terminal.timeout` in specialist YAML because their terminal policy ignores ambient process timeouts. Code-run timeout is conditional in the existing `code_execution` block. Unset settings preserve the existing output. Do not change vendored runtime code for these controls.
+Native offline workers use their documented shell and Python limits. The 1.x terminal profile fields apply to historical deployments only.
 
 ## Active jobs before a storage upgrade
 
@@ -49,13 +49,13 @@ pnpm build   # a fresh checkout needs it before `pnpm verify --fast` and the pre
 
 ## Toolchain
 
-| Tool   | Version                                         | Notes                                                                                                             |
-| ------ | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Node   | `.nvmrc` (v24); `engines.node` is `^24`         | `pnpm verify` and the harness credential reader need `node:sqlite`, so use Node 24                                |
-| pnpm   | `packageManager` pins the version Corepack runs | If Corepack cannot write its default folder on your machine, set `COREPACK_HOME` to a writable directory          |
-| Python | 3.11 to 3.14. `hermes/uv.lock` covers 3.14 only | `bash scripts/setup-hermes.sh [version]`: 3.14 uses the lock; 3.11 to 3.13 resolve the same requirements unfrozen |
-| uv     | any recent                                      | Creates the agent runtime's virtualenv                                                                            |
-| Docker | Compose 2.x                                     | Only for the Docker install and `scripts/docker-smoke.sh`                                                         |
+| Tool   | Version                                         | Notes                                                                                                    |
+| ------ | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Node   | `.nvmrc` (v24); `engines.node` is `^24`         | `pnpm verify` and the harness credential reader need `node:sqlite`, so use Node 24                       |
+| pnpm   | `packageManager` pins the version Corepack runs | If Corepack cannot write its default folder on your machine, set `COREPACK_HOME` to a writable directory |
+| Python | Python 3 with SQLite serialization              | Portable recovery uses pg8000 and cryptography. Native file and report workers use packaged assets.      |
+| uv     | 0.12.3 in CI                                    | Installs the exact 1.8.0 writer in a disposable directory for upgrade tests.                             |
+| Docker | Compose 2.x                                     | Only for the Docker install and `scripts/docker-smoke.sh`                                                |
 
 Commits need a git identity (`user.name` and `user.email`). On a machine without a global identity, set it per repository or with `GIT_AUTHOR_*` and `GIT_COMMITTER_*`.
 
@@ -82,8 +82,8 @@ nice -n 19 npx eslint <changed-ui-files>
 ```
 
 ```bash
-pnpm verify                   # the full gate; `pnpm verify --help` lists the 29 steps
-pnpm verify --fast            # lint, boundaries, typecheck, verify-test, eval-routes, harness-queue-trace, website-docs, chat-widget, versioning, version-consistency, harness-langsmith, hermes-vendor, unit, server-settings-ui, media-size, handoff-test, render-blueprint, identity-migration
+pnpm verify                   # the full gate; `pnpm verify --help` lists the current steps
+pnpm verify --fast            # lint, boundaries, typecheck, verify-test, eval-routes, harness-queue-trace, website-docs, chat-widget, versioning, version-consistency, harness-langsmith, native-source, unit, server-settings-ui, media-size, handoff-test, render-blueprint, identity-migration
 node scripts/check-boundaries.mjs   # zone crossings; --update only shrinks the baseline
 node scripts/health-report.mjs       # health table; exits 0. --image <ref> adds the image size
 pnpm verify --skip smoke      # skip one step locally; repeat --skip for more. Not for the merge gate
@@ -116,14 +116,14 @@ pnpm build                    # Turbo 2 build of every package (5 tasks: chat wi
 pnpm build:docker             # The image build. Directory filters for those same five packages.
 CUTTLELY_LOCAL_ADMIN=true pnpm dev   # UI on localhost:8080 with live reload, server on 3000; see docs/how-to/from-source.md
 pnpm test                     # jest in server, components and ui
-pnpm lint                     # eslint (with prettier) over js, jsx, ts, tsx, json and md; hermes/ is ignored
+pnpm lint                     # eslint (with prettier) over js, jsx, ts, tsx, json and md
 pnpm format                   # prettier write
 pnpm --filter <pkg> test:coverage   # one package at a time on a small machine; parallel jest packages can get workers killed
 ```
 
 `pnpm test:queue-abort` checks queue mode end to end against a Redis (`REDIS_URL`) and a built server, with a placeholder model and no key. `pnpm verify` does not run it; the daily scheduled CI run on `main` does. CONTRIBUTING has the full command.
 
-When the code-scanning alert API is not readable (an agent token gets 403), reproduce the alerts with the CodeQL bundle the workflow uses (`codeql-bundle-linux64.tar.gz` from the `github/codeql-action` releases): `codeql database create <db> --language=javascript-typescript --source-root=. --codescanning-config=.github/codeql/codeql-config.yml`, then `codeql database analyze <db> codeql/javascript-queries:codeql-suites/javascript-code-scanning.qls --format=sarifv2.1.0 --output=<file>`. Repeat with `python` and `actions`, and for the hermes-patches entry copy the files in `.github/codeql/hermes-patched-files.txt` to an empty folder and use it as the source root. A local run gives rule and location, not alert numbers. The JavaScript run takes several minutes.
+When the code-scanning alert API is not readable (an agent token gets 403), reproduce the alerts with the CodeQL bundle the workflow uses (`codeql-bundle-linux64.tar.gz` from the `github/codeql-action` releases): `codeql database create <db> --language=javascript-typescript --source-root=. --codescanning-config=.github/codeql/codeql-config.yml`, then `codeql database analyze <db> codeql/javascript-queries:codeql-suites/javascript-code-scanning.qls --format=sarifv2.1.0 --output=<file>`. Repeat with `python` and `actions`. A local run gives rule and location, not alert numbers. The JavaScript run takes several minutes.
 
 `pnpm install` sets up husky; commits run `lint-staged` (eslint --fix on staged files). Formatting: 4 spaces, single quotes, no semicolons, print width 140.
 
@@ -132,27 +132,11 @@ When the code-scanning alert API is not readable (an agent token gets 403), repr
 Specialist waits are configurable in **Admin** > **Server Settings** > **Agent runtime** > **Limits** > **Agent run time**. The page uses seconds (0 to 3600), while `CUTTLELY_HARNESS_RUN_TIMEOUT_MS` and API values use milliseconds (0 to 3600000). The default is 240000 ms; 300000 allows five minutes; 0 means unlimited. Save and restart to apply, including to nested `run_specialist` tasks. A host value locks the setting. The whole-turn budget (`CUTTLELY_HARNESS_TURN_BUDGET_MS`, default 45000, 0 off) can still stop the turn sooner. Cancellation and model, provider, MCP, SQL and HTTP limits remain independent. See [Agent run time](../../docs/how-to/server-settings.md#agent-run-time).
 
 ```bash
-bash scripts/setup-hermes.sh          # once: the agent runtime's Python environment (hermes/.venv, with aiohttp and the mcp extra)
 pnpm build
-bash scripts/start-cuttlely.sh        # or: pnpm start:harness
-node scripts/docs-shots/capture-settings.mjs   # retake server settings, sign-in, roles, first-run and import pictures. Needs the build. No model key.
+bash scripts/start-cuttlely.sh
 ```
 
-The server listens on `PORT` (default 43117; set `HOST=0.0.0.0` for all interfaces). The agent runtime listens on `127.0.0.1:$HERMES_API_PORT` (default 8642). Wait for `Cuttlely is ready. Open http://localhost:<port>`. Data goes to `.cuttlely/` (gitignored) unless `CUTTLELY_DATA_DIR` is set.
-
-`scripts/hermes-git-config.test.mjs` is part of the verify-test step. It builds a temporary git repository whose local config names a hook, an fsmonitor helper, and a clean/smudge filter, then runs the session snapshot and the worktree create and cleanup paths. The same fixture, called the way those paths called git before patch 0008, writes marker files; the hardened paths must not. The test prefers `HERMES_PYTHON` when it is set, then the `hermes/.venv` directory, then `python3`, the same order as `scripts/start-cuttlely.sh`. It probes one interpreter at a time, stops at the first that can import `psutil`, `ruamel.yaml`, and the modules the proof imports, and treats a probe that runs longer than 20 seconds as that candidate's failure. A `hermes/.venv` directory whose `bin/python` is missing or not executable fails the test with `hermes/.venv/bin/python is missing` when nothing else can import. The test skips only when that directory is absent and no other interpreter can load those modules.
-
-The start script:
-
--   Exits early with `pnpm install && pnpm build` when the checkout is not built, and with setup steps when the chosen Python cannot import the runtime. It uses the first of `HERMES_PYTHON`, `hermes/.venv/bin/python` or `python3`.
--   Picks a Node that can load `node:sqlite` with `scripts/pick-cuttlely-node.mjs` (PATH's `node`, the `--experimental-sqlite` flag, or a Node 24 from nvm).
--   Unsets `CUTTLELY_INITIAL_OWNER_PASSWORD` and `CUTTLELY_INITIAL_OWNER_PASSWORD_HASH` right after it launches the server, so the agent runtime and workers never inherit them. The `*_FILE` paths stay. A server exit of 1 (for example a refused first-owner configuration) ends the script; only 75 and 76 restart it.
--   Starts the server first and the runtime only after the harness gateway answers `GET /health` on `CUTTLELY_HARNESS_GATEWAY_PORT` (default 43118, wait `CUTTLELY_GATEWAY_WAIT_SECONDS`, default 180). Once the gateway is up and compiling profiles, that wait is `CUTTLELY_GATEWAY_STARTING_WAIT_SECONDS` (default 180, capped at 300). On the cap the script logs the timeout and starts the runtime when the compile finishes.
--   Supervises the runtime: the consecutive restart budget is `CUTTLELY_HERMES_MAX_RESTARTS` (five), resets after `CUTTLELY_HERMES_HEALTHY_RESET_SECONDS` (600) of successful health checks, and retains lifetime totals. Backoff doubles from two seconds to `CUTTLELY_HERMES_RESTART_BACKOFF_MAX_SECONDS` (60). Exhaustion records bounded descriptor counts and enters `CUTTLELY_HERMES_EXHAUSTED_COOLDOWN_SECONDS` (300, capped at 3600), then resets the burst and restarts the server and runtime together in place. Node keeps serving through cooldown. Only `CUTTLELY_EXIT_ON_EXHAUSTED=1` exits non-zero instead. Existing grace, consecutive health-failure window and active-stream protections remain in effect. [Recovery settings](../../docs/how-to/server-settings.md#agent-runtime-recovery).
-
-`GET /api/v1/ping` answers 503 `boot recompile` (`Retry-After: 30`) until the boot profile compile finishes. After that it answers `pong` while the runtime is `up`, `degraded` or `restarting` (the `X-Cuttlely-Hermes` header says which) and HTTP 503 `hermes down` after the restart limit, including cooldown. Public `/api/v1/ping/live` keeps the boot compile check on the container's first boot only (after a restart in place, marked by `CUTTLELY_STACK_RESTARTED=1` from the outer loop, it and the starting page answer 200 as soon as the server listens and has opened the database) and keeps the database check; it stays 200 through a runtime-only failure and cooldown. Use it for container and gateway liveness. Harness execution separately refuses unavailable-runtime requests with 503 and `Retry-After`. The image and Compose probes keep 15s × 20 with a 300s start period, which applies to the first start only. An exhausted-recovery restart caps server shutdown at five seconds and the existing boot wait at ten seconds to reduce interruption on Render; if the gateway has not answered by then, the runtime starts in the background once it does. A runtime-refused request's multipart temp files are removed by the error handler. [Health checks](../../docs/how-to/docker.md#health-checks). One profile that cannot be read or set aside is logged and skipped, and does not hold ping at 503. A link inside the profiles tree is moved to a sibling `.quarantine` name so it can be put back. A link outside that tree is refused and left in place. A file already at that name is left unchanged and the next suffix is used. If every suffix is taken or the move fails, that path is logged once and the profile stays failed. Warm-up takes the profile lock only while compiling, then waits for the runtime without that lock. If the compile runs past the startup cap, or the pass itself fails, ping answers `pong` at that cap so the service can come up. Chat and prediction answer 503 until a compile that is still running finishes. The status file is `$CUTTLELY_DATA_DIR/hermes-supervisor.json`.
-
-**Harness model and key (D9).** Connect a chat-model node to Harness Prime, select a credential on it when the node needs one, and save. Keys never come from the shell or the runtime's env files. Each harness profile under `$CUTTLELY_HERMES_HOME/profiles/` gets a `model:` block pointing at the loopback gateway and a per-profile gateway token, never a provider key. Never commit anything under `.cuttlely/`.
+See [Build from source](../../docs/how-to/from-source.md) for native verification assets, deployment and recovery dependencies. `/api/v1/ping/live` is the liveness probe. `/api/v1/ping` reports readiness. Enable the execution workers required by the saved teams and rehearse their enrolled tools before an upgrade. [Native runtime guide](../../docs/reference/kraken-native-runtime.md).
 
 ## Environment variables
 
@@ -231,7 +215,7 @@ Contributor-relevant variables. The admin panel registry (`packages/server/src/s
 -   **A harness needs a model on Harness Prime.** Saving without one fails with a clear message; a required credential that is missing or deleted fails with `missing_credential`; a model on a loopback or private address fails with `model_blocked` (D11).
 -   **Gateway or runtime port in use.** Set `CUTTLELY_HARNESS_GATEWAY_PORT` or `HERMES_API_PORT` and restart. `$CUTTLELY_HERMES_HOME/.env` records the runtime port from the first start.
 -   **SQLite WAL on a mounted drive.** On filesystems where WAL is unsafe (for example a Windows drive mounted into WSL), set `database: journal_mode: delete` in `$CUTTLELY_HERMES_HOME/config.yaml`, or keep the data folder on a native Linux volume. Builds and boots are also much slower on such drives.
--   **The runtime's `aiohttp` and `mcp` extras** are not in its base install. `scripts/setup-hermes.sh` installs both; a bare `uv sync --frozen` does not. Re-run the script after pulling a change to it.
+-   The compatibility suite installs its pinned 1.x writer in a disposable directory. Production builds include the portable recovery helper.
 -   **Native modules.** `sqlite3` and `faiss-node` are the only built dependencies. If a `.node` file is missing after install, run `prebuild-install -r napi` inside that package under `node_modules/.pnpm/`.
 -   **Killing the server.** `pkill -f` on a pattern that also matches your own shell's command line kills the shell. Kill by port or pid instead, and make sure a test server you started does not outlive its job.
 -   **Tool Agent needs memory.** A chatflow with a Tool Agent and the Harness tool fails without a memory node.

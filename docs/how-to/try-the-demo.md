@@ -30,7 +30,7 @@ A smaller bakery team is on the same card as a [quickstart](#the-bakery-quicksta
 
     ![The reply letter to Maya with the $9.95 shipping refund, reship from Reno and $55.80 store credit, followed by the Actions list and the Evidence from each specialist, citing the Service Recovery Policy.](../images/try-the-demo/customer-care-answer.png)
 
-On a laptop the answer usually arrives in 15 to 20 seconds. If the agent runtime is still starting, the question waits for it, up to a minute (`CUTTLELY_HERMES_START_WAIT_MS`). The wording changes from run to run, but the facts, the amounts and the policy sections come from the specialists' tools.
+On a laptop the answer usually arrives in 15 to 20 seconds. If the service is still starting, wait until it is ready before trying the demo. The wording changes from run to run, but the facts, the amounts and the policy sections come from the specialists' tools.
 
 ## Why the answer is not the obvious one
 

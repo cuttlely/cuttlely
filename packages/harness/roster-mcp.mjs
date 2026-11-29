@@ -1,12 +1,16 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { createRun, hermesBaseUrl, hermesRunFailed, hermesRunFinished, stopRun, waitForRun } from './client.mjs'
+import { hermesBaseUrl, hermesRunFailed } from './client.mjs'
+import { executeAgentRun } from './runtime/agent-run.mjs'
 import { profileDir } from './paths.mjs'
 import { createMcpStdio } from './mcp-stdio.mjs'
 import { rosterSpecialistBody } from './specialist-run.mjs'
 import { agentRunTimeoutMs } from './budget.mjs'
 import { specialistCapacityWaitSeconds } from './capacity-wait.mjs'
+import { readProfileEnv } from './profile.mjs'
+import { publicTask, redactSecrets } from './trace.mjs'
+import { journalSession, journalTeam } from './roster-journal.mjs'
 import { agentTurn, recordAgentStep } from './agent-run-context.mjs'
 
 const harnessName = flag('--harness')
@@ -125,6 +129,32 @@ async function handle(body) {
     send(message.id, {})
 }
 
+async function journal(body, signal) {
+    const env = readProfileEnv(harnessName)
+    const target = new URL(env.OPENAI_BASE_URL)
+    if (
+        target.protocol !== 'http:' ||
+        target.hostname !== '127.0.0.1' ||
+        target.pathname !== '/v1' ||
+        target.username ||
+        target.password ||
+        target.search ||
+        target.hash ||
+        !env.OPENAI_API_KEY ||
+        !journalTeam(roster)
+    )
+        throw new Error('The agent turn is no longer active.')
+    const response = await fetch(new URL('/harness/roster/journal', target), {
+        method: 'POST',
+        redirect: 'error',
+        headers: { authorization: 'Bearer ' + env.OPENAI_API_KEY, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000)
+    })
+    if (!response.ok) throw new Error('The agent turn is no longer active.')
+    return response.json()
+}
+
 async function runSpecialist(args, signal) {
     const name = String(args.name || '').trim()
     const task = String(args.task || '').trim()
@@ -133,57 +163,28 @@ async function runSpecialist(args, signal) {
     if (!specialist?.profileName) throw new Error(`Specialist "${name}" is not on this roster.`)
     // The runtime replaces this hidden argument with its own session id, even if the model supplied one.
     const sessionId = args._cuttlelyScope
-    const turn = agentTurn(harnessName, sessionId)
+    const remote = journalSession(sessionId)
+    const turn = remote
+        ? await journal({ phase: 'begin', name, task: publicTask(redactSecrets(task)), sessionId }, signal)
+        : agentTurn(harnessName, sessionId)
     if (sessionId && !turn) throw new Error('The agent turn is no longer active.')
     const body = rosterSpecialistBody(specialist, task, turn?.turnId, roster?.chief, turn?.chatId)
     const step = { name, task, startedAt: Date.now(), status: 'running' }
-    const slot = turn ? recordAgentStep(harnessName, sessionId, step) : undefined
+    const slot = remote ? turn.slot : turn ? recordAgentStep(harnessName, sessionId, step) : undefined
     const timeoutMs = agentRunTimeoutMs()
     const capacityWaitSeconds = specialistCapacityWaitSeconds(specialist.capacityWaitSeconds)
     const startedAt = capacityWaitSeconds ? Date.now() : 0
     const baseUrl = hermesBaseUrl()
-    let runId
-    let remoteFinished = false
-    let stopping
-    const stop = () => {
-        if (!runId || stopping) return
-        stopping = stopRun({ harnessName: specialist.profileName, runId, baseUrl })
-            .then((confirmed) => {
-                if (!confirmed) console.error(`[harness] Runtime stop was not confirmed for ${specialist.profileName}.`)
-            })
-            .catch(() => {})
-    }
-    signal.addEventListener('abort', stop, { once: true })
     try {
-        const created = await createRun({
-            harnessName: specialist.profileName,
+        const status = await executeAgentRun({
+            request: { harnessName: specialist.profileName, baseUrl, timeoutMs, signal },
             body,
-            baseUrl,
-            timeoutMs,
-            signal,
-            ...(capacityWaitSeconds
-                ? {
-                      capacityWaitSeconds,
-                      onCapacityWait: ({ attempt, delayMs }) =>
-                          console.error(
-                              `[harness] ${harnessName} ${name} waits for runtime capacity: admission retry ${attempt} in ${delayMs}ms`
-                          )
-                  }
-                : {})
+            capacityWaitSeconds,
+            deadlineAt: capacityWaitSeconds && timeoutMs > 0 ? startedAt + timeoutMs : undefined,
+            onCapacityWait: ({ attempt, delayMs }) =>
+                console.error(`[harness] ${harnessName} ${name} waits for runtime capacity: admission retry ${attempt} in ${delayMs}ms`),
+            onUnconfirmedStop: () => console.error(`[harness] Runtime stop was not confirmed for ${specialist.profileName}.`)
         })
-        runId = created.run_id
-        if (signal.aborted) throw Object.assign(new Error('The specialist task was cancelled.'), { name: 'AbortError' })
-        const status =
-            created.output || created.error
-                ? created
-                : await waitForRun({
-                      harnessName: specialist.profileName,
-                      runId,
-                      baseUrl,
-                      timeoutMs: capacityWaitSeconds && timeoutMs > 0 ? Math.max(1, timeoutMs - (Date.now() - startedAt)) : timeoutMs,
-                      signal
-                  })
-        remoteFinished = hermesRunFinished(status.status) || (!status.status && typeof status.output === 'string')
         step.usage = status.usage
         if (hermesRunFailed(status.status)) {
             step.status = ['cancelled', 'interrupted'].includes(status.status) ? 'cancelled' : 'failed'
@@ -196,13 +197,20 @@ async function runSpecialist(args, signal) {
     } catch (error) {
         step.error = error.message
         step.status = signal.aborted || error.name === 'AbortError' || step.status === 'cancelled' ? 'cancelled' : 'failed'
-        if (runId && !remoteFinished) stop()
         throw error
     } finally {
-        signal.removeEventListener('abort', stop)
-        if (signal.aborted) stop()
-        await stopping
-        if (slot !== undefined) recordAgentStep(harnessName, sessionId, step, slot)
+        if (remote) {
+            const usage = step.usage || {}
+            await journal({
+                phase: 'end',
+                sessionId,
+                name,
+                slot,
+                status: step.status,
+                prompt: Number(usage.prompt_tokens ?? usage.input_tokens) || 0,
+                completion: Number(usage.completion_tokens ?? usage.output_tokens) || 0
+            })
+        } else if (slot !== undefined) recordAgentStep(harnessName, sessionId, step, slot)
     }
 }
 

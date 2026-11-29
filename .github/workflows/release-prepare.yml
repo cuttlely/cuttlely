@@ -10,7 +10,7 @@ on:
             version:
                 description: Exact release version to prepare
                 required: true
-                default: '1.7.6'
+                default: '2.0.0'
                 type: string
             prepare:
                 description: Prepare a local release on main; false only verifies the selected ref
@@ -59,10 +59,12 @@ jobs:
                   node-version: 24.15.0
                   cache: pnpm
             - run: pnpm install --frozen-lockfile
-            - name: Install the agent runtime for the disk-loss test
+            - name: Install the pinned 1.8.0 writer for upgrade tests
               run: |
                   pipx install uv==0.12.3
-                  bash scripts/setup-hermes.sh
+                  bash scripts/setup-recovery-fixture.sh "$RUNNER_TEMP/legacy-release-writer"
+            - name: Install the native verification assets
+              run: bash scripts/setup-native-verification.sh "$RUNNER_TEMP/native-verification-assets"
             - name: Run the complete verification gate
               run: pnpm verify
               env:
@@ -119,10 +121,12 @@ jobs:
                   assert.equal(execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), process.env.SOURCE_SHA)
                   NODE
             - run: pnpm install --frozen-lockfile
-            - name: Install the agent runtime for the disk-loss test
+            - name: Install the pinned 1.8.0 writer for upgrade tests
               run: |
                   pipx install uv==0.12.3
-                  bash scripts/setup-hermes.sh
+                  bash scripts/setup-recovery-fixture.sh "$RUNNER_TEMP/legacy-release-writer"
+            - name: Install the native verification assets
+              run: bash scripts/setup-native-verification.sh "$RUNNER_TEMP/native-verification-assets"
             - name: Configure the local release author
               run: |
                   git config user.name 'github-actions[bot]'
@@ -154,11 +158,12 @@ jobs:
                   const manifests = ['package.json', 'packages/server/package.json', 'packages/cli/package.json', 'packages/chat-widget/package.json']
                   for (const file of manifests) assert.equal(JSON.parse(readFileSync(file, 'utf8')).version, version)
                   const changed = git('diff', '--name-only', source, release).split('\n').filter(Boolean).sort()
-                  const { checkVersionConsistency, RELEASE_DOC_FILES, releaseDocText } = await import('./scripts/version-consistency.mjs')
+                  const { checkVersionConsistency, latestStableVersion, RELEASE_DOC_FILES, releaseDocText } = await import('./scripts/version-consistency.mjs')
                   const previous = JSON.parse(git('show', `${source}:package.json`)).version
+                  const previousStable = previous.includes('-') ? latestStableVersion(git('show', `${source}:CHANGELOG.md`)) : previous
                   for (const file of RELEASE_DOC_FILES) {
                       const before = execFileSync('git', ['show', `${source}:${file}`], { encoding: 'utf8' })
-                      assert.equal(readFileSync(file, 'utf8'), releaseDocText(file, before, previous, version), `Unexpected release edit to ${file}`)
+                      assert.equal(readFileSync(file, 'utf8'), releaseDocText(file, before, previous, version, previousStable), `Unexpected release edit to ${file}`)
                   }
                   assert.deepEqual(checkVersionConsistency().errors, [])
                   const allowed = new Set([...manifests, ...RELEASE_DOC_FILES, 'CHANGELOG.md'])

@@ -1,0 +1,200 @@
+---
+import { anchor, chromata, platform, towers } from '../data/brands.mjs'
+
+interface Props {
+    compact?: boolean
+}
+
+const { compact = false } = Astro.props
+const principles = [
+    { label: 'Chromata', href: chromata.url, principle: 'Own the execution.' },
+    { label: 'Router Mode', href: '#router-mode', principle: 'Control the execution.' },
+    { label: 'Context Intelligence', href: '/docs/how-to/context-and-tokens/', principle: 'Eliminate unnecessary inference.' },
+    { label: 'Anchor', href: anchor.url, principle: 'Substantiate the results.' },
+    { label: 'Grasp', href: towers.find(({ slug }) => slug === 'grasp').url, principle: 'Make intelligence actionable.' },
+    { label: 'Studio', href: towers.find(({ slug }) => slug === 'studio').url, principle: 'Empower developers.' },
+    { label: 'SQWD', href: towers.find(({ slug }) => slug === 'sqwd').url, principle: 'Scale responsibly.' }
+]
+---
+
+<section id="engineering-manifesto" class:list={['manifesto', { compact }]} aria-labelledby="engineering-manifesto-title">
+    <div class="manifesto-opening">
+        <div class="manifesto-statement">
+            <h2 id="engineering-manifesto-title">Cuttlely Engineering Manifesto</h2>
+            <p class="manifesto-signature cl-display">
+                Intelligence where necessary.
+                <span>Determinism where possible.</span>
+            </p>
+        </div>
+        {!compact && (
+            <ul class="manifesto-directives">
+                <li>Let models reason.</li>
+                <li>Let software orchestrate.</li>
+                <li>Let evidence establish the facts.</li>
+                <li>Let developers build.</li>
+                <li>Let enterprises retain control.</li>
+            </ul>
+        )}
+    </div>
+
+    {compact ? (
+        <p>Chromata gives models room to reason. Router Mode schedules specialist work, and eligible direct paths can execute or return source-owned results without a generative rewrite.</p>
+    ) : (
+        <>
+            <p>We believe intelligent applications should not be probabilistic at every layer. Language models should solve problems that require intelligence, while deterministic software should handle responsibilities that demand precision, consistency, efficiency and control.</p>
+
+            <table class="manifesto-principles">
+                <caption>This philosophy drives our architecture</caption>
+                <thead><tr><th scope="col">Technology</th><th scope="col">Engineering principle</th></tr></thead>
+                <tbody>
+                    {principles.map(({ label, href, principle }) => (
+                        <tr><th scope="row"><a href={href}>{label}</a></th><td>{principle}</td></tr>
+                    ))}
+                </tbody>
+            </table>
+
+            <p>In practice, <a href="#router-mode">eligible direct execution</a> can bypass model calls. Scoped context keeps inference focused. <a href="/docs/reference/trusted-outputs/">Trusted output contracts</a> preserve configured source facts, and <a href="/enterprise/#execution-controls">enterprise controls</a> let teams govern access, execution and review.</p>
+            <p class="manifesto-autonomy"><strong>Not everything needs an LLM. Autonomy is a capability, not a requirement.</strong></p>
+        </>
+    )}
+
+    {compact && <p><a href="/#engineering-manifesto">Read the full manifesto</a></p>}
+    <p class="manifesto-promise"><strong>{platform.promise}</strong></p>
+</section>
+
+<style>
+    .manifesto {
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        margin-block: clamp(1.5rem, 4vw, 4rem);
+        padding: clamp(1.25rem, 5vw, 4.25rem);
+        border: 1px solid var(--cuttlely-border);
+        border-block-start: 3px solid var(--cuttlely-violet);
+        border-radius: 1.5rem;
+        background: var(--cuttlely-surface-2);
+        scroll-margin-block-start: calc(var(--sl-nav-height) + 1rem);
+    }
+
+    .manifesto::before,
+    .manifesto::after {
+        position: absolute;
+        z-index: -1;
+        inset-block-start: -4rem;
+        inset-inline-end: -11rem;
+        width: 27rem;
+        height: 13rem;
+        border: 1px solid var(--cuttlely-violet);
+        border-radius: 52% 48% 68% 32%;
+        opacity: 0.24;
+        transform: rotate(-32deg);
+        content: '';
+        pointer-events: none;
+    }
+
+    .manifesto::after {
+        inset-block-start: -1rem;
+        inset-inline-end: -12rem;
+        transform: rotate(-24deg);
+        opacity: 0.16;
+    }
+
+    .manifesto-opening {
+        display: grid;
+        grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+        align-items: center;
+        gap: clamp(1.25rem, 4vw, 3rem);
+        margin-block-end: 1.75rem;
+    }
+
+    .manifesto-statement h2 {
+        margin: 0 0 1rem;
+        font-size: var(--sl-text-sm);
+        line-height: 1.3;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+    }
+
+    .manifesto .manifesto-signature {
+        margin: 0;
+        color: var(--sl-color-white);
+        font-size: clamp(2rem, 4.8vw, 4.5rem);
+        font-weight: 800;
+        line-height: 1.02;
+        letter-spacing: -0.035em;
+        text-wrap: balance;
+    }
+
+    .manifesto-signature span {
+        display: block;
+        margin-block-start: 0.15em;
+        color: var(--sl-color-text-accent);
+    }
+
+    .manifesto-directives {
+        margin: 0;
+        padding-inline-start: 1.2rem;
+        color: var(--sl-color-white);
+        font-size: var(--sl-text-base);
+        font-weight: 650;
+    }
+
+    .manifesto-directives li {
+        padding-block: 0.45rem;
+        border-block-end: 1px solid var(--cuttlely-border);
+    }
+
+    .manifesto > p {
+        max-width: 70ch;
+    }
+
+    .manifesto-principles {
+        margin-block: 2rem;
+        width: 100%;
+        border-collapse: collapse;
+        text-align: start;
+    }
+
+    .manifesto-principles :is(caption, th, td) {
+        text-align: start;
+    }
+
+    .manifesto-principles caption {
+        margin-block-end: 0.6rem;
+        color: var(--sl-color-white);
+        font-family: var(--cuttlely-font-display);
+        font-weight: 750;
+        font-size: var(--sl-text-lg);
+    }
+
+    .manifesto-principles :is(th, td) {
+        padding: 0.65rem 0.75rem 0.65rem 0;
+        border-block-end: 1px solid var(--cuttlely-border);
+    }
+
+    .manifesto-principles thead th {
+        color: var(--sl-color-gray-2);
+        font-size: var(--sl-text-sm);
+    }
+
+    .manifesto .manifesto-autonomy {
+        margin-block: 1.75rem 0;
+        color: var(--sl-color-white);
+    }
+
+    .manifesto .manifesto-promise {
+        margin-block: 1.25rem 0;
+        color: var(--sl-color-text-accent);
+    }
+
+    .compact .manifesto-opening {
+        display: block;
+        margin-block-end: 1rem;
+    }
+
+    @media (max-width: 48rem) {
+        .manifesto-opening {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+</style>

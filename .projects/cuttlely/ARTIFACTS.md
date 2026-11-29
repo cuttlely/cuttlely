@@ -1,3 +1,9 @@
+## Chromata-first positioning and launch preparation
+
+-   `website/src/data/brands.mjs`, `website/src/components/{Hero,ChromataOverview,PlatformMap,HeaderLinks,SiteFooter}.astro`, `website/src/pages/{index,platform,[tower]}.astro` and `website/astro.config.mjs`: shared brand copy, first-screen positioning, execution overview, composable topology, product pages and redirects.
+-   `website/src/pages/{benchmarks,developers,enterprise,introducing-2-0}.astro`: matched comparison and methodology, application integration, operating controls and draft public announcement. `docs/reference/chromata-architecture.md` records the standalone distribution boundary.
+-   `docs/reference/brand-architecture.md`, `docs/products/`, `docs/README.md`, translated READMEs and `assets/brand/cuttlely-2-messaging.md`: canonical identities, documentation pathways and reusable launch copy. `website/scripts/generate-og.mjs` and the generated social cards and README splashes carry the same message.
+
 ## Admin time limits and caps
 
 -   `docs/how-to/server-settings.md#time-limits-and-caps` lists the editable and fixed fields; `docs/reference/startup-options.md` is generated from `settings/startupOptions.ts`.
@@ -350,3 +356,21 @@ Panel enrollment: `settings/operator-claim.ts`, `OperatorPanel.jsx` and `scripts
 Ordinary sign-in save safety: `settings/service.ts` compares effective transitions before calling `identity/authenticationState.ts` for database readiness. `scripts/settings-no-way-in.test.cjs` uses actual App.config, disposable SQLite, real cookies and SQL RBAC for unrelated local/OIDC saves, last-login refusal, no-op/host precedence, unknown readiness, mixed-write atomicity, first setup, tenant exceptions and OIDC-to-Local stage/apply. External provider proof/session issuance is substituted; this is not live provider or deployment evidence. The fixture runs in the existing verify-test step. Co-located settings/AuthKit/setup unit fixtures retain their validation, proof and rollback assertions with explicit readiness-port evidence. [Save-safety contract](../../docs/reference/server-settings-api.md#sign-in-safety-on-saves).
 
 WorkOS upgrade readiness: `scripts/settings-workos-warning.test.cjs` uses a fresh migrated SQLite state per case, real mixed/plain initializer and legacy-link migration, then actual HTTP settings saves. It covers informational-warning preservation, exact/absent/stale proof, client/fingerprint/provider mismatch, missing/ineligible links, unsafe/unknown warnings and a separate Local method-apply control. Only application accessors, accepted provider proof and recent provider-session issuance are fixture seams. It joins the existing verify-test step without adding a gate step.
+
+## Cuttlely 2.0 brand artifacts
+
+-   [Canonical brand architecture and full rollout checklist](../../docs/reference/brand-architecture.md).
+-   [Reusable product, demonstration, social and release messaging](../../assets/brand/cuttlely-2-messaging.md).
+-   `website/src/data/brands.mjs`: shared platform and five-tower definitions, links and availability.
+-   `website/src/data/brand-artwork.mjs`: imports the Cuttlely character poses for splash sections and tower cards. `assets/brand/mascots/` holds the distinct CHROMATA conductor, SQWD network, ANCHOR detective and GRASP analytics transparent PNGs, with final prompts in its README.
+-   `website/src/pages/platform.astro` and `website/src/pages/products/[tower].astro`: connected overview and product pages.
+-   `node website/scripts/generate-brand-assets.mjs`: regenerates README splashes, light/dark social cards, website social card and GitHub preview from canonical copy and existing artwork.
+
+## Product capabilities and learning library
+
+-   `website/src/data/product-content.mjs`: reviewed capabilities, nine narrated demonstrations, starting walkthroughs and tutorial selections for all five towers.
+-   `website/src/data/product-screenshots.mjs`: existing illustrated guide assets with captions and source links.
+-   `website/src/components/ProductDetails.astro` and `ProductVideo.astro`: rich product sections and the shared click-to-play media component.
+-   `website/src/pages/learn.astro`: complete video library and dynamically indexed how-to guides.
+-   `docs/products/{studio,chromata,anchor,grasp,sqwd}.md`: functional product documentation entry points.
+-   `website/scripts/product-learning.test.mjs`: media inventory and rendered learning/product resource coverage.

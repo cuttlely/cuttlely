@@ -151,6 +151,7 @@ test('docker plan: amd64 locally; multi-arch only with a builder that can, and o
     assert.deepEqual(local.local.slice(0, 3), ['build', '--platform', 'linux/amd64'])
     assert.ok(local.local.includes('org.opencontainers.image.revision=abc'))
     assert.deepEqual(local.push, [])
+    assert.equal(local.local.at(-1), '-')
     const multi = dockerPlan({ ...base, multiArch: true, push: true })
     assert.equal(multi.push.length, 1)
     assert.ok(multi.push[0].includes('linux/amd64,linux/arm64') && multi.push[0].includes('--push'))
@@ -194,6 +195,15 @@ test('CI image plans release, test-tag and dispatch modes from one label source'
     assert.deepEqual(prerelease.errors, [])
     assert.deepEqual(prerelease.tags, ['ghcr.io/cuttlely/cuttlely:1.5.3-rc.0'])
     assert.equal(prerelease.latest, false)
+
+    for (const version of ['2.0.0-rc.1', '2.0.0', '3.1.0']) {
+        const native = ciImagePlan({ ...base, event: 'push', ref: 'v' + version, packageVersion: version })
+        assert.deepEqual(native.errors, [])
+        const planned = dockerPlan({ ...base, image: native.image, version, multiArch: true, push: true })
+        for (const args of [planned.local, ...planned.push]) {
+            assert.equal(args.at(-1), '-')
+        }
+    }
 
     const mismatch = ciImagePlan({ ...base, packageVersion: '1.5.2', event: 'push', ref: 'v1.5.3' })
     assert.match(mismatch.errors.join('\n'), /does not match/)
@@ -339,7 +349,7 @@ function sh(cwd, cmd, args) {
     return res.stdout.trim()
 }
 
-function fixture() {
+function fixture(upcoming = '1.1.0') {
     const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cuttlely-release-test-')))
     TMP_ROOT = dir
     const origin = path.join(dir, 'origin.git')
@@ -384,14 +394,16 @@ function fixture() {
     for (const [file, text] of Object.entries(RELEASE_DOC_FIXTURE)) {
         if (file === 'package.json') continue
         let contents = text.replaceAll('2.3.4', '1.0.0')
-        if (file.startsWith('README')) contents = '**Upcoming** · **1.1.0 adds a feature.**\n' + contents
-        if (file === 'docs/how-to/README.md') contents = '## Upcoming · New in 1.1.0\n' + contents
+        if (file.startsWith('README')) contents = `**Upcoming** · **${upcoming} adds a feature.**\n` + contents
+        if (file === 'docs/how-to/README.md') contents = `## Upcoming · New in ${upcoming}\n` + contents
         fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true })
         fs.writeFileSync(path.join(repo, file), contents)
     }
     fs.writeFileSync(path.join(repo, 'packages/cli/README.md'), 'npx cuttlely start --tag 1.0.0\n')
     fs.writeFileSync(path.join(repo, 'packages/chat-widget/README.md'), 'The 1.0.0 package matches a 1.0.0 server.\n')
     fs.writeFileSync(path.join(repo, 'CHANGELOG.md'), CHANGELOG)
+    fs.mkdirSync(path.join(repo, 'scripts'))
+    fs.copyFileSync(new URL('./native-build-context.sh', import.meta.url), path.join(repo, 'scripts/native-build-context.sh'))
     sh(repo, 'git', ['add', '.'])
     sh(repo, 'git', ['commit', '-q', '-m', 'init'])
     sh(repo, 'git', ['remote', 'add', 'origin', 'https://github.com/acme/cuttlely.git'])
@@ -406,6 +418,7 @@ function fixture() {
         'docker',
         `case "$1 $2" in
   "version "*) echo 26.0.0 ;;
+  "build --platform") case "$*" in *" -") tar -tzf - > "${dir}/context-files" || exit 1 ;; esac ;;
   "buildx inspect") printf 'Name: default\\nDriver: docker\\nPlatforms: linux/amd64\\n' ;;
   "image inspect") exit 1 ;;
   "exec "*) echo '{"message":"pong"}' ;;
@@ -425,7 +438,7 @@ esac
 exit 0`
     )
     stub('pnpm', 'exit 0')
-    for (const tool of ['git', 'sh', 'cat', 'printf', 'echo']) {
+    for (const tool of ['git', 'sh', 'bash', 'tar', 'gzip', 'cat', 'printf', 'echo']) {
         const found = spawnSync('sh', ['-c', `command -v ${tool}`], { encoding: 'utf8' }).stdout.trim()
         if (found && found.startsWith('/') && !fs.existsSync(path.join(bin, tool))) fs.symlinkSync(found, path.join(bin, tool))
     }
@@ -480,7 +493,7 @@ test('--local-image keeps the maintainer-machine image plan', (t) => {
     t.after(f.cleanup)
     const res = f.runRelease(['--local-image', '--dry-run'])
     assert.equal(res.code, 0, res.out)
-    assert.match(res.out, /docker build --platform linux\/amd64/)
+    assert.match(res.out, /native-build-context\.sh build .* build --platform linux\/amd64/)
     assert.match(res.out, /temporary volume and wait for \/api\/v1\/ping/)
     assert.match(f.calls(), /docker version/)
     assert.match(f.calls(), /docker buildx inspect/)
@@ -548,6 +561,28 @@ test('a real run with --local commits, tags and builds, and nothing leaves the m
     assert.doesNotMatch(calls, /docker push|gh release/)
 })
 
+test('a 2.x local release sends a pinned native-only Git archive to Docker', (t) => {
+    const f = fixture('2.0.0')
+    t.after(f.cleanup)
+    const nativePin = 'scripts/native-report-assets/requirements.txt'
+    const legacy = ['hermes/fixture', 'scripts/setup-hermes.sh', 'scripts/vendor-hermes.mjs', 'scripts/hermes-assets/requirements.txt']
+    for (const file of [nativePin, ...legacy]) {
+        fs.mkdirSync(path.dirname(path.join(f.repo, file)), { recursive: true })
+        fs.writeFileSync(path.join(f.repo, file), 'fixture\n')
+    }
+    fs.copyFileSync(path.join(path.dirname(SCRIPT), 'native-build-context.sh'), path.join(f.repo, 'scripts/native-build-context.sh'))
+    fs.writeFileSync(path.join(f.repo, 'CHANGELOG.md'), CHANGELOG.replaceAll('1.0.0', '2.0.0'))
+    sh(f.repo, 'git', ['add', '.'])
+    sh(f.repo, 'git', ['commit', '-q', '-m', 'Stage a native release'])
+    sh(f.repo, 'git', ['push', '-q', 'origin', 'main'])
+    const result = f.runRelease(['--local', '--skip-image-check'])
+    assert.equal(result.code, 0, result.out)
+    const entries = fs.readFileSync(path.join(f.dir, 'context-files'), 'utf8').trimEnd().split('\n')
+    assert.ok(entries.includes(nativePin))
+    for (const file of legacy) assert.equal(entries.includes(file), false, file)
+    assert.match(f.calls(), /docker build --platform linux\/amd64[^\n]* -$/m)
+})
+
 test('a minor release bumps both package files; then a resumed run drafts, and --push --publish finishes', (t) => {
     const f = fixture()
     t.after(f.cleanup)
@@ -582,7 +617,7 @@ test('a minor release bumps both package files; then a resumed run drafts, and -
 })
 
 test('dry run of 1.0.1 plans one version for the product, the launcher and the widget', (t) => {
-    const f = fixture()
+    const f = fixture('1.0.1')
     t.after(f.cleanup)
     fs.writeFileSync(path.join(f.repo, 'CHANGELOG.md'), '# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n-   A fix.\n')
     sh(f.repo, 'git', ['commit', '-q', '-am', 'notes'])
@@ -594,6 +629,27 @@ test('dry run of 1.0.1 plans one version for the product, the launcher and the w
         /set "version" to 1\.0\.1 in package\.json, packages\/server\/package\.json, packages\/cli\/package\.json, and packages\/chat-widget\/package\.json/
     )
     for (const file of [...VERSION_FILES, ...NPM_PACKAGE_FILES]) assert.match(res.out, new RegExp(file.replaceAll('.', '\\.')))
+})
+
+test('a local prerelease keeps stable install pins and builds only the preview image', (t) => {
+    const f = fixture()
+    t.after(f.cleanup)
+    const changelog = '# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n-   A fix.\n\n## [1.0.0] - 2026-11-27\n'
+    fs.writeFileSync(path.join(f.repo, 'CHANGELOG.md'), changelog)
+    sh(f.repo, 'git', ['commit', '-q', '-am', 'notes'])
+    sh(f.repo, 'git', ['push', '-q', 'origin', 'main'])
+    const commands = ['2.0.0-rc.1', '--local', '--skip-image-check']
+    const dry = f.runRelease([...commands, '--dry-run'])
+    assert.equal(dry.code, 0, dry.out)
+    assert.match(dry.out, /retain stable install pins/)
+    const result = f.runRelease(commands)
+    assert.equal(result.code, 0, result.out)
+    const changed = sh(f.repo, 'git', ['diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD'])
+    assert.ok(!changed.split('\n').includes('README.md'))
+    assert.match(fs.readFileSync(path.join(f.repo, 'packages/cli/README.md'), 'utf8'), /npx cuttlely@2\.0\.0-rc\.1 start/)
+    assert.match(f.calls(), /-t ghcr\.io\/acme\/cuttlely:2\.0\.0-rc\.1/)
+    assert.doesNotMatch(f.calls(), /-t ghcr\.io\/acme\/cuttlely:latest/)
+    assert.equal(sh(f.repo, 'git', ['ls-remote', '--tags', f.origin]), '')
 })
 
 test('the launcher and the widget are version files, and the registry image tag is the release version', () => {
@@ -698,6 +754,8 @@ test('the release image workflow has narrow permissions, pinned actions and env-
     assert.match(checkBuild, /await checkImage\(process\.env\.IMAGE_TAG\)/)
     assert.match(checkBuild, /- name: Remove release check image/)
     assert.match(checkBuild, /docker image rm "\$IMAGE_TAG" \|\| true/)
+    assert.match(checkBuild, /native-build-context\.sh check \/usr\/src\/cuttlely/)
+    assert.equal(text.match(/context: \$\{\{ runner\.temp \}\}\/native-release-context/g)?.length, 2)
     assert.equal(checkBuild.match(/IMAGE_TAG: cuttlely-release-check:\$\{\{ github\.run_id \}\}/g)?.length, 2)
     assert.doesNotMatch(checkBuild, /docker image rm[^\n]*\$\{\{/)
     assert.match(text, /if: contains\(steps\.plan\.outputs\.platforms, 'linux\/arm64'\)/)
@@ -1266,6 +1324,31 @@ test('npm publish builds, pack-checks and publishes both packages without printi
     assert.deepEqual(npmCalls[4].args.slice(0, 2), ['view', '@cuttlely/chat@1.0.0'])
     assert.deepEqual(npmCalls[5].args.slice(0, 2), ['publish', './packages/chat-widget'])
     assert.ok(res.calls.some((call) => call.cmd === 'pnpm' && call.args.includes('build')))
+})
+
+test('npm release candidates publish both packages under the next tag', async (t) => {
+    const version = '2.0.0-rc.1'
+    const repo = npmCheckout({ version })
+    t.after(() => repo.cleanup())
+
+    const dryRun = await runNpm(repo.repo, [version, '--npm', '--dry-run'])
+    assert.equal(dryRun.code, 0, dryRun.out)
+    assert.match(dryRun.out, /npm publish .* --tag next/)
+    assert.equal(
+        dryRun.calls.some((call) => call.cmd === 'npm'),
+        false
+    )
+
+    const release = await runNpm(repo.repo, [version, '--npm'])
+    assert.equal(release.code, 0, release.out)
+    const publishes = release.calls.filter(({ cmd, args }) => cmd === 'npm' && args[0] === 'publish')
+    assert.deepEqual(
+        publishes.map(({ args }) => args.slice(1, 4)),
+        [
+            ['./packages/cli', '--tag', 'next'],
+            ['./packages/chat-widget', '--tag', 'next']
+        ]
+    )
 })
 
 test('a failed widget build or pack does not publish, and a failed publish redacts the token', async (t) => {

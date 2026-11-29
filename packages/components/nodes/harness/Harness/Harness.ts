@@ -1,3 +1,4 @@
+import { admittedManagedUploads } from '../../../src/managedUploadAdmission'
 import { DynamicTool } from '@langchain/core/tools'
 import { CallbackManager } from '@langchain/core/callbacks/manager'
 import { ICommonObject, INode, INodeData, INodeOptionsValue, INodeParams } from '../../../src/Interface'
@@ -226,7 +227,7 @@ type HarnessImage = { type?: string; mime?: string; name?: string; specialist?: 
 type StoredArtifact = { type: string; data: string; name?: string }
 
 // The artifact types a harness turn may return, with the MIME type each is stored as. The harness runtime checked
-// the bytes against the type (packages/harness/images.mjs). PDF, DOCX, XLSX, PPTX and CSV keep a name for the download.
+// typed file bytes (packages/harness/images.mjs). Downloads keep their original names.
 const HARNESS_ARTIFACT_MIMES: Record<string, string> = {
     png: 'image/png',
     jpeg: 'image/jpeg',
@@ -234,9 +235,10 @@ const HARNESS_ARTIFACT_MIMES: Record<string, string> = {
     docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-    csv: 'text/csv'
+    csv: 'text/csv',
+    bin: 'application/octet-stream'
 }
-const HARNESS_FILE_TYPES = new Set(['pdf', 'docx', 'xlsx', 'pptx', 'csv'])
+const HARNESS_FILE_TYPES = new Set(['pdf', 'docx', 'xlsx', 'pptx', 'csv', 'bin'])
 
 // Images and files a specialist wrote this turn arrive as bytes. They are saved in the chat's file storage, and the
 // chat gets the usual artifacts: images show inline, files as downloads. A publish check replay stores nothing.
@@ -911,6 +913,7 @@ const FLOW_OPTION_KEYS = [
     'updateStorageUsage',
     'checkStorage',
     'harnessCaller',
+    'harnessAbortRevision',
     'nestedFlowCaller',
     'nestedFlowDepth',
     'runNestedFlow'
@@ -1035,6 +1038,7 @@ async function runNamedHarness(
             throw harnessFailure((error as Error).message || 'Harness cannot run.', (error as { code?: string }).code)
         }
     }
+    const inlineUploads = isHarnessReplay(options) ? undefined : await admittedManagedUploads(options.runNestedFlow, harnessName)
     // The standalone parent is opened only after workspace and caller authorization above.
     const traceCallbacks = typeof callbacks === 'function' ? await callbacks() : callbacks
     const harnessTrace = await openNodeHarnessTrace(harnessName, input, options)
@@ -1050,6 +1054,8 @@ async function runNamedHarness(
             chatId,
             input,
             source: 'prediction',
+            ...(inlineUploads?.length ? { managedUploadReceipts: inlineUploads } : {}),
+            ...(caller?.via === 'api_key' ? { apiKeyId: caller.apiKeyId } : {}),
             ...(isHarnessReplay(options) ? { trustedOutputPreview: true } : {}),
             traceId: typeof options.executionId === 'string' ? options.executionId : undefined,
             componentNodes: options.componentNodes,

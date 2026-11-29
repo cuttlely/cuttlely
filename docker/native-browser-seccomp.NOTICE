@@ -1,0 +1,19 @@
+The Cuttlely native browser seccomp profile is a modified copy of the Moby
+default seccomp profile, licensed under the Apache License, Version 2.0.
+See LICENSE.md for the Apache License text.
+
+Upstream profile
+https://github.com/moby/profiles/blob/a0fa70805f742f7da15b367770d802ea2a86c68b/seccomp/default.json
+
+Cuttlely appends six allow rules for Docker on amd64 and arm64:
+
+* unshare: create a user namespace or create user and network namespaces
+  together. The browser launcher uses the latter for its outer isolation.
+* clone: allow user, PID, or combined user/PID/network namespace creation.
+  Chromium probes user namespace support and builds its renderer sandbox
+  with these calls. The comparisons use Moby's clone namespace mask.
+* chroot: Chromium builds an empty filesystem view for its renderer sandbox.
+  Linux still requires CAP_SYS_CHROOT in the calling process's user namespace.
+
+The profile preserves Moby's other syscall rules and is intended for the
+unprivileged native browser runtime with all container capabilities dropped.

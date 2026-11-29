@@ -78,8 +78,8 @@ function normalizeArtifacts(data) {
         .slice(0, 8)
 }
 
-// Files a harness specialist made (PDF, DOCX, XLSX, PPTX, CSV) are offered as downloads from the chat's file storage.
-export const FILE_ARTIFACT_TYPES = ['pdf', 'docx', 'xlsx', 'pptx', 'csv']
+// Files a harness specialist made are offered as downloads from the chat's file storage.
+export const FILE_ARTIFACT_TYPES = ['pdf', 'docx', 'xlsx', 'pptx', 'csv', 'bin']
 
 // The name to save as: the artifact's own name, or the stored file name without the harness_<specialist>_<time>_<n>_ prefix.
 export function fileArtifactName(item) {
@@ -705,7 +705,7 @@ export class ChatWidget {
     }
 
     renderFileArtifact(item) {
-        return this.renderDownloadLink(item, fileArtifactName(item), item.type.toUpperCase())
+        return this.renderDownloadLink(item, fileArtifactName(item), item.type === 'bin' ? 'File' : item.type.toUpperCase())
     }
 
     // A download link for a stored file or image (FILE-STORAGE::name), or for an image already given as a data URL.
@@ -1302,8 +1302,15 @@ export class ChatWidget {
         }
         if (typeof event === 'string' && event.startsWith('harness.')) {
             const type = event.slice(8)
-            if (type === 'recorded') return
             const payload = data && typeof data === 'object' ? data : {}
+            if (type === 'recorded') {
+                if (typeof payload.chatId === 'string' && payload.chatId) {
+                    if (payload.chatId !== this.chatId) this.sessionToken = ''
+                    this.chatId = payload.chatId
+                    if (typeof payload.sessionToken === 'string') this.sessionToken = payload.sessionToken
+                }
+                return
+            }
             bot.run = reduceRun(bot.run || emptyRun(payload.harness), type, payload)
             if (type === 'partial' && payload.phase === 'answer' && !payload.streamedAsToken && typeof payload.text === 'string')
                 bot.text += payload.text

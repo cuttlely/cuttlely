@@ -5,8 +5,22 @@ import { HarnessError } from './errors.mjs'
 import { database, immediate, lockTtlMs, turnBusyError } from './lock.mjs'
 import { promptImages } from './images.mjs'
 import { sessionKey } from './session.mjs'
+import { acceptedUsageJob, claimQueuedJobSql, openUsageRun } from './side-store-schema.mjs'
+import { harnessUsesPostgres, listenForQueueWork, notifyQueueWorkers } from './side-store-postgres.mjs'
+import { accountReturnedBackgroundRun, finishHarnessRun, getRun, newRunId, queuedHistoryIdSql, settleLostQueueRun } from './history.mjs'
 import { getHarness } from './store.mjs'
 import availability from './availability.cjs'
+import { appendEvent, appendJobEvent, recordToolPhase } from './queue-events.mjs'
+import { nativeToolJournal } from './runtime/native-journal.mjs'
+import {
+    admittedAgentEngine,
+    admittedNativeRolePin,
+    nativeRolePin,
+    onDemandNativeRoles,
+    selectAgentEngine
+} from './runtime/native-prime.mjs'
+
+export { appendEvent }
 
 const localRuns = new Map()
 let inlineActive = 0
@@ -39,11 +53,30 @@ export function jobPayload(args) {
     const flow = args.flowOptions || {}
     if (flow.harnessCaller?.harnessIds !== undefined)
         assertHarnessCaller(args.name, flow.harnessCaller, { requirePin: true, expectedChatflowId: flow.expectedHarnessChatflowId })
+    const engine = selectAgentEngine(args.name)
+    const actor = serializableNestedFlowCaller(flow.nestedFlowCaller || flow.harnessCaller)
+    const identity = actor?.via === 'session' ? actor.tryOwner : actor?.via === 'api_key' ? actor.apiKeyId : undefined
+    const record = engine === 'native' && flow.workspaceId && (onDemandNativeRoles(engine) || identity) ? getHarness(args.name) : null
+    const own = record && record.workspaceId === flow.workspaceId
+    const rolePin = own && onDemandNativeRoles(engine) ? nativeRolePin(record) : null
+    const cancelScope =
+        own && identity && record.chatflowId && record.createdAt && record.updatedAt
+            ? {
+                  target: record.chatflowId,
+                  createdAt: record.createdAt,
+                  updatedAt: record.updatedAt,
+                  originRevision: flow.harnessAbortRevision || null
+              }
+            : null
     return {
         name: args.name,
         ...(args.mode === 'agent' ? { mode: 'agent' } : {}),
+        engine,
+        ...(rolePin ? { nativeRolePin: rolePin } : {}),
+        ...(cancelScope ? { cancelScope } : {}),
         chatId: args.chatId,
         input: String(args.input ?? ''),
+        ...(args.managedUploadReceipts?.length ? { managedUploadReceipts: args.managedUploadReceipts } : {}),
         ...(args.trustedOutputPreview === true ? { trustedOutputPreview: true } : {}),
         budgetMs: args.budgetMs ?? null,
         timeoutMs: args.timeoutMs ?? null,
@@ -60,7 +93,7 @@ export function jobPayload(args) {
         // A worker in another process checks the same caller. A job without one is refused there.
         caller: serializableCaller(flow.harnessCaller),
         // The worker rebuilds the in-process flow runner from these plain fields.
-        nestedFlowCaller: serializableNestedFlowCaller(flow.nestedFlowCaller || flow.harnessCaller),
+        nestedFlowCaller: actor,
         nestedFlowDepth: Number.isInteger(flow.nestedFlowDepth) && flow.nestedFlowDepth >= 0 ? flow.nestedFlowDepth : 0,
         traceId: args.traceId || flow.executionId || null,
         // A worker in another process needs the images too. They are already within the count and size limits.
@@ -101,28 +134,92 @@ function reapStaleRunning(db, key, now) {
     const ttl = lockTtlMs()
     if (!ttl) return
     const cutoff = now - (ttl + 15000)
-    db.prepare(
-        `UPDATE jobs
-         SET status = 'failed', error_code = 'worker_lost', error_message = ?, updated_at = ?
-         WHERE session_key = ? AND status = 'running' AND updated_at < ?`
-    ).run('The harness worker stopped before the turn finished.', now, key, cutoff)
-    forgetPayloadImages(db, `session_key = ? AND status = 'failed' AND error_code = 'worker_lost'`, key)
+    const stale = db.prepare("SELECT id FROM jobs WHERE session_key = ? AND status = 'running' AND updated_at < ?").all(key, cutoff)
+    for (const row of stale) failExpiredWorker(db, row.id, cutoff, now)
 }
 
-// Attached images only ride to the worker. A finished row drops them, so the queue database does not keep people's
-// pictures or grow with every image turn.
-function forgetPayloadImages(db, where, ...params) {
-    if (db.dialect === 'postgres') {
-        db.prepare(
-            `UPDATE jobs SET payload = (payload::jsonb - 'images')::text
-            WHERE ${where} AND jsonb_typeof(payload::jsonb->'images') = 'array' AND payload::jsonb->'images' <> '[]'::jsonb`
-        ).run(...params)
-        return
-    }
+// Both expiry paths hold the queue transaction while checking the lease and
+// reconciling committed call receipts. A refreshed or finished job wins the race.
+function failExpiredWorker(db, id, cutoff, now) {
+    const expired = db.prepare("SELECT payload FROM jobs WHERE id = ? AND status = 'running' AND updated_at < ?").get(id, cutoff)
+    if (!expired) return
+    const message = 'The harness worker stopped before the turn finished.' + markUnconfirmedToolCalls(db, id)
+    const historyId = settleLostQueueRun(db, JSON.parse(expired.payload), 'failed', 'worker_lost', message, now)
     db.prepare(
-        `UPDATE jobs SET payload = json_remove(payload, '$.images')
-         WHERE ${where} AND json_array_length(payload, '$.images') > 0`
-    ).run(...params)
+        `UPDATE jobs SET status = 'failed', error_code = 'worker_lost', error_message = ?, updated_at = ?, result = ?,
+         payload = ${finishedPayload(db)} WHERE id = ?`
+    ).run(message, now, historyId ? JSON.stringify({ runId: historyId }) : null, id)
+}
+
+// Called after the API has authorized this specific history row. A lost HTTP waiter cannot
+// reconcile an orphaned job itself. The session index and admission ID identify that one job.
+export function reconcilePublicQueueRun(run, workspaceId) {
+    const db = database()
+    const runId = queuedHistoryIdSql(db)
+    const canRestoreSuccess = db.dialect === 'postgres' && Boolean(workspaceId)
+    const now = Date.now()
+    const stale = staleAfter()
+    const row = db
+        .prepare(
+            `SELECT id, status FROM jobs WHERE session_key = ? AND ${runId} = ?
+         AND ((status = 'running' AND updated_at < ?) OR (status = 'failed' AND error_code = 'worker_lost')
+              OR (status = 'cancelled' AND error_code = 'aborted') ${canRestoreSuccess ? "OR status = 'succeeded'" : ''})`
+        )
+        .get(sessionKey(run.harness, run.chatId), run.id, stale ? now - stale : 0)
+    if (!row) return false
+    if (row.status === 'succeeded') {
+        // The worker durably accepted the result, but its history/accounting transaction may have
+        // rolled back. Recover only the job with the original workspace, run, chat and key.
+        const job = db
+            .prepare(
+                `SELECT CASE WHEN h.usage_recorded THEN NULL ELSE j.result END AS result, j.updated_at, h.usage_recorded
+             FROM jobs j JOIN run_history h ON ${acceptedUsageJob}
+             WHERE j.id = ? AND h.id = ? AND h.harness_name = ? AND h.chat_id = ? AND h.usage_workspace_id = ?`
+            )
+            .get(row.id, run.id, run.harness, run.chatId, workspaceId)
+        if (job?.usage_recorded) return true // A concurrent poll already recovered this run. Reload the authorized result.
+        if (!job?.result) return false
+        const result = JSON.parse(job.result)
+        if (result?.runId !== run.id) return false
+        if (run.status === 'succeeded' || run.status === 'completed_with_errors') {
+            accountReturnedBackgroundRun(run.harness, run.id, workspaceId, result)
+        } else {
+            finishHarnessRun(run, { result, finishedAt: Number(job.updated_at), saveResult: true, usageWorkspace: workspaceId })
+        }
+    } else if (row.status === 'running') {
+        immediate((tx) => failExpiredWorker(tx, row.id, now - stale, now))
+    } else {
+        // Also repair a receipt already settled by an older worker or a drained storage upgrade.
+        immediate((tx) => {
+            const job = tx.prepare('SELECT payload, status, error_code, error_message, updated_at FROM jobs WHERE id = ?').get(row.id)
+            if (job?.error_code === 'worker_lost' || job?.error_code === 'aborted')
+                settleLostQueueRun(tx, JSON.parse(job.payload), job.status, job.error_code, job.error_message, job.updated_at)
+        })
+    }
+    return true
+}
+
+// The owning queue transaction has established that the worker can no longer acknowledge its calls.
+function markUnconfirmedToolCalls(db, id) {
+    const entries = db.prepare('SELECT event FROM job_events WHERE job_id = ? AND event LIKE ? ORDER BY seq').all(id, journalPrefix)
+    const calls = new Map()
+    for (const row of entries) {
+        const entry = JSON.parse(row.event)
+        calls.set(entry.callId, entry)
+    }
+    const pending = [...calls.values()].filter((entry) => entry.phase === 'dispatched')
+    for (const entry of pending) appendJobEvent(db, id, { ...entry, phase: 'uncertain' })
+    if (!pending.length) return ''
+    const callsDescription = pending.length === 1 ? '1 dispatched tool call' : pending.length + ' dispatched tool calls'
+    return ' The outcome of ' + callsDescription + ' could not be confirmed. Check the destination before retrying.'
+}
+
+// Images and private admission receipts only travel to the consumer. Drop both in
+// the same write that marks a job terminal, including a failed worker lease.
+function finishedPayload(db) {
+    return db.dialect === 'postgres'
+        ? "(payload::jsonb - 'images' - 'managedUploadReceipts')::text"
+        : "json_remove(payload, '$.images', '$.managedUploadReceipts')"
 }
 
 export function enqueueHarnessJob(args) {
@@ -130,32 +227,44 @@ export function enqueueHarnessJob(args) {
     const key = sessionKey(args.name, args.chatId)
     const id = `job_${randomUUID()}`
     const now = Date.now()
-    const payload = JSON.stringify(jobPayload(args))
-    immediate((db) => {
-        db.prepare('DELETE FROM turns WHERE session_key = ? AND expires_at <= ?').run(key, now)
-        reapStaleRunning(db, key, now)
-        const held = db.prepare('SELECT 1 AS ok FROM turns WHERE session_key = ?').get(key)
-        const active = db.prepare(`SELECT 1 AS ok FROM jobs WHERE session_key = ? AND status IN ('queued', 'running')`).get(key)
-        if (held || active) throw turnBusyError()
-        db.prepare(
-            `INSERT INTO jobs (
-                id, session_key, status, payload, cancel_requested, created_at, updated_at
-             ) VALUES (?, ?, 'queued', ?, 0, ?, ?)`
-        ).run(id, key, payload, now, now)
-    })
+    const admitted = jobPayload(args)
+    // A synchronous waiter has no precreated history row. Reserve its id before dispatch
+    // so another process can settle that exact row without opting into background result retention.
+    if (!admitted.runId) admitted.syncHistoryId = newRunId()
+    const payload = JSON.stringify(admitted)
+    const insert = `INSERT INTO jobs (id, session_key, status, payload, cancel_requested, created_at, updated_at)
+                    SELECT ?, ?, 'queued', ?, 0, ?, ?`
+    const params = [id, key, payload, now, now]
+    // The common case has no outstanding lease or job. A single conditional insert
+    // establishes that fact and reserves the session under the database writer lock.
+    const claimed = database()
+        .prepare(
+            insert +
+                ` WHERE NOT EXISTS (SELECT 1 FROM turns WHERE session_key = ?)
+                      AND NOT EXISTS (SELECT 1 FROM jobs WHERE session_key = ? AND status IN ('queued', 'running'))`
+        )
+        .run(...params, key, key)
+    if (!claimed.changes) {
+        // A real conflict may be an expired lease or a lost worker. Recheck and repair it under one transaction.
+        immediate((db) => {
+            db.prepare('DELETE FROM turns WHERE session_key = ? AND expires_at <= ?').run(key, now)
+            reapStaleRunning(db, key, now)
+            const held = db.prepare('SELECT 1 AS ok FROM turns WHERE session_key = ?').get(key)
+            const active = db.prepare(`SELECT 1 AS ok FROM jobs WHERE session_key = ? AND status IN ('queued', 'running')`).get(key)
+            if (held || active) throw turnBusyError()
+            db.prepare(insert).run(...params)
+        })
+    }
+    if (queueMode() === 'external' && harnessUsesPostgres()) notifyQueueWorkers()
     return { id, sessionKey: key }
 }
 
-export function claimJob() {
+export function claimJob(idlePoll = false) {
     if (jobsStopped()) return null
+    // The statement claims the first queued job and returns that same row to exactly one worker.
+    const db = database()
     const now = Date.now()
-    const row = immediate((db) => {
-        const found = db.prepare(`SELECT id, payload, cancel_requested FROM jobs WHERE status = 'queued' ORDER BY created_at LIMIT 1`).get()
-        if (!found) return null
-        const info = db.prepare(`UPDATE jobs SET status = 'running', updated_at = ? WHERE id = ? AND status = 'queued'`).run(now, found.id)
-        if (!info.changes) return null
-        return found
-    })
+    const row = db.dialect === 'postgres' ? db.claimQueuedJob(now, idlePoll) : db.prepare(claimQueuedJobSql).get(now)
     if (!row) return null
     return { id: row.id, payload: JSON.parse(row.payload), cancelRequested: row.cancel_requested === 1 }
 }
@@ -164,13 +273,16 @@ export function claimJob() {
 export function stopQueueJobs(drained) {
     immediate((db) => {
         db.prepare("UPDATE jobs SET cancel_requested=1 WHERE status='running' AND cancel_requested=0").run()
-        const statuses = drained ? "('queued','running')" : "('queued')"
-        const where = 'status IN ' + statuses
-        forgetPayloadImages(db, where)
-        db.prepare(
-            "UPDATE jobs SET status='cancelled',cancel_requested=1,error_code='aborted',error_message=?,updated_at=? WHERE " + where
-        ).run('Stopped for a storage upgrade.', Date.now())
+        const message = 'Stopped for a storage upgrade.'
+        const now = Date.now()
+        const stop = `UPDATE jobs SET status='cancelled', cancel_requested=1, error_code='aborted', error_message=?, updated_at=?,
+                      payload=${finishedPayload(db)}`
+        db.prepare(stop + " WHERE status='queued'").run(message, now)
         if (drained) {
+            const finish = db.prepare(stop + " WHERE id=? AND status='running'")
+            for (const { id } of db.prepare("SELECT id FROM jobs WHERE status='running'").all()) {
+                finish.run(message + markUnconfirmedToolCalls(db, id), now, id)
+            }
             for (const table of ['turns', 'try_profile_turns', 'agent_turns']) {
                 if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(table)) db.exec('DELETE FROM ' + table)
             }
@@ -178,32 +290,129 @@ export function stopQueueJobs(drained) {
     })
 }
 
-export function markCancel(id) {
-    database().prepare('UPDATE jobs SET cancel_requested = 1, updated_at = ? WHERE id = ?').run(Date.now(), id)
+function requestJobCancellation(db, id) {
+    db.prepare(
+        "UPDATE jobs SET cancel_requested = 1, updated_at = ? WHERE id = ? AND cancel_requested = 0 AND status IN ('queued','running')"
+    ).run(Date.now(), id)
 }
 
-export function cancelRequested(id) {
-    const row = database().prepare('SELECT cancel_requested FROM jobs WHERE id = ?').get(id)
-    return row?.cancel_requested === 1
-}
-
-export function touchJob(id) {
-    database().prepare(`UPDATE jobs SET updated_at = ? WHERE id = ? AND status = 'running'`).run(Date.now(), id)
-}
-
-export function appendEvent(id, event) {
-    const body = JSON.stringify(event)
-    immediate((db) => {
-        const row = db.prepare('SELECT COALESCE(MAX(seq), 0) AS seq FROM job_events WHERE job_id = ?').get(id)
-        db.prepare('INSERT INTO job_events (job_id, seq, event) VALUES (?, ?, ?)').run(id, Number(row?.seq || 0) + 1, body)
-        db.prepare('UPDATE jobs SET updated_at = ? WHERE id = ?').run(Date.now(), id)
+// null means there is no native queue job for this origin. Only then may the API
+// use the released local/Redis abort controller, which does not carry actor identity.
+export function cancelOwnedPublishedTurn(origin, chatId, workspaceId, actor) {
+    if (!workspaceId || !origin?.id || !chatId) return null
+    const owner = actor?.via === 'session' ? actor.tryOwner : actor?.via === 'api_key' ? actor.apiKeyId : null
+    return immediate((db) => {
+        // Column paths below are constants. All request and actor values stay bound.
+        const field = (...keys) =>
+            db.dialect === 'postgres' ? `payload::jsonb #>> '{${keys.join(',')}}'` : `json_extract(payload,'$.${keys.join('.')}')`
+        const originFilter = `status IN ('queued','running') AND ${field('engine')} = 'native' AND ${field('workspaceId')} = ?
+            AND ${field('callerChatflowId')} = ? AND ${field('chatId')} = ?`
+        const scope = [workspaceId, origin.id, chatId]
+        const unmatched = () => (db.prepare(`SELECT 1 AS found FROM jobs WHERE ${originFilter} LIMIT 1`).get(...scope) ? false : null)
+        if (typeof owner !== 'string' || !owner) return unmatched()
+        const identity = actor.via === 'session' ? field('nestedFlowCaller', 'tryOwner') : field('nestedFlowCaller', 'apiKeyId')
+        const authority = [actor.via, actor.via, owner]
+        const keyMatch = actor.via === 'api_key' ? ` AND ${field('caller', 'apiKeyId')} = ?` : ''
+        if (actor.via === 'api_key') authority.push(owner)
+        const tickets = db.prepare(
+            `SELECT id, ${field('name')} AS name, ${field('expectedHarnessChatflowId')} AS expected, ${field('nativeRolePin')} AS pin,
+             ${field('cancelScope')} AS stamp FROM jobs WHERE ${originFilter} AND CAST(${field('nestedFlowDepth')} AS TEXT) = '0'
+             AND ${field('caller', 'via')} = ? AND ${field('nestedFlowCaller', 'via')} = ? AND ${identity} = ?${keyMatch}
+             AND id > ? ORDER BY id LIMIT 32`
+        )
+        let cursor = ''
+        let cancelled = false
+        while (true) {
+            const rows = tickets.all(...scope, ...authority, cursor)
+            for (const row of rows) {
+                const roster = getHarness(row.name)
+                if (!roster?.chatflowId || roster.workspaceId !== workspaceId || (row.expected && row.expected !== roster.chatflowId))
+                    continue
+                if (origin.type === 'HARNESS' && (origin.id !== roster.chatflowId || origin.name !== row.name)) continue
+                if (row.stamp) {
+                    const stamp = JSON.parse(row.stamp)
+                    if (stamp.target !== roster.chatflowId || stamp.createdAt !== roster.createdAt || stamp.updatedAt !== roster.updatedAt)
+                        continue
+                    if (origin.type !== 'HARNESS' && (!stamp.originRevision || stamp.originRevision !== origin.revision)) continue
+                } else if (origin.type !== 'HARNESS' || !row.pin) continue
+                if (row.pin && nativeRolePin(roster) !== row.pin) continue
+                requestJobCancellation(db, row.id)
+                cancelled = true
+            }
+            if (rows.length < 32) {
+                if (cancelled) return true
+                if (rows.length || cursor) return false
+                return unmatched()
+            }
+            cursor = rows[rows.length - 1].id
+        }
     })
 }
 
+export function markCancel(id) {
+    requestJobCancellation(database(), id)
+}
+
+// The waiter and an inline worker can observe the same disconnect. Only a successful
+// queue commit satisfies it. Event handlers leave a storage failure for the waiter to retry.
+function jobDisconnect(id) {
+    let attempted = false
+    let committed = false
+    const persist = () => {
+        if (committed) return
+        // A previous commit may only have lost its acknowledgement.
+        if (!attempted || !cancelRequested(id)) {
+            attempted = true
+            markCancel(id)
+        }
+        committed = true
+    }
+    return {
+        persist,
+        get committed() {
+            return committed
+        },
+        onAbort() {
+            try {
+                persist()
+            } catch {
+                // Abort events cannot report a store error to their asynchronous caller.
+            }
+        }
+    }
+}
+
+// The same writer fence used to finish jobs decides which side of the deadline won.
+// A previously requested cancellation does not renew the lease or settle the job.
+function statusAtWaitTimeout(id, cancellationCommitted) {
+    return immediate((db) => {
+        if (!cancellationCommitted) requestJobCancellation(db, id)
+        const row = db.prepare('SELECT status FROM jobs WHERE id = ?').get(id)
+        if (!row) throw new HarnessError('not_found', `Harness job ${id} was not found.`)
+        return row.status
+    })
+}
+
+export function cancelRequested(id) {
+    const db = database()
+    if (db.dialect === 'postgres' && typeof id === 'string' && !id.includes('\0')) return db.readJobCancellation(id)
+    return db.prepare('SELECT cancel_requested FROM jobs WHERE id = ?').get(id)?.cancel_requested === 1
+}
+
+export function touchJob(id) {
+    const row = database()
+        .prepare(`UPDATE jobs SET updated_at = ? WHERE id = ? AND status = 'running' RETURNING cancel_requested`)
+        .get(Date.now(), id)
+    // A forced drain can settle the row before a live worker's next heartbeat.
+    return row ? row.cancel_requested === 1 : cancelRequested(id)
+}
+
+const journalPrefix = '{"type":"nativeToolReceipt",%'
+
 export function readEvents(id, afterSeq) {
     return database()
-        .prepare('SELECT seq, event FROM job_events WHERE job_id = ? AND seq > ? ORDER BY seq')
-        .all(id, afterSeq)
+        .prepare('SELECT seq, event FROM job_events WHERE job_id = ? AND seq > ? AND event NOT LIKE ? ORDER BY seq')
+        .all(id, afterSeq, journalPrefix)
         .map((row) => ({ seq: row.seq, event: JSON.parse(row.event) }))
 }
 
@@ -211,6 +420,10 @@ export function readJob(id) {
     const row = database()
         .prepare('SELECT id, status, result, error_code, error_message, updated_at, cancel_requested FROM jobs WHERE id = ?')
         .get(id)
+    return jobFromRow(row)
+}
+
+function jobFromRow(row) {
     if (!row) return null
     let result = null
     if (row.result) {
@@ -243,10 +456,9 @@ export function finishJob(id, { status, result, errorCode, errorMessage }) {
     const db = database()
     db.prepare(
         `UPDATE jobs
-         SET status = ?, result = ?, error_code = ?, error_message = ?, updated_at = ?
+         SET status = ?, result = ?, error_code = ?, error_message = ?, updated_at = ?, payload = ${finishedPayload(db)}
          WHERE id = ? AND status IN ('queued', 'running')`
     ).run(status, body, errorCode || null, errorMessage || null, Date.now(), id)
-    forgetPayloadImages(db, `id = ? AND status NOT IN ('queued', 'running')`, id)
 }
 
 function offlineLoadNode(payload) {
@@ -280,7 +492,7 @@ export function callerFlowOptions(payload, flowOptions) {
     return next
 }
 
-async function jobRuntime(job, local) {
+async function jobRuntime(job, local, selected) {
     const offline = offlineLoadNode(job.payload)
     if (local?.componentNodes || local?.flowOptions || local?.loadNode) {
         return {
@@ -295,7 +507,7 @@ async function jobRuntime(job, local) {
         if (booted?.ready) setWorkerContext(booted.contextFor)
     }
     if (typeof workerContextFor === 'function') {
-        const record = getHarness(job.payload.name)
+        const record = selected || getHarness(job.payload.name)
         let runtime = null
         try {
             runtime = record
@@ -362,17 +574,28 @@ export async function executeJob(job) {
     return trackStorageJob(() => executeClaimedJob(job))
 }
 
-async function executeClaimedJob(job) {
-    const local = localRuns.get(job.id)
+async function executeClaimedJob(job, selected) {
+    const request = localRuns.get(job.id)
+    const local = request?.args
     const controller = new AbortController()
     const onLocalAbort = () => {
-        markCancel(job.id)
+        request.disconnect.onAbort()
         controller.abort()
     }
     local?.signal?.addEventListener('abort', onLocalAbort)
+    // Poll cancellation on every tick. Renew the durable worker timestamp well inside
+    // the stale-worker grace period, including on the first tick after a delayed claim.
+    let nextHeartbeat = 0
     const timer = setInterval(() => {
-        touchJob(job.id)
-        if (cancelRequested(job.id) || local?.signal?.aborted) controller.abort()
+        let cancelled
+        const now = performance.now()
+        if (now >= nextHeartbeat) {
+            nextHeartbeat = now + 500
+            cancelled = touchJob(job.id)
+        } else {
+            cancelled = cancelRequested(job.id)
+        }
+        if (cancelled || local?.signal?.aborted) controller.abort()
     }, 25)
     if (typeof timer.unref === 'function') timer.unref()
     let savedId = ''
@@ -384,10 +607,15 @@ async function executeClaimedJob(job) {
     const runArgs = {
         name: job.payload.name,
         mode: job.payload.mode,
+        // Jobs admitted before engine selection was recorded use the released runtime.
+        [admittedAgentEngine]: job.payload.engine ?? 'hermes',
+        // Older native jobs and strict admissions keep strict checks even on an on-demand worker.
+        [admittedNativeRolePin]: job.payload.nativeRolePin ?? null,
         chatId: job.payload.chatId,
         input: job.payload.input,
         source: local?.source || job.payload.source,
         runId: local?.runId || job.payload.runId || undefined,
+        syncHistoryId: job.payload.syncHistoryId,
         apiKeyId: local?.apiKeyId || job.payload.apiKeyId || undefined,
         traceId: local?.traceId || job.payload.traceId,
         metadata: jobMetadata(job, local),
@@ -411,14 +639,16 @@ async function executeClaimedJob(job) {
             throw new HarnessError('aborted', 'Client disconnected')
         }
         cancelBeforeStart()
-        availability.assertRuntimeAvailable()
-        const runtime = await jobRuntime(job, local)
+        availability.assertRuntimeAvailable(undefined, runArgs[admittedAgentEngine])
+        const runtime = await jobRuntime(job, local, selected)
         cancelBeforeStart()
         // The waiter is another process when the queue is external, so its onRecorded never runs.
         // The saved history id rides on the job result. The waiter reads it and then drops the field.
         const result = await runHarness({
             ...runArgs,
+            ...(selected ? { record: selected } : {}),
             images: job.payload.images,
+            managedUploadReceipts: job.payload.managedUploadReceipts,
             budgetMs: local?.budgetMs ?? job.payload.budgetMs ?? undefined,
             timeoutMs: local?.timeoutMs ?? job.payload.timeoutMs ?? undefined,
             baseUrl: local?.baseUrl,
@@ -428,7 +658,7 @@ async function executeClaimedJob(job) {
             forceSpecialistFailure: local?.forceSpecialistFailure,
             ...(job.payload.trustedOutputPreview === true ? { trustedOutputPreview: true } : {}),
             modelBaseUrl: local?.modelBaseUrl,
-            flowOptions: runtime.flowOptions,
+            flowOptions: { ...runtime.flowOptions, [nativeToolJournal]: (entry) => recordToolPhase(job.id, entry) },
             signal: controller.signal,
             // Tracer callbacks exist only in the process that queued the job. A worker elsewhere runs untraced.
             callbacks: local?.callbacks,
@@ -466,8 +696,18 @@ function staleAfter() {
     return ttl + 15000
 }
 
-function delay(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms))
+// PostgreSQL can read several waiters in a single snapshot. Wake pending readers together
+// so their next cursors share a batch even when the original requests arrived at different times.
+let nextPostgresPoll
+function waitForNextPoll(db) {
+    if (db.dialect !== 'postgres') return new Promise((resolve) => setTimeout(resolve, 15))
+    nextPostgresPoll ??= new Promise((resolve) => {
+        setTimeout(() => {
+            nextPostgresPoll = undefined
+            resolve()
+        }, 15)
+    })
+    return nextPostgresPoll
 }
 
 // Image bytes only ride to the waiter. Once it has them, the stored row keeps the image names, not the bytes, so
@@ -482,36 +722,63 @@ export function forgetJobImageBytes(id, result) {
     database().prepare('UPDATE jobs SET result = ? WHERE id = ?').run(JSON.stringify(lean), id)
 }
 
+function deliverSQLiteEvents(id, seq, onEvent) {
+    for (const row of readEvents(id, seq)) {
+        seq = row.seq
+        onEvent?.(row.event)
+    }
+    return seq
+}
+
+async function readPostgresJobUpdate(db, id, seq, onEvent) {
+    const row = await db.pollJob(id, seq, journalPrefix)
+    // Storage maintenance may have started while the observer yielded the API thread.
+    assertJobsAllowed()
+    for (const encoded of row?.events || []) {
+        const event = JSON.parse(encoded)
+        onEvent?.(event)
+    }
+    return { job: jobFromRow(row), seq: row?.last_seq ?? seq }
+}
+
+function readSQLiteJobUpdate(id, seq, onEvent) {
+    // SQLite uses separate reads. Flush a final event committed after the first read.
+    seq = deliverSQLiteEvents(id, seq, onEvent)
+    const job = readJob(id)
+    if (job?.status === 'succeeded') seq = deliverSQLiteEvents(id, seq, onEvent)
+    return { job, seq }
+}
+
 export async function waitForJob(id, { onEvent, signal, timeoutMs } = {}) {
-    const onAbort = () => markCancel(id)
-    signal?.addEventListener('abort', onAbort)
+    const disconnect = signal && (localRuns.get(id)?.disconnect || jobDisconnect(id))
+    signal?.addEventListener('abort', disconnect.onAbort)
+    let retryCancellation = true
     let seq = 0
     const deadline = timeoutMs > 0 ? Date.now() + timeoutMs : 0
     try {
         for (;;) {
             assertJobsAllowed()
-            if (signal?.aborted) markCancel(id)
-            for (const row of readEvents(id, seq)) {
-                seq = row.seq
-                onEvent?.(row.event)
-            }
-            const job = readJob(id)
-            if (!job) {
-                const { HarnessError } = await import('./errors.mjs')
-                throw new HarnessError('not_found', `Harness job ${id} was not found.`)
-            }
-            if (job.status === 'succeeded') {
-                // The worker can write its last events and finish the job between the read above and this one, so
-                // read the events once more: the final event carries the run header's token totals.
-                for (const row of readEvents(id, seq)) {
-                    seq = row.seq
-                    onEvent?.(row.event)
+            if (signal?.aborted && !disconnect.committed) {
+                try {
+                    disconnect.persist()
+                } catch (error) {
+                    if (!retryCancellation) throw error
+                    retryCancellation = false
+                    await new Promise((resolve) => setTimeout(resolve, 15))
+                    continue
                 }
+            }
+            const db = database()
+            const update =
+                db.dialect === 'postgres' ? await readPostgresJobUpdate(db, id, seq, onEvent) : readSQLiteJobUpdate(id, seq, onEvent)
+            seq = update.seq
+            const job = update.job
+            if (!job) throw new HarnessError('not_found', `Harness job ${id} was not found.`)
+            if (job.status === 'succeeded') {
                 forgetJobImageBytes(id, job.result)
                 return job.result
             }
             if (job.status === 'failed' || job.status === 'cancelled') {
-                const { HarnessError } = await import('./errors.mjs')
                 const error = new HarnessError(job.errorCode || 'harness_failed', job.errorMessage || 'The harness job failed.')
                 if (error.code === 'RUNTIME_UNAVAILABLE') Object.assign(error, { statusCode: 503, retryAfterSeconds: 5 })
                 const saved = savedRunId({ id: job.result?.runId })
@@ -520,23 +787,20 @@ export async function waitForJob(id, { onEvent, signal, timeoutMs } = {}) {
             }
             const stale = staleAfter()
             if (stale && job.status === 'running' && Date.now() - job.updatedAt > stale) {
-                finishJob(id, {
-                    status: 'failed',
-                    errorCode: 'worker_lost',
-                    errorMessage: 'The harness worker stopped before the turn finished.'
-                })
-                const { HarnessError } = await import('./errors.mjs')
-                throw new HarnessError('worker_lost', 'The harness worker stopped before the turn finished.')
+                const now = Date.now()
+                immediate((db) => failExpiredWorker(db, id, now - stale, now))
+                continue
             }
-            if (deadline && Date.now() > deadline) {
-                markCancel(id)
-                const { HarnessError } = await import('./errors.mjs')
+            if (deadline && Date.now() >= deadline) {
+                const status = statusAtWaitTimeout(id, disconnect?.committed)
+                // Flush terminal events committed after this poll, using its advanced cursor.
+                if (status === 'succeeded' || status === 'cancelled' || status === 'failed') continue
                 throw new HarnessError('worker_timeout', 'The harness job did not finish before its wait elapsed.')
             }
-            await delay(15)
+            await waitForNextPoll(db)
         }
     } finally {
-        signal?.removeEventListener('abort', onAbort)
+        signal?.removeEventListener('abort', disconnect.onAbort)
     }
 }
 
@@ -572,7 +836,7 @@ export async function runQueuedHarness(args) {
     // Resource ownership precedes availability, including calls that bypass the server.
     const { assertHarnessWorkspace } = await import('./run.mjs')
     assertHarnessWorkspace(args.name, args.flowOptions, args.record)
-    availability.assertRuntimeAvailable()
+    availability.assertRuntimeAvailable(undefined, selectAgentEngine(args.name))
     let job
     try {
         job = enqueueHarnessJob(args)
@@ -582,7 +846,7 @@ export async function runQueuedHarness(args) {
         throw error
     }
     if (queueHooks.afterEnqueue) await queueHooks.afterEnqueue(job)
-    localRuns.set(job.id, args)
+    localRuns.set(job.id, { args, disconnect: args.signal && jobDisconnect(job.id) })
     try {
         kickInline()
         return await waitForJob(job.id, { onEvent: args.onEvent, signal: args.signal, timeoutMs: args.timeoutMs })
@@ -592,28 +856,126 @@ export async function runQueuedHarness(args) {
     }
 }
 
+// Each pass considers at most eight unfinished admissions and settles at most one accepted
+// job. Moving past a failed workspace lets another team's result finish on the next pass.
+export function recoverAcceptedUsage(after = '') {
+    if (!harnessUsesPostgres() || jobsStopped()) return ''
+    const db = database()
+    const candidates = db
+        .prepare(
+            `SELECT h.id,h.harness_name,h.usage_workspace_id,EXISTS (SELECT 1 FROM jobs j WHERE ${acceptedUsageJob}) AS accepted
+         FROM (SELECT id,harness_name,chat_id,api_key_id,usage_workspace_id FROM run_history
+               WHERE ${openUsageRun} AND id > ? ORDER BY id LIMIT 8) h ORDER BY h.id`
+        )
+        .all(after)
+    for (const candidate of candidates) {
+        if (!candidate.accepted) continue
+        try {
+            const run = getRun(candidate.harness_name, candidate.id)
+            if (run) reconcilePublicQueueRun(run, candidate.usage_workspace_id)
+        } catch {
+            // A temporary accounting rejection leaves its result available for the next sweep.
+        }
+        return candidate.id
+    }
+    return candidates.length === 8 ? candidates.at(-1).id : ''
+}
+
+export function startAcceptedUsageRecovery() {
+    if (!harnessUsesPostgres()) return
+    let cursor = ''
+    const timer = setInterval(() => {
+        try {
+            cursor = recoverAcceptedUsage(cursor)
+        } catch {
+            // Database health and coordinator ownership are monitored outside this optional retry.
+        }
+    }, 5000)
+    timer.unref()
+    return () => clearInterval(timer)
+}
+
 export function startWorkerLoop() {
-    let stopped = false
-    const finished = (async () => {
-        console.info(`[harness] worker ${process.pid} started`)
+    const stopRecovery = startAcceptedUsageRecovery()
+    let stopped = false,
+        wake,
+        hinted = false
+    const closeListener =
+        queueMode() === 'external'
+            ? listenForQueueWork(() => {
+                  if (!wake || hinted) return
+                  hinted = true
+                  wake()
+              })
+            : undefined
+    function waitForWork(poll = true) {
+        return new Promise((resolve) => {
+            const timer =
+                poll &&
+                setTimeout(() => {
+                    // After a hint that another worker already consumed, keep the ordinary idle interval.
+                    hinted = false
+                    done(true)
+                }, 50)
+            function done(timedOut = false) {
+                clearTimeout(timer)
+                wake = undefined
+                resolve(timedOut)
+            }
+            wake = done
+        })
+    }
+    async function runSerial() {
+        let idlePoll = false
         while (!stopped) {
-            const job = claimJob()
+            const job = claimJob(idlePoll)
             if (!job) {
-                await delay(50)
+                idlePoll = await waitForWork()
                 continue
             }
+            idlePoll = false
+            hinted = false
             try {
                 await executeJob(job)
             } catch {
                 // The job row holds the code. The waiter throws it.
             }
         }
+    }
+    async function runRetrievalPair() {
+        const { runExternalWorkerPair } = await import('./worker-overlap.mjs')
+        const { pairedWorkerRecord } = await import('./run.mjs')
+        await runExternalWorkerPair({
+            database,
+            jobsStopped,
+            claimJob,
+            pairedWorkerRecord,
+            stopped: () => stopped,
+            execute: (job, record) => {
+                hinted = false
+                return trackStorageJob(() => executeClaimedJob(job, record))
+            },
+            wait: waitForWork,
+            wake: () => wake?.()
+        })
+    }
+    const finished = (async () => {
+        console.info(`[harness] worker ${process.pid} started`)
+        if (process.env.CUTTLELY_NATIVE_RETRIEVAL_SLOTS === '2' && queueMode() === 'external' && harnessUsesPostgres()) {
+            await runRetrievalPair()
+        } else {
+            await runSerial()
+        }
         console.info(`[harness] worker ${process.pid} stopped`)
     })()
     return {
         stop() {
             stopped = true
+            wake?.()
         },
-        finished
+        finished: finished.finally(async () => {
+            stopRecovery?.()
+            await closeListener?.()
+        })
     }
 }

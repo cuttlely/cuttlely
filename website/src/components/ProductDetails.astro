@@ -1,0 +1,87 @@
+---
+import { productContent } from '../data/product-content.mjs'
+import { productScreenshots } from '../data/product-screenshots.mjs'
+import ProductVideo from './ProductVideo.astro'
+import ZoomableImage from './ZoomableImage.astro'
+const { tower } = Astro.props
+const content = productContent[tower.slug]
+---
+
+<nav class="cl-product-jump-nav" aria-label={`${tower.name} on this page`}>
+    <a href="#capabilities">Capabilities</a>
+    <a href="#in-practice">In practice</a>
+    <a href="#demos">Watch demos</a>
+    <a href="#tutorials">Tutorials</a>
+    <a href="#connections-title">Connections</a>
+</nav>
+
+<section id="capabilities" class="cl-section" aria-labelledby="capabilities-title">
+    <p class="cl-kicker">{tower.action} with {tower.name}</p>
+    <h2 id="capabilities-title">{content.headline}</h2>
+    <p class="cl-product-section-lead">{content.overview}</p>
+    <p class="cl-note">Explore the capabilities below, with implementation guides for configuration and operating requirements.</p>
+    <div class="cl-feature-grid">
+        {content.capabilities.map((capability) => (
+            <article class="cl-feature-card">
+                <p class="cl-resource-status">{capability.status}</p>
+                <h3>{capability.title}</h3>
+                <p>{capability.text}</p>
+                <a href={capability.href}>Explore this capability <span aria-hidden="true">→</span></a>
+            </article>
+        ))}
+    </div>
+</section>
+
+<section id="in-practice" class="cl-section" aria-labelledby="in-practice-title">
+    <p class="cl-kicker">See the work</p>
+    <h2 id="in-practice-title">{tower.name} in practice</h2>
+    <p class="cl-note">Screenshots from the existing implementation guides retain their original interface and version context.</p>
+    <div class="cl-product-screenshots">
+        {content.screenshots.map((key) => {
+            const shot = productScreenshots[key]
+            return <figure>
+                <ZoomableImage src={shot.image} alt={shot.alt} widths={[480, 960]} sizes="(min-width: 64rem) 560px, 100vw" loading="lazy" />
+                <figcaption><h3>{shot.title}</h3><p>{shot.caption}</p><a href={shot.href}>Read the illustrated guide</a></figcaption>
+            </figure>
+        })}
+    </div>
+    <aside class="cl-product-example">
+        <h3>{content.example.title}</h3>
+        <p>{content.example.text}</p>
+        <a href={content.example.href}>Explore the example <span aria-hidden="true">→</span></a>
+    </aside>
+</section>
+
+<section id="demos" class="cl-section" aria-labelledby="demos-title">
+    <p class="cl-kicker">Watch and learn</p>
+    <h2 id="demos-title">Demonstrations and walkthroughs</h2>
+    <p class="cl-product-section-lead">{content.demoContext}</p>
+    <p><a href="/learn/#videos">Browse every recorded walkthrough</a>. Videos load when you choose to play; each includes a direct file link and its written tutorial.</p>
+    <div class="cl-video-library">
+        {content.demos.map((demoId) => <ProductVideo demoId={demoId} prefix={tower.slug} />)}
+    </div>
+</section>
+
+<section id="tutorials" class="cl-section" aria-labelledby="tutorials-title">
+    <p class="cl-kicker">Try it yourself</p>
+    <h2 id="tutorials-title">{tower.name} tutorials</h2>
+    <article class="cl-guided-start">
+        <div>
+            <p class="cl-resource-status">A practical starting point</p>
+            <h3>{content.walkthrough.title}</h3>
+            <p><strong>You need:</strong> {content.walkthrough.needs}</p>
+            <a class="cl-button cl-button-primary" href={content.walkthrough.href}>Open the complete tutorial</a>
+        </div>
+        <ol>{content.walkthrough.steps.map((step) => <li>{step}</li>)}</ol>
+    </article>
+    <div class="cl-tutorial-grid">
+        {content.tutorials.map((tutorial) => (
+            <article class="cl-tutorial-card">
+                <h3><a href={tutorial.href}>{tutorial.title}</a></h3>
+                <p>{tutorial.description}</p>
+                <a href={tutorial.href}>Follow the guide <span aria-hidden="true">→</span></a>
+            </article>
+        ))}
+    </div>
+    <p><a href="/learn/#all-guides">Explore the complete tutorial library</a> · <a href={tower.docs}>{tower.name} documentation</a></p>
+</section>

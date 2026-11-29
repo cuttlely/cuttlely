@@ -6,7 +6,7 @@ import { fileArtifactHref, fileArtifactName } from '@/utils/chatArtifacts'
 
 const ICONS = { pdf: IconFileTypePdf, docx: IconFileTypeDocx, xlsx: IconFileTypeXls, csv: IconFileTypeCsv }
 
-// A PDF, DOCX, XLSX or CSV file from a harness specialist, as a download card in the chat.
+// A file from a harness specialist, as a download card in the chat.
 const FileArtifact = ({ item }) => {
     const href = fileArtifactHref(item, baseURL)
     if (!href) return null
@@ -29,7 +29,7 @@ const FileArtifact = ({ item }) => {
                         {name}
                     </Typography>
                     <Typography variant='caption' color='text.secondary'>
-                        {item.type.toUpperCase()} · Download
+                        {item.type === 'bin' ? 'File' : item.type.toUpperCase()} · Download
                     </Typography>
                 </Box>
                 <IconDownload size={18} stroke={1.6} />

@@ -6,7 +6,6 @@ This directory is listed in `.dockerignore`. It is not part of the runtime image
 
 ```bash
 pnpm build
-bash scripts/setup-hermes.sh
 node scripts/docs-shots/capture.mjs
 ```
 
@@ -88,7 +87,6 @@ Postgres pictures need a local Postgres the current user can reach with `sudo -u
 
 ```bash
 pnpm build
-bash scripts/setup-hermes.sh
 PGPASSWORD=... node scripts/docs-shots/capture-analyst-picker.mjs
 ```
 

@@ -195,14 +195,40 @@ test('a hero notice with no literal version or version expression fails', (t) =>
     assert.match(errors[0], /Hero\.astro:1 .*found <missing version>; expected 2\.3\.4/)
 })
 
-test('prerelease and build suffixes must match the root version exactly', (t) => {
-    const next = '2.3.4-rc.1+prep.2'
-    const changes = Object.fromEntries(Object.entries(CONTENTS).map(([file, text]) => [file, text.replaceAll(EXPECTED, next)]))
-    assert.deepEqual(checkVersionConsistency(fixture(t, changes)).errors, [])
-    changes['FAQ.md'] = '# Cuttlely FAQ (2.3.4)\n'
-    const errors = checkVersionConsistency(fixture(t, changes)).errors
+test('prerelease versions keep the stable notices and reject leaked preview pins', (t) => {
+    const next = '2.4.0-rc.1+prep.2'
+    const changes = {
+        'package.json': CONTENTS['package.json'].replace(EXPECTED, next),
+        'CHANGELOG.md': `## [2.4.0] - Unreleased\n\n## [2.4.0-rc.1] - 2026-11-28\n\n## [${EXPECTED}] - 2026-11-27\n`
+    }
+    const result = checkVersionConsistency(fixture(t, changes))
+    assert.equal(result.expected, EXPECTED)
+    assert.deepEqual(result.errors, [])
+    changes['FAQ.md'] = `# Cuttlely FAQ (${next})\n`
+    const { errors } = checkVersionConsistency(fixture(t, changes))
     assert.equal(errors.length, 1)
-    assert.ok(errors[0].includes(`found 2.3.4; expected ${next}`), errors[0])
+    assert.ok(errors[0].includes(`found ${next}; expected ${EXPECTED} (latest stable in CHANGELOG.md)`), errors[0])
+})
+
+test('prerelease package commands select that version without changing stable release docs', () => {
+    const preview = '2.4.0-rc.1'
+    for (const file of ['README.md', 'docs/how-to/docker.md', 'docker-compose.yml']) {
+        assert.equal(releaseDocText(file, CONTENTS[file], EXPECTED, preview), CONTENTS[file])
+    }
+    const cli = 'npx cuttlely start\nThe `2.3.4` pin below selects the 2.3.4 maintenance release.\n'
+    const widget = 'The 2.3.4 package matches a 2.3.4 server.\nnpm install @cuttlely/chat\n'
+    const cliPreview = releaseDocText('packages/cli/README.md', cli, EXPECTED, preview)
+    assert.equal(cliPreview, `npx cuttlely@${preview} start\nThe \`${preview}\` pin below selects the ${preview} image.\n`)
+    assert.equal(
+        releaseDocText('packages/chat-widget/README.md', widget, EXPECTED, preview),
+        `The ${preview} package matches a ${preview} server.\nnpm install @cuttlely/chat@${preview}\n`
+    )
+    assert.match(releaseDocText('packages/cli/README.md', cliPreview, preview, '2.4.0', EXPECTED), /^npx cuttlely start/)
+    const readme = '**Upcoming** · **2.4.0 adds a feature.**\n**2.3.4 previous feature.**\nLatest stable is **2.3.4**.\n'
+    assert.equal(
+        releaseDocText('README.md', readme, preview, '2.4.0', EXPECTED),
+        '**2.4.0 adds a feature.**\n**2.3.4 previous feature.**\nLatest stable is **2.4.0**.\n'
+    )
 })
 
 test('selectors follow moved lines rather than fixed line numbers', (t) => {

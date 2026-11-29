@@ -1,7 +1,8 @@
-import { randomBytes, randomUUID } from 'crypto'
+import { randomUUID } from 'crypto'
+import { isDeepStrictEqual } from 'util'
 import fs from 'fs'
 import { isDraining, isShuttingDown } from '../../settings/runs'
-import { assertRuntimeAvailable } from '../../utils/runtimeAvailability'
+import { assertSelectedHarnessAvailable, assertFlowRuntimeAvailable, preparesBundledProfiles } from '../../utils/runtimeAvailability'
 import { toPredictionError } from '../../utils/predictionErrors'
 import path from 'path'
 import { pathToFileURL } from 'url'
@@ -204,6 +205,11 @@ const saveHarness = async (body: Record<string, unknown>, workspaceId?: string |
         const profile = await loadHarness('profile.mjs')
         const { overwrite, ...record } = body
         delete record.workspaceId
+        // A public save may update the team's settings. Runtime generation and transient
+        // Try identity are issued by the server. Raw backup/rollback restores keep their original records.
+        delete record.createdAt
+        delete record.tryId
+        delete record.tryOwner
         const name = typeof record.name === 'string' ? record.name : ''
         // The name lock is held from the lookup through the compile, so a delete of the name cannot run in between
         // and leave this save writing over profiles it kept.
@@ -641,6 +647,35 @@ export function resetHarnessRuntimeForTests() {
     bootActive = null
 }
 
+// After an upgrade from a release without durable compiled settings, a used published team and
+// a never-compiled record can both have an empty profile directory. Only recover the exact Live
+// roster belonging to this workspace and canvas. A saved draft or a similarly named team is insufficient.
+async function recoverablePublishedRoster(record: HarnessRow) {
+    if (!record.workspaceId || !record.chatflowId || !UUID.test(record.chatflowId)) return false
+    const { ChatFlow, EnumChatflowType } = await import('../../database/entities/ChatFlow')
+    const app = getRunningExpressApp()
+    const row = await app.AppDataSource.getRepository(ChatFlow).findOne({
+        select: { flowData: true },
+        where: { id: record.chatflowId, workspaceId: record.workspaceId, name: record.name, type: EnumChatflowType.HARNESS }
+    })
+    if (!row) return false
+    const sync = await loadHarness('sync-from-flow.mjs')
+    if (sync.harnessCanvasIsPlaceholder(row.flowData)) return false
+    const canvas = sync.rosterFromFlow(
+        {
+            name: record.name,
+            workspaceId: record.workspaceId,
+            chatflowId: record.chatflowId,
+            flowData: row.flowData,
+            componentNodes: app.nodesPool?.componentNodes
+        },
+        { inheritSavedFields: false }
+    )
+    // Published JSON omits undefined fields. Compare all role assignments and model bindings.
+    const roles = (v: Record<string, unknown>) => JSON.parse(JSON.stringify([v.chief, v.specialists]))
+    return isDeepStrictEqual(roles(canvas), roles(record))
+}
+
 export async function recompileOutdatedHarnessProfiles(): Promise<Array<{ name: string; status: string; error?: string }>> {
     const [profile, store] = await Promise.all([loadHarness('profile.mjs'), loadHarness('store.mjs')])
     let names: string[]
@@ -667,7 +702,15 @@ export async function recompileOutdatedHarnessProfiles(): Promise<Array<{ name: 
                         // One unreadable record is reported once, by markBootFailed. The others still run.
                         return [{ name, status: 'failed', error: getErrorMessage(error) }]
                     }
-                    return record ? profile.recompileOutdatedProfiles([record], { log: logger }) : []
+                    if (!record) return []
+                    if (preparesBundledProfiles() && profile.needsPublishedProfileRecovery?.(record)) {
+                        const recoverMissing = await recoverablePublishedRoster(record)
+                        // Another server can change the PostgreSQL record during the canvas lookup.
+                        const current = store.getHarness(name)
+                        if (!isDeepStrictEqual(current, record)) return []
+                        return profile.recompileOutdatedProfiles([current], { log: logger, recoverMissing })
+                    }
+                    return profile.recompileOutdatedProfiles([record], { log: logger })
                 })
             )
         } catch (error) {
@@ -1281,6 +1324,8 @@ function httpHarnessError(error: unknown) {
     if (code === 'not_found') return new AppError(StatusCodes.NOT_FOUND, message)
     if (code === 'name_clash' || code === 'name_taken') return new AppError(StatusCodes.CONFLICT, message)
     if (code === 'bad_name' || code === 'bad_session' || code === 'bad_schedule') return new AppError(StatusCodes.BAD_REQUEST, message)
+    if (code === 'wait_access_denied') return new AppError(StatusCodes.FORBIDDEN, message)
+    if (code === 'wait_access_unavailable') return new AppError(StatusCodes.SERVICE_UNAVAILABLE, message)
     if (code === 'busy') return Object.assign(new AppError(StatusCodes.CONFLICT, message), { code: 'busy' })
     if (code === 'harness_changed') return new AppError(StatusCodes.CONFLICT, 'Harness changed after authorization. Retry the report.')
     if ((error as { harnessError?: boolean })?.harnessError) return new AppError(StatusCodes.UNPROCESSABLE_ENTITY, message)
@@ -1307,26 +1352,58 @@ const requireHarness = async (name: string, workspaceId?: string | null, dataSou
 }
 
 // apiKeyId null is a signed-in person, who sees every run. A key sees only the runs it started.
-type CallerScope = { apiKeyId?: string | null }
+type CallerScope = { apiKeyId?: string | null; sessionUserId?: string }
+
+export async function managedFileOwnerTag(scope: CallerScope, workspaceId: string, chatId: string): Promise<string | null> {
+    const caller = scope.apiKeyId
+        ? { via: 'api_key', apiKeyId: scope.apiKeyId }
+        : { via: 'session', tryOwner: scope.sessionUserId ? 'user:' + scope.sessionUserId : '' }
+    const uploads = await loadHarness('prediction-files.mjs')
+    return uploads.managedFileOwnerTag(caller, workspaceId, chatId)
+}
+
+async function visibleManagedRun(run: any, workspaceId: string | null | undefined, scope: CallerScope) {
+    if (!run?.trace?.managedFileOwner) return true
+    if (!workspaceId) return false
+    return run.trace.managedFileOwner === (await managedFileOwnerTag(scope, workspaceId, run.chatId))
+}
+
+async function reconciledPublicRun(run: any, workspaceId: string | null | undefined, scope: CallerScope) {
+    if (!run || !(await visibleManagedRun(run, workspaceId, scope))) return null
+    if (!run.chatId || (!['queued', 'running'].includes(run.status) && run.error?.code !== 'interrupted')) return run
+    const queue = await loadHarness('queue.mjs')
+    try {
+        if (!queue.reconcilePublicQueueRun(run, workspaceId)) return run
+    } catch {
+        throw new AppError(StatusCodes.SERVICE_UNAVAILABLE, 'The saved run is being recovered. Retry shortly.')
+    }
+    const history = await loadHarness('history.mjs')
+    // A worker can finish between the lease check and this read, adding an upload owner's tag.
+    const current = history.getRun(run.harness, run.id, { apiKeyId: scope.apiKeyId ?? null })
+    return current && (await visibleManagedRun(current, workspaceId, scope)) ? current : null
+}
 
 const listRuns = async (name: string, workspaceId?: string | null, scope: CallerScope = {}) => {
     await requireHarness(name, workspaceId)
     const history = await loadHarness('history.mjs')
-    return history.listRuns(name, { limit: 50, apiKeyId: scope.apiKeyId ?? null })
+    const runs = history.listRuns(name, { limit: 50, apiKeyId: scope.apiKeyId ?? null })
+    const visible = await Promise.all(runs.map((run: unknown) => reconciledPublicRun(run, workspaceId, scope)))
+    return visible.filter(Boolean)
 }
 
 const getRun = async (name: string, runId: string, workspaceId?: string | null, scope: CallerScope = {}) => {
     await requireHarness(name, workspaceId)
     const history = await loadHarness('history.mjs')
     const run = history.getRun(name, runId, { apiKeyId: scope.apiKeyId ?? null })
-    if (!run) {
+    const visible = await reconciledPublicRun(run, workspaceId, scope)
+    if (!visible) {
         throw new AppError(StatusCodes.NOT_FOUND, `Run ${runId} was not found.`)
     }
-    return run
+    return visible
 }
 
-const getRunDiagnostics = async (name: string, runId: string, workspaceId?: string | null) => {
-    await getRun(name, runId, workspaceId)
+const getRunDiagnostics = async (name: string, runId: string, workspaceId?: string | null, scope: CallerScope = {}) => {
+    await getRun(name, runId, workspaceId, scope)
     const history = await loadHarness('history.mjs')
     return history.getRunDiagnostics(name, runId)
 }
@@ -1447,6 +1524,7 @@ const startRun = async (
     name: string,
     body: Record<string, unknown>,
     opts: {
+        recheckCanvasAccess?: () => Promise<void>
         source?: string
         signal?: AbortSignal
         onEvent?: (event: { type: string }) => void
@@ -1477,7 +1555,7 @@ const startRun = async (
         dataSource: opts.runtime?.appDataSource,
         canvasRecord: opts.record
     })
-    assertRuntimeAvailable()
+    await assertSelectedHarnessAvailable(name, { record: opts.record || prepared.harness })
     const apiKeyId = callerKeyId(opts.caller)
     if (!opts.runtime) await configureRuntime()
     const nestedFlowCaller = opts.nestedFlowCaller ?? nestedFlowCallerFromHarness(opts.caller, opts.sessionUserId)
@@ -1535,12 +1613,21 @@ const startRun = async (
             signal: opts.signal,
             record: opts.record,
             replay: opts.replay === true,
+            recheckCanvasAccess: opts.recheckCanvasAccess,
             runId: opts.runId,
             apiKeyId: apiKeyId || undefined,
             onRecorded: (row: Record<string, unknown>) => {
                 recorded = row
             }
         })
+        // The Live prediction controller may have deferred its verified final and artifacts.
+        // Check the saved generation once more before returning the payload for delivery.
+        if (opts.record && payload?.trace?.engine === 'native') {
+            const ownership = await loadHarness('canvas-ownership.mjs')
+            ownership.publishedCanvasSource(opts.record)
+            const draft = ownership.ownedDraftSource(opts.record)
+            if (draft) await draft.recheck()
+        }
         // An external worker writes history in its own process, so onRecorded does not run here.
         // The worker puts that saved id on the job result. Drop it before the response is returned.
         const jobRunId = takeJobRunId(payload)
@@ -1550,16 +1637,20 @@ const startRun = async (
             text: typeof (payload as { text?: unknown } | undefined)?.text === 'string' ? (payload as { text: string }).text : undefined,
             runId
         })
-        // Public runs, a canvas draft try, and a publish-check replay all finish here.
-        // startCanvasRun and replayCheck call startRun, so this is the only usage write.
+        // Admitted PostgreSQL background runs credit the authoritative completion transaction. An older
+        // worker may have returned only a result, in which case this caller can claim the same credit.
         const workspaceId = prepared.harness.workspaceId
         if (workspaceId) {
             try {
-                void recordCompletedRun(opts.runtime?.appDataSource ?? getRunningExpressApp().AppDataSource, {
-                    workspaceId,
-                    flowId: prepared.harness.name,
-                    result: payload
-                })
+                const accounted =
+                    opts.runId &&
+                    (await loadHarness('history.mjs')).accountReturnedBackgroundRun(prepared.harness.name, opts.runId, workspaceId, payload)
+                if (!accounted)
+                    void recordCompletedRun(opts.runtime?.appDataSource ?? getRunningExpressApp().AppDataSource, {
+                        workspaceId,
+                        flowId: prepared.harness.name,
+                        result: payload
+                    })
             } catch (error) {
                 logger.warn(`[usage] harness token totals were not saved: ${getErrorMessage(error)}`)
             }
@@ -1572,7 +1663,10 @@ const startRun = async (
         }
         if ((error as { code?: string }).code !== 'wrong_workspace') harnessTrace?.fail(error, { runId: recordedId(recorded) })
         const wrapped = httpHarnessError(error) as AppError & { harnessRun?: unknown }
-        wrapped.harnessRun = recorded
+        // A delivery refusal may arrive after the run was recorded. SSE errors can identify
+        // that run, but must not include its completed answer or attachments.
+        const id = recordedId(recorded)
+        wrapped.harnessRun = (error as { code?: string }).code === 'harness_changed' ? (id ? { id } : null) : recorded
         throw wrapped
     }
 }
@@ -1611,15 +1705,16 @@ const startBackgroundRun = async (
             expectedChatflowId: opts.expectedChatflowId
         })
         // Refuse before admission so a key is not charged for a run that cannot start (clients retry on Retry-After).
-        assertRuntimeAvailable()
+        await assertSelectedHarnessAvailable(name, { record: prepared.harness })
         if (opts.admit) opts.caller = await opts.admit()
-        assertRuntimeAvailable()
+        await assertSelectedHarnessAvailable(name, { record: prepared.harness })
         const apiKeyId = callerKeyId(opts.caller)
         const source = opts.source || 'api'
         chatId = typeof body?.chatId === 'string' && body.chatId ? prepared.chatId : `${source}-${randomUUID()}`
         history = await loadHarness('history.mjs')
         const queued = history.queueHarnessRun({
             name: prepared.harness.name,
+            workspaceId: prepared.harness.workspaceId,
             mode: prepared.mode,
             chatId,
             source,
@@ -1672,6 +1767,18 @@ const getRunResult = async (name: string, runId: string, workspaceId?: string | 
     const run = await getRun(name, runId, workspaceId, scope)
     const history = await loadHarness('history.mjs')
     const finished = FINISHED.has(run.status)
+    const result = finished ? history.getRunResult(name, runId) : null
+    if (result?.artifacts?.some((item: { downloadUrl?: string }) => item?.downloadUrl)) {
+        const files = await loadHarness('run-artifacts.mjs')
+        const team = await requireHarness(name, workspaceId)
+        const owner = workspaceId && (await managedFileOwnerTag(scope, workspaceId, run.chatId))
+        if (!files.ownedRunArtifactBatch({ runId, workspace: workspaceId, publication: files.runArtifactPublication(team), owner })) {
+            throw new AppError(StatusCodes.NOT_FOUND, 'Run result was not found.')
+        }
+    }
+    for (const item of result?.artifacts || []) {
+        if (item && typeof item === 'object') delete item.runFileReceipt
+    }
     return {
         runId: run.id,
         harness: run.harness,
@@ -1684,8 +1791,34 @@ const getRunResult = async (name: string, runId: string, workspaceId?: string | 
         latencyMs: run.latencyMs,
         tokens: run.tokens,
         error: run.error,
-        result: finished ? history.getRunResult(name, runId) : null
+        result
     }
+}
+
+const getRunArtifact = async (name: string, runId: string, slot: string, workspaceId: string, scope: CallerScope) => {
+    const missing = () => new AppError(StatusCodes.NOT_FOUND, 'Run file was not found.')
+    if (!/^[0-7]$/.test(slot)) throw missing()
+    const artifacts = await loadHarness('run-artifacts.mjs')
+    const check = async () => {
+        const team = await requireHarness(name, workspaceId)
+        const outcome = await getRunResult(name, runId, workspaceId, scope)
+        const item = outcome.result?.artifacts?.[Number(slot)]
+        if (!outcome.finished || !['succeeded', 'completed_with_errors'].includes(outcome.status) || !item?.downloadUrl) throw missing()
+        const owner = await managedFileOwnerTag(scope, workspaceId, outcome.chatId)
+        if (!owner) throw missing()
+        return { item, owner, publication: artifacts.runArtifactPublication(team) }
+    }
+    const scopeBefore = await check()
+    const file = await artifacts.readRunArtifact({ name, runId, index: slot, workspace: workspaceId, ...scopeBefore })
+    if (!file) throw missing()
+    const current = await check()
+    if (
+        current.publication !== scopeBefore.publication ||
+        current.owner !== scopeBefore.owner ||
+        current.item.downloadUrl !== scopeBefore.item.downloadUrl
+    )
+        throw missing()
+    return file
 }
 
 // A run left queued or running when its process stopped can never finish. Another process, an external worker, or a
@@ -1698,6 +1831,7 @@ const closeInterruptedRuns = async (opts: { schedule?: (run: () => void, delayMs
     try {
         const history = await loadHarness('history.mjs')
         const lock = await loadHarness('lock.mjs')
+        history.startRunArtifactCleanup?.()
         const ttl = Number(lock.lockTtlMs())
         if (!Number.isFinite(ttl) || ttl <= 0) return 0
         const closed = history.interruptOpenRuns({ before: processStart - (ttl + 15000) })
@@ -1826,7 +1960,9 @@ const startCanvasRun = async (
     chatflow: { id: string; name: string; type?: string | null; flowData: string; workspaceId: string },
     body: Record<string, unknown>,
     opts: {
+        recheckCanvasAccess?: () => Promise<void>
         canvas?: 'live' | 'draft'
+        selection?: { flowData: string; published: boolean }
         source?: string
         signal?: AbortSignal
         onEvent?: (event: { type: string }) => void
@@ -1837,16 +1973,22 @@ const startCanvasRun = async (
         runtime?: NestedFlowExecutionRuntime
     }
 ) => {
-    const { canvas, ...runOpts } = opts
-    const flowData = canvas === 'live' ? chatflow.flowData : await flowDraftsService.flowDataForTestChat(chatflow)
+    const { canvas, selection: admitted, ...runOpts } = opts
+    const selection =
+        admitted ??
+        (canvas === 'live' ? { flowData: chatflow.flowData, published: true } : await flowDraftsService.canvasForTestChat(chatflow))
+    const tryOwner = resolveTryOwner(opts.caller, opts.tryOwner)
     const sync = await loadHarness('sync-from-flow.mjs')
-    const roster = sync.rosterFromFlow({
-        name: chatflow.name,
-        chatflowId: chatflow.id,
-        flowData,
-        workspaceId: chatflow.workspaceId,
-        componentNodes: opts.runtime ? opts.runtime.componentNodes : getRunningExpressApp().nodesPool?.componentNodes
-    })
+    const roster = sync.rosterForCanvasRun(
+        {
+            name: chatflow.name,
+            chatflowId: chatflow.id,
+            flowData: selection.flowData,
+            workspaceId: chatflow.workspaceId,
+            componentNodes: opts.runtime ? opts.runtime.componentNodes : getRunningExpressApp().nodesPool?.componentNodes
+        },
+        { ...selection, tryOwner, livePrediction: canvas === 'live' }
+    )
     return await startRun(chatflow.name, body, {
         ...runOpts,
         allowFlow: true,
@@ -1854,7 +1996,7 @@ const startCanvasRun = async (
         nestedFlowCaller: opts.nestedFlowCaller,
         nestedFlowDepth: opts.nestedFlowDepth,
         expectedChatflowId: opts.caller?.via === 'api_key' ? opts.caller.harnessIds?.[chatflow.name] : undefined,
-        record: { ...roster, tryOwner: resolveTryOwner(opts.caller, opts.tryOwner), tryId: randomBytes(8).toString('hex') }
+        record: roster
     })
 }
 
@@ -1872,16 +2014,20 @@ const replayCheck = async (
     await assertRunRequest(chatflow.name, body, chatflow.workspaceId, opts.caller, {
         expectedChatflowId: opts.caller?.via === 'api_key' ? opts.caller.harnessIds?.[chatflow.name] : undefined
     })
-    assertRuntimeAvailable()
+    const tryOwner = resolveTryOwner(opts.caller, opts.tryOwner)
+    await assertFlowRuntimeAvailable({ ...chatflow, type: 'HARNESS' }, undefined, async () => ({ flowData, published: false, tryOwner }))
     const sync = await loadHarness('sync-from-flow.mjs')
     const appServer = getRunningExpressApp()
-    const roster = sync.rosterFromFlow({
-        name: chatflow.name,
-        chatflowId: chatflow.id,
-        flowData,
-        workspaceId: chatflow.workspaceId,
-        componentNodes: appServer.nodesPool?.componentNodes
-    })
+    const roster = sync.rosterForCanvasRun(
+        {
+            name: chatflow.name,
+            chatflowId: chatflow.id,
+            flowData,
+            workspaceId: chatflow.workspaceId,
+            componentNodes: appServer.nodesPool?.componentNodes
+        },
+        { published: false, tryOwner }
+    )
     return await startRun(chatflow.name, body, {
         source: 'playground',
         signal: opts.signal,
@@ -1889,7 +2035,7 @@ const replayCheck = async (
         caller: opts.caller,
         replay: true,
         expectedChatflowId: opts.caller?.via === 'api_key' ? opts.caller.harnessIds?.[chatflow.name] : undefined,
-        record: { ...roster, tryOwner: resolveTryOwner(opts.caller, opts.tryOwner), tryId: randomBytes(8).toString('hex') }
+        record: roster
     })
 }
 
@@ -1917,6 +2063,7 @@ export default {
     startRun,
     startBackgroundRun,
     getRunResult,
+    getRunArtifact,
     closeInterruptedRuns,
     getHarnessSchedule,
     saveHarnessSchedule,

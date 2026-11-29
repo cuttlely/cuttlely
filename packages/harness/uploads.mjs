@@ -1,6 +1,6 @@
 // Large prediction uploads stay on disk. The question gets a short stub, and a
 // specialist samples the file. Token counts are ceil(chars / 4), same as context.mjs.
-export { canCreatePredictionAttachment, createPredictionAttachment } from './prediction-files.mjs'
+export { canCreatePredictionAttachment, createPredictionAttachment, issueManagedUpload, managedFileOwnerTag } from './prediction-files.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { estimateTokens } from './context.mjs'
@@ -28,6 +28,44 @@ export function prependTokenBudget() {
     const n = Number(raw)
     if (!Number.isFinite(n) || n < 0) return UPLOAD_PREPEND_TOKENS
     return Math.floor(n)
+}
+
+// A chart may use one CSV, or one unambiguously named CSV among the attached documents.
+export function parseCsvChartRequest(question) {
+    if (typeof question !== 'string' || question.length > 2048) return
+    const text = question.trim()
+    if (text.startsWith('/plot_csv ')) {
+        try {
+            const spec = JSON.parse(text.slice(10))
+            if (spec && typeof spec === 'object' && !Array.isArray(spec)) return spec
+        } catch {
+            return
+        }
+        return
+    }
+    const match =
+        /^(?:create|make|generate) a (horizontal bar|bar|line) chart of "([^"]+)" by "([^"]+)" from (?:the |my |this )?(?:attached|uploaded) CSV(?: "([^"]+)")?[.!]?$/i.exec(
+            text
+        )
+    if (match)
+        return {
+            kind: match[1].toLowerCase() === 'horizontal bar' ? 'barh' : match[1].toLowerCase(),
+            x: match[3],
+            y: match[2],
+            ...(match[4] && { file: match[4] })
+        }
+}
+
+export function selectedCsvChartIndex(spec, names) {
+    if (!spec || !['bar', 'barh', 'line'].includes(spec.kind) || typeof spec.x !== 'string' || typeof spec.y !== 'string') return -1
+    if (Object.hasOwn(spec, 'file') && (typeof spec.file !== 'string' || !/^[a-zA-Z0-9][\w .()-]{0,100}\.csv$/i.test(spec.file))) return -1
+    let selected = -1
+    for (const [index, name] of names.entries()) {
+        if (!/\.csv$/i.test(name) || (spec.file !== undefined && spec.file !== name)) continue
+        if (selected !== -1) return -1
+        selected = index
+    }
+    return selected
 }
 
 export function extensionOf(filename) {
@@ -328,7 +366,8 @@ export function parseUploadStubs(text) {
             mime: attrs.mime || '',
             rows: attrs.rows || '',
             sheets: attrs.sheets || '',
-            rawPath: attrs.path || ''
+            rawPath: attrs.path || '',
+            proof: attrs.proof || ''
         })
         match = re.exec(String(text ?? ''))
     }

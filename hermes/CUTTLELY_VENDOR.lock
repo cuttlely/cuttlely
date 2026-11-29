@@ -1,5 +1,0 @@
-# Written by pnpm hermes:vendor. Do not edit by hand; pnpm verify checks it.
-upstream: https://github.com/NousResearch/hermes-agent.git
-ref: f42f579cf8bac4918ac9599bece71618afadd846
-commit: f42f579cf8bac4918ac9599bece71618afadd846
-fingerprint: 8800942666f592044625ae4da791d75bc646e1f5ff21fdc8a4ee136c3fe657e4

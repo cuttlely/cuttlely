@@ -95,18 +95,9 @@ describe('outbound guard', () => {
         assert.deepEqual(violations(files), [])
     })
 
-    it('keeps the agent runtime offline defaults', () => {
-        const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8')
-        const api = read('scripts/cuttlely-hermes-api.py')
-        assert.match(api, /"model_catalog": \{"enabled": False\}/, 'model catalogs must stay off')
-        assert.match(api, /"tirith_enabled": False/, 'the tirith download must stay off')
-        const modelsDev = read('hermes/agent/models_dev.py')
-        assert.match(modelsDev, /CUTTLELY_MODELS_DEV/, 'models.dev must stay opt-in (hermes/patches/0005)')
-        assert.match(
-            modelsDev,
-            /def fetch_models_dev\([\s\S]*?if allow_network and not _models_dev_network_allowed\(\):\s+allow_network = False/,
-            'fetch_models_dev must check the opt-in before any network call'
-        )
-        assert.ok(fs.existsSync(path.join(ROOT, 'hermes/patches/0005-cuttlely-models.dev-offline-by-default.patch')))
+    it('keeps the native execution guest offline and its worker image fixed', () => {
+        const worker = fs.readFileSync(path.join(ROOT, 'packages/harness/runtime/native-offline-worker.mjs'), 'utf8')
+        assert.match(worker, /['"]--network=none['"]/)
+        assert.match(worker, /['"]--pull=never['"]/)
     })
 })

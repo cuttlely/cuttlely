@@ -1,0 +1,52 @@
+---
+import { Code } from '@astrojs/starlight/components'
+import ChromataExecutionModes from './ChromataExecutionModes.astro'
+import { chromata, chromataHeadline } from '../data/brands.mjs'
+
+const onProductPage = Astro.url.pathname === chromata.url
+const evidence = [
+    ['1,616', 'Verified Calculator turns across both engines and five configurations at revision 53dcf188.'],
+    ['2.08 s vs 2.84 s', 'Fresh-chat p95 at 32 connections and four workers, compared with v1.7.15.'],
+    ['15.00 vs 11.09', 'Verified fresh turns per second in the same four-worker comparison.']
+]
+const command = `curl -N --fail-with-body "$CUTTLELY_URL/api/v1/harnesses/bakery-team/runs" \\
+  -H "Authorization: Bearer $CUTTLELY_API_KEY" \\
+  -H 'Content-Type: application/json' \\
+  -d '{"question":"What can I order today?","chatId":"storefront-42","streaming":true}'`
+---
+
+<section id="meet-chromata" class="cl-section" aria-labelledby="meet-chromata-title">
+    <p class="cl-kicker">Meet Chromata · Developed by Cuttlely</p>
+    <h2 id="meet-chromata-title">{chromataHeadline}</h2>
+    <p class="cl-product-section-lead">Your application owns the experience. Chromata manages the agent execution lifecycle, coordinating models, tools, specialist agents, conversation state and background work through the Cuttlely server.</p>
+    <p>As applications grew beyond the design canvas, teams needed more control over context, concurrent work, state and recovery. <a href="/introducing-2-0/">Read why we built Chromata</a>.</p>
+    {!onProductPage && <a class="cl-button cl-button-primary" href={chromata.url}>Discover Chromata</a>}
+</section>
+<ChromataExecutionModes />
+<section id="chromata-evidence" class="cl-section" aria-labelledby="chromata-evidence-title">
+    <h2 id="chromata-evidence-title">Measured execution performance</h2>
+    <div class="cl-feature-grid">
+        {evidence.map(([value, context]) => <article class="cl-feature-card"><h3>{value}</h3><p>{context}</p></article>)}
+    </div>
+    <p>Authenticated PostgreSQL Calculator runs used zero model calls and measure execution overhead. The comparison is between native execution and the previous bundled runtime. A separate revision ran slower for a fresh single-client chat.</p>
+    <p><a href="/benchmarks/">See results, limitations and reproduction steps</a></p>
+</section>
+<section id="chromata-integration" class="cl-section" aria-labelledby="chromata-integration-title">
+    <h2 id="chromata-integration-title">Run a published team from your application</h2>
+    <p>From your application server, send a question to a published team using a key authorized for that harness. Reuse the same caller-owned chat ID to continue the conversation.</p>
+    <Code code={command} lang="bash" />
+    <p>Read execution progress as it streams. Use the asynchronous runs endpoint for background work, then retrieve the result and its available evidence.</p>
+    <p><a href="/developers/">Explore the complete integration</a></p>
+</section>
+<section id="chromata-architecture" class="cl-section" aria-labelledby="chromata-architecture-title">
+    <h2 id="chromata-architecture-title">Native execution inside Cuttlely</h2>
+    <figure class="cl-execution-diagram">
+        <ol>
+            <li><strong>Applications</strong><span>Send requests through the Cuttlely API. Published flows can also be exposed as MCP tools.</span></li>
+            <li><strong>Chromata inside the Cuttlely server</strong><span>Resolve the published team, apply permissions, and coordinate model calls, context, specialist delegation and tools using the applicable execution mode.</span></li>
+            <li><strong>Workers and durable state</strong><span>Run eligible background jobs in external workers. Use the configured database and file storage for supported state and artifacts.</span></li>
+        </ol>
+        <figcaption>Supported integration and execution paths. Applications can supply their own UI. Worker and storage choices depend on the installation.</figcaption>
+    </figure>
+    <p><a href="/docs/reference/kraken-native-runtime/">Read native runtime compatibility and upgrade guidance</a></p>
+</section>

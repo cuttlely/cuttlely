@@ -1,7 +1,7 @@
 {
-    "name": "Cuttlely",
+    "name": "CUTTLELY",
     "short_name": "Cuttlely",
-    "description": "Open-source visual agent builder, ready for production: governance with drafts and side-by-side replay, lean context, and agent teams. Apache-2.0, self-hosted.",
+    "description": "Native Agentic Application Platform. One intelligent platform. Specialized capabilities. A native execution core.",
     "start_url": "/",
     "display": "standalone",
     "background_color": "#0C0F26",

@@ -7,6 +7,8 @@ alwaysApply: true
 
 Project notes live in `.projects/cuttlely/` and ship with the repository. They are public.
 
+On Kraken, Cuttlely 2.0 naming, messaging and visual identity follow `docs/reference/brand-architecture.md` and its rollout checklist. Website definitions live in `website/src/data/brands.mjs`; original mascot artwork is selected through `brand-artwork.mjs`. Preserve the exact identities, verbs and taglines and the composable five-tower narrative. Use the approved Cuttlely 2.0 launch presentation. GRASP is the Agentic Business Intelligence tower. Feature-specific availability and operating limits remain explicit.
+
 - Read `.projects/cuttlely/README.md` and `.projects/cuttlely/STATUS.md` before other work, and continue from that state. A new person runs the `take-over` skill.
 - `.projects/cuttlely/DECISIONS.md` is settled. Do not reinvent it; supersede a decision with a new entry and a reason.
 - Use `.projects/cuttlely/RUNBOOK.md` for commands and gotchas, `MEMORY.md` for conventions, `PLAN.md` for the next tasks, `OPEN.md` for blockers, and `ARTIFACTS.md` for where docs, samples, and fixtures live.

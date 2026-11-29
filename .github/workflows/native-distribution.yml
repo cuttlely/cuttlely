@@ -1,0 +1,39 @@
+name: Native distribution
+
+on:
+    workflow_dispatch:
+    pull_request:
+        types: [opened, synchronize, reopened, ready_for_review]
+        paths:
+            - '.github/workflows/native-distribution.yml'
+            - 'Dockerfile'
+            - '.dockerignore'
+            - '.npmrc'
+            - 'package.json'
+            - 'pnpm-lock.yaml'
+            - 'pnpm-workspace.yaml'
+            - 'turbo.json'
+            - 'packages/**'
+            - 'scripts/**'
+
+permissions:
+    contents: read
+
+concurrency:
+    group: native-distribution-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    native-distribution:
+        if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+            - name: Verify and build the native source tree
+              run: |
+                  set -o pipefail
+                  bash scripts/native-build-context.sh check .
+                  bash scripts/native-build-context.sh archive HEAD |
+                    docker build --build-arg INCLUDE_BROWSER=0 -t cuttlely-native -
+            - name: Run an authenticated team on a read-only installation with an external worker
+              run: bash scripts/container-storage-recovery.sh cuttlely-native

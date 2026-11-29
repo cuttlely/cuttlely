@@ -531,3 +531,25 @@ Time limits and runtime caps marked `limit` use the existing settings registry a
 ## D128. Operator authority and server settings can use a separate Postgres store
 
 `CUTTLELY_SERVER_SETTINGS_POSTGRES_URL` selects a host-configured, installation-dedicated Postgres store. It loads before applying saved settings and remains independent of the database selected by **Switch database**. Initial creation imports existing settings documents and validates owner-only operator files. The installation encryption key authenticates and encrypts rows, and a Postgres lock serializes admin and host writers. A missing or invalid connection or key fails startup in this mode. The default is filesystem storage. The host override, active ownership and running application database fingerprint still govern operator access. [Operator and settings storage](../../docs/how-to/instance-operator.md#keep-authority-and-settings-when-a-container-is-replaced).
+
+## D129. Cuttlely 2.0 unites five composable technology towers
+
+The maintainer's canonical architecture defines CUTTLELY as the Agentic Application Platform, STUDIO as the Agent Development Platform, CHROMATA as the Native Agent Harness, IRIDIA as the Trusted Intelligence Engine, PRISM as Agentic Business Intelligence and SQWD as Managed Agent Infrastructure. Their actions are Unite, Design, Execute, Verify, Illuminate and Scale respectively. Names, identities and action verbs require maintainer approval to change. The [canonical reference](../../docs/reference/brand-architecture.md) records all taglines and visual personalities and governs website architecture, docs, logos, typography, accents, diagrams, demonstrations, promotion, announcements and future packaging. Website components consume a shared registry. The domains are interconnected and independently composable; their messaging order is not an execution pipeline. Working website accents and symbols reuse the established Cuttlely visual family and original mascots. Availability is stated separately from the brand definition and existing 1.x functionality.
+
+## D130. GRASP and the approved Cuttlely 2.0 launch presentation
+
+The maintainer renamed the Agentic Business Intelligence tower from PRISM to **GRASP**, superseding that name in D129. The identity, action **Illuminate**, tagline **Where intelligence becomes insight.**, and personality **Clear, insightful** remain unchanged. Active messaging, URLs, navigation, documentation and artwork references use GRASP. Legacy product and documentation URLs redirect to the new entry points; the original image-generation prompt retains its historical working name as provenance.
+
+The website and product docs present all five towers as included in Cuttlely 2.0, replacing blanket planned and in-development product labels. This is an approved launch-copy decision for the main-branch website. Feature-specific availability, Experimental BETA flags, compatibility and operating limits remain explicit. Package versioning, release verification, merging, publication and deployment follow the existing release procedure.
+
+## D131. Chromata-first Cuttlely 2.0 positioning
+
+The latest brief establishes Cuttlely as the Native Agentic Application Platform, powered by Chromata, the Scalable Native Agent Harness. GRASP keeps its name and tagline with Understand as its action and Insightful, actionable as its visual personality. The five towers stay composable. This supersedes the affected product wording and broad availability language in D130. The site may describe future standalone and managed offerings as directions while marking 2.0 upcoming until publication. Maintainers decide independent packaging, licensing and commercial terms.
+
+## D132. Cuttlely Anchor replaces the verification tower’s former name
+
+Use Cuttlely Anchor for the formal product name and ANCHOR in the canonical tower lineup. It remains the Trusted Intelligence Engine with Verify as its action. Its primary and secondary lines are “Intelligence anchored in evidence.” and “Don't let intelligence drift.” The registry includes the grounded, dependable, precise personality and the maritime line mark. The updated naming preserves the current verification capabilities and existing links through redirects.
+
+## D133. Ship only the Cuttlely runtime in 2.0
+
+Cuttlely source and release images use native execution. The 1.x runtime is archived at its release tag. Upgrade tests use that exact released writer in a disposable test fixture. The portable recovery helper reads 1.x state, and the distribution preserves the notices for code it retains. Unsupported saved roles require a documented replacement or a rollback to the backed-up 1.x installation. This supersedes D2 and the vendor-maintenance rules in D48 and D49.

@@ -1,6 +1,6 @@
 # Run a harness in agent mode
 
-Agent mode runs Harness Prime, the chief, on the agent runtime. The chief reads the question, delegates to specialists through the roster's `run_specialist` tool, and writes the final answer. Router mode remains the default: Cuttlely plans and runs the specialist steps itself.
+Chromata runs Harness Prime, the chief, in Agent Mode. The chief reads the question, delegates to specialists through the roster's `run_specialist` tool, and writes the final answer. Router Mode remains the default for named harness runs. A model can select specialist tasks, then the runtime schedules them and handles dependent steps and result delivery. See [execution modes](../reference/chromata-architecture.md#execution-modes) for the Router Mode flow and its eligible shortcuts.
 
 ## Call the existing runs API
 
@@ -22,7 +22,7 @@ The bakery name, question and chat id are made-up examples. Keep the access key 
 
 Omit `mode`, or send `"mode": "router"`, to use router mode. Any other value returns HTTP 400 with a message naming the two accepted values. Agent mode uses the same authentication, workspace and caller checks, Harness run permission, harness access grants, API-key admission and start rate limit as router runs. A refused caller starts no chief call and records no run.
 
-Agent mode accepts text only in 1.7.13. A non-empty `images` field returns HTTP 400 on synchronous, streaming and background runs: `mode "agent" does not accept images yet; use router mode`. The request starts no chief call and records no run. Use router mode for images.
+Named Agent Mode requests accept text only. A non-empty `images` field returns HTTP 400 on synchronous, streaming and background runs: `mode "agent" does not accept images yet; use router mode`. The request starts no chief call and records no run. Use router mode for images.
 
 ## Read the result
 
@@ -59,14 +59,12 @@ A specialist call still running when the turn ends is recorded as cancelled. For
 
 Harness names with capitals use the lowercase name as the runtime profile id; an existing capitalised chief folder is renamed once on upgrade; two harnesses whose names differ only in case cannot both be compiled; a harness named `default` (any case) cannot use agent mode.
 
-Chief and specialist profiles send model completions to Cuttlely's loopback gateway. The gateway binds each profile token to its configured model node and credential, including any configured fallback. The chief profile holds its scoped gateway token plus the runtime's API server key and tool credentials, and no model provider keys; it never holds the upstream credential. A request's model string does not select a different upstream model.
-
-The gateway logs the resolved provider node and model id for each completion attempt, including fallback attempts, with the role, harness and profile name. Those log lines contain no keys, tokens or request headers.
+Chromata resolves each role’s saved model and credential, including its configured fallback. A request’s model string cannot select a different upstream model. Inspect the run trace for the provider and model used by a role.
 
 ## Limits
 
--   Agent mode is an API option in 1.7.13; there is no mode selector in the app.
+-   Use `"mode": "agent"` on the named runs API to choose Agent Mode.
 -   The chief chooses whether and how often to delegate. Router planning and answer handoff do not run in agent mode.
 -   Existing turn limits, runtime availability checks and specialist limits still apply. A timeout or failed runtime run is recorded as a failed harness run.
 -   Agent mode makes several model calls per turn (the chief's own calls plus each specialist's), so slower models can reach the existing harness turn budget (`CUTTLELY_HARNESS_TURN_BUDGET_MS`, default 45 seconds); raise it if agent runs time out.
--   Call the Cuttlely runs API. The agent runtime remains private on loopback.
+-   Send requests to the Cuttlely runs API. Configured workers serve eligible background jobs.

@@ -1,0 +1,186 @@
+// Canonical Cuttlely 2.0 website registry. See docs/reference/brand-architecture.md.
+// Approved 2.0 launch copy. Feature-specific operating limits stay in the guides.
+export const platform = {
+    name: 'CUTTLELY',
+    edition: 'CUTTLELY 2.0',
+    identity: 'Native Agentic Application Platform',
+    action: 'Unite',
+    personality: 'Intelligent, approachable',
+    tagline: 'Specialized by design. United by Cuttlely.',
+    positioning: 'The native platform for agentic applications.',
+    promise: 'Built for developers. Engineered for enterprise.',
+    intelligenceLine: 'Chromata powers intelligence. Anchor grounds intelligence. Grasp delivers intelligence.',
+    headline: 'The anatomy of intelligence.',
+    summary: 'One intelligent platform. Specialized capabilities. A native execution core.',
+    signoff: 'United by Cuttlely.',
+    accent: '#6a3df2',
+    icon: '/logo/cuttlely-mark.svg',
+    artwork: 'primary',
+    url: '/platform/',
+    docs: '/docs/reference/brand-architecture/',
+    learn: '/learn/',
+    release: '2.0',
+    status: 'Upcoming release',
+    availability:
+        'One interconnected platform for agent development, execution, trusted intelligence, business insight and infrastructure. Compose the capabilities your application needs.'
+}
+
+// Cuttlely 2.0 tower accents and shared line symbols.
+export const towers = [
+    {
+        slug: 'studio',
+        name: 'STUDIO',
+        identity: 'Agent Development Platform',
+        action: 'Design',
+        tagline: 'Where intelligence is designed.',
+        positioning: 'Build visually. Integrate programmatically. Deploy confidently.',
+        personality: 'Creative, structured',
+        accent: '#7c3aed',
+        artwork: 'laptop',
+        icon: { name: 'Design grid', paths: ['M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 17h6 M17 14v6'] },
+        url: '/studio/',
+        docs: '/docs/products/studio/',
+        release: '2.0',
+        status: 'Included',
+        availability: 'Design agents and applications with visual canvases, Build with AI, drafts and version history.',
+        description:
+            'Design agents and the applications around them. Bring teams, tools, knowledge and workflows together in a creative, structured development environment.',
+        connections:
+            'Compose a team for CHROMATA, bring evidence checks from ANCHOR into its design, or build an application that presents GRASP insights on self-hosted infrastructure.',
+        guides: [
+            { label: 'Build on the canvas', href: '/docs/how-to/canvas/' },
+            { label: 'Build an agent team', href: '/docs/how-to/harnesses/' },
+            { label: 'Drafts and version history', href: '/docs/how-to/versioning/' }
+        ]
+    },
+    {
+        slug: 'chromata',
+        name: 'CHROMATA',
+        identity: 'Scalable Native Agent Harness',
+        action: 'Execute',
+        tagline: 'Where intelligence comes alive.',
+        personality: 'Adaptive, powerful',
+        accent: '#be185d',
+        artwork: 'chromata-conductor',
+        icon: {
+            name: 'Adaptive branches',
+            paths: [
+                'M12 12V3 M12 12l8-5 M12 12l8 5 M12 12v9 M12 12l-8 5 M12 12L4 7',
+                'M10 3h4 M19 5l2 4 M19 15l2 4 M10 21h4 M3 15l2 4 M3 5l2 4'
+            ]
+        },
+        url: '/chromata/',
+        docs: '/docs/products/chromata/',
+        release: '2.0',
+        status: 'Included',
+        availability:
+            'Execute agent teams with a native harness for coordinated specialists, tools and context. Follow the compatibility and upgrade guides when moving existing teams.',
+        description:
+            'Give agents a native harness for coordinated execution. Adapt specialist responsibilities, models and tools to the application and the task in front of it.',
+        connections:
+            'Execute teams designed in STUDIO, use ANCHOR evidence where the application needs it, and serve GRASP experiences on supported infrastructure.',
+        guides: [
+            { label: 'Native runtime canary and rollback', href: '/docs/reference/kraken-native-runtime/' },
+            { label: 'Router Mode and Agent Mode', href: '/docs/reference/chromata-architecture/#execution-modes' },
+            { label: 'Call a team from your app', href: '/docs/api/' }
+        ]
+    },
+    {
+        slug: 'anchor',
+        name: 'ANCHOR',
+        fullName: 'Cuttlely Anchor',
+        identity: 'Trusted Intelligence Engine',
+        action: 'Verify',
+        tagline: 'Intelligence anchored in evidence.',
+        positioning: "Don't let intelligence drift.",
+        personality: 'Grounded, dependable, precise',
+        accent: '#0f766e',
+        artwork: 'anchor-detective',
+        icon: {
+            name: 'Anchor',
+            paths: [
+                'M14.5 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z',
+                'M12 7.5V21 M8 11h8 M12 21a8 8 0 0 1-8-8m8 8a8 8 0 0 0 8-8 M4 13l-2 2m2-2 2 2m14-2-2 2m2-2 2 2'
+            ]
+        },
+        url: '/anchor/',
+        docs: '/docs/products/anchor/',
+        release: '2.0',
+        status: 'Included',
+        availability:
+            'Connect answers to evidence with tested queries, trusted output contracts, evaluations and pre-publication checks. Verification applies to the configured sources and contracts.',
+        description:
+            'Establish trust through controlled data execution, protected evidence, deterministic outputs for supported contracts and traceable provenance.',
+        connections:
+            'Bring evidence into STUDIO designs, CHROMATA execution and GRASP insights wherever the application requires verification.',
+        guides: [
+            { label: 'Trusted output contracts', href: '/docs/reference/trusted-outputs/' },
+            { label: 'Saved queries and their checks', href: '/docs/how-to/pinned-queries/' },
+            { label: 'Evaluate answers', href: '/docs/how-to/evaluations/' }
+        ]
+    },
+    {
+        slug: 'grasp',
+        name: 'GRASP',
+        identity: 'Agentic Business Intelligence',
+        action: 'Understand',
+        tagline: 'Where intelligence becomes insight.',
+        positioning: 'Get a grasp on your business.',
+        personality: 'Insightful, actionable',
+        accent: '#b45309',
+        artwork: 'grasp-analytics',
+        icon: { name: 'Analytics insight', paths: ['M3 3v18h18', 'M7 17v-4 M12 17V9 M17 17V5', 'M6 8l5-4 5 1 5-3'] },
+        url: '/grasp/',
+        docs: '/docs/products/grasp/',
+        release: '2.0',
+        status: 'Included',
+        availability:
+            'Analyze business data with specialists, tables, charts and exports. Dashflows remains Experimental, default-off BETA.',
+        description:
+            'Turn questions and business data into understandable insight. Bring agentic analysis and clear presentation together around the decisions people need to make.',
+        connections: 'Use CHROMATA agents and ANCHOR evidence in analytical experiences designed in STUDIO, on supported infrastructure.',
+        guides: [
+            { label: 'Analyze data with a specialist', href: '/docs/how-to/analyst/' },
+            { label: 'Explore answer tables', href: '/docs/how-to/answer-tables/' },
+            { label: 'Dashflows Experimental BETA', href: '/docs/how-to/dashflows/' }
+        ]
+    },
+    {
+        slug: 'sqwd',
+        name: 'SQWD',
+        identity: 'Managed Agent Infrastructure',
+        action: 'Scale',
+        tagline: 'Where intelligence reaches its full operational potential.',
+        positioning: 'Your agents. Our infrastructure.',
+        personality: 'Reliable, distributed',
+        accent: '#1d4ed8',
+        artwork: 'sqwd-spread',
+        icon: {
+            name: 'Distributed nodes',
+            paths: ['M9 9h6v6H9z M2 2h4v4H2z M18 2h4v4h-4z M2 18h4v4H2z M18 18h4v4h-4z', 'M6 6l3 3 M15 9l3-3 M6 18l3-3 M15 15l3 3']
+        },
+        url: '/sqwd/',
+        docs: '/docs/products/sqwd/',
+        release: '2.0',
+        status: 'Managed infrastructure direction',
+        availability:
+            'SQWD is the optional managed infrastructure direction. The deployment guides cover self-hosting. Managed service availability and commercial terms are pending confirmation.',
+        description:
+            'Support the operational life of agentic applications through managed agent infrastructure, with a reliable, distributed foundation for the broader ecosystem.',
+        connections:
+            'Provide infrastructure for the domains an application composes, from STUDIO development and CHROMATA execution to ANCHOR verification and GRASP insight.',
+        guides: [
+            { label: 'Operate an installation today', href: '/docs/how-to/instance-operator/' },
+            { label: 'Deploy with Docker', href: '/docs/how-to/docker/' },
+            { label: 'Deploy on Render', href: '/docs/how-to/render/' }
+        ]
+    }
+]
+
+export const chromata = towers.find(({ slug }) => slug === 'chromata')
+export const anchor = towers.find(({ slug }) => slug === 'anchor')
+export const chromataHeadline = 'The scalable native agent harness for applications.'
+
+export const actionLine = `${towers.map(({ action }) => action).join('. ')}.`
+export const siteTitle = `${platform.edition} | ${platform.identity}`
+export const socialAlt = `${platform.edition}. ${platform.positioning} Powered by Chromata.`

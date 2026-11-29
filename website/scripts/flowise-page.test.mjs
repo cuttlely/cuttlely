@@ -24,7 +24,7 @@ describe('Flowise import page wiring', () => {
     it('keeps the approved title, pillars, buttons, quickstart, paths, disclaimer, and issue link, and leaves waitlist, unchanged-flows, sequential-agent, and whole-install claims out', () => {
         const page = read('src/pages/flowise.astro')
         assert.match(page, /Bring your flows over: import, no rebuild \| Cuttlely/)
-        assert.match(page, /The visual agent builder, ready for production\./)
+        assert.match(page, /\{platform.name\} · \{platform.identity\}/)
         assert.match(page, /cl-hero-title">Bring your flows over\.<\/h1>/)
         assert.doesNotMatch(page, /Bring your Flowise flows/)
         assert.match(page, /id="security-advisories"/)

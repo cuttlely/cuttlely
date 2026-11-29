@@ -29,7 +29,7 @@ describe('file artifacts in the chat', () => {
     })
 
     test('only file types are file artifacts', () => {
-        expect(['pdf', 'docx', 'xlsx', 'pptx', 'csv'].every((type) => isFileArtifact({ type }))).toBe(true)
+        expect(['pdf', 'docx', 'xlsx', 'pptx', 'csv', 'bin'].every((type) => isFileArtifact({ type }))).toBe(true)
         expect(isFileArtifact({ type: 'png' })).toBe(false)
         expect(isFileArtifact({ type: 'html' })).toBe(false)
         expect(isFileArtifact(null)).toBe(false)
@@ -42,6 +42,13 @@ describe('file artifacts in the chat', () => {
         expect(fileArtifactHref({ type: 'csv', data: 'data:text/html;base64,PGgxPg==' }, BASE)).toBeNull()
         expect(fileArtifactHref({ type: 'pdf', data: 'https://elsewhere.example/a.pdf' }, BASE)).toBeNull()
         expect(fileArtifactHref({ type: 'pdf', data: 'javascript:alert(1)' }, BASE)).toBeNull()
+    })
+
+    test('a Python-created file keeps the original extension and is downloaded as binary', () => {
+        const item = { type: 'bin', name: 'report.html', data: 'data:application/octet-stream;base64,PGgxPg==' }
+        expect(render(item)).toContain('download="report.html"')
+        expect(render(item)).toContain(item.data)
+        expect(fileArtifactHref({ ...item, data: 'data:text/html;base64,PGgxPg==' }, BASE)).toBeNull()
     })
 
     test('the download name comes from the artifact or the stored file name', () => {

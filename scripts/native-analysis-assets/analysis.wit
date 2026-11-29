@@ -1,0 +1,5 @@
+package cuttlely:offline-analysis;
+
+world analysis {
+    export execute: func(request: string) -> string;
+}

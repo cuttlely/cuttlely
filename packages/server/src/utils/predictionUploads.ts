@@ -1,3 +1,4 @@
+import { createHash } from 'crypto'
 import fs from 'fs'
 import path from 'path'
 import { StatusCodes } from 'http-status-codes'
@@ -20,9 +21,10 @@ import { AppError } from '../errors/appError'
 import { getErrorMessage } from '../errors/utils'
 import logger from './logger'
 import { validateFileMimeTypeAndExtensionMatch } from './fileValidation'
-import { loadUploadPolicy } from './uploadPolicy'
+import { loadUploadPolicy, UploadPolicy } from './uploadPolicy'
 
 export interface PreparedPredictionUpload {
+    digest?: string
     mime: string
     field: string
     document: boolean
@@ -32,6 +34,43 @@ export interface PreparedPredictionUpload {
     size: number
     rows: number | null
     sheets: string[]
+}
+
+export interface AdmittedPredictionDocument {
+    name: string
+    mime: string
+    rows: number | null
+    digest: string
+    parts: string[]
+    path?: string
+}
+
+export async function issuePredictionUploadReceipts(
+    scope: Parameters<UploadPolicy['issueManagedUpload']>[0],
+    documents: AdmittedPredictionDocument[],
+    callerQuestion?: string
+) {
+    const policy = await loadUploadPolicy()
+    const receipts = []
+    const chartIndex =
+        documents.length > 1
+            ? policy.selectedCsvChartIndex(
+                  policy.parseCsvChartRequest(callerQuestion),
+                  documents.map((doc) => doc.name)
+              )
+            : -1
+    for (const [index, { parts, digest, ...document }] of documents.entries()) {
+        const selectedChart = index === chartIndex
+        const proof = await policy.issueManagedUpload(
+            scope,
+            parts,
+            digest,
+            documents.length === 1 || selectedChart ? callerQuestion : undefined,
+            selectedChart ? document.name : undefined
+        )
+        if (proof) receipts.push({ ...document, proof })
+    }
+    return receipts
 }
 
 const displayFileName = (filename: string): string => {
@@ -91,6 +130,7 @@ export const preparePredictionUpload = async (
             text: '',
             truncated: false,
             stub: true,
+            digest: createHash('sha256').update(buffer).digest('hex'),
             size: buffer.length,
             rows: shape.rows,
             sheets: shape.sheets
@@ -104,6 +144,7 @@ export const preparePredictionUpload = async (
             field,
             document: true,
             text: extracted.text,
+            digest: createHash('sha256').update(buffer).digest('hex'),
             truncated: extracted.truncated,
             stub: false,
             size: buffer.length,
@@ -141,7 +182,14 @@ export const renderPredictionUploadQuestion = async (
     filename: string,
     prepared: PreparedPredictionUpload,
     absolutePath?: string,
-    stored?: { workspace: string; flow: string; chat: string; parts: string[] }
+    stored?: {
+        workspace: string
+        flow: string
+        chat: string
+        parts: string[]
+        caller?: { via: string; tryOwner?: string; apiKeyId?: string }
+        recordManagedSource?: (path?: string) => void
+    }
 ): Promise<string> => {
     const policy = await loadUploadPolicy()
     try {
@@ -164,6 +212,12 @@ export const renderPredictionUploadQuestion = async (
             extractedText: prepared.text,
             extractedTruncated: prepared.truncated
         })
+        if (prepared.digest && stored?.recordManagedSource) {
+            stored.recordManagedSource(prepared.stub ? absolutePath : undefined)
+        } else if (prepared.stub && prepared.digest && stored?.caller) {
+            const proof = await policy.issueManagedUpload(stored, stored.parts, prepared.digest)
+            if (proof) return part.block.replace('<file ', `<file proof='${proof}' `)
+        }
         return part.block
     } catch (error) {
         const message = error instanceof Error ? error.message : `Could not read any text from ${displayFileName(filename)}`
