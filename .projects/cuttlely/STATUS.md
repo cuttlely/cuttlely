@@ -2,6 +2,8 @@
 
 The Kraken candidate integrates the 1.8.0 storage controls and the approved launch website. CHROMATA runs agent teams using Cuttlely’s native engine. The source and image exclude the former bundled runtime. Compatibility tests use the exact 1.8.0 writer outside the product build to exercise migration and replacement. Native file, tabular and upload workers return private payloads through inherited subprocess pipes. Local saved-team records stay within the configured data directory and open only regular files. The protected release gates verify the assembled tree and the image before publication. [Upgrade guide](../../docs/upgrading.md) · [Release process](../../docs/releases.md).
 
+The tower cards link each mascot and product name to the same product page, with a separate documentation link. Cards lift on pointer hover when motion preferences allow it and show a focus treatment for keyboard navigation.
+
 ## The anatomy of intelligence
 
 The homepage and platform page use “The anatomy of intelligence.” with “Specialized by design. United by Cuttlely.” and the native execution core summary. The homepage keeps the linked map and mascot cards. The platform page shows the six brand identities and actions from the shared registry. Canonical docs, READMEs and reusable launch copy carry the same message.

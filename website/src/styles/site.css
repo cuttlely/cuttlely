@@ -222,6 +222,40 @@
     flex-direction: column;
     gap: 0.75rem;
 }
+.cl-tower-card:focus-within {
+    box-shadow: 0 8px 24px color-mix(in srgb, var(--tower-accent) 22%, transparent);
+}
+@media (hover: hover) {
+    .cl-tower-card:hover {
+        box-shadow: 0 8px 24px color-mix(in srgb, var(--tower-accent) 22%, transparent);
+    }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .cl-tower-card {
+        transition: transform 180ms ease-out, box-shadow 180ms ease-out;
+    }
+    .cl-tower-card:hover {
+        transform: translateY(-6px);
+    }
+}
+.cl-tower-card .cl-tower-product {
+    display: flex;
+    flex-direction: column;
+    gap: inherit;
+    text-decoration: none;
+}
+.cl-tower-product h3 {
+    text-decoration: underline;
+    text-underline-offset: 0.14em;
+}
+.cl-tower-product .cl-tower-action {
+    color: var(--sl-color-white);
+}
+.cl-tower-product:focus-visible {
+    outline: 2px solid var(--sl-color-text-accent);
+    outline-offset: 5px;
+    border-radius: 0.45rem;
+}
 @media (max-width: 64rem) {
     .cl-tower-grid {
         --tower-card-basis: calc((100% - 1rem) / 2);
