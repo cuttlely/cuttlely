@@ -4,6 +4,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-11-29
+
 ### Added
 
 -   Instance Operators can select **Stop all jobs** in the storage upgrade panel to cancel active work, clear abandoned waits and pause new jobs through cutover. The panel shows what is still stopping, the live upgrade or restore step, and elapsed time. [Storage upgrade guide](docs/how-to/postgres-side-stores.md#before-the-upgrade)
@@ -1266,7 +1268,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v1.7.17...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/cuttlely/cuttlely/compare/v1.7.17...v1.8.0
 [1.7.17]: https://github.com/cuttlely/cuttlely/compare/v1.7.16...v1.7.17
 [1.7.16]: https://github.com/cuttlely/cuttlely/compare/v1.7.15...v1.7.16
 [1.7.15]: https://github.com/cuttlely/cuttlely/compare/v1.7.14...v1.7.15
