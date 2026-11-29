@@ -186,6 +186,9 @@
     font-weight: 700;
     font-size: 1.15rem;
 }
+.cl-lifecycle-line {
+    display: block;
+}
 .cl-platform-signoff {
     font-weight: 700;
     margin-block: 1rem 1.5rem;
@@ -406,9 +409,21 @@
     stroke: var(--sl-color-gray-4);
     stroke-width: 1.5;
 }
-.cl-platform-orbit {
-    stroke-dasharray: 5 8;
-    opacity: 0.5;
+.cl-platform-optional {
+    stroke-dasharray: 2 6;
+}
+.cl-platform-feedback,
+.cl-feedback-arrow {
+    stroke: var(--sl-color-text-accent);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.cl-platform-feedback {
+    stroke-dasharray: 5 5;
+}
+.cl-feedback-label {
+    color: var(--sl-color-text-accent);
 }
 .cl-platform-hub,
 .cl-platform-node {
@@ -456,6 +471,12 @@
 }
 .cl-platform-node span {
     font-size: 0.85rem;
+    font-weight: 650;
+}
+.cl-platform-node small {
+    font-size: 0.75rem;
+    line-height: 1.3;
+    color: var(--sl-color-gray-2);
 }
 .cl-platform-node-studio {
     left: 24%;

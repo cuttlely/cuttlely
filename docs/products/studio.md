@@ -92,7 +92,7 @@ You need: A running Cuttlely installation and a model-provider credential.
 
 ## Connected by design
 
-Compose a team for CHROMATA, bring evidence checks from ANCHOR into its design, or build an application that presents GRASP insights and runs on SQWD.
+Compose a team for CHROMATA, bring evidence checks from ANCHOR into its design, or build an application that presents GRASP insights on infrastructure appropriate to the application.
 
 Choose the domains your application needs. The five actions do not prescribe an execution sequence.
 

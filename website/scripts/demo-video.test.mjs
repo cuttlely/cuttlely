@@ -466,9 +466,9 @@ test('the homepage leads with the five towers and keeps the walkthrough reachabl
     const css = readFileSync(new URL('../src/styles/site.css', import.meta.url), 'utf8')
     assert.deepEqual(
         [...home.matchAll(/<section id="([^"]+)"/g)].map((match) => match[1]),
-        ['five-towers', 'start-in-minutes']
+        ['anatomy-of-intelligence', 'start-in-minutes']
     )
-    const towerSection = home.slice(home.indexOf('<section id="five-towers"'), home.indexOf('<ChromataOverview />'))
+    const towerSection = home.slice(home.indexOf('<section id="anatomy-of-intelligence"'), home.indexOf('<ChromataOverview />'))
     assert.match(towerSection, /<PlatformMap \/>[\s\S]*<TowerCards \/>/)
     assert.ok(home.indexOf('<ChromataOverview />') < home.indexOf('<FlowIntegrations />'))
     assert.match(src, /One complaint, three specialists\./)
@@ -681,8 +681,8 @@ test('the home page uses the Cuttlely 2.0 registry and keeps the stable install 
     const page = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8')
     assert.match(hero, /<h1 id="_top" class="cl-display cl-hero-title">\{platform.positioning\}<\/h1>/)
     assert.match(hero, /\{platform.promise\}/)
-    assert.match(page, /\{actionLine\}/)
-    assert.match(hero, /Powered by Chromata\./)
+    assert.match(page, /\{lifecycleActions\}/)
+    assert.match(hero, /Powered by Chromata/)
     assert.match(hero, /The command installs the published release/)
     assert.match(page, /title: siteTitle/)
     assert.match(page, /description: platform.summary/)

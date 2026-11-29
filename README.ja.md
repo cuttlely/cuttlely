@@ -23,11 +23,11 @@ Built for developers. Engineered for enterprise.
 
 Chromata は、Cuttlely 2.0 の基盤となるスケーラブルなネイティブエージェントハーネスです。Cuttlely サーバーを通じてモデル、スペシャリスト、ツール、永続的な会話状態を調整します。 [Chromata](./docs/reference/chromata-architecture.md).
 
-**The anatomy of intelligence.**
+**The Anatomy of Intelligence.**
 
 _Specialized by design. United by Cuttlely._
 
-**Design. Execute. Verify. Understand. Scale.**
+**DESIGN · EXECUTE · VERIFY · UNDERSTAND · SCALE**
 
 | Brand        | Product identity                    | Action     |
 | ------------ | ----------------------------------- | ---------- |
@@ -38,9 +38,9 @@ _Specialized by design. United by Cuttlely._
 | **GRASP**    | Agentic Business Intelligence       | Understand |
 | **SQWD**     | Managed Agent Infrastructure        | Scale      |
 
-**One intelligent platform. Specialized capabilities. A native execution core.**
+**United by Cuttlely. Powered by Chromata.**
 
-Cuttlely は、相互につながる 5 つの技術領域を統合します。アプリケーションの要件に合わせてタワーを組み合わせてください。アクションは実行順序を指定するものではありません。[ブランド構成と各製品の提供状況](./docs/reference/brand-architecture.md)。以下のコマンドは現在の安定版をインストールします。Cuttlely は Apache-2.0 ライセンスのオープンソースです。
+Cuttlely は、相互につながる 5 つの技術領域を統合します。アプリケーションの要件に合わせて機能を組み合わせてください。アクションは実行順序を指定するものではありません。[ブランド構成と各製品の提供状況](./docs/reference/brand-architecture.md)。以下のコマンドは現在の安定版をインストールします。Cuttlely は Apache-2.0 ライセンスのオープンソースです。
 
 Cuttlely では、AI エージェントチームをビジュアルに構築でき、各エージェントには必要なコンテキストだけが渡るので、公開前にすべての実行の使用量とコストを確認できます。何かが変わる前に、実際の質問を Live と下書きで並べて再実行できます。
 

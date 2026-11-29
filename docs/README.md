@@ -11,17 +11,17 @@ Cuttlely orchestrates teams of AI agents and controls what context each one sees
 
 New here? Start with [Your first 10 minutes](../README.md#your-first-10-minutes), or watch a customer care team resolve a late-order complaint in about a minute with [Try the demo](./how-to/try-the-demo.md). Building an app? Start with the [API guide](./api.md), then [Use a team from your app](../README.md#use-a-team-from-your-app). The harness [Prediction API](./how-to/harnesses.md#prediction-api) section is the reference for harness responses and stream events. Every task guide, including 1.7.13 agent mode, reusable Try profiles and runtime limits, the 1.7.12 roster stdio-framing and ETL concurrency fixes, the 1.7.11 runtime startup fix, 1.7.10 health-check and runtime-recovery changes, 1.7.9 standalone Harness tracing, ETL recovery, first-owner setup and import/operator fixes, 1.7.8 GitHub branch selection, the 1.7.7 chat cancellation fix, the 1.7.6 import, unpublished-harness preview, password reset and team-administration improvements, the 1.7.5 follow-up prompt fix, the 1.7.4 analyst, import and Try the demo fixes, earlier 1.7.3 canvas and import fixes, 1.7.2 tool-event, dialog and flow-to-flow access fixes, 1.7.1 access-key fixes and 1.7.0 security-exception requirements, is listed in [How-to guides](./how-to/README.md).
 
-## The anatomy of intelligence
+## The Anatomy of Intelligence
 
-Chromata is the native execution foundation for agent workloads in the upcoming 2.0 release. Applications integrate through the Cuttlely server. [Chromata architecture and deployment boundary](./reference/chromata-architecture.md).
+Chromata is the native execution foundation for agent workloads in the 2.0 release. Applications integrate through the Cuttlely server. [Chromata architecture and deployment boundary](./reference/chromata-architecture.md).
 
--   [STUDIO — Design](./products/studio.md): development capabilities, demonstrations and tutorials.
--   [CHROMATA — Execute](./products/chromata.md): agent execution, run inspection and native canary guidance.
--   [ANCHOR — Verify](./products/anchor.md): source-bound outputs, import checks and evaluation tutorials.
--   [GRASP — Understand](./products/grasp.md): analysts, tables, reports and Experimental dashboards.
--   [SQWD — Scale](./products/sqwd.md): deployment foundations, operation and recovery.
+-   [STUDIO — Design](./products/studio.md): design, develop and govern applications with canvases, drafts and version history.
+-   [CHROMATA — Execute](./products/chromata.md): run and orchestrate agents, inspect runs and plan a native runtime cutover.
+-   [ANCHOR — Verify](./products/anchor.md): verify evidence and analytical outputs with source-bound results, import checks and evaluations.
+-   [GRASP — Understand](./products/grasp.md): understand business data with analysts, tables, reports and Experimental dashboards.
+-   [SQWD — Scale](./products/sqwd.md): plan deployment, operations and recovery. SQWD is optional for self-hosted installations.
 
-_Specialized by design. United by Cuttlely._ CUTTLELY is the Native Agentic Application Platform that unites STUDIO — Design, CHROMATA — Execute, ANCHOR — Verify, GRASP — Understand and SQWD — Scale. Compose the interconnected domains your application needs.
+_Specialized by design. United by Cuttlely._ CUTTLELY is the Native Agentic Application Platform that unites STUDIO — Design, CHROMATA — Execute, ANCHOR — Verify, GRASP — Understand and SQWD — Scale. The Cuttlely Agentic Application Lifecycle (AALC) lets teams compose the capabilities they need and feed production results, evaluations, evidence and insights into future Studio work.
 
 [Canonical brand architecture and availability](./reference/brand-architecture.md) records the official identities, six taglines, visual personalities and release status. The implementation guides below describe supported features, actual UI labels and operating requirements. **United by Cuttlely.**
 

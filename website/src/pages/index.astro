@@ -4,7 +4,7 @@ import ChromataOverview from '../components/ChromataOverview.astro'
 import FlowIntegrations from '../components/FlowIntegrations.astro'
 import PlatformMap from '../components/PlatformMap.astro'
 import TowerCards from '../components/TowerCards.astro'
-import { actionLine, platform, siteTitle } from '../data/brands.mjs'
+import { lifecycleActions, platform, siteTitle } from '../data/brands.mjs'
 
 const tour = '/platform-tour/'
 ---
@@ -22,15 +22,16 @@ const tour = '/platform-tour/'
     hasSidebar={false}
 >
     <div class="cl-home not-content">
-        <section id="five-towers" class="cl-section" aria-labelledby="five-towers-title">
-            <p class="cl-kicker">{platform.name} — {platform.action}</p>
-            <h2 id="five-towers-title" class="cl-display">{platform.headline}</h2>
-            <p class="cl-platform-lead"><em>{platform.tagline}</em></p>
-            <p class="cl-platform-actions">{actionLine}</p>
+        <section id="anatomy-of-intelligence" class="cl-section" aria-labelledby="anatomy-title">
+            <span id="five-towers" class="cl-anchor" aria-hidden="true"></span>
+            <p class="cl-kicker">{platform.name} unites.</p>
+            <h2 id="anatomy-title" class="cl-display">{platform.headline}</h2>
+            <p class="cl-platform-lead">{platform.lifecycleJourney.map((line) => <span class="cl-lifecycle-line">{line}</span>)}</p>
+            <p class="cl-platform-actions">{lifecycleActions}</p>
             <PlatformMap />
             <span id="tools-your-teams-use" class="cl-anchor" aria-hidden="true"></span>
             <TowerCards />
-            <p><strong>{platform.summary}</strong></p>
+            <p><strong>{platform.lifecycleSignoff}</strong></p>
             <p><a href={platform.url}>Explore the full platform</a></p>
         </section>
 

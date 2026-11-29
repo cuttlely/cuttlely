@@ -68,6 +68,7 @@ export async function renderOg({ out = OUT, theme = 'light' } = {}) {
   </style>
   <rect width="${WIDTH}" height="${HEIGHT}" fill="url(#bg)"/>
   <text x="72" y="185" class="sub" font-size="26">${platform.edition}</text>
+  <text x="72" y="225" class="sub" font-size="29">${platform.headline}</text>
   <text x="72" y="275" class="ink" font-size="48">The native platform</text>
   <text x="72" y="337" class="ink" font-size="48">for agentic applications.</text>
   <text x="72" y="399" class="accent" font-size="48">Powered by Chromata.</text>
@@ -88,7 +89,7 @@ export async function renderOg({ out = OUT, theme = 'light' } = {}) {
             { input: logo, left: 72, top: 72 },
             { input: mascot, left: mascotLeft, top: mascotTop }
         ])
-        .png({ compressionLevel: 9, palette: false })
+        .png({ compressionLevel: 9, adaptiveFiltering: true, palette: false })
         .toFile(out)
 
     fs.rmSync(tmp, { recursive: true, force: true })

@@ -11,7 +11,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { mediaHrefProblems, repoMediaLinkProblems } from './media-version.mjs'
 import { releaseVersion } from './release-version.mjs'
-import { actionLine, platform, siteTitle, towers } from '../src/data/brands.mjs'
+import { lifecycleActions, platform, siteTitle, towers } from '../src/data/brands.mjs'
 
 const SITE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -58,12 +58,12 @@ const HOME_LINES = [
     `Introducing ${platform.edition}`,
     platform.positioning,
     platform.headline,
-    platform.tagline,
+    platform.lifecycleSignoff,
     platform.promise,
-    'Powered by Chromata.',
+    'Powered by Chromata',
     platform.summary,
     platform.signoff,
-    actionLine,
+    lifecycleActions,
     ...towers.flatMap(({ name, identity, tagline }) => [name, identity, tagline]),
     'Discover Chromata',
     'Get Started',

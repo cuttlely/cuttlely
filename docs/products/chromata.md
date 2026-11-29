@@ -96,7 +96,7 @@ You need: A model key and the built-in customer care demo, which uses made-up da
 
 ## Connected by design
 
-Execute teams designed in STUDIO, use ANCHOR evidence where the application needs it, and serve GRASP experiences with infrastructure supplied by SQWD.
+Execute teams designed in STUDIO, use ANCHOR evidence where the application needs it, and serve GRASP experiences on self-hosted infrastructure or with the optional SQWD managed infrastructure direction.
 
 Choose the domains your application needs. The five actions do not prescribe an execution sequence.
 

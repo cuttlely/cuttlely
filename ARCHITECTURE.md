@@ -1,6 +1,6 @@
 # Architecture
 
-The [Cuttlely 2.0 brand architecture](./docs/reference/brand-architecture.md) defines the platform and its five technology towers. [Chromata](./docs/reference/chromata-architecture.md) provides native agent execution within the Cuttlely server and its configured workers. The five product domains describe ways of using the platform. The source-code zones below describe repository ownership and compatibility boundaries.
+The [Cuttlely 2.0 brand architecture](./docs/reference/brand-architecture.md) defines the platform and its lifecycle capabilities. [Chromata](./docs/reference/chromata-architecture.md) provides native agent execution within the Cuttlely server and its configured workers. The five product domains describe ways of using the platform. The source-code zones below describe repository ownership and compatibility boundaries.
 
 Cuttlely's repository separates **Core** product code from the **Inherited** canvas, node catalog, workflow engine and prediction API based on release 3.1.4 of that engine. The Apache-licensed baseline and retained third-party notices are described in [CREDITS.md](./CREDITS.md) and [NOTICE](./NOTICE). Existing data and saved configuration retain their documented names.
 

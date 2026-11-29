@@ -33,13 +33,19 @@ Chromata powers intelligence. Router disciplines execution. Anchor grounds the r
 
 CUTTLELY 2.0
 
-The anatomy of intelligence.
+The Anatomy of Intelligence.
 
 Specialized by design. United by Cuttlely.
 
-Design. Execute. Verify. Understand. Scale.
+From design to execution.\
+From evidence to understanding.\
+From development to scale.
+
+DESIGN · EXECUTE · VERIFY · UNDERSTAND · SCALE
 
 One intelligent platform. Specialized capabilities. A native execution core.
+
+United by Cuttlely. Powered by Chromata.
 
 ## Product introductions
 
@@ -52,16 +58,16 @@ One intelligent platform. Specialized capabilities. A native execution core.
 
 ## Short introduction for social and promotion
 
-CUTTLELY 2.0: The anatomy of intelligence. Specialized by design. United by Cuttlely. STUDIO, CHROMATA, ANCHOR, GRASP and SQWD bring specialized capabilities together around a native execution core.
+CUTTLELY 2.0: The Anatomy of Intelligence. Specialized by design. United by Cuttlely. STUDIO, CHROMATA, ANCHOR, GRASP and SQWD bring specialized capabilities together around a native execution core.
 
-This is the approved Cuttlely 2.0 launch introduction. Present all five towers as interconnected domains of the platform.
+This is the approved Cuttlely 2.0 launch introduction. Present the capabilities as the Cuttlely Agentic Application Lifecycle (AALC), with Chromata at the execution core and security, governance and observability across the lifecycle. Production runs, evaluations, evidence and insights feed back into Studio.
 
 ## Demonstration framing
 
-Introduce the tower by its official name, identity and action. Name the connected towers only when the demonstration actually exercises them. Close with “United by Cuttlely.” State the demonstrated build, enabled features and limitations. Recordings retain their original interface labels; link to the companion guides for current settings and operating requirements.
+Introduce the product by its official name, identity and action. Name the connected capabilities only when the demonstration actually exercises them. Close with “United by Cuttlely.” State the demonstrated build, enabled features and limitations. Recordings retain their original interface labels; link to the companion guides for current settings and operating requirements.
 
 ## Release preparation block
 
 CUTTLELY 2.0 unites STUDIO — Design, CHROMATA — Execute, ANCHOR — Verify, GRASP — Understand and SQWD — Scale. One intelligent platform. Specialized capabilities. A native execution core.
 
-Pair this block with verified product availability and the actual release notes before using it in an announcement. The five towers are presented together as Cuttlely 2.0; applications compose them without a required execution sequence. Current availability lives in the website registry and the canonical architecture reference.
+Pair this block with verified product availability and the actual release notes before using it in an announcement. The lifecycle capabilities are presented together as Cuttlely 2.0; applications compose them without a required execution sequence. Current availability lives in the website registry and the canonical architecture reference.
