@@ -120,7 +120,7 @@ Product splash sections and product cards use the same established Cuttlely char
 
 The SVG composition in `website/scripts/generate-og.mjs` and the `generate-brand-assets.mjs` command regenerate the website social card, light/dark README splashes, light/dark brand social cards and GitHub preview from the existing mark and mascot with the canonical copy.
 
-The lifecycle map places Chromata at the execution core. Solid connections show related capabilities. Dashed returns show how production runs, evaluations, source evidence and business insights can guide subsequent changes in Studio. The dotted link depicts SQWD as optional for self-hosted installations. Security, governance and observability apply throughout the lifecycle. See [run observability](../how-to/observability.md#harness-runs), [evaluations](../how-to/evaluations.md) and [controlled publishing](../how-to/ab-testing.md).
+The lifecycle map places Chromata at the execution core. Each line connects a capability to the execution core. The caption explains how production runs, evaluations, source evidence and business insights can guide subsequent changes in Studio. SQWD is labeled optional for self-hosted installations. Security, governance and observability apply throughout the lifecycle. See [run observability](../how-to/observability.md#harness-runs), [evaluations](../how-to/evaluations.md) and [controlled publishing](../how-to/ab-testing.md).
 
 ## Availability and release language
 
