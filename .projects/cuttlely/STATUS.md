@@ -1,6 +1,6 @@
 ## Cuttlely Agentic Application Lifecycle
 
-The homepage and Platform page introduce the Anatomy of Intelligence and the Cuttlely Agentic Application Lifecycle. The shared registry defines each product’s responsibility. The map keeps Chromata at the execution core, shows feedback into Studio and identifies SQWD as optional. The website, canonical documentation and brand previews share the lifecycle message. The release introduction links to the published Cuttlely 2.0.0 artifacts.
+The homepage and Platform page introduce the Anatomy of Intelligence and the Cuttlely Agentic Application Lifecycle. The shared registry defines each product’s responsibility. The map places Chromata at the execution core, with one line per surrounding capability. Its caption explains feedback into Studio and the SQWD node is marked optional. The website, canonical documentation and brand previews share the lifecycle message. The release introduction links to the published Cuttlely 2.0.0 artifacts.
 
 ## 2.0 release candidate
 
