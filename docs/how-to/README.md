@@ -2,7 +2,7 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
-## Upcoming · New in 1.8.0
+## New in 1.8.0
 
 Use **Stop all jobs** in **Server Settings → Database → Upgrade storage** to pause new work and follow the live progress of a PostgreSQL cutover. [Storage upgrade and recovery](./postgres-side-stores.md#before-the-upgrade).
 
