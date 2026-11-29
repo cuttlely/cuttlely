@@ -10,12 +10,14 @@ const visibleTowers = towers.filter(({ slug }) => slug !== exclude)
 <div class="cl-tower-grid" data-tower-count={visibleTowers.length}>
     {visibleTowers.map((tower) => (
         <article class="cl-tower-card" style={`--tower-accent: ${tower.accent}`} data-tower={tower.slug}>
-            <Image src={brandArtwork[tower.artwork].image} alt={brandArtwork[tower.artwork].alt} width={160} height={160} loading="lazy" class="cl-tower-mascot" />
-            <div class="cl-tower-card-top">
-                <span class="cl-tower-icon"><BrandIcon icon={tower.icon} /></span>
-                <span class="cl-tower-action">{tower.action}</span>
-            </div>
-            <h3><a href={tower.url}>{tower.name}</a></h3>
+            <a class="cl-tower-product" href={tower.url} aria-label={tower.fullName ?? tower.name}>
+                <Image src={brandArtwork[tower.artwork].image} alt={brandArtwork[tower.artwork].alt} width={160} height={160} loading="lazy" class="cl-tower-mascot" />
+                <div class="cl-tower-card-top">
+                    <span class="cl-tower-icon"><BrandIcon icon={tower.icon} /></span>
+                    <span class="cl-tower-action">{tower.action}</span>
+                </div>
+                <h3>{tower.name}</h3>
+            </a>
             <p class="cl-tower-identity">{tower.identity}</p>
             <p>{tower.tagline}</p>
             <p class="cl-note">Part of Cuttlely {tower.release}</p>
