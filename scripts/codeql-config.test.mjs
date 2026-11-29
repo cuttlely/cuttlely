@@ -28,7 +28,8 @@ test('the CodeQL workflow runs each config, pins actions to commits, and keeps n
     assert.deepEqual(entries, [
         'actions ./.github/codeql/codeql-config.yml /language:actions',
         'javascript-typescript ./.github/codeql/codeql-config.yml /language:javascript-typescript',
-        'python ./.github/codeql/codeql-config.yml /language:python'
+        'python ./.github/codeql/codeql-config.yml /language:python',
+        'python ./.github/codeql/native-runtime.yml /language:python/hermes-patches'
     ])
     for (const step of job.steps.filter((step) => step.uses)) {
         assert.match(step.uses, /@[0-9a-f]{40}$/, `${step.uses} is not pinned to a full commit SHA`)
@@ -39,6 +40,12 @@ test('the CodeQL workflow runs each config, pins actions to commits, and keeps n
     for (const line of text.split('\n').filter((line) => line.includes('uses:'))) {
         assert.match(line, /@[0-9a-f]{40} # v\d+\.\d+\.\d+$/, `missing version comment: ${line.trim()}`)
     }
+})
+
+test('the 1.x comparison category covers the native workers and storage recovery', () => {
+    const config = load('.github/codeql/native-runtime.yml')
+    assert.deepEqual(config.paths, ['packages/harness/runtime/managed-files', 'packages/etl/runtime-recovery'])
+    assert.equal(config['paths-ignore'], undefined)
 })
 
 test('Dependabot updates GitHub Actions', () => {

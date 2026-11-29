@@ -9,11 +9,12 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+from reply_pipe import open_reply_pipe
 
 LIMIT = 4 * 1024 * 1024
 
 
-def main():
+def main(reply):
     from code_output import clean_code_text
     from confine import confine
     from workbook_sample import sample_workbook
@@ -65,7 +66,7 @@ def main():
         raise ValueError
     if source.lower().endswith(".xlsx"):
         output = sample_workbook(data, record.get("sheet"))
-        print(json.dumps({"output": output}))
+        reply.write(json.dumps({"output": output}) + "\n")
         return
     if "sheet" in record:
         raise ValueError
@@ -77,11 +78,12 @@ def main():
     # A prefix alone can cut through a credential. Filter the selected rows before
     # clipping their display while keeping the first-party sampler's raw byte count.
     output = limit_report(clean_code_text(text), truncated=captured != text)
-    print(json.dumps({"output": output, "stdoutBytes": len(captured.encode("utf-8"))}))
+    reply.write(json.dumps({"output": output, "stdoutBytes": len(captured.encode("utf-8"))}) + "\n")
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except Exception:
-        print(json.dumps({"error": "The verified input could not be sampled."}))
+    with open_reply_pipe() as reply:
+        try:
+            main(reply)
+        except Exception:
+            reply.write(json.dumps({"error": "The verified input could not be sampled."}) + "\n")

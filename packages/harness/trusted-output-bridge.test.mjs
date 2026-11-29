@@ -8,8 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { after, test } from 'node:test'
 import { legacyRuntimeFixture } from '../../scripts/kraken-package-fixture.mjs'
 
-const legacySkip =
-    !process.env.CUTTLELY_LEGACY_RUNTIME_DIR && process.env.CUTTLELY_TEST_LEGACY_RUNTIME !== '1' && 'the pinned 1.x runtime is required'
+const legacySkip = !process.env.CUTTLELY_LEGACY_RUNTIME_DIR && 'the pinned 1.x runtime is required'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trusted-output-bridge-'))
 process.env.CUTTLELY_DATA_DIR = dataDir

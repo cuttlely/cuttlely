@@ -916,6 +916,3 @@ def row_result(stream):
         return json.dumps(packet, allow_nan=False)
     except (Unsupported, SyntaxError, UnicodeError, RecursionError):
         return '{"unsupported":true}'
-
-if __name__ == "__main__":
-    print(row_result(sys.stdin))

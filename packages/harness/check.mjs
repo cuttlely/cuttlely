@@ -33,6 +33,8 @@ function downloadRegressionPng() {
     ])
 }
 
+import './test/legacy-gateway-policy.mjs'
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cuttlely-harness-'))
 process.env.CUTTLELY_DATA_DIR = dataDir
@@ -2371,7 +2373,7 @@ check(
         analystConfig.includes('CUTTLELY_HARNESS_GATEWAY_TOKEN'),
     'parent yaml still starts the analyst bridge'
 )
-if (process.env.CUTTLELY_TEST_LEGACY_RUNTIME === '1' || process.env.CUTTLELY_LEGACY_RUNTIME_DIR) {
+if (process.env.CUTTLELY_LEGACY_RUNTIME_DIR) {
     const { legacyRuntimeFixture } = await import('../../scripts/kraken-package-fixture.mjs')
     const { home } = legacyRuntimeFixture()
     const apiServerSource = fs.readFileSync(path.join(home, 'gateway', 'platforms', 'api_server.py'), 'utf8')

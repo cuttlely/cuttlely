@@ -1,4 +1,4 @@
 The document extraction, file result formatting, ANSI escape stripping, secret redaction, fuzzy matching and V4A
-algorithms in this directory are derived from the MIT-licensed Hermes Agent distribution
-vendored by this repository. Its copyright and license appear in LICENSE-hermes. The
-worker uses these algorithms as local libraries and has no agent gateway dependency.
+algorithms in this directory derive from the MIT-licensed Hermes Agent source shipped
+with Cuttlely 1.x. The copyright and license appear in LICENSE-hermes. The native file
+worker uses these algorithms as local helpers.

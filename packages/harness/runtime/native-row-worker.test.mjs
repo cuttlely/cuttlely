@@ -1,8 +1,26 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { dataRows } from './native-data-rows.mjs'
+
+test('the row worker requires its private pipe and keeps replies out of stdout and stderr', { skip: process.platform !== 'linux' }, () => {
+    const worker = fileURLToPath(new URL('./managed-files/row_worker.py', import.meta.url))
+    const data = 'synthetic private reply'
+    const input = JSON.stringify({ action: 'clean_stdout', code: data }) + '\n'
+    const run = (stdio) => spawnSync('/usr/bin/python3', ['-I', '-S', '-B', worker], { input, encoding: 'utf8', timeout: 5000, stdio })
+    const isolated = run(['pipe', 'pipe', 'pipe', 'pipe'])
+    assert.equal(isolated.status, 0, isolated.stderr)
+    assert.equal(isolated.stdout, '')
+    assert.equal(isolated.stderr, '')
+    assert.equal(JSON.parse(isolated.output[3]).output, data)
+    const noPipe = run(['pipe', 'pipe', 'pipe'])
+    assert.equal(noPipe.status, 1)
+    assert.equal(noPipe.stdout, '')
+    assert.ok(!noPipe.stderr.includes(data))
+})
 
 function children() {
     // Only processes parented by this test's Node process and running the fixed row worker.

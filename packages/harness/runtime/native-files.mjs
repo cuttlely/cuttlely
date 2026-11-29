@@ -76,12 +76,14 @@ async function executeWorker(record, signal, entry = worker) {
     const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'cuttlely-managed-file-'))
     try {
         return await new Promise((resolve, reject) => {
+            const privateReply = entry === worker || entry === sampleWorker
             const subprocess = spawn('/usr/bin/python3', ['-IB', entry], {
                 cwd: dir,
                 env: environment(dir),
                 detached: true,
-                stdio: ['pipe', 'pipe', 'ignore']
+                stdio: privateReply ? ['pipe', 'ignore', 'ignore', 'pipe'] : ['pipe', 'pipe', 'ignore']
             })
+            const replyStream = subprocess.stdio[privateReply ? 3 : 1]
             const chunks = []
             let length = 0,
                 failure
@@ -99,7 +101,8 @@ async function executeWorker(record, signal, entry = worker) {
             const timer = setTimeout(() => stop(new HarnessError('tool_timeout', 'The managed file operation timed out.')), 25000)
             subprocess.on('error', () => stop(unavailable()))
             subprocess.stdin.on('error', () => {})
-            subprocess.stdout.on('data', (chunk) => {
+            replyStream.on('error', () => stop(unavailable()))
+            replyStream.on('data', (chunk) => {
                 length += chunk.length
                 if (length > maxOutput) stop(new HarnessError('file_limit', 'The managed file response exceeded the workspace quota.'))
                 else chunks.push(chunk)

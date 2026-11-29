@@ -34,6 +34,10 @@ jobs:
                     - language: python
                       config: ./.github/codeql/codeql-config.yml
                       category: /language:python
+                    # Keep the comparison category used by the 1.x baseline through the upgrade.
+                    - language: python
+                      config: ./.github/codeql/native-runtime.yml
+                      category: /language:python/hermes-patches
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:

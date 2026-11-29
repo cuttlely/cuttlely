@@ -35,6 +35,7 @@ from read_extract import is_extractable_document
 from read_page import page
 from redact import redact_sensitive_text, _is_secret_file_arg
 from confine import confine
+from reply_pipe import open_reply_pipe
 import search
 
 MAX_BYTES = 64 * 1024**2
@@ -289,7 +290,7 @@ class Files:
         }
 
 
-def main():
+def main(reply):
     rg = Path(os.environ.get("CUTTLELY_NATIVE_FILE_SEARCH", "/usr/bin/rg")).resolve(
         strict=True
     )
@@ -300,7 +301,7 @@ def main():
     root = Path.cwd()
     confine(root, rg, pdf if pdf.is_file() else None)
     search.rg = rg
-    if "--check" in sys.argv:
+    if reply is None:
         if not callable(anydoc.to_markdown_bytes):
             raise RuntimeError("Unsupported document decoder.")
         print("ready")
@@ -312,9 +313,9 @@ def main():
     except (ValueError, TypeError, KeyError, OSError) as error:
         result = {"error": str(error)[:1500]}
     if result.get("error") or result.get("success") is False:
-        print(json.dumps({"result": result}))
+        reply.write(json.dumps({"result": result}) + "\n")
         return
-    print(
+    reply.write(
         json.dumps(
             {
                 "result": result,
@@ -327,8 +328,13 @@ def main():
                 "removed": sorted(workspace.removed),
             }
         )
+        + "\n"
     )
 
 
 if __name__ == "__main__":
-    main()
+    if "--check" in sys.argv:
+        main(None)
+    else:
+        with open_reply_pipe() as reply:
+            main(reply)

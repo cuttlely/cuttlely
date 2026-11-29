@@ -10,8 +10,9 @@ function startWorker() {
     const child = spawn('/usr/bin/python3', ['-I', '-S', '-B', script], {
         cwd: '/',
         env: { LANG: 'C.UTF-8' },
-        stdio: ['pipe', 'pipe', 'ignore']
+        stdio: ['pipe', 'ignore', 'ignore', 'pipe']
     })
+    const replyStream = child.stdio[3]
     let closed = false
     const done = new Promise((resolve) =>
         child.once('close', () => {
@@ -22,15 +23,16 @@ function startWorker() {
     // A child may disappear while idle; close is the definitive fence before replacement.
     child.on('error', () => {})
     child.stdin.on('error', () => child.kill('SIGKILL'))
-    child.stdout.on('error', () => child.kill('SIGKILL'))
+    replyStream.on('error', () => child.kill('SIGKILL'))
     function ref(on) {
-        for (const handle of [child, child.stdin, child.stdout]) {
+        for (const handle of [child, child.stdin, replyStream]) {
             if (on) handle.ref()
             else handle.unref()
         }
     }
     return {
         child,
+        replyStream,
         done,
         ref,
         get stopped() {
@@ -40,12 +42,12 @@ function startWorker() {
 }
 
 function exchange(worker, data, maxBytes) {
-    const { child } = worker
+    const { child, replyStream } = worker
     return new Promise((resolve, reject) => {
         const chunks = []
         let size = 0
         function finish(error, value) {
-            child.stdout.off('data', output)
+            replyStream.off('data', output)
             child.off('close', fail)
             if (error) reject(error)
             else resolve(value)
@@ -69,7 +71,7 @@ function exchange(worker, data, maxBytes) {
             finish(null, value)
         }
         child.once('close', fail)
-        child.stdout.on('data', output)
+        replyStream.on('data', output)
         child.stdin.write(data)
     })
 }

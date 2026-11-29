@@ -520,27 +520,24 @@ test('sums bounded row projections without exposing an iterator or its local bin
 
 test('named header and ID sequences can be counted for distinctness with Python equality and bounded work', async () => {
     assert.match(tool.tools[0].function.description, /len\(set\(ids\)\)/)
-    for (const [code, status, output] of [
-        [
-            'headers = ["Day", "Note", "Day"]\nids = (3, 7, 3, 8, 7)\nprint(len(set(headers)) == len(headers), len(set(ids)))',
-            'success',
-            'False 3\n'
-        ],
-        ['values = [1, 1.0, True, False, 0, None, "1"]\nprint(len(set(values)))', 'success', '4\n'],
-        ['empty = []\nprint(len(set(empty)))', 'success', '0\n'],
-        ['ids = list(range(128))\nprint(len(set(ids)))', 'success', '128\n'],
-        ['set = ["ordinary data"]\nprint(len(set))', 'success', '1\n'],
-        [
-            'ids = [[3], [7]]\nprint("checking")\nprint(len(set(ids)))',
-            'error',
-            "checking\n\n--- stderr ---\nTypeError: unhashable type: 'list'\n"
-        ]
+    for (const [code, output] of [
+        ['headers = ["Day", "Note", "Day"]\nids = (3, 7, 3, 8, 7)\nprint(len(set(headers)) == len(headers), len(set(ids)))', 'False 3\n'],
+        ['values = [1, 1.0, True, False, 0, None, "1"]\nprint(len(set(values)))', '4\n'],
+        ['empty = []\nprint(len(set(empty)))', '0\n'],
+        ['ids = list(range(128))\nprint(len(set(ids)))', '128\n'],
+        ['set = ["ordinary data"]\nprint(len(set))', '1\n']
     ]) {
         await tool.validate('execute_code', { code })
         const packet = JSON.parse(await tool.execute('execute_code', { code }))
-        assert.equal(packet.status, status)
+        assert.equal(packet.status, 'success')
         assert.equal(packet.output, output)
     }
+    const unhashable = { code: 'ids = [[3], [7]]\nprint("checking")\nprint(len(set(ids)))' }
+    await tool.validate('execute_code', unhashable)
+    const error = JSON.parse(await tool.execute('execute_code', unhashable))
+    assert.equal(error.status, 'error')
+    // CPython versions use different wording for the same unhashable list.
+    assert.match(error.output, /^checking\n\n--- stderr ---\nTypeError: [^\n]*unhashable type: 'list'[^\n]*\n$/)
     for (const expression of ['len(set(rows, rows))', 'len(set(vals=rows))']) {
         const code = 'rows = []\nfor row in rows:\n    print(' + expression + ')'
         for (const method of ['validate', 'execute'])

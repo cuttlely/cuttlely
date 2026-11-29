@@ -147,6 +147,12 @@ jobs:
             - run: pnpm build
               env:
                   NODE_OPTIONS: '--max_old_space_size=4096'
+            - name: Install the pinned 1.8.0 writer for upgrade tests
+              run: |
+                  pipx install uv==0.12.3
+                  bash scripts/setup-recovery-fixture.sh "$RUNNER_TEMP/legacy-release-writer"
+            - name: Install the native verification assets
+              run: bash scripts/setup-native-verification.sh "$RUNNER_TEMP/native-verification-assets"
             - run: pnpm harness:check
             # Dash Flows on the application database: the store suite on both backends and the boot copy, verify,
             # rollback and privilege cases against this job's Postgres. CUTTLELY_TEST_PG_REQUIRED fails instead of
@@ -187,18 +193,14 @@ jobs:
                   grep -qx '# fail 0' "$RUNNER_TEMP/analyst-role.tap"
                   grep -qx '# skipped 0' "$RUNNER_TEMP/analyst-role.tap"
                   awk '/^# pass /{found=1; if ($3 < 28) exit 1} END{if (!found) exit 1}' "$RUNNER_TEMP/analyst-role.tap"
-            - name: Install the pinned 1.8.0 writer for upgrade tests
-              run: |
-                  pipx install uv==0.12.3
-                  bash scripts/setup-recovery-fixture.sh "$RUNNER_TEMP/legacy-release-writer"
-            - name: Install the native verification assets
-              run: bash scripts/setup-native-verification.sh "$RUNNER_TEMP/native-verification-assets"
             - name: Postgres server settings survive container replacement
               env:
                   PGPASSWORD: postgres
                   CUTTLELY_TEST_PG_REQUIRED: '1'
               run: node --test scripts/server-settings-postgres.test.cjs scripts/storage-copy-application.test.cjs scripts/storage-replacement.test.mjs
             - name: Harness LangSmith tracing regressions
+              env:
+                  CUTTLELY_TEST_LEGACY_RUNTIME: '1'
               run: >-
                   pnpm --dir packages/components exec jest --runInBand --forceExit --coverage=false
                   nodes/harness/Harness/Harness.langsmith.test.ts
