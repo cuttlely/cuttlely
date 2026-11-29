@@ -10,7 +10,6 @@ const mainLinks = [
     { label: 'Docs', href: '/docs/' }
 ]
 const start = '/quickstart/'
-const otherTowers = towers.filter(({ url }) => url !== chromata.url)
 const platformLinks = [
     { label: 'Platform overview', href: platform.url },
     { label: 'Enterprise', href: '/enterprise/' }
@@ -32,9 +31,11 @@ const platformLinks = [
                     <li><a href={href} aria-current={path === href ? 'page' : undefined}>{label}</a></li>
                 ))}
             </ul>
-            <ul class="cl-menu-towers" aria-label="Other technology towers">
-                {otherTowers.map(({ name, url, action }) => (
-                    <li><a href={url} aria-current={path === url ? 'page' : undefined}><strong>{name}</strong><span>{action}</span></a></li>
+            <ul class="cl-menu-towers" aria-label="Technology towers">
+                {towers.map(({ name, url, action }) => (
+                    <li class:list={{ 'cl-menu-desktop-only': url === chromata.url }}>
+                        <a href={url} aria-current={path === url ? 'page' : undefined}><strong>{name}</strong><span>{action}</span></a>
+                    </li>
                 ))}
             </ul>
         </div>
@@ -139,6 +140,7 @@ const platformLinks = [
     }
     @media (max-width: 63.99rem) {
         .cl-nav-desktop,
+        .cl-menu-desktop-only,
         .cl-desktop-social,
         .cl-menu-label-desktop {
             display: none;
