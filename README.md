@@ -23,11 +23,11 @@ Built for developers. Engineered for enterprise.
 
 Chromata is the scalable native agent harness at the foundation of Cuttlely 2.0. It coordinates models, specialists, tools and durable conversation state through the Cuttlely server. [Architecture and deployment boundary](./docs/reference/chromata-architecture.md).
 
-**The anatomy of intelligence.**
+**The Anatomy of Intelligence.**
 
 _Specialized by design. United by Cuttlely._
 
-**Design. Execute. Verify. Understand. Scale.**
+**DESIGN · EXECUTE · VERIFY · UNDERSTAND · SCALE**
 
 | Brand        | Product identity                    | Action     |
 | ------------ | ----------------------------------- | ---------- |
@@ -38,9 +38,9 @@ _Specialized by design. United by Cuttlely._
 | **GRASP**    | Agentic Business Intelligence       | Understand |
 | **SQWD**     | Managed Agent Infrastructure        | Scale      |
 
-**One intelligent platform. Specialized capabilities. A native execution core.**
+**United by Cuttlely. Powered by Chromata.**
 
-Cuttlely unites five interconnected technology domains. Compose the towers your application needs; their actions do not prescribe an execution sequence. [Brand architecture and product availability](./docs/reference/brand-architecture.md). The command below installs the current stable release. Cuttlely is open source under Apache-2.0.
+Cuttlely unites interconnected lifecycle capabilities. Choose the capabilities your application needs and bring production feedback back into Studio. [Brand architecture and product availability](./docs/reference/brand-architecture.md). The command below installs the current stable release. Cuttlely is open source under Apache-2.0.
 
 Cuttlely lets you build AI agent teams visually, and each agent gets only the context it needs, so you see what every run uses and costs before you publish. Replay real questions on Live and a draft, side by side, before anything changes.
 

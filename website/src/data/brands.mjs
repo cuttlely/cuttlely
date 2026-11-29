@@ -5,12 +5,16 @@ export const platform = {
     edition: 'CUTTLELY 2.0',
     identity: 'Native Agentic Application Platform',
     action: 'Unite',
+    responsibility: 'Platform integration',
     personality: 'Intelligent, approachable',
     tagline: 'Specialized by design. United by Cuttlely.',
     positioning: 'The native platform for agentic applications.',
     promise: 'Built for developers. Engineered for enterprise.',
     intelligenceLine: 'Chromata powers intelligence. Anchor grounds intelligence. Grasp delivers intelligence.',
-    headline: 'The anatomy of intelligence.',
+    headline: 'The Anatomy of Intelligence.',
+    lifecycle: 'Cuttlely Agentic Application Lifecycle',
+    lifecycleJourney: ['From design to execution.', 'From evidence to understanding.', 'From development to scale.'],
+    lifecycleSignoff: 'United by Cuttlely. Powered by Chromata.',
     summary: 'One intelligent platform. Specialized capabilities. A native execution core.',
     signoff: 'United by Cuttlely.',
     accent: '#6a3df2',
@@ -20,18 +24,20 @@ export const platform = {
     docs: '/docs/reference/brand-architecture/',
     learn: '/learn/',
     release: '2.0',
-    status: 'Upcoming release',
+    status: 'Released',
+    publishedVersion: '2.0.0',
     availability:
         'One interconnected platform for agent development, execution, trusted intelligence, business insight and infrastructure. Compose the capabilities your application needs.'
 }
 
-// Cuttlely 2.0 tower accents and shared line symbols.
+// Cuttlely 2.0 product accents and shared line symbols.
 export const towers = [
     {
         slug: 'studio',
         name: 'STUDIO',
         identity: 'Agent Development Platform',
         action: 'Design',
+        responsibility: 'Design, develop and govern',
         tagline: 'Where intelligence is designed.',
         positioning: 'Build visually. Integrate programmatically. Deploy confidently.',
         personality: 'Creative, structured',
@@ -58,6 +64,7 @@ export const towers = [
         name: 'CHROMATA',
         identity: 'Scalable Native Agent Harness',
         action: 'Execute',
+        responsibility: 'Runtime and orchestration',
         tagline: 'Where intelligence comes alive.',
         personality: 'Adaptive, powerful',
         accent: '#be185d',
@@ -91,6 +98,7 @@ export const towers = [
         fullName: 'Cuttlely Anchor',
         identity: 'Trusted Intelligence Engine',
         action: 'Verify',
+        responsibility: 'Evidence and analytical assurance',
         tagline: 'Intelligence anchored in evidence.',
         positioning: "Don't let intelligence drift.",
         personality: 'Grounded, dependable, precise',
@@ -124,6 +132,7 @@ export const towers = [
         name: 'GRASP',
         identity: 'Agentic Business Intelligence',
         action: 'Understand',
+        responsibility: 'Business insights and analysis',
         tagline: 'Where intelligence becomes insight.',
         positioning: 'Get a grasp on your business.',
         personality: 'Insightful, actionable',
@@ -150,6 +159,7 @@ export const towers = [
         name: 'SQWD',
         identity: 'Managed Agent Infrastructure',
         action: 'Scale',
+        responsibility: 'Deployment and operations',
         tagline: 'Where intelligence reaches its full operational potential.',
         positioning: 'Your agents. Our infrastructure.',
         personality: 'Reliable, distributed',
@@ -181,6 +191,6 @@ export const chromata = towers.find(({ slug }) => slug === 'chromata')
 export const anchor = towers.find(({ slug }) => slug === 'anchor')
 export const chromataHeadline = 'The scalable native agent harness for applications.'
 
-export const actionLine = `${towers.map(({ action }) => action).join('. ')}.`
+export const lifecycleActions = towers.map(({ action }) => action.toUpperCase()).join(' · ')
 export const siteTitle = `${platform.edition} | ${platform.identity}`
-export const socialAlt = `${platform.edition}. ${platform.positioning} Powered by Chromata.`
+export const socialAlt = `${platform.edition}. ${platform.headline} Powered by Chromata.`

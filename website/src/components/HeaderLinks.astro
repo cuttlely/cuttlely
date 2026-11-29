@@ -31,7 +31,7 @@ const platformLinks = [
                     <li><a href={href} aria-current={path === href ? 'page' : undefined}>{label}</a></li>
                 ))}
             </ul>
-            <ul class="cl-menu-towers" aria-label="Technology towers">
+            <ul class="cl-menu-towers" aria-label="Lifecycle capabilities">
                 {towers.map(({ name, url, action }) => (
                     <li class:list={{ 'cl-menu-desktop-only': url === chromata.url }}>
                         <a href={url} aria-current={path === url ? 'page' : undefined}><strong>{name}</strong><span>{action}</span></a>

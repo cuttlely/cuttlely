@@ -6,7 +6,7 @@ import { after, describe, it } from 'node:test'
 import { checkSite, visibleText, homeFirstLoadBytes } from './check-site.mjs'
 import { mediaUrl } from './media-version.mjs'
 import { releaseVersion } from './release-version.mjs'
-import { actionLine, platform, siteTitle, towers } from '../src/data/brands.mjs'
+import { lifecycleActions, platform, siteTitle, towers } from '../src/data/brands.mjs'
 
 const siteDirs = new Set()
 
@@ -29,8 +29,8 @@ const head =
 const home = `<html><head>${head}<title>${siteTitle}</title><meta name="description" content="${
     platform.summary
 }"><meta charset="utf-8"></head><body><div class="cl-hero-copy"><p>Introducing ${platform.edition}</p><h1>${platform.headline}</h1><p>${
-    platform.tagline
-}</p><p>${platform.summary}</p><p>${actionLine}</p><p>${platform.signoff}</p><p>${platform.positioning}</p><p>${
+    platform.lifecycleSignoff
+}</p><p>${platform.summary}</p><p>${lifecycleActions}</p><p>${platform.signoff}</p><p>${platform.positioning}</p><p>${
     platform.promise
 }</p><p>Powered by Chromata.</p><p>Discover Chromata</p><p>${towers
     .map(({ name, identity, tagline }) => `${name} ${identity} ${tagline}`)
@@ -207,7 +207,7 @@ describe('check-site message house', () => {
             'index.html': `<html><head>${head}</head><body><h1>Hello</h1><p>Copyright 2026 The Cuttlely Authors</p></body></html>`
         })
         const problems = checkSite(dir).problems.join('\n')
-        assert.match(problems, /missing "The anatomy of intelligence\."/)
+        assert.match(problems, /missing "The Anatomy of Intelligence\."/)
         assert.match(problems, /the title is not/)
         assert.match(problems, /meta description is not the approved one/)
     })

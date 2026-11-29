@@ -4,24 +4,37 @@ import BrandIcon from './BrandIcon.astro'
 ---
 
 <figure class="cl-platform-map">
-    <p class="cl-kicker">{platform.name} · {platform.identity}</p>
-    <div class="cl-platform-network" role="group" aria-label="Five interconnected technology domains united by Cuttlely">
+    <p class="cl-kicker">{platform.lifecycle}</p>
+    <div class="cl-platform-network" role="group" aria-label={platform.lifecycle}>
         <svg class="cl-platform-connections" viewBox="0 0 1000 640" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M500 310 Q430 140 240 110 M500 310 Q570 140 760 110 M500 310 Q600 490 760 520 M500 310 Q400 490 240 520" />
+            <defs>
+                <marker id="aalc-studio-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                    <path d="M1 1 L9 5 L1 9" class="cl-feedback-arrow" />
+                </marker>
+            </defs>
+            <path d="M500 310 Q430 140 240 110 M500 310 Q570 140 760 110 M500 310 Q600 490 760 520" />
+            <path class="cl-platform-optional" d="M500 310 Q400 490 240 520" />
+            <path class="cl-platform-feedback" d="M760 520 C920 390 918 165 760 110 C628 2 419 2 354 56" marker-end="url(#aalc-studio-arrow)" />
+            <path class="cl-platform-feedback" d="M490 280 C365 305 224 270 225 193" marker-end="url(#aalc-studio-arrow)" />
         </svg>
         <a class="cl-platform-hub" href={chromata.url}>
             <BrandIcon icon={chromata.icon} />
             <strong>{chromata.name}</strong>
             <span>{chromata.identity}</span>
-            <small>Native execution foundation</small>
+            <small>Native execution core</small>
+            <span>{chromata.responsibility}</span>
         </a>
         {towers.filter((tower) => tower !== chromata).map((tower) => (
             <a class={`cl-platform-node cl-platform-node-${tower.slug}`} style={`--tower-accent: ${tower.accent}`} href={tower.url}>
                 <BrandIcon icon={tower.icon} />
                 <strong>{tower.name}</strong>
                 <span>{tower.action}</span>
+                <small>{tower.slug === 'sqwd' ? 'Optional · ' : ''}{tower.responsibility}</small>
             </a>
         ))}
     </div>
-    <figcaption>Chromata powers agent execution. The other domains support development, evidence, business insight and operations. This product map shows how the domains relate. Self-hosting is supported, with SQWD as an optional managed direction.</figcaption>
+    <figcaption>
+        <p><strong class="cl-feedback-label">Feedback to Studio.</strong> Teams can use production runs, evaluation results, evidence and business insights to refine designs and test the next change.</p>
+        <p><a href="/enterprise/#execution-controls">Security, governance and observability</a> span the lifecycle. Choose the capabilities your application needs. SQWD represents the optional managed infrastructure direction for teams that prefer managed operations.</p>
+    </figcaption>
 </figure>

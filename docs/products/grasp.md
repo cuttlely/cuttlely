@@ -86,7 +86,7 @@ You need: An agent team, a configured analyst connection and permission to use t
 
 ## Connected by design
 
-Use CHROMATA agents and ANCHOR evidence in analytical experiences designed in STUDIO, with SQWD providing the operational foundation.
+Use CHROMATA agents and ANCHOR evidence in analytical experiences designed in STUDIO, on infrastructure appropriate to the application.
 
 Choose the domains your application needs. The five actions do not prescribe an execution sequence.
 

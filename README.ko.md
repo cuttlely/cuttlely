@@ -23,11 +23,11 @@ Built for developers. Engineered for enterprise.
 
 Chromata는 Cuttlely 2.0의 기반이 되는 확장 가능한 네이티브 에이전트 하네스입니다. Cuttlely 서버를 통해 모델, 전문가, 도구, 영속 대화 상태를 조율합니다. [Chromata](./docs/reference/chromata-architecture.md).
 
-**The anatomy of intelligence.**
+**The Anatomy of Intelligence.**
 
 _Specialized by design. United by Cuttlely._
 
-**Design. Execute. Verify. Understand. Scale.**
+**DESIGN · EXECUTE · VERIFY · UNDERSTAND · SCALE**
 
 | Brand        | Product identity                    | Action     |
 | ------------ | ----------------------------------- | ---------- |
@@ -38,9 +38,9 @@ _Specialized by design. United by Cuttlely._
 | **GRASP**    | Agentic Business Intelligence       | Understand |
 | **SQWD**     | Managed Agent Infrastructure        | Scale      |
 
-**One intelligent platform. Specialized capabilities. A native execution core.**
+**United by Cuttlely. Powered by Chromata.**
 
-Cuttlely는 서로 연결된 다섯 기술 영역을 하나로 통합합니다. 애플리케이션의 요구 사항에 맞게 타워를 구성하세요. 각 동작은 실행 순서를 뜻하지 않습니다. [브랜드 아키텍처와 제품별 제공 상태](./docs/reference/brand-architecture.md). 아래 명령은 현재 안정 버전을 설치합니다. Cuttlely는 Apache-2.0 라이선스의 오픈소스입니다.
+Cuttlely는 서로 연결된 다섯 기술 영역을 하나로 통합합니다. 애플리케이션의 요구 사항에 맞게 기능을 구성하세요. 각 동작은 실행 순서를 뜻하지 않습니다. [브랜드 아키텍처와 제품별 제공 상태](./docs/reference/brand-architecture.md). 아래 명령은 현재 안정 버전을 설치합니다. Cuttlely는 Apache-2.0 라이선스의 오픈소스입니다.
 
 Cuttlely에서는 AI 에이전트 팀을 시각적으로 만들고, 각 에이전트는 필요한 컨텍스트만 받으므로 게시하기 전에 모든 실행이 무엇을 쓰고 비용이 얼마인지 확인할 수 있습니다. 무엇이든 바뀌기 전에 실제 질문을 Live와 초안에서 나란히 다시 실행해 보세요.
 

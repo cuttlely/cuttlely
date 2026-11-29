@@ -10,7 +10,7 @@ The homepage IBM integration demo and platform walkthrough videos show their pos
 
 ## Cuttlely 2.0 brand registry
 
-`src/data/brands.mjs` is the shared definition for CUTTLELY and the five towers. It contains official names, identities, actions, taglines, personalities, initial accents and symbols, product/documentation URLs, release and availability. Home, `/platform/`, `/{studio,chromata,anchor,grasp,sqwd}/`, navigation, footer, metadata and the social preview generator consume it. Earlier product routes redirect to the canonical URLs, including the former Anchor product and documentation routes. Product pages identify the upcoming 2.0 release and retain feature-specific operating requirements.
+`src/data/brands.mjs` is the shared definition for CUTTLELY and the lifecycle capabilities. It contains official names, identities, actions, taglines, personalities, initial accents and symbols, product/documentation URLs, release and availability. Home, `/platform/`, `/{studio,chromata,anchor,grasp,sqwd}/`, navigation, footer, metadata and the social preview generator consume it. Earlier product routes redirect to the canonical URLs, including the former Anchor product and documentation routes. Product pages identify the 2.0 release and retain feature-specific operating requirements.
 
 The [canonical reference and rollout checklist](../docs/reference/brand-architecture.md) records the complete brief and remaining asset work. Use connected domains rather than sequential stage diagrams. From the repository root, run `node website/scripts/generate-brand-assets.mjs` to regenerate the website social card, light/dark README splashes and brand social previews after changing shared copy. `src/data/brand-artwork.mjs` imports repository mascot art for the registry-selected product splashes and cards. The distinct CHROMATA conductor, SQWD network, ANCHOR detective and GRASP analytics poses live in `assets/brand/mascots/`; all preserve the same Cuttlely character.
 
@@ -66,7 +66,7 @@ The 1.7.0 docs describe the security-exception release features: operator-only s
 
 `src/data/product-content.mjs` owns the five capability collections, practical walkthroughs, tutorial selections and nine recorded demonstrations. `src/data/product-screenshots.mjs` imports existing documentation screenshots. `ProductDetails.astro` renders capability cards, illustrated examples, click-to-play videos and tutorial cards on each product page. `ProductVideo.astro` uses the existing video player behavior and versioned local media URLs, with a direct file fallback and companion guide.
 
-`/learn/` contains the complete video library and indexes every Markdown task guide in `docs/how-to/` at build time. The five `docs/products/` pages are the product documentation entry points. The five towers use the 2.0 launch presentation; feature-specific Experimental BETA flags and operating requirements remain explicit. Existing recordings retain their original UI and version context.
+`/learn/` contains the complete video library and indexes every Markdown task guide in `docs/how-to/` at build time. The five `docs/products/` pages are the product documentation entry points. The lifecycle capabilities use the 2.0 launch presentation; feature-specific Experimental BETA flags and operating requirements remain explicit. Existing recordings retain their original UI and version context.
 
 ## Review the served documentation
 

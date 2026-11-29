@@ -10,7 +10,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 -   CHROMATA, Cuttlely’s native agent harness, runs published agent teams in Router Mode and Agent Mode through the API and the canvas. It coordinates models, specialists, assigned tools, conversation state and background work. [Runtime compatibility and deployment](docs/reference/kraken-native-runtime.md).
 -   Code Execution roles with File Access can attach charts, PDFs and other files produced by packages installed in the pinned offline worker image. Downloads are scoped to the caller. [Offline worker setup](docs/reference/kraken-native-runtime.md#run-saved-shell-and-python-workloads-offline).
--   The Cuttlely 2.0 website presents five composable towers: STUDIO, CHROMATA, ANCHOR, GRASP and SQWD. It includes product guides, examples, a platform tour and the learning library. [Brand architecture](docs/reference/brand-architecture.md).
+-   The Cuttlely 2.0 website presents composable lifecycle capabilities: STUDIO, CHROMATA, ANCHOR, GRASP and SQWD. It includes product guides, examples, a platform tour and the learning library. [Brand architecture](docs/reference/brand-architecture.md).
 -   PostgreSQL API replicas can share scoped access-key quotas and named harness request limits. Set the same `CUTTLELY_API_KEY_INSTANCES` value on every replica when enabling this mode. [Access-key deployment guide](docs/how-to/access-keys.md).
 
 ### Changed

@@ -24,13 +24,13 @@ const version = releaseVersion()
         )}
         <h1 id="_top" class="cl-display cl-hero-title">{platform.positioning}</h1>
         <p class="cl-platform-actions">{platform.promise}</p>
-        <p class="cl-hero-lead">Give your application an agent team that can use tools, remember conversations and return evidence with supported outputs. <a href={chromata.url}>Powered by Chromata.</a></p>
+        <p class="cl-hero-lead"><a href={chromata.url}>Powered by Chromata</a>, Cuttlely unifies the lifecycle of intelligent applications, from visual development and native execution to trusted intelligence, business understanding and operational scale.</p>
         <div class="cl-actions">
             <a class="cl-button cl-button-primary" href="/quickstart/?ref=home-hero">Get Started <Icon name="right-arrow" size="1.1em" /></a>
             <a class="cl-button cl-button-ghost" href={chromata.url}>Discover Chromata</a>
             <a href={platform.url}>Explore the Platform</a>
         </div>
-        {Number(version.split('.')[0]) < 2 && <p class="cl-note"><a href="/introducing-2-0/">{platform.edition}</a> · {platform.status}. The command installs the published release.</p>}
+        {Number(version.split('.')[0]) < 2 && <p class="cl-note"><a href="/introducing-2-0/">Cuttlely {platform.publishedVersion} is available</a>. The command installs the published release.</p>}
         <div class="cl-hero-start" role="group" aria-label="Start Cuttlely with one command">
             <div class="cl-terminal cl-terminal-inline">
                 <pre id="cl-hero-npx"><code><span class="cl-prompt" aria-hidden="true">$ </span>npx cuttlely start</code></pre>
@@ -43,7 +43,7 @@ const version = releaseVersion()
             <a class="cl-link-arrow" href="/flowise/">Already have flows? Bring them over <Icon name="right-arrow" /></a>
         </p>
         <p class="cl-hero-from">
-            <strong class="cl-hero-release" data-release-version={version}>New in {version}:</strong> {releaseHeadline(version)} <a href="/changelog/">Release notes</a> · <a href="/docs/upgrading/">Upgrade guide</a>
+            {Number(version.split('.')[0]) < 2 && <span>This checkout’s release notes · </span>}<strong class="cl-hero-release" data-release-version={version}>New in {version}:</strong> {releaseHeadline(version)} <a href="/changelog/">Release notes</a> · <a href="/docs/upgrading/">Upgrade guide</a>
         </p>
     </div>
     <div class="cl-hero-art" aria-hidden="true">

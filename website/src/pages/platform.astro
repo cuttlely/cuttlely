@@ -2,7 +2,7 @@
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
 import PlatformMap from '../components/PlatformMap.astro'
 import BrandSplash from '../components/BrandSplash.astro'
-import { actionLine, platform, siteTitle, towers } from '../data/brands.mjs'
+import { lifecycleActions, platform, siteTitle, towers } from '../data/brands.mjs'
 import { productContent } from '../data/product-content.mjs'
 ---
 
@@ -13,28 +13,30 @@ import { productContent } from '../data/product-content.mjs'
         <p class="cl-kicker">{platform.edition} · {platform.identity}</p>
         <h1 id="_top" class="cl-display">{platform.headline}</h1>
         <p class="cl-platform-lead"><em>{platform.tagline}</em></p>
-        <p class="cl-platform-actions">{actionLine}</p>
-        <p class="cl-availability"><strong>{platform.status}.</strong> {platform.availability} <a href="/changelog/">Current releases</a>.</p>
+        <p class="cl-platform-actions">{lifecycleActions}</p>
+        <p class="cl-availability"><strong>Cuttlely {platform.publishedVersion} is available.</strong> {platform.availability} <a href="/changelog/">Current releases</a>.</p>
         </div>
         <BrandSplash brand={platform} />
         </div>
         <section class="cl-section" aria-labelledby="platform-map-title">
-            <h2 id="platform-map-title">One engine. An entire platform.</h2>
+            <h2 id="platform-map-title">{platform.lifecycle}</h2>
             <PlatformMap />
         </section>
         <section aria-labelledby="platform-identities-title">
             <h2 id="platform-identities-title">Specialized capabilities</h2>
-            <p>Compose the capabilities your application needs around Chromata’s native execution core.</p>
+            <p>The Agentic Application Lifecycle (AALC) adapts the idea of a software development lifecycle to applications that use agents. Teams can combine the capabilities they need and bring production findings back into design and evaluation.</p>
+            <div class="cl-platform-identity-scroll" role="region" aria-label="Lifecycle responsibilities by product" tabindex="0">
             <table class="cl-platform-identities">
-                <thead><tr><th scope="col">Brand</th><th scope="col">Product identity</th><th scope="col">Action</th></tr></thead>
+                <thead><tr><th scope="col">Brand</th><th scope="col">Product identity</th><th scope="col">Action</th><th scope="col">Lifecycle responsibility</th><th scope="col">Visual personality</th></tr></thead>
                 <tbody>
-                    <tr><th scope="row">{platform.name}</th><td>{platform.identity}</td><td>{platform.action}</td></tr>
-                    {towers.map(({ name, identity, action, url }) => (
-                        <tr><th scope="row"><a href={url}>{name}</a></th><td>{identity}</td><td>{action}</td></tr>
+                    <tr><th scope="row">{platform.name}</th><td>{platform.identity}</td><td>{platform.action}</td><td>{platform.responsibility}</td><td>{platform.personality}</td></tr>
+                    {towers.map(({ name, identity, action, responsibility, personality, url }) => (
+                        <tr><th scope="row"><a href={url}>{name}</a></th><td>{identity}</td><td>{action}</td><td>{responsibility}</td><td>{personality}</td></tr>
                     ))}
                 </tbody>
             </table>
-            <p><strong>{platform.summary}</strong></p>
+            </div>
+            <p><strong>{platform.lifecycleSignoff}</strong></p>
         </section>
         <section class="cl-section" aria-labelledby="platform-capabilities-title">
             <p class="cl-kicker">Explore the responsibilities</p>
@@ -62,7 +64,9 @@ import { productContent } from '../data/product-content.mjs'
 </StarlightPage>
 
 <style>
+    .cl-platform-identity-scroll { overflow-x: auto; }
     .cl-platform-identities {
+        min-width: 39rem;
         width: 100%;
         margin-block: 1.25rem;
         border-collapse: collapse;

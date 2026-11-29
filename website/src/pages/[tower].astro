@@ -31,7 +31,7 @@ const title = `${productName} | ${tower.identity}${tower.fullName ? '' : ' · Cu
         <p>{tower.positioning ?? 'Native execution. Durable memory. Distributed intelligence.'}</p>
         <p>{content.overview}</p>
         <ul class="cl-product-highlights" aria-label={`${productName} highlights`}>{content.highlights.map((highlight) => <li>{highlight}</li>)}</ul>
-        <p class="cl-note">Part of {platform.edition} · {tower.personality}</p>
+        <p class="cl-note">Lifecycle responsibility · {tower.responsibility}</p>
         <p class="cl-availability"><strong>Cuttlely {tower.release}.</strong> {tower.availability}</p>
         <div class="cl-actions">
             <a class="cl-button cl-button-primary" href={content.start}>{content.cta}</a>
@@ -59,7 +59,7 @@ const title = `${productName} | ${tower.identity}${tower.fullName ? '' : ' · Cu
         <section class="cl-section" aria-labelledby="connections-title">
             <h2 id="connections-title">Connected by design</h2>
             <p>{tower.connections}</p>
-            <p>Compose the domains your application needs. Each tower is part of the same platform; the five actions do not prescribe an execution sequence.</p>
+            <p>Combine the capabilities your application needs. Production results and evaluations can inform future work in Studio.</p>
         </section>
         <section aria-labelledby="guides-title">
             <h2 id="guides-title">Reference and implementation</h2>
@@ -67,7 +67,7 @@ const title = `${productName} | ${tower.identity}${tower.fullName ? '' : ' · Cu
             <ul>{tower.guides.map(({ label, href }) => <li><a href={href}>{label}</a></li>)}</ul>
         </section>
         <section class="cl-section" aria-labelledby="ecosystem-title">
-            <h2 id="ecosystem-title">Explore the other Cuttlely towers</h2>
+            <h2 id="ecosystem-title">Explore the Cuttlely ecosystem</h2>
             <TowerCards exclude={tower.slug} />
             <p class="cl-platform-signoff">{platform.signoff}</p>
         </section>

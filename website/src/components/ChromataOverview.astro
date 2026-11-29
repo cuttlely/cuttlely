@@ -18,7 +18,7 @@ const command = `curl -N --fail-with-body "$CUTTLELY_URL/api/v1/harnesses/bakery
 <section id="meet-chromata" class="cl-section" aria-labelledby="meet-chromata-title">
     <p class="cl-kicker">Meet Chromata · Developed by Cuttlely</p>
     <h2 id="meet-chromata-title">{chromataHeadline}</h2>
-    <p class="cl-product-section-lead">Your application owns the experience. Chromata manages the agent execution lifecycle, coordinating models, tools, specialist agents, conversation state and background work through the Cuttlely server.</p>
+    <p class="cl-product-section-lead">Chromata is the execution core of the Cuttlely Anatomy. It coordinates models, tools and specialist agents, streams concurrent runs and dispatches eligible work to external workers. Supported PostgreSQL setups preserve conversation state and support runtime recovery.</p>
     <p>As applications grew beyond the design canvas, teams needed more control over context, concurrent work, state and recovery. <a href="/introducing-2-0/">Read why we built Chromata</a>.</p>
     {!onProductPage && <a class="cl-button cl-button-primary" href={chromata.url}>Discover Chromata</a>}
 </section>
@@ -48,5 +48,5 @@ const command = `curl -N --fail-with-body "$CUTTLELY_URL/api/v1/harnesses/bakery
         </ol>
         <figcaption>Supported integration and execution paths. Applications can supply their own UI. Worker and storage choices depend on the installation.</figcaption>
     </figure>
-    <p><a href="/docs/reference/kraken-native-runtime/">Read native runtime compatibility and upgrade guidance</a></p>
+    <p><a href="/docs/reference/kraken-native-runtime/">Read native runtime compatibility and upgrade guidance</a> · <a href="/docs/how-to/postgres-side-stores/">PostgreSQL persistence and recovery</a></p>
 </section>
