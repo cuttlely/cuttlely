@@ -168,7 +168,544 @@
     border-top: 1px solid var(--sl-color-hairline);
 }
 
+/* Cuttlely 2.0: one family, five distinct accents. Names and glyphs also identify each domain. */
+.cl-platform-page {
+    padding-block: 2rem;
+}
+.cl-platform-page h1 {
+    font-size: clamp(2.5rem, 6vw, 4.75rem);
+    line-height: 1.1;
+    max-width: 18ch;
+}
+.cl-platform-lead {
+    font-size: clamp(1.3rem, 3vw, 1.9rem);
+    max-width: 42rem;
+}
+.cl-platform-actions {
+    font-family: var(--cuttlely-font-display);
+    font-weight: 700;
+    font-size: 1.15rem;
+}
+.cl-platform-signoff {
+    font-weight: 700;
+    margin-block: 1rem 1.5rem;
+}
+.cl-hero-copy > .cl-note {
+    margin-block: 1.25rem;
+}
+.cl-availability {
+    padding: 1rem 1.25rem;
+    border-inline-start: 3px solid var(--tower-accent, var(--cuttlely-violet));
+    background: var(--cuttlely-surface-2);
+    border-radius: 0 0.75rem 0.75rem 0;
+}
+.cl-tower-grid {
+    --tower-card-basis: calc((100% - 2rem) / 3);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 1rem;
+    margin-block: 2rem;
+}
+.cl-tower-grid[data-tower-count='4'] {
+    --tower-card-basis: calc((100% - 1rem) / 2);
+}
+.cl-tower-card {
+    flex: 0 0 var(--tower-card-basis);
+    min-width: 0;
+    padding: 1.5rem;
+    border: 1px solid var(--cuttlely-border);
+    border-top: 3px solid var(--tower-accent);
+    border-radius: 1rem;
+    background: var(--cuttlely-surface);
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+@media (max-width: 64rem) {
+    .cl-tower-grid {
+        --tower-card-basis: calc((100% - 1rem) / 2);
+    }
+}
+@media (max-width: 40rem) {
+    .cl-tower-grid,
+    .cl-tower-grid[data-tower-count='4'] {
+        --tower-card-basis: 100%;
+    }
+}
+.cl-tower-card h3 {
+    margin: 0;
+    font-family: var(--cuttlely-font-display);
+    font-size: 1.6rem;
+    letter-spacing: 0.04em;
+}
+.cl-tower-card p {
+    margin: 0;
+}
+.cl-tower-card > a:last-child {
+    margin-top: auto;
+    padding-top: 0.5rem;
+}
+.cl-tower-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+.cl-tower-action {
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+.cl-tower-identity {
+    font-weight: 650;
+    color: var(--sl-color-white);
+}
+.cl-tower-icon {
+    display: inline-flex;
+    padding: 0.7rem;
+    border-radius: 0.75rem;
+    color: color-mix(in srgb, var(--tower-accent), white 50%);
+    background: color-mix(in srgb, var(--tower-accent) 15%, var(--cuttlely-surface));
+}
+:root[data-theme='light'] .cl-tower-icon {
+    color: var(--tower-accent);
+}
+.cl-product-heading {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-top: 2rem;
+}
+.cl-product-heading .cl-kicker {
+    margin: 0;
+}
+.cl-product-splash-layout {
+    display: grid;
+    gap: 2rem;
+    align-items: center;
+}
+.cl-brand-splash {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    min-height: 23rem;
+    margin: 0;
+    border-radius: 2rem;
+    background: radial-gradient(ellipse at center, color-mix(in srgb, var(--tower-accent) 20%, transparent), transparent 70%);
+}
+.cl-splash-orbit {
+    position: absolute;
+    z-index: -1;
+    inset: 15% 2%;
+    border: 1px solid color-mix(in srgb, var(--tower-accent) 55%, var(--cuttlely-border));
+    border-radius: 50%;
+    transform: rotate(-25deg);
+}
+.cl-splash-orbit::after {
+    content: '';
+    position: absolute;
+    inset: 1.5rem -1rem;
+    border: 1px dashed color-mix(in srgb, var(--tower-accent) 45%, var(--cuttlely-border));
+    border-radius: 50%;
+    transform: rotate(50deg);
+}
+.cl-splash-marker {
+    position: static;
+    display: inline-flex;
+    flex-shrink: 0;
+}
+.cl-splash-mascot {
+    width: 20rem;
+    max-width: 90%;
+    height: auto;
+}
+.cl-brand-splash figcaption {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+    padding: 0.75rem 1.5rem;
+    background: var(--cuttlely-surface);
+    border: 1px solid var(--cuttlely-border);
+    border-bottom: 3px solid var(--tower-accent);
+    border-radius: 1rem;
+}
+.cl-brand-splash figcaption strong {
+    font-family: var(--cuttlely-font-display);
+    letter-spacing: 0.08em;
+}
+.cl-brand-splash figcaption span {
+    font-size: 0.9rem;
+}
+.cl-tower-mascot {
+    width: 10rem;
+    height: 10rem;
+    object-fit: contain;
+    align-self: center;
+}
+@media (min-width: 64rem) {
+    .cl-product-splash-layout {
+        grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr);
+        gap: 3rem;
+    }
+}
+.cl-platform-map {
+    margin: 2rem 0;
+}
+.cl-platform-map figcaption {
+    color: var(--sl-color-gray-2);
+    max-width: 45rem;
+    margin: 1rem auto;
+    text-align: center;
+}
+.cl-platform-network {
+    position: relative;
+    height: 35rem;
+}
+.cl-platform-connections {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: var(--sl-color-gray-4);
+    stroke-width: 1.5;
+}
+.cl-platform-orbit {
+    stroke-dasharray: 5 8;
+    opacity: 0.5;
+}
+.cl-platform-hub,
+.cl-platform-node {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    text-align: center;
+    text-decoration: none;
+    background: var(--cuttlely-surface);
+    border: 1px solid var(--cuttlely-border);
+    border-radius: 1.25rem;
+    padding: 0.8rem 1rem;
+    color: var(--sl-color-white);
+}
+.cl-platform-hub {
+    left: 50%;
+    top: 47%;
+    width: 15rem;
+    min-height: 10rem;
+    box-shadow: 0 0 4rem var(--cuttlely-glow);
+}
+.cl-platform-hub strong {
+    font-family: var(--cuttlely-font-display);
+    font-size: 1.4rem;
+    letter-spacing: 0.08em;
+}
+.cl-platform-hub span {
+    font-size: 0.8rem;
+}
+.cl-platform-hub small {
+    font-weight: 700;
+}
+.cl-platform-node {
+    width: 9.5rem;
+    min-height: 6.5rem;
+    border-top: 3px solid var(--tower-accent);
+}
+.cl-platform-node strong {
+    font-family: var(--cuttlely-font-display);
+    letter-spacing: 0.05em;
+}
+.cl-platform-node span {
+    font-size: 0.85rem;
+}
+.cl-platform-node-studio {
+    left: 24%;
+    top: 17%;
+}
+.cl-platform-node-anchor {
+    left: 76%;
+    top: 17%;
+}
+.cl-platform-node-grasp {
+    left: 76%;
+    top: 81%;
+}
+.cl-platform-node-sqwd {
+    left: 24%;
+    top: 81%;
+}
+@media (max-width: 40rem) {
+    .cl-platform-network {
+        height: auto;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+    }
+    .cl-platform-connections {
+        display: none;
+    }
+    .cl-platform-hub,
+    .cl-platform-node {
+        position: static;
+        transform: none;
+        width: auto;
+    }
+    .cl-platform-hub {
+        grid-column: 1 / -1;
+    }
+}
+@media (max-width: 63.99rem) {
+    header .right-group {
+        display: flex;
+    }
+    header .right-group > :not(.social-icons),
+    header .right-group > .social-icons::after {
+        display: none;
+    }
+}
+
 /* ---------- home: hero ---------- */
+/* Product capabilities and learning resources share the tower registry and existing media. */
+.cl-product-highlights {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0;
+    margin: 1.25rem 0;
+    list-style: none;
+}
+.cl-product-highlights li {
+    border: 1px solid var(--cuttlely-border);
+    border-radius: 999px;
+    padding: 0.4rem 0.75rem;
+    background: var(--cuttlely-surface);
+    font-size: 0.85rem;
+    font-weight: 650;
+}
+.cl-product-jump-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    padding: 1.25rem 0;
+    margin-top: 2rem;
+    border-block: 1px solid var(--cuttlely-border);
+    font-weight: 650;
+}
+.cl-product-section-lead {
+    max-width: 52rem;
+    font-size: 1.15rem;
+}
+.cl-feature-grid,
+.cl-tutorial-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+    margin-block: 2rem;
+}
+.cl-feature-card,
+.cl-tutorial-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+    padding: 1.5rem;
+    border: 1px solid var(--cuttlely-border);
+    border-radius: 1rem;
+    background: var(--cuttlely-surface);
+}
+.cl-feature-card h3,
+.cl-tutorial-card h3,
+.cl-learning-video h3 {
+    font-family: var(--cuttlely-font-display);
+    font-size: 1.35rem;
+    line-height: 1.25;
+    margin: 0;
+}
+.cl-feature-card p,
+.cl-tutorial-card p,
+.cl-learning-video-copy p {
+    margin: 0;
+}
+.cl-feature-card > a:last-child,
+.cl-tutorial-card > a:last-child {
+    margin-top: auto;
+    padding-top: 0.25rem;
+}
+.cl-resource-status {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--sl-color-gray-2);
+}
+.cl-product-screenshots {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem;
+    margin-block: 2rem;
+}
+.cl-product-screenshots figure {
+    margin: 0;
+    min-width: 0;
+}
+.cl-product-screenshots .cl-zoom {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 16 / 11;
+    padding: 0.5rem;
+    border: 1px solid var(--cuttlely-border);
+    background: var(--cuttlely-surface-2);
+    border-radius: 1rem;
+    overflow: hidden;
+}
+.cl-product-screenshots img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+.cl-product-screenshots figcaption {
+    padding: 1rem 0.25rem;
+}
+.cl-product-screenshots h3 {
+    font-size: 1.2rem;
+    margin: 0 0 0.5rem;
+}
+.cl-product-example {
+    padding: 1.75rem;
+    border-inline-start: 3px solid var(--tower-accent);
+    border-radius: 0 1rem 1rem 0;
+    background: var(--cuttlely-surface-2);
+}
+.cl-product-example h3 {
+    margin-top: 0;
+}
+.cl-video-library {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 1.5rem;
+    margin-block: 2rem;
+}
+.cl-learning-video {
+    flex: 0 0 calc((100% - 1.5rem) / 2);
+    min-width: 0;
+    border: 1px solid var(--cuttlely-border);
+    border-radius: 1rem;
+    overflow: hidden;
+    background: var(--cuttlely-surface);
+    scroll-margin-top: 6rem;
+}
+.cl-learning-video .cl-video-stage {
+    aspect-ratio: 16 / 9;
+    background: var(--cuttlely-surface-2);
+}
+.cl-learning-video video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+}
+.cl-learning-video-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    padding: 1.5rem;
+}
+.cl-resource-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+}
+.cl-guided-start {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 2rem;
+    padding: 2rem;
+    border: 1px solid var(--cuttlely-border);
+    border-top: 3px solid var(--tower-accent);
+    border-radius: 1rem;
+    background: var(--cuttlely-surface-2);
+}
+.cl-guided-start h3 {
+    font-size: 1.6rem;
+    margin-top: 0.75rem;
+}
+.cl-guided-start ol {
+    margin: 0;
+    padding-left: 1.5rem;
+}
+.cl-guided-start li {
+    padding: 0.25rem 0 1rem 0.5rem;
+}
+.cl-learning-paths,
+.cl-platform-capabilities {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    margin-block: 2rem;
+}
+.cl-learning-paths article,
+.cl-platform-capabilities article {
+    padding: 1.5rem;
+    border: 1px solid var(--cuttlely-border);
+    border-top: 3px solid var(--tower-accent);
+    border-radius: 1rem;
+    background: var(--cuttlely-surface);
+}
+.cl-learning-paths article:last-child,
+.cl-platform-capabilities article:last-child {
+    grid-column: 1 / -1;
+}
+.cl-learning-paths h3,
+.cl-platform-capabilities h3 {
+    font-size: 1.45rem;
+}
+.cl-guide-index {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0;
+    list-style: none;
+    padding: 0;
+    margin-block: 2rem;
+}
+.cl-guide-index li {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    padding: 1rem;
+    border-bottom: 1px solid var(--cuttlely-border);
+}
+.cl-guide-index span {
+    font-size: 0.75rem;
+    color: var(--sl-color-gray-2);
+}
+@media (max-width: 64rem) {
+    .cl-feature-grid,
+    .cl-tutorial-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 40rem) {
+    .cl-feature-grid,
+    .cl-tutorial-grid,
+    .cl-product-screenshots,
+    .cl-guided-start,
+    .cl-learning-paths,
+    .cl-platform-capabilities,
+    .cl-guide-index {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .cl-learning-video {
+        flex-basis: 100%;
+    }
+    .cl-guided-start {
+        padding: 1.25rem;
+    }
+}
+
 .cl-hero {
     position: relative;
     display: grid;
@@ -218,6 +755,30 @@
     font-weight: 800;
     color: var(--sl-color-white);
     margin: 0 0 1.25rem;
+}
+.cl-home-hero {
+    padding-block: clamp(2rem, 4vw, 4rem) 2.5rem;
+}
+.cl-home-hero .cl-hero-title {
+    font-size: clamp(2.6rem, 1.5rem + 4.1vw, 4.25rem);
+    margin-block-end: 1rem;
+}
+.cl-home-hero .cl-hero-lead {
+    margin: 0.5rem 0 1.25rem;
+}
+.cl-home-hero .cl-actions {
+    align-items: center;
+    margin-block-end: 1.25rem;
+}
+.cl-home-hero .cl-hero-copy > .cl-note {
+    margin-block: 0 1rem;
+}
+.cl-home-hero .cl-hero-start {
+    margin: 0 0 1rem;
+}
+.cl-home-hero .cl-hero-from {
+    margin: 0.5rem 0 0;
+    font-size: var(--sl-text-sm);
 }
 .cl-hero-title .cl-gradient-text {
     display: inline-block;
@@ -1438,17 +1999,44 @@
     font-size: var(--sl-text-xs);
 }
 .cl-site-footer nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem 1.25rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    gap: 1.5rem clamp(1rem, 3vw, 2rem);
 }
-.cl-site-footer nav a {
+.cl-footer-group h2 {
+    margin: 0 0 0.45rem;
+    color: var(--sl-color-white);
+    font-family: var(--cuttlely-font-display);
+    font-size: var(--sl-text-base);
+    font-weight: 750;
+}
+.cl-footer-group > ul {
+    display: grid;
+    gap: 0.35rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.cl-site-footer nav a,
+.cl-footer-social summary {
     color: var(--sl-color-gray-2);
     text-decoration: none;
     font-size: var(--sl-text-sm);
 }
-.cl-site-footer nav a:hover {
+.cl-site-footer nav a:hover,
+.cl-footer-social summary:hover {
     color: var(--sl-color-text-accent);
+}
+.cl-footer-social {
+    margin-block-start: 0.4rem;
+}
+.cl-footer-social summary {
+    cursor: pointer;
+}
+.cl-footer-social .cl-social {
+    justify-content: flex-start;
+    margin: 0.5rem 0 0;
+    padding: 0;
 }
 .cl-copyright {
     margin: 0;

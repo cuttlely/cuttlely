@@ -12,6 +12,7 @@ import { verifyFileLink } from './fileLinkSignature'
 import { getRunningExpressApp } from './getRunningExpressApp'
 import { bindSuppliedChatId, callerIsSignedIn } from './sessionOwnership'
 import { assertFlowRuntimeAvailable } from './runtimeAvailability'
+import { getAPIOverrideConfig } from './replaceInputsWithConfig'
 import { isStreamingRequest } from './streaming'
 import { validateFlowAPIKey } from './validateKey'
 
@@ -198,7 +199,12 @@ export const bindUploadFileChatId: RequestHandler = (req, res, next) => {
  */
 export const authorizePrediction: RequestHandler = authorizeFlowAccess({
     // A flow that needs the agent runtime is refused while it is down before the key is charged.
-    beforeAdmission: (_req, chatflow) => assertFlowRuntimeAvailable(chatflow),
+    beforeAdmission: (req, chatflow) =>
+        // Multipart fields are still unknown. Runtime admission checks whether the saved flow permits overrides.
+        assertFlowRuntimeAvailable(
+            chatflow,
+            req.is('multipart/form-data') && getAPIOverrideConfig(chatflow).apiOverrideStatus ? true : req.body?.overrideConfig
+        ),
     getChatflowId: (req) => req.params.id,
     keyOnly: true,
     checkOrigin: true,

@@ -407,8 +407,8 @@ function attachSource(video) {
     return source
 }
 
-test('the home page puts a play button on the hero and on every tile loop', () => {
-    const src = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8')
+test('the platform walkthrough puts a play button on the hero and on every tile loop', () => {
+    const src = readFileSync(new URL('../src/pages/platform-tour.astro', import.meta.url), 'utf8')
     assert.equal((src.match(/slug: '/g) || []).length, 6)
     assert.match(src, /slug: 'chatflows'/)
     assert.equal(src.includes("slug: 'testing'"), false)
@@ -418,13 +418,12 @@ test('the home page puts a play button on the hero and on every tile loop', () =
         'watch-a-team-resolve-a-complaint',
         'one-complaint-three-specialists',
         'agent-teams-that-power-your-apps',
-        'use-a-team-from-your-app',
         'tools-your-teams-use',
+        'use-a-team-from-your-app',
         'small-context-big-answers',
+        'business-intelligence',
         'ab-test-every-change-before-it-goes-live',
         'made-for-real-teams',
-        'every-flow-an-mcp-server',
-        'integrations',
         'start-in-minutes'
     ]
     let at = -1
@@ -443,8 +442,8 @@ test('the home page puts a play button on the hero and on every tile loop', () =
     assert.match(tiles, /aria-label=\{`Play \$\{tool\.title\} with sound`\}/)
 })
 
-test('the home page keeps the old anchors, one testing video, and no testing tile', () => {
-    const src = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8')
+test('the platform walkthrough keeps the old anchors, one testing video, and no testing tile', () => {
+    const src = readFileSync(new URL('../src/pages/platform-tour.astro', import.meta.url), 'utf8')
     for (const id of [
         'chat-with-a-team-in-minutes',
         'test-every-change-before-it-goes-live',
@@ -461,22 +460,26 @@ test('the home page keeps the old anchors, one testing video, and no testing til
     assert.equal((src.match(/aria-label="Play the testing video with sound"/g) || []).length, 1)
 })
 
-test('the demo opens the page, then the case study, then Teams, Cost and context and Safe deploys in that order', () => {
-    const src = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8')
+test('the homepage leads with the five towers and keeps the walkthrough reachable', () => {
+    const home = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8')
+    const src = readFileSync(new URL('../src/pages/platform-tour.astro', import.meta.url), 'utf8')
     const css = readFileSync(new URL('../src/styles/site.css', import.meta.url), 'utf8')
+    assert.deepEqual(
+        [...home.matchAll(/<section id="([^"]+)"/g)].map((match) => match[1]),
+        ['five-towers', 'start-in-minutes']
+    )
+    const towerSection = home.slice(home.indexOf('<section id="five-towers"'), home.indexOf('<ChromataOverview />'))
+    assert.match(towerSection, /<PlatformMap \/>[\s\S]*<TowerCards \/>/)
+    assert.ok(home.indexOf('<ChromataOverview />') < home.indexOf('<FlowIntegrations />'))
+    assert.match(src, /One complaint, three specialists\./)
+    assert.ok(home.indexOf('<FlowIntegrations />') < home.indexOf('<section id="start-in-minutes"'))
+    assert.match(src, /<FlowIntegrations \/>/)
+    assert.match(home, /const tour = '\/platform-tour\/'/)
     assert.match(src, /<h2 id="test-every-change-title" class="cl-display">Replay every change before it goes live<\/h2>/)
     assert.match(src, /<h2 id="case-title" class="cl-display">Not the obvious answer<\/h2>/)
-    assert.equal(src.includes('class="cl-pillars"'), false, 'the pillars are folded into the sections')
-    const firstSection = src.indexOf('<section')
     const demo = src.indexOf('<section id="watch-a-team-resolve-a-complaint"')
     const caseStudy = src.indexOf('<section id="one-complaint-three-specialists"')
-    const teams = src.indexOf('<section id="agent-teams-that-power-your-apps"')
-    const context = src.indexOf('<section id="small-context-big-answers"')
-    const ab = src.indexOf('<section id="ab-test-every-change-before-it-goes-live"')
-    const mcp = src.indexOf('<section id="every-flow-an-mcp-server"')
-    const integrations = src.indexOf('<section id="integrations"')
-    assert.equal(firstSection, demo)
-    assert.ok(demo < caseStudy && caseStudy < teams && teams < context && context < ab && ab < mcp && mcp < integrations)
+    assert.ok(demo >= 0 && demo < caseStudy)
     assert.equal(src.slice(demo + 1, caseStudy).match(/<section/g), null, 'nothing sits between the demo and the case study')
     const showcase = src.slice(demo, caseStudy)
     assert.ok(showcase.indexOf('class="cl-showcase-copy"') < showcase.indexOf('class="cl-demo-window"'), 'copy comes before the video')
@@ -490,7 +493,7 @@ test('the demo opens the page, then the case study, then Teams, Cost and context
 })
 
 test('each main section ends with its one action and its ref tag', () => {
-    const src = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8')
+    const src = readFileSync(new URL('../src/pages/platform-tour.astro', import.meta.url), 'utf8')
     const section = (id) => {
         const start = src.indexOf(`<section id="${id}"`)
         return src.slice(start, src.indexOf('</section>', start))
@@ -531,7 +534,7 @@ test('the video dialog centres itself in the viewport', () => {
 })
 
 test('the governance cards sit in Safe deploys, link each card to a guide, and stack on a phone', () => {
-    const src = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8')
+    const src = readFileSync(new URL('../src/pages/platform-tour.astro', import.meta.url), 'utf8')
     const css = readFileSync(new URL('../src/styles/site.css', import.meta.url), 'utf8')
     const ab = src.indexOf('<section id="ab-test-every-change-before-it-goes-live"')
     const cards = src.indexOf('id="made-for-real-teams"')
@@ -567,8 +570,8 @@ test('the light home page colour tokens and rules apply only to the light theme'
     }
 })
 
-test('no two light-theme tinted bands sit next to each other on the home page', () => {
-    const src = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8')
+test('no two light-theme tinted bands sit next to each other on the platform walkthrough', () => {
+    const src = readFileSync(new URL('../src/pages/platform-tour.astro', import.meta.url), 'utf8')
     const css = readFileSync(new URL('../src/styles/site.css', import.meta.url), 'utf8')
     const order = [...src.matchAll(/<section id="([^"]+)"/g)].map((m) => m[1])
     const rules = css.replace(/\/\*[\s\S]*?\*\//g, '')
@@ -649,7 +652,7 @@ test('the light hero headline gradient keeps 3.5:1 on the darkest point of the h
 })
 
 test('one Integrations section follows MCP, keeps the Orchestrate video, and names no Flowise', () => {
-    const page = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8')
+    const page = readFileSync(new URL('../src/components/FlowIntegrations.astro', import.meta.url), 'utf8')
     const start = page.indexOf('<section id="integrations"')
     assert.ok(start > page.indexOf('<section id="every-flow-an-mcp-server"'), 'Integrations sits after MCP')
     assert.equal((page.match(/IBM watsonx Orchestrate<\/h2>/g) || []).length, 1, 'one Orchestrate section')
@@ -673,43 +676,27 @@ test('one Integrations section follows MCP, keeps the Orchestrate video, and nam
     assert.doesNotMatch(section, /A2A/)
 })
 
-test('the home page hero uses the Oct 21 copy, with the approved title and meta description', () => {
-    const lead =
-        'Orchestrate AI agent teams that are lean by design, so each agent sees only what it needs. See what each run uses and costs, and replay real questions before you publish.'
-    const retired = 'The visual agent builder, ready for production.'
+test('the home page uses the Cuttlely 2.0 registry and keeps the stable install separate', () => {
     const hero = readFileSync(new URL('../src/components/Hero.astro', import.meta.url), 'utf8')
     const page = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8')
-    const heroLead = hero.slice(hero.indexOf('<p class="cl-hero-lead">') + 24, hero.indexOf('</p>', hero.indexOf('cl-hero-lead')))
-    assert.match(
-        hero,
-        /<h1 id="_top" class="cl-display cl-hero-title">Your applications <span class="cl-gradient-text">deserve agents<\/span><\/h1>/
-    )
-    assert.equal(heroLead.replace(/\s+/g, ' ').trim(), lead)
-    assert.equal(hero.includes(retired), false)
-    assert.equal(page.includes(retired), false)
-    assert.ok(page.includes("tagline: 'Context-aware agent orchestration · Open source, Apache-2.0'"))
-    assert.ok(page.includes("title: 'Cuttlely | Context-aware agent orchestration, open source'"))
-    assert.ok(
-        page.includes(
-            "'Open-source, context-aware agent orchestration (Apache-2.0). Build AI agent teams that are lean by design, see what each run uses and costs, and replay real questions before you publish.'"
-        )
-    )
-    assert.match(page, /<span class="cl-pair-label">Without it<\/span>\s*The whole database schema is pasted into the prompt\./)
-    assert.ok(!/picks up where|next generation/i.test(hero))
-    assert.ok(hero.includes('href="/flowise/"'))
-    assert.ok(hero.includes('Already have flows? Bring them over'))
-    // Primary quickstart, secondary GitHub, then the one-command proof row with its copy button.
+    assert.match(hero, /<h1 id="_top" class="cl-display cl-hero-title">\{platform.positioning\}<\/h1>/)
+    assert.match(hero, /\{platform.promise\}/)
+    assert.match(page, /\{actionLine\}/)
+    assert.match(hero, /Powered by Chromata\./)
+    assert.match(hero, /The command installs the published release/)
+    assert.match(page, /title: siteTitle/)
+    assert.match(page, /description: platform.summary/)
+    assert.match(page, /<TowerCards \/>/)
+    const platformPage = readFileSync(new URL('../src/pages/platform.astro', import.meta.url), 'utf8')
+    assert.match(platformPage, /<PlatformMap \/>/)
     const primary = hero.indexOf('cl-button cl-button-primary" href="/quickstart/?ref=home-hero"')
-    const secondary = hero.indexOf('cl-button cl-button-ghost" href={`${REPO_URL}?ref=home-hero`}')
+    const secondary = hero.indexOf('cl-button cl-button-ghost" href={chromata.url}')
     const npx = hero.indexOf('npx cuttlely start</code>')
     assert.ok(primary > 0 && primary < secondary && secondary < npx)
     assert.match(hero, /<CopyButton target="cl-hero-npx" label="Copy the command npx cuttlely start" \/>/)
-    assert.match(
-        hero,
-        /Node 20\+ and Docker · <a href="\/quickstart\/\?ref=home-hero#docker-not-running">Docker not running\?<\/a> · <a href=\{`\$\{REPO_URL\}\?ref=home-hero`\}>github\.com\/cuttlely\/cuttlely<\/a>/
-    )
+    assert.ok(hero.includes('href="/flowise/"'))
+    assert.ok(hero.includes('Already have flows? Bring them over'))
     assert.doesNotMatch(`${hero}\n${page}`, /stargazers|shields\.io|star count/i, 'no live star count')
-    assert.doesNotMatch(page, /Import your Flowise JSON|flowise/i)
 })
 
 test('the copy button starts hidden and shows only once its script runs', () => {
@@ -732,7 +719,7 @@ test('the home page ends with the sign-off line below the site footer, and other
     const footer = readFileSync(new URL('../src/components/Footer.astro', import.meta.url), 'utf8')
     assert.ok(footer.indexOf('<SiteFooter />') < footer.indexOf('cl-signoff'))
     assert.match(footer, /const isHome = Astro\.url\.pathname === '\/'/)
-    assert.match(footer, /\{isHome && <p class="cl-signoff not-content">Cuttlely · Cute name, serious work\.<\/p>\}/)
+    assert.match(footer, /\{isHome && <p class="cl-signoff not-content">\{platform.signoff\}<\/p>\}/)
 })
 
 test('reduced motion, a narrow screen and Save-Data keep the poster and the play button', () => {

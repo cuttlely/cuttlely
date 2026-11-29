@@ -1,4 +1,5 @@
-import { HISTORY_SCHEMA } from './side-store-schema.mjs'
+export { startRunArtifactCleanup } from './run-artifacts.mjs'
+import { acceptedUsageJob, HISTORY_SCHEMA } from './side-store-schema.mjs'
 import { randomUUID } from 'node:crypto'
 import { TRACE_JSON_LIMIT, redactSecrets, settleToolChips } from './trace.mjs'
 import { database, immediate } from './lock.mjs'
@@ -280,7 +281,8 @@ function traceJson(result) {
     if (!trace || typeof trace !== 'object' || !trace.route) return null
     try {
         const body = JSON.stringify(trace)
-        if (body.length > TRACE_JSON_LIMIT) return null
+        if (body.length > TRACE_JSON_LIMIT)
+            return trace.managedFileOwner ? JSON.stringify({ managedFileOwner: trace.managedFileOwner, truncated: true }) : null
         return body
     } catch {
         return null
@@ -288,17 +290,33 @@ function traceJson(result) {
 }
 
 function prune(db, name) {
+    // Keep the newest published results plus every live turn. A generic interruption can still
+    // have an accepted queue result awaiting its original workspace's accounting transaction.
+    const pending =
+        db.dialect === 'postgres'
+            ? `AND NOT ((h.status IN ('succeeded','completed_with_errors') OR (h.status = 'failed' AND h.error_code = 'interrupted')) AND h.usage_recorded = false AND h.usage_workspace_id IS NOT NULL
+                  AND EXISTS (SELECT 1 FROM jobs j WHERE ${acceptedUsageJob}))`
+            : ''
+    const expired = db
+        .prepare(
+            `SELECT h.id FROM run_history h LEFT JOIN run_results r ON r.run_id = h.id
+         WHERE h.harness_name = ? AND h.status NOT IN ('queued','running') ${pending}
+         ORDER BY COALESCE(r.created_at,h.finished_at,h.started_at) DESC, h.id DESC LIMIT 32 OFFSET ?`
+        )
+        .all(name, KEEP)
+    if (expired.length) {
+        const ids = expired.map((row) => row.id)
+        const params = ids.map(() => '?').join(',')
+        db.prepare(`DELETE FROM run_results WHERE harness_name = ? AND run_id IN (${params})`).run(name, ...ids)
+        db.prepare(`DELETE FROM run_history WHERE harness_name = ? AND id IN (${params})`).run(name, ...ids)
+    }
+    // Older databases can already contain an answer whose history was removed.
     db.prepare(
-        `DELETE FROM run_history
-         WHERE harness_name = ?
-           AND id NOT IN (
-                SELECT id FROM run_history WHERE harness_name = ? ORDER BY started_at DESC, id DESC LIMIT ?
-           )`
-    ).run(name, name, KEEP)
-    db.prepare(`DELETE FROM run_results WHERE harness_name = ? AND run_id NOT IN (SELECT id FROM run_history WHERE harness_name = ?)`).run(
-        name,
-        name
-    )
+        `DELETE FROM run_results WHERE run_id IN (
+            SELECT r.run_id FROM run_results r WHERE r.harness_name = ?
+              AND NOT EXISTS (SELECT 1 FROM run_history h WHERE h.id = r.run_id AND h.harness_name = r.harness_name)
+            LIMIT 32)`
+    ).run(name)
 }
 
 export function safeRunId(value) {
@@ -310,7 +328,7 @@ export function newRunId() {
 }
 
 // A run the caller already holds an id for. The row says queued until the runner opens it.
-export function queueHarnessRun({ id, name, chatId, source, input, apiKeyId, mode } = {}) {
+export function queueHarnessRun({ id, name, chatId, source, input, apiKeyId, mode, workspaceId } = {}) {
     const harnessName = harnessNameOf(name)
     if (!harnessName) return null
     const runId = safeRunId(id) || newRunId()
@@ -329,6 +347,10 @@ export function queueHarnessRun({ id, name, chatId, source, input, apiKeyId, mod
             keyIdOf(apiKeyId),
             mode === 'agent' ? mode : null
         )
+        // Only new admitting APIs assign accounting to the terminal writer. Older APIs keep
+        // their normal write, even if their request runs on an upgraded worker.
+        if (db.dialect === 'postgres' && workspaceId)
+            db.prepare('UPDATE run_history SET usage_workspace_id = ? WHERE id = ?').run(workspaceId, runId)
         prune(db, harnessName)
     })
     return getRun(harnessName, runId)
@@ -406,16 +428,44 @@ export function failQueuedRun(name, id, error) {
     return getRun(harnessName, runId)
 }
 
+export function queuedHistoryIdSql(db) {
+    return db.dialect === 'postgres'
+        ? "COALESCE(payload::jsonb->>'runId', payload::jsonb->>'syncHistoryId')"
+        : "COALESCE(json_extract(payload,'$.runId'), json_extract(payload,'$.syncHistoryId'))"
+}
+
+// The queue transaction owns the proof of failure. Update only its pre-admitted history row,
+// including an older API process's generic interruption, without replacing a completed turn.
+export function settleLostQueueRun(db, payload, status, code, message, now) {
+    const id = safeRunId(payload?.runId || payload?.syncHistoryId)
+    if (!id) return
+    ensure(db)
+    const settled = db
+        .prepare(
+            `UPDATE run_history SET status = ?, error_code = ?, error_message = ?, finished_at = ?,
+            latency_ms = ${db.dialect === 'postgres' ? 'GREATEST' : 'MAX'}(0, ? - started_at)
+         WHERE id = ? AND harness_name = ? AND chat_id = ? AND COALESCE(api_key_id, '') = ?
+           AND (status IN ('queued','running') OR (status = 'failed' AND error_code = 'interrupted'))`
+        )
+        .run(status, code, previewText(message), now, now, id, payload.name, payload.chatId, payload.apiKeyId || '')
+    return settled.changes ? id : undefined
+}
+
 // Runs left queued or running by a process that stopped. Only rows that started before `before` are closed.
 export function interruptOpenRuns({ before = Date.now(), message = 'The server stopped before this run finished.' } = {}) {
     let changed = 0
     immediate((db) => {
         ensure(db)
+        // A replacement API may start while an external worker is still processing an admitted job.
+        const runId = queuedHistoryIdSql(db)
         const info = db
             .prepare(
                 `UPDATE run_history
                  SET status = 'failed', finished_at = ?, error_code = 'interrupted', error_message = ?
-                 WHERE status IN (${OPEN_STATUSES.map(() => '?').join(', ')}) AND started_at < ?`
+                 WHERE status IN (${OPEN_STATUSES.map(() => '?').join(', ')}) AND started_at < ?
+                   AND NOT EXISTS (SELECT 1 FROM jobs
+                                   WHERE session_key = run_history.harness_name || ':' || run_history.chat_id
+                                     AND status IN ('queued','running') AND ${runId} = run_history.id)`
             )
             .run(Date.now(), previewText(message, 240), ...OPEN_STATUSES, before)
         changed = info.changes
@@ -439,16 +489,25 @@ function storedResult(result) {
         const body = JSON.stringify(full)
         if (body.length <= RESULT_JSON_LIMIT) return body
     } catch {
-        // Falls through to the text-only copy.
+        // A large answer can retain its small managed-download metadata.
     }
     return JSON.stringify({
         text: full.text.slice(0, RESULT_JSON_LIMIT / 2),
         agents: [],
         sources: [],
-        artifacts: [],
+        artifacts: artifacts
+            .filter((item) => typeof item?.downloadUrl === 'string')
+            .map(({ type, mime, name, bytes, downloadUrl, runFileReceipt }) => ({ type, mime, name, bytes, downloadUrl, runFileReceipt })),
         report: null,
         truncated: true
     })
+}
+
+function writeRunResult(db, runId, harnessName, body, at) {
+    db.prepare(
+        `INSERT INTO run_results (run_id, harness_name, result_json, created_at) VALUES (?, ?, ?, ?)
+             ON CONFLICT(run_id) DO UPDATE SET result_json = excluded.result_json, created_at = excluded.created_at`
+    ).run(runId, harnessName, body, at)
 }
 
 export function saveRunResult(name, id, result) {
@@ -456,16 +515,17 @@ export function saveRunResult(name, id, result) {
     const runId = safeRunId(id)
     const body = storedResult(result)
     if (!harnessName || !runId || !body) return false
-    immediate((db) => {
+    return immediate((db) => {
         ensure(db)
-        const exists = db.prepare('SELECT 1 AS ok FROM run_history WHERE id = ? AND harness_name = ?').get(runId, harnessName)
-        if (!exists) return
-        db.prepare(
-            `INSERT INTO run_results (run_id, harness_name, result_json, created_at) VALUES (?, ?, ?, ?)
-             ON CONFLICT(run_id) DO UPDATE SET result_json = excluded.result_json, created_at = excluded.created_at`
-        ).run(runId, harnessName, body, Date.now())
+        const completed = db
+            .prepare(
+                "SELECT 1 AS ok FROM run_history WHERE id = ? AND harness_name = ? AND status IN ('succeeded','completed_with_errors')"
+            )
+            .get(runId, harnessName)
+        if (!completed) return false
+        writeRunResult(db, runId, harnessName, body, Date.now())
+        return true
     })
-    return true
 }
 
 export function getRunResult(name, id) {
@@ -483,7 +543,35 @@ export function getRunResult(name, id) {
     }
 }
 
-export function finishHarnessRun(pending, { result, error, finishedAt, traceId, diagnostics } = {}) {
+function creditCompletedRun(db, name, runId, workspaceId, result, finished) {
+    const claim = db
+        .prepare(
+            `UPDATE run_history SET usage_recorded = true
+         WHERE id = ? AND harness_name = ? AND usage_workspace_id = ? AND usage_recorded = false AND status IN ('succeeded','completed_with_errors')`
+        )
+        .run(runId, name, workspaceId)
+    if (claim.changes) db.creditUsage(workspaceId, name, result, finished)
+    return Boolean(claim.changes)
+}
+
+// A new API can finish the accounting of a run returned by an older worker.
+// Credit always belongs to the workspace that admitted the run.
+export function accountReturnedBackgroundRun(name, runId, workspaceId, result) {
+    if (!safeRunId(runId) || !workspaceId || database().dialect !== 'postgres') return false
+    immediate((db) => {
+        const row = db.prepare('SELECT finished_at FROM run_history WHERE id = ? AND harness_name = ?').get(runId, name)
+        if (row?.finished_at && creditCompletedRun(db, name, runId, workspaceId, result, row.finished_at)) {
+            // An older worker accepted the result while its API waiter was offline. Preserve any
+            // original published result, or commit the verified one with the missing credit.
+            const existing = db.prepare('SELECT 1 AS saved FROM run_results WHERE run_id = ? AND harness_name = ?').get(runId, name)
+            const body = !existing && storedResult(result)
+            if (body) writeRunResult(db, runId, name, body, Date.now())
+        }
+    })
+    return true
+}
+
+export function finishHarnessRun(pending, { result, error, finishedAt, traceId, diagnostics, saveResult = false, usageWorkspace } = {}) {
     if (!pending?.id || !pending?.harness) return null
     const finished = Number.isFinite(finishedAt) ? finishedAt : Date.now()
     const started = Date.parse(pending.startedAt)
@@ -494,31 +582,43 @@ export function finishHarnessRun(pending, { result, error, finishedAt, traceId, 
     const timings = timingsOf(result)
     const agents = agentsOf(result)
     const privateDiagnostics = diagnosticsJson(diagnostics)
+    const body = saveResult && !error ? storedResult(result) : null
     immediate((db) => {
         ensure(db)
-        db.prepare(
-            `UPDATE run_history
+        const changed = db
+            .prepare(
+                `UPDATE run_history
              SET status = ?, finished_at = ?, latency_ms = ?, prompt_tokens = ?, completion_tokens = ?,
                  error_code = ?, error_message = ?, text_preview = ?, agents_json = ?, timings_json = ?,
                  trace_json = ?, trace_id = COALESCE(?, trace_id), diagnostics_json = ?
-             WHERE id = ? AND harness_name = ?`
-        ).run(
-            status,
-            finished,
-            latency,
-            tokens.prompt,
-            tokens.completion,
-            error ? String(error.code || 'harness_failed').slice(0, 64) : null,
-            error ? previewText(error.message || '', 240) : null,
-            previewText(recorded?.text || ''),
-            JSON.stringify(agents),
-            timings ? JSON.stringify(timings) : null,
-            traceJson(recorded),
-            safeTraceId(traceId),
-            privateDiagnostics,
-            pending.id,
-            pending.harness
-        )
+             WHERE id = ? AND harness_name = ?
+               AND NOT (status IN ('failed','cancelled') AND COALESCE(error_code,'') IN ('worker_lost','aborted'))
+               ${saveResult ? "AND (status IN ('queued','running') OR (status='failed' AND error_code='interrupted'))" : ''}`
+            )
+            .run(
+                status,
+                finished,
+                latency,
+                tokens.prompt,
+                tokens.completion,
+                error ? String(error.code || 'harness_failed').slice(0, 64) : null,
+                error ? previewText(error.message || '', 240) : null,
+                previewText(recorded?.text || ''),
+                JSON.stringify(agents),
+                timings ? JSON.stringify(timings) : null,
+                traceJson(recorded),
+                safeTraceId(traceId),
+                privateDiagnostics,
+                pending.id,
+                pending.harness
+            )
+        // The HTTP process may have restarted. Publish the asynchronously requested result with its terminal status.
+        if (changed.changes && body) {
+            writeRunResult(db, pending.id, pending.harness, body, Date.now())
+            if (usageWorkspace && db.dialect === 'postgres')
+                creditCompletedRun(db, pending.harness, pending.id, usageWorkspace, result, finished)
+        }
+        if (changed.changes) prune(db, pending.harness)
     })
     return getRun(pending.harness, pending.id)
 }

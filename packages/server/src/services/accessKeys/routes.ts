@@ -52,6 +52,7 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
             /^POST \/leads$/,
             /^GET \/chatflows-(streaming|uploads)\/[0-9a-f-]{36}$/,
             /^GET \/harnesses\/[^/]+\/runs(\/[^/]+(\/(result|diagnostics))?)?$/,
+            /^GET \/harnesses\/[^/]+\/runs\/run_[a-z0-9-]{8,80}\/artifacts\/[0-7]$/i,
             /^POST \/harnesses\/[^/]+\/runs(\/async)?$/,
             /^GET \/dashflows\/[^/]+\/(published|refresh-status)$/,
             /^GET \/dashflows\/[^/]+\/reports\/[^/]+$/,

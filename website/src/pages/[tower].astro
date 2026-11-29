@@ -1,0 +1,75 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
+import BrandIcon from '../components/BrandIcon.astro'
+import TowerCards from '../components/TowerCards.astro'
+import BrandSplash from '../components/BrandSplash.astro'
+import { chromataHeadline, platform, towers } from '../data/brands.mjs'
+import { productContent } from '../data/product-content.mjs'
+import ChromataOverview from '../components/ChromataOverview.astro'
+import ProductDetails from '../components/ProductDetails.astro'
+
+export function getStaticPaths() {
+    return towers.map((tower) => ({ params: { tower: tower.slug }, props: { tower } }))
+}
+const { tower } = Astro.props
+const content = productContent[tower.slug]
+const productName = tower.fullName ?? tower.name
+const title = `${productName} | ${tower.identity}${tower.fullName ? '' : ' · Cuttlely'}`
+---
+
+<StarlightPage frontmatter={{ title, description: tower.slug === 'chromata' ? 'Compare Router Mode for controlled execution and Agent Mode for model-directed autonomy in Chromata, the scalable native agent harness.' : `${tower.tagline} ${tower.description}`, template: 'splash', tableOfContents: false }} hasSidebar={false}>
+    <div class="cl-home cl-platform-page not-content" style={`--tower-accent: ${tower.accent}`}>
+        <a href={platform.url}>← {platform.edition}</a>
+        <div class="cl-product-splash-layout">
+        <div>
+        <div class="cl-product-heading">
+            <span class="cl-tower-icon"><BrandIcon icon={tower.icon} /></span>
+            <p class="cl-kicker">{tower.action} · {tower.identity}</p>
+        </div>
+        <h1 id="_top" class="cl-display">{productName}</h1>
+        <p class="cl-platform-lead">{tower.slug === 'chromata' ? chromataHeadline : tower.tagline}</p>
+        <p>{tower.positioning ?? 'Native execution. Durable memory. Distributed intelligence.'}</p>
+        <p>{content.overview}</p>
+        <ul class="cl-product-highlights" aria-label={`${productName} highlights`}>{content.highlights.map((highlight) => <li>{highlight}</li>)}</ul>
+        <p class="cl-note">Part of {platform.edition} · {tower.personality}</p>
+        <p class="cl-availability"><strong>Cuttlely {tower.release}.</strong> {tower.availability}</p>
+        <div class="cl-actions">
+            <a class="cl-button cl-button-primary" href={content.start}>{content.cta}</a>
+            <a class="cl-button cl-button-ghost" href="#demos">Watch demonstrations</a>
+        </div>
+        {tower.slug === 'chromata' && <p><a href="#execution-modes">Compare Router Mode and Agent Mode</a></p>}
+        </div>
+        <BrandSplash brand={tower} />
+        </div>
+        {tower.slug === 'chromata' && (
+            <>
+                <ChromataOverview />
+                <section class="cl-section" aria-labelledby="chromata-runtime-title">
+                    <h2 id="chromata-runtime-title">Operate persistent agent teams</h2>
+                    <div class="cl-feature-grid">
+                        <article class="cl-feature-card"><h3>Context and specialists</h3><p>Continue a caller-owned conversation and make relevant context, configured tools and specialist roles available to the team.</p></article>
+                        <article class="cl-feature-card"><h3>Workers and recovery</h3><p>Use eligible external workers for background work. Back up application and harness storage together to preserve persisted state.</p></article>
+                        <article class="cl-feature-card"><h3>Governed execution</h3><p>Grant callers access to specific harnesses, keep provider credentials on the server, and configure evaluation and evidence for the workflows that need them.</p></article>
+                    </div>
+                    <p><a href="/developers/">Integration examples</a> · <a href="/enterprise/">Operating controls</a> · <a href="/docs/reference/chromata-architecture/">Deployment boundaries and compatibility</a></p>
+                </section>
+            </>
+        )}
+        <ProductDetails tower={tower} />
+        <section class="cl-section" aria-labelledby="connections-title">
+            <h2 id="connections-title">Connected by design</h2>
+            <p>{tower.connections}</p>
+            <p>Compose the domains your application needs. Each tower is part of the same platform; the five actions do not prescribe an execution sequence.</p>
+        </section>
+        <section aria-labelledby="guides-title">
+            <h2 id="guides-title">Reference and implementation</h2>
+            <p>Configuration, integration and operating guidance for {tower.name}.</p>
+            <ul>{tower.guides.map(({ label, href }) => <li><a href={href}>{label}</a></li>)}</ul>
+        </section>
+        <section class="cl-section" aria-labelledby="ecosystem-title">
+            <h2 id="ecosystem-title">Explore the other Cuttlely towers</h2>
+            <TowerCards exclude={tower.slug} />
+            <p class="cl-platform-signoff">{platform.signoff}</p>
+        </section>
+    </div>
+</StarlightPage>

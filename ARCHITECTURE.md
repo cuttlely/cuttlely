@@ -1,6 +1,8 @@
 # Architecture
 
-Cuttlely is three zones of code that share one process. **Core** is written for this product. **Inherited** is the canvas, the node catalog, the workflow engine, and the prediction API, kept from release 3.1.4 of that engine (credited in [CREDITS.md](./CREDITS.md)). **Vendored** is the agent runtime under `hermes/`. Package, path, and environment names that still carry the engine's own name are literal names. Saved flows, imports, and existing configuration keep working.
+The [Cuttlely 2.0 brand architecture](./docs/reference/brand-architecture.md) defines the platform and its five technology towers. [Chromata](./docs/reference/chromata-architecture.md) provides native agent execution within the Cuttlely server and its configured workers. The five product domains describe ways of using the platform. The source-code zones below describe repository ownership and compatibility boundaries.
+
+Cuttlely's repository separates **Core** product code from the **Inherited** canvas, node catalog, workflow engine and prediction API based on release 3.1.4 of that engine. The Apache-licensed baseline and retained third-party notices are described in [CREDITS.md](./CREDITS.md) and [NOTICE](./NOTICE). Existing data and saved configuration retain their documented names.
 
 The machine-readable form of this page is [architecture/boundaries.json](./architecture/boundaries.json). `pnpm verify` runs `scripts/architecture-map.test.mjs`, which checks that every glob matches a tracked file and that every tracked core file belongs to exactly one subsystem.
 
@@ -10,9 +12,8 @@ The machine-readable form of this page is [architecture/boundaries.json](./archi
 | --------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Core      | Harnesses, pipelines, versioning, identity, the admin panel, the widget, the CLI, and docs | The subsystem paths in the map, plus the `core-shared` bucket                                                                        |
 | Inherited | The canvas engine at baseline release 3.1.4. No automatic sync                             | `packages/server`, `packages/ui`, `packages/components`, `packages/api-documentation`, and the root files the map lists as inherited |
-| Vendored  | The agent runtime, pinned, with a lock, a fingerprint, and patches                         | `hermes/**`                                                                                                                          |
 
-A tracked file is vendored, or it belongs to one subsystem, or it is inherited. When several path globs match, the most specific glob wins (the most literal characters). That is why `packages/components/nodes/harness/**` is part of harnesses while the rest of `packages/components/**` is inherited. A tie is a broken map.
+A tracked file belongs to one core subsystem or is inherited. When several path globs match, the most specific glob wins (the most literal characters). That is why `packages/components/nodes/harness/**` is part of harnesses while the rest of `packages/components/**` is inherited. A tie is a broken map.
 
 A new file inside an inherited package stays in that package until its path is added to a subsystem. Add the path in the same change.
 
@@ -20,7 +21,7 @@ A new file inside an inherited package stays in that package until its path is a
 
 Figures in this section are from the Oct 11, 2026 audit baseline. They predate the removal of the two unused UI packages.
 
-Outside the vendored runtime, the JavaScript, TypeScript, Python, CSS, HTML, SQL, and shell in this tree is 390,852 non-blank lines. Against release 3.1.4:
+The audit counted the JavaScript, TypeScript, Python, CSS, HTML, SQL, and shell in this tree is 390,852 non-blank lines. Against release 3.1.4:
 
 | Share | Lines   | What it is                                                          |
 | ----- | ------- | ------------------------------------------------------------------- |
@@ -32,7 +33,7 @@ Outside the vendored runtime, the JavaScript, TypeScript, Python, CSS, HTML, SQL
 
 Core code adds 10,395 lines inside files that also exist in that release. 142 inherited files import a core module.
 
-That release also contains a commercially licensed identity tree (`packages/server/src/enterprise`, `IdentityManager.ts`, and `StripeManager.ts`: 127 files, 30,185 non-blank lines). This repository does not include it. `scripts/proprietary-paths.mjs` keeps those paths out. The core identity and RBAC module replaces it. The license is Apache-2.0 plus the MIT license of the vendored agent runtime.
+That release also contains a commercially licensed identity tree (`packages/server/src/enterprise`, `IdentityManager.ts`, and `StripeManager.ts`: 127 files, 30,185 non-blank lines). This repository does not include it. `scripts/proprietary-paths.mjs` keeps those paths out. The core identity and RBAC module replaces it. Cuttlely is licensed under Apache-2.0. Retained third-party code carries its applicable notices.
 
 That count includes the harness runtime (34 modules plus `check.mjs`) and the pipeline runtime. Those modules now live in the workspace packages `@cuttlely/harness` (`packages/harness`) and `@cuttlely/etl` (`packages/etl`). `@cuttlely/etl` depends on `@cuttlely/harness`. The harness modules use Node builtins, `@langchain/core`, `zod-to-json-schema`, `dotenv`, and `xlsx`. The analyst store, page planner, database check, SQLite worker, tool status, and stream lease live in `packages/harness/runtime/`. `harness/` and `etl/` re-export the packages for one release. `packages/harness/runtime/analyst-store.mjs` also loads `pg` and `crypto-js`. The pipeline package uses Node builtins and imports helpers from `@cuttlely/harness`.
 
@@ -44,7 +45,6 @@ The first count is inherited files (the same path as release 3.1.4, tests left o
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------ | -------------------------------- | ----- |
 | Chat widget                     | `packages/chat-widget` (own package, zero runtime dependencies) and `packages/server/src/utils/chatWidget.ts`, which serves the built script                                                                             | 3                              | 1                                | A     |
 | CLI                             | `packages/cli` (own package, zero runtime dependencies)                                                                                                                                                                  | 0                              | 0                                | A     |
-| Agent runtime                   | `hermes/`, vendored. The only execution seam is `POST /v1/runs` from `packages/harness/client.mjs`                                                                                                                       | HTTP only                      | HTTP only                        | A-    |
 | Harnesses and the Analyst       | `packages/harness` including `packages/harness/runtime/`, compatibility shims `harness/`, `packages/server/src/services/harnesses` and its route, `packages/components/nodes/harness`, `packages/ui/src/views/harnesses` | 11                             | 22                               | B     |
 | Knowledge pipelines             | `packages/etl`, compatibility shims `etl/`, `packages/server/src/services/etl` and its route, `packages/components/nodes/etl`, the ETL Retriever, EtlLocal, Local Hash Embeddings, `packages/ui/src/views/etl`           | 5                              | 21                               | B     |
 | Versioning                      | `packages/versioning` (`@cuttlely/versioning`), plus `flow-versions` adapters, `flow-drafts`, `flow-check`, their controllers and routes, `views/versions`, `VersionHistoryDrawer`, `PublishCheck`, `PublishDialog`      | 16                             | 39                               | C+    |
@@ -60,13 +60,11 @@ The first count is inherited files (the same path as release 3.1.4, tests left o
 
 Access keys is a cross-cutting subsystem under `packages/server/src/services/accessKeys/`, with its principal/credential/grant/usage entities, portable migrations and `packages/ui/src/views/apikey/`. Its explicit entry points connect inbound route authorization and management to the existing flow, runtime and storage adapters. `architecture/boundary-baseline.json` records those adapter edges with the reason; it does not expose arbitrary internals as entry points.
 
-`core-shared` is every other core file: docs, the website, samples, most of `scripts/`, startup, and the shared UI helpers that are not one of the rows above. `entryPoints` in the JSON are the files inherited code imports today. The CLI and the agent runtime have none: nothing in inherited code imports them.
-
-The agent runtime is 3,026 tracked files, with 6 patch files (1,494 lines) under `hermes/patches/`.
+`core-shared` is every other core file: docs, the website, samples, most of `scripts/`, startup, and the shared UI helpers that are not one of the rows above. `entryPoints` in the JSON are the files inherited code imports today. The CLI has no inherited-code entry points.
 
 ## How a request moves
 
-The UI (`packages/ui`) calls the server (`packages/server`). The server runs canvas nodes from `packages/components`. A harness turn goes through the harness engine (`packages/harness`). A specialist that needs an agent loop calls the agent runtime over HTTP, `POST /v1/runs`, from `packages/harness/client.mjs`. The runtime listens on `127.0.0.1`. An ETL run stays in the server process and goes through `packages/etl/runner.mjs`.
+The UI (`packages/ui`) calls the server (`packages/server`). The server runs canvas nodes from `packages/components`. A harness turn goes through the harness engine (`packages/harness`). CHROMATA executes the chief and specialist loops in the API process or a configured harness worker. General code and shell roles can use an operator-granted offline worker. An ETL run stays in the server process and goes through `packages/etl/runner.mjs`.
 
 ## Inherited code
 
@@ -74,7 +72,7 @@ The inherited baseline is release 3.1.4. There is no automatic sync. Security ad
 
 ## The agent runtime
 
-Do not edit files under `hermes/` by hand. Rebuild that tree with `pnpm hermes:vendor` (`--save-patches` when the edit should stick). The steps, the lock, and the patch list are in [docs/reference/hermes-upgrades.md](./docs/reference/hermes-upgrades.md).
+CHROMATA owns native routing, role execution, tool grants, session state and delivery in `packages/harness`. See [Chromata architecture](./docs/reference/chromata-architecture.md) for the execution boundary and the [native runtime guide](./docs/reference/kraken-native-runtime.md) for worker and migration details.
 
 ## Enforced boundaries
 

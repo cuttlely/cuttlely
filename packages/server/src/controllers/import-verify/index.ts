@@ -12,7 +12,7 @@ import { beginVerification, executeVerify, recoverOrphanedRun, type SavedQuery, 
 import { readOnlyRows, testPinnedQuery, PinnedRequestError } from '../../services/pinned-queries'
 import { pinnedQueriesEnabled } from '../../services/pinned-queries/sql'
 import { getRunningExpressApp } from '../../utils/getRunningExpressApp'
-import { importVerifyPython } from './python'
+import { pdfProbeCommand } from './python'
 
 const active = new Map<string, AbortController>()
 
@@ -50,9 +50,10 @@ async function writeRecord(chatflowId: string, record: VerifyRecord): Promise<vo
         .update({ chatflowId }, { importVerify: JSON.stringify(record) })
 }
 
-function python(code: string): Promise<boolean> {
+function checkPdf(check: 'available' | 'render'): Promise<boolean> {
     return new Promise((resolve) => {
-        const child = spawn(importVerifyPython(), ['-c', code], { stdio: 'ignore' })
+        const { executable, args, env } = pdfProbeCommand(check)
+        const child = spawn(executable, args, { stdio: 'ignore', env })
         const timer = setTimeout(() => {
             child.kill()
             resolve(false)
@@ -211,11 +212,9 @@ async function run(req: Request, retryFailures: boolean, controller: AbortContro
                     }
                 },
                 discover: async ({ node, sql }) => readOnlyRows({ workspaceId, node, sql }),
-                pdfAvailable: () => python('import reportlab'),
+                pdfAvailable: () => checkPdf('available'),
                 renderPdfSample: async () => {
-                    const ok = await python(
-                        'import io\nfrom reportlab.pdfgen import canvas\nbuf = io.BytesIO()\nc = canvas.Canvas(buf)\nc.drawString(72, 720, "Verification sample")\nc.save()\nassert buf.tell() > 50\n'
-                    )
+                    const ok = await checkPdf('render')
                     if (!ok) throw new Error('The PDF library did not build a sample.')
                 },
                 loadedNodeNames: loaded,

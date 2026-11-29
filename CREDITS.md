@@ -12,14 +12,6 @@ Cuttlely's visual canvas editor, workflow engine, node catalog and prediction AP
 
 Thank you to the Flowise maintainers and contributors. Flowise names and trademarks remain with their owners. [Bring your existing flows](./docs/bring-your-flows.md) explains how flows exported from Flowise open in Cuttlely.
 
-## Hermes
-
-The agent runtime is Hermes from Nous Research. A patched copy is included under `hermes/`, and Cuttlely's changes are in `hermes/patches/`.
-
--   Project: [NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent)
--   License: MIT (the text is in `hermes/LICENSE`)
--   Copyright (c) 2025 Nous Research
-
 ## React Flow
 
 The canvas UI uses React Flow (the `reactflow` package).

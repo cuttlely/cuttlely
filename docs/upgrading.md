@@ -6,6 +6,19 @@ Read the release's entry in the [changelog](../CHANGELOG.md) first. Anything you
 
 On the starting page after an in-place restart, liveness can already answer 200 while sign-in and `/api` still answer 503. Wait for startup to finish before signing in or calling the API.
 
+<a id="testing-the-kraken-20-preview"></a>
+<a id="upgrading-to-the-cuttlely-20-runtime"></a>
+
+## Upgrading to 2.0.0
+
+Cuttlely 2.0 runs agent teams on CHROMATA. Upgrade the API and workers together and use the same application database, installation key and managed file store on each host. On local storage, keep `harnesses/` and its saved-team records as regular files and directories. To place them on another volume, configure `CUTTLELY_DATA_DIR` to that volume and migrate the data directory as a unit.
+
+1. Back up the existing deployment and record its image tag, database, file store and installation key. On ephemeral hosts, finish and verify the [PostgreSQL storage cutover](./how-to/postgres-side-stores.md) on the previous release before replacing the original disk. SQLite installations still need persistent storage.
+2. Rehearse on a copy of the installation. Export the saved teams and run [native upgrade preflight](./reference/kraken-native-runtime.md#guided-upgrade-for-a-targeted-release). Verify new and existing chats, scoped credentials, tools, and any required downloads through the clients that will use them. Configure and test the offline worker for teams that need general Python or shell. Configure and test browser grants for teams that browse.
+3. Drain the previous deployment and switch the API and workers to the same 2.0 image. Check readiness and repeat the canary requests before reopening traffic. Keep the previous image and verified backups available. [Roll back the binary or the storage cutover](./reference/kraken-native-runtime.md#rollback) if a required workflow fails.
+
+Check **Return Source Documents** on imported Retriever Tool cards. Earlier versions treated a saved `"false"` string as enabled. Cuttlely 2.0 treats it as off in the editor and during execution. The model still receives the retrieved text. If a client needs the card’s structured source documents, enable the switch, republish and run a question with a known source through the client’s usual route. Saved `true` and `"true"` both enable the option. [Native canary and rollback guide](reference/kraken-native-runtime.md)
+
 ## Upgrading to 1.8.0
 
 Verify an off-host backup of the application database, runtime data and original installation key before replacing a container or changing storage. To move supported data to PostgreSQL, keep the original disk available and open **Server Settings → Database → Upgrade storage**. **Stop all jobs** cancels active work, clears abandoned waits and pauses new jobs through cutover. The panel shows what is still stopping and the current upgrade or restore step.
@@ -336,7 +349,7 @@ This read-only report prints aggregate counts for legacy bindings and Harness-na
 
 `INBOUND_ACCESS_V2=off` is the default. It preserves legacy authorization and leaves new issuance, policy edits and rotation unavailable; revocation remains available. Save **Shadow** in **Admin > Server settings > Security & network > Access keys** (or set host `INBOUND_ACCESS_V2=shadow` and restart) to serve legacy flow decisions while comparing scoped flow authorization. Review access-key use events in **Admin > Audit log** for `shadowMismatch`, `legacyAllowed` and `scopedAllowed`. This does not simulate quota admission or every route: exercise the [route matrix](./reference/access-keys.md#api-route-matrix) separately. Enable `on` only after migration diagnostics and measured parity have been reviewed. The instance-operator panel control applies on the next request and survives restarts. A host mode always overrides it and locks the field; an operator can force `off` there even when the saved mode is `on`. The effective mode and its source are displayed. Review confirmation warns about private custom ASSISTANT integrations returning 401, unresolved Harness names, caller restrictions, quotas and single-instance admission. Disabling is reversible to Off. No installation is activated automatically.
 
-**Access Keys** now holds SDK/Settings and per-flow keys in one workspace list. New keys have no operations or resources. Policy saves replace migration compatibility with the explicit grants/scopes shown, without changing the bearer. Keep `CUTTLELY_API_KEY_INSTANCES=1` (default); RPM is per process and resets on restart, while daily/monthly UTC counters persist in SQL. Redis/multi-instance limiting is not implemented.
+**Access Keys** now holds SDK/Settings and per-flow keys in one workspace list. New keys have no operations or resources. Policy saves replace migration compatibility with the explicit grants/scopes shown, without changing the bearer. The default `CUTTLELY_API_KEY_INSTANCES=1` retains process-local RPM. PostgreSQL supports shared quotas when every API host sets the same replica count greater than one. Drain requests through a UTC minute boundary before switching modes. [Access-key rollout](./reference/access-keys.md#caller-policies-and-counters).
 
 To roll back enforcement, restore `off` and restart. Scoped principals are then refused and legacy principals use the compatibility path. Retain the added schema: modern credentials cannot be reconstructed as legacy secrets by downgrading tables. [Full migration and rollback reference](./reference/access-keys.md#rollout-and-migration).
 

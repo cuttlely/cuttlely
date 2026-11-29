@@ -21,7 +21,7 @@ afterEach(() => {
     setCredentialSource(null)
 })
 
-function sampleRecord(name) {
+function sampleRecord(name, credentialId = 'cred-rotate') {
     return {
         name,
         chatflowId: `${name}-flow`,
@@ -34,7 +34,7 @@ function sampleRecord(name) {
                     nodeName: 'chatXAI',
                     label: 'xAI Grok',
                     inputs: { modelName: 'grok-4.7' },
-                    credentialId: 'cred-rotate'
+                    credentialId
                 },
                 fileAccess: true,
                 modules: [{ nodeName: 'calculator', label: 'Calculator', category: 'Tools', inputs: {} }]
@@ -57,25 +57,26 @@ test('compileProfileCached reuses the object for the same passed stamp and recom
 })
 
 test('credential rotation on a Postgres host changes the cache key and the next compile is a new object', async () => {
+    const id = 'A83BEF3B-11AA-4C60-84FF-177C45FF44BA'
     let updated = new Date('2026-11-17T10:00:00.000Z')
     setCredentialSource({
         dialect: 'postgres',
         readRow: async (id) => ({ id, credentialName: 'openAIApi', encryptedData: 'pg' }),
-        rows: async (ids) => ids.map((id) => ({ id, updatedDate: updated }))
+        rows: async (ids) => ids.map((id) => ({ id: id.toLowerCase(), updatedDate: updated }))
     })
-    const record = saveHarness(sampleRecord('stamp-cache-postgres'), { overwrite: true })
+    const record = saveHarness(sampleRecord('stamp-cache-postgres', id), { overwrite: true })
     assert.ok(needsAgentLoop(record.specialists[0]))
     const ids = credentialIdsFor(record)
-    assert.deepEqual([...new Set(ids)], ['cred-rotate'])
+    assert.deepEqual([...new Set(ids)], [id])
     const firstStamp = await credentialStampAsync(ids)
-    assert.equal(firstStamp, 'cred-rotate@2026-11-17T10:00:00.000Z')
+    assert.equal(firstStamp, `${id}@2026-11-17T10:00:00.000Z`)
     forgetCompiledProfile(record.name)
     const first = compileProfileCached(record, { credentialStamp: firstStamp })
     const again = compileProfileCached(getHarness(record.name), { credentialStamp: await credentialStampAsync(ids) })
     assert.equal(again, first)
     updated = new Date('2026-11-17T11:30:00.000Z')
     const rotatedStamp = await credentialStampAsync(ids)
-    assert.equal(rotatedStamp, 'cred-rotate@2026-11-17T11:30:00.000Z')
+    assert.equal(rotatedStamp, `${id}@2026-11-17T11:30:00.000Z`)
     const third = compileProfileCached(getHarness(record.name), { credentialStamp: rotatedStamp })
     assert.notEqual(third, first)
 })

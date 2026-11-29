@@ -83,8 +83,8 @@ function assertHookRepoUntouched(res, realRepo, before) {
     assert.equal(fs.readFileSync(path.join(realRepo, 'keep.txt'), 'utf8'), 'keep\n')
 }
 
-test('the release and vendor tests leave the repository named by GIT_DIR untouched', () => {
-    withHookRepo(['release.test.mjs', 'vendor-hermes.test.mjs'], (res, realRepo, before) => {
+test('the release tests leave the repository named by GIT_DIR untouched', () => {
+    withHookRepo(['release.test.mjs'], (res, realRepo, before) => {
         assertHookRepoUntouched(res, realRepo, before)
     })
 })

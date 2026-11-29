@@ -2,6 +2,10 @@
 
 The logos, icons and images the product, the README and the docs use. The server serves the app's copies itself; nothing loads from a CDN.
 
+## Cuttlely 2.0
+
+The [canonical brand architecture](../../docs/reference/brand-architecture.md) defines CUTTLELY and its five towers. [Reusable messaging](./cuttlely-2-messaging.md) covers product introductions, demonstrations, social copy and release preparation. The website registry in `website/src/data/brands.mjs` owns the tower accents and line symbols for the Cuttlely 2.0 visual family. Preserve the existing platform mark and licenses. Product splash sections and cards use the same Cuttlely character in distinct poses. [CHROMATA actively conducts with a baton and SQWD connects and supports an expanding network](./mascots/README.md); both preserve the original character identity, colors and perspective. ANCHOR uses a detective pose with a magnifying glass, and GRASP interprets a transparent analytics dashboard with charts. Run `node website/scripts/generate-brand-assets.mjs` from the repository root to regenerate the website social card, README light/dark splashes, brand social cards and GitHub preview from the shared copy and original artwork.
+
 ## Files
 
 | File                                                   | Use                                                                              |
@@ -41,3 +45,5 @@ In the app: `packages/ui/src/assets/images/brand/` (header logo, mark, mascot po
 ## Type
 
 The wordmark is set in Urbanist ExtraBold (SIL Open Font License 1.1) and converted to outlines, so the logo files need no font.
+
+The [Cuttlely Anchor mark](./logo/cuttlely-anchor-mark.svg) is the minimalist maritime symbol for the Trusted Intelligence Engine. The brand asset generator exports it from the website registry.

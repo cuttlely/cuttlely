@@ -98,6 +98,8 @@ If the existing Docker container, OpenShift pod or Render service has only ephem
 
 ## Resolve a file-backed dependency
 
+When upgrading from 1.x to 2.0, retain a backup of the legacy runtime directory. Cuttlely 2.0 uses saved playbooks assigned to published teams. It does not seed the old bundled skill catalog on a replacement host. Archive that catalog if you need it for rollback. Rehearse custom playbooks and their declared companion files on the new workers.
+
 Stop at the inventory while the old instance and its backup are available. Use the workspace, live or draft canvas, node and input in each finding to identify its owner.
 
 | Finding                                                 | Operator action                                                                                                                                                                                                 | Verification                                                                                           |

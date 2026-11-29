@@ -1,0 +1,23 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
+import { anchor, platform } from '../data/brands.mjs'
+import { releaseVersion } from '../../scripts/release-version.mjs'
+
+const hasReleased = Number(releaseVersion().split('.')[0]) >= 2
+---
+
+<StarlightPage frontmatter={{ title: 'Introducing Cuttlely 2.0', description: 'A native agentic application platform, powered by Chromata.', template: 'splash', tableOfContents: false }} hasSidebar={false}>
+    <div class="cl-home cl-platform-page">
+        <h1 id="_top" class="cl-display">Introducing Cuttlely 2.0</h1>
+        <p class="cl-platform-lead">A native agentic application platform, powered by Chromata.</p>
+        {!hasReleased && <p class="cl-kicker">Upcoming release</p>}
+<h2>We built the engine we wished existed.</h2>
+<p>We started by making intelligent applications easier to build. We learned from Flowise and LangChain, and built on work from open-source communities. As applications grew more sophisticated, the problems expanded from designing a canvas to controlling context, coordinating specialists, preserving state and operating concurrent workloads.</p>
+<p>That work led to Chromata, our scalable native agent harness for applications. It gives Cuttlely direct control over the execution architecture, from model and tool coordination to durable state and recovery.</p>
+<p>Cuttlely brings Chromata together with Studio for development, <a href={anchor.url}>{anchor.fullName}</a> for evidence, Grasp for business intelligence and SQWD for the managed infrastructure direction. Developers can integrate through the Cuttlely API and run the platform on infrastructure they control.</p>
+<p>{platform.intelligenceLine}</p>
+<p><strong>{platform.promise}</strong></p>
+<p>Follow the release notes for published artifacts. Dashflows remains Experimental and off by default. The deployment guides describe the self-hosted installation. Cuttlely is open source under Apache-2.0.</p>
+<p><a href="/chromata/">Explore Chromata</a> · <a href="/changelog/">View released versions</a> · <a href="/credits/">Upstream projects and licenses</a></p>
+    </div>
+</StarlightPage>

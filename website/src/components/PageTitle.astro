@@ -2,7 +2,9 @@
 // Splash pages with their own H1 (the Flowise import page) skip Starlight's title so the heading is not doubled.
 import Default from '@astrojs/starlight/components/PageTitle.astro'
 
-const hide = Astro.url.pathname.startsWith('/flowise/')
+import { towers } from '../data/brands.mjs'
+
+const hide = Astro.url.pathname.startsWith('/flowise/') || (Astro.url.pathname === '/platform/' || Astro.url.pathname === '/learn/') || towers.some(({ url }) => url === Astro.url.pathname) || ['/benchmarks/', '/developers/', '/enterprise/', '/introducing-2-0/', '/platform-tour/'].includes(Astro.url.pathname)
 ---
 
 {hide ? null : <Default><slot /></Default>}

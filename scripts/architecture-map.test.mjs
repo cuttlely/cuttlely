@@ -19,6 +19,7 @@ describe('architecture map', () => {
             'packages/chat-widget/package.json': 'Chat widget',
             'packages/cli/package.json': 'CLI',
             'packages/harness/client.mjs': 'Harnesses and the Analyst',
+            'packages/harness/runtime/native-offline-python.mjs': 'Harnesses and the Analyst',
             'harness/client.mjs': 'Harnesses and the Analyst',
             'packages/etl/runner.mjs': 'Knowledge pipelines',
             'etl/runner.mjs': 'Knowledge pipelines',
@@ -35,8 +36,7 @@ describe('architecture map', () => {
             assert.equal(win?.tie, false, file)
             assert.equal(win?.name, name, file)
         }
-        const runtime = winningSubsystem('hermes/UPSTREAM_COMMIT', map.subsystems)
-        assert.equal(runtime?.name, 'Agent runtime')
+        assert.deepEqual(map.zones.vendored, [])
         assert.equal(
             map.subsystems.some((subsystem) => subsystem.name === 'core-shared'),
             true

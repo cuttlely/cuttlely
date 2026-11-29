@@ -2,7 +2,7 @@
 
 [English](./README.md) | 中文
 
-Cuttlely 的 Node 服务器。在仓库根目录同时启动 Cuttlely 与 Hermes：
+Cuttlely 的 Node 服务器。在仓库根目录启动 Cuttlely：
 
 ```bash
 bash scripts/start-cuttlely.sh

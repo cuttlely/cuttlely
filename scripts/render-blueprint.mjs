@@ -79,8 +79,9 @@ export function imageErrors(dockerfileText) {
     const errors = []
     const text = String(dockerfileText || '')
     if (!/^FROM\s+node:24/m.test(text)) errors.push('Dockerfile must use node:24 (node:sqlite)')
-    if (!text.includes('setup-hermes.sh')) errors.push('Dockerfile must install the Hermes virtualenv (setup-hermes.sh)')
-    if (!text.includes('start-cuttlely.sh')) errors.push('Dockerfile must start Cuttlely and Hermes together (start-cuttlely.sh)')
+    if (!text.includes('install-native-analysis-assets.py') || !text.includes('native-distribution.json'))
+        errors.push('Dockerfile must build and identify the native runtime (install-native-analysis-assets.py, native-distribution.json)')
+    if (!text.includes('start-cuttlely.sh')) errors.push('Dockerfile must start Cuttlely (start-cuttlely.sh)')
     if (!text.includes('HOST=0.0.0.0')) errors.push('Dockerfile must set HOST=0.0.0.0 so Render can reach the process')
     return errors
 }

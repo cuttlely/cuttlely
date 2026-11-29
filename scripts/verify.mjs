@@ -56,6 +56,7 @@ export const STEPS = [
     },
     {
         name: 'verify-test',
+        env: { CUTTLELY_TEST_LEGACY_RUNTIME: '1' },
         fast: true,
         command: process.execPath,
         args: [
@@ -76,6 +77,9 @@ export const STEPS = [
             path.join(ROOT, 'packages', 'harness', 'mcp-bridge-timeout.test.mjs'),
             path.join(ROOT, 'scripts', 'hermes-health-timeout.test.mjs'),
             path.join(ROOT, 'packages', 'harness', 'queue-cancellation.test.mjs'),
+            path.join(ROOT, 'packages', 'harness', 'worker-overlap.test.mjs'),
+            path.join(ROOT, 'packages', 'harness', 'worker-retrieval-role.test.mjs'),
+            path.join(ROOT, 'packages', 'harness', 'runtime', 'native-upload-shell.test.mjs'),
             path.join(ROOT, 'packages', 'harness', 'lock.test.mjs'),
             path.join(ROOT, 'packages', 'harness', 'run-lease.test.mjs'),
             path.join(ROOT, 'packages', 'harness', 'gateway-chief.test.mjs'),
@@ -108,6 +112,7 @@ export const STEPS = [
             path.join(ROOT, 'packages', 'harness', 'node-pool-limits.test.mjs'),
             path.join(ROOT, 'scripts', 'admin-limits-ui.test.mjs'),
             path.join(ROOT, 'scripts', 'access-keys-postgres.test.cjs'),
+            path.join(ROOT, 'scripts', 'harness-request-limits-postgres.test.cjs'),
             path.join(ROOT, 'scripts', 'access-rollout-admin.test.cjs'),
             path.join(ROOT, 'scripts', 'breakglass-operator.test.cjs'),
             path.join(ROOT, 'scripts', 'settings-no-way-in.test.cjs'),
@@ -126,26 +131,19 @@ export const STEPS = [
             path.join(ROOT, 'scripts', 'hermes-start-wait.test.mjs'),
             path.join(ROOT, 'scripts', 'harness-run-timeout.test.mjs'),
             path.join(ROOT, 'scripts', 'demo-save.test.mjs'),
-            path.join(ROOT, 'scripts', 'hermes-git-config.test.mjs'),
             path.join(ROOT, 'scripts', 'harness-asset-fetch.test.mjs'),
-            path.join(ROOT, 'scripts', 'hermes-tool-error-preview.test.mjs'),
             path.join(ROOT, 'scripts', 'hermes-background-mcp.test.mjs'),
             path.join(ROOT, 'scripts', 'hermes-lifecycle.test.mjs'),
             path.join(ROOT, 'scripts', 'try-profile-tombstones.test.mjs'),
             path.join(ROOT, 'scripts', 'try-profile-mcp-bridges.test.mjs'),
             path.join(ROOT, 'scripts', 'try-profile-sticky.test.mjs'),
-            path.join(ROOT, 'scripts', 'hermes-evidence-budget.test.mjs'),
-            path.join(ROOT, 'scripts', 'hermes-probe-cache-fd.test.mjs'),
-            path.join(ROOT, 'scripts', 'hermes-unserve-log-handles.test.mjs'),
             path.join(ROOT, 'scripts', 'hermes-max-concurrent-runs.test.mjs'),
-            path.join(ROOT, 'scripts', 'hermes-terminal-limits.test.mjs'),
             path.join(ROOT, 'packages', 'harness', 'model-timeout.test.mjs'),
+            path.join(ROOT, 'packages', 'harness', 'test', 'model-tool-pairing.test.mjs'),
             path.join(ROOT, 'packages', 'harness', 'profile-limits.test.mjs'),
-            path.join(ROOT, 'scripts', 'hermes-analyst-scope.test.mjs'),
             path.join(ROOT, 'scripts', 'live-e2e-pick.test.mjs'),
             path.join(ROOT, 'scripts', 'template-gallery-wait.test.mjs'),
             path.join(ROOT, 'scripts', 'templates-respace.test.mjs'),
-            path.join(ROOT, 'scripts', 'vendor-hermes.test.mjs'),
             path.join(ROOT, 'scripts', 'codeql-config.test.mjs'),
             path.join(ROOT, 'scripts', 'release.test.mjs'),
             path.join(ROOT, 'scripts', 'test-git-isolation.test.mjs'),
@@ -193,6 +191,7 @@ export const STEPS = [
         // and node --test runs the files of one list together. The schedule tick test needs the real harness
         // modules, so the files here run one after the other.
         name: 'harness-queue-trace',
+        env: { CUTTLELY_TEST_LEGACY_RUNTIME: '1' },
         fast: true,
         command: process.execPath,
         args: [
@@ -235,6 +234,7 @@ export const STEPS = [
     {
         // Standalone Harness tracing, tool-parent compatibility, and credential/endpoint isolation.
         name: 'harness-langsmith',
+        env: { CUTTLELY_TEST_LEGACY_RUNTIME: '1' },
         fast: true,
         command: 'pnpm',
         args: [
@@ -251,10 +251,10 @@ export const STEPS = [
         ]
     },
     {
-        name: 'hermes-vendor',
+        name: 'native-source',
         fast: true,
         command: process.execPath,
-        args: [path.join(ROOT, 'scripts', 'vendor-hermes.mjs'), '--check']
+        args: [path.join(ROOT, 'scripts', 'native-source-check.mjs')]
     },
     {
         // Server Jest, then the node load test. The second command passes --coverage=false:
@@ -264,7 +264,7 @@ export const STEPS = [
         fast: true,
         command: 'pnpm',
         args: ['--dir', 'packages/server', 'exec', 'jest', '--watchAll=false', '--forceExit'],
-        env: { CI: 'true' }
+        env: { CI: 'true', CUTTLELY_TEST_LEGACY_RUNTIME: '1' }
     },
     {
         // Server settings page logic (packages/ui/src/views/serversettings/model.js).
@@ -305,13 +305,14 @@ export const STEPS = [
         env: { CI: 'true' }
     },
     {
-        name: 'hermes-import',
+        name: 'native-recovery',
         fast: false,
         command: process.execPath,
-        args: [path.join(ROOT, 'scripts', 'hermes-import-smoke.mjs')]
+        args: [path.join(ROOT, 'scripts', 'native-source-check.mjs'), '--recovery']
     },
     {
         name: 'harness',
+        env: { CUTTLELY_TEST_LEGACY_RUNTIME: '1', NODE_ENV: 'test' },
         fast: false,
         command: process.execPath,
         args: [path.join(ROOT, 'packages', 'harness', 'check.mjs')]
@@ -387,6 +388,7 @@ export const STEPS = [
     },
     {
         name: 'storage-recovery',
+        env: { CUTTLELY_TEST_LEGACY_RUNTIME: '1' },
         fast: false,
         command: process.execPath,
         args: [
@@ -394,7 +396,36 @@ export const STEPS = [
             '--test-concurrency=1',
             path.join(ROOT, 'packages', 'etl', 'check', 'upgrade-control.test.mjs'),
             path.join(ROOT, 'scripts', 'storage-copy-application.test.cjs'),
-            path.join(ROOT, 'scripts', 'storage-replacement.test.mjs')
+            path.join(ROOT, 'scripts', 'storage-replacement.test.mjs'),
+            path.join(ROOT, 'scripts', 'kraken-upgrade.test.mjs'),
+            path.join(ROOT, 'scripts', 'kraken-ops.test.mjs'),
+            path.join(ROOT, 'scripts', 'kraken-calculator-parity.test.mjs'),
+            path.join(ROOT, 'scripts', 'kraken-public-transports.test.mjs'),
+            path.join(ROOT, 'scripts', 'kraken-recall.test.mjs'),
+            path.join(ROOT, 'scripts', 'kraken-remote-mcp.test.mjs'),
+            path.join(ROOT, 'scripts', 'kraken-managed-files.test.mjs'),
+            path.join(ROOT, 'scripts', 'kraken-team-parity.test.mjs'),
+            path.join(ROOT, 'scripts', 'kraken-field-team.test.mjs'),
+            path.join(ROOT, 'scripts', 'kraken-canvas-book.test.mjs'),
+            path.join(ROOT, 'scripts', 'kraken-inline-upload.test.mjs'),
+            path.join(ROOT, 'scripts', 'kraken-upload-sampler.test.mjs'),
+            path.join(ROOT, 'scripts', 'kraken-upload-workbook.test.mjs'),
+            path.join(ROOT, 'scripts', 'kraken-tabular-report.test.mjs'),
+            path.join(ROOT, 'packages', 'harness', 'test', 'native-playbook-assignment.test.mjs'),
+            path.join(ROOT, 'packages', 'harness', 'runtime', 'native-tabular-report.test.mjs'),
+            path.join(ROOT, 'packages', 'harness', 'runtime', 'native-upload-plot.test.mjs'),
+            path.join(ROOT, 'packages', 'harness', 'runtime', 'native-numeric-code.test.mjs'),
+            path.join(ROOT, 'packages', 'harness', 'runtime', 'native-worker-slots.test.mjs'),
+            path.join(ROOT, 'scripts', 'kraken-native-heading-outline.test.mjs'),
+            path.join(ROOT, 'packages', 'harness', 'run-artifacts.test.mjs'),
+            path.join(ROOT, 'packages', 'harness', 'record-files-postgres.test.mjs'),
+            path.join(ROOT, 'packages', 'harness', 'worker-overlap-postgres.test.mjs'),
+            path.join(ROOT, 'packages', 'harness', 'session-context.test.mjs'),
+            path.join(ROOT, 'packages', 'harness', 'runtime', 'native-memory.test.mjs'),
+            path.join(ROOT, 'scripts', 'kraken-native-canvas.test.mjs'),
+            path.join(ROOT, 'scripts', 'kraken-native-local-memory.test.mjs'),
+            path.join(ROOT, 'scripts', 'kraken-local-research-prediction.test.mjs'),
+            path.join(ROOT, 'packages', 'harness', 'test', 'pinned', 'native-analyst.test.mjs')
         ]
     },
     {
@@ -527,7 +558,7 @@ function parseArgs(argv) {
             console.log('pnpm verify [--fast] [--skip <step>]')
             console.log(`steps: ${STEPS.map((step) => step.name).join(', ')}`)
             console.log(
-                '--fast runs lint, boundaries, typecheck, verify-test, eval-routes, harness-queue-trace, website-docs, chat-widget, versioning, version-consistency, harness-langsmith, hermes-vendor, unit, server-settings-ui, media-size, handoff-test, render-blueprint, and identity-migration'
+                '--fast runs lint, boundaries, typecheck, verify-test, eval-routes, harness-queue-trace, website-docs, chat-widget, versioning, version-consistency, harness-langsmith, native-source, unit, server-settings-ui, media-size, handoff-test, render-blueprint, and identity-migration'
             )
             console.log('--fast skips the build step, so it needs a prior pnpm build.')
             console.log('unit Jest workers default to 50%. Set CUTTLELY_VERIFY_JEST_WORKERS to a positive integer or a percentage.')

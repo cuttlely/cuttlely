@@ -69,17 +69,16 @@ const streamUploadedFile = async (req: Request, res: Response, next: NextFunctio
 
         // Set Content-Disposition header - force attachment for download
         const inlineImage = download ? undefined : inlineImageType(fileName)
-        if (download) {
-            res.setHeader('Content-Disposition', contentDisposition(fileName, { type: 'attachment' }))
-        } else if (inlineImage) {
+        if (inlineImage) {
             // A raster image without download=true is shown in place (an image link in an Orchestrate or A2A answer),
             // with its own type and no sniffing. Other files, SVG included, stay attachments.
             res.setHeader('Content-Disposition', contentDisposition(fileName, { type: 'inline' }))
             res.setHeader('Content-Type', inlineImage)
-            res.setHeader('X-Content-Type-Options', 'nosniff')
         } else {
             res.setHeader('Content-Disposition', contentDisposition(fileName))
+            res.setHeader('Content-Type', 'application/octet-stream')
         }
+        res.setHeader('X-Content-Type-Options', 'nosniff')
         const fileStream = await streamStorageFile(chatflowId, chatId, fileName, orgId)
 
         if (!fileStream) throw new AppError(StatusCodes.INTERNAL_SERVER_ERROR, `Error: streamStorageFile`)

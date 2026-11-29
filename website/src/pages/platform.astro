@@ -1,0 +1,75 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
+import PlatformMap from '../components/PlatformMap.astro'
+import BrandSplash from '../components/BrandSplash.astro'
+import { actionLine, platform, siteTitle, towers } from '../data/brands.mjs'
+import { productContent } from '../data/product-content.mjs'
+---
+
+<StarlightPage frontmatter={{ title: siteTitle, description: platform.summary, template: 'splash', tableOfContents: false }} hasSidebar={false}>
+    <div class="cl-home cl-platform-page not-content">
+        <div class="cl-product-splash-layout">
+        <div>
+        <p class="cl-kicker">{platform.edition} · {platform.identity}</p>
+        <h1 id="_top" class="cl-display">{platform.headline}</h1>
+        <p class="cl-platform-lead"><em>{platform.tagline}</em></p>
+        <p class="cl-platform-actions">{actionLine}</p>
+        <p class="cl-availability"><strong>{platform.status}.</strong> {platform.availability} <a href="/changelog/">Current releases</a>.</p>
+        </div>
+        <BrandSplash brand={platform} />
+        </div>
+        <section class="cl-section" aria-labelledby="platform-map-title">
+            <h2 id="platform-map-title">One engine. An entire platform.</h2>
+            <PlatformMap />
+        </section>
+        <section aria-labelledby="platform-identities-title">
+            <h2 id="platform-identities-title">Specialized capabilities</h2>
+            <p>Compose the capabilities your application needs around Chromata’s native execution core.</p>
+            <table class="cl-platform-identities">
+                <thead><tr><th scope="col">Brand</th><th scope="col">Product identity</th><th scope="col">Action</th></tr></thead>
+                <tbody>
+                    <tr><th scope="row">{platform.name}</th><td>{platform.identity}</td><td>{platform.action}</td></tr>
+                    {towers.map(({ name, identity, action, url }) => (
+                        <tr><th scope="row"><a href={url}>{name}</a></th><td>{identity}</td><td>{action}</td></tr>
+                    ))}
+                </tbody>
+            </table>
+            <p><strong>{platform.summary}</strong></p>
+        </section>
+        <section class="cl-section" aria-labelledby="platform-capabilities-title">
+            <p class="cl-kicker">Explore the responsibilities</p>
+            <h2 id="platform-capabilities-title">What each product brings to your application</h2>
+            <div class="cl-platform-capabilities">
+                {towers.map((tower) => <article style={`--tower-accent: ${tower.accent}`}>
+                    <p class="cl-kicker">{tower.name} — {tower.action}</p>
+                    <h3>{tower.tagline}</h3>
+                    <p>{productContent[tower.slug].overview}</p>
+                    <ul>{productContent[tower.slug].highlights.map((highlight) => <li>{highlight}</li>)}</ul>
+                    <div class="cl-resource-links"><a href={`${tower.url}#capabilities`}>Capabilities</a><a href={`${tower.url}#demos`}>Videos</a><a href={`${tower.url}#tutorials`}>Tutorials</a></div>
+                </article>)}
+            </div>
+            <div class="cl-actions"><a class="cl-button cl-button-primary" href={platform.learn}>Explore every video and tutorial</a><a class="cl-button cl-button-ghost" href="/quickstart/">Start building</a></div>
+        </section>
+        <section class="cl-section" aria-labelledby="unite-title">
+            <p class="cl-kicker">{platform.name} — {platform.action}</p>
+            <h2 id="unite-title">{platform.signoff}</h2>
+            <div class="cl-actions">
+                <a class="cl-button cl-button-primary" href={platform.docs}>Read the brand architecture</a>
+                <a class="cl-button cl-button-ghost" href="/quickstart/">Start building</a>
+            </div>
+        </section>
+    </div>
+</StarlightPage>
+
+<style>
+    .cl-platform-identities {
+        width: 100%;
+        margin-block: 1.25rem;
+        border-collapse: collapse;
+    }
+    .cl-platform-identities :is(th, td) {
+        padding: 0.55rem 0.65rem 0.55rem 0;
+        border-block-end: 1px solid var(--cuttlely-border);
+        text-align: start;
+    }
+</style>

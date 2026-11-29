@@ -1,42 +1,159 @@
 ---
-// Replaces Starlight's social icons slot in the header: text links to the main pages, then the GitHub icon.
 import Default from '@astrojs/starlight/components/SocialIcons.astro'
+import { chromata, platform, towers } from '../data/brands.mjs'
 
 const path = Astro.url.pathname
-const links = [
-    { label: 'Docs', href: '/docs/', active: path.startsWith('/docs/') },
-    { label: 'Quickstart', href: '/quickstart/', active: path.startsWith('/quickstart/') },
-    { label: 'Changelog', href: '/changelog/', active: path.startsWith('/changelog/') },
-    { label: 'FAQ', href: '/faq/', active: path.startsWith('/faq/') }
+const mainLinks = [
+    { label: 'Chromata', href: chromata.url },
+    { label: 'Developers', href: '/developers/' },
+    { label: 'Learn', href: platform.learn },
+    { label: 'Docs', href: '/docs/' }
+]
+const start = '/quickstart/'
+const otherTowers = towers.filter(({ url }) => url !== chromata.url)
+const platformLinks = [
+    { label: 'Platform overview', href: platform.url },
+    { label: 'Enterprise', href: '/enterprise/' }
 ]
 ---
 
-<nav class="cl-header-links" aria-label="Main">
-    {
-        links.map((link) => (
-            <a href={link.href} aria-current={link.active ? 'page' : undefined}>
-                {link.label}
-            </a>
-        ))
-    }
+<nav class="cl-header-links" aria-label="Site">
+    <details class="cl-platform-menu" data-site-menu>
+        <summary><span class="cl-menu-label-desktop">Platform</span><span class="cl-menu-label-mobile">Menu</span></summary>
+        <div class="cl-menu-panel">
+            <ul class="cl-menu-mobile">
+                <li><a class="cl-nav-start" href={start} aria-current={path === start ? 'page' : undefined}>Get Started</a></li>
+                {mainLinks.map(({ label, href }) => (
+                    <li><a href={href} aria-current={path === href ? 'page' : undefined}>{label}</a></li>
+                ))}
+            </ul>
+            <ul>
+                {platformLinks.map(({ label, href }) => (
+                    <li><a href={href} aria-current={path === href ? 'page' : undefined}>{label}</a></li>
+                ))}
+            </ul>
+            <ul class="cl-menu-towers" aria-label="Other technology towers">
+                {otherTowers.map(({ name, url, action }) => (
+                    <li><a href={url} aria-current={path === url ? 'page' : undefined}><strong>{name}</strong><span>{action}</span></a></li>
+                ))}
+            </ul>
+        </div>
+    </details>
+    {mainLinks.map(({ label, href }) => (
+        <a class="cl-nav-desktop" href={href} aria-current={path === href ? 'page' : undefined}>{label}</a>
+    ))}
+    <a class="cl-nav-desktop cl-nav-start" href={start} aria-current={path === start ? 'page' : undefined}>Get Started</a>
 </nav>
-<Default />
+<span class="cl-desktop-social"><Default /></span>
+
+<script is:inline type="module" src="/site-menu.js"></script>
 
 <style>
     .cl-header-links {
         display: flex;
-        gap: 1.25rem;
         align-items: center;
+        gap: clamp(0.65rem, 1vw, 1rem);
         margin-inline-end: 0.25rem;
+        font-size: var(--sl-text-sm);
+        font-weight: 650;
     }
-    .cl-header-links a {
+    :global(.mobile-preferences) .cl-header-links {
+        display: none;
+    }
+    .cl-header-links a,
+    .cl-platform-menu summary {
         color: var(--sl-color-gray-2);
         text-decoration: none;
-        font-size: var(--sl-text-sm);
-        font-weight: 600;
+        white-space: nowrap;
     }
     .cl-header-links a:hover,
-    .cl-header-links a[aria-current='page'] {
+    .cl-header-links a[aria-current='page'],
+    .cl-platform-menu summary:hover,
+    .cl-platform-menu[open] summary {
         color: var(--sl-color-text-accent);
+    }
+    .cl-header-links .cl-nav-start {
+        border-radius: 0.6rem;
+        padding: 0.4rem 0.7rem;
+        background: var(--cuttlely-fill);
+        color: var(--cuttlely-fill-label);
+    }
+    .cl-header-links .cl-nav-start:hover {
+        background: var(--cuttlely-fill-hover);
+        color: var(--cuttlely-fill-label);
+    }
+    .cl-platform-menu {
+        position: relative;
+    }
+    .cl-platform-menu summary {
+        cursor: pointer;
+    }
+    .cl-menu-panel {
+        position: absolute;
+        z-index: 20;
+        inset-inline-start: 0;
+        inset-block-start: calc(100% + 0.8rem);
+        width: min(16rem, 88vw);
+        max-height: calc(100dvh - var(--sl-nav-height) - 1rem);
+        overflow-y: auto;
+        padding: 0.45rem;
+        background: var(--sl-color-bg-nav);
+        border: 1px solid var(--sl-color-hairline-light);
+        border-radius: 0.85rem;
+        box-shadow: 0 12px 30px #0003;
+    }
+    .cl-menu-panel ul {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+    }
+    .cl-menu-panel ul + ul {
+        margin-block-start: 0.35rem;
+        padding-block-start: 0.35rem;
+        border-block-start: 1px solid var(--sl-color-hairline-light);
+    }
+    .cl-menu-panel a {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.55rem 0.65rem;
+        border-radius: 0.45rem;
+    }
+    .cl-menu-panel a:hover {
+        background: var(--sl-color-gray-6);
+    }
+    .cl-menu-towers span {
+        color: var(--sl-color-gray-3);
+        font-weight: 500;
+    }
+    .cl-menu-mobile,
+    .cl-menu-label-mobile {
+        display: none;
+    }
+    @media (min-width: 64rem) {
+        .cl-menu-panel .cl-menu-mobile + ul {
+            margin: 0;
+            padding: 0;
+            border: 0;
+        }
+    }
+    @media (max-width: 63.99rem) {
+        .cl-nav-desktop,
+        .cl-desktop-social,
+        .cl-menu-label-desktop {
+            display: none;
+        }
+        .cl-menu-mobile {
+            display: block;
+        }
+        .cl-menu-label-mobile {
+            display: inline;
+        }
+        .cl-menu-panel {
+            position: fixed;
+            inset-inline-start: auto;
+            inset-inline-end: 1rem;
+            inset-block-start: var(--sl-nav-height);
+        }
     }
 </style>

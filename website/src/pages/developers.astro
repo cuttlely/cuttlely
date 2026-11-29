@@ -1,0 +1,44 @@
+---
+import { Code } from '@astrojs/starlight/components'
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
+const submit = `curl -sS --fail-with-body "$CUTTLELY_URL/api/v1/harnesses/bakery-team/runs/async" \\
+  -H "Authorization: Bearer $CUTTLELY_API_KEY" \\
+  -H 'Content-Type: application/json' \\
+  -d '{"question":"How many rye loaves did we sell last Saturday?"}'`
+const readResult = `# Set RESULT_PATH to the resultUrl returned by the accepted request.
+curl -sS -i "$CUTTLELY_URL$RESULT_PATH" \\
+  -H "Authorization: Bearer $CUTTLELY_API_KEY"`
+
+---
+
+<StarlightPage frontmatter={{ title: 'Develop with Chromata', description: 'Use the Cuttlely API to give your application a persistent agent team.', template: 'splash', tableOfContents: false }} hasSidebar={false}>
+    <div class="cl-home cl-platform-page">
+        <h1 id="_top" class="cl-display">Develop with Chromata</h1>
+        <p class="cl-platform-lead">Use the Cuttlely API to give your application a persistent agent team.</p>
+        <h2>Connect a published team</h2>
+<ol>
+<li>Build and publish a harness. Configure models and tools on the Cuttlely server.</li>
+<li>Call <code>POST /api/v1/harnesses/:name/runs</code> from your application server with <code>question</code> and optionally <code>chatId</code> and <code>streaming</code>.</li>
+<li>Keep the key server-side and reuse the same caller-owned chat ID for follow-up named runs. Direct canvas predictions use the chat ID and session token from <code>harness.recorded</code>.</li>
+<li>Read progress events and the completed answer. Direct harness canvas streams deliver the completed answer in <code>harness.final</code> and supported files in <code>artifacts</code>.</li>
+<li>For background work, submit to <code>POST /api/v1/harnesses/:name/runs/async</code>. Poll the returned <code>resultUrl</code> until <code>finished</code> is true, respecting <code>Retry-After</code>. Inspect <code>status</code>, the answer and any supported artifacts.</li>
+</ol>
+<p>With access-key enforcement enabled, grant only the published harness and the scopes and workspace permissions required by its route. For a published prediction flow, grant access to that flow and the underlying harness as documented. Protected evidence depends on the configured source and output contract.</p>
+<p><a href="/docs/api/">Copy runnable API requests and read response contracts</a> · <a href="/docs/reference/access-keys/">Configure scoped access</a></p>
+<h2 id="choose-execution-mode">Choose an execution mode</h2>
+<p>The named harness <code>/runs</code> and <code>/runs/async</code> endpoints accept <code>"mode": "router"</code> or <code>"mode": "agent"</code> in the JSON body. Omit <code>mode</code> for Router Mode. Use Agent Mode for text requests that need a chief to reason and delegate dynamically. Use Router Mode for image input.</p>
+<p><a href="/chromata/#execution-modes">Compare the execution modes</a> · <a href="/docs/how-to/harness-agent-mode/">Agent Mode request example and limits</a></p>
+<h2>Run work in the background</h2>
+<p>Submit a question to your published harness. The server returns <code>202 Accepted</code> with the queued run ID, its conversation ID and its relative <code>resultUrl</code>.</p>
+<Code code={submit} lang="bash" />
+<p>Use the same credential to read the result. While work is running, <code>finished</code> is false and <code>result</code> is null. Check <code>status</code> when it finishes and handle failures before reading the answer.</p>
+<Code code={readResult} lang="bash" />
+<p>For workflows that produce files or verified evidence, use the fields defined for that route. The <a href="/docs/reference/trusted-outputs/">trusted outputs guide</a> covers configured source contracts and delivery limits.</p>
+<h2>Integrate through MCP</h2>
+<p>Opt in to expose a published flow through its Streamable HTTP MCP endpoint. It runs the published flow as a tool call. Use the flow’s configured token and rate limit.</p>
+<p><a href="/docs/api/#mcp-endpoint">MCP endpoint and client setup</a> · <a href="/docs/how-to/orchestrate/">IBM watsonx Orchestrate walkthrough</a></p>
+<h2>Deployment boundary</h2>
+<p>Chromata is consumed through Cuttlely’s server and configured workers. Cuttlely resolves workspace identity, published team configuration, models and provider credentials, registered tools, conversation storage and managed artifact delivery. Independent packages, CLI, SDK and managed runtime distribution are potential future interfaces.</p>
+<p><a href="/docs/reference/chromata-architecture/">Architecture and standalone readiness</a></p>
+    </div>
+</StarlightPage>

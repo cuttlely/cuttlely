@@ -7,15 +7,13 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import sharp from 'sharp'
+import { platform } from '../src/data/brands.mjs'
 
 const SITE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const REPO = path.resolve(SITE, '..')
 const WIDTH = 1200
 const HEIGHT = 630
 const OUT = path.join(SITE, 'public', 'social', 'og-light.png')
-const HEADLINE = 'Your applications'
-const HEADLINE_ACCENT = 'deserve agents'
-const SUBLINE = 'Context-aware agent orchestration. Open source, Apache-2.0.'
 
 function fontFace(fontFile, family) {
     const abs = path.resolve(fontFile).split(path.sep).join('/')
@@ -33,8 +31,9 @@ function pickFont() {
     return { file: null, family: 'sans-serif' }
 }
 
-export async function renderOg({ out = OUT } = {}) {
-    const logoPath = path.join(REPO, 'assets', 'brand', 'logo', 'cuttlely-logo-horizontal.svg')
+export async function renderOg({ out = OUT, theme = 'light' } = {}) {
+    const dark = theme === 'dark'
+    const logoPath = path.join(REPO, 'assets', 'brand', 'logo', `cuttlely-logo-horizontal${dark ? '-dark' : ''}.svg`)
     const mascotPath = path.join(SITE, 'src', 'assets', 'cuttlely-mascot-primary-1024.webp')
     if (!fs.existsSync(logoPath)) throw new Error(`missing logo: ${logoPath}`)
     if (!fs.existsSync(mascotPath)) throw new Error(`missing mascot: ${mascotPath}`)
@@ -48,33 +47,32 @@ export async function renderOg({ out = OUT } = {}) {
     await sharp(logoPath).resize({ width: 280, withoutEnlargement: true }).png().toFile(logoPng)
     await sharp(mascotPath).resize({ width: 520, withoutEnlargement: true }).png().toFile(mascotPng)
 
-    const subFirst = 'Context-aware agent orchestration.'
-    const subSecond = 'Open source, Apache-2.0.'
-    if (`${subFirst} ${subSecond}` !== SUBLINE) throw new Error('og subline wrap must match the approved line')
     const textSvgWrapped = Buffer.from(
         `<svg width="${WIDTH}" height="${HEIGHT}" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#F8F5FF"/>
-      <stop offset="55%" stop-color="#F5F8FE"/>
-      <stop offset="100%" stop-color="#EAF1FF"/>
+      <stop offset="0%" stop-color="${dark ? '#181236' : '#F8F5FF'}"/>
+      <stop offset="55%" stop-color="${dark ? '#0c0f26' : '#F5F8FE'}"/>
+      <stop offset="100%" stop-color="${dark ? '#121e40' : '#EAF1FF'}"/>
     </linearGradient>
     <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#6A3DF2"/>
-      <stop offset="100%" stop-color="#3B4FE0"/>
+      <stop offset="0%" stop-color="${dark ? '#bca0ff' : '#6A3DF2'}"/>
+      <stop offset="100%" stop-color="${dark ? '#8fcaff' : '#3B4FE0'}"/>
     </linearGradient>
   </defs>
   <style>
     ${face}
-    .ink { font-family: '${font.family}', sans-serif; font-weight: 800; fill: #0A0D1E; }
+    .ink { font-family: '${font.family}', sans-serif; font-weight: 800; fill: ${dark ? '#f5f8fe' : '#0A0D1E'}; }
     .accent { font-family: '${font.family}', sans-serif; font-weight: 800; fill: url(#accent); }
-    .sub { font-family: '${font.family}', sans-serif; font-weight: 600; fill: #4A5578; }
+    .sub { font-family: '${font.family}', sans-serif; font-weight: 600; fill: ${dark ? '#cbd4e6' : '#4A5578'}; }
   </style>
   <rect width="${WIDTH}" height="${HEIGHT}" fill="url(#bg)"/>
-  <text x="72" y="310" class="ink" font-size="52">${HEADLINE}</text>
-  <text x="72" y="378" class="accent" font-size="52">${HEADLINE_ACCENT}</text>
-  <text x="72" y="450" class="sub" font-size="26">${subFirst}</text>
-  <text x="72" y="490" class="sub" font-size="26">${subSecond}</text>
+  <text x="72" y="185" class="sub" font-size="26">${platform.edition}</text>
+  <text x="72" y="275" class="ink" font-size="48">The native platform</text>
+  <text x="72" y="337" class="ink" font-size="48">for agentic applications.</text>
+  <text x="72" y="399" class="accent" font-size="48">Powered by Chromata.</text>
+  <text x="72" y="470" class="sub" font-size="25">Built for developers.</text>
+  <text x="72" y="520" class="sub" font-size="25">Engineered for enterprise.</text>
 </svg>`
     )
 

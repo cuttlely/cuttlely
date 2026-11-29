@@ -19,9 +19,8 @@ const SIX_314 = [
 const OLDER_FILE_WRITE = 'GHSA-8vvx-qvq9-5948'
 
 describe('FAQ page wiring', () => {
-    it('is a repository page, and the header, footer and site config point at /faq/', () => {
+    it('is a repository page, and the footer and site config point at /faq/', () => {
         assert.equal(fs.existsSync(path.join(REPO, 'FAQ.md')), true)
-        assert.match(fs.readFileSync(path.join(SITE, 'src/components/HeaderLinks.astro'), 'utf8'), /href: '\/faq\/'/)
         assert.match(fs.readFileSync(path.join(SITE, 'src/components/SiteFooter.astro'), 'utf8'), /href="\/faq\/"/)
         assert.match(fs.readFileSync(path.join(SITE, 'scripts/site-config.mjs'), 'utf8'), /'FAQ\.md': '\/faq\/'/)
     })
@@ -35,7 +34,8 @@ describe('FAQ page wiring', () => {
         assert.match(faq, /### Can I bring flows I already built\?/)
         assert.doesNotMatch(faq, /GHSA-ppmg-4cx6-95hh/)
         assert.doesNotMatch(faq, /github\.com\/advisories\//)
-        assert.match(faq, /Cuttlely is open source under Apache-2\.0\. The bundled agent runtime is Hermes \(MIT\)/)
+        assert.match(faq, /Cuttlely is open source under Apache-2\.0\. Cuttlely maintains the native execution runtime\./)
+        assert.doesNotMatch(faq, /bundle Hermes/i)
         assert.match(faq, /lean context means fewer tokens in our \[internal benchmarks\]/)
         assert.doesNotMatch(faq, /Cuttlely Cloud/)
         assert.doesNotMatch(faq, /waitlist/)

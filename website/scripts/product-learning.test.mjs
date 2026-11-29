@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { test } from 'node:test'
+import { anchor, towers } from '../src/data/brands.mjs'
+import { demoLibrary, productContent } from '../src/data/product-content.mjs'
+import { visibleText } from './check-site.mjs'
+
+const site = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const repo = path.resolve(site, '..')
+
+test('the launch presentation uses Anchor and Grasp and retains the 2.0 feature scope', (t) => {
+    assert.deepEqual(
+        towers.map(({ name }) => name),
+        ['STUDIO', 'CHROMATA', 'ANCHOR', 'GRASP', 'SQWD']
+    )
+    assert.ok(towers.filter(({ slug }) => slug !== 'sqwd').every(({ status }) => status === 'Included'))
+    assert.match(towers.find(({ slug }) => slug === 'grasp').availability, /Experimental, default-off BETA/)
+    for (const route of ['/', '/platform/', '/learn/', '/introducing-2-0/', '/enterprise/', anchor.docs, ...towers.map(({ url }) => url)]) {
+        const file = path.join(site, `dist${route}index.html`)
+        if (!fs.existsSync(file)) return t.skip('build the website to check rendered launch copy')
+        assert.doesNotMatch(visibleText(fs.readFileSync(file, 'utf8')), /\b(?:PRISM|IRIDIA)\b|iridophores?|\bin development\b|\bPlanned\b/i)
+    }
+})
+
+test('Anchor uses its full product name, taglines and shared icon', (t) => {
+    assert.equal(anchor.fullName, 'Cuttlely Anchor')
+    assert.equal(anchor.identity, 'Trusted Intelligence Engine')
+    assert.equal(anchor.action, 'Verify')
+    assert.equal(anchor.tagline, 'Intelligence anchored in evidence.')
+    assert.equal(anchor.positioning, "Don't let intelligence drift.")
+    const asset = fs.readFileSync(path.join(repo, 'assets/brand/logo/cuttlely-anchor-mark.svg'), 'utf8')
+    for (const d of anchor.icon.paths) assert.ok(asset.includes(`d="${d}"`))
+    const file = path.join(site, `dist${anchor.url}index.html`)
+    if (!fs.existsSync(file)) return t.skip('build the website to check rendered Anchor product page')
+    const html = fs.readFileSync(file, 'utf8')
+    assert.match(html, /<h1[^>]*>Cuttlely Anchor<\/h1>/)
+    for (const d of anchor.icon.paths) assert.ok(html.includes(`d="${d}"`))
+})
+
+test('legacy product and documentation URLs redirect to Anchor and Grasp', (t) => {
+    for (const [legacy, canonical] of [
+        ['/iridia/', '/anchor/'],
+        ['/products/iridia/', '/anchor/'],
+        ['/docs/products/iridia/', '/docs/products/anchor/'],
+        ['/products/prism/', '/grasp/'],
+        ['/docs/products/prism/', '/docs/products/grasp/']
+    ]) {
+        const file = path.join(site, `dist${legacy}index.html`)
+        if (!fs.existsSync(path.join(site, 'dist/index.html'))) return t.skip('build the website to check redirects')
+        const html = fs.readFileSync(file, 'utf8')
+        assert.ok(html.includes(`url=${canonical}`), legacy)
+    }
+})
+
+function filesUnder(dir) {
+    return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const file = path.join(dir, entry.name)
+        return entry.isDirectory() ? filesUnder(file) : [file]
+    })
+}
+
+test('the learning library retains every full narrated MP4 recording in the repository media library', () => {
+    const recorded = filesUnder(path.join(site, 'public/media'))
+        .filter((file) => file.endsWith('.mp4') && !file.endsWith('-loop.mp4'))
+        .map((file) => `/${path.relative(path.join(site, 'public'), file).split(path.sep).join('/')}`)
+        .sort()
+    assert.deepEqual(
+        Object.values(demoLibrary)
+            .map(({ file }) => file)
+            .sort(),
+        recorded
+    )
+    const associated = new Set(Object.values(productContent).flatMap(({ demos }) => demos))
+    assert.deepEqual([...associated].sort(), Object.keys(demoLibrary).sort(), 'every recording has a tower context')
+    for (const demo of Object.values(demoLibrary)) {
+        for (const resource of [demo.file, demo.poster, demo.captions].filter(Boolean)) {
+            assert.ok(fs.existsSync(path.join(site, 'public', resource)), resource)
+        }
+    }
+})
+
+test('the built learning page exposes every task guide and recorded demonstration', (t) => {
+    const file = path.join(site, 'dist/learn/index.html')
+    if (!fs.existsSync(file)) return t.skip('build the website to check rendered inventory coverage')
+    const html = fs.readFileSync(file, 'utf8')
+    const index = html.match(/<section id="all-guides"[\s\S]*?<\/section>/)?.[0]
+    assert.ok(index, 'complete guide index is rendered')
+    for (const name of fs.readdirSync(path.join(repo, 'docs/how-to')).filter((name) => name.endsWith('.md') && name !== 'README.md')) {
+        assert.ok(index.includes(`href="/docs/how-to/${name.replace(/\.md$/, '')}/"`), name)
+    }
+    for (const id of Object.keys(demoLibrary)) assert.ok(html.includes(`data-demo-id="${id}"`), id)
+})
+
+test('each built product page retains capabilities, assigned demos and actionable tutorials', (t) => {
+    for (const tower of towers) {
+        const file = path.join(site, `dist${tower.url}index.html`)
+        if (!fs.existsSync(file)) return t.skip('build the website to check product content')
+        const html = fs.readFileSync(file, 'utf8')
+        const content = productContent[tower.slug]
+        for (const section of ['capabilities', 'in-practice', 'demos', 'tutorials'])
+            assert.ok(html.includes(`id="${section}"`), `${tower.name}: ${section}`)
+        for (const demo of content.demos) assert.ok(html.includes(`data-demo-id="${demo}"`), `${tower.name}: ${demo}`)
+        for (const tutorial of content.tutorials) assert.ok(html.includes(`href="${tutorial.href}"`), `${tower.name}: ${tutorial.title}`)
+        assert.ok(html.includes(`href="${content.walkthrough.href}"`), `${tower.name}: starting tutorial`)
+    }
+})

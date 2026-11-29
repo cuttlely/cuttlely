@@ -230,3 +230,25 @@ test('a disposable boot binds its own gateway even when the inherited gateway po
         fs.rmSync(root, { recursive: true, force: true })
     }
 })
+
+test('a terminated fixture cannot claim another listener as ready', { skip: process.platform === 'win32' }, async () => {
+    const { spawn } = await import('node:child_process')
+    const { once } = await import('node:events')
+    const { createServer } = await import('node:http')
+    const { waitForPing } = await import('./upgrade-check.mjs')
+    const replacement = createServer((_request, res) => res.end('pong'))
+    replacement.listen(0, '127.0.0.1')
+    await once(replacement, 'listening')
+    try {
+        const child = spawn(process.execPath, ['-e', "process.kill(process.pid, 'SIGTERM')"], { stdio: 'ignore' })
+        await once(child, 'exit')
+        assert.equal(child.exitCode, null)
+        assert.equal(child.signalCode, 'SIGTERM')
+        await assert.rejects(
+            waitForPing('http://127.0.0.1:' + replacement.address().port, { child, logs: [] }),
+            /exited SIGTERM before ping/
+        )
+    } finally {
+        await new Promise((resolve) => replacement.close(resolve))
+    }
+})

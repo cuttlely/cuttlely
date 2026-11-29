@@ -11,6 +11,20 @@ Cuttlely orchestrates teams of AI agents and controls what context each one sees
 
 New here? Start with [Your first 10 minutes](../README.md#your-first-10-minutes), or watch a customer care team resolve a late-order complaint in about a minute with [Try the demo](./how-to/try-the-demo.md). Building an app? Start with the [API guide](./api.md), then [Use a team from your app](../README.md#use-a-team-from-your-app). The harness [Prediction API](./how-to/harnesses.md#prediction-api) section is the reference for harness responses and stream events. Every task guide, including 1.7.13 agent mode, reusable Try profiles and runtime limits, the 1.7.12 roster stdio-framing and ETL concurrency fixes, the 1.7.11 runtime startup fix, 1.7.10 health-check and runtime-recovery changes, 1.7.9 standalone Harness tracing, ETL recovery, first-owner setup and import/operator fixes, 1.7.8 GitHub branch selection, the 1.7.7 chat cancellation fix, the 1.7.6 import, unpublished-harness preview, password reset and team-administration improvements, the 1.7.5 follow-up prompt fix, the 1.7.4 analyst, import and Try the demo fixes, earlier 1.7.3 canvas and import fixes, 1.7.2 tool-event, dialog and flow-to-flow access fixes, 1.7.1 access-key fixes and 1.7.0 security-exception requirements, is listed in [How-to guides](./how-to/README.md).
 
+## The anatomy of intelligence
+
+Chromata is the native execution foundation for agent workloads in the upcoming 2.0 release. Applications integrate through the Cuttlely server. [Chromata architecture and deployment boundary](./reference/chromata-architecture.md).
+
+-   [STUDIO — Design](./products/studio.md): development capabilities, demonstrations and tutorials.
+-   [CHROMATA — Execute](./products/chromata.md): agent execution, run inspection and native canary guidance.
+-   [ANCHOR — Verify](./products/anchor.md): source-bound outputs, import checks and evaluation tutorials.
+-   [GRASP — Understand](./products/grasp.md): analysts, tables, reports and Experimental dashboards.
+-   [SQWD — Scale](./products/sqwd.md): deployment foundations, operation and recovery.
+
+_Specialized by design. United by Cuttlely._ CUTTLELY is the Native Agentic Application Platform that unites STUDIO — Design, CHROMATA — Execute, ANCHOR — Verify, GRASP — Understand and SQWD — Scale. Compose the interconnected domains your application needs.
+
+[Canonical brand architecture and availability](./reference/brand-architecture.md) records the official identities, six taglines, visual personalities and release status. The implementation guides below describe supported features, actual UI labels and operating requirements. **United by Cuttlely.**
+
 ## Build
 
 -   [Tune and publish an agent team](./how-to/tune-agent-team.md). Choose tested SQL, direct answers, pin-first rules or source-preserved reports and files, coordinate limits, call Live through the API, and check a draft before publishing.
@@ -48,6 +62,8 @@ New here? Start with [Your first 10 minutes](../README.md#your-first-10-minutes)
 
 ## Reference
 
+-   [Chromata architecture](./reference/chromata-architecture.md). Native execution, integration boundaries, external workers and standalone readiness.
+
 -   [Access keys](./reference/access-keys.md). One inbound API/SDK key list per workspace, resource and operation grants, expiry, rotation/revocation, caller allowlists, quotas, counters and audit events. Enforcement is default-off; restored-backup diagnostics and shadow comparison precede opt-in.
 
 -   [History settings](./reference/versioning-settings.md), [History API](./reference/versioning-api.md), [Drafts API](./reference/drafts-api.md) ([question history](./reference/drafts-api.md#question-history) and a check started with `questionIds`) and [Version files](./reference/version-files.md).
@@ -71,7 +87,7 @@ New here? Start with [Your first 10 minutes](../README.md#your-first-10-minutes)
 -   [What Cuttlely connects to](../SECURITY.md#what-cuttlely-connects-to). Every outbound connection, when it happens, and how to turn it off.
 -   [Credits](../CREDITS.md). The open-source projects Cuttlely builds on, with their licenses and links.
 -   [Updating the model list](./reference/model-list.md). For maintainers: the model dropdowns and prices come from `packages/components/models.json`, kept by hand in this repository.
--   [Agent runtime upgrades](./reference/hermes-upgrades.md). For maintainers: how the bundled agent runtime is vendored and upgraded.
+-   [Native runtime upgrades](./reference/kraken-native-runtime.md). Check saved teams, provision workers and rehearse rollback.
 -   [Health baseline](./reference/health-baseline.md). For maintainers: the dependency, image and node figures recorded on 2026-10-11. CI prints the current figures and does not fail on them.
 
 ## Bring your existing flows

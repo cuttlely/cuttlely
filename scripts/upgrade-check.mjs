@@ -119,16 +119,22 @@ export async function request(url, { method = 'GET', cookie = '', body, timeoutM
     return { status: response.status, text, json, cookie: cookieHeader(response) || cookie }
 }
 
-export async function startServer(serverRoot, env, { preload = [], allocatePort = freePort } = {}) {
+export async function startServer(serverRoot, env, { preload = [], allocatePort = freePort, launcher = false } = {}) {
     // Each isolated boot gets a separate gateway as well as a separate application port.
     let gatewayPort = await allocatePort()
     while (gatewayPort === Number(env.PORT)) gatewayPort = await allocatePort()
     const serverDir = path.join(serverRoot, 'packages', 'server')
     const logs = []
     const args = [...preload.flatMap((p) => ['-r', p]), path.join(serverDir, 'bin', 'run'), 'start']
-    const child = spawn(process.execPath, args, {
+    const processEnv = { ...env, CUTTLELY_HARNESS_GATEWAY_PORT: String(gatewayPort) }
+    if (launcher && preload.length) {
+        processEnv.NODE_OPTIONS = [env.NODE_OPTIONS, ...preload.map((file) => '--require=' + JSON.stringify(file))]
+            .filter(Boolean)
+            .join(' ')
+    }
+    const child = spawn(launcher ? 'bash' : process.execPath, launcher ? [path.join(serverRoot, 'scripts/start-cuttlely.sh')] : args, {
         cwd: serverDir,
-        env: { ...env, CUTTLELY_HARNESS_GATEWAY_PORT: String(gatewayPort) },
+        env: processEnv,
         detached: true,
         stdio: ['ignore', 'pipe', 'pipe']
     })
@@ -140,7 +146,7 @@ export async function startServer(serverRoot, env, { preload = [], allocatePort 
     child.stderr.on('data', keep)
     const exited = new Promise((resolve) => child.once('exit', resolve))
     const stop = async () => {
-        if (child.exitCode !== null) return
+        if (child.exitCode !== null || child.signalCode) return
         try {
             process.kill(-child.pid, 'SIGTERM')
         } catch {
@@ -163,8 +169,8 @@ export async function waitForPing(base, server) {
     const deadline = Date.now() + BOOT_MS
     let last = ''
     while (Date.now() < deadline) {
-        if (server.child.exitCode !== null)
-            throw new Error(`server exited ${server.child.exitCode} before ping\n${server.logs.join('').slice(-4000)}`)
+        const exited = server.child.exitCode ?? server.child.signalCode
+        if (exited != null) throw new Error(`server exited ${exited} before ping\n${server.logs.join('').slice(-4000)}`)
         try {
             const res = await request(`${base}/api/v1/ping`, { timeoutMs: 2000 })
             if (res.status === 200 && res.text.includes('pong')) return

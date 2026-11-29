@@ -3,7 +3,7 @@ English | [日本語](./README.ja.md) | [한국어](./README.ko.md) | [繁體中
 <p align="center">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="./assets/brand/readme/cuttlely-readme-header-dark.png">
-<img src="./assets/brand/readme/cuttlely-readme-header-light.png" alt="Cuttlely. Context-aware agent orchestration. Open source, Apache-2.0." width="880">
+<img src="./assets/brand/readme/cuttlely-readme-header-light.png" alt="CUTTLELY 2.0. The native platform for agentic applications. Powered by Chromata. Built for developers. Engineered for enterprise." width="880">
 </picture>
 </p>
 
@@ -15,7 +15,32 @@ English | [日本語](./README.ja.md) | [한국어](./README.ko.md) | [繁體中
 [![npm](https://img.shields.io/npm/v/cuttlely)](https://www.npmjs.com/package/cuttlely)
 [![CI](https://github.com/cuttlely/cuttlely/actions/workflows/main.yml/badge.svg?branch=main)](https://github.com/cuttlely/cuttlely/actions/workflows/main.yml)
 
-Context-aware agent orchestration. Open source, Apache-2.0.
+**CUTTLELY 2.0 — Native Agentic Application Platform**
+
+**The native platform for agentic applications. Powered by Chromata.**
+
+Built for developers. Engineered for enterprise.
+
+Chromata is the scalable native agent harness at the foundation of Cuttlely 2.0. It coordinates models, specialists, tools and durable conversation state through the Cuttlely server. [Architecture and deployment boundary](./docs/reference/chromata-architecture.md).
+
+**The anatomy of intelligence.**
+
+_Specialized by design. United by Cuttlely._
+
+**Design. Execute. Verify. Understand. Scale.**
+
+| Brand        | Product identity                    | Action     |
+| ------------ | ----------------------------------- | ---------- |
+| **CUTTLELY** | Native Agentic Application Platform | Unite      |
+| **STUDIO**   | Agent Development Platform          | Design     |
+| **CHROMATA** | Scalable Native Agent Harness       | Execute    |
+| **ANCHOR**   | Trusted Intelligence Engine         | Verify     |
+| **GRASP**    | Agentic Business Intelligence       | Understand |
+| **SQWD**     | Managed Agent Infrastructure        | Scale      |
+
+**One intelligent platform. Specialized capabilities. A native execution core.**
+
+Cuttlely unites five interconnected technology domains. Compose the towers your application needs; their actions do not prescribe an execution sequence. [Brand architecture and product availability](./docs/reference/brand-architecture.md). The command below installs the current stable release. Cuttlely is open source under Apache-2.0.
 
 Cuttlely lets you build AI agent teams visually, and each agent gets only the context it needs, so you see what every run uses and costs before you publish. Replay real questions on Live and a draft, side by side, before anything changes.
 
@@ -26,6 +51,8 @@ npx cuttlely start
 Node 20+ and Docker
 
 [Get started in 10 minutes](https://cuttlely.com/quickstart/) · [Star on GitHub](https://github.com/cuttlely/cuttlely) · [Already have flows? Bring them over](https://cuttlely.com/flowise/)
+
+**2.0.0 brings native agent execution to Cuttlely through CHROMATA.** [Upgrade guide](./docs/upgrading.md#upgrading-to-200).
 
 **1.8.0 lets instance operators stop jobs and follow PostgreSQL storage upgrade progress.** [Upgrade guide](./docs/upgrading.md#upgrading-to-180).
 
@@ -51,7 +78,7 @@ Node 20+ and Docker
 
 **1.7.6 improves imported agent teams and local user administration.** **Import & verify** chooses safe date, calendar and numeric samples for saved queries, and you can test an unpublished harness before its first Publish. **User Management** adds password reset links, Disable/Reactivate controls and **View team access**. Pending invitations show their real status and their team role can be changed without inviting the person again. [Import and verify](./docs/how-to/import-verify.md) · [Manage users and teams](./docs/how-to/users-without-authkit.md). [Model cost estimates](./docs/reference/model-list.md) include the current Together AI Kimi K3 standard rates.
 
-Latest stable is **1.8.0**. Pin image `1.8.0` or install `cuttlely@1.8.0`. [1.8.0 release notes](https://github.com/cuttlely/cuttlely/releases/tag/v1.8.0) · [Changelog](./CHANGELOG.md).
+Latest stable is **2.0.0**. Pin image `2.0.0` or install `cuttlely@2.0.0`. [2.0.0 release notes](https://github.com/cuttlely/cuttlely/releases/tag/v2.0.0) · [Changelog](./CHANGELOG.md).
 
 **1.7.0 is a security-exception release. If you're upgrading from an earlier version, it needs action.** Back up the database, encryption key and settings, then read [operator onboarding and recovery](./docs/how-to/instance-operator.md) before you deploy, so you don't lock yourself out of browser administration. The full checklist, including the host-log claim, `CUTTLELY_INSTANCE_OPERATOR`, and access-key enforcement staying off by default, is in [Upgrade warnings](./docs/upgrading.md) (section "1.7.0 security-exception upgrade") and the [changelog](./CHANGELOG.md). The setup code creates only the first account, and only when local sign-in is already on at the host (Docker and `npx cuttlely start` turn this on by default). It cannot configure the service, and it does not designate the instance operator. [Sign in](./docs/how-to/sign-in.md) · [Your first 10 minutes](#your-first-10-minutes).
 
@@ -276,6 +303,7 @@ Next: [put a pipeline behind your team](./docs/how-to/etl.md), [give a specialis
 -   [Docker](./docs/how-to/docker.md). Install and run Cuttlely in one container on SQLite. `npx cuttlely` starts the same image.
 -   [Build from source and run the dev server](./docs/how-to/from-source.md). Build Cuttlely yourself, run it, and change the code with live reload.
 -   [Harnesses](./docs/how-to/harnesses.md). Build an agent team, try it, and call it from a chatflow.
+-   Check a saved team’s native-runtime compatibility, verify its tools and downloaded files, and retain a rollback path. [CHROMATA compatibility guide](./docs/reference/kraken-native-runtime.md).
 -   [Context and tokens](./docs/how-to/context-and-tokens.md). How a team keeps each prompt to the job in front of it, and where a run shows the tokens it used.
 -   [Analyst mode](./docs/how-to/analyst.md). Give a specialist its own database.
 -   [ETL](./docs/how-to/etl.md). Load, embed and search your own data.
@@ -302,7 +330,7 @@ Have flows from another tool? On **Chatflows**, the **Import** menu checks an ex
 
 Cuttlely is open source under Apache 2.0. What changed in each release is in the [changelog](./CHANGELOG.md), and which versions get fixes is in [Releases and support](./docs/releases.md). 1.3.1 carries two security fixes for versions up to 1.3.0: [GHSA-2v98-33pc-jj6f](https://github.com/cuttlely/cuttlely/security/advisories/GHSA-2v98-33pc-jj6f) and [GHSA-4p9j-8j59-gwr7](https://github.com/cuttlely/cuttlely/security/advisories/GHSA-4p9j-8j59-gwr7). The license text is in [LICENSE.md](./LICENSE.md), and attribution is in [NOTICE](./NOTICE).
 
-Cuttlely includes open-source work from Flowise, Hermes from Nous Research and React Flow. [CREDITS.md](./CREDITS.md) lists each project with its license and link.
+Cuttlely includes open-source work from Flowise and React Flow. [CREDITS.md](./CREDITS.md) lists each project with its license and link.
 
 ## Contact
 

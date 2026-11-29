@@ -1,5 +1,6 @@
 import { StatusCodes } from 'http-status-codes'
 import { omit } from 'lodash'
+import { validate as isValidUUID } from 'uuid'
 import { ICredentialReturnResponse } from '../../Interface'
 import { Credential } from '../../database/entities/Credential'
 import { WorkspaceShared } from '../../database/entities/identity'
@@ -10,18 +11,45 @@ import { decryptCredentialData, transformToCredentialEntity, mergeCredentialUpda
 import { getRunningExpressApp } from '../../utils/getRunningExpressApp'
 
 const createCredential = async (requestBody: any) => {
+    const suppliedId = requestBody.id
+    if (suppliedId != null && suppliedId !== '' && (typeof suppliedId !== 'string' || !isValidUUID(suppliedId))) {
+        throw new AppError(StatusCodes.BAD_REQUEST, 'Credential ID must be a UUID.')
+    }
     try {
-        const appServer = getRunningExpressApp()
-        const newCredential = await transformToCredentialEntity(requestBody)
-
-        if (requestBody.id) {
-            newCredential.id = requestBody.id
+        const db = getRunningExpressApp().AppDataSource
+        const repository = db.getRepository(Credential)
+        // PostgreSQL canonicalizes UUIDs. Text-backed stores retain the spelling referenced by the saved canvas.
+        const id = db.options.type === 'postgres' ? suppliedId?.toLowerCase() : suppliedId
+        const credential = await transformToCredentialEntity(requestBody, id || undefined)
+        if (id && db.options.type === 'sqlite') {
+            // SQLite's textual PK is case-sensitive. Reserve the spelling and exclude every equivalent UUID in one write.
+            const runner = db.createQueryRunner()
+            try {
+                const result = await runner.query(
+                    `INSERT INTO credential (id, name, credentialName, encryptedData, workspaceId)
+                     SELECT ?, ?, ?, ?, ?
+                     WHERE NOT EXISTS (SELECT 1 FROM credential WHERE id = ? COLLATE NOCASE)`,
+                    [id, credential.name, credential.credentialName, credential.encryptedData, credential.workspaceId, id],
+                    true
+                )
+                if (!result.affected) throw new AppError(StatusCodes.CONFLICT, 'Credential ID is unavailable.')
+                return await repository.findOneByOrFail({ id, workspaceId: credential.workspaceId })
+            } finally {
+                await runner.release()
+            }
         }
-
-        const credential = await appServer.AppDataSource.getRepository(Credential).create(newCredential)
-        const dbResponse = await appServer.AppDataSource.getRepository(Credential).save(credential)
-        return dbResponse
+        await repository.insert(credential)
+        return credential
     } catch (error) {
+        if (error instanceof AppError) throw error
+        const dbError = error as { code?: string; message?: string }
+        if (
+            dbError.code === '23505' ||
+            dbError.code === 'ER_DUP_ENTRY' ||
+            (dbError.code?.startsWith('SQLITE_CONSTRAINT') && /UNIQUE constraint failed: credential\.id/i.test(dbError.message || ''))
+        ) {
+            throw new AppError(StatusCodes.CONFLICT, 'Credential ID is unavailable.')
+        }
         throw new AppError(StatusCodes.INTERNAL_SERVER_ERROR, `Error: credentialsService.createCredential - ${getErrorMessage(error)}`)
     }
 }

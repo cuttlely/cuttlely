@@ -1,0 +1,114 @@
+.cl-execution-diagram {
+    margin: 2rem 0;
+}
+.cl-execution-diagram ol {
+    display: grid;
+    gap: 1rem;
+    list-style: none;
+    padding: 0;
+}
+.cl-execution-diagram li {
+    display: grid;
+    gap: 0.35rem;
+    padding: 1rem 1.5rem;
+    border: 1px solid var(--cuttlely-border);
+    border-inline-start: 4px solid var(--cuttlely-violet);
+    border-radius: 0.75rem;
+    background: var(--cuttlely-surface);
+}
+.cl-execution-diagram li:nth-child(2) {
+    border-inline-start-color: #be185d;
+    background: var(--cuttlely-surface-2);
+}
+.cl-execution-diagram figcaption {
+    color: var(--sl-color-gray-2);
+}
+
+.cl-mode-grid,
+.cl-mode-responsibilities {
+    display: grid;
+    gap: 1rem;
+    margin-block: 1.5rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.cl-mode-card,
+.cl-mode-responsibilities > div {
+    min-width: 0;
+    padding: clamp(1rem, 2.5vw, 1.6rem);
+    border: 1px solid var(--cuttlely-border);
+    border-radius: 1rem;
+    background: var(--cuttlely-surface);
+}
+.cl-mode-card {
+    border-block-start: 3px solid var(--mode-accent);
+    display: flex;
+    flex-direction: column;
+}
+.cl-mode-router {
+    --mode-accent: var(--mode-router-accent);
+}
+.cl-mode-agent {
+    --mode-accent: var(--cuttlely-violet);
+}
+.cl-mode-card h3,
+.cl-mode-card figure {
+    margin: 0;
+}
+.cl-mode-tagline {
+    font-weight: 700;
+    margin-block-start: 0.35rem;
+}
+.cl-mode-card dt,
+.cl-mode-responsibilities dt,
+.cl-mode-card figcaption {
+    font-weight: 700;
+}
+.cl-mode-card dd,
+.cl-mode-responsibilities dd {
+    margin: 0;
+    color: var(--sl-color-gray-2);
+}
+.cl-mode-card dd + dt {
+    margin-block-start: 0.8rem;
+}
+.cl-mode-card dl {
+    margin-block: 0.25rem 1.5rem;
+}
+.cl-mode-card figure {
+    margin-block-start: auto;
+}
+.cl-mode-flow {
+    display: grid;
+    gap: 0.4rem;
+    margin-block: 0.6rem 0;
+    padding-inline-start: 2rem;
+}
+.cl-mode-flow li {
+    padding: 0.45rem 0.65rem;
+    border-radius: 0.45rem;
+    background: var(--cuttlely-surface-2);
+}
+.cl-mode-responsibilities {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.cl-mode-shortcuts p {
+    margin-block-end: 0;
+}
+@media (max-width: 42rem) {
+    .cl-mode-grid,
+    .cl-mode-responsibilities {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.cl-mode-path {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.75rem;
+    padding-inline-start: 1.35rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+.cl-mode-path li {
+    margin-inline-end: 0.6rem;
+}

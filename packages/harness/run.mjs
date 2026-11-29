@@ -1,10 +1,31 @@
-import { beginAgentTurn, agentTurn, endAgentTurn } from './agent-run-context.mjs'
+import { prepareColdTranscript } from './side-store-postgres.mjs'
+import { composeCallerTotalWithReport, delegatedRowTotal, separateCallerTotal, verifiedReportPins } from './runtime/inline-row-total.mjs'
+import {
+    publishedSearchCredential,
+    preparePublishedSearch,
+    publishedBrowserSearch,
+    unavailablePublishedSearch
+} from './runtime/native-search-credential.mjs'
+import { openCallerPresentation } from './runtime/native-caller-presentation.mjs'
+import { assignedPresentation } from './runtime/native-presentation.mjs'
+import { assignedOfficeReport } from './runtime/native-saved-office.mjs'
+import { openReportSizeCode, reportSizeReader } from './runtime/native-report-size.mjs'
+import { openReportSizeShell, openUploadShell } from './runtime/native-upload-shell.mjs'
+import { openManagedFiles, openUploadSampler, withManagedUploads } from './runtime/native-files.mjs'
+import { ownedDraftSource, publishedCanvasSource } from './canvas-ownership.mjs'
+import { openUploadPlot, requestedUploadPlot } from './runtime/native-upload-plot.mjs'
+import { openNativeTabularReport, renderTabularEvidence, requestedMixedReport } from './runtime/native-tabular-report.mjs'
+import { harnessUsesPostgres } from './side-store-postgres.mjs'
+import { journalTeam, journalTurnId } from './roster-journal.mjs'
+import { beginAgentTurn, agentTurn, endAgentTurn, recordAgentStep } from './agent-run-context.mjs'
 import { warmupCoordinator } from './warmup.mjs'
 import { evidenceBudget, specialistContextModel } from './evidence-budget.mjs'
+import { setTimeout as pause } from 'node:timers/promises'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { trackStorageJob } from './side-store-maintenance.mjs'
 import { readClientSignal } from './abort.mjs'
 import { agentRunTimeoutMs, modelCallTimeoutMs, turnBudgetMs } from './budget.mjs'
@@ -26,8 +47,24 @@ import {
     estimateTokens,
     specialistContextTokens
 } from './context.mjs'
-import { withModelFallback } from './fallback.mjs'
-import { callPrepared, normalizeResult, prepareModule, preparedKind, preparedSchema, splitToolOutput } from './bridge.mjs'
+import {
+    localCustomRetrieverBinding,
+    profileIndependentRetriever,
+    supportsNativeCanvasBinding,
+    unboundNativeSerp
+} from '../../scripts/native-canvas-bindings.mjs'
+import { sameModelBinding, withModelFallback } from './fallback.mjs'
+import {
+    callPrepared,
+    normalizeResult,
+    prepareModule,
+    preparedKind,
+    preparedSchema,
+    specialistToolInput,
+    specialistToolBindings,
+    specialistToolName,
+    splitToolOutput
+} from './bridge.mjs'
 import { emitHarnessEvent } from './events.mjs'
 import { CHIEF_MODEL_REQUIRED, HarnessError, STALE_RECORD } from './errors.mjs'
 import { matchPinFirst, renderPinResult, renderPinError } from './pin-first.mjs'
@@ -67,7 +104,48 @@ import {
 import { isPinnedToolName, pinnedOnlyTools, pinnedToolHint } from './pinned-names.mjs'
 import { assertHarnessCaller } from './caller.mjs'
 export { assertHarnessCaller } from './caller.mjs'
-import { createRun, hermesBaseUrl, hermesRunFailed, hermesRunFinished, stopRun, waitForRun } from './client.mjs'
+import { hermesBaseUrl, hermesRunFailed } from './client.mjs'
+import {
+    admittedAgentEngine,
+    admittedNativeRolePin,
+    assertNativeRoleSupported,
+    assertNativeCanvasWorkspaces,
+    nativeRolePin,
+    onDemandNativeRoles,
+    nativePrimeInstructions,
+    runNativePrime,
+    runNativeToolLoop,
+    useNativeSpecialists,
+    selectAgentEngine
+} from './runtime/native-prime.mjs'
+import { requestedPinPresentation, renderPinDocuments } from './runtime/native-pin-presentation.mjs'
+import { approvedStaticPage, asksForStaticRead, openStaticPage } from './runtime/native-static-page.mjs'
+import { dataRows } from './runtime/native-data-rows.mjs'
+import { openPlaybookPdf, publishedPdfOnly } from './runtime/native-playbook-pdf.mjs'
+import { openNativeNumericCode } from './runtime/native-numeric-code.mjs'
+import { openOfflineTerminal } from './runtime/native-offline-terminal.mjs'
+import { withOfflinePythonTurn } from './runtime/native-offline-python-continuity.mjs'
+import { openOfflinePython } from './runtime/native-offline-python.mjs'
+import { approvedInteractiveBrowser, openInteractiveBrowser } from './runtime/native-interactive-browser.mjs'
+import { queueNativeTool } from './runtime/native-journal.mjs'
+import { executeAgentRun } from './runtime/agent-run.mjs'
+import { openNativeMcpTools, nativeMcpBindingSupported, nativeMcpCircuitScope } from './runtime/native-mcp.mjs'
+import {
+    analystCaptureIdentity,
+    emptyNativeAnalystCard,
+    openNativeAnalyst,
+    nativeAnalystBinding,
+    prepareEmptyAnalystCard
+} from './runtime/native-analyst.mjs'
+import { isLiveTry } from './try-live.mjs'
+import {
+    assignedPlaybookFile,
+    playbookCallLimit,
+    playbookTools,
+    needsNativePlaybookProfile,
+    prepareNativePlaybooks,
+    readPlaybookTool
+} from './runtime/native-playbooks.mjs'
 import { specialistCapacityWaitSeconds } from './capacity-wait.mjs'
 import {
     analystCallsFor,
@@ -85,12 +163,13 @@ import {
     offeredPinnedTools,
     invokeOfferedPinnedTool,
     pinnedCallContext,
-    profileDiagnosticEvents
+    profileDiagnosticEvents,
+    toolSpec
 } from './gateway.mjs'
 import { analystToolsMissing } from './runtime/analyst-mcp-status.mjs'
 import { ANALYST_CURSOR_ERRORS, analystPageRequest, analystPageTask } from './runtime/analyst-page.mjs'
 import { analystScopeKey, endAnalystRun, withAnalystScope } from './runtime/analyst-store.mjs'
-import { cachedPromptTokens, invokeChat, resolveModel } from './model.mjs'
+import { cachedPromptTokens, invokeChat, openAiUsage, resolveModel } from './model.mjs'
 import { credentialStampAsync } from './credential-store.mjs'
 import {
     compileProfileCached,
@@ -110,8 +189,10 @@ import {
     routerDialectNote,
     specialistSoul,
     specialistSummary,
-    specialistWorkspace
+    specialistWorkspace,
+    specialistProfileName
 } from './profile.mjs'
+import { openNativeRecall } from './runtime/native-memory.mjs'
 import { specialistSessionId } from './specialist-run.mjs'
 import {
     hideTurnImageDir,
@@ -124,16 +205,20 @@ import {
     promptImages,
     removeTurnImageDir,
     turnImageNote,
+    TURN_FILE_TYPES,
+    TURN_IMAGE_TYPES,
     turnFiles,
     turnImages,
     withPromptImages
 } from './images.mjs'
-import { withPredictionAttachments } from './prediction-files.mjs'
+import { managedUploadActor, withPredictionAttachments } from './prediction-files.mjs'
 import { defaultUploadRoots, parseUploadStubs, prepareHarnessTurnUploads } from './uploads.mjs'
-import { acquireTurn, startTurnRenewal, releaseTurn } from './lock.mjs'
+import { acquireTurn, isCurrentTurn, startTurnRenewal, releaseTurn, turnBusyError } from './lock.mjs'
 import { appendTurn, draftSessionScope, readPromptContext, sessionKey } from './session.mjs'
+import { persistRunArtifacts, runArtifactPublication } from './run-artifacts.mjs'
 import { beginHarnessRun, finishHarnessRun, safeTraceId } from './history.mjs'
-import { getHarness, listHarnesses, listHarnessNames } from './store.mjs'
+import { assertSavedHarnessName, getHarness, listHarnesses, listHarnessNames } from './store.mjs'
+import { readRecord } from './record-files.mjs'
 import { normalizeArithmeticQuestion, validArgs } from './tool-fallback.mjs'
 import { buildRunTrace, publicModelLabel, publicSources, publicTask, snapshotSpecialist, sumCallTokens } from './trace.mjs'
 
@@ -207,12 +292,20 @@ function traceIdFrom(args) {
 
 function rememberRun(args, started, pending, result, error, diagnostics) {
     let recorded = pending
+    const terminal = {
+        result,
+        error,
+        traceId: traceIdFrom(args),
+        diagnostics,
+        saveResult: Boolean(args?.runId),
+        usageWorkspace: args?.flowOptions?.workspaceId
+    }
     try {
         if (pending) {
-            recorded = finishHarnessRun(pending, { result, error, traceId: traceIdFrom(args), diagnostics }) || pending
+            recorded = finishHarnessRun(pending, terminal) || pending
         } else {
             const opened = beginHarnessRun({
-                id: args?.runId,
+                id: args?.runId || args?.syncHistoryId,
                 apiKeyId: args?.apiKeyId,
                 mode: args?.mode,
                 name: args?.name,
@@ -222,7 +315,7 @@ function rememberRun(args, started, pending, result, error, diagnostics) {
                 input: args?.input,
                 traceId: traceIdFrom(args)
             })
-            recorded = opened ? finishHarnessRun(opened, { result, error, traceId: traceIdFrom(args), diagnostics }) : null
+            recorded = opened ? finishHarnessRun(opened, terminal) : null
         }
     } catch (historyError) {
         console.warn(`[harness] run history was not saved: ${historyError.message}`)
@@ -243,6 +336,7 @@ export function recordCancelledHarnessRun(args) {
     const trace = buildRunTrace({ harness: args.name, timings, wallMs: 0, handoffStatus: 'skipped', question: args.input })
     trace.status = 'cancelled'
     trace.mode = args.mode === 'agent' ? 'agent' : 'router'
+    if (args[admittedAgentEngine]) trace.engine = args[admittedAgentEngine]
     trace.route.status = 'skipped'
     if (args.mode === 'agent') {
         trace.chief = { status: 'cancelled', model: publicModelLabel(getHarness(args.name)?.chief?.model), ms: 0 }
@@ -272,6 +366,20 @@ export function harnessForTurn(name, record) {
 }
 
 async function runHarnessBody(args = {}, discardOwnedTry) {
+    try {
+        return await withOfflinePythonTurn(() => executeHarnessBody(args, discardOwnedTry))
+    } finally {
+        if (discardOwnedTry) {
+            try {
+                await discardOwnedTry()
+            } catch (error) {
+                console.warn(`[harness] try profile teardown failed: ${error.message}`)
+            }
+        }
+    }
+}
+
+async function executeHarnessBody(args, discardOwnedTry) {
     if (args.mode !== undefined && !['router', 'agent'].includes(args.mode)) {
         throw new HarnessError('bad_mode', 'mode must be "router" or "agent".')
     }
@@ -287,14 +395,14 @@ async function runHarnessBody(args = {}, discardOwnedTry) {
             `Harness "${args.name}" cannot run in agent mode: the runtime reserves the profile name "default". Rename the harness to use agent mode.`
         )
     }
-    assertRuntimeAvailable()
+    assertRuntimeAvailable(undefined, args[admittedAgentEngine] ?? selectAgentEngine(args.name))
     // A publish-check replay keeps no run history. Its runtime and bridges are still closed below.
     const replay = args.replay === true
     let pending = null
     if (!replay) {
         try {
             pending = beginHarnessRun({
-                id: args.runId,
+                id: args.runId || args.syncHistoryId,
                 apiKeyId: args.apiKeyId,
                 mode: args.mode,
                 name: args.name,
@@ -308,6 +416,7 @@ async function runHarnessBody(args = {}, discardOwnedTry) {
             console.warn(`[harness] run history was not opened: ${historyError.message}`)
         }
     }
+    const artifactTeam = args.runId && !replay ? getHarness(args.name) : null
     const turnFolders = new Set()
     // Kept outside the result, events and public trace. Only the author diagnostics route reads these.
     const diagnostics = []
@@ -317,7 +426,7 @@ async function runHarnessBody(args = {}, discardOwnedTry) {
     let result
     let failure = null
     const tryName = args.record?.tryId ? tryProfileName(args.record.tryId) : ''
-    if (tryName) noteLiveTry(tryName)
+    if (tryName && discardOwnedTry) noteLiveTry(tryName)
     try {
         // The answer, the trace and every record of the turn leave without workspace paths, whichever path ran.
         const rawResult = await runHarnessTurn({
@@ -330,6 +439,15 @@ async function runHarnessBody(args = {}, discardOwnedTry) {
         })
         result = maskWorkspacePaths(rawResult)
         if (rawResult.trace?.handoff?.reason === 'trustedOutput') result.text = rawResult.text
+        if (args.runId && !replay && result.artifacts?.length) {
+            await persistRunArtifacts(args, result, () => {
+                const live = getHarness(args.name)
+                if (!artifactTeam || !live || !isDeepStrictEqual(live, artifactTeam))
+                    throw new HarnessError('harness_changed', 'The saved team changed before file delivery.')
+                assertHarnessWorkspace(args.name, args.flowOptions, live)
+                return runArtifactPublication(live)
+            })
+        }
         return result
     } catch (error) {
         const masked = maskError(error)
@@ -342,13 +460,6 @@ async function runHarnessBody(args = {}, discardOwnedTry) {
                 removeTurnImageDir(folder)
             } catch {
                 // A folder that cannot be removed is left for the next workspace cleanup.
-            }
-        }
-        if (args.record?.tryId) {
-            try {
-                await discardOwnedTry()
-            } catch (error) {
-                console.warn(`[harness] try profile teardown failed: ${error.message}`)
             }
         }
         if (replay) {
@@ -364,10 +475,16 @@ async function runHarnessBody(args = {}, discardOwnedTry) {
 }
 
 async function runHarnessTurn({
+    [admittedAgentEngine]: admittedEngine,
+    [admittedNativePrediction]: nativePrediction,
+    [admittedProfileTurn]: profileLease,
+    [admittedNativeRolePin]: admittedRolePin,
     mode,
     name,
     chatId,
     input,
+    source,
+    managedUploadReceipts,
     baseUrl = hermesBaseUrl(),
     fetchImpl = fetch,
     componentNodes,
@@ -390,10 +507,12 @@ async function runHarnessTurn({
     recordAgentResult
 } = {}) {
     const harness = harnessForTurn(name, record)
+    const engine = admittedEngine ?? selectAgentEngine(name)
+    const rolePin = admittedRolePin === undefined && onDemandNativeRoles(engine) ? nativeRolePin(harness) : admittedRolePin ?? null
     if (!chatId) {
         throw new HarnessError('bad_session', 'Harness cannot run: chatId is required.')
     }
-    const turnLock = acquireTurn(name, chatId)
+    const turnLock = nativePrediction?.lease || profileLease || acquireTurn(name, chatId)
     const deadlines = [turnBudgetMs(budgetMs), timeoutMs ?? agentRunTimeoutMs()].filter((ms) => ms > 0)
     const stopRenewal = startTurnRenewal(turnLock, {
         signal: readClientSignal(signal),
@@ -405,10 +524,16 @@ async function runHarnessTurn({
             analystScope,
             () =>
                 runTurn(harness, {
+                    journalOwner: turnLock.owner,
+                    engine,
+                    rolePin,
+                    nativePrediction,
                     mode,
                     name,
                     chatId,
                     input,
+                    source,
+                    managedUploadReceipts,
                     baseUrl,
                     fetchImpl,
                     componentNodes,
@@ -433,7 +558,7 @@ async function runHarnessTurn({
         )
     } finally {
         stopRenewal()
-        releaseTurn(turnLock)
+        if (!nativePrediction && !profileLease) releaseTurn(turnLock)
     }
 }
 
@@ -452,12 +577,240 @@ export async function runHarness(args = {}) {
     return trackStorageJob((stop) => runManagedHarness({ ...args, signal: caller ? AbortSignal.any([caller, stop]) : stop }))
 }
 
+// A live native prediction can share an owner’s canvas across chats when no role uses a physical profile.
+const admittedNativePrediction = Symbol('admittedNativePrediction')
+const admittedProfileTurn = Symbol('admittedProfileTurn')
+
+function profileIndependentPredictionRole(role) {
+    return (
+        (!needsAgentLoop(role) ||
+            (role.playbooks?.length && !needsAgentLoop({ ...role, playbooks: [] }) && !needsNativePlaybookProfile(role.playbooks))) &&
+        !role.preset &&
+        !role.trustedOutputs?.length &&
+        !role.trustedInterpretation &&
+        !role.pinFirst &&
+        !role.pinFirstRules?.length &&
+        (role.modules || []).every(
+            (binding) => ['calculator', 'currentDateTime'].includes(binding.nodeName) || profileIndependentRetriever(binding)
+        )
+    )
+}
+
+// Only the private external worker can create this witness. Once classified, dispatch uses the exact
+// record evaluated here and checks the persisted revision again before model/tool or public delivery.
+const overlappingWorkerRecords = new WeakSet()
+export function pairedWorkerRecord(job) {
+    const p = job?.payload
+    if (
+        !p ||
+        p.engine !== 'native' ||
+        p.mode !== 'agent' ||
+        p.source !== 'api' ||
+        p.offlineModel ||
+        p.trustedOutputPreview ||
+        p.nativeRolePin ||
+        p.managedUploadReceipts?.length ||
+        p.images?.length ||
+        !p.workspaceId ||
+        !p.expectedHarnessChatflowId ||
+        !p.apiKeyId ||
+        p.caller?.via !== 'api_key' ||
+        p.nestedFlowDepth ||
+        p.caller?.apiKeyId !== p.apiKeyId ||
+        p.caller.harnessIds?.[p.name] !== p.expectedHarnessChatflowId
+    )
+        return
+    assertHarnessCaller(p.name, p.caller, { requirePin: true, expectedChatflowId: p.expectedHarnessChatflowId })
+    // Keep precisely the bytes used to classify this published generation. The second claim compares
+    // them in the normal queue writer transaction, without reopening a store inside that transaction.
+    const entry = assertSavedHarnessName(p.name) + '.json'
+    const content = readRecord(entry)
+    if (content === null) return
+    const r = JSON.parse(content)
+    if (
+        !r ||
+        r.name !== p.name ||
+        !Array.isArray(r.specialists) ||
+        r.specialists.some((role) => !role || typeof role !== 'object') ||
+        r.tryId ||
+        !r.createdAt ||
+        !r.updatedAt ||
+        r.workspaceId !== p.workspaceId ||
+        r.chatflowId !== p.expectedHarnessChatflowId
+    )
+        return
+    // Only this graph runs a pair. Any additional model, tool, profile or broader grant stays exclusive.
+    const role = r.specialists[0]
+    const model = r.chief?.model
+    if (
+        r.chief?.fallbackModel ||
+        model?.nodeName !== 'chatOpenAI' ||
+        !model.credential ||
+        model.nodeData ||
+        Object.keys(model.upstream || {}).length ||
+        !Object.keys(model.inputs || {}).every((key) =>
+            ['modelName', 'temperature', 'streaming', 'maxTokens', 'FLOWISE_CREDENTIAL_ID'].includes(key)
+        ) ||
+        (model.inputs?.FLOWISE_CREDENTIAL_ID && model.inputs.FLOWISE_CREDENTIAL_ID !== model.credential) ||
+        r.specialists.length !== 1 ||
+        role.model ||
+        role.fallbackModel ||
+        role.modules?.length !== 1 ||
+        !profileIndependentRetriever(role.modules[0]) ||
+        !profileIndependentPredictionRole(role)
+    )
+        return
+    overlappingWorkerRecords.add(r)
+    return { record: r, entry, content }
+}
+
+function nativePredictionOwner(args, engine) {
+    if (engine !== 'native' || args.replay) return
+    const { record, flowOptions } = args
+    const caller = flowOptions?.harnessCaller
+    const actor = flowOptions?.nestedFlowCaller
+    const authenticatedOwner = managedUploadActor(actor)
+    if (!authenticatedOwner || authenticatedOwner !== record.tryOwner || actor.via !== caller?.via || actor.apiKeyId !== caller.apiKeyId)
+        return
+    if (!Array.isArray(record.specialists) || !record.specialists.length) return
+    assertHarnessWorkspace(args.name, flowOptions, record)
+    return publishedCanvasSource(record, { livePrediction: true })
+}
+
+// These native tools consume the admitted message and its scoped sources. A preset, physical
+// file grant, host-backed book, MCP bridge or unknown card still takes the physical Try mutex.
+function profileFreePublishedRole(role) {
+    if (profileIndependentPredictionRole(role)) return true
+    if (role.fileAccess || role.shell || role.mcpServers?.length || role.playbooks?.length) return false
+    const modules = (role.modules || []).filter((binding) => !(binding.nodeName === 'requestsGet' && supportsNativeCanvasBinding(binding)))
+    return profileIndependentPredictionRole({ ...role, modules, browser: false, codeExecution: false })
+}
+
+// Keep a bounded number of waiting requests per owner on this API instance. The database chat
+// lease and the existing Try mutex also exclude collisions with another process or a bundled worker.
+const waitingProfileTurns = new Map()
+async function runPublishedPhysicalTurn(args, physical) {
+    const lease = acquireTurn(args.name, args.chatId)
+    const budget = turnBudgetMs(args.budgetMs)
+    const timeout = args.timeoutMs ?? agentRunTimeoutMs()
+    const waitLimit = Math.min(15000, ...[budget, timeout].filter((ms) => ms > 0))
+    const started = performance.now()
+    const signal = readClientSignal(args.signal)
+    const waitSignal = combineSignals(signal, AbortSignal.timeout(waitLimit))
+    const stop = startTurnRenewal(lease, { signal, deadlineMs: waitLimit })
+    const key = args.record.tryId
+    let waited = false
+    function checkWait() {
+        if (signal?.aborted) throw new HarnessError('aborted', 'Client disconnected')
+        if (waitSignal.aborted || performance.now() - started >= waitLimit) throw turnBusyError()
+    }
+    try {
+        for (let interval = 40; ; interval = Math.min(interval * 2, 500)) {
+            checkWait()
+            let entered = false
+            try {
+                return await withTryProfile(key, async (discard) => {
+                    entered = true
+                    checkWait()
+                    if (waited) {
+                        try {
+                            await raceSignal(waitSignal, args.recheckCanvasAccess)
+                        } catch (error) {
+                            checkWait()
+                            if (error?.statusCode >= 400 && error.statusCode < 500)
+                                throw new HarnessError('wait_access_denied', 'The access key can no longer run this team.')
+                            throw new HarnessError('wait_access_unavailable', 'Access key verification is unavailable.')
+                        }
+                        checkWait()
+                        publishedCanvasSource(args.record, { livePrediction: true })
+                        assertHarnessWorkspace(args.name, args.flowOptions, args.record)
+                        if (!isCurrentTurn(lease)) throw turnBusyError()
+                    }
+                    const elapsed = Math.floor(performance.now() - started)
+                    stop()
+                    return physical(
+                        {
+                            ...args,
+                            [admittedProfileTurn]: lease,
+                            budgetMs: budget ? Math.max(1, budget - elapsed) : 0,
+                            timeoutMs: timeout ? Math.max(1, timeout - elapsed) : 0
+                        },
+                        discard
+                    )
+                })
+            } catch (error) {
+                if (entered || error.code !== 'busy') throw error
+                if (!waited) {
+                    const count = waitingProfileTurns.get(key) || 0
+                    if (count >= 8) throw error
+                    waitingProfileTurns.set(key, count + 1)
+                    waited = true
+                }
+                try {
+                    await pause(interval, undefined, { signal: waitSignal })
+                } catch (error) {
+                    checkWait()
+                    throw error
+                }
+            }
+        }
+    } finally {
+        stop()
+        if (waited) {
+            const left = waitingProfileTurns.get(key) - 1
+            if (left) waitingProfileTurns.set(key, left)
+            else waitingProfileTurns.delete(key)
+        }
+        releaseTurn(lease)
+    }
+}
 async function runManagedHarness(args) {
     if (args.record?.tryId) {
         // Copy the draft: callers may reuse it for another turn. Both canvas entrypoints reach this gate.
         const tryId = args.record.chatflowId ? tryIdForFlow(args.record.chatflowId, args.record.tryOwner) : args.record.tryId
         args = { ...args, record: { ...args.record, tryId } }
-        return withTryProfile(tryId, (discard) => guardHarnessRun(args.name, () => runHarnessBody(args, discard)))
+        const engine = args[admittedAgentEngine] ?? selectAgentEngine(args.name)
+        const owner = nativePredictionOwner(args, engine)
+        const roles = args.record.specialists
+        const independent =
+            owner &&
+            (roles.every(profileIndependentPredictionRole) ||
+                (onDemandNativeRoles(engine) &&
+                    args.flowOptions?.nestedFlowDepth === 0 &&
+                    !args.images?.length &&
+                    !args.managedUploadReceipts?.length &&
+                    roles.every(profileFreePublishedRole)))
+        if (independent)
+            return guardHarnessRun(args.name, async () => {
+                const lease = acquireTurn(args.name, args.chatId)
+                const admission = { owner, lease, active: true }
+                try {
+                    return await runHarnessBody({ ...args, [admittedNativePrediction]: admission, [admittedAgentEngine]: engine })
+                } finally {
+                    admission.active = false
+                    releaseTurn(lease)
+                }
+            })
+        const physical = (args, discard) =>
+            guardHarnessRun(args.name, () => {
+                if (engine === 'native' && args.record.specialists?.some((role) => role.fileAccess)) {
+                    assertHarnessWorkspace(args.name, args.flowOptions, args.record)
+                    assertNativeCanvasWorkspaces(args.record)
+                }
+                return runHarnessBody(args, discard)
+            })
+        // A waiting request enters the same exclusive profile as an immediately admitted one.
+        // Check the signed caller and the saved publication again before preparing any role.
+        if (
+            owner &&
+            onDemandNativeRoles(engine) &&
+            typeof args.recheckCanvasAccess === 'function' &&
+            args.flowOptions?.nestedFlowDepth === 0 &&
+            !args.images?.length &&
+            !args.managedUploadReceipts?.length
+        )
+            return runPublishedPhysicalTurn({ ...args, [admittedAgentEngine]: engine }, physical)
+        return withTryProfile(tryId, (discard) => physical(args, discard))
     }
     return guardHarnessRun(args?.name, () => runHarnessBody(args))
 }
@@ -469,10 +822,16 @@ export async function runQueuedHarness(args) {
 async function runTurn(
     harness,
     {
+        journalOwner,
+        engine,
+        rolePin,
+        nativePrediction,
         mode,
         name,
         chatId,
         input,
+        source,
+        managedUploadReceipts,
         baseUrl,
         fetchImpl,
         componentNodes,
@@ -499,10 +858,16 @@ async function runTurn(
     const callerContextToken = callerWorkspace ? noteCallerFlowOptions(harness.name, flowOptions, chatId) : undefined
     try {
         return await runTurnBody(harness, {
+            journalOwner,
+            engine,
+            rolePin,
+            nativePrediction,
             mode,
             name,
             chatId,
             input,
+            source,
+            managedUploadReceipts,
             baseUrl,
             fetchImpl,
             componentNodes,
@@ -532,6 +897,7 @@ async function runTurn(
 
 function canvasSessionScope(harness) {
     if (!harness.tryId || !harness.chatflowId || !harness.workspaceId) return undefined
+    if (ownedDraftSource(harness)) return draftSessionScope(harness)
     const saved = getHarness(harness.name)
     if (saved?.workspaceId === harness.workspaceId && saved?.chatflowId === harness.chatflowId) return undefined
     return draftSessionScope(harness)
@@ -540,10 +906,16 @@ function canvasSessionScope(harness) {
 async function runTurnBody(
     harness,
     {
+        journalOwner,
+        engine,
+        rolePin,
+        nativePrediction,
         mode,
         name,
         chatId,
         input,
+        source,
+        managedUploadReceipts,
         baseUrl,
         fetchImpl,
         componentNodes,
@@ -565,12 +937,37 @@ async function runTurnBody(
         recordAgentResult
     }
 ) {
+    if (overlappingWorkerRecords.has(harness) && !isDeepStrictEqual(getHarness(name), harness))
+        throw new HarnessError('harness_changed', 'The saved team changed before this worker turn.')
     assertCurrentRecord(harness)
     const sqlAttemptLimit = guardedQueryLimit()
     const profileStarted = Date.now()
-    const needsHermes = mode === 'agent' || (harness.specialists || []).some((specialist) => needsAgentLoop(specialist))
+    const nativeSpecialists = useNativeSpecialists(harness, engine, rolePin)
+    const draft = nativeSpecialists && rolePin && ownedDraftSource(harness)
+    if (draft) {
+        const actor = flowOptions.nestedFlowCaller
+        if (actor?.via !== 'session' || actor.tryOwner !== draft.owner || flowOptions.workspaceId !== draft.workspaceId)
+            throw new HarnessError('wrong_workspace', 'The signed Try owner changed.')
+        await draft.recheck()
+    }
+    const pinnedCanvas = nativePrediction?.owner || (rolePin && publishedCanvasSource(harness))
+    const roleWork = rolePin ? new AbortController() : undefined
+    const nativePrime = nativeSpecialists && mode === 'agent'
+    const needsHermes =
+        !nativeSpecialists && (mode === 'agent' || (harness.specialists || []).some((specialist) => needsAgentLoop(specialist)))
     let roster = harness
     let profileMs = 0
+    if (nativeSpecialists) {
+        const home = harness.tryId ? tryProfileName(harness.tryId) : harness.name
+        roster = {
+            ...harness,
+            specialists: harness.specialists.map((s) =>
+                [...(s.modules || []), ...(s.mcpServers || [])].some(nativeAnalystBinding)
+                    ? { ...s, profileName: specialistProfileName(home, s.name) }
+                    : s
+            )
+        }
+    }
     if (needsHermes) {
         // A try id compiles into its own profile directory. The published profile is not opened for write.
         const compiled = harness.tryId
@@ -586,7 +983,74 @@ async function runTurnBody(
     const clientSignal = readClientSignal(signal)
     const budget = turnBudgetMs(budgetMs)
     const budgetSignal = budget > 0 ? AbortSignal.timeout(budget) : undefined
+    const admittedJournalId =
+        !nativePrime && mode === 'agent' && harnessUsesPostgres() && journalTeam(harness)
+            ? journalTurnId(journalOwner, harness, chatId)
+            : undefined
     const context = {
+        managedUploadReceipts,
+        recheckDraft: draft?.recheck,
+        nativePrime,
+        nativeSpecialists,
+        roleWork,
+        checkRole: rolePin
+            ? (role) => {
+                  context.assertNativeAuthority()
+                  if (
+                      !requestedMixedReport(context, role) &&
+                      !requestedUploadPlot(context, role) &&
+                      !approvedStaticPage(context, role) &&
+                      !approvedInteractiveBrowser(context, role) &&
+                      !openOfflineTerminal(context, role) &&
+                      !openOfflinePython(context, role) &&
+                      !publishedPdfOnly(context, role)
+                  )
+                      assertNativeRoleSupported(
+                          role,
+                          Boolean(
+                              !asksForStaticRead(context) &&
+                                  (publishedBrowserSearch(context.roster, role) || unavailablePublishedSearch(context, role))
+                          ),
+                          Boolean(openUploadShell(context, role))
+                      )
+              }
+            : undefined,
+        // Check saved grants at public delivery even when a provider started before the roster changed.
+        checkNativeDelivery:
+            nativeSpecialists &&
+            (nativePrediction ||
+                rolePin ||
+                overlappingWorkerRecords.has(harness) ||
+                roster.specialists.some((role) => role.playbooks?.length))
+                ? () => context.assertNativeAuthority()
+                : undefined,
+        nativeResults: [],
+        assertNativeAuthority() {
+            context.workSignal?.throwIfAborted()
+            if (harness.tryId) {
+                // Native published turns hold a chat lease. Physical Try turns hold the profile lock.
+                if (nativePrediction ? !nativePrediction.active : !isLiveTry(tryProfileName(harness.tryId)))
+                    throw new HarnessError('harness_changed', 'This preview has ended.')
+                const published = publishedCanvasSource(harness)
+                if (pinnedCanvas && !isDeepStrictEqual(published, pinnedCanvas))
+                    throw new HarnessError('harness_changed', 'The published canvas changed during this turn.')
+                assertHarnessWorkspace(name, flowOptions, harness)
+                return
+            }
+            const live = pinnedCanvas ? publishedCanvasSource(harness) : getHarness(name)
+            const owner = pinnedCanvas || harness
+            if (
+                !live ||
+                live.createdAt !== owner.createdAt ||
+                live.chatflowId !== owner.chatflowId ||
+                live.workspaceId !== owner.workspaceId ||
+                ((rolePin || overlappingWorkerRecords.has(harness)) && !isDeepStrictEqual(live, owner)) ||
+                !isDeepStrictEqual(live.specialists, owner.specialists) ||
+                !isDeepStrictEqual(live.chief, owner.chief)
+            )
+                throw new HarnessError('harness_changed', 'The saved team changed during this turn.')
+            assertHarnessWorkspace(name, flowOptions, live)
+        },
         name,
         chatId,
         sessionScope: canvasSessionScope(harness),
@@ -598,7 +1062,27 @@ async function runTurnBody(
         forceSpecialistFailure,
         limit: timeoutMs ?? agentRunTimeoutMs(),
         modelCache: new Map(),
-        moduleOptions: { componentNodes, loadNode, nodeCache: new Map(), flowOptions },
+        moduleOptions: {
+            componentNodes,
+            loadNode,
+            ...(nativeSpecialists && {
+                nativeSourceTurn: {
+                    question: String(input ?? ''),
+                    // Named and saved-canvas controllers pass the caller's own question. A nested card can pass
+                    // extracted uploads, model output or a playbook's text as its input.
+                    directCallerQuestion:
+                        (source === 'api' || source === 'playground') &&
+                        flowOptions?.nestedFlowDepth === 0 &&
+                        !managedUploadReceipts?.length,
+                    get signal() {
+                        return context.workSignal
+                    },
+                    assertCurrent: () => context.assertNativeAuthority()
+                }
+            }),
+            nodeCache: new Map(),
+            flowOptions: nativeSpecialists ? { ...flowOptions, chatId } : flowOptions
+        },
         onEvent,
         clientSignal,
         budgetSignal,
@@ -606,7 +1090,7 @@ async function runTurnBody(
         // Do not add a clock read to the default-off path; its deterministic trace remains unchanged.
         deliveryDeadlineAt:
             budget > 0 && roster.specialists?.some((specialist) => specialist.trustedOutputs?.length) ? Date.now() + budget : 0,
-        workSignal: combineSignals(clientSignal, budgetSignal),
+        workSignal: combineSignals(combineSignals(clientSignal, budgetSignal), roleWork?.signal),
         // In-process LangSmith tracer callbacks from the calling tool run, so model steps appear as its child runs.
         traceCallbacks: callbacks,
         profileMs,
@@ -618,7 +1102,7 @@ async function runTurnBody(
         routeSteps: [],
         memoryBlock: '',
         promptMessages: [],
-        turnId: crypto.randomUUID(),
+        turnId: admittedJournalId ?? crypto.randomUUID(),
         images: promptImages(images),
         turnFolders,
         recordInterpretationDiagnostic,
@@ -627,12 +1111,45 @@ async function runTurnBody(
         replay: replay === true,
         trustedOutputPreview: trustedOutputPreview === true
     }
+    context.recall = context.replay
+        ? undefined
+        : openNativeRecall({
+              roster: context.roster,
+              chatId: context.chatId,
+              turnId: context.turnId,
+              admittedJournalId,
+              caller: context.moduleOptions.flowOptions?.nestedFlowCaller,
+              sessionScope: context.sessionScope,
+              signal: context.workSignal,
+              assertCurrent: context.assertNativeAuthority
+          })
     beginGuardedQueryTurns(roster.specialists || [], chatId, context.turnId, sessionKey(name, chatId), sqlAttemptLimit)
     try {
+        const sampleReceipt =
+            context.checkRole &&
+            !context.replay &&
+            context.managedUploadReceipts?.some((upload) => /\.(?:csv|tsv|xlsx)$/i.test(upload.name))
+        const admittedReceipts = context.checkRole && !context.replay && context.managedUploadReceipts?.length
+        if (
+            nativeSpecialists &&
+            roster.specialists.some(
+                (s) =>
+                    s.fileAccess ||
+                    (sampleReceipt && s.codeExecution === true && !s.shell && !s.browser) ||
+                    (admittedReceipts && s.codeExecution === true && openOfflinePython(context, s)) ||
+                    (admittedReceipts && s.shell === true && !s.codeExecution && !s.browser)
+            )
+        )
+            return await withManagedUploads(context, input, (question) =>
+                mode === 'agent' ? runAgentChief(context, question) : runRosterWithUploads(context, question)
+            )
         if (mode === 'agent') return await runAgentChief(context, input)
         // With images, Harness Prime routes even a one-tool roster so it can write what the image shows into the task.
         const direct = context.images.length ? null : directToolSpecialist(roster)
-        if (direct) return await runDirectTool(context, direct, input)
+        if (direct) {
+            context.checkRole?.(direct)
+            return await runDirectTool(context, direct, input)
+        }
         return await runRoster(context, input)
     } catch (error) {
         throwIfClient(context)
@@ -640,18 +1157,22 @@ async function runTurnBody(
             throw new HarnessError('over_budget', `Harness "${context.name}" exceeded the ${context.budgetMs}ms turn budget.`)
         }
         throw error
+    } finally {
+        context.preparedSession?.close()
+        if (context.nativeSpecialists) {
+            const identity = analystCaptureIdentity(context)
+            await endAnalystRun(analystScopeKey(identity.harness, identity.chatId)).catch(() => {})
+            if (!context.recall?.receipt) dropAnalystCapture(identity)
+        }
     }
 }
 
 function noteUsage(context, reply) {
-    const usage = reply?.usage
-    if (!usage || typeof usage !== 'object') return null
-    const prompt = usage.prompt_tokens ?? usage.input_tokens
-    const completion = usage.completion_tokens ?? usage.output_tokens
-    if (prompt == null && completion == null) return null
+    const usage = openAiUsage(reply?.usage)
+    if (!usage) return null
     if (!context.usage) context.usage = { prompt: 0, completion: 0, cached: 0, cachedSeen: false, seen: false }
     const cached = cachedPromptTokens(usage)
-    const delta = { prompt: Number(prompt) || 0, completion: Number(completion) || 0, ...(cached != null ? { cached } : {}) }
+    const delta = { prompt: usage.prompt_tokens, completion: usage.completion_tokens, ...(cached != null ? { cached } : {}) }
     context.usage.seen = true
     context.usage.prompt += delta.prompt
     context.usage.completion += delta.completion
@@ -663,21 +1184,23 @@ function noteUsage(context, reply) {
 }
 
 function agentChiefResult(context, profileName, sessionId, started, input, text, status = 'completed') {
-    const agents = (agentTurn(profileName, sessionId)?.steps || []).map((step) => {
+    const agents = (agentTurn(profileName, sessionId)?.steps || []).map((step, slot) => {
         const specialist = context.roster.specialists.find((item) => item.name === step.name)
         return {
             ...step,
             ...queryUsageFields(context, specialist),
             ...(step.status === 'running' ? { status: 'cancelled', ms: Math.max(0, Date.now() - step.startedAt) } : {}),
-            model: publicModelLabel(specialist?.model),
-            tools: [],
-            sources: []
+            model: step.model || publicModelLabel(specialist?.model),
+            tools: step.tools || [],
+            ...(context.nativeResults[slot]?.missingSearchCredential && { errorCode: 'missing_search_credential' }),
+            sources: publicSources(context.nativeResults[slot]?.sources)
         }
     })
     const timings = { routeMs: 0, specialistsMs: agents.reduce((sum, step) => sum + step.ms, 0), handoffMs: 0 }
     const report = predictionReport(context, timings)
     for (const step of agents) {
-        if (!step.tokens) continue
+        // Native specialist calls already contributed to the in-process usage counter.
+        if (!step.tokens || context.nativePrime) continue
         report.tokens.prompt = (report.tokens.prompt || 0) + step.tokens.prompt
         report.tokens.completion = (report.tokens.completion || 0) + step.tokens.completion
     }
@@ -691,16 +1214,207 @@ function agentChiefResult(context, profileName, sessionId, started, input, text,
         question: input
     })
     trace.mode = 'agent'
+    trace.engine = context.nativePrime ? 'native' : 'hermes'
     trace.route.status = 'skipped'
     if (status !== 'completed') trace.status = status
-    trace.chief = { status, model: publicModelLabel(context.roster.chief.model), ms: Date.now() - started }
-    return { text, harness: context.name, mode: 'agent', agents, sources: [], artifacts: [], timings, report, trace }
+    const chiefCalls = roleCalls(context, 'chief')
+    const fallback = chiefCalls.findLast((call) => call.fallback)?.fallback
+    trace.chief = {
+        status,
+        model: chiefCalls.at(-1)?.model || publicModelLabel(context.roster.chief.model),
+        ...(fallback ? { fallback } : {}),
+        ms: Date.now() - started
+    }
+    if (context.managedFileOwner) trace.managedFileOwner = context.managedFileOwner
+    const sources = [...(context.uploadSources || []), ...context.nativeResults.flatMap((result) => result?.sources || [])]
+    return {
+        text,
+        harness: context.name,
+        mode: 'agent',
+        agents,
+        sources,
+        artifacts: mergeTurnArtifacts(context.turnImages || [], context.turnFiles || []).artifacts,
+        timings,
+        report,
+        trace
+    }
+}
+
+// Claim only this delegation's calls. A previous verified result must never certify a later empty or failed one.
+async function protectNativeAnalystResult(context, specialist, task, result, started, firstTool) {
+    const hasAnalyst = [...(specialist.modules || []), ...(specialist.mcpServers || [])].some(
+        (binding) => binding.nodeName === 'postgreSQLMCP'
+    )
+    if (!hasAnalyst) return result
+    const scope = {
+        ...context,
+        trustedCaptures: new Map(),
+        displayedSourceCaptures: new Map(),
+        toolLog: context.toolLog.slice(firstTool),
+        turnImages: [],
+        turnFiles: []
+    }
+    attachCapturedAnalystResults(scope, specialist, started)
+    if (result.uploadReport && !specialist.trustedOutputs?.length && !analystQueryCount(scope, specialist.name))
+        return { ...result, text: result.uploadReport }
+    if (
+        result.csvReportProduced &&
+        !analystQueryCount(scope, specialist.name) &&
+        !specialist.trustedOutputs?.length &&
+        (analystDataTask(context, task) || analystDataTask(context, context.userText))
+    )
+        return { ...result, text: ANALYST_DID_NOT_RUN, ungrounded: true }
+    if (!specialist.trustedOutputs?.length)
+        return { ...result, text: groundAnalystSpecialistText(result.text, scope.toolLog, specialist.name) }
+    const output = await protectStepOutput(scope, specialist, { dataTask: true, text: result.text, task })
+    assertTrustedDeliveryActive(context)
+    const displayed = scope.displayedSourceCaptures.get(specialist.name) || scope.trustedCaptures.get(specialist.name) || []
+    if (!context.displayedSourceCaptures) context.displayedSourceCaptures = new Map()
+    context.displayedSourceCaptures.set(specialist.name, [...(context.displayedSourceCaptures.get(specialist.name) || []), ...displayed])
+    const assets = validatedTrustedArtifacts(scope).artifacts
+    return {
+        ...result,
+        text: output.text,
+        trustedOutput: true,
+        artifacts: assets,
+        ...(output.captureRefs?.length &&
+            !output.outcomeOnly && {
+                [verifiedReportPins]: output.captureRefs.map((ref) => ref.toolName)
+            })
+    }
+}
+
+async function runNativeDelegation(context, profileName, sessionId, specialist, task) {
+    context.checkRole?.(specialist)
+    const step = { name: specialist.name, task, status: 'running', startedAt: Date.now() }
+    const slot = recordAgentStep(profileName, sessionId, step)
+    const firstTool = context.toolLog.length
+    const firstCall = context.calls?.length || 0
+    emit(context, 'specialist', {
+        phase: 'start',
+        name: specialist.name,
+        task: publicTask(task),
+        model: configuredModel(context, specialist)
+    })
+    try {
+        context.assertNativeAuthority()
+        let result = await runSpecialistOnce(context, specialist, task)
+        result = await protectNativeAnalystResult(context, specialist, task, result, step.startedAt, firstTool)
+        if (!result.text?.trim()) throw new HarnessError('empty_output', `Specialist "${specialist.name}" returned an empty answer.`)
+        context.assertNativeAuthority()
+        if (result.trustedOutput && result.artifacts?.length) {
+            context.trustedArtifactObjects ??= new Set()
+            for (const item of result.artifacts) context.trustedArtifactObjects.add(item)
+            context.turnFiles ??= []
+            context.turnImages ??= []
+            context.turnFiles.push(result.artifacts.filter((artifact) => Object.hasOwn(TURN_FILE_TYPES, '.' + artifact.type)))
+            context.turnImages.push(result.artifacts.filter((artifact) => !Object.hasOwn(TURN_FILE_TYPES, '.' + artifact.type)))
+        }
+        if (slot !== undefined) context.nativeResults[slot] = { ...result, name: specialist.name, status: 'completed', task }
+        context.workSignal?.throwIfAborted()
+        step.status = 'completed'
+        return result.text
+    } catch (error) {
+        step.status = context.workSignal?.aborted ? 'cancelled' : 'failed'
+        step.error = maskWorkspacePaths(error.message)
+        context.workSignal?.throwIfAborted()
+        if (slot !== undefined) context.nativeResults[slot] = { name: specialist.name, status: step.status, task, error: step.error }
+        if (fatalNativeRoleError(context, specialist, error) || error?.code === 'harness_changed' || specialist.trustedOutputs?.length)
+            throw error
+        return `Specialist "${specialist.name}" failed.`
+    } finally {
+        step.tools = toolsFor(context, specialist.name, firstTool)
+        const calls = context.calls.slice(firstCall)
+        step.model = calls.at(-1)?.model
+        step.fallback = calls.findLast((call) => call.fallback)?.fallback
+        const tokens = sumCallTokens(calls)
+        if (tokens) step.usage = { prompt_tokens: tokens.prompt, completion_tokens: tokens.completion }
+        if (slot !== undefined) recordAgentStep(profileName, sessionId, step, slot)
+        emit(context, 'specialist', {
+            phase: step.status === 'completed' ? 'done' : 'failed',
+            name: specialist.name,
+            status: step.status,
+            task: publicTask(task),
+            ms: Math.max(0, Date.now() - step.startedAt),
+            ...specialistEventFields(context, specialist, context.nativeResults[slot]?.sources, step.status !== 'completed'),
+            ...phaseCalls(context, 'specialist', specialist.name)
+        })
+    }
+}
+
+// A caller can ask Prime to repeat supplied text without assigning work to a specialist.
+// Match the complete directive and the actual reply. A conditional or extra instruction may require source evidence.
+function repeatsCallerLiteral(input, answer) {
+    if (typeof input !== 'string' || input.length > 512 || typeof answer !== 'string') return false
+    const request = input.trim().replace(/\s+do not (?:delegate or )?use (?:any )?tools[.!]?$/i, '')
+    const match =
+        /^(?:please\s+)?(?:echo|repeat(?: verbatim)?|(?:return|reply(?: with)?|respond with) (?:only|exactly))\s+(?:"([\p{L}\p{N} _-]{1,160})"|'([\p{L}\p{N} _-]{1,160})'|([\p{L}\p{N}_-]{1,160}))(?: from this (?:message|question))?[.!]?$/iu.exec(
+            request
+        )
+    return !!match && answer === (match[1] ?? match[2] ?? match[3])
+}
+
+async function nativeChiefAnswer(context, input, delegate, messages, budget, recall, compactRoster) {
+    context.assertNativeAuthority()
+    if (rosterAnalysts(context.roster.specialists).length && analystPageRequest(input)) {
+        const page = applyAnalystPageRoute(input, [], context.roster.specialists, analystCursor(context))
+        if (page.reply) return page.reply
+        if (page.steps.length) return delegate(page.steps[0].specialist, page.steps[0].task)
+    }
+    const answer = await runNativePrime({
+        messages,
+        recall,
+        roster: context.roster,
+        budget,
+        checkRole: context.checkRole,
+        compactRoster,
+        assertDescriptionAuthority: context.assertNativeAuthority,
+        signal: context.workSignal,
+        delegate,
+        complete: (history, tools) => {
+            context.assertNativeAuthority()
+            return callModel(context, chiefModel(context.roster), { messages: history, tools, toolChoice: 'auto', role: 'chief' })
+        }
+    })
+    if (context.nativeResults.length && context.nativeResults.every((item) => item?.missingSearchCredential))
+        return context.nativeResults[0].text
+    const protectedAnalysts = context.roster.specialists.filter((specialist) => specialist.trustedOutputs?.length)
+    if (
+        !protectedAnalysts.length &&
+        context.nativeResults.length &&
+        context.nativeResults.every((item) => item.uploadReport && !item.ungrounded)
+    )
+        return context.nativeResults.map((item) => item.uploadReport).join('\n\n')
+    if (!protectedAnalysts.length && context.nativeResults.some((item) => item.ungrounded))
+        return context.nativeResults
+            .map((item) => item.text || item.error)
+            .filter(Boolean)
+            .join('\n\n')
+    if (!protectedAnalysts.length || context.nativeResults.some((result) => result?.trustedOutput)) return answer
+    if (context.nativeResults.length === 1 && context.nativeResults[0].status === 'completed' && context.nativeResults[0].callerTotal) {
+        context.assertNativeAuthority()
+        return context.nativeResults[0].callerTotal
+    }
+    // A direct Prime answer carries no provenance. Ask the saved owner when a verified team never got a source call.
+    // A mixed team can still complete unrelated work through its designated non-Analyst specialists.
+    if ((context.nativeResults.length || repeatsCallerLiteral(input, answer)) && !analystDataTask(context, input)) return answer
+    const steps =
+        protectedAnalysts.length === 1
+            ? [{ specialist: protectedAnalysts[0], task: input }]
+            : await chooseAnalysts(context, input, context.promptMessages || [], protectedAnalysts)
+    if (steps.length + context.nativeResults.length > 8)
+        throw new HarnessError('delegation_limit', 'The native agent reached its delegation limit.')
+    for (const step of steps) await delegate(step.specialist, step.task)
+    return composeTrustedOutputs(context.nativeResults)
 }
 
 async function runAgentChief(context, input) {
+    const { nativePrime } = context
     const started = Date.now()
     const profileName = context.roster.tryId ? tryProfileName(context.roster.tryId) : context.name
     const sessionId = specialistSessionId(profileName, context.chatId, context.turnId)
+    if (nativePrime && context.limit > 0) context.workSignal = combineSignals(context.workSignal, AbortSignal.timeout(context.limit))
+    const recall = context.recall
     const request = {
         harnessName: profileName,
         baseUrl: context.baseUrl,
@@ -708,74 +1422,100 @@ async function runAgentChief(context, input) {
         timeoutMs: context.limit,
         signal: context.workSignal
     }
-    let runId
-    let remoteFinished = false
-    let stopping
-    const stop = () => {
-        if (runId && !stopping) stopping = stopRun({ ...request, runId, timeoutMs: 2000 }).catch(() => false)
-    }
     const stream = chiefStream(context, 'answer')
+    context.userText = String(input ?? '')
     beginAgentTurn(profileName, sessionId, context.chatId, context.turnId)
-    context.workSignal?.addEventListener('abort', stop, { once: true })
     try {
         const history = loadPrompt(context)
-        const budget = chiefContextTokens()
+        const budget = chiefContextTokens({ nativeAgent: nativePrime })
         // The runtime loads SOUL.md itself. Reserve its size without sending the compiled prompt twice.
-        const soulTokens = estimateTokens(chiefInstructions({ ...context.roster, name: profileName }))
+        const soulTokens = nativePrime ? 0 : estimateTokens(chiefInstructions({ ...context.roster, name: profileName }))
+        const userRequest = [String(input ?? ''), context.selectionBlock, answerInputIndex(context.answerInputs)]
+            .filter(Boolean)
+            .join('\n\n')
+        let system = nativePrime ? nativePrimeInstructions(context.roster, recall) : ''
+        const compactRoster = Boolean(nativePrime && budget && estimateTokens(`${system}\n${userRequest}`) > budget)
+        if (compactRoster) system = nativePrimeInstructions(context.roster, recall, true)
         const fitted = fitChiefMessages({
-            system: '',
+            system,
+            requireComplete: Boolean(nativePrime),
             memory: context.memoryBlock,
             history,
-            user: [String(input ?? ''), context.selectionBlock, answerInputIndex(context.answerInputs)].filter(Boolean).join('\n\n'),
+            user: userRequest,
             budget: budget ? Math.max(1, budget - soulTokens) : budget
         })
         noteTruncated(context, fitted.truncated)
         const user = fitted.messages.at(-1)
-        const created = await createRun({
-            ...request,
-            body: {
-                input: user.content,
-                conversation_history: fitted.messages.slice(1, -1),
-                ...(fitted.messages[0].content ? { instructions: fitted.messages[0].content } : {}),
-                session_id: sessionId,
-                provider: 'custom',
-                model: profileName
-            }
-        })
-        runId = created.run_id
+        const delegate = (specialist, task) => runNativeDelegation(context, profileName, sessionId, specialist, task)
+        const status = nativePrime
+            ? { output: await nativeChiefAnswer(context, input, delegate, fitted.messages, budget, recall, compactRoster) }
+            : await executeAgentRun({
+                  request,
+                  deadlineAt: context.limit > 0 ? started + context.limit : undefined,
+                  onEvent: (event) => {
+                      if (event?.event === 'message.delta' && event.delta) stream.onDelta(event.delta)
+                  },
+                  body: {
+                      input: user.content,
+                      conversation_history: fitted.messages.slice(1, -1),
+                      ...(fitted.messages[0].content ? { instructions: fitted.messages[0].content } : {}),
+                      session_id: sessionId,
+                      provider: 'custom',
+                      model: profileName
+                  }
+              })
         throwIfClient(context)
-        context.workSignal?.throwIfAborted()
-        const status =
-            created.output || created.error || !runId
-                ? created
-                : await waitForRun({
-                      ...request,
-                      runId,
-                      timeoutMs: context.limit > 0 ? Math.max(1, context.limit - (Date.now() - started)) : context.limit,
-                      onEvent: (event) => {
-                          if (event?.event === 'message.delta' && event.delta) stream.onDelta(event.delta)
-                      }
-                  })
-        remoteFinished = hermesRunFinished(status.status) || (!status.status && typeof status.output === 'string')
         noteUsage(context, status)
         if (hermesRunFailed(status.status))
             throw new HarnessError('chief_failed', String(status.error || status.message || 'Chief run failed.'))
-        const text = typeof status.output === 'string' ? maskWorkspacePaths(status.output) : ''
+        const deliveryResults = nativePrime ? composeCallerTotalWithReport(context.nativeResults) : []
+        const protectedText = nativePrime ? composeTrustedOutputs(deliveryResults) : null
+        if (protectedText !== null) assertTrustedDeliveryActive(context)
+        const text = protectedText ?? (typeof status.output === 'string' ? maskWorkspacePaths(status.output) : '')
         if (!text.trim()) throw new HarnessError('empty_output', 'The chief returned an empty answer.')
         const result = agentChiefResult(context, profileName, sessionId, started, input, text)
-        if (!context.replay) appendTurn(context.name, context.chatId, input, text, [], undefined, { scope: context.sessionScope })
-        emit(context, 'final', result)
+        if (protectedText !== null) {
+            result.trustedOutput = true
+            result.trustedOutputComplete = deliveryResults.every(
+                (item) => item?.trustedOutput || item?.trustedPassthrough || item?.retrievedGuidance
+            )
+            result.trace.handoff.reason = 'trustedOutput'
+            if (context.deliveryDeadlineAt) result.trustedOutputDeadlineAt = context.deliveryDeadlineAt
+            result.artifacts = validatedTrustedArtifacts(context).artifacts
+        }
+        if (context.recheckDraft) await context.recheckDraft()
+        if (nativePrime && !result.trustedOutput) {
+            context.assertNativeAuthority()
+            stream.onDelta(text)
+        }
+        if (!context.replay)
+            appendTurn(
+                context.name,
+                context.chatId,
+                input,
+                text,
+                sourceNames(result.sources),
+                nativePrime ? answerSelections(text, selectionSources(context, context.nativeResults), input) : undefined,
+                sessionWriteOptions(context)
+            )
+        if (result.trustedOutput) {
+            context.assertNativeAuthority()
+            assertTrustedDeliveryActive(context)
+            emit(context, 'partial', { phase: 'answer', text, trustedOutput: true })
+        }
+        emit(context, 'final', { ...result, artifacts: result.artifacts.map(({ type, name, specialist }) => ({ type, name, specialist })) })
+        // The released stream closes the answer's buffered tail after the final event.
+        if (nativePrime && !result.trustedOutput) {
+            context.assertNativeAuthority()
+            stream.flush()
+        }
         return result
     } catch (error) {
-        if (runId && !remoteFinished) stop()
-        await stopping
         const status = context.clientSignal?.aborted || error?.code === 'aborted' ? 'cancelled' : 'failed'
         context.recordAgentResult?.(agentChiefResult(context, profileName, sessionId, started, input, '', status))
         throw error
     } finally {
-        stream.flush()
-        context.workSignal?.removeEventListener('abort', stop)
-        await stopping
+        if (!nativePrime) stream.flush()
         endAgentTurn(profileName, sessionId)
     }
 }
@@ -838,6 +1578,17 @@ function noteTruncated(context, names) {
     }
 }
 
+function sessionWriteOptions(context) {
+    const recall = context.recall?.receipt
+    if (recall) context.assertNativeAuthority()
+    return {
+        scope: context.sessionScope,
+        recall,
+        managedWorkspaces: context.managedWorkspaces?.values(),
+        prepared: context.preparedSession
+    }
+}
+
 function loadPrompt(context) {
     if (context.replay) {
         context.memoryBlock = ''
@@ -845,7 +1596,18 @@ function loadPrompt(context) {
         context.answerInputs = []
         return []
     }
-    const prompt = readPromptContext(context.name, context.chatId, { scope: context.sessionScope })
+    const recallScope = context.nativeSpecialists ? context.recall?.receipt ?? null : undefined
+    if (recallScope) context.assertNativeAuthority()
+    let absent
+    const watch =
+        recallScope && !context.sessionScope
+            ? (scope) => {
+                  absent = scope
+              }
+            : undefined
+    const prompt = readPromptContext(context.name, context.chatId, { scope: context.sessionScope, recallScope, onAbsent: watch })
+    if (recallScope) context.assertNativeAuthority()
+    if (absent) context.preparedSession = prepareColdTranscript(absent, context.workSignal)
     // Preserve the exact displayed text before analyst-page compaction or model
     // context fitting. Only file-capable runs receive full copies, on disk.
     context.answerInputs = context.roster?.specialists?.some(writesFiles) ? priorAnswerInputs(prompt.messages) : []
@@ -859,12 +1621,39 @@ function loadPrompt(context) {
 }
 
 function analystCursor(context) {
-    return latestAnalystCursor({ harness: context?.name, chatId: context?.chatId })
+    return latestAnalystCursor(analystCaptureIdentity(context))
 }
 
 function analystDataTask(context, text) {
     const cursor = analystCursor(context)
     return isAnalystDataTask(text, { hasCursor: Boolean(cursor?.token) && !cursor?.expired })
+}
+
+function isUploadedReportRequest(question, task, evidence) {
+    // Rows and quoted markup from an attached file cannot choose the source for this request.
+    function requestText(value) {
+        const text = String(value || '').toLowerCase()
+        const starts = /<(doc|file)\b/g
+        const parts = []
+        let end = 0,
+            match
+        while ((match = starts.exec(text))) {
+            parts.push(text.slice(end, match.index))
+            const close = '</' + match[1] + '>'
+            const next = text.indexOf(close, starts.lastIndex)
+            if (next < 0) return ''
+            end = starts.lastIndex = next + close.length
+        }
+        parts.push(text.slice(end))
+        return parts.join(' ')
+    }
+    const request = requestText(question)
+    if (/\b(sql|database|warehouse|postgres(?:ql)?|pinned|relation|schema|join|query|table in)\b/.test(request + ' ' + requestText(task)))
+        return false
+    return (
+        /\b(csv|attachment|uploaded file|attached file)\b/.test(request) ||
+        evidence.some((record) => request.includes(record.source.slice('uploads/'.length).toLowerCase()))
+    )
 }
 
 function predictionReport(context, timings) {
@@ -941,15 +1730,17 @@ async function runRoster(context, input) {
 }
 
 async function runRosterWithUploads(context, input, dir) {
-    const preparedUploads = prepareHarnessTurnUploads({
-        question: input,
-        roots: dir ? [...defaultUploadRoots(), dir] : undefined,
-        specialists: context.roster?.specialists || [],
-        workspaceFor(specialist) {
-            if (!specialist?.profileName || !needsAgentLoop(specialist)) return ''
-            return specialistWorkspace(specialist.profileName)
-        }
-    })
+    const preparedUploads = context.managedUploads
+        ? { question: input, sources: context.uploadSources, notes: new Map() }
+        : prepareHarnessTurnUploads({
+              question: input,
+              roots: dir ? [...defaultUploadRoots(), dir] : undefined,
+              specialists: context.roster?.specialists || [],
+              workspaceFor(specialist) {
+                  if (context.nativeSpecialists || !specialist?.profileName || !needsAgentLoop(specialist)) return ''
+                  return specialistWorkspace(specialist.profileName)
+              }
+          })
     context.uploadSources = preparedUploads.sources
     context.stagedNotes = preparedUploads.notes
     const question = preparedUploads.question
@@ -966,6 +1757,7 @@ async function runRosterWithUploads(context, input, dir) {
         text = context.directReply
         emit(context, 'partial', { phase: 'answer', text })
     } else {
+        if (context.checkRole) for (const { specialist } of steps) context.checkRole(specialist)
         results = await runSteps(context, steps)
         finished = Date.now()
         const protectedText = composeTrustedOutputs(results)
@@ -991,6 +1783,7 @@ async function runRosterWithUploads(context, input, dir) {
     if (!text.trim()) {
         throw new HarnessError('empty_output', `Harness "${context.name}" finished without a Harness Prime answer.`)
     }
+    if (context.recheckDraft) await context.recheckDraft()
     const trustedArtifacts = context.handoffSkipped === 'trustedOutput' ? validatedTrustedArtifacts(context) : null
     if (context.handoffSkipped === 'trustedOutput') assertTrustedDeliveryActive(context)
     // The stored turn feeds the next prompt and the chat history; it holds file names, never workspace paths.
@@ -1005,10 +1798,14 @@ async function runRosterWithUploads(context, input, dir) {
             text,
             sourceNames(maskWorkspacePaths([...(context.uploadSources || []), ...results.flatMap((result) => result.sources || [])])),
             answerSelections(text, selectionSources(context, results), question),
-            { scope: context.sessionScope }
+            sessionWriteOptions(context)
         )
     }
-    const timings = { routeMs: routed - started, specialistsMs: finished - routed, handoffMs: Date.now() - finished }
+    const timings = {
+        routeMs: routed - started,
+        specialistsMs: finished - routed,
+        handoffMs: context.handoffSkipped || context.directReply ? 0 : Date.now() - finished
+    }
     const agents = results.map((result) => {
         const specialist = (context.roster.specialists || []).find((item) => item.name === result.name)
         return publicAgent(context, specialist || { name: result.name }, result)
@@ -1039,6 +1836,8 @@ async function runRosterWithUploads(context, input, dir) {
         routeParse: context.routeParse,
         question
     })
+    if (context.nativeSpecialists) trace.engine = 'native'
+    if (context.managedFileOwner) trace.managedFileOwner = context.managedFileOwner
     console.info(
         `[harness] ${context.name} route ${timings.routeMs}ms, specialists ${timings.specialistsMs}ms (` +
             agents.map((agent) => `${agent.name} ${agent.status} ${agent.ms}ms`).join(', ') +
@@ -1433,6 +2232,10 @@ function mentionsWorkspace(value, root = specialistWorkspaceRoot(), depth = 0, s
 
 function emit(context, type, data = {}) {
     if (context?.clientSignal?.aborted) return
+    // Finish the database revision check before releasing any draft answer or tool result.
+    // The final envelope carries the verified text, tools and sources.
+    if (context?.recheckDraft && type !== 'final') return
+    if (type === 'partial' || type === 'final') context?.checkNativeDelivery?.()
     // `at` is the event's own clock. The server builds trace spans from these events and does not send a tracer into this process.
     // maskWorkspacePaths masks a "detail" field with maskDetail, so an encoded tool detail stays valid JSON.
     emitHarnessEvent(context?.onEvent, {
@@ -1473,8 +2276,9 @@ function phaseCalls(context, role, name) {
     return rows.length ? { calls: rows } : {}
 }
 
-function toolsFor(context, name) {
+function toolsFor(context, name, start = 0) {
     return (context.toolLog || [])
+        .slice(start)
         .filter((item) => item.specialist === name && item.status !== 'running')
         .map((item) => `${item.name} ${item.status}`)
 }
@@ -1590,6 +2394,7 @@ function publicAgent(context, specialist, result) {
         ...(fields.tools ? { tools: fields.tools } : {}),
         ...(fields.sources?.length ? { sources: fields.sources } : {}),
         ...(result.error ? { error: result.error } : {}),
+        ...(result.missingSearchCredential && { errorCode: 'missing_search_credential' }),
         ...(result.recovery ? { recovery: result.recovery } : {})
     }
 }
@@ -1697,6 +2502,7 @@ async function invokeOne(context, model, request, windowMs, controlSignal) {
         return await invokeChat(resolved, {
             messages: request.messages,
             tools: request.tools,
+            toolChoice: request.toolChoice,
             json: request.json,
             timeoutMs: Math.min(context.limit || modelCallTimeoutMs(), modelCallTimeoutMs()),
             onDelta: request.onDelta,
@@ -1713,21 +2519,41 @@ async function invokeOne(context, model, request, windowMs, controlSignal) {
 
 async function callModel(context, model, request) {
     const fallback = request.specialist ? fallbackFor(context, request.specialist) : fallbackFor(context, null)
-    let winner = model
     let usedFallback = false
+    if (context.recheckDraft) await context.recheckDraft()
     const startedAt = Date.now()
-    const reply = await withModelFallback({
+    context.checkNativeDelivery?.()
+    // A failed or slower provider may already have streamed a different answer.
+    // Once a fallback is eligible, release only the text belonging to the winning model call.
+    const holdDeltas = typeof request.onDelta === 'function' && fallback && !sameModelBinding(model, fallback)
+    const { reply, winner, producedText } = await withModelFallback({
         primary: model,
         fallback,
         onUse: () => {
             usedFallback = true
             console.info(`[harness] ${context.name} fallback ${fallback.label || fallback.nodeName} after ${model.label || model.nodeName}`)
         },
-        run: (binding, windowMs, controlSignal) => {
-            winner = binding
-            return invokeOne(context, binding, request, windowMs, controlSignal)
+        run: async (binding, windowMs, controlSignal) => {
+            let producedText = false
+            const attempt = holdDeltas
+                ? {
+                      ...request,
+                      onDelta: () => {
+                          producedText = true
+                      }
+                  }
+                : request
+            if (context.recheckDraft && usedFallback) await context.recheckDraft()
+            const reply = await invokeOne(context, binding, attempt, windowMs, controlSignal)
+            return { reply, winner: binding, producedText }
         }
-    })
+    }).finally(() => context.checkNativeDelivery?.())
+    if (context.recheckDraft) await context.recheckDraft()
+    if (producedText && reply.content) {
+        const signal = request.signal || context.workSignal
+        signal?.throwIfAborted()
+        request.onDelta(reply.content)
+    }
     const endedAt = Date.now()
     const tokens = noteUsage(context, reply)
     if (!context.calls) context.calls = []
@@ -2461,7 +3287,14 @@ export function runSteps(context, steps, run = runStep) {
         started.set(step.specialist.name, promise)
         return promise
     })
-    return Promise.all(runs)
+    const done = Promise.all(runs)
+    if (!context.roleWork || runs.length < 2) return done
+    // Release the turn lock only after already-admitted siblings have observed the refusal.
+    return done.catch(async (error) => {
+        context.roleWork.abort(error)
+        await Promise.allSettled(runs)
+        throw error
+    })
 }
 
 export function withEarlierResult(step, result) {
@@ -2486,7 +3319,8 @@ async function runPinFirst(context, specialist, match, moduleOptions) {
     const toolName = rule.pin
     const name = hermesMcpToolName(specialist.name, toolName)
     const startCapture = analystStartCapture((data) => emitTool(context, data), { gatewayName: name })
-    beginAnalystCalls(context.name, specialist.name, context.chatId, startCapture.gatewayStarted)
+    const identity = analystCaptureIdentity(context)
+    beginAnalystCalls(identity.harness, specialist.name, identity.chatId, startCapture.gatewayStarted)
     startCapture.hermesStarted({ phase: 'start', specialist: specialist.name, name, callId })
     try {
         throwIfClient(context)
@@ -2498,8 +3332,9 @@ async function runPinFirst(context, specialist, match, moduleOptions) {
                 toolName,
                 args,
                 callId,
-                chatId: context.chatId,
-                scope: analystScopeKey(context.name, context.chatId),
+                captureHarness: identity.harness,
+                chatId: identity.chatId,
+                scope: analystScopeKey(identity.harness, identity.chatId),
                 sourceTurn: specialistSessionId(specialist.profileName, context.chatId, context.turnId),
                 moduleOptions: {
                     ...moduleOptions,
@@ -2560,7 +3395,7 @@ async function runPinFirst(context, specialist, match, moduleOptions) {
     } finally {
         startCapture.flush()
         emitProfileDiagnostics(context, specialist)
-        endAnalystCalls(context.name, specialist.name, context.chatId)
+        endAnalystCalls(identity.harness, specialist.name, identity.chatId)
     }
 }
 
@@ -2596,8 +3431,8 @@ function replaceTrustedArtifacts(context, name, artifacts = []) {
         if (!context.turnFiles) context.turnFiles = []
         if (!context.trustedArtifactObjects) context.trustedArtifactObjects = new Set()
         for (const artifact of artifacts) context.trustedArtifactObjects.add(artifact)
-        context.turnImages.push(artifacts.filter((artifact) => artifact.type !== 'csv'))
-        context.turnFiles.push(artifacts.filter((artifact) => artifact.type === 'csv'))
+        context.turnImages.push(artifacts.filter((artifact) => !Object.hasOwn(TURN_FILE_TYPES, '.' + artifact.type)))
+        context.turnFiles.push(artifacts.filter((artifact) => Object.hasOwn(TURN_FILE_TYPES, '.' + artifact.type)))
     }
 }
 
@@ -2675,7 +3510,27 @@ async function selectReportCaptures(context, specialist, captured, task) {
     }
 }
 
-async function protectStepOutput(context, specialist, { dataTask, text, factualText, answerMode, task } = {}) {
+async function protectStepOutput(context, specialist, options = {}) {
+    const output = await protectStepContent(context, specialist, options)
+    if (
+        !output ||
+        !options.dataTask ||
+        !requestedPinPresentation(context, specialist) ||
+        !(output.passthrough || output.interpretation?.included === true) ||
+        output.artifacts?.length
+    )
+        return output
+    const documents = await renderPinDocuments(context, specialist, context.trustedCaptures?.get(specialist.name) || [], output.text)
+    if (!documents) return output
+    assertTrustedDeliveryActive(context)
+    if (!context.turnFiles) context.turnFiles = []
+    context.turnFiles.push(documents)
+    if (!context.trustedArtifactObjects) context.trustedArtifactObjects = new Set()
+    for (const document of documents) context.trustedArtifactObjects.add(document)
+    return { ...output, passthrough: false, artifacts: documents }
+}
+
+async function protectStepContent(context, specialist, { dataTask, text, factualText, answerMode, task } = {}) {
     if (!specialist.trustedOutputs?.length) return null
     const captured = context.trustedCaptures?.get(specialist.name) || []
     const mapped = (name) => specialist.trustedOutputs.some((contract) => name === contract.pin || name?.endsWith(`__${contract.pin}`))
@@ -2988,6 +3843,13 @@ async function repairRetrievedGuidance(context, specialist, task, out) {
     }
 }
 
+function fatalNativeRoleError(context, specialist, error) {
+    if (!context.checkRole) return false
+    if (specialist.browser === true || specialist.shell === true || ['native_unsupported', 'harness_changed'].includes(error?.code))
+        return true
+    return specialist.codeExecution === true && ['forbidden', 'bad_task', 'empty_output'].includes(error?.code)
+}
+
 async function runStep(context, step) {
     const { specialist } = step
     const note = context.stagedNotes?.get(specialist.name)
@@ -3069,7 +3931,10 @@ async function runStep(context, step) {
             }
         }
         throwIfClient(context)
+        const fileAnswer = out.uploadReport && !specialist.trustedOutputs?.length && !analystQueryCount(context, specialist.name)
+        if (fileAnswer) out = { ...out, text: out.uploadReport }
         const dataTask =
+            !fileAnswer &&
             hasAnalystTool(specialist) &&
             ((preRun && analystQueryCount(context, specialist.name) > 0) ||
                 analystDataTask(context, task) ||
@@ -3159,6 +4024,7 @@ async function runStep(context, step) {
             ...(out.pinFirst ? { pinFirst: out.pinFirst } : {}),
             ...(out.trustedOutput ? { trustedOutput: true, trustedArtifactNames: out.trustedArtifactNames } : {}),
             ...(out.trustedPassthrough ? { trustedPassthrough: true } : {}),
+            ...(fileAnswer ? { uploadReport: out.uploadReport } : {}),
             ...(retrievedGuidance ? { retrievedGuidance: true } : {}),
             ...(out.recovery ? { recovery: out.recovery } : {}),
             ...(out.finishReason ? { finishReason: out.finishReason } : {}),
@@ -3176,6 +4042,7 @@ async function runStep(context, step) {
                 ).some((body) => typeof body.error !== 'string'),
             ...(specialist.handoffChars ? { handoffChars: specialist.handoffChars } : {}),
             ...(out.analystPayloads ? { analystPayloads: out.analystPayloads } : {}),
+            ...(out.missingSearchCredential && { missingSearchCredential: true }),
             ...(out.ungrounded ? { ungrounded: true, error: out.text } : {})
         })
         if (out.trustedOutput) completed.text = out.text
@@ -3198,6 +4065,7 @@ async function runStep(context, step) {
             ...specialistEventFields(context, specialist, [], true),
             ...phaseCalls(context, 'specialist', specialist.name)
         })
+        if (fatalNativeRoleError(context, specialist, error)) throw error
         // The task can hold staged upload paths; the failed step goes to Prime's prompt masked whole.
         const protectedFailure = Boolean(specialist.trustedOutputs?.length)
         if (protectedFailure) replaceTrustedArtifacts(context, specialist.name)
@@ -3246,7 +4114,17 @@ export function bufferStream(context, key, delta, flush, send, root = specialist
         state = workspaceMaskState()
         context._deltaTail.set(key, state)
     }
-    const shown = scanWorkspaceText(state, delta, root, flush)
+    let shown = scanWorkspaceText(state, delta, root, flush)
+    if (context.checkNativeDelivery) {
+        // Keep live progress while bounding authorization checks independently of provider token size.
+        // Every released chunk includes only text verified at its own send boundary.
+        const now = performance.now()
+        state.pendingPublicText = (state.pendingPublicText || '') + shown
+        if (!flush && now < (state.nextPublicRelease || 0) && state.pendingPublicText.length < 4096) return
+        shown = state.pendingPublicText
+        state.pendingPublicText = ''
+        if (shown) state.nextPublicRelease = now + 250
+    }
     if (shown) send(shown)
     if (flush) context._deltaTail.delete(key)
 }
@@ -3358,7 +4236,7 @@ async function runSpecialistOnce(context, specialist, task) {
     let out
     try {
         out =
-            specialist.profileName && needsAgentLoop(specialist)
+            !context.nativeSpecialists && specialist.profileName && needsAgentLoop(specialist)
                 ? await runHermesSpecialist(context, specialist, task)
                 : await runInlineSpecialist(context, specialist, task)
     } finally {
@@ -3366,7 +4244,11 @@ async function runSpecialistOnce(context, specialist, task) {
         forwardDelta(context, specialist, '', true)
     }
     // Every specialist's answer and sources, Hermes or inline, reach Harness Prime and the chat without workspace paths.
-    return maskWorkspacePaths(out)
+    const result = maskWorkspacePaths(out)
+    // The private attestation is separate from the public, path-masked fields. Only
+    // the bounded native evaluator can create it, after checking this turn's operands.
+    if (out[separateCallerTotal]) result[separateCallerTotal] = out[separateCallerTotal]
+    return result
 }
 
 // Hermes builds its system prompt from the profile's SOUL.md, which already holds the specialist's
@@ -3435,32 +4317,6 @@ async function runHermesSpecialist(context, specialist, task) {
         timeoutMs: context.limit,
         signal: context.workSignal
     }
-    let runId
-    let remoteFinished = false
-    const stops = []
-    let stopping = false
-    const stopCurrentRun = () => {
-        if (!runId || stopping) return
-        stopping = true
-        stops.push(
-            stopRun({
-                harnessName: specialist.profileName,
-                runId,
-                baseUrl: context.baseUrl,
-                fetchImpl: context.fetchImpl
-            })
-                .then((confirmed) => {
-                    if (!confirmed) console.warn(`[harness] Runtime stop was not confirmed for ${specialist.profileName}.`)
-                })
-                .catch(() => {})
-        )
-    }
-    // Stop this exact runtime run. Its request socket closing cancels its gateway
-    // model call; aborting by profile would also cancel other chats on this specialist.
-    const cancel = () => stopCurrentRun()
-    if (context.workSignal?.aborted) cancel()
-    const onAbort = () => cancel()
-    context.workSignal?.addEventListener('abort', onAbort, { once: true })
     const finishActivity = context.warmup ? () => {} : warmupCoordinator.begin(context.baseUrl || hermesBaseUrl())
     const specialistStarted = Date.now()
     const retrievalScope = { harness: context.name, specialist: specialist.name, sourceTurn: body.session_id }
@@ -3474,36 +4330,18 @@ async function runHermesSpecialist(context, specialist, task) {
     beginAnalystCalls(context.name, specialist.name, context.chatId, startCapture.gatewayStarted)
     try {
         const capacityWaitSeconds = specialistCapacityWaitSeconds(specialist.capacityWaitSeconds)
-        const created = await createRun({
-            ...request,
+        const status = await executeAgentRun({
+            request,
             body,
-            ...(capacityWaitSeconds
-                ? {
-                      capacityWaitSeconds,
-                      onCapacityWait: ({ attempt, delayMs }) =>
-                          console.info(
-                              `[harness] ${context.name} ${specialist.name} waits for runtime capacity: admission retry ${attempt} in ${delayMs}ms`
-                          )
-                  }
-                : {})
+            capacityWaitSeconds,
+            deadlineAt: capacityWaitSeconds && context.limit > 0 ? specialistStarted + context.limit : undefined,
+            onCapacityWait: ({ attempt, delayMs }) =>
+                console.info(
+                    `[harness] ${context.name} ${specialist.name} waits for runtime capacity: admission retry ${attempt} in ${delayMs}ms`
+                ),
+            onEvent: (event) => forwardHermes(context, specialist, event),
+            onUnconfirmedStop: () => console.warn(`[harness] Runtime stop was not confirmed for ${specialist.profileName}.`)
         })
-        runId = created.run_id
-        if (context.workSignal?.aborted) {
-            cancel()
-            throw Object.assign(new Error('The harness run was aborted.'), { name: 'AbortError' })
-        }
-        const status =
-            created.output || created.error || !created.run_id
-                ? created
-                : await waitForRun({
-                      ...request,
-                      ...(capacityWaitSeconds && context.limit > 0
-                          ? { timeoutMs: Math.max(1, context.limit - (Date.now() - specialistStarted)) }
-                          : {}),
-                      runId: created.run_id,
-                      onEvent: (event) => forwardHermes(context, specialist, event)
-                  })
-        remoteFinished = hermesRunFinished(status.status) || (!status.status && typeof status.output === 'string')
         const specialistEnded = Date.now()
         noteHermesUsage(context, specialist, status, { startedAt: specialistStarted, endedAt: specialistEnded })
         forwardDelta(context, specialist, '', true)
@@ -3523,8 +4361,6 @@ async function runHermesSpecialist(context, specialist, task) {
         return { text, ...(sources.length ? { sources } : {}) }
     } catch (error) {
         warmupCoordinator.failed(context.baseUrl || hermesBaseUrl(), specialist.profileName)
-        // Losing status transport does not mean the admitted worker stopped.
-        if (runId && !remoteFinished) stopCurrentRun()
         throw error
     } finally {
         finishActivity()
@@ -3535,8 +4371,6 @@ async function runHermesSpecialist(context, specialist, task) {
         context.analystStarts.delete(specialist.name)
         endRetrievedSources(retrievalScope)
         endAnalystCalls(context.name, specialist.name, context.chatId)
-        context.workSignal?.removeEventListener('abort', onAbort)
-        await Promise.all(stops)
         // A turn keeps its folder until its answer is masked; a run outside a turn (warm-up) removes it now.
         if (imageDir && context.turnFolders) context.turnFolders.add(imageDir)
         else {
@@ -3553,8 +4387,14 @@ function attachCapturedAnalystResults(context, specialist, since, logStart = 0) 
     const sourceTurn = specialist.trustedOutputs?.length
         ? specialistSessionId(specialist.profileName, context.chatId, context.turnId)
         : undefined
-    const captured = takeAnalystResults({ harness: context.name, specialist: specialist.name, chatId: context.chatId, since, sourceTurn })
+    const identity = analystCaptureIdentity(context)
+    const captured = takeAnalystResults({ ...identity, specialist: specialist.name, since, sourceTurn })
     if (!captured.length) return
+    if (requestedPinPresentation(context, specialist)) {
+        context.pinPresentationOrigins ||= new WeakMap()
+        const origin = { ...identity, specialist: specialist.name, sourceTurn }
+        for (const item of captured) context.pinPresentationOrigins.set(item, origin)
+    }
     if (specialist.trustedOutputs?.length) {
         if (!context.trustedCaptures) context.trustedCaptures = new Map()
         const earlier = context.trustedCaptures.get(specialist.name) || []
@@ -3568,7 +4408,7 @@ function attachCapturedAnalystResults(context, specialist, since, logStart = 0) 
     }
     // The gateway numbered every analyst call in this run. Use that order only when it
     // lines up with these chips. A missing id is not a reason to fill the first chip.
-    const calls = analystCallsFor(context.name, specialist.name, context.chatId)
+    const calls = analystCallsFor(identity.harness, specialist.name, identity.chatId)
     if (calls.length > 0 && calls.length === slots.length) {
         slots.forEach((tool, index) => {
             if (!tool.callId && calls[index]?.id) tool.callId = calls[index].id
@@ -3608,10 +4448,505 @@ function toolName(prepared, index, used) {
     return name
 }
 
+const NATIVE_SPECIALIST_BATCH_LIMIT = 8
+
+// Tool discovery and dispatch share the roster and chat admitted to this turn. Keep
+// the two external sessions alive only for the duration of this delegation.
+async function runNativeSpecialistTools(context, specialist, task, model, soul) {
+    const { workSignal: signal, assertNativeAuthority: assertCurrent } = context
+    const books = specialist.playbooks || []
+    const playbookContext = prepareNativePlaybooks(context.roster, specialist, context.chatId, context.turnId)
+    if (playbookContext.gaps.length) throw new HarnessError('native_unsupported', playbookContext.gaps.join(', '))
+    const pdfOnly = publishedPdfOnly(context, specialist)
+    const plot = !pdfOnly && openUploadPlot(context, specialist)
+    const interactiveBrowser = !pdfOnly && !plot ? openInteractiveBrowser(context, specialist) : undefined
+    const browser = interactiveBrowser || (!pdfOnly && !plot && openStaticPage(context, specialist))
+    // A reviewed source task gets only the read-only browser. Dormant cards must
+    // not load, resolve credentials, contact their services or acquire a tool name.
+    const missingSearch = !browser && context.checkRole && unavailablePublishedSearch(context, specialist)
+    const modules = browser ? [] : missingSearch ? [missingSearch.binding] : specialist.modules || []
+    const all = [...modules, ...(specialist.mcpServers || [])]
+    const services = all.filter((binding) => nativeMcpBindingSupported(binding, context.roster.workspaceId))
+    let mcp, analyst, offlinePython
+    const sources = []
+    const firstTool = context.toolLog.length
+    const started = Date.now()
+    const budget = specialistContextTokens()
+    try {
+        if (services.length)
+            mcp = await openNativeMcpTools(services, {
+                flowOptions: context.moduleOptions.flowOptions,
+                signal,
+                assertCurrent,
+                scope: nativeMcpCircuitScope(context, specialist)
+            })
+        if (all.some(nativeAnalystBinding)) analyst = await openNativeAnalyst({ context, specialist, assertCurrent, fitEvidence: true })
+        const tools = []
+        const handlers = new Map()
+        function register(spec, execute) {
+            const name = spec.function.name
+            if (handlers.has(name)) throw new HarnessError('bad_binding', 'Two assigned tools have the same name: ' + name)
+            tools.push(spec)
+            handlers.set(name, execute)
+        }
+        if (books.length && !pdfOnly)
+            for (const tool of playbookTools) {
+                register(tool, (args) => {
+                    const page = readPlaybookTool(books, tool.function.name, args, budget, playbookContext)
+                    const content = JSON.stringify(page)
+                    return {
+                        content,
+                        error: !page.success,
+                        ...(page.success && tool.function.name === 'skill_view'
+                            ? { compactContent: JSON.stringify({ name: page.name, previously_read: true, offset: args.offset ?? 0 }) }
+                            : {})
+                    }
+                })
+            }
+        for (const spec of mcp?.tools || []) register(spec, (args) => mcp.call(spec.function.name, args))
+        for (const spec of analyst?.tools || []) register(spec, (args, callId) => analyst.execute(spec.function.name, args, callId))
+        for (const binding of (specialist.mcpServers || []).filter(emptyNativeAnalystCard)) {
+            const item = await prepareEmptyAnalystCard(context, binding, assertCurrent)
+            const description = toolSpec(binding, 'Connected MCP server')
+            const name = description.name
+            register(
+                { type: 'function', function: { name, description: description.description, parameters: description.inputSchema } },
+                async (args) => {
+                    assertCurrent()
+                    const content = await callPrepared(item, args.input, assertCurrent)
+                    assertCurrent()
+                    return { content, error: true }
+                }
+            )
+        }
+        const requestedReport = !pdfOnly && requestedMixedReport(context, specialist)
+        const files =
+            specialist.fileAccess && !interactiveBrowser && !pdfOnly && !plot && !requestedReport
+                ? openManagedFiles(context, specialist)
+                : null
+        const playbookPdf = pdfOnly || (files && !browser ? openPlaybookPdf(context, specialist) : null)
+        if (playbookPdf) register(playbookPdf.tool, (args) => playbookPdf.execute(args))
+        for (const tool of files?.tools || []) {
+            if (browser && tool.function.name !== 'read_file') continue
+            register(tool, (args) => {
+                if (browser) return browser.readSnapshot(files, args)
+                const file = tool.function.name === 'read_file' && assignedPlaybookFile(books, playbookContext, args.path)
+                return file ? files.readAssigned(file, args) : files.execute(tool.function.name, args)
+            })
+        }
+        const searchOnly = !browser && context.checkRole && publishedBrowserSearch(context.roster, specialist)
+        let observedSearch = false
+        let missingSearchAttempted = false
+        for (const tool of browser?.tools || []) register(tool, (args) => browser.execute(tool.function.name, args, files))
+        const sampler =
+            context.checkRole && specialist.codeExecution === true && !specialist.shell && !specialist.browser && openUploadSampler(context)
+        const supplied =
+            context.nativePrime &&
+            context.checkRole &&
+            specialist.codeExecution &&
+            !specialist.trustedOutputs?.length &&
+            !analyst &&
+            context.moduleOptions.flowOptions?.nestedFlowDepth === 0 &&
+            context.roster.specialists.some((role) => role.trustedOutputs?.length) &&
+            delegatedRowTotal(context.moduleOptions.nativeSourceTurn, task)
+        const callerPresentation = !pdfOnly && !supplied && !analyst && openCallerPresentation(context, specialist)
+        offlinePython =
+            !browser && !pdfOnly && !plot && !supplied && !analyst && !callerPresentation && !requestedReport
+                ? openOfflinePython(context, specialist)
+                : null
+        const numeric =
+            offlinePython ||
+            (!callerPresentation &&
+                !plot &&
+                openNativeNumericCode(
+                    specialist,
+                    context.checkRole ? 'on-demand' : 'strict',
+                    sampler,
+                    signal,
+                    supplied,
+                    files,
+                    !supplied,
+                    Boolean(context.checkRole && !context.replay && !analyst && !specialist.fileAccess)
+                ))
+        for (const tool of numeric?.tools || []) {
+            register(tool, async (args) => {
+                const content = await numeric.execute(tool.function.name, args)
+                const error = JSON.parse(content).status === 'error'
+                // Protected results may have reached this role through a handoff or a previous turn.
+                // Those failures can report their status without repeating work data in public events.
+                if (!error || context.nativePrime || context.roster.specialists.some((role) => role.trustedOutputs?.length))
+                    return { content, error }
+                let failureDetail
+                try {
+                    const result = await dataRows('failure_preview', maskDetail(content), signal)
+                    failureDetail = result.preview
+                } catch {
+                    // A diagnostic preparation failure must not expose raw bytes or prevent the model from recovering.
+                    signal?.throwIfAborted()
+                }
+                return { content, error, failureDetail }
+            })
+        }
+        const report = !plot && !browser && !pdfOnly ? openNativeTabularReport(context, specialist, requestedReport) : null
+        if (report) register(report.tool, (args) => report.execute(args))
+        const outputFiles = plot ? () => [plot.finish().artifact] : requestedReport && report ? () => report.finish() : null
+        const readOutput = reportSizeReader(context, specialist, outputFiles)
+        const presentation =
+            readOutput &&
+            requestedReport?.documentFormats?.includes('pptx') &&
+            assignedPresentation(specialist, report?.presentationSource, context.workSignal)
+        const officeBuilders = readOutput
+            ? ['xlsx', 'docx']
+                  .filter((format) => requestedReport?.documentFormats?.includes(format))
+                  .map((format) => assignedOfficeReport(specialist, format, report?.officeSource, context.workSignal))
+                  .filter(Boolean)
+            : []
+        const office = officeBuilders.length ? (args) => officeBuilders.map((build) => build(args)).find(Boolean) : undefined
+        const reportCode =
+            !pdfOnly &&
+            openReportSizeCode(
+                readOutput,
+                plot,
+                context.workSignal,
+                callerPresentation?.draw || presentation || undefined,
+                callerPresentation?.destination,
+                office
+            )
+        if (reportCode) register(reportCode.tool, (args) => reportCode.execute(args))
+        const offlineTerminal = !browser && !pdfOnly && !outputFiles && openOfflineTerminal(context, specialist)
+        const shell =
+            !pdfOnly &&
+            (outputFiles
+                ? openReportSizeShell(context, specialist, outputFiles, requestedReport?.groupBy ? report?.groupCountSource : undefined)
+                : offlineTerminal || openUploadShell(context, specialist))
+        if (offlineTerminal) {
+            register(offlineTerminal.tool, async (args) => {
+                const content = await offlineTerminal.execute(args)
+                const { exit_code: code } = JSON.parse(content)
+                return { content, error: code !== null && code !== 0 }
+            })
+            if (offlineTerminal.processTool) register(offlineTerminal.processTool, (args) => offlineTerminal.manageProcess(args))
+        } else if (shell) register(shell.tool, (args) => shell.execute(args))
+        const used = new Set(handlers.keys())
+        const gatewayRole = context.nativePrime || needsAgentLoop(specialist)
+        let bridgeAliases
+        // The released gateway reserves MCP-advertised names before allocating a stable name to each canvas node.
+        const bridgeNames =
+            gatewayRole && modules.some((binding) => ['retrieverTool', 'serpAPI'].includes(binding.nodeName))
+                ? new Map(
+                      specialistToolBindings(specialist, new Set(mcp?.tools.map((tool) => tool.function.name))).map(({ binding, name }) => [
+                          binding,
+                          name
+                      ])
+                  )
+                : null
+        for (const [index, binding] of modules.entries()) {
+            if (nativeAnalystBinding(binding) || nativeMcpBindingSupported(binding, context.roster.workspaceId)) continue
+            assertCurrent()
+            const searchCredential = publishedSearchCredential(context.roster, specialist, binding)
+            if (unboundNativeSerp(binding) && !searchCredential) {
+                // The released inline router prepares all of a chosen role's tools before the model runs.
+                // Gateway-backed roles advertise a missing SerpAPI tool; the credential error belongs to its call.
+                const reason = 'SerpAPI API key not set. Select a saved SerpAPI credential.'
+                if (!context.nativePrime && !needsAgentLoop(specialist)) throw new HarnessError('bad_binding', reason)
+                const localName = bridgeNames.get(binding)
+                const name = hermesMcpToolName(specialist.name, localName)
+                const description = toolSpec(binding, 'Connected node', localName)
+                if (!localName.includes('__')) {
+                    bridgeAliases ??= new Map()
+                    bridgeAliases.set(localName, name)
+                }
+                register(
+                    {
+                        type: 'function',
+                        function: { name, description: description.description, parameters: { ...description.inputSchema, required: [] } }
+                    },
+                    (args) => {
+                        if (binding === missingSearch?.binding) {
+                            if (!unavailablePublishedSearch(context, specialist))
+                                throw new HarnessError('harness_changed', 'The search binding changed.')
+                            if (args?.input !== missingSearch.term || Object.keys(args).length !== 1)
+                                throw new HarnessError('native_unsupported', 'Use the single search term from the original request.')
+                            missingSearchAttempted = true
+                            return {
+                                content: JSON.stringify({ code: 'missing_search_credential', message: reason }),
+                                error: true,
+                                missingSearchCredential: true
+                            }
+                        }
+                        return { content: reason, error: true }
+                    }
+                )
+                used.add(name)
+                continue
+            }
+            if (localCustomRetrieverBinding(binding)) {
+                const nodeCache = new Map()
+                const output = binding.outputs.output
+                const gatewayCall = context.nativePrime || needsAgentLoop(specialist)
+                const name = toolName({ binding }, index, used)
+                const description = toolSpec(binding, 'Connected node', name)
+                register(
+                    { type: 'function', function: { name, description: description.description, parameters: description.inputSchema } },
+                    async (args) => {
+                        // The inline router initialized text/document with its delegated task. A retriever runs on the tool query.
+                        const query = args.input ?? args.query ?? task
+                        const input = gatewayCall || output === 'retriever' ? query : task
+                        if (typeof input !== 'string') throw new HarnessError('bad_input', 'A retrieval query must be text.')
+                        const raw = await raceSignal(signal, async () => {
+                            assertCurrent()
+                            if (output !== 'retriever') nodeCache.delete(binding.nodeId)
+                            const item = await prepareModule(binding, input, { ...context.moduleOptions, nodeCache })
+                            assertCurrent()
+                            return output === 'retriever' ? callPrepared(item, input, assertCurrent) : item.ready
+                        })
+                        assertCurrent()
+                        // Text from the card is ordinary document content. Only the router published structured document results.
+                        if (output === 'text') return raw
+                        const result = splitToolOutput(raw)
+                        if (!gatewayCall) sources.push(...result.documents)
+                        return result.text
+                    }
+                )
+                continue
+            }
+            const item = searchCredential
+                ? await preparePublishedSearch(context, specialist, binding, task, searchCredential)
+                : await prepareModule(binding, task, context.moduleOptions)
+            // A saved GET on a gateway-backed specialist uses the bridge name and its text input contract.
+            // The inline router presents the component's own name and query-parameter schema below.
+            if (binding.nodeName === 'requestsGet' && (context.nativePrime || needsAgentLoop(specialist))) {
+                const spec = toolSpec(binding, 'Connected node', specialistToolName(specialist, binding))
+                const name = hermesMcpToolName(specialist.name, spec.name)
+                register(
+                    {
+                        type: 'function',
+                        function: { name, description: spec.description, parameters: { ...spec.inputSchema, required: [] } }
+                    },
+                    (args) => callPrepared(item, specialistToolInput(binding, args), assertCurrent)
+                )
+                used.add(name)
+                continue
+            }
+            const shortName = toolName(item, index, used)
+            const bridgeName = ['retrieverTool', 'serpAPI'].includes(binding.nodeName) && bridgeNames?.get(binding)
+            const spec = bridgeName && toolSpec(binding, 'Connected node', bridgeName)
+            const name = spec ? hermesMcpToolName(specialist.name, bridgeName) : shortName
+            // The gateway appends a double-underscore node suffix when an authored name is ambiguous.
+            // Only an unambiguous local name may alias the exact grant advertised for this specialist.
+            if (spec && !bridgeName.includes('__') && !shortName.startsWith('mcp__')) {
+                bridgeAliases ??= new Map()
+                bridgeAliases.set(shortName, name)
+            }
+            register(
+                {
+                    type: 'function',
+                    function: spec
+                        ? { name, description: spec.description, parameters: { ...spec.inputSchema, required: [] } }
+                        : {
+                              name,
+                              description: String(item.tool?.description || binding.label || name).slice(0, 1000),
+                              parameters: preparedSchema(item)
+                          }
+                },
+                async (args) => {
+                    const value = spec
+                        ? specialistToolInput(binding, args)
+                        : preparedKind(item) === 'object'
+                        ? args
+                        : args.query ?? args.input
+                    const raw = await raceSignal(signal, () => callPrepared(item, value, assertCurrent))
+                    assertCurrent()
+                    if (binding.nodeName === 'requestsGet') return raw
+                    const result = splitToolOutput(raw)
+                    if (binding === searchOnly && result.text?.trim()) observedSearch = true
+                    // The released gateway passes this retriever's documents as tool text in agent mode.
+                    // Its router additionally publishes the structured source documents.
+                    if (!context.nativePrime || binding.nodeName !== 'memoryVectorStore') sources.push(...result.documents)
+                    return result.text
+                }
+            )
+        }
+        assertCurrent()
+        if (!tools.length) throw new HarnessError('bad_binding', 'This specialist has no available saved tools.')
+        // Preserve any already-admitted tool with this name, including a saved canvas tool.
+        const workbookTool = sampler?.workbookTool && !handlers.has('sample_workbook')
+        if (workbookTool) register(sampler.workbookTool, (args) => sampler.executeWorkbook(args))
+        const text = await runNativeToolLoop({
+            messages: specialistPrompt(
+                context,
+                specialist,
+                task,
+                [
+                    requestedPinPresentation(context, specialist) &&
+                        'Run the saved read-only pin for the requested table. Cuttlely creates the requested documents from the verified rows after this step. Return the sourced answer.',
+                    soul,
+                    !browser && files?.note,
+                    searchOnly && 'Use the assigned search tool. This role cannot open, navigate or interact with pages in this mode.',
+                    numeric && !offlinePython && 'The native execute_code tool supports only the fixed operations described in its schema.'
+                ]
+                    .filter(Boolean)
+                    .join('\n'),
+                context.promptMessages,
+                budget ? Math.max(1, Math.floor(budget / 2)) : 0
+            ),
+            tools,
+            signal,
+            budget,
+            maxCalls: Math.max(40, playbookCallLimit(books, budget, playbookContext)),
+            maxBatchCalls: NATIVE_SPECIALIST_BATCH_LIMIT,
+            aliases: bridgeAliases,
+            limitCode: 'tool_limit',
+            validateCall:
+                (callerPresentation || plot || numeric || browser || shell || workbookTool || requestedReport || playbookPdf) &&
+                ((name, args) => {
+                    if (playbookPdf && name === 'render_playbook_pdf') return playbookPdf.validate(args)
+                    if (reportCode && name === 'execute_code') return reportCode.validate(args)
+                    if (shell && name === 'terminal') return shell.validate(args)
+                    if (requestedReport && name === 'analyze_csv_report') report.validate(args)
+                    if (browser && name === 'read_file' && !browser.canReadSnapshot(args.path))
+                        throw new HarnessError('native_unsupported', 'Use the path returned by this page snapshot.')
+                    if (browser?.tools.some((tool) => tool.function.name === name)) browser.validate(name, args)
+                    if (numeric && name === 'execute_code') return numeric.validate(name, args)
+                    if (workbookTool && name === 'sample_workbook') sampler.validateWorkbook(args)
+                }),
+            complete: (messages, offered) => {
+                assertCurrent()
+                return callModel(context, model, { messages, tools: offered, toolChoice: 'auto', role: 'specialist', specialist })
+            },
+            queueCall: (name) => queueNativeTool(context, specialist, name),
+            execute: async (name, args, receipt) => {
+                assertCurrent()
+                const callId = receipt.id
+                // Released router events use the specialist bridge namespace for packaged MCP actions.
+                // Keep model grants, protocol dispatch and durable execution receipts on their original action name.
+                const eventName = !context.nativePrime && mcp?.isPackagedAction(name) ? hermesMcpToolName(specialist.name, name) : name
+                emitTool(context, { phase: 'start', specialist: specialist.name, name: eventName, callId })
+                try {
+                    const result = await receipt.invoke(() => handlers.get(name)(args, callId))
+                    assertCurrent()
+                    emitTool(context, {
+                        phase: 'done',
+                        specialist: specialist.name,
+                        name: eventName,
+                        callId,
+                        error: result?.error === true,
+                        ...(numeric && name === 'execute_code' && result?.failureDetail && { detail: result.failureDetail }),
+                        ...(missingSearch && result?.missingSearchCredential && { detail: 'missing_search_credential' }),
+                        ...(name === 'read_file' && result?.error === true && result.managedFileNotFound === true
+                            ? { detail: 'File not found.' }
+                            : {})
+                    })
+                    return result
+                } catch (error) {
+                    emitTool(context, { phase: 'done', specialist: specialist.name, name: eventName, callId, error: true })
+                    throw error
+                }
+            }
+        })
+        if (missingSearchAttempted) {
+            // Only the actual missing-key tool receipt authorizes this diagnostic. Never pass model-generated search results through it.
+            assertCurrent()
+            return {
+                text: 'Search unavailable. Select a saved SerpAPI credential for this published card.',
+                sources: [],
+                ungrounded: true,
+                missingSearchCredential: true
+            }
+        }
+        if (missingSearch) throw new HarnessError('native_unsupported', 'The assigned search tool did not run.')
+        if (searchOnly && (!observedSearch || !text?.trim()))
+            throw new HarnessError(
+                'native_unsupported',
+                'This specialist needs a result from its assigned search tool. Interactive browser work is unavailable.'
+            )
+        if (browser && (!browser.delivered() || !text?.trim()))
+            throw new HarnessError(
+                'empty_output',
+                interactiveBrowser
+                    ? 'The isolated browser did not return a completed page report.'
+                    : 'The static page reader did not return a completed page report.'
+            )
+        if (numeric && !text?.trim() && !specialist.trustedOutputs?.length)
+            throw new HarnessError('empty_output', `Specialist "${specialist.name}" returned an empty answer.`)
+        if (plot) {
+            const { artifact, text: verified } = plot.finish()
+            ;(context.turnImages ||= []).push([artifact])
+            emitSpecialistPartial(context, specialist, verified)
+            return { text: verified, sources: [], csvReportProduced: true, uploadReport: verified }
+        }
+        let uploadReport,
+            csvReportProduced = false
+        if (pdfOnly && !playbookPdf.artifact()) throw new HarnessError('empty_output', 'The published playbook did not produce a PDF.')
+        if (requestedReport && !report?.evidence().length)
+            throw new HarnessError('empty_output', 'The selected specialist did not produce the requested CSV report.')
+        if (files || requestedReport || pdfOnly) {
+            // Only a completed delegation may hand its staged files to Prime.
+            if (context.nativePrime && !text?.trim() && !specialist.trustedOutputs?.length)
+                throw new HarnessError('empty_output', `Specialist "${specialist.name}" returned an empty answer.`)
+            const artifacts = files ? await files.finish() : []
+            if (playbookPdf?.artifact()) artifacts.push(playbookPdf.artifact())
+            const evidence = report?.evidence() || []
+            csvReportProduced = evidence.length > 0
+            if (
+                csvReportProduced &&
+                (requestedReport || isUploadedReportRequest(context.userText, task, evidence)) &&
+                !analystQueryCount({ toolLog: context.toolLog.slice(firstTool) }, specialist.name)
+            ) {
+                uploadReport = renderTabularEvidence(evidence)
+                artifacts.push(...report.finish())
+            }
+            ;(context.turnImages ||= []).push(artifacts.filter((item) => ['png', 'jpeg'].includes(item.type)))
+            ;(context.turnFiles ||= []).push(artifacts.filter((item) => !['png', 'jpeg'].includes(item.type)))
+        }
+        if (callerPresentation) (context.turnFiles ||= []).push([callerPresentation.finish()])
+        const generatedFiles = [...(numeric?.generatedFiles() || []), ...(shell?.generatedFiles?.() || [])]
+        if (generatedFiles?.length) {
+            signal?.throwIfAborted()
+            assertCurrent()
+            ;(context.turnImages ||= []).push(generatedFiles.filter((item) => Object.hasOwn(TURN_IMAGE_TYPES, '.' + item.type)))
+            ;(context.turnFiles ||= []).push(generatedFiles.filter((item) => !Object.hasOwn(TURN_IMAGE_TYPES, '.' + item.type)))
+        }
+        if (analyst && !context.nativePrime) attachCapturedAnalystResults(context, specialist, started, firstTool)
+        // A single successful journalled operation, in this delegation, established its own numerical answer.
+        const actions = supplied && context.toolLog.slice(firstTool)
+        const callerTotal =
+            actions?.length === 1 && actions[0].name === 'execute_code' && actions[0].status === 'done' && numeric?.confirmedInlineTotal()
+        if (callerTotal && supplied.otherTask)
+            return { text: callerTotal, [separateCallerTotal]: { otherTask: supplied.otherTask, summary: callerTotal }, sources: [] }
+        if (callerTotal) return { text: callerTotal, callerTotal, sources: [] }
+        if (!csvReportProduced || uploadReport) emitSpecialistPartial(context, specialist, uploadReport || text)
+        offlinePython?.complete()
+        return { text, sources, ...(csvReportProduced ? { csvReportProduced: true, uploadReport } : {}) }
+    } finally {
+        try {
+            await Promise.all([interactiveBrowser?.close(), offlinePython?.close?.()])
+        } finally {
+            try {
+                await analyst?.close()
+            } finally {
+                await mcp?.close()
+            }
+        }
+    }
+}
+
 async function runInlineSpecialist(context, specialist, task) {
     const model = specialist.model || chiefModel(context.roster)
     const soul = specialistSoul(specialist)
     const modules = specialist.modules || []
+    if (context.nativeSpecialists) {
+        context.assertNativeAuthority()
+        const usesBridge = context.nativePrime || needsAgentLoop(specialist)
+        if (
+            (context.checkRole && (specialist.codeExecution || specialist.browser || specialist.shell)) ||
+            specialist.fileAccess ||
+            specialist.playbooks?.length ||
+            specialist.mcpServers?.length ||
+            modules.some((binding) => binding.nodeName !== 'calculator' && (binding.nodeName !== 'requestsGet' || usesBridge))
+        )
+            return runNativeSpecialistTools(context, specialist, task, model, soul)
+    }
     if (!modules.length) {
         const reply = await callModel(context, model, {
             messages: specialistPrompt(context, specialist, task, soul),
@@ -3625,7 +4960,7 @@ async function runInlineSpecialist(context, specialist, task) {
     if (prepared.length === 1 && preparedKind(prepared[0]) === 'query') {
         const label = moduleLabel(prepared[0])
         emitTool(context, { phase: 'start', specialist: specialist.name, name: label })
-        const raw = await raceSignal(context.workSignal, () => callPrepared(prepared[0], task))
+        const raw = await callInlineTool(context, specialist, label, prepared[0], task)
         const text = normalizeResult(raw)
         emitTool(context, { phase: 'done', specialist: specialist.name, name: label })
         emitSpecialistPartial(context, specialist, text)
@@ -3652,6 +4987,12 @@ async function runInlineSpecialist(context, specialist, task) {
         specialist
     })
     if (!reply.toolCalls.length) return { text: reply.content, ...(reply.finishReason ? { finishReason: reply.finishReason } : {}) }
+    if (
+        context.nativeSpecialists &&
+        modules.some((binding) => binding.nodeName === 'requestsGet') &&
+        reply.toolCalls.length > NATIVE_SPECIALIST_BATCH_LIMIT
+    )
+        throw new HarnessError('tool_limit', 'The native agent reached its tool call limit.')
     const calls = await Promise.all(
         reply.toolCalls.map(async (call) => {
             const match = named.find((entry) => entry.name === call.function?.name)
@@ -3659,7 +5000,7 @@ async function runInlineSpecialist(context, specialist, task) {
             if (!match) {
                 emitTool(context, { phase: 'start', specialist: specialist.name, name: label })
                 emitTool(context, { phase: 'done', specialist: specialist.name, name: label, error: true })
-                return { name: label, text: 'That tool is not on this specialist.', raw: null }
+                return { name: label, text: 'That tool is not on this specialist.', sources: [] }
             }
             let args = {}
             try {
@@ -3670,29 +5011,54 @@ async function runInlineSpecialist(context, specialist, task) {
             const kind = preparedKind(match.item)
             const value = kind === 'object' ? args : args.query ?? args.input ?? JSON.stringify(args)
             emitTool(context, { phase: 'start', specialist: specialist.name, name: label })
-            const raw = await raceSignal(context.workSignal, () => callPrepared(match.item, value))
-            const text = normalizeResult(raw)
+            let raw
+            try {
+                raw = await callInlineTool(context, specialist, label, match.item, value)
+            } catch (error) {
+                if (context.nativeSpecialists) emitTool(context, { phase: 'done', specialist: specialist.name, name: label, error: true })
+                throw error
+            }
+            // A fixed GET returns external response text, including literal delimiters in that text.
+            const result =
+                context.nativeSpecialists && match.item.binding.nodeName === 'requestsGet'
+                    ? { text: raw, documents: [] }
+                    : splitToolOutput(raw)
             emitTool(context, { phase: 'done', specialist: specialist.name, name: label })
-            emitSpecialistPartial(context, specialist, text)
-            return { name: match.name, text, raw }
+            emitSpecialistPartial(context, specialist, result.text)
+            return { name: match.name, text: result.text, sources: result.documents }
         })
     )
     const text = calls.length === 1 ? calls[0].text : calls.map((call) => `${call.name}: ${call.text}`).join('\n')
-    return { text, sources: calls.flatMap((call) => documentsFrom(call.raw)) }
+    return { text, sources: calls.flatMap((call) => call.sources) }
+}
+
+function callInlineTool(context, specialist, name, prepared, input) {
+    const assertCurrent = context.nativeSpecialists ? context.assertNativeAuthority : undefined
+    const operation = () => callPrepared(prepared, input, assertCurrent)
+    return raceSignal(context.workSignal, () =>
+        context.nativeSpecialists ? queueNativeTool(context, specialist, name).invoke(operation) : operation()
+    )
 }
 
 function moduleLabel(prepared) {
     return String(prepared?.tool?.name || prepared?.binding?.label || prepared?.binding?.nodeName || 'tool')
 }
 
-function specialistPrompt(context, specialist, task, instructions, history = context.promptMessages || []) {
+function specialistPrompt(
+    context,
+    specialist,
+    task,
+    instructions,
+    history = context.promptMessages || [],
+    budget = specialistContextTokens()
+) {
     const fitted = fitSpecialistPrompt({
         name: specialist.name,
         instructions,
         memory: context.memoryBlock || '',
         history,
         task,
-        budget: specialistContextTokens()
+        budget
     })
     noteTruncated(context, fitted.truncated)
     return fitted.messages
@@ -3913,6 +5279,8 @@ function preserveAnalystRows(answer, results, question) {
 }
 
 async function chiefHandoff(context, input, history, results, steps) {
+    if (results?.length && results.every((result) => result.status === 'completed' && result.uploadReport))
+        return results.map((result) => result.uploadReport).join('\n\n')
     if ((results || []).some((result) => result.ungrounded)) {
         const parts = results
             .map((result) => {
@@ -4056,7 +5424,15 @@ async function runDirectTool(context, specialist, input) {
         model: configuredModel(context, specialist)
     })
     const started = Date.now()
-    const prepared = await prepareModule(specialist.modules[0], question, context.moduleOptions)
+    const assertCall = context.nativeSpecialists ? context.assertNativeAuthority : undefined
+    assertCall?.()
+    const binding = specialist.modules[0]
+    const searchCredential = context.nativeSpecialists && publishedSearchCredential(context.roster, specialist, binding)
+    if (context.nativeSpecialists && unboundNativeSerp(binding) && !searchCredential)
+        throw new HarnessError('bad_binding', 'SerpAPI API key not set. Select a saved SerpAPI credential.')
+    const prepared = searchCredential
+        ? await preparePublishedSearch(context, specialist, binding, question, searchCredential)
+        : await prepareModule(binding, question, context.moduleOptions)
     const fillStarted = Date.now()
     const schema = fillSchema(prepared)
     let value = question
@@ -4080,7 +5456,7 @@ async function runDirectTool(context, specialist, input) {
     emitTool(context, { phase: 'start', specialist: specialist.name, name: toolLabel })
     let output
     try {
-        output = splitToolOutput(await raceSignal(context.workSignal, () => callPrepared(prepared, value)))
+        output = splitToolOutput(await callInlineTool(context, specialist, toolLabel, prepared, value))
     } catch (error) {
         throwIfClient(context)
         if (overBudget(context)) {
@@ -4130,6 +5506,7 @@ async function runDirectTool(context, specialist, input) {
         })
         throw new HarnessError('empty_output', `Harness "${name}" finished without a tool result.`)
     }
+    if (context.recheckDraft) await context.recheckDraft()
     emit(context, 'partial', { phase: 'answer', text })
     emit(context, 'specialist', {
         phase: 'done',
@@ -4148,9 +5525,7 @@ async function runDirectTool(context, specialist, input) {
         )}, ${reportNote(context)}`
     )
     if (!context.replay)
-        appendTurn(name, chatId, question, text, sourceNames(maskWorkspacePaths(output.documents)), undefined, {
-            scope: context.sessionScope
-        })
+        appendTurn(name, chatId, question, text, sourceNames(maskWorkspacePaths(output.documents)), undefined, sessionWriteOptions(context))
     const filledInput = typeof value === 'string' ? value : JSON.stringify(value ?? '')
     const agent = publicAgent(context, specialist, {
         name: specialist.name,
@@ -4183,6 +5558,8 @@ async function runDirectTool(context, specialist, input) {
         },
         question
     })
+    if (context.nativeSpecialists) trace.engine = 'native'
+    if (context.managedFileOwner) trace.managedFileOwner = context.managedFileOwner
     const payload = { text, harness: name, agents, sources: output.documents, artifacts: [], timings, report, trace }
     emit(context, 'final', { text, agents, sources: output.documents, artifacts: [], timings, report, trace })
     return payload

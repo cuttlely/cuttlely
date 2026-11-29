@@ -6,7 +6,9 @@ import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { after, test } from 'node:test'
+import { legacyRuntimeFixture } from '../../scripts/kraken-package-fixture.mjs'
 
+const legacySkip = !process.env.CUTTLELY_LEGACY_RUNTIME_DIR && 'the pinned 1.x runtime is required'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trusted-output-bridge-'))
 process.env.CUTTLELY_DATA_DIR = dataDir
@@ -43,6 +45,7 @@ const reports = {
 // Run the real runtime helper: it overwrites the model's reserved scope with the
 // active specialist session ID before handing arguments to the MCP transport.
 function runtimeArguments(sourceTurn, argumentsFromModel) {
+    const { home, python } = legacyRuntimeFixture()
     const script = [
         'import importlib.util,json,sys',
         'spec=importlib.util.spec_from_file_location("scope_helper",sys.argv[1])',
@@ -51,8 +54,8 @@ function runtimeArguments(sourceTurn, argumentsFromModel) {
         'print(json.dumps(module.analyst_call_arguments("fixture",json.loads(sys.argv[3]),sys.argv[2],{"env":{"CUTTLELY_ANALYST_BRIDGE":"1"}})))'
     ].join('\n')
     const out = spawnSync(
-        process.env.HERMES_PYTHON || 'python3',
-        ['-c', script, path.join(root, 'hermes/tools/mcp_tool_cuttlely.py'), sourceTurn, JSON.stringify(argumentsFromModel)],
+        python,
+        ['-c', script, path.join(home, 'tools/mcp_tool_cuttlely.py'), sourceTurn, JSON.stringify(argumentsFromModel)],
         { encoding: 'utf8', timeout: 5000, env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } }
     )
     assert.equal(out.status, 0, out.stderr)
@@ -182,7 +185,8 @@ async function withGateway(run) {
     }
 }
 
-test('real runtime scope helper and spawned bridge deliver a small receipt while retaining exact stamped source bytes', async () => {
+test('real runtime scope helper and spawned bridge deliver a small receipt while retaining exact stamped source bytes', async (t) => {
+    if (legacySkip) return t.skip(legacySkip)
     await withGateway(async (fixture) => {
         const sourceTurn = specialistSessionId(fixture.profileName, fixture.chatId, '00000000-0000-4000-8000-000000000001')
         const args = runtimeArguments(sourceTurn, { label: 'a', _cuttlelyScope: 'forged-model-scope' })
@@ -213,7 +217,8 @@ test('real runtime scope helper and spawned bridge deliver a small receipt while
     })
 })
 
-test('two real bridge turns in the same chat keep separate captures; a wrong filter cannot claim either source', async () => {
+test('two real bridge turns in the same chat keep separate captures; a wrong filter cannot claim either source', async (t) => {
+    if (legacySkip) return t.skip(legacySkip)
     await withGateway(async (fixture) => {
         const turnA = specialistSessionId(fixture.profileName, fixture.chatId, '00000000-0000-4000-8000-000000000002')
         const turnB = specialistSessionId(fixture.profileName, fixture.chatId, '00000000-0000-4000-8000-000000000003')
@@ -242,7 +247,8 @@ test('two real bridge turns in the same chat keep separate captures; a wrong fil
     })
 })
 
-test('absent, foreign-profile and stale turn scopes never satisfy the expected protected source filter', async () => {
+test('absent, foreign-profile and stale turn scopes never satisfy the expected protected source filter', async (t) => {
+    if (legacySkip) return t.skip(legacySkip)
     await withGateway(async (fixture) => {
         const expected = specialistSessionId(fixture.profileName, fixture.chatId, '00000000-0000-4000-8000-000000000004')
         const foreign = specialistSessionId('unrelated-profile', fixture.chatId, '00000000-0000-4000-8000-000000000005')

@@ -2,6 +2,12 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
+## New in 2.0.0
+
+-   [Upgrade an existing installation](../upgrading.md#upgrading-to-200). Back up first, rehearse saved teams with the native runtime and verify your worker and storage configuration.
+-   [Run published teams](./harness-agent-mode.md). Inspect Agent Mode and Router Mode through the API and canvas.
+-   [Configure isolated code and file output](../reference/kraken-native-runtime.md#run-saved-shell-and-python-workloads-offline). Install the required libraries in the pinned worker image before testing downloads.
+
 ## New in 1.8.0
 
 Use **Stop all jobs** in **Server Settings → Database → Upgrade storage** to pause new work and follow the live progress of a PostgreSQL cutover. [Storage upgrade and recovery](./postgres-side-stores.md#before-the-upgrade).

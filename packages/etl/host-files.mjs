@@ -70,7 +70,8 @@ export function runtimeDependencies(home, prefix = '') {
     if (!owned) targets.push('.env', 'config.yaml', 'SOUL.md', 'harness-roster.json')
     const found = []
     function walk(name) {
-        if (owned && name === 'skills/harness-playbooks') return
+        // Compiling an assigned playbook writes SKILL.md but leaves operator files inside
+        // the same book intact. Inventory its contents so undeclared companions stop cutover.
         const target = path.join(home, name)
         const stat = fs.lstatSync(target, { throwIfNoEntry: false })
         if (!stat) return

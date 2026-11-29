@@ -9,16 +9,16 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { legacyRuntimeFixture } from './kraken-package-fixture.mjs'
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const VENV_PYTHON = path.join(ROOT, 'hermes', '.venv', 'bin', 'python')
-const PYTHON = process.env.HERMES_PYTHON || (fs.existsSync(VENV_PYTHON) ? VENV_PYTHON : 'python3')
-const available = spawnSync(PYTHON, ['-c', 'import aiohttp, mcp']).status === 0
-if (!available && (process.env.CUTTLELY_REQUIRE_HERMES_RUNTIME === '1' || process.env.HERMES_PYTHON || fs.existsSync(VENV_PYTHON))) {
-    assert.fail('The configured Hermes Python must import aiohttp and mcp; repair the runtime instead of skipping live boot tests.')
+const fixture = process.env.CUTTLELY_LEGACY_RUNTIME_DIR ? legacyRuntimeFixture() : undefined
+const ROOT = fixture && path.dirname(fixture.home)
+const PYTHON = fixture?.python
+const available = Boolean(PYTHON && spawnSync(PYTHON, ['-c', 'import aiohttp, mcp']).status === 0)
+if (!available && (fixture || process.env.CUTTLELY_REQUIRE_HERMES_RUNTIME === '1')) {
+    assert.fail('Install the pinned 1.x writer with scripts/setup-recovery-fixture.sh.')
 }
-const integrationSkip = available ? false : 'Hermes Python with aiohttp and mcp is required for the live boot tests'
+const integrationSkip = available ? false : 'the pinned 1.x writer is required'
 
 const CONCURRENCY_PROBE = String.raw`
 import asyncio, contextlib, logging, sys, threading, time, types
@@ -130,7 +130,7 @@ print("profile concurrency, bounded gates, failure isolation and cancellation pa
 print("discovery start/end reached stderr")
 `
 
-test('boot discovery caps profiles at four, gates queued profiles individually, and cancels queued work', () => {
+test('boot discovery caps profiles at four, gates queued profiles individually, and cancels queued work', { skip: integrationSkip }, () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cuttlely-mcp-concurrency-'))
     try {
         const result = spawnSync(PYTHON, ['-c', CONCURRENCY_PROBE, ROOT, directory], {

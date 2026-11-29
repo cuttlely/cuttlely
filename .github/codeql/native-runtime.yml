@@ -1,0 +1,4 @@
+name: 'Cuttlely CodeQL config: native Python worker and upgrade recovery'
+paths:
+    - 'packages/harness/runtime/managed-files'
+    - 'packages/etl/runtime-recovery'

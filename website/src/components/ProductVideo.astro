@@ -1,0 +1,31 @@
+---
+import path from 'node:path'
+import { demoLibrary } from '../data/product-content.mjs'
+import { mediaUrl as versionedMedia } from '../../scripts/media-version.mjs'
+interface Props { demoId: keyof typeof demoLibrary; prefix?: string }
+const { demoId, prefix = 'watch' } = Astro.props
+const demo = demoLibrary[demoId]
+const id = `${prefix}-${demoId}`
+const mediaUrl = (value: string) => versionedMedia(value, path.resolve(process.cwd(), 'public'))
+---
+
+<article class="cl-learning-video" id={id} data-demo-id={demoId}>
+    <div class="cl-video-stage">
+        <video class="cl-demo-video" data-demo-video controls muted loop playsinline preload="none" width="1280" height="720" poster={mediaUrl(demo.poster)} aria-label={demo.title} aria-describedby={`${id}-summary`}>
+            <source src={mediaUrl(demo.file)} type="video/mp4" />
+            {'captions' in demo && <track kind="captions" src={mediaUrl(demo.captions)} srclang="en" label="English" />}
+        </video>
+        <button type="button" class="cl-play-overlay" data-play-with-sound aria-label={`Play ${demo.title} with sound`}>
+            <svg viewBox="0 0 24 24" width="36" height="36" aria-hidden="true"><path d="M8 5v14l12-7z" fill="currentColor" /></svg>
+        </button>
+    </div>
+    <div class="cl-learning-video-copy">
+        <p class="cl-note">Cuttlely walkthrough{'duration' in demo ? ` · ${demo.duration}` : ''}</p>
+        <h3>{demo.title}</h3>
+        <p id={`${id}-summary`}>{demo.summary}</p>
+        <div class="cl-resource-links">
+            <a href={mediaUrl(demo.file)}>Open video file <span aria-hidden="true">↗</span></a>
+            <a href={demo.guide}>Follow the tutorial <span aria-hidden="true">→</span></a>
+        </div>
+    </div>
+</article>

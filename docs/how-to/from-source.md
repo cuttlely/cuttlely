@@ -4,17 +4,17 @@ Use this guide to build Cuttlely from its source code, run it, and change it wit
 
 If another server accepts public traffic first, follow the [reverse proxy guide](./reverse-proxy.md).
 
-When you finish the install, Cuttlely runs at [http://localhost:43117](http://localhost:43117), with the agent runtime beside it for harness specialists. While you change the code, the dev server runs the same app at [http://localhost:8080](http://localhost:8080). The app database is SQLite, and you have one local account to sign in with. A database you already run can replace SQLite. See [Use Postgres](#use-postgres).
+When you finish the install, Cuttlely runs at [http://localhost:43117](http://localhost:43117). While you change the code, the dev server runs the same app at [http://localhost:8080](http://localhost:8080). The app database is SQLite, and you have one local account to sign in with. A database you already run can replace SQLite. See [Use Postgres](#use-postgres).
 
 The steps, in order:
 
-1. [Before you start](#before-you-start): Node 24, pnpm through Corepack, uv and Git.
-2. [Get the code and build it](#get-the-code-and-build-it): clone, install, build, and set up the agent runtime.
+1. [Before you start](#before-you-start): Node 24, pnpm through Corepack and Git.
+2. [Get the code and build it](#get-the-code-and-build-it): clone, install and build.
 3. [Start Cuttlely](#start-cuttlely) and [create your account](#create-your-account).
 4. [Run the dev server](#run-the-dev-server) while you change code.
 5. [Run the tests](#run-the-tests) and [check your change](#check-your-change-before-a-pull-request) before a pull request.
 
-On an 8-core machine, install, the build and the runtime setup took about a minute, and the server was listening a few seconds after the start command. A slow network makes the install longer, while pnpm downloads the packages.
+On an 8-core machine, install and build took about a minute, and the server was listening a few seconds after the start command. A slow network makes the install longer, while pnpm downloads the packages.
 
 ## Before you start
 
@@ -22,7 +22,6 @@ On an 8-core machine, install, the build and the runtime setup took about a minu
 | ------- | ------------------------------------------------------------------------------- | --------------- |
 | Node.js | 24 (`engines.node` is `^24`, and `.nvmrc` is `v24.15.0`)                        | `node -v`       |
 | pnpm    | 10.33.4, pinned by `packageManager` in `package.json`. Corepack runs it for you | `pnpm -v`       |
-| uv      | any recent version, from [docs.astral.sh/uv](https://docs.astral.sh/uv/)        | `uv --version`  |
 | Git     | any. The server also needs `git` for [Version history](./versioning.md)         | `git --version` |
 
 Turn on Corepack once. It comes with Node and runs the pnpm version that Cuttlely pins, so you don't install pnpm yourself:
@@ -31,7 +30,7 @@ Turn on Corepack once. It comes with Node and runs the pnpm version that Cuttlel
 corepack enable
 ```
 
-If that fails with `EACCES`, Node was installed for every user on the machine. Run `sudo corepack enable`, or install Node with a version manager such as [nvm](https://github.com/nvm-sh/nvm) or [fnm](https://github.com/Schniz/fnm). uv downloads the Python that the agent runtime needs, so you don't install Python yourself.
+If that fails with `EACCES`, Node was installed for every user on the machine. Run `sudo corepack enable`, or install Node with a version manager such as [nvm](https://github.com/nvm-sh/nvm) or [fnm](https://github.com/Schniz/fnm).
 
 ## Get the code and build it
 
@@ -69,13 +68,7 @@ If that fails with `EACCES`, Node was installed for every user on the machine. R
 
     It ends with `Tasks: 10 successful, 10 total`. On an 8-core machine a first build took about 40 seconds.
 
-5. Set up the agent runtime, the Python process that runs harness specialists:
-
-    ```bash
-    bash scripts/setup-hermes.sh
-    ```
-
-    It creates `hermes/.venv` with Python 3.14, downloaded by uv if it's missing, and ends with `Hermes Python ready: .../hermes/.venv/bin/python (Python 3.14, mcp extra)`. It took about 6 seconds with Python already downloaded. To use Python 3.11 to 3.13 instead, pass the version: `bash scripts/setup-hermes.sh 3.12`.
+5. For Linux file, report or legacy recovery features, install the tooling described in the [native runtime guide](../reference/kraken-native-runtime.md#native-distribution-and-workers). The Docker image includes these helpers. General Python and shell use a separate pinned worker image.
 
 ## Start Cuttlely
 
@@ -83,53 +76,21 @@ If that fails with `EACCES`, Node was installed for every user on the machine. R
 bash scripts/start-cuttlely.sh
 ```
 
-On a source install without WorkOS, the script turns on the local account and its password form for you (`CUTTLELY_LOCAL_ADMIN=true`). Leave the terminal open. The server runs in the foreground, and Ctrl+C stops the server and the agent runtime together.
+On a source install without WorkOS, the script enables local account setup (`CUTTLELY_LOCAL_ADMIN=true`). The server runs in the foreground. Press Ctrl+C to stop it.
 
-The script starts the server, waits for the harness gateway, and then starts the agent runtime. A good start looks like this:
-
-```text
-Cuttlely node: .../bin/node (v24.15.0)
-Hermes Python: .../hermes/.venv/bin/python
-Cuttlely boot, step 1 of 2: starting the server on port 43117. A browser opened now shows a 'Cuttlely is starting' page.
-Waiting for the harness gateway on 127.0.0.1:43118.
-[INFO]: Starting Cuttlely...
-[INFO]: 📦 [server]: Data Source initialized successfully
-[INFO]: 🔄 [server]: Database migrations completed successfully
-...
-[INFO]: 🎉 [server]: All initialization steps completed successfully!
-[INFO]: ⚡️ [server]: Cuttlely Server is listening at :43117
-[INFO]: ──────────────────────────────────────────────────────────────
-[INFO]: ✅ Cuttlely is ready — finish setup:
-[INFO]:    http://localhost:43117/setup#code=madeupcode000001      ← open on this machine
-[INFO]:    Setup code: madeupcode000001   (valid 60 min, works once)
-[INFO]:    Remote/Docker? Open http://<your-host>:43117/setup and paste the code.
-[INFO]: ──────────────────────────────────────────────────────────────
-Harness gateway is answering on 127.0.0.1:43118.
-Cuttlely boot, step 2 of 2: starting the agent runtime (Hermes) in the background.
-Harness queue: inline
-```
-
-Server lines start with the time, then `[INFO]:`. The gateway line follows the ready block. On an 8-core machine the server was listening a few seconds after the start command, and the agent runtime was up a few seconds after that. To check it from another terminal:
+The startup log shows the server port and, on an empty installation, the one-time setup URL. Use the ready block to find the code. Check readiness from another terminal:
 
 ```bash
 curl -fsS http://127.0.0.1:43117/api/v1/ping
 ```
 
-For a gateway or load balancer, use `/api/v1/ping/live` so UI and recovery traffic stays available during a runtime-only failure. Keep the strict ping above for monitoring agent readiness. Both endpoints keep the database check. Both wait for the boot compile on the first start; after a restart in place only the strict ping waits for it. [Health checks](./reverse-proxy.md#health-checks).
+The body is `pong` when the service is ready. Use `/api/v1/ping/live` for liveness probes and keep `/api/v1/ping` for routing traffic. [Health checks](./reverse-proxy.md#health-checks).
 
-It prints `pong`. The `X-Cuttlely-Hermes` response header is `up` once the agent runtime is running. See [Agent runtime health](./harnesses.md#agent-runtime-health). The wait for the harness gateway includes a 503 from its `/health`, and from `GET /api/v1/ping`, while profiles from an older compiler are compiled again. The script waits up to `CUTTLELY_GATEWAY_STARTING_WAIT_SECONDS` (default 180 seconds, capped at 300). [Profiles at startup](./harnesses.md#profiles-at-startup).
-
-| Port    | What listens                             | Change it with                  |
-| ------- | ---------------------------------------- | ------------------------------- |
-| `43117` | The app and its API                      | `PORT`                          |
-| `43118` | The harness gateway, on `127.0.0.1` only | `CUTTLELY_HARNESS_GATEWAY_PORT` |
-| `8642`  | Agent runtime, on `127.0.0.1` only       | `HERMES_API_PORT`               |
-
-To run a second copy on the same machine, give it its own data as well as its own ports: set `PORT`, `CUTTLELY_HARNESS_GATEWAY_PORT`, and `HERMES_API_PORT` to free ports, and `DATABASE_PATH`, `SECRETKEY_PATH`, `BLOB_STORAGE_PATH`, and `CUTTLELY_DATA_DIR` to new folders. Two servers on the same data would both run its schedules.
+The API uses `PORT`, which defaults to `43117` with the start script. Give a second instance a different port and separate `DATABASE_PATH`, `SECRETKEY_PATH`, `BLOB_STORAGE_PATH` and `CUTTLELY_DATA_DIR`. Two unrelated installations must use separate state.
 
 ## Run it as a service
 
-The start script already restarts the agent runtime in place while the Node process is up. To keep a source install running after the terminal closes, or to bring the Node process back if it exits, run `bash scripts/start-cuttlely.sh` from a systemd unit with `Restart=on-failure` or `Restart=always` and `WorkingDirectory` set to the repository root. Use `GET /api/v1/ping/live` for service restart decisions, and `GET /api/v1/ping` for agent readiness. [Health checks](./reverse-proxy.md#health-checks).
+To keep the server running after closing the terminal, run `bash scripts/start-cuttlely.sh` from a systemd unit with `Restart=on-failure` or `Restart=always` and `WorkingDirectory` set to the repository root. Configure the same [health checks](./reverse-proxy.md#health-checks) as for other deployments.
 
 ## Create your account
 
@@ -198,9 +159,8 @@ Then open [http://localhost:8080](http://localhost:8080). Use `localhost`, not `
 | ----------------------- | ------------------------------------------------------------ | ----------------- |
 | `http://localhost:8080` | The app in your browser. Open this one                       | `packages/ui`     |
 | `http://localhost:3000` | The server and its API. Restarts when you save a server file | `packages/server` |
-| `127.0.0.1:43118`       | The harness gateway, started by the server                   | `packages/server` |
 
-The page at `8080` sends every `/api` request on to the server at `3000`. Both were up within a few seconds. `pnpm dev` does not start the agent runtime, so `X-Cuttlely-Hermes` on that ping is `unknown` until you [run the runtime beside the UI](#harness-specialists-while-you-work-on-the-ui).
+The page at `8080` sends every `/api` request on to the server at `3000`. Chromata runs in the server process.
 
 Each package prints its name in front of its lines. The two you care about look like this:
 
@@ -227,19 +187,7 @@ The package names in those commands are the names in each folder's `package.json
 
 ### Harness specialists while you work on the UI
 
-`pnpm dev` doesn't start the agent runtime, so harness specialists don't answer there. To work on the UI with the whole product behind it, run the built server with the start script on port `3000`, and only the UI dev server beside it:
-
-```bash
-PORT=3000 bash scripts/start-cuttlely.sh
-```
-
-and in a second terminal:
-
-```bash
-pnpm --filter @cuttlely/ui dev
-```
-
-Open [http://localhost:8080](http://localhost:8080). UI changes update in place, and `curl -sI http://localhost:8080/api/v1/ping` shows `X-Cuttlely-Hermes: up` once the runtime is running. Server changes need `pnpm build` and a restart of the start script.
+Use `pnpm dev` for native teams. Features that need Linux file helpers or an isolated worker require the same [worker prerequisites](../reference/kraken-native-runtime.md#native-distribution-and-workers) as a packaged install.
 
 ### Change the dev server ports
 
@@ -280,14 +228,14 @@ The short run doesn't build, so a fresh checkout needs that components build (or
 
 ## Where your data lives
 
-| What                                                            | Where                           | Set with            |
-| --------------------------------------------------------------- | ------------------------------- | ------------------- |
-| App database, `database.sqlite`                                 | `~/.cuttlely`                   | `DATABASE_PATH`     |
-| `encryption.key` and the sign-in secrets                        | `~/.cuttlely`                   | `SECRETKEY_PATH`    |
-| Uploaded files                                                  | `~/.cuttlely/storage`           | `BLOB_STORAGE_PATH` |
-| Harness records, agent runtime home, ETL files, version history | `<checkout>/.cuttlely`          | `CUTTLELY_DATA_DIR` |
-| Version history, a Git repository                               | `<checkout>/.cuttlely/versions` | `CUTTLELY_DATA_DIR` |
-| ETL runs, local vector stores, and uploads                      | `<checkout>/.cuttlely/etl`      | `CUTTLELY_ETL_DIR`  |
+| What                                           | Where                           | Set with            |
+| ---------------------------------------------- | ------------------------------- | ------------------- |
+| App database, `database.sqlite`                | `~/.cuttlely`                   | `DATABASE_PATH`     |
+| `encryption.key` and the sign-in secrets       | `~/.cuttlely`                   | `SECRETKEY_PATH`    |
+| Uploaded files                                 | `~/.cuttlely/storage`           | `BLOB_STORAGE_PATH` |
+| Harness records, ETL files and version history | `<checkout>/.cuttlely`          | `CUTTLELY_DATA_DIR` |
+| Version history, a Git repository              | `<checkout>/.cuttlely/versions` | `CUTTLELY_DATA_DIR` |
+| ETL runs, local vector stores, and uploads     | `<checkout>/.cuttlely/etl`      | `CUTTLELY_ETL_DIR`  |
 
 `scripts/start-cuttlely.sh` sets `CUTTLELY_DATA_DIR` to `<checkout>/.cuttlely` unless you set it. The app database and the key stay in `~/.cuttlely` unless you set `DATABASE_PATH` and `SECRETKEY_PATH`. Docker and Render put all of it under `/var/cuttlely`.
 
@@ -299,7 +247,7 @@ Keep `encryption.key` with the database. Stored credentials can't be read withou
 
 Copy `packages/server/.env.example` to `packages/server/.env` and set values there. The server and `pnpm user` both read that file, and a value in it wins over the same variable in your shell. `.env` is gitignored.
 
-The example file starts with an active `PORT=3000`. Delete that line, or the app listens on `3000` instead of `43117` and the script still waits for `43117`. `scripts/start-cuttlely.sh` reads `PORT`, `CUTTLELY_DATA_DIR`, `CUTTLELY_HARNESS_GATEWAY_PORT`, and `HERMES_API_PORT` from the shell before the server reads the file. Keep those four out of the file and set them in the shell, so the script and the server agree. For the [dev server](#run-the-dev-server), `PORT=3000` in the file is what you want: the server and the UI dev server both read it.
+The example file starts with an active `PORT=3000`. Delete that line, or the app listens on `3000` instead of `43117` and the script still waits for `43117`. `scripts/start-cuttlely.sh` reads `PORT` and `CUTTLELY_DATA_DIR` from the shell before the server reads the file. Keep those startup values out of the file and set them in the shell, so the script and the server agree. For the [dev server](#run-the-dev-server), `PORT=3000` in the file is what you want: the server and the UI dev server both read it.
 
 ## Use Postgres
 
@@ -337,7 +285,7 @@ pnpm build
 bash scripts/start-cuttlely.sh
 ```
 
-Run `bash scripts/setup-hermes.sh` again when `hermes/` changed. Database migrations run on start, and your data stays where it was.
+Database migrations run on start. Keep the installation key and data directory when replacing the build.
 
 ## Troubleshooting
 
@@ -355,11 +303,7 @@ Run `bash scripts/setup-hermes.sh` again when `hermes/` changed. Database migrat
 | `pnpm verify --fast` fails on a fresh checkout with missing `dist` files                    | Run `pnpm --filter @cuttlely/components build` (or `pnpm build`) first.                                                                                                                        |
 | `pnpm verify` fails only with Jest timeouts or killed workers                               | The machine was busy. Close other heavy jobs and run it again before you debug.                                                                                                                |
 | `Cuttlely is not ready to start. Missing:` and a list                                       | Run `pnpm install && pnpm build` from the repository root, then start again.                                                                                                                   |
-| `Hermes Python not found` or `Hermes Python ... cannot import the vendored Hermes runtime`  | Run `bash scripts/setup-hermes.sh`, or set `HERMES_PYTHON` to a Python that can import Hermes.                                                                                                 |
-| `Hermes needs Python 3.11 to 3.14`                                                          | Pass a supported version: `bash scripts/setup-hermes.sh 3.12`.                                                                                                                                 |
-| `uv is required.`                                                                           | Install uv, then run `setup-hermes.sh` again.                                                                                                                                                  |
-| `listen EADDRINUSE` on `43117` when the server starts                                       | Another server holds the port. Stop it, or set `PORT`, `CUTTLELY_HARNESS_GATEWAY_PORT`, and `HERMES_API_PORT` to free ports.                                                                   |
-| `Harness gateway on 127.0.0.1:43118 did not answer within 180s. Hermes will not start.`     | The app is up without the agent runtime. Check the log above it for the server error, fix it, and start again.                                                                                 |
+| `listen EADDRINUSE` on `43117` when the server starts                                       | Another server holds the port. Stop it, or set `PORT` to an available port.                                                                                                                    |
 | **Sign In** says `Sign-in is not configured.`                                               | `CUTTLELY_LOCAL_ADMIN` isn't `true`. Stop the server and start it with `CUTTLELY_LOCAL_ADMIN=true`.                                                                                            |
 | `Refusing to create a user while the local admin flag is off.`                              | Run `pnpm user` with `CUTTLELY_LOCAL_ADMIN=true`.                                                                                                                                              |
 | Stored credentials stop working                                                             | The server is using a different `encryption.key`. Point `SECRETKEY_PATH` at the folder that holds the original key.                                                                            |

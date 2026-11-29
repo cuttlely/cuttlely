@@ -95,14 +95,20 @@ export function discover({
             } else if (regular && recoverableRuntimePath(label)) {
                 inspectRuntimeFile(target, label)
             } else if (regular && name === 'skills/.bundled_manifest') {
-                temporary.push(label + ' is recreated by skill sync. Prior sync history and remembered deletions reset.')
+                temporary.push(label + ' records skill sync history for the 1.x runtime and can be archived.')
             } else if (regular && name === 'skills/.curator_state') {
-                temporary.push(label + ' resets curator history and the pause setting on disk loss.')
+                temporary.push(label + ' records curator settings for the 1.x runtime and can be archived.')
             } else if (regular && seedBundled && matchesBundledSkill(target, skillCatalog?.[name])) {
                 bundled++
             } else unresolved.push(label)
         }
-        if (bundled) temporary.push(prefix + 'skills/ · ' + bundled + ' files match the installed bundle and can be seeded again.')
+        if (bundled)
+            temporary.push(
+                prefix +
+                    'skills/ · ' +
+                    bundled +
+                    ' files match the 1.x bundled skills. The native runtime uses assigned playbooks. Archive these files if you want to reuse them.'
+            )
         const cache = path.join(home, 'cache')
         const stat = fs.lstatSync(cache, { throwIfNoEntry: false })
         if (!stat) return
@@ -139,6 +145,12 @@ export function discover({
         }
     }
     if (plain(path.join(hermesHome(), 'state.db'))) local.push('state.db')
+    // The standalone gateway can update this store without taking Cuttlely's migration lock.
+    if (inspectCaches) {
+        for (const name of ['shared-state.db', 'shared-state.db-wal', 'shared-state.db-shm', 'shared-state.db-journal']) {
+            if (fs.lstatSync(path.join(hermesHome(), name), { throwIfNoEntry: false })) unresolved.push(name)
+        }
+    }
     const stores = items.filter((item) => plain(fileFor(item)) || plain(fileFor(item) + '.migrated'))
     const profiles = stores.filter((item) => item.kind === 'profile').map((item) => item.name.toLowerCase())
     if (new Set(profiles).size !== profiles.length) problem('Resolve case-colliding harness profiles before upgrading.')

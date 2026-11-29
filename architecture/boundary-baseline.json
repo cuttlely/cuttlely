@@ -17,12 +17,20 @@
             "name": "dotenv"
         },
         {
+            "name": "js-yaml",
+            "reason": "Native file preflight uses the existing pinned js-yaml parser with the JSON schema to inspect saved service dependencies."
+        },
+        {
             "name": "mdast-util-from-markdown",
             "reason": "Trusted pinned reports parse exact source Markdown to refuse conflicting reference-link destinations before composition."
         },
         {
             "name": "pg",
             "reason": "analyst storage in harness/runtime loads the Postgres client"
+        },
+        {
+            "name": "playwright",
+            "reason": "The native browser harness verifies Chromium renderer isolation and exercises reviewed pages with the packaged browser."
         },
         {
             "name": "xlsx"
@@ -493,6 +501,11 @@
             "reason": "Access keys owns inbound principals, credentials, grants and management; its adapters retain the existing flow, runtime, request and storage integration boundaries."
         },
         {
+            "from": "packages/server/src/controllers/chat-messages/abort.test.ts",
+            "to": "packages/server/src/controllers/chat-messages/index.ts",
+            "reason": "The native cross-worker cancellation regression exercises the existing chat-message abort controller and its legacy fallback."
+        },
+        {
             "from": "packages/server/src/controllers/chat-messages/removeAll.test.ts",
             "to": "packages/server/src/controllers/chat-messages/index.ts",
             "reason": "the test drives the inherited clear-messages handler it covers"
@@ -757,6 +770,11 @@
             "from": "packages/server/src/identity/instanceOperator.ts",
             "to": "packages/server/src/DataSource.ts",
             "reason": "Service administration binds a host-designated account to the actual application database connection; the host fingerprint CLI and request gate read DataSource options instead of trusting draft settings or duplicating connection resolution."
+        },
+        {
+            "from": "packages/server/src/identity/oidcProvider.privateIssuer.test.ts",
+            "to": "packages/components/src/index.ts",
+            "reason": "The offline OIDC fixture resolves the installed public components entry to mock its guarded fetch in both Jest module layouts."
         },
         {
             "from": "packages/server/src/identity/oidcProvider.ts",
@@ -2183,6 +2201,11 @@
             "to": "packages/server/src/utils/getUploadsConfig.ts"
         },
         {
+            "from": "packages/server/src/utils/verifiedHarnessDelivery.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Verified harness delivery uses the server AppError type to preserve the HTTP status and error body on both public run routes."
+        },
+        {
             "from": "packages/ui/src/api/apikey.js",
             "to": "packages/ui/src/api/client.js",
             "reason": "Access keys owns inbound principals, credentials, grants and management; its adapters retain the existing flow, runtime, request and storage integration boundaries."
@@ -3386,14 +3409,6 @@
             "from": "scripts/measure-runtime-loads.mjs",
             "to": "hermes/",
             "reason": "The runtime load measurement reads the vendored tree to record which files a harness run opens."
-        },
-        {
-            "from": "scripts/outbound-guard.test.mjs",
-            "to": "hermes/agent/models_dev.py"
-        },
-        {
-            "from": "scripts/outbound-guard.test.mjs",
-            "to": "hermes/patches/0005-cuttlely-models.dev-offline-by-default.patch"
         }
     ],
     "r6Additions": [

@@ -1,0 +1,24 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
+---
+
+<StarlightPage frontmatter={{ title: 'Chromata benchmarks', description: 'Measured performance under matched application workloads.', template: 'splash', tableOfContents: false }} hasSidebar={false}>
+    <div class="cl-home cl-platform-page">
+        <h1 id="_top" class="cl-display">Chromata benchmarks</h1>
+        <p class="cl-platform-lead">Measured performance under matched application workloads.</p>
+<p>These results compare the native runtime with the previous bundled runtime. For the difference in orchestration, <a href="/chromata/#execution-modes">compare Router Mode and Agent Mode</a>.</p>
+        <h2>Calculator execution overhead</h2>
+<p>Each comparison used authenticated streaming requests against the same published Calculator workload, PostgreSQL and external workers. The fixed Calculator shortcut made zero model calls. Completed answers had to match the calculation, caller, chat and saved run. The bundled baseline was Cuttlely v1.7.15, commit <code>bb1191321688de52a405dfb88ab43826250c814f</code>.</p>
+<div style="overflow-x:auto"><table><caption>Historical development measurements</caption><thead><tr><th scope="col">Revision and load</th><th scope="col">Fresh-chat p95, native vs baseline</th><th scope="col">Fresh verified turns/s, native vs baseline</th></tr></thead><tbody>
+<tr><th scope="row">53dcf188 · local · 32 connections, 4 workers</th><td>2.08 s vs 2.84 s</td><td>15.00 vs 11.09</td></tr>
+<tr><th scope="row">e6c38d20 · hosted · 32 connections, 2 workers</th><td>23.82 s vs 31.41 s</td><td>1.35 vs 1.00</td></tr>
+<tr><th scope="row">3e880cec · local · 1 connection, 1 worker</th><td>552 ms vs 335 ms</td><td>3.08 vs 3.59</td></tr>
+</tbody></table></div>
+<p>The run at 53dcf188 verified 1,616 turns across one, eight and 32 connections with one worker, plus 32 connections with two and four workers. At four workers, continuing-chat p95 was 3.13 s versus 3.15 s, with 11.82 versus 10.24 verified turns per second.</p>
+<p>The hosted run used PostgreSQL 16 and shared one CPU core and 2 GiB between each API and its two external workers. All 512 turns across eight deployments matched their expected answers and receipts. Continuing-chat p95 was 24.13 s versus 30.29 s. These are resource allocations. Observed CPU and memory consumption and full local hardware and distribution data are unavailable in these published summaries.</p>
+<h2>Reproduce and interpret</h2>
+<p>Provision isolated matched installations and publish the same Calculator sample. Use the same database snapshot, permissions, provider settings and ingress. Alternate engine order and measure cold and warm chats separately. The load client records latency and stream overlap. The parity script checks correctness, p95 and throughput by configuration.</p>
+<p><a href="/docs/reference/kraken-native-runtime/#concurrency-acceptance-for-a-release">Full methodology, reproduction commands, counters and known regressions</a></p>
+<p>Model latency, tool latency, data size, worker configuration and workload shape can change results. These measurements describe the tested revisions and configurations.</p>
+    </div>
+</StarlightPage>

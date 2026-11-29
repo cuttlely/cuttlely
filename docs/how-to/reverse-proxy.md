@@ -4,11 +4,9 @@ Use this guide when a reverse proxy or cloud gateway sits in front of a self-hos
 
 ## Health checks
 
-Use **`GET /api/v1/ping/live`** for liveness and service restart decisions. It stays 200 while Node and the database can serve, including runtime failures and exhaustion cooldowns, so UI and operator recovery routes remain available. It returns 503 during the first startup compile gate and while the database is unreachable.
+Use **`GET /api/v1/ping/live`** for liveness and service restart decisions. Use **`GET /api/v1/ping`** separately for readiness and agent traffic. Both return HTTP 503 if the application database or storage coordinator is unavailable. Wait for readiness to return 200 before routing traffic after startup or recovery.
 
-Use **`GET /api/v1/ping`** separately for strict readiness and agent routing. Its existing contract is unchanged: a down runtime returns 503 `hermes down`, startup and database failures return 503, and `up`, `degraded` or `restarting` can return `pong` once the other checks pass. Agent requests separately return immediate 503 `RUNTIME_UNAVAILABLE` with `Retry-After` while the runtime is unavailable, after authorization.
-
-Both health endpoints are public and retain their existing runtime, Analyst and database headers. After upgrading, check your gateway's actual probe path and failure budget. On the first boot liveness waits for the boot compile; after a restart in place it answers as soon as the server listens and has opened the database, so a failure budget like the image's 15 seconds × 20 is enough. Runtime recovery runs inside the image, including on VMs and plain Docker installs. The [deployment health-check table and examples](./docker.md#health-checks) explain timing and routing; [recovery settings](./server-settings.md#agent-runtime-recovery) describe the cooldown and opt-in container exit.
+Check the probe path and failure budget on your gateway after upgrading. The [deployment health-check examples](./docker.md#health-checks) show the image and Compose defaults.
 
 ## 1. Keep upstream connections open
 

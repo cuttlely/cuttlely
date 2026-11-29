@@ -1,9 +1,11 @@
+import { HarnessError } from './errors.mjs'
 import { isPinnedToolName } from './pinned-names.mjs'
 
 // Token counts here are ceil(chars / 4). That is an estimate, not a provider tokenizer.
 export const CHARS_PER_TOKEN = 4
 export const DEFAULT_SPECIALIST_CONTEXT_TOKENS = 4000
 export const DEFAULT_CHIEF_CONTEXT_TOKENS = 6000
+const DEFAULT_NATIVE_AGENT_CHIEF_CONTEXT_TOKENS = 8192
 export const CHIEF_TOOL_CHARS = 480
 // How much of each specialist's answer Harness Prime reads. A specialist can set its own limit; a full context
 // shrinks every limit in steps before anything else is cut.
@@ -40,8 +42,9 @@ export function specialistContextTokens() {
     return contextTokenLimit(DEFAULT_SPECIALIST_CONTEXT_TOKENS, process.env.CUTTLELY_HARNESS_SPECIALIST_CONTEXT_TOKENS)
 }
 
-export function chiefContextTokens() {
-    return contextTokenLimit(DEFAULT_CHIEF_CONTEXT_TOKENS, process.env.CUTTLELY_HARNESS_CHIEF_CONTEXT_TOKENS)
+export function chiefContextTokens({ nativeAgent = false } = {}) {
+    const fallback = nativeAgent ? DEFAULT_NATIVE_AGENT_CHIEF_CONTEXT_TOKENS : DEFAULT_CHIEF_CONTEXT_TOKENS
+    return contextTokenLimit(fallback, process.env.CUTTLELY_HARNESS_CHIEF_CONTEXT_TOKENS)
 }
 
 function contextTokenLimit(fallback, raw) {
@@ -200,6 +203,12 @@ export function fitHandoff({ system, memory = '', history = [], request = '', re
         messages = build()
         if (messages.map((message) => message.content).join('\n') !== before) mark(name)
     }
+    const fitInstructions = () => {
+        systemText = fitText(systemText, Math.max(16, Math.floor(chiefBudget / 2))).text
+    }
+    // When the instructions alone exceed the budget, shortening every answer cannot make the prompt fit.
+    // Apply the existing instruction limit before spending the space available for the request and its results.
+    if (estimateTokens(systemText) > chiefBudget) shrink('chief.instructions', fitInstructions)
     // Paged analyst rows stay whole up to the row limit; every other answer still shrinks.
     for (const next of HANDOFF_SHRINK_STEPS) {
         shrink('chief.toolResult', () => {
@@ -227,9 +236,7 @@ export function fitHandoff({ system, memory = '', history = [], request = '', re
         const keep = estimateTokens(messages[0]?.content || '')
         requestText = fitText(requestText, Math.max(0, chiefBudget - keep)).text
     })
-    shrink('chief.instructions', () => {
-        systemText = fitText(systemText, Math.max(16, Math.floor(chiefBudget / 2))).text
-    })
+    shrink('chief.instructions', fitInstructions)
     return { messages, truncated }
 }
 
@@ -285,7 +292,14 @@ export function fitSpecialistPrompt({
     return { messages, truncated }
 }
 
-export function fitChiefMessages({ system, memory = '', history = [], user = '', budget = chiefContextTokens() } = {}) {
+export function fitChiefMessages({
+    system,
+    memory = '',
+    history = [],
+    user = '',
+    budget = chiefContextTokens(),
+    requireComplete = false
+} = {}) {
     let memoryText = memory || ''
     let hist = [...history]
     let userText = String(user ?? '')
@@ -304,10 +318,15 @@ export function fitChiefMessages({ system, memory = '', history = [], user = '',
         messages = build()
     }
     if (tokensOf(messages) > budget && memoryText) {
-        memoryText = fitText(memoryText, 24).text
+        memoryText = requireComplete ? '' : fitText(memoryText, 24).text
         mark('chief.memory')
         messages = build()
     }
+    if (requireComplete && tokensOf(messages) > budget)
+        throw new HarnessError(
+            'context_limit',
+            'The saved chief instructions and current request exceed CUTTLELY_HARNESS_CHIEF_CONTEXT_TOKENS. Shorten the request or configure a chief model and context limit that can fit both.'
+        )
     if (tokensOf(messages) > budget) {
         const keep = estimateTokens(messages[0]?.content || '')
         const fitted = fitText(userText, Math.max(0, budget - keep))

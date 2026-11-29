@@ -56,7 +56,6 @@ git clone https://github.com/<you>/cuttlely.git   # your fork
 cd cuttlely
 pnpm install
 pnpm build
-bash scripts/setup-hermes.sh
 CUTTLELY_LOCAL_ADMIN=true pnpm dev                # open http://localhost:8080
 ```
 
@@ -196,7 +195,7 @@ Cuttlely supports the environment variables below. Put them in the `.env` file i
 | HTTP_KEEP_ALIVE_TIMEOUT_MS           | How long the server keeps an idle HTTP connection open for reuse, in milliseconds. A whole number from 1000 to 600000.                                                                                                                                                                                                                                                                                                                                              | Number                                           | 65000                                |
 | HTTP_HEADERS_TIMEOUT_MS              | Time allowed for complete request headers, in milliseconds. Must be above the keep-alive timeout and no more than 601000.                                                                                                                                                                                                                                                                                                                                           | Number                                           | keep-alive plus 1000                 |
 
-From this repository, start Cuttlely and Hermes together with `bash scripts/start-cuttlely.sh`. That script sets `PORT=43117` unless `PORT` is already set, and runs Hermes with `HERMES_PYTHON`, else `hermes/.venv/bin/python` (created by `bash scripts/setup-hermes.sh`), else `python3` (see [Build from source and run the dev server](./docs/how-to/from-source.md)). The server package binary is still named `flowise`:
+From this repository, start Cuttlely with `bash scripts/start-cuttlely.sh`. That script sets `PORT=43117` unless `PORT` is already set.
 
 ```
 npx flowise start --PORT=3000 --DEBUG=true
@@ -212,9 +211,9 @@ npx cuttlely-server start --PORT=3000 --DEBUG=true
 
 If your change alters what users see or run, update the matching page under `docs/` and the README section in the same pull request. Docs-only pull requests can run `pnpm verify --fast`.
 
-## Vendored Hermes
+## Native runtime
 
-`hermes/` is a trimmed copy of one upstream Hermes commit plus Cuttlely's patches in `hermes/patches/`. Do not edit it by hand without saving the change as a patch. [Hermes upgrades](./docs/reference/hermes-upgrades.md) explains `pnpm hermes:vendor`, how to upgrade, what to do when a patch does not apply, and how to change a Hermes file.
+Cuttlely maintains the agent execution engine in `packages/harness`. See the [runtime setup and compatibility guidance](./docs/reference/kraken-native-runtime.md) for worker requirements and upgrade checks. Preserve third-party notices next to the copied routines they cover.
 
 ## Verify before a pull request
 

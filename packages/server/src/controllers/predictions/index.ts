@@ -10,7 +10,7 @@ import { getRunningExpressApp } from '../../utils/getRunningExpressApp'
 import { getErrorMessage } from '../../errors/utils'
 import { errorEventDetails } from '../../utils/predictionErrors'
 import { bindRequestSession } from '../../utils/sessionOwnership'
-import { MODE } from '../../Interface'
+import { MODE, type IHarnessCaller } from '../../Interface'
 import { checkChatflowOrigin } from '../../utils/domainValidation'
 import { onAbort, watchClientDisconnect } from '../../utils/clientAbort'
 import { isStreamingRequest } from '../../utils/streaming'
@@ -18,6 +18,33 @@ import { validateFlowAPIKey } from '../../utils/validateKey'
 import { flowHarnessCaller } from '../../utils/flowHarnessCaller'
 import { runHarnessCanvasChat } from './runHarnessCanvasChat'
 import { assertFlowRuntimeAvailable } from '../../utils/runtimeAvailability'
+
+// Only a currently scoped public bearer can wait. Recheck the same public operation using a
+// fresh Request identity so the authorization service reloads the key, without charging twice.
+function signedCanvasAccessCheck(req: Request, chatflow: { id: string; workspaceId: string; name: string }, caller: IHarnessCaller) {
+    const principal = accessContext(req)
+    if (
+        caller.via !== 'api_key' ||
+        !principal ||
+        principal.key.id !== caller.apiKeyId ||
+        principal.harnessIds?.[chatflow.name] !== chatflow.id
+    )
+        return
+    return async () => {
+        const current = await chatflowsService.getChatflowById(chatflow.id, chatflow.workspaceId)
+        const fresh: Request = Object.create(req)
+        if (
+            !current ||
+            current.workspaceId !== chatflow.workspaceId ||
+            current.name !== chatflow.name ||
+            current.type !== 'HARNESS' ||
+            !(await validateFlowAPIKey(fresh, current, false)) ||
+            accessContext(fresh)?.key.id !== caller.apiKeyId ||
+            accessContext(fresh)?.harnessIds?.[chatflow.name] !== chatflow.id
+        )
+            throw new AppError(StatusCodes.FORBIDDEN, 'The access key can no longer run this team.')
+    }
+}
 
 // Send input message and get prediction result (External)
 const createPrediction = async (req: Request, res: Response, next: NextFunction) => {
@@ -43,25 +70,18 @@ const createPrediction = async (req: Request, res: Response, next: NextFunction)
             if (!(await validateFlowAPIKey(req, chatflow))) {
                 throw new AppError(StatusCodes.UNAUTHORIZED, 'Unauthorized')
             }
-            assertFlowRuntimeAvailable(chatflow)
+            await assertFlowRuntimeAvailable(chatflow, req.body?.overrideConfig)
             // A harness canvas has no node.init. The in-app chat already hands it to the harness runtime.
             // Rate limit, origin and flow authorization above stay as they are.
             if (chatflow.type === 'HARNESS') {
                 const { sessionToken } = bindRequestSession(req, { chatflow, isInternal: false })
-                await runHarnessCanvasChat(
-                    req,
-                    res,
-                    chatflow,
-                    await flowHarnessCaller(
-                        accessContext(req)?.key.id || chatflow.apikeyid,
-                        chatflow.workspaceId,
-                        accessContext(req)?.harnessIds
-                    ),
-                    {
-                        canvas: 'live',
-                        sessionToken
-                    }
-                )
+                const principal = accessContext(req)
+                const caller = await flowHarnessCaller(principal?.key.id || chatflow.apikeyid, chatflow.workspaceId, principal?.harnessIds)
+                await runHarnessCanvasChat(req, res, chatflow, caller, {
+                    canvas: 'live',
+                    sessionToken,
+                    recheckCanvasAccess: signedCanvasAccessCheck(req, chatflow, caller)
+                })
                 return
             }
             const streamable = await chatflowsService.checkIfChatflowIsValidForStreaming(req.params.id)

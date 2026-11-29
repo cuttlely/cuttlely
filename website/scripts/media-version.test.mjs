@@ -10,11 +10,13 @@ import { localMediaHref, mediaHash, mediaHrefProblems, mediaHrefs, mediaUrl, rep
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-/** The built homepage, produced here so `npm test` does not depend on a build that already ran. */
-function builtHomepage() {
-    const htmlPath = path.join(root, 'dist', 'index.html')
+/** Build the site when needed so these checks can run on a fresh checkout. */
+function builtPage(route) {
+    const htmlPath = path.join(root, 'dist', route, 'index.html')
     const inputs = [
         path.join(root, 'src/pages/index.astro'),
+        path.join(root, 'src/pages/platform-tour.astro'),
+        path.join(root, 'src/components/FlowIntegrations.astro'),
         path.join(root, 'scripts/media-version.mjs'),
         path.join(root, 'astro.config.mjs')
     ]
@@ -26,7 +28,7 @@ function builtHomepage() {
             stdio: 'inherit',
             env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1', CI: '1' }
         })
-        assert.equal(result.status, 0, 'homepage build failed')
+        assert.equal(result.status, 0, 'website build failed')
     }
     return fs.readFileSync(htmlPath, 'utf8')
 }
@@ -46,14 +48,17 @@ test('mediaUrl appends the hash of the file it names', () => {
     assert.notEqual(mediaUrl('/media/clip.mp4', dir), url)
 })
 
-test('every homepage video and poster URL carries that file content hash', () => {
-    const astro = fs.readFileSync(path.join(root, 'src/pages/index.astro'), 'utf8')
+test('every homepage and walkthrough video and poster URL carries that file content hash', () => {
+    const astro = ['src/pages/platform-tour.astro', 'src/components/FlowIntegrations.astro']
+        .map((file) => fs.readFileSync(path.join(root, file), 'utf8'))
+        .join('\n')
     const stripped = astro.replace(/mediaUrl\(\s*(['"`])\/media\/[\s\S]*?\1\s*\)/g, '')
-    assert.equal(/\/media\//.test(stripped), false, 'a homepage media path is not passed through mediaUrl')
+    assert.equal(/\/media\//.test(stripped), false, 'a walkthrough media path is not passed through mediaUrl')
 
-    const html = builtHomepage()
-    const urls = [...html.matchAll(/\b(?:src|poster|href)="(\/media\/[^"]+)"/g)].map((match) => match[1])
-    assert.ok(urls.length >= 20, `expected the homepage media urls, found ${urls.length}`)
+    const html = builtPage('')
+    const tour = builtPage('platform-tour')
+    const urls = [...(html + tour).matchAll(/\b(?:src|poster|href)="(\/media\/[^"]+)"/g)].map((match) => match[1])
+    assert.ok(urls.length >= 20, `expected the homepage and walkthrough media urls, found ${urls.length}`)
     for (const url of urls) {
         const clean = url.split('?')[0]
         assert.equal(url, mediaUrl(clean), url)

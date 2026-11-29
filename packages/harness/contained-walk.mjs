@@ -120,7 +120,7 @@ export function listDirNoFollow(dir) {
     }
 }
 
-export function readFileNoFollow(file) {
+export function readFileNoFollow(file, maxBytes) {
     const parent = path.dirname(path.resolve(file))
     const opened = openDirQuiet(parent)
     if (!opened) return null
@@ -132,14 +132,25 @@ export function readFileNoFollow(file) {
         if (!via) return null
         let fileFd
         try {
-            fileFd = fs.openSync(via, fs.constants.O_RDONLY | NOFOLLOW)
+            fileFd = fs.openSync(via, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | NOFOLLOW)
         } catch (error) {
             if (error?.code === 'ENOENT' || error?.code === 'ELOOP' || error?.code === 'EEXIST') return null
             throw error
         }
         fds.push(fileFd)
-        if (!fs.fstatSync(fileFd).isFile()) return null
-        return fs.readFileSync(fileFd, 'utf8')
+        const stat = fs.fstatSync(fileFd)
+        if (!stat.isFile()) return null
+        if (maxBytes === undefined) return fs.readFileSync(fileFd, 'utf8')
+        if (stat.size > maxBytes) return null
+        // Read at most the observed size plus one, even if an operator is replacing the file.
+        const buffer = Buffer.alloc(stat.size + 1)
+        let offset = 0
+        while (offset < buffer.length) {
+            const count = fs.readSync(fileFd, buffer, offset, buffer.length - offset, null)
+            if (!count) break
+            offset += count
+        }
+        return offset === stat.size ? buffer.toString('utf8', 0, offset) : null
     } finally {
         closeFds(fds)
     }

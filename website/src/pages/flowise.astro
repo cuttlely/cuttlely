@@ -6,6 +6,7 @@ import { Code, Icon } from '@astrojs/starlight/components'
 import CopyButton from '../components/CopyButton.astro'
 import { mediaUrl as versionedMedia } from '../../scripts/media-version.mjs'
 import { REPO_URL } from '../../scripts/site-config.mjs'
+import { platform } from '../data/brands.mjs'
 
 // Resolved when the page renders. import.meta.url is the bundled chunk by then, so the site root is the build's cwd.
 const publicDir = path.resolve(process.cwd(), 'public')
@@ -47,7 +48,7 @@ const after = [
     <div class="cl-home cl-flowise not-content">
         <section class="cl-hero" aria-labelledby="_top">
             <div class="cl-hero-copy">
-                <p class="cl-eyebrow"><span class="cl-dot" aria-hidden="true"></span>The visual agent builder, ready for production.</p>
+                <p class="cl-eyebrow"><span class="cl-dot" aria-hidden="true"></span>{platform.name} · {platform.identity}</p>
                 <h1 id="_top" class="cl-display cl-hero-title">Bring your flows over.</h1>
                 <p class="cl-hero-lead">Drag-and-drop agents with real governance and lean context. Open source, Apache-2.0.</p>
                 <p class="cl-hero-proof">

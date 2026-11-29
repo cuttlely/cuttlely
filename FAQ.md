@@ -1,6 +1,6 @@
-# Cuttlely FAQ (1.8.0)
+# Cuttlely FAQ (2.0.0)
 
-**The visual agent builder, ready for production.** Drag-and-drop agents with real governance and lean context. Open source, Apache-2.0.
+**CUTTLELY — Native Agentic Application Platform.** The anatomy of intelligence. Cuttlely is open source under Apache-2.0.
 
 Try it in a few minutes:
 
@@ -24,7 +24,9 @@ Like "cuddly".
 
 ### What is Cuttlely?
 
-A visual agent builder you run yourself, built around three things:
+Cuttlely is the Native Agentic Application Platform. Its 2.0 architecture unites STUDIO — Design, CHROMATA — Execute, ANCHOR — Verify, GRASP — Understand and SQWD — Scale. These are composable technology domains, not a required execution sequence. [Canonical identities and product availability](./docs/reference/brand-architecture.md).
+
+Cuttlely 2.0 brings application design, agent execution, trusted intelligence, business insight and infrastructure together. Its capabilities include:
 
 -   **Governance.** Every edit waits in a draft while Live keeps serving. Before you publish, replay recent real questions on Live and the draft, side by side. Gate Publish on a test set and roll Live back in one step. Roles, an audit log, and access keys with explicit resource grants when [enforcement is enabled](docs/reference/access-keys.md).
 -   **Lean context.** Each specialist gets a self-contained task, not the whole chat, and the analyst sees only the tables you tick. Fewer tokens in our internal benchmarks, and every run shows what it used.
@@ -38,7 +40,7 @@ Try it: `git clone https://github.com/cuttlely/cuttlely && cd cuttlely && docker
 
 ### Is it really open source?
 
-Cuttlely is open source under Apache-2.0. The bundled agent runtime is Hermes (MIT). Other packages keep the licenses their owners gave them. See [CREDITS.md](CREDITS.md).
+Cuttlely is open source under Apache-2.0. Cuttlely maintains the native execution runtime. Other packages keep their own licenses. See [CREDITS.md](CREDITS.md).
 
 ### Does it send telemetry?
 
@@ -293,7 +295,7 @@ Full notes: [v1.3.0 release](https://github.com/cuttlely/cuttlely/releases/tag/v
 
 ### Where does the code come from?
 
-Cuttlely is its own project, open source under Apache-2.0. Like most open-source software it includes code from other projects: the chatflow canvas, node catalog and prediction API include Apache-2.0 code from other open-source projects, credited in [NOTICE](https://github.com/cuttlely/cuttlely/blob/main/NOTICE), the agent runtime is Hermes from Nous Research, and the canvas UI uses React Flow. Each is credited in [NOTICE](./NOTICE) and [CREDITS.md](./CREDITS.md). Cuttlely is built around governance (drafts, side-by-side replay, gates, rollback, roles, audit, scoped keys), lean context and agent teams.
+Cuttlely is its own project. It is licensed under Apache-2.0. The chatflow canvas, node catalog and prediction API incorporate open-source code, and the canvas UI uses React Flow. Each is credited in [NOTICE](./NOTICE) and [CREDITS.md](./CREDITS.md). Cuttlely is built around governance (drafts, side-by-side replay, gates, rollback, roles, audit, scoped keys), lean context and agent teams.
 
 ### Can I bring flows I already built?
 

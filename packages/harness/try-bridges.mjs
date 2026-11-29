@@ -243,9 +243,25 @@ function recordedRuntimePid() {
     }
 }
 
-// A try bridge is owned while a running runtime is one of its ancestors. One the runtime left behind is
-// re-parented to pid 1, tini or another subreaper, which is not a runtime. Any ancestor whose command line names
-// hermes counts as a runtime, so a runtime started another way keeps its bridges.
+function runtimeCommand([executable = '', ...args]) {
+    const command = path.basename(executable)
+    if (command === RUNTIME_CMD || command === 'hermes') return true
+    const python = /^python(?:\d+(?:\.\d+)?)?$/.test(command)
+    if (!python && command !== 'node') return false
+
+    let entry = 0
+    while (/^-[bBEIiOPqSsuvx]+$/.test(args[entry] || '') || /^-[WX].+/.test(args[entry] || '')) entry++
+    if (args[entry] === '--') entry++
+    if (python && args[entry] === '-m') return ['hermes_cli.main', 'gateway.run'].includes(args[entry + 1])
+    const script = args[entry] || ''
+    return (
+        [RUNTIME_CMD, 'hermes'].includes(path.basename(script)) || (python && /(?:^|\/)(?:hermes_cli\/main|gateway\/run)\.py$/.test(script))
+    )
+}
+
+// A running runtime keeps its descendant bridges. When a runtime exits, its bridges are
+// adopted by PID 1 or another subreaper. Only the actual runtime command or a gateway PID
+// record identifies the runtime. A supervisor can mention Hermes in its own arguments.
 function ownedByRuntime(procs, proc) {
     const byPid = new Map(procs.map((item) => [item.pid, item]))
     const runtimePid = recordedRuntimePid()
@@ -253,7 +269,7 @@ function ownedByRuntime(procs, proc) {
     let at = byPid.get(proc.ppid)
     while (at && !seen.has(at.pid)) {
         seen.add(at.pid)
-        if (at.pid === runtimePid || at.cmdline.some((arg) => arg.endsWith(RUNTIME_CMD) || /hermes/i.test(arg))) return true
+        if (at.pid === runtimePid || runtimeCommand(at.cmdline)) return true
         if (at.pid <= 1) return false
         at = byPid.get(at.ppid)
     }

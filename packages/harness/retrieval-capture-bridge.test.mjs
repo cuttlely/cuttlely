@@ -6,8 +6,11 @@ import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { after, test } from 'node:test'
+import { legacyRuntimeFixture } from '../../scripts/kraken-package-fixture.mjs'
 import { beginRetrievedSources, takeRetrievedSources, endRetrievedSources, citedRetrievedGuidance } from './retrieval-capture.mjs'
 
+const legacySkip =
+    !process.env.CUTTLELY_LEGACY_RUNTIME_DIR && process.env.CUTTLELY_TEST_LEGACY_RUNTIME !== '1' && 'the pinned 1.x runtime is required'
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'retrieved-guidance-'))
 process.env.CUTTLELY_DATA_DIR = dir
 process.env.CUTTLELY_HERMES_HOME = path.join(dir, 'runtime')
@@ -19,7 +22,9 @@ after(() => fs.rmSync(dir, { recursive: true, force: true }))
 for (const browser of [false, true])
     test(`the actual gateway captures ${
         browser ? 'browser' : 'retriever'
-    } evidence only for the token profile and active turn`, async () => {
+    } evidence only for the token profile and active turn`, async (t) => {
+        if (legacySkip) return t.skip(legacySkip)
+        const { home, python } = legacyRuntimeFixture()
         const name = 'retrieved-guidance-bridge' + (browser ? '-browser' : ''),
             specialist = 'docs',
             profileName = `${name}--${specialist}`
@@ -90,7 +95,7 @@ for (const browser of [false, true])
             // no model call ID. The gateway assigns an identity to this actual call.
             const root = fileURLToPath(new URL('../../', import.meta.url))
             const helper = spawnSync(
-                process.env.HERMES_PYTHON || 'python3',
+                python,
                 [
                     '-c',
                     [
@@ -99,7 +104,7 @@ for (const browser of [false, true])
                         'm=importlib.util.module_from_spec(s);s.loader.exec_module(m)',
                         'print(json.dumps(m.analyst_call_arguments("docs",{"input":sys.argv[3],"_cuttlelyScope":"forged"},sys.argv[2],{"env":{"CUTTLELY_ANALYST_BRIDGE":"1"}})))'
                     ].join('\n'),
-                    path.join(root, 'hermes/tools/mcp_tool_cuttlely.py'),
+                    path.join(home, 'tools/mcp_tool_cuttlely.py'),
                     scope.sourceTurn,
                     source
                 ],

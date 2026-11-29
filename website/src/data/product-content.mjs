@@ -1,0 +1,428 @@
+// Product capabilities and learning paths, grounded in the linked implementation guides.
+// Brand identities, actions, artwork and availability remain in brands.mjs.
+const guide = (title, slug, description) => ({ title, href: `/docs/how-to/${slug}/`, description })
+const feature = (title, text, href, status = 'Available today') => ({ title, text, href, status })
+
+export const demoLibrary = {
+    'build-with-ai': {
+        title: 'Build a team with AI',
+        file: '/media/products/build-with-ai.mp4',
+        poster: '/media/products/build-with-ai-poster.webp',
+        duration: '0:31',
+        summary: 'Describe a bakery team, generate its canvas, inspect the result and save it.',
+        guide: '/docs/how-to/harnesses/#build-a-team-with-ai'
+    },
+    chatflows: {
+        title: 'Build and run a chatflow',
+        file: '/media/products/chatflows.mp4',
+        poster: '/media/products/chatflows-poster.webp',
+        duration: '0:35',
+        summary: 'A bakery assistant answers an order using its model and calculator tool.',
+        guide: '/docs/how-to/canvas/'
+    },
+    agentflows: {
+        title: 'Route work through an agentflow',
+        file: '/media/products/agentflows.mp4',
+        poster: '/media/products/agentflows-poster.webp',
+        duration: '0:30',
+        summary: 'An order-desk workflow classifies a message and follows the matching response branch.',
+        guide: '/docs/how-to/canvas/#workflows'
+    },
+    'knowledge-pipelines': {
+        title: 'Index knowledge with a pipeline',
+        file: '/media/products/knowledge-pipelines.mp4',
+        poster: '/media/products/knowledge-pipelines-poster.webp',
+        duration: '0:35',
+        summary: 'Run a knowledge pipeline and inspect the products it indexed for retrieval.',
+        guide: '/docs/how-to/etl/'
+    },
+    harnesses: {
+        title: 'Watch an agent team answer from data',
+        file: '/media/products/harnesses.mp4',
+        poster: '/media/products/harnesses-poster.webp',
+        duration: '0:48',
+        summary: 'Harness Prime routes a bakery question to an analyst using the selected database tables.',
+        guide: '/docs/how-to/harnesses/'
+    },
+    testing: {
+        title: 'Compare, score, then publish',
+        file: '/media/products/testing.mp4',
+        poster: '/media/products/testing-poster.webp',
+        captions: '/media/products/testing.vtt',
+        duration: '0:56',
+        summary: 'Compare Live and a draft, inspect changed answers and use a passing test set before Publish.',
+        guide: '/docs/how-to/ab-testing/'
+    },
+    'share-and-embed': {
+        title: 'Share and embed an application',
+        file: '/media/products/share-and-embed.mp4',
+        poster: '/media/products/share-and-embed-poster.webp',
+        duration: '0:27',
+        summary: 'Open a shared chat and an embedded widget, then inspect a returned answer table.',
+        guide: '/docs/how-to/share-and-embed/'
+    },
+    'customer-care': {
+        title: 'One complaint, three specialists',
+        file: '/media/customer-care-demo.mp4',
+        poster: '/media/customer-care-demo-poster.webp',
+        summary:
+            'Customer, operations and policy specialists investigate a late order and produce a decision, reply, actions and evidence.',
+        guide: '/docs/how-to/try-the-demo/'
+    },
+    orchestrate: {
+        title: 'Call a team from IBM watsonx Orchestrate',
+        file: '/media/orchestrate-demo.mp4',
+        poster: '/media/orchestrate-demo-poster.webp',
+        summary: 'An external application delegates an order question to a published Cuttlely flow.',
+        guide: '/docs/how-to/orchestrate/'
+    }
+}
+
+export const productContent = {
+    studio: {
+        headline: 'Turn an application idea into a team you can inspect, test and publish.',
+        overview:
+            'Design the agents, data connections and workflows together. Start from a template or describe what you need, then work directly on the canvas. Keep a draft while the published application continues serving people.',
+        cta: 'Build your first team',
+        start: '/docs/how-to/harnesses/#build-a-team-with-ai',
+        highlights: ['Visual development', 'Build with AI', 'Drafts and version history'],
+        capabilities: [
+            feature(
+                'Start with a description',
+                'Build with AI creates a first team, assistant, workflow or knowledge pipeline and checks its parts and connections before placing them on the canvas.',
+                '/docs/how-to/canvas/#build-a-chatflow-with-ai'
+            ),
+            feature(
+                'Design teams and workflows',
+                'Arrange a chief, specialists, models and tools. Use chatflows for conversational applications and agentflows for explicit branches and steps.',
+                '/docs/how-to/canvas/'
+            ),
+            feature(
+                'Bring your knowledge',
+                'Load files, CSVs or a repository, clean and split the content, embed it and make it searchable through the ETL Retriever.',
+                '/docs/how-to/etl/'
+            ),
+            feature(
+                'Edit without changing Live',
+                'Save changes to a draft, try the draft in canvas chat and publish deliberately. Existing API, shared and embedded traffic keeps using Live.',
+                '/docs/how-to/versioning/'
+            ),
+            feature(
+                'Keep and promote versions',
+                'Inspect saved versions, restore a draft or roll back Live. Connect version history to GitHub and review what changes before promoting between environments.',
+                '/docs/how-to/versioning/#move-a-flow-from-dev-to-prod'
+            ),
+            feature(
+                'Deliver an application',
+                'Publish a prediction API, share a chat link or embed the widget on your site. A published flow can also expose an opt-in MCP endpoint.',
+                '/docs/how-to/share-and-embed/'
+            )
+        ],
+        demos: ['build-with-ai', 'chatflows', 'agentflows', 'knowledge-pipelines', 'share-and-embed'],
+        demoContext:
+            'Watch STUDIO design capabilities in action: build a team, configure conversations and workflows, prepare knowledge, then share an application. Follow each companion guide for the current settings.',
+        walkthrough: {
+            title: 'Build and try your first agent team',
+            needs: 'A running Cuttlely installation and a model-provider credential.',
+            steps: [
+                'Open Harness · Agent Team, create a team and choose Build with AI.',
+                'Describe the roles and tools you need, inspect the generated canvas and ask a starter question in the test chat.',
+                'Review the run card, save your draft and publish when the answers and permissions are ready.'
+            ],
+            href: '/docs/how-to/harnesses/#build-a-team-with-ai'
+        },
+        tutorials: [
+            guide('Build on the canvas', 'canvas', 'Configure model cards, side panels, workflows and templates.'),
+            guide('Build an agent team', 'harnesses', 'Connect a chief and specialists, try the team and publish it.'),
+            guide('Prepare searchable knowledge', 'etl', 'Load, split, embed and refresh your own data.'),
+            guide('Manage drafts and versions', 'versioning', 'Restore, compare and promote application versions.'),
+            guide('Import an existing application', 'import-verify', 'Bind credentials and retest imported queries on this installation.'),
+            guide('Share or embed a chat', 'share-and-embed', 'Put a published application in front of its users.')
+        ],
+        screenshots: ['canvas', 'etl'],
+        example: {
+            title: 'A support application with a knowledge pipeline',
+            text: 'Design customer, operations and policy specialists; give each the tools and knowledge it needs; then publish one conversational entry point for your application.',
+            href: '/docs/how-to/customer-care-demo/'
+        }
+    },
+    chromata: {
+        headline: 'Coordinate specialists, tools and context around the work in front of them.',
+        overview:
+            'An agent team combines a lead with specialists that have their own instructions, models, tools and knowledge. Inspect who did the work, what each step used and how the answer reached your application. CHROMATA provides the native execution path for coordinated agent teams.',
+        cta: 'Explore native execution',
+        start: '/docs/reference/kraken-native-runtime/',
+        highlights: ['Coordinated specialists', 'Task-focused context', 'Inspectable execution'],
+        capabilities: [
+            feature(
+                'Give each specialist a job',
+                'Choose a model, tools, playbooks and data for each role. The lead assigns a self-contained task instead of handing every specialist the entire conversation.',
+                '/docs/how-to/harnesses/'
+            ),
+            feature(
+                'Choose an execution mode',
+                'Router mode sends tasks to selected specialists. In agent mode the chief can delegate directly while working through the request.',
+                '/docs/how-to/harness-agent-mode/'
+            ),
+            feature(
+                'Keep context focused',
+                'Use per-role tasks, on-demand playbooks and paged data results so each model sees what its current job needs.',
+                '/docs/how-to/context-and-tokens/'
+            ),
+            feature(
+                'See the run as it happens',
+                'Run cards show specialist progress, tool activity, timings and token usage. Inspect the completed trace and earlier runs when an answer needs investigation.',
+                '/docs/how-to/harnesses/#read-the-run-card'
+            ),
+            feature(
+                'Connect applications and schedules',
+                'Call a published team through the API or a chatflow, start an asynchronous run when needed, and schedule recurring work with the appropriate permissions.',
+                '/docs/how-to/harnesses/#run-it-from-your-app-with-an-api-key'
+            ),
+            feature(
+                'Rehearse a native cutover',
+                'Preflight saved teams, canary supported capabilities and verify owner-scoped results, files and rollback before changing an installation’s execution selection.',
+                '/docs/reference/kraken-native-runtime/',
+                'Upgrade guidance'
+            )
+        ],
+        demos: ['harnesses', 'customer-care', 'orchestrate'],
+        demoContext:
+            'Follow specialist coordination, data-backed answers and application integration. The native runtime guide covers compatibility checks, engine selection and rollback for existing teams.',
+        walkthrough: {
+            title: 'Follow one question through an agent team',
+            needs: 'A model key and the built-in customer care demo, which uses made-up data.',
+            steps: [
+                'Open Try the demo and ask the late-order starter question.',
+                'Watch the lead assign customer and operations work, then request the policy check.',
+                'Inspect each specialist’s tools, sources and final answer before adapting the team to your application.'
+            ],
+            href: '/docs/how-to/try-the-demo/'
+        },
+        tutorials: [
+            guide('Configure an agent team', 'harnesses', 'Build roles and inspect their runs.'),
+            guide(
+                'Choose Router Mode or Agent Mode',
+                'harness-agent-mode',
+                'Select the execution mode on the named runs API and review its limits.'
+            ),
+            guide('Tune a saved team', 'tune-agent-team', 'Choose answer modes, source access and appropriate run budgets.'),
+            guide('Control context and tokens', 'context-and-tokens', 'Understand specialist tasks, paging and per-run usage.'),
+            guide('Connect IBM watsonx Orchestrate', 'orchestrate', 'Call a published flow from an external agent.'),
+            guide('Trace application runs', 'observability', 'Configure opt-in traces and inspect execution spans.')
+        ],
+        screenshots: ['team', 'trace'],
+        example: {
+            title: 'A customer care team that coordinates three responsibilities',
+            text: 'A lead brings account context, warehouse facts and policy evidence into one response. Each specialist works with its own tools, and the run remains inspectable.',
+            href: '/docs/how-to/customer-care-demo/'
+        }
+    },
+    anchor: {
+        headline: 'Make evidence, verification and the limits of an answer visible.',
+        overview:
+            'Connect answers to executed source results, retest imported queries on their destination and evaluate changes before publication. Keep the distinction between a verified source, a tested query and a model interpretation clear.',
+        cta: 'Verify an imported team',
+        start: '/docs/how-to/import-verify/',
+        highlights: ['Source-bound outputs', 'Destination-specific checks', 'Evaluations and replay'],
+        capabilities: [
+            feature(
+                'Test the query you will run',
+                'Save SQL with typed parameters and test it against the selected connection and guards. A tested stamp belongs to that configuration; it is not a business approval.',
+                '/docs/how-to/pinned-queries/'
+            ),
+            feature(
+                'Bind outputs to real source results',
+                'Trusted output contracts bind a tested query and statement hash to server-rendered Markdown, a chart or a complete CSV. Missing or capped source results cannot become a model-invented report.',
+                '/docs/reference/trusted-outputs/'
+            ),
+            feature(
+                'Separate interpretation from facts',
+                'Opt-in interpretation uses bounded captured evidence while protected factual fields remain source-owned. Validation has documented limits and does not prove semantic or causal correctness.',
+                '/docs/reference/trusted-outputs/#interpretation-before-protected-facts'
+            ),
+            feature(
+                'Retest after import',
+                'Import & verify checks connections, saved queries and output contracts on this installation. Review failures and try the unpublished team before its first Publish.',
+                '/docs/how-to/import-verify/'
+            ),
+            feature(
+                'Evaluate answers systematically',
+                'Create a dataset and apply text, JSON, numeric or model evaluators. Inspect Pass, Fail and Error results instead of assuming a changed prompt is better.',
+                '/docs/how-to/evaluations/'
+            ),
+            feature(
+                'Replay before publication',
+                'Compare recorded questions on Live and a draft. Supported chat-started flows can make Publish wait for a passing dataset; the guide explains the actions outside that gate.',
+                '/docs/how-to/ab-testing/'
+            )
+        ],
+        demos: ['testing', 'customer-care'],
+        demoContext:
+            'See how replay and evaluation controls support publication decisions, and how a team gathers source facts and policy evidence. Use the guides to configure the checks your application requires.',
+        walkthrough: {
+            title: 'Check an imported team before its first Publish',
+            needs: 'An exported team or flow, destination credentials and saved-query support enabled when the import uses it.',
+            steps: [
+                'Import the file and choose the destination connections offered by this installation.',
+                'Run Import & verify, inspect query and output-contract results, and resolve every check that needs attention.',
+                'Ask a representative question in the unpublished canvas chat, inspect its source results and files, then publish deliberately.'
+            ],
+            href: '/docs/how-to/import-verify/'
+        },
+        tutorials: [
+            guide('Save and test a pinned query', 'pinned-queries', 'Define typed parameters and understand the tested stamp.'),
+            guide('Import and verify', 'import-verify', 'Retest connections, queries and contracts on their destination.'),
+            guide('Create an evaluation dataset', 'evaluations', 'Score answers with text, JSON, numeric and model checks.'),
+            guide('Compare Live and a draft', 'ab-testing', 'Inspect changed answers before publishing.'),
+            guide('Turn rated answers into tests', 'tests-from-answers', 'Build regression coverage from real conversations.'),
+            guide('Check answers in CI', 'ci-gate', 'Use the documented CLI gate from a build pipeline.')
+        ],
+        screenshots: ['compare', 'gate'],
+        example: {
+            title: 'A report that preserves the executed source',
+            text: 'Bind a tested business query to an exact factual report or download. Add a clearly identified interpretation only when configured, and surface missing evidence rather than reconstructing the report from model prose.',
+            href: '/docs/reference/trusted-outputs/'
+        }
+    },
+    grasp: {
+        headline: 'Ask business questions, inspect the numbers and share understandable insight.',
+        overview:
+            'Bring an analyst, scoped database access and clear presentation together. Grasp uses Dashflows for interactive dashboards with typed persisted results, evidence and published snapshots. Dashflows remains Experimental and off by default.',
+        cta: 'Connect an analyst',
+        start: '/docs/how-to/analyst/',
+        highlights: ['Analysis over your data', 'Tables, charts and exports', 'Evidence behind the insight'],
+        capabilities: [
+            feature(
+                'Give an analyst its own data',
+                'Connect a specialist to its own storage or a configured PostgreSQL source. Several analysts can serve distinct responsibilities within one team.',
+                '/docs/how-to/analyst/'
+            ),
+            feature(
+                'Choose what it can inspect',
+                'Select the tables and views the analyst sees, provide business rules and use dedicated read-only credentials for external data where appropriate.',
+                '/docs/how-to/analyst/#pick-the-tables-and-views-the-analyst-sees'
+            ),
+            feature(
+                'Explore readable results',
+                'Page through large query results and sort answer tables by numbers, amounts, dates or text without changing the stored answer.',
+                '/docs/how-to/answer-tables/'
+            ),
+            feature(
+                'Reuse tested business queries',
+                'Define recurring measures and parameterized reports as saved queries, then verify their destination-specific tests and output requirements.',
+                '/docs/how-to/pinned-queries/'
+            ),
+            feature(
+                'Deliver charts and complete exports',
+                'Supported trusted-output contracts render source-owned charts or complete table CSVs. Use the documented contracts and source limits rather than treating every generated artifact as verified.',
+                '/docs/reference/trusted-outputs/'
+            ),
+            feature(
+                'Explore evidence-backed dashboards',
+                'Dashflows can materialize tested query results into metrics, bars, trends, composition charts and evidence tables. Refresh a draft and publish a deliberate snapshot.',
+                '/docs/how-to/dashflows/',
+                'Experimental · default-off BETA'
+            )
+        ],
+        demos: ['harnesses', 'share-and-embed'],
+        demoContext:
+            'Watch a database analyst answer a question and a shared application present the result as a table. Explore the illustrated dashboard guide for the Experimental, default-off Dashflows BETA.',
+        walkthrough: {
+            title: 'Answer a question from selected business tables',
+            needs: 'An agent team, a configured analyst connection and permission to use the intended data.',
+            steps: [
+                'Connect the analyst and select only the tables or views needed for its job.',
+                'Ask a question with a clear measure, business scope and period; inspect the executed tools and returned rows.',
+                'Review the answer table, source limits and any requested export before sharing the result.'
+            ],
+            href: '/docs/how-to/analyst/'
+        },
+        tutorials: [
+            guide('Connect and configure an analyst', 'analyst', 'Choose storage, relations, rules and query limits.'),
+            guide('Explore answer tables', 'answer-tables', 'Sort values in application and embedded chat tables.'),
+            guide('Define recurring business queries', 'pinned-queries', 'Save parameterized SQL and test it on the actual connection.'),
+            guide('Build a dashboard in the BETA', 'dashflows', 'Create metrics and charts from tested queries; review operating limits.'),
+            guide('Tune reports and answers', 'tune-agent-team', 'Choose when to preserve a source report or produce an interpretation.'),
+            guide('Share analytical conversations', 'share-and-embed', 'Publish the supported chat experience on your own site.')
+        ],
+        screenshots: ['analysis', 'dashboard'],
+        example: {
+            title: 'A business dashboard with inspectable evidence',
+            text: 'In the Experimental Dashflows BETA, build a metric, trend and evidence table from tested queries. Refresh the draft, inspect scope and freshness, then publish a snapshot. The showcase uses synthetic demonstration values.',
+            href: '/docs/how-to/dashflows/'
+        }
+    },
+    sqwd: {
+        headline: 'Give agentic applications a dependable operational foundation.',
+        overview:
+            'Bring deployment, durable state, scoped access, observability and recovery together under infrastructure you control. Govern service changes through the designated operator and plan how applications continue through upgrades and replacement.',
+        cta: 'Explore deployment options',
+        start: '/docs/how-to/docker/',
+        highlights: ['Deployment foundations', 'Durable state and recovery', 'Controlled operation'],
+        capabilities: [
+            feature(
+                'Choose how to run the platform',
+                'Use the packaged Docker installation, a Render deployment or a source checkout. Follow the requirements for the selected host and storage mode.',
+                '/docs/how-to/docker/'
+            ),
+            feature(
+                'Keep committed state durable',
+                'Supported PostgreSQL storage can recover committed application and runtime data after disk replacement. Preserve the original installation key and follow the verified migration procedure.',
+                '/docs/how-to/postgres-side-stores/'
+            ),
+            feature(
+                'Operate services deliberately',
+                'A designated instance operator controls service-wide settings, connection tests and restart or recovery actions. Tenant roles remain separate from service authority.',
+                '/docs/how-to/instance-operator/'
+            ),
+            feature(
+                'Protect application access',
+                'Keep teams, resource permissions and inbound keys scoped. Review enforcement rollout, quotas and replica requirements before enabling stricter admission.',
+                '/docs/how-to/access-keys/'
+            ),
+            feature(
+                'Observe and diagnose runs',
+                'Use documented health probes, runtime status and optional traces. Configure a collector deliberately and decide whether conversation content belongs in traces.',
+                '/docs/how-to/observability/'
+            ),
+            feature(
+                'Coordinate operational growth',
+                'Coordinate deployment, access policies, observability and recovery as applications grow. Use the deployment and operator guides to manage the infrastructure your applications depend on.',
+                '/docs/products/sqwd/',
+                'Operational guidance'
+            )
+        ],
+        demos: ['share-and-embed', 'orchestrate'],
+        demoContext:
+            'Explore the application-delivery and integration workloads your infrastructure serves. Pair these recordings with the deployment, operator and recovery tutorials to plan a dependable installation.',
+        walkthrough: {
+            title: 'Start a self-operated installation and plan recovery',
+            needs: 'A supported Docker host, a model credential and access to the host logs for initial setup.',
+            steps: [
+                'Start the packaged installation and create the first account through its setup flow.',
+                'Follow the instance-operator guide before changing service-wide settings, then configure the intended database and file storage.',
+                'Back up the installation key and required state, inspect health, and rehearse recovery before depending on the deployment.'
+            ],
+            href: '/docs/how-to/docker/'
+        },
+        tutorials: [
+            guide('Install with Docker', 'docker', 'Start the packaged service and understand volumes and upgrades.'),
+            guide('Deploy on Render', 'render', 'Configure the hosted installation and PostgreSQL connection.'),
+            guide('Onboard an instance operator', 'instance-operator', 'Establish service administration and retain a recovery route.'),
+            guide(
+                'Choose durable storage and verify recovery',
+                'postgres-side-stores',
+                'Migrate supported stores and rehearse an empty-disk replacement.'
+            ),
+            guide('Run behind a reverse proxy', 'reverse-proxy', 'Configure streaming, timeouts and health probes.'),
+            guide('Set up run observability', 'observability', 'Send opt-in traces through a collector you control.')
+        ],
+        screenshots: ['storage', 'settings'],
+        example: {
+            title: 'A recoverable application deployment',
+            text: 'Run the application on a supported host with PostgreSQL-backed state and the original encryption key. Prove that a replacement can sign in, run a prediction, read an attachment and use its saved credentials before relying on disk-loss recovery.',
+            href: '/docs/how-to/postgres-side-stores/#prove-that-a-replacement-can-serve-traffic'
+        }
+    }
+}

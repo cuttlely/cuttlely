@@ -2,18 +2,208 @@ import assert from 'node:assert/strict'
 import { fork } from 'node:child_process'
 import { once } from 'node:events'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
+import { createTestDatabase, skipReason } from '../etl/check/pg-source.mjs'
+import { configureHarnessPostgres } from './side-store-postgres.mjs'
+import { beginGuardedQueryTurns, VERIFIED_QUERY_POLICY } from './verified-query-output.mjs'
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'harness-lock-'))
 process.env.CUTTLELY_DATA_DIR = dir
-const { acquireTurn, releaseTurn, renewTurn, database, closeQueueDb, startTurnRenewal, BUSY_MESSAGE } = await import('./lock.mjs')
+const { acquireTurn, releaseTurn, renewTurn, database, immediate, closeQueueDb, startTurnRenewal, BUSY_MESSAGE } = await import(
+    './lock.mjs'
+)
 after(() => {
     closeQueueDb()
     fs.rmSync(dir, { recursive: true, force: true })
 })
 const lease = (held) => database().prepare('SELECT expires_at FROM turns WHERE session_key = ?').get(held.key)?.expires_at
+
+for (const backend of ['sqlite', 'postgres']) {
+    test(
+        `replacing an expired lease detaches the prior guarded query on ${backend}`,
+        { skip: backend === 'postgres' && skipReason },
+        async (t) => {
+            if (backend === 'postgres') {
+                const fixture = await createTestDatabase()
+                closeQueueDb()
+                configureHarnessPostgres(fixture.connection)
+                t.after(async () => {
+                    closeQueueDb()
+                    configureHarnessPostgres(null)
+                    await fixture.cleanup()
+                })
+            }
+            const held = acquireTurn('lease', 'guarded')
+            const role = { profileName: 'guarded-profile', trustedOutputPolicy: VERIFIED_QUERY_POLICY }
+            beginGuardedQueryTurns([role], 'guarded', 'previous', held.key)
+            const stored = database().prepare('SELECT session_key FROM guarded_query_turns WHERE profile = ? AND source_turn = ?')
+            const previous = () => stored.get(role.profileName, 'guarded-profile:guarded#turn-previous').session_key
+            assert.equal(previous(), held.key)
+            database().prepare('UPDATE turns SET expires_at = 0 WHERE session_key = ?').run(held.key)
+            const replacement = acquireTurn('lease', 'guarded')
+            try {
+                assert.notEqual(replacement.owner, held.owner)
+                assert.equal(previous(), null)
+            } finally {
+                releaseTurn(replacement)
+            }
+        }
+    )
+}
+
+test('PostgreSQL shares only fixed single-lease writes and preserves the raw and admission fences', { skip: skipReason }, async () => {
+    const fixture = await createTestDatabase()
+    const { Client } = createRequire(new URL('../server/package.json', import.meta.url))('pg')
+    const writer = new Client(fixture.connection)
+    const name = 'lease-fence'
+    const lockTimeout = { code: '55P03' }
+    const schema = 'cuttlely_harness_queue'
+    try {
+        await writer.connect()
+        closeQueueDb()
+        configureHarnessPostgres({
+            ...fixture.connection,
+            options: '-c default_transaction_isolation=repeatable\\ read',
+            lock_timeout: 300
+        })
+        const db = database()
+        const { enqueueHarnessJob } = await import('./queue.mjs')
+        const enqueue = (chatId) => enqueueHarnessJob({ name, chatId, input: 'fixture' })
+        await writer.query('BEGIN')
+        await writer.query('SELECT pg_advisory_xact_lock_shared(hashtext($1))', [schema])
+        const held = acquireTurn(name, 'open')
+        renewTurn(held)
+        releaseTurn(held)
+        // The exact same statement submitted through the general adapter still waits for exclusivity.
+        const rawInsert = 'INSERT INTO turns (session_key, owner, expires_at) VALUES (?, ?, ?) ON CONFLICT(session_key) DO NOTHING'
+        assert.throws(() => db.prepare(rawInsert).run(name + ':raw', 'raw', 1), lockTimeout)
+        assert.throws(() => db.exec('BEGIN'), lockTimeout)
+        assert.throws(() => enqueue('open'), lockTimeout)
+        await writer.query('ROLLBACK')
+        assert.throws(() => db.writeTurnLease('unknown', []))
+        const failure = new Error('rollback fixture')
+        assert.throws(
+            () =>
+                immediate(() => {
+                    acquireTurn(name, 'rollback')
+                    throw failure
+                }),
+            (error) => error === failure
+        )
+        releaseTurn(acquireTurn(name, 'rollback'))
+
+        const first = acquireTurn(name, 'raw-owner')
+        await writer.query('BEGIN')
+        await writer.query('SELECT 1 FROM cuttlely_harness_queue.turns WHERE session_key = $1 FOR UPDATE', [first.key])
+        assert.throws(() => releaseTurn(first), lockTimeout)
+        await writer.query('ROLLBACK')
+        assert.throws(() => enqueue('raw-owner'), { code: 'busy' })
+        releaseTurn(first)
+        assert.ok(enqueue('raw-owner').id)
+
+        await writer.query('BEGIN')
+        await writer.query('SELECT pg_advisory_xact_lock(hashtext($1))', [schema])
+        assert.throws(() => acquireTurn(name, 'exclusive'), lockTimeout)
+        await writer.query('ROLLBACK')
+        releaseTurn(acquireTurn(name, 'exclusive'))
+    } finally {
+        await writer.end().catch(() => {})
+        closeQueueDb()
+        configureHarnessPostgres(undefined)
+        await fixture.cleanup()
+    }
+})
+
+test('a PostgreSQL job claim sees a contended admission and rolls back an invalid result', { skip: skipReason }, async () => {
+    const fixture = await createTestDatabase()
+    const { Client } = createRequire(new URL('../server/package.json', import.meta.url))('pg')
+    const writer = new Client(fixture.connection)
+    try {
+        await writer.connect()
+        closeQueueDb()
+        configureHarnessPostgres({ ...fixture.connection, options: '-c default_transaction_isolation=repeatable\\ read' })
+        const db = database()
+        const { claimJob } = await import('./queue.mjs')
+        await writer.query('BEGIN')
+        await writer.query("SELECT pg_advisory_xact_lock(hashtext('cuttlely_harness_queue'))")
+        await writer.query(`INSERT INTO cuttlely_harness_queue.jobs(id,session_key,status,payload,created_at,updated_at)
+                            VALUES ('pending','team:chat','queued','{}',1,1)`)
+        // The independent writer commits only after PostgreSQL reports the claimant waiting on its lock.
+        const commit = writer.query(`DO $$ BEGIN
+            FOR attempt IN 1..300 LOOP
+                IF EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+                           AND pg_backend_pid() = ANY(pg_blocking_pids(pid))) THEN RETURN; END IF;
+                PERFORM pg_sleep(0.01);
+            END LOOP;
+            RAISE EXCEPTION 'Job claimant never reached the admission fence';
+        END $$; COMMIT`)
+        try {
+            assert.deepEqual(claimJob(), { id: 'pending', payload: {}, cancelRequested: false })
+        } finally {
+            await commit
+        }
+        assert.equal(claimJob(), null)
+
+        await writer.query("UPDATE cuttlely_harness_queue.jobs SET status = 'queued' WHERE id = 'pending'")
+        const rollback = new Error('roll back enclosing operation')
+        assert.throws(
+            () =>
+                immediate(() => {
+                    db.prepare('UPDATE jobs SET payload = ? WHERE id = ?').run('{"stage":1}', 'pending')
+                    assert.deepEqual(claimJob(), { id: 'pending', payload: { stage: 1 }, cancelRequested: false })
+                    assert.equal(claimJob(), null)
+                    throw rollback
+                }),
+            (error) => error === rollback
+        )
+        assert.deepEqual(claimJob(), { id: 'pending', payload: {}, cancelRequested: false })
+
+        await writer.query(
+            "UPDATE cuttlely_harness_queue.jobs SET status = 'queued', cancel_requested = 9007199254740992 WHERE id = 'pending'"
+        )
+        assert.throws(() => claimJob(), /Harness PostgreSQL operation failed/)
+        const result = await writer.query("SELECT status FROM cuttlely_harness_queue.jobs WHERE id = 'pending'")
+        assert.equal(result.rows[0].status, 'queued')
+    } finally {
+        await writer.end().catch(() => {})
+        closeQueueDb()
+        configureHarnessPostgres(undefined)
+        await fixture.cleanup()
+    }
+})
+
+test('an idle PostgreSQL worker takes the writer lock only when it sees committed work', { skip: skipReason }, async () => {
+    const fixture = await createTestDatabase()
+    const { Client } = createRequire(new URL('../server/package.json', import.meta.url))('pg')
+    const writer = new Client(fixture.connection)
+    try {
+        await writer.connect()
+        closeQueueDb()
+        configureHarnessPostgres({ ...fixture.connection, options: '-c lock_timeout=750ms' })
+        database()
+        const { claimJob } = await import('./queue.mjs')
+        const fence = "BEGIN; SELECT pg_advisory_xact_lock(hashtext('cuttlely_harness_queue'))"
+        await writer.query(fence)
+        await writer.query(`INSERT INTO cuttlely_harness_queue.jobs(id,session_key,status,payload,created_at,updated_at)
+                            VALUES ('new-job','team:chat','queued','{}',1,1)`)
+        assert.equal(claimJob(true), null)
+        await writer.query('COMMIT')
+        await writer.query(fence)
+        // The availability check grants no claim. A visible job still needs the original writer lock.
+        assert.throws(() => claimJob(true), /Harness PostgreSQL operation failed/)
+        await writer.query('COMMIT')
+        assert.deepEqual(claimJob(true), { id: 'new-job', payload: {}, cancelRequested: false })
+        assert.equal(claimJob(true), null)
+    } finally {
+        await writer.end().catch(() => {})
+        closeQueueDb()
+        configureHarnessPostgres(undefined)
+        await fixture.cleanup()
+    }
+})
 
 test('renewal extends only its owner, reads the live TTL, and ignores released rows', (t) => {
     t.mock.timers.enable({ apis: ['Date'], now: 1800000000000 })
@@ -93,8 +283,8 @@ for (const exit of ['abort', 'deadline', 'stop']) {
     })
 }
 
-function child(t, mode, chat) {
-    const process = fork(new URL('./fixtures/lock-holder.mjs', import.meta.url), [mode, chat], {
+function child(t, mode, chat, clock) {
+    const process = fork(new URL('./fixtures/lock-holder.mjs', import.meta.url), [mode, chat, String(clock)], {
         stdio: ['ignore', 'ignore', 'pipe', 'ipc']
     })
     const messages = []
@@ -130,63 +320,69 @@ for (const restart of [false, true]) {
         `SIGKILL releases a renewed lease within one lease for ${restart ? 'a fresh process' : 'the existing process'}`,
         { timeout: 10000 },
         async (t) => {
-            process.env.CUTTLELY_HARNESS_LOCK_MS = '1500'
+            const ttl = 1500
+            process.env.CUTTLELY_HARNESS_LOCK_MS = String(ttl)
             t.after(() => delete process.env.CUTTLELY_HARNESS_LOCK_MS)
             const chat = `kill-${restart}`
-            const holder = child(t, 'hold', chat)
+            let clock = 1800000000000
+            t.mock.method(Date, 'now', () => clock)
+            const holder = child(t, 'hold', chat, clock)
             const initial = await holder.next()
             assert.equal(initial.type, 'held')
+            assert.equal(initial.expires_at, clock + ttl)
+            // Let the real renewal timer write this known instant. Later heartbeats cannot move the clock.
+            clock += ttl / 3
+            holder.process.send(clock)
             const renewed = await holder.next()
             assert.equal(renewed.type, 'renewed')
-            assert.ok(renewed.expires_at > initial.expires_at)
-            // Kill between renewals, leaving room for polling inside the next lease.
-            await new Promise((resolve) => setTimeout(resolve, 100))
-            const killedAt = Date.now()
+            assert.equal(renewed.owner, initial.owner)
+            assert.equal(renewed.session_key, initial.session_key)
+            assert.equal(renewed.expires_at, clock + ttl)
             holder.process.kill('SIGKILL')
             assert.deepEqual(await holder.exited, [null, 'SIGKILL'])
-            assert.throws(() => acquireTurn('crash-lease', chat), { code: 'busy', message: BUSY_MESSAGE })
+            const obsolete = { key: renewed.session_key, owner: renewed.owner }
+            const row = () => database().prepare('SELECT owner, expires_at FROM turns WHERE session_key = ?').get(obsolete.key)
+            assert.equal(row().owner, obsolete.owner)
+            assert.equal(row().expires_at, renewed.expires_at)
             let fresh
             if (restart) {
-                fresh = child(t, 'acquire', chat)
+                fresh = child(t, 'acquire', chat, clock)
                 const opened = await fresh.next()
                 assert.equal(opened.type, 'opened')
                 assert.deepEqual(
-                    opened.rows.find((row) => row.session_key === renewed.session_key),
+                    opened.rows.find((item) => item.session_key === obsolete.key),
                     {
-                        session_key: renewed.session_key,
-                        owner: renewed.owner,
+                        session_key: obsolete.key,
+                        owner: obsolete.owner,
                         expires_at: renewed.expires_at
                     }
                 )
             }
-            const attempt = async () => {
+            async function attempt(at) {
+                clock = at
                 if (fresh) {
-                    fresh.process.send('acquire')
+                    fresh.process.send(at)
                     return fresh.next()
                 }
                 try {
-                    const held = acquireTurn('crash-lease', chat)
-                    releaseTurn(held)
-                    return { acquired: true, at: Date.now() }
+                    return { held: acquireTurn('crash-lease', chat) }
                 } catch (error) {
-                    return { code: error.code, message: error.message, at: Date.now() }
+                    return { code: error.code, message: error.message }
                 }
             }
-            const before = await attempt()
-            assert.equal(before.code, 'busy')
-            assert.equal(before.message, BUSY_MESSAGE)
-            assert.ok(before.at < renewed.expires_at)
-            let result
-            do {
-                result = await attempt()
-                if (result.acquired) break
-                assert.equal(result.code, 'busy')
-                assert.ok(Date.now() - killedAt < 1500, 'lease stayed busy after one lease')
-                await new Promise((resolve) => setTimeout(resolve, 15))
-            } while (true)
-            assert.ok(result.at >= renewed.expires_at, 'acquired before the live lease expired')
-            assert.ok(result.at - killedAt <= 1500)
-            assert.equal(database().prepare('SELECT 1 FROM turns WHERE session_key = ?').get(renewed.session_key), undefined)
+            // Probe the stored deadline itself, independently of when the OS next schedules the contender.
+            assert.deepEqual(await attempt(renewed.expires_at - 1), { code: 'busy', message: BUSY_MESSAGE })
+            const { held } = await attempt(renewed.expires_at)
+            assert.equal(held.key, obsolete.key)
+            assert.notEqual(held.owner, obsolete.owner)
+            assert.equal(row().owner, held.owner)
+            clock++
+            renewTurn(obsolete)
+            releaseTurn(obsolete)
+            assert.equal(row().owner, held.owner)
+            assert.equal(row().expires_at, renewed.expires_at + ttl)
+            releaseTurn(held)
+            assert.equal(row(), undefined)
         }
     )
 }

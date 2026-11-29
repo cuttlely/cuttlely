@@ -1,4 +1,5 @@
 import fs from 'fs'
+import type { ManagedPredictionUpload } from '../../src/managedUploadAdmission'
 import path from 'path'
 import { pathToFileURL } from 'url'
 
@@ -19,6 +20,7 @@ export interface HarnessFlowOptions {
     checkStorage?: unknown
     // Who the run acts for: { via: 'session' }, { via: 'flow' }, or { via: 'api_key', apiKeyId, harnesses }.
     // The engine refuses a run without one, and a key runs only the harnesses on its list.
+    harnessAbortRevision?: unknown
     harnessCaller?: unknown
     expectedHarnessChatflowId?: unknown
     /** Serializable parent identity retained for same-server specialist flow calls. */
@@ -29,6 +31,7 @@ export interface HarnessFlowOptions {
 }
 
 export interface HarnessRunArgs {
+    managedUploadReceipts?: ManagedPredictionUpload[]
     name: string
     chatId: string
     input: string

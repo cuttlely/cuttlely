@@ -5,6 +5,7 @@ import cors from 'cors'
 import express, { Request, Response } from 'express'
 import 'global-agent/bootstrap'
 import http from 'http'
+import { once } from 'node:events'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DataSource } from 'typeorm'
@@ -34,7 +35,7 @@ import type { QueueManager } from './queue/QueueManager'
 import { ScheduleBeat } from './schedule/ScheduleBeat'
 import { RedisEventSubscriber } from './queue/RedisEventSubscriber'
 import { initWebhookListenerRegistry } from './services/webhook-listener'
-import harnessesService from './services/harnesses'
+import harnessesService, { loadHarness } from './services/harnesses'
 import { startHarnessSchedulerIfReady, stopHarnessScheduler } from './services/harnesses/schedules'
 import { warnKeysMissingBoundHarnesses } from './services/harnesses/apiAccess'
 import etlService from './services/etl'
@@ -462,6 +463,7 @@ function flowNodeNames(flowData: string): string[] {
     }
 }
 
+let stopInlineUsageRecovery: (() => void) | undefined
 let serverApp: App | undefined
 let httpServer: http.Server | undefined
 let onInitFailed: (() => Promise<void> | void) | null = null
@@ -523,8 +525,12 @@ export async function start(): Promise<void> {
             logger.warn(`[harness] orphan cleanup failed: ${error instanceof Error ? error.message : error}`)
         })
         await harnessesService.closeInterruptedRuns()
+        const queue = await loadHarness('queue.mjs')
+        if (queue.queueMode() === 'inline') stopInlineUsageRecovery = queue.startAcceptedUsageRecovery()
         await warnKeysMissingBoundHarnesses()
     }
+    // Report a bind failure through the startup command before recording a successful boot.
+    const listening = once(server, 'listening')
     server.listen(port, host, () => {
         logger.info(`⚡️ [server]: Cuttlely Server is listening at ${host ? 'http://' + host : ''}:${port}`)
         // Ready only when the start worked. A database that cannot be reached was logged by databaseHealthFor.
@@ -564,6 +570,7 @@ export async function start(): Promise<void> {
         const keepWarmMinutes = Number(process.env.CUTTLELY_HERMES_KEEP_WARM_MINUTES || 5)
         if (keepWarmMinutes > 0) setInterval(() => harnessesService.warmHarnesses(), keepWarmMinutes * 60000).unref()
     })
+    await listening
 }
 
 /**
@@ -577,6 +584,7 @@ export async function shutdown(limitMs: number = drainTimeoutMs()): Promise<void
     stopSetupReminder = undefined
     logger.info(`🛑 [server]: Shutting down: finishing open requests (up to ${Math.round(limitMs / 1000)}s), new requests get 503.`)
     // A schedule that comes due now would start a run the drain then has to cut off.
+    stopInlineUsageRecovery?.()
     stopHarnessScheduler()
     const { endedRuns, closedInTime } = await shutdownDrain(httpServer, limitMs)
     if (closedInTime) logger.info(`🛑 [server]: Open requests finished in ${Math.round((Date.now() - started) / 100) / 10}s.`)

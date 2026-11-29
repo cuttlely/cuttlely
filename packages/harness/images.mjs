@@ -14,7 +14,7 @@ export const TURN_ARTIFACT_BYTES = 20 * 1024 * 1024
 const PNG_SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex')
 const ZIP_SIGNATURE = Buffer.from('504b0304', 'hex')
 
-const IMAGE_TYPES = {
+export const TURN_IMAGE_TYPES = {
     '.png': { type: 'png', mime: 'image/png' },
     '.jpg': { type: 'jpeg', mime: 'image/jpeg' },
     '.jpeg': { type: 'jpeg', mime: 'image/jpeg' }
@@ -27,6 +27,8 @@ export const TURN_FILE_TYPES = {
     '.pptx': { type: 'pptx', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' },
     '.csv': { type: 'csv', mime: 'text/csv' }
 }
+
+export const TURN_BINARY_FILE = { type: 'bin', mime: 'application/octet-stream' }
 
 // The parts an Office file must have, read from the ZIP central directory.
 const OOXML_PART = { docx: 'word/document.xml', xlsx: 'xl/workbook.xml', pptx: 'ppt/presentation.xml' }
@@ -74,6 +76,8 @@ function isOoxml(type, bytes) {
 export function matchesTurnType(type, bytes) {
     if (!Buffer.isBuffer(bytes) || bytes.length === 0) return false
     switch (type) {
+        case 'bin':
+            return true
         case 'png':
             return bytes.subarray(0, 8).equals(PNG_SIGNATURE)
         case 'jpeg':
@@ -514,7 +518,7 @@ function scanTurnFolder(dir, since, types, limits, specialist) {
 }
 
 export function turnImages(dir, since, { specialist = '', limits = TURN_IMAGE_LIMITS } = {}) {
-    return scanTurnFolder(dir, since, IMAGE_TYPES, limits, specialist)
+    return scanTurnFolder(dir, since, TURN_IMAGE_TYPES, limits, specialist)
 }
 
 export function turnFiles(dir, since, { specialist = '', limits = TURN_FILE_LIMITS } = {}) {

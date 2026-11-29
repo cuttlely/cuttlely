@@ -70,6 +70,32 @@ describe('chat widget', () => {
         })
     }
 
+    it('continues a streamed team run after reopening the share page and drops stale proof when the chat changes', async () => {
+        const recorded = (chatId, sessionToken) =>
+            sseResponse([
+                { event: 'harness.final', data: { text: 'Finished' } },
+                { event: 'harness.recorded', data: { chatId, sessionToken } },
+                { event: 'end', data: {} }
+            ])
+        const first = setup({ predict: () => recorded('first-chat', 'first-proof') })
+        await type(first, 'First calculation')
+        await until(() => first.widget.messages.length === 2 && !first.widget.busy)
+        first.widget.destroy()
+
+        const reopened = setup({ predict: () => recorded('replacement-chat') })
+        try {
+            await type(reopened, 'Next calculation')
+            await until(() => reopened.widget.messages.length === 4 && !reopened.widget.busy)
+            const request = reopened.server.calls.find((call) => call.path.includes('/prediction/'))
+            assert.equal(request.body.chatId, 'first-chat')
+            assert.equal(request.body.sessionToken, 'first-proof')
+            assert.equal(reopened.widget.chatId, 'replacement-chat')
+            assert.equal(reopened.widget.sessionToken, '')
+        } finally {
+            reopened.widget.destroy()
+        }
+    })
+
     it('keeps other HTTP 409 conflicts as errors', async () => {
         const t = setup({ predict: () => json(409, { message: 'Harness changed. Retry.' }) })
         await type(t, 'Question')

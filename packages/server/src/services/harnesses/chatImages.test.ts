@@ -56,6 +56,14 @@ describe('chatImages', () => {
         expect(artifactFileName(undefined, 'pptx')).toBe('file.pptx')
     })
 
+    it('offers a generated HTML file as a binary download with its original extension', () => {
+        const base64 = 'PGgxPg=='
+        expect(chatImages([{ type: 'bin', mime: 'application/octet-stream', name: 'report.html', base64 }])).toEqual([
+            { type: 'bin', data: 'data:application/octet-stream;base64,PGgxPg==', name: 'report.html' }
+        ])
+        expect(chatImages([{ type: 'bin', mime: 'text/html', name: 'report.html', base64 }])).toEqual([])
+    })
+
     it('skips anything that is not a known type with bytes', () => {
         expect(chatImages(undefined)).toEqual([])
         expect(chatImages('chart.png')).toEqual([])

@@ -1,4 +1,5 @@
 import { modelCallTimeoutMs } from './budget.mjs'
+import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages'
@@ -170,8 +171,55 @@ function messageText(content) {
     return String(content)
 }
 
-function toLangChain(messages) {
-    return (messages || []).map((message) => {
+function responsesCallId(id) {
+    if (id.length <= 64 || Array.from(id).length <= 64) return id
+    return `call_${createHash('sha256').update(id).digest('hex').slice(0, 32)}`
+}
+
+// Responses requires distinct call IDs across the entire request. Leave the saved
+// transcript intact and pair each replayed output with its assistant call in order.
+function responsesReplay(messages) {
+    const used = new Set()
+    const counts = new Map()
+    const pending = new Map()
+    return messages.map((message) => {
+        if (ToolMessage.isInstance(message)) {
+            const original = message.tool_call_id
+            const queue = pending.get(original)
+            const id = queue?.shift()
+            if (queue && !queue.length) pending.delete(original)
+            return id && id !== original ? new ToolMessage({ ...message, tool_call_id: id }) : message
+        }
+        if (!AIMessage.isInstance(message) || !message.tool_calls?.length) return message
+        const items = message.additional_kwargs?.__openai_function_call_ids__
+        const mappedItems = []
+        let changed = false
+        const calls = message.tool_calls.map((call) => {
+            const original = call.id
+            if (typeof original !== 'string' || !original) return call
+            const base = responsesCallId(original)
+            let suffix = counts.get(base) || 0
+            let id = base
+            while (used.has(id)) id = responsesCallId(`${base}_dup${++suffix}`)
+            counts.set(base, suffix)
+            used.add(id)
+            if (!pending.has(original)) pending.set(original, [])
+            pending.get(original).push(id)
+            if (items && Object.hasOwn(items, original)) mappedItems.push([id, items[original]])
+            if (id === original) return call
+            changed = true
+            return { ...call, id }
+        })
+        if (!changed) return message
+        const additional = items
+            ? { ...message.additional_kwargs, __openai_function_call_ids__: Object.fromEntries(mappedItems) }
+            : message.additional_kwargs
+        return new AIMessage({ ...message, additional_kwargs: additional, tool_calls: calls })
+    })
+}
+
+function toLangChain(messages, chat, options) {
+    const converted = (messages || []).map((message) => {
         if (
             message instanceof SystemMessage ||
             message instanceof HumanMessage ||
@@ -186,16 +234,13 @@ function toLangChain(messages) {
         if (role === 'assistant' || role === 'ai') {
             const calls = rawToolCalls(message)
             if (!calls.length) return new AIMessage(content)
+            const responseItems = calls.filter((call) => call.response_item_id).map((call) => [call.id, call.response_item_id])
             return new AIMessage({
                 content,
+                ...(responseItems.length && { additional_kwargs: { __openai_function_call_ids__: Object.fromEntries(responseItems) } }),
                 tool_calls: calls.map((call, index) => {
                     const shaped = toolCallOf(call, index)
-                    let args = {}
-                    try {
-                        args = JSON.parse(shaped.function.arguments || '{}')
-                    } catch {
-                        args = {}
-                    }
+                    const args = decodeToolArguments(shaped.function.arguments, {})
                     return { id: shaped.id, name: shaped.function.name, args, type: 'tool_call' }
                 })
             })
@@ -205,6 +250,10 @@ function toLangChain(messages) {
         }
         return new HumanMessage(userContent(content, message?.images))
     })
+    // Ask the active SDK model which transport this invocation uses. A saved chat
+    // can move between Responses and Chat Completions when a fallback is selected.
+    const responses = chat._useResponsesApi?.({ ...chat.defaultOptions, ...options }) ?? chat.useResponsesApi
+    return responses ? responsesReplay(converted) : converted
 }
 
 // A user message with images becomes text and image parts, the shape OpenAI-style chat models take.
@@ -268,6 +317,14 @@ function rawToolCalls(result) {
     return Array.isArray(extra) ? extra : []
 }
 
+function decodeToolArguments(encoded, fallback) {
+    try {
+        return JSON.parse(encoded)
+    } catch {
+        return fallback
+    }
+}
+
 function toolCallOf(call, index) {
     const id = call?.id || `call_${index}`
     if (call?.function?.name) {
@@ -284,6 +341,52 @@ function toolCallOf(call, index) {
     }
 }
 
+// Normalize a fresh provider batch before any call is dispatched. The assistant history and
+// the tool results must use the same pairing IDs, including when the provider reuses one.
+function providerToolCalls(result) {
+    const calls = rawToolCalls(result)
+    if (!calls.length) return []
+    const seen = new Set()
+    const nextSuffix = new Map()
+    const itemIds = result.additional_kwargs?.__openai_function_call_ids__
+    const mappedCalls = new Map()
+    const batch = calls.map((call, index) => {
+        const shaped = toolCallOf(call, index)
+        const raw = typeof call?.id === 'string' ? call.id.trim() : ''
+        const [wireId, item] = raw.split('|')
+        const explicit = typeof call?.call_id === 'string' ? call.call_id.trim() : ''
+        const fn = shaped.function
+        const original =
+            explicit ||
+            wireId.trim() ||
+            `call_${createHash('sha256').update(`${fn.name}:${fn.arguments}:${index}`).digest('hex').slice(0, 12)}`
+        let id = original
+        if (seen.has(id)) {
+            let n = nextSuffix.get(original) || 2
+            do {
+                id = `${original}_d${n++}`
+            } while (seen.has(id))
+            nextSuffix.set(original, n)
+        }
+        seen.add(id)
+        shaped.id = id
+        const explicitItem = call?.response_item_id || item?.trim() || (explicit && raw.startsWith('fc_') && raw !== explicit && raw)
+        if (typeof explicitItem === 'string' && explicitItem) shaped.response_item_id = explicitItem
+        if (itemIds && Object.hasOwn(itemIds, original) && typeof itemIds[original] === 'string') {
+            mappedCalls.set(original, mappedCalls.has(original) ? null : shaped)
+        }
+        return shaped
+    })
+    if (mappedCalls.size) {
+        // LangChain indexes response items by the incoming call ID. A reused ID makes
+        // that map ambiguous; only an explicit per-call item ID can disambiguate it.
+        for (const [original, call] of mappedCalls) {
+            if (call && !call.response_item_id) call.response_item_id = itemIds[original]
+        }
+    }
+    return batch
+}
+
 // Prompt tokens the provider served from its prompt cache. They are part of the prompt count and cost less.
 // OpenAI sends prompt_tokens_details.cached_tokens, LangChain input_token_details.cache_read, Hermes cache_read_tokens.
 export function cachedPromptTokens(usage) {
@@ -297,6 +400,23 @@ export function cachedPromptTokens(usage) {
     if (value == null) return null
     const count = Number(value)
     return Number.isFinite(count) && count >= 0 ? count : null
+}
+
+// The gateway and native runs share the released provider usage formats. Missing usage stays unknown.
+export function openAiUsage(usage) {
+    if (!usage || typeof usage !== 'object') return null
+    const prompt = usage.prompt_tokens ?? usage.input_tokens ?? usage.promptTokens
+    const completion = usage.completion_tokens ?? usage.output_tokens ?? usage.completionTokens
+    if (prompt == null && completion == null) return null
+    const prompt_tokens = Number(prompt) || 0
+    const completion_tokens = Number(completion) || 0
+    const cached = cachedPromptTokens(usage)
+    return {
+        prompt_tokens,
+        completion_tokens,
+        total_tokens: Number(usage.total_tokens ?? usage.totalTokens) || prompt_tokens + completion_tokens,
+        ...(cached != null ? { prompt_tokens_details: { cached_tokens: cached } } : {})
+    }
 }
 
 export function reportedUsage(result) {
@@ -331,7 +451,7 @@ function chatResult(result, json) {
     const content = messageText(result?.content)
     return {
         content: json ? lenientJson(content) : content,
-        toolCalls: rawToolCalls(result).map(toolCallOf),
+        toolCalls: providerToolCalls(result),
         usage: reportedUsage(result),
         ...completionReason(result)
     }
@@ -349,7 +469,7 @@ function deliverText(onDelta, text) {
 
 // Token deltas go out as the provider sends them. A chat model with no stream() still returns one reply.
 async function streamChat(chat, messages, options, json, onDelta) {
-    let iterable = chat.stream(toLangChain(messages), options)
+    let iterable = chat.stream(toLangChain(messages, chat, options), options)
     if (iterable && typeof iterable.then === 'function') iterable = await iterable
     let content = ''
     let combined = null
@@ -364,7 +484,7 @@ async function streamChat(chat, messages, options, json, onDelta) {
     if (combined && typeof combined.concat === 'function') return chatResult(combined, json)
     return {
         content: json ? lenientJson(content) : content,
-        toolCalls: rawToolCalls(combined).map(toolCallOf),
+        toolCalls: providerToolCalls(combined),
         usage: reportedUsage(combined),
         ...completionReason(combined)
     }
@@ -378,6 +498,50 @@ async function bindTools(chat, tools, toolChoice) {
         return await chat.bindTools(tools, { tool_choice: choice })
     } catch {
         return chat.bindTools(tools)
+    }
+}
+
+// Providers using JSON choices may reject tool-role messages even when the request has no tools.
+// Keep the original transcript for native providers. Encode only its call/result pairs for the text provider.
+function textToolHistory(messages) {
+    const history = []
+    let results = []
+    const flush = () => {
+        if (!results.length) return
+        history.push({ role: 'user', content: JSON.stringify({ tool_results: results }) })
+        results = []
+    }
+    for (const message of messages) {
+        if (message.role === 'tool') {
+            results.push({ id: message.tool_call_id, result: message.content })
+            continue
+        }
+        flush()
+        const calls = message.role === 'assistant' && rawToolCalls(message)
+        if (calls?.length) {
+            const choices = calls.map((call, index) => {
+                const { id, function: fn } = toolCallOf(call, index)
+                // Replay the choice in the same JSON shape the text provider submitted.
+                return { id, tool: fn.name, arguments: decodeToolArguments(fn.arguments, fn.arguments) }
+            })
+            history.push({ role: 'assistant', content: JSON.stringify({ text: message.content, tool_choices: choices }) })
+        } else history.push(message)
+    }
+    flush()
+    return history
+}
+
+function combineRetryUsage(first, next) {
+    if (!first || !next) return first || next
+    const prompt = Number(first.prompt_tokens ?? first.input_tokens ?? 0) + Number(next.prompt_tokens ?? next.input_tokens ?? 0)
+    const completion =
+        Number(first.completion_tokens ?? first.output_tokens ?? 0) + Number(next.completion_tokens ?? next.output_tokens ?? 0)
+    const cached = [cachedPromptTokens(first), cachedPromptTokens(next)].filter((value) => value != null)
+    return {
+        prompt_tokens: prompt,
+        completion_tokens: completion,
+        total_tokens: prompt + completion,
+        ...(cached.length && { prompt_tokens_details: { cached_tokens: cached.reduce((sum, n) => sum + n, 0) } })
     }
 }
 
@@ -402,23 +566,31 @@ export async function invokeChat(
         if (temperature != null) options.temperature = temperature
         if (maxTokens != null) options.maxTokens = maxTokens
         if (stop != null) options.stop = stop
-        const plainInvoke = async (nextMessages) => {
-            const result = await chat.invoke(toLangChain(nextMessages), options)
-            const parsed = chatResult(result, false)
-            deliverText(onDelta, parsed.content)
-            return { content: parsed.content, usage: parsed.usage }
+        const useFallback = async (retries) => {
+            let usage = null
+            const choice = await fallbackToolChoice(
+                async (nextMessages) => {
+                    const parsed = chatResult(await chat.invoke(toLangChain(nextMessages, chat, options), options), false)
+                    usage = combineRetryUsage(usage, openAiUsage(parsed.usage))
+                    return parsed
+                },
+                textToolHistory(prepared),
+                tools,
+                { retries }
+            )
+            if (!choice.toolCalls.length) deliverText(onDelta, choice.content)
+            return { ...choice, usage }
         }
-        const useFallback = (retries) => fallbackToolChoice(plainInvoke, prepared, tools, { retries })
         if (tools?.length && toolChoice !== 'none') {
-            if (!resolved.toolCalling) return useFallback(1)
+            if (!resolved.toolCalling) return await useFallback(1)
             let bound = chat
             try {
                 bound = await bindTools(chat, tools, toolChoice)
             } catch {
-                return useFallback(1)
+                return await useFallback(1)
             }
             try {
-                const result = await bound.invoke(toLangChain(prepared), options)
+                const result = await bound.invoke(toLangChain(prepared, bound, options), options)
                 const parsed = chatResult(result, json)
                 deliverText(onDelta, parsed.content)
                 return parsed
@@ -426,13 +598,13 @@ export async function invokeChat(
                 if (!rejectsToolCalls(error)) throw error
                 console.info(`[harness] ${resolved.label || 'chat model'} rejected tool calls; using JSON tool choice`)
                 // The provider rejection is the one retry. Its reply is the answer when it is not a tool choice.
-                return useFallback(0)
+                return await useFallback(0)
             }
         }
         if (typeof onDelta === 'function' && typeof chat.stream === 'function') {
             return streamChat(chat, prepared, options, json, onDelta)
         }
-        const result = await chat.invoke(toLangChain(prepared), options)
+        const result = await chat.invoke(toLangChain(prepared, chat, options), options)
         const parsed = chatResult(result, json)
         deliverText(onDelta, parsed.content)
         return parsed

@@ -13,6 +13,7 @@ import { versionAuthor } from '@cuttlely/versioning'
 import { ChatFlow } from '../../database/entities/ChatFlow'
 import { FlowVersionState } from '../../database/entities/FlowVersionState'
 import { User } from '../../database/entities/identity/User'
+import { WorkspaceUser } from '../../database/entities/identity/WorkspaceUser'
 import { AppError } from '../../errors/appError'
 import { DraftChangedError } from './draftChanged'
 import type { DraftChangedAction } from './draftChanged'
@@ -1046,10 +1047,66 @@ export async function clearPublishGateResult(
 // The canvas test chat calls this, and so does a pipeline preview that omits the canvas.
 // Every other caller reads Live.
 export async function flowDataForTestChat(flow: DraftFlow): Promise<string> {
-    if (!isDraftsEnabled() || !typeHasDrafts(flow.type)) return flow.flowData
-    const state = await getState(flow.id)
-    if (!state?.draftFlowData) return flow.flowData
-    return state.draftFlowData
+    return (await canvasForTestChat(flow)).flowData
+}
+
+export async function canvasForTestChat(flow: DraftFlow): Promise<{ flowData: string; published: boolean }> {
+    const state = isDraftsEnabled() && typeHasDrafts(flow.type) ? await getState(flow.id) : undefined
+    return state?.draftFlowData ? { flowData: state.draftFlowData, published: false } : { flowData: flow.flowData, published: true }
+}
+
+// A saved draft can authorize its author's private Try without borrowing the Live canvas.
+// The callback stays on this request. A JSON payload or a queue record cannot provide it.
+export async function selectOwnedHarnessDraft(flow: DraftFlow, owner: string) {
+    const plain = await canvasForTestChat(flow)
+    if (plain.published || flow.type !== 'HARNESS' || !owner.startsWith('user:') || !owner.slice(5)) return plain
+    const read = () =>
+        repo()
+            .createQueryBuilder('draft')
+            .innerJoin(ChatFlow, 'canvas', 'canvas.id = :canvasId AND canvas.workspaceId = :canvasWorkspace', {
+                canvasId: flow.id,
+                canvasWorkspace: flow.workspaceId
+            })
+            .innerJoin(
+                WorkspaceUser,
+                'member',
+                'member.workspaceId = canvas.workspaceId AND member.userId = :memberId AND member.status = :active',
+                { memberId: owner.slice(5), active: 'active' }
+            )
+            .innerJoin(User, 'author', 'author.id = member.userId AND author.status = :active')
+            .select('draft.id', 'id')
+            .addSelect('member.roleId', 'role')
+            .addSelect('draft.draftUpdatedDate', 'updated')
+            .addSelect('draft.draftFlowData', 'graph')
+            .addSelect('canvas.createdDate', 'created')
+            .where('draft.chatflowId = :draftId AND draft.workspaceId = :draftWorkspace AND draft.draftUpdatedBy = :userId', {
+                draftId: flow.id,
+                draftWorkspace: flow.workspaceId,
+                userId: owner.slice(5)
+            })
+            .andWhere('canvas.type = :type AND canvas.name = :name', { type: 'HARNESS', name: flow.name })
+            .andWhere('draft.publishInstantly = :instant', { instant: false })
+            .getRawOne<{ id: string; updated: Date | string; created: Date | string; role: string; graph: string | null }>()
+    const first = await read()
+    if (!first?.id || !first.created || !first.updated || first.graph !== plain.flowData) return plain
+    // PostgreSQL returns JS Dates and SQLite returns strings. Date#toString drops milliseconds.
+    const revisionOf = (row: typeof first) =>
+        [row.id, row.role, ...[row.created, row.updated].map((value) => (value instanceof Date ? value.toISOString() : value))].join('/')
+    const firstRevision = revisionOf(first)
+    return {
+        ...plain,
+        draftAuthority: {
+            owner,
+            workspaceId: flow.workspaceId,
+            chatflowId: flow.id,
+            revision: firstRevision + '/' + canvasHash(plain.flowData),
+            async recheck() {
+                const row = isDraftsEnabled() && (await read())
+                if (!row || row.graph !== plain.flowData || revisionOf(row) !== firstRevision)
+                    throw Object.assign(new Error('The saved draft changed during this Try.'), { code: 'harness_changed' })
+            }
+        }
+    }
 }
 
 // Removes the flow's draft and settings, when the flow is deleted.
@@ -1075,6 +1132,8 @@ export default {
     clearPublishGateResult,
     noteGateCheck,
     clearGateCheckNote,
+    canvasForTestChat,
+    selectOwnedHarnessDraft,
     flowDataForTestChat,
     deleteStateFor
 }

@@ -987,10 +987,10 @@ wait "$pid" || true
 `,
             isolatedEnv(dir)
         )
-        const started = Date.now()
+        const started = performance.now()
         try {
             assert.equal(await run.exited, 0, run.output)
-            assert.ok(Date.now() - started < 4000, run.output)
+            assert.ok(performance.now() - started < 4000, run.output)
             assert.match(run.output, /reason=container shutdown stop grace=2s/)
         } finally {
             await stopSupervisor(run, dir)
@@ -1066,10 +1066,10 @@ wait "$HERMES_PID" 2>/dev/null || true
 `,
             { ...isolatedEnv(dir), CUTTLELY_HERMES_STOP_GRACE_SECONDS: '15' }
         )
-        const started = Date.now()
+        const started = performance.now()
         try {
             assert.equal(await run.exited, 0, run.output)
-            const elapsed = Date.now() - started
+            const elapsed = performance.now() - started
             assert.ok(elapsed >= 25000 && elapsed < 30000, `${elapsed}ms\n${run.output}`)
             assert.match(run.output, /server draining[\s\S]*server drained[\s\S]*runtime received stop/)
             assert.match(run.output, /stop grace=2s/)
@@ -1221,6 +1221,40 @@ setInterval(() => {}, 1000)`
         }
     })
 
+    for (const [name, exceptions, expectedServers] of [
+        ['no bundled teams', ' , ', 1],
+        ['a bundled team', 'legacy-team', 2]
+    ]) {
+        it(`global native promotion with ${name} recovers the required processes`, async () => {
+            const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cuttlely-native-recovery-'))
+            const child = stackSupervisor(dir, false, false, {
+                CUTTLELY_AGENT_ENGINE_DEFAULT: 'native',
+                CUTTLELY_BUNDLED_TEAMS: exceptions
+            })
+            try {
+                await waitForStatus(dir, (row) => row?.state === 'cooldown', child, 5000)
+                const status = await waitForStatus(dir, (row) => row?.state === 'up', child, 6000)
+                assert.equal(status.lifetimeRestarts, 1)
+                assert.equal(status.burstCount, 0)
+                assert.equal(fs.readFileSync(path.join(dir, 'servers'), 'utf8'), String(expectedServers))
+                assert.equal(child.child.exitCode, null)
+            } finally {
+                await stopSupervisor(child, dir)
+            }
+        })
+    }
+
+    it('global native promotion honors an explicit container exit on exhaustion', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cuttlely-native-exit-'))
+        const child = stackSupervisor(dir, true, false, { CUTTLELY_AGENT_ENGINE_DEFAULT: 'native', CUTTLELY_BUNDLED_TEAMS: '' })
+        try {
+            assert.equal(await child.exited, 70, child.output)
+            assert.equal(readHermesStatus(dir).action, 'exit')
+        } finally {
+            await stopSupervisor(child, dir)
+        }
+    })
+
     it('the outer loop restarts both processes in place and limits only the recovery compile window', async () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cuttlely-stack-nosocket-'))
         const child = stackSupervisor(dir, false, false)
@@ -1354,7 +1388,7 @@ supervise_hermes
     return spawnScript(script, { ...isolatedEnv(dir), HERMES_TEST_CHILD: childCode })
 }
 
-function stackSupervisor(dir, exit, withHttp = !exit) {
+function stackSupervisor(dir, exit, withHttp = !exit, env = {}) {
     const source = fs.readFileSync(path.join(ROOT, 'scripts/start-cuttlely.sh'), 'utf8')
     const outer = source.slice(source.indexOf('# Restart in place.'), source.indexOf('\nfi\n') + 4)
     const cleanup = source.match(/cleanup\(\) \{[\s\S]*?\n\}/)[0]
@@ -1410,13 +1444,16 @@ wait "$CUTTLELY_PID"
         ROOT: dir,
         REPO_ROOT: ROOT,
         HERMES_TEST_RUNTIME: runtime,
-        HERMES_TEST_SERVER: server
+        HERMES_TEST_SERVER: server,
+        ...env
     })
 }
 
 function isolatedEnv(dir) {
     return {
         ...childEnv,
+        CUTTLELY_AGENT_ENGINE_DEFAULT: '',
+        CUTTLELY_BUNDLED_TEAMS: '',
         HOME: dir,
         DATABASE_PATH: dir,
         SECRETKEY_PATH: dir,

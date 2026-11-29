@@ -43,6 +43,18 @@ export function harnessSampleAsPlan(flow: { nodes: any[]; edges: any[] }): Plan 
         ['specialistName', 'routingSummary', 'text', ...ABILITIES],
         (node) => node.data?.category === 'Chat Models'
     )
+    const saved = new Map(flow.nodes.map((node) => [node.id, node.data]))
+    for (const node of plan.nodes) {
+        const data = saved.get(node.id) || {}
+        if (typeof data.outputs?.output === 'string') node.output = data.outputs.output
+        // These settings are data, including JSON and formatting placeholders. Do not shorten them as prose.
+        const fields = node.name === 'plainText' ? ['metadata'] : node.name === 'customRetriever' ? ['topK', 'resultFormat', 'query'] : []
+        for (const field of fields) {
+            const value = data.inputs?.[field]
+            if (typeof value === 'string' || typeof value === 'number') (node.inputs ||= {})[field] = value
+            else if (field === 'metadata' && value && typeof value === 'object') (node.inputs ||= {})[field] = JSON.stringify(value)
+        }
+    }
     const prime = plan.nodes.find((node) => node.name === PRIME)
     for (const specialist of plan.nodes.filter((node) => node.name === SPECIALIST)) {
         if (prime && !plan.edges.some((edge) => edge.from === specialist.id && edge.to === prime.id))

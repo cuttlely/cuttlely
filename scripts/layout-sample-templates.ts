@@ -39,7 +39,8 @@ const cards: Record<string, { name: string; description: string; usecases: strin
     },
     'samples/harnesses/research.canvas.json': {
         name: 'Research Harness',
-        description: 'Harness Prime answers from one specialist bound to a custom retriever.',
+        description:
+            'Select a chat model credential and ask when the archive opens. The researcher finds the answer in the local Research Handbook.',
         usecases: ['Research']
     },
     'samples/chatflows/upload.chatflow.json': {

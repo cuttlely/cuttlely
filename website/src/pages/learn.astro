@@ -1,0 +1,165 @@
+---
+import fs from 'node:fs'
+import path from 'node:path'
+import { Image } from 'astro:assets'
+import liveStatusShot from '../content/docs/docs/images/harnesses/run-card-live-status-playful.png'
+import answerTableShot from '../content/docs/docs/images/answer-tables/answer-table-sorted.png'
+import oidcShot from '../content/docs/docs/images/auth-sso/auth-sso-methods.png'
+import localLoginShot from '../content/docs/docs/images/auth-sso/signin-local.png'
+import scimMappingShot from '../content/docs/docs/images/auth-sso/scim-mapping-preview.png'
+import workosShot from '../content/docs/docs/images/workos/authentication-methods.png'
+import analystOffShot from '../content/docs/docs/images/analyst/analyst-off-note.png'
+import tidyShot from '../content/docs/docs/images/harnesses/canvas-tidy-after.png'
+import webBrowserShot from '../content/docs/docs/images/harnesses/web-browser-source-text.png'
+import trustedOutputsShot from '../content/docs/docs/images/trusted-outputs/csv-escape-formulas.png'
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
+import { platform, towers } from '../data/brands.mjs'
+import { demoLibrary, productContent } from '../data/product-content.mjs'
+import ProductVideo from '../components/ProductVideo.astro'
+import BrandIcon from '../components/BrandIcon.astro'
+
+const howToDir = path.resolve(process.cwd(), '../docs/how-to')
+const guides = fs.readdirSync(howToDir).filter((name) => name.endsWith('.md') && name !== 'README.md').map((name) => {
+    const source = fs.readFileSync(path.join(howToDir, name), 'utf8')
+    const href = `/docs/how-to/${name.replace(/\.md$/, '')}/`
+    const title = source.match(/^# (.+)$/m)?.[1] ?? name
+    const related = towers.filter((tower) => productContent[tower.slug].tutorials.some((tutorial) => tutorial.href === href))
+    return { title, href, related }
+}).sort((a, b) => a.title.localeCompare(b.title))
+
+const howTos = [
+    {
+        title: 'Live run status',
+        text: 'A running harness card says what each specialist is doing, with a timer and optional playful lines you can turn off per chatflow.',
+        href: '/docs/how-to/harnesses/#while-a-run-works',
+        image: liveStatusShot,
+        alt: 'A running harness card: sql_analyst is running a SQL query, a timer at 0:06 and the italic line Cross-checking the numbers.'
+    },
+    {
+        title: 'Sortable answer tables',
+        text: 'Click a column header in a chat answer to sort numbers, amounts, dates or text. The answer itself does not change.',
+        href: '/docs/how-to/answer-tables/',
+        image: answerTableShot,
+        alt: 'A chat answer table of orders by region, sorted by Revenue from high to low.'
+    },
+    {
+        title: 'Generic OIDC',
+        text: 'Sign people in through Okta, Entra ID or another OpenID Connect provider. Test the sign-in before you switch.',
+        href: '/docs/how-to/auth-sso/#set-up-generic-oidc',
+        image: oidcShot,
+        alt: 'Auth / SSO with the sign-in methods and a Generic OIDC draft for an example issuer.'
+    },
+    {
+        title: 'Local login',
+        text: 'Local accounts and one-time invite links. Active owners can cancel another pending owner invite; active owners stay read-only.',
+        href: '/docs/how-to/auth-sso/#set-up-local-login',
+        image: localLoginShot,
+        alt: 'The Sign In page with Local login active and an example email filled in.'
+    },
+    {
+        title: 'SCIM provisioning',
+        text: 'Okta or Entra ID creates, updates and deactivates users, and groups map to teams with a preview.',
+        href: '/docs/how-to/auth-sso/#scim-provisioning',
+        image: scimMappingShot,
+        alt: 'The SCIM group mapping preview listing the made-up people who get access.'
+    },
+    {
+        title: 'WorkOS',
+        text: 'Sign people in with WorkOS AuthKit, with owner recovery ready first.',
+        href: '/docs/how-to/auth-sso/#set-up-workos',
+        image: workosShot,
+        alt: 'The Authentication methods page in the WorkOS dashboard.'
+    },
+    {
+        title: 'Analyst',
+        text: 'A specialist that answers from a database. The panel is regrouped, and a harness says when this server has no database for it.',
+        href: '/docs/how-to/analyst/',
+        image: analystOffShot,
+        alt: 'A harness specialist card that says Not connected. because this server has no database for its analyst.'
+    },
+    {
+        title: 'Tidy layout',
+        text: 'One click puts Harness Prime first and one row per specialist. Undo puts the cards back.',
+        href: '/docs/how-to/harnesses/#tidy-the-layout',
+        image: tidyShot,
+        alt: 'A harness canvas after Tidy layout, with each specialist on its own row.'
+    },
+    {
+        title: 'Web pages as source text',
+        text: 'The Web Browser card can return excerpts of the real page and record the address it read.',
+        href: '/docs/how-to/harnesses/#read-web-pages-as-source-text',
+        image: webBrowserShot,
+        alt: 'The Web Browser card settings with Return source text turned on.'
+    },
+    {
+        title: 'Trusted outputs',
+        text: 'Bind a tested query to exact Markdown, a chart or a complete CSV, with opt-in formula escaping.',
+        href: '/docs/reference/trusted-outputs/',
+        image: trustedOutputsShot,
+        alt: 'A trusted output CSV contract with escapeFormulas set to true.'
+    }
+] as const
+---
+
+<StarlightPage frontmatter={{ title: 'Learn Cuttlely | Videos, tutorials and product guides', description: 'Watch recorded demonstrations, explore product learning paths and find every Cuttlely how-to guide.', template: 'splash', tableOfContents: false }} hasSidebar={false}>
+    <div class="cl-home cl-platform-page not-content">
+        <p class="cl-kicker">{platform.name} · Learn by doing</p>
+        <h1 id="_top" class="cl-display">From first idea to a working application.</h1>
+        <p class="cl-platform-lead">Watch the work, understand the capabilities and follow a tutorial on your own installation.</p>
+        <p>{Object.keys(demoLibrary).length} recorded walkthroughs · {guides.length} task guides</p>
+        <nav class="cl-product-jump-nav" aria-label="Learning library">
+            <a href="/platform-tour/">Platform walkthrough</a><a href="#learning-paths">Choose a product</a><a href="#videos">Watch videos</a><a href="#featured-guides">Illustrated guides</a><a href="#all-guides">All tutorials</a><a href="/quickstart/">Start in 10 minutes</a>
+        </nav>
+        <section id="learning-paths" class="cl-section" aria-labelledby="learning-paths-title">
+            <h2 id="learning-paths-title">Choose what you want to do</h2>
+            <p>These learning paths organize related capabilities. Compose the towers your application needs; their actions are not a required execution sequence.</p>
+            <div class="cl-learning-paths">
+                {towers.map((tower) => <article style={`--tower-accent: ${tower.accent}`}>
+                    <span class="cl-tower-icon"><BrandIcon icon={tower.icon} /></span>
+                    <h3><a href={`${tower.url}#tutorials`}>{tower.name} — {tower.action}</a></h3>
+                    <p>{tower.identity}</p>
+                    <p>{tower.tagline}</p>
+                    <a href={productContent[tower.slug].start}>{productContent[tower.slug].cta} <span aria-hidden="true">→</span></a>
+                </article>)}
+            </div>
+        </section>
+        <section id="videos" class="cl-section" aria-labelledby="videos-title">
+            <p class="cl-kicker">The complete recording library</p>
+            <h2 id="videos-title">Watch every demonstration</h2>
+            <p>See Cuttlely’s capabilities in action, then follow the written companion on your own installation. Recordings retain their original UI labels; the tutorials explain the current settings and operating requirements. Each video also opens as a file when needed.</p>
+            <p><a href="/platform-tour/#watch-a-team-resolve-a-complaint">Follow the customer-care walkthrough and case study</a>.</p>
+            <div class="cl-video-library">{Object.keys(demoLibrary).map((demoId) => <ProductVideo demoId={demoId} />)}</div>
+        </section>
+        <section id="featured-guides" class="cl-section" aria-labelledby="how-to-title">
+            <div class="cl-center">
+                <h2 id="how-to-title" class="cl-display">Illustrated how-to guides</h2>
+                <p class="cl-lead">Follow practical guides for agent runs, answer tables, sign-in, provisioning and the harness canvas.</p>
+            </div>
+            <ul class="cl-tiles cl-howto-tiles">
+                {
+                    howTos.map((item) => (
+                        <li class="cl-tile">
+                            <a class="cl-tile-link" href={item.href}>
+                                <span class="cl-tile-media cl-howto-media">
+                                    <Image src={item.image} alt={item.alt} widths={[400, 640]} sizes="(min-width: 68rem) 320px, 100vw" loading="lazy" class="cl-howto-thumb" />
+                                </span>
+                                <span class="cl-tile-body">
+                                    <span class="cl-tile-title cl-display">{item.title}</span>
+                                    <span class="cl-tile-text">{item.text}</span>
+                                </span>
+                            </a>
+                        </li>
+                    ))
+                }
+            </ul>
+        </section>
+        <section id="all-guides" class="cl-section" aria-labelledby="all-guides-title">
+            <p class="cl-kicker">Every task guide</p>
+            <h2 id="all-guides-title">The full tutorial library</h2>
+            <p>This index is built from the repository’s how-to directory, so a guide does not disappear when the product navigation changes. Guides retain their actual UI labels, prerequisites and feature availability.</p>
+            <ul class="cl-guide-index">{guides.map((guide) => <li><a href={guide.href}>{guide.title}</a><span>{guide.related.length ? guide.related.map(({ name }) => name).join(' · ') : platform.name}</span></li>)}</ul>
+            <div class="cl-actions"><a class="cl-button cl-button-primary" href="/docs/">All documentation and reference</a><a class="cl-button cl-button-ghost" href="/docs/api/">API guide</a></div>
+        </section>
+        <p class="cl-platform-signoff">{platform.signoff}</p>
+    </div>
+</StarlightPage>

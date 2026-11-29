@@ -132,7 +132,6 @@ describe('render blueprint', () => {
             'docker/docker-compose-queue-prebuilt.yml',
             'docker/docker-compose-queue-source.yml',
             'docker/worker/docker-compose.yml',
-            'hermes/docker-compose.yml',
             'metrics/otel/compose.yaml'
         ]
         let servers = 0
@@ -227,10 +226,10 @@ describe('render blueprint', () => {
         assert.ok(errors.some((error) => error.includes('numInstances')))
     })
 
-    it('checks the Dockerfile starts Hermes on Node 24', () => {
+    it('checks the Dockerfile builds and starts the native app on Node 24', () => {
         const bad = imageErrors('FROM node:20-alpine\nCMD ["pnpm", "start"]\n')
         assert.ok(bad.some((error) => error.includes('node:24')))
-        assert.ok(bad.some((error) => error.includes('setup-hermes.sh')))
+        assert.ok(bad.some((error) => error.includes('native-distribution.json')))
         assert.ok(bad.some((error) => error.includes('start-cuttlely.sh')))
         assert.deepEqual(imageErrors(fs.readFileSync(path.join(ROOT, 'Dockerfile'), 'utf8')), [])
     })

@@ -32,7 +32,7 @@ packages/server/.env
 packages/ui/.env
 
 .cuttlely
-hermes/.venv
+hermes
 **/.venv
 
 # A local .env must not be copied into the image. .env.example has no secrets.
@@ -54,3 +54,5 @@ examples/imports
 
 # Produced by runtime setup in the image.
 packages/etl/bundled-skill-files.generated.json
+# The build generates and owns the native engine marker.
+packages/harness/native-distribution.json

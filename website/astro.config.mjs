@@ -9,6 +9,7 @@ import { applyScreenshotZoom } from './scripts/apply-screenshot-zoom.mjs'
 import { mediaUrl } from './scripts/media-version.mjs'
 import { omitLangflowImportFromSitemaps } from './scripts/omit-langflow-sitemap.mjs'
 import { REPO_URL, SITE_URL } from './scripts/site-config.mjs'
+import { platform, socialAlt, towers } from './src/data/brands.mjs'
 
 const ogImage = `${SITE_URL}${mediaUrl('/social/og-light.png')}`
 
@@ -20,7 +21,13 @@ export default defineConfig({
     trailingSlash: 'always',
     redirects: {
         // trailingSlash is always, so /migrate and /migrate/ are one route. Render still lists both.
-        '/migrate/': '/flowise/'
+        '/migrate/': '/flowise/',
+        '/products/prism/': '/grasp/',
+        '/iridia/': '/anchor/',
+        '/products/iridia/': '/anchor/',
+        '/docs/products/iridia/': '/docs/products/anchor/',
+        ...Object.fromEntries(towers.map(({ slug, url }) => [`/products/${slug}/`, url])),
+        '/docs/products/prism/': '/docs/products/grasp/'
     },
     // No telemetry, analytics or outside requests from the build or the pages.
     devToolbar: { enabled: false },
@@ -35,8 +42,7 @@ export default defineConfig({
         },
         starlight({
             title: 'Cuttlely',
-            description:
-                'Open-source visual agent builder, ready for production: governance with drafts and side-by-side replay, lean context, and agent teams. Apache-2.0, self-hosted.',
+            description: `${platform.identity}. ${platform.summary}`,
             logo: {
                 light: './src/assets/cuttlely-logo-horizontal.svg',
                 dark: './src/assets/cuttlely-logo-horizontal-dark.svg',
@@ -66,7 +72,7 @@ export default defineConfig({
                     tag: 'meta',
                     attrs: {
                         property: 'og:image:alt',
-                        content: 'Cuttlely. Your applications deserve agents. Context-aware agent orchestration. Open source, Apache-2.0.'
+                        content: socialAlt
                     }
                 },
                 { tag: 'meta', attrs: { name: 'twitter:image', content: ogImage } }
@@ -74,7 +80,7 @@ export default defineConfig({
             social: [{ icon: 'github', label: 'Cuttlely on GitHub', href: REPO_URL }],
             editLink: { baseUrl: `${REPO_URL}/edit/main/docs/` },
             sidebar,
-            customCss: ['./src/styles/brand.css', './src/styles/site.css'],
+            customCss: ['./src/styles/brand.css', './src/styles/site.css', './src/styles/chromata.css'],
             components: {
                 SocialIcons: './src/components/HeaderLinks.astro',
                 Footer: './src/components/Footer.astro',

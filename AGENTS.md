@@ -1,6 +1,8 @@
 # Agent instructions for Cuttlely
 
-Cuttlely 1.8.0 gives applications agent teams (harnesses) that apps call through the API and people chat with, plus the ETL pipelines, chatflows, and agentflows those teams use. Dashflows is an Experimental, default-off BETA. Public docs lead with agent teams and Cuttlely's own features and call the bundled runtime "the agent runtime". The visual canvas editor and workflow engine build on an Apache-2.0 project credited in [CREDITS.md](./CREDITS.md), and the agent runtime is Hermes, vendored under `hermes/` (MIT). Package names follow [ARCHITECTURE.md](./ARCHITECTURE.md). Path, environment variable, and data names stay stable. Credits are in [CREDITS.md](./CREDITS.md) and attribution is in [NOTICE](./NOTICE). The license text is in [LICENSE.md](./LICENSE.md).
+The Cuttlely 2.0 messaging follows the [canonical brand architecture](./docs/reference/brand-architecture.md): CUTTLELY is the Native Agentic Application Platform powered by CHROMATA, the Scalable Native Agent Harness. CUTTLELY unites STUDIO, CHROMATA, ANCHOR, GRASP and SQWD. Preserve the official identities, actions and taglines. Use `website/src/data/brands.mjs` for shared website definitions and `brand-artwork.mjs` for existing mascot assets. Keep the towers composable and use the approved Cuttlely 2.0 launch messaging. Preserve feature-specific availability and operating limits, including Experimental BETA flags. The reference includes the visual and messaging rollout checklist.
+
+Cuttlely 2.0.0 is the current stable release. Agent teams (harnesses) serve applications through the API and people through chat. They use ETL pipelines, chatflows and agentflows. Dashflows is Experimental and default-off. Cuttlely 2.0 executes agents through CHROMATA. Package names follow [ARCHITECTURE.md](./ARCHITECTURE.md). Path, environment variable and data names stay stable. See [CREDITS.md](./CREDITS.md), [NOTICE](./NOTICE) and [LICENSE.md](./LICENSE.md).
 
 ## Before any work
 
@@ -17,5 +19,3 @@ The 1.7.0 security-exception upgrade requires [upgrade warnings](./docs/upgradin
 -   Before a push or a pull request, run `pnpm verify` on Node 24. A change that is only docs or markdown can use `pnpm verify --fast`.
 -   When project state changes, update `.projects/cuttlely/` in the same change. Before a push or a pull request, run the `refresh-project-handoff` skill once. Read all ten required files completely in contiguous pages before editing handoff files; retain observed page text and coverage evidence. The notes are public: no secrets, personal names, private hosts, machine paths, customer data, or business notes.
 -   Never commit or print secrets: model keys, tokens, `.cuttlely/`, or any `.env` file.
--   `hermes/AGENTS.md` belongs to the vendored Hermes upstream and applies only to work inside `hermes/`.
--   Change files under `hermes/` only through `pnpm hermes:vendor` (`--save-patches` for an edit). [Hermes upgrades](./docs/reference/hermes-upgrades.md) has the steps.
