@@ -2,7 +2,7 @@
 
 The working branch restores explicit PDF, PowerPoint, Word, Excel, CSV and PNG requests for Code Execution specialists with File Access. Bounded renderers use the packaged libraries and existing isolation; general Python and shell keep their separate worker requirements. Positive caller requests, saved-role permissions and publication authority remain required. Generated files include decoded byte counts for retained background delivery. Protected SQL projections and uploaded-data reports retain their existing paths.
 
-Focused checks pass 26 cases, including real PDF/Office/CSV/PNG parsing. The authenticated PostgreSQL application fixture passes all 18 format/mode combinations across synchronous Router Mode, Agent Mode and queued execution, with downloaded bytes and anonymous refusal checked. Website validation passes 136 tests with ten browser-tool skips and checks 17,835 links across 112 HTML pages. Full verification, protected merge, image publication and live deployment remain separate checks.
+Focused checks pass 26 cases, including real PDF/Office/CSV/PNG parsing. The authenticated PostgreSQL application fixture passes all 30 format/route combinations across synchronous Router Mode, Agent Mode, queued execution, scoped public prediction and in-app prediction. Retained download bytes and anonymous refusal are checked. Website validation passes 136 tests with ten browser-tool skips and checks 17,835 links across 112 HTML pages. Full verification, protected merge, image publication and live deployment remain separate checks.
 
 ## Canvas JSON imports
 
