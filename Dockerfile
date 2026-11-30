@@ -149,6 +149,8 @@ LABEL org.opencontainers.image.title="cuttlely" \
 # Do not keep the build heap. An 8 GB reservation will not start on the Render plan.
 ENV NODE_OPTIONS=--max-old-space-size=2048
 ENV HOST=0.0.0.0
+# Check deferred capabilities when a saved team selects the role.
+ENV CUTTLELY_NATIVE_ROLE_POLICY=on-demand
 
 EXPOSE 43117
 

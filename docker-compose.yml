@@ -39,6 +39,7 @@ services:
         environment:
             HOST: 0.0.0.0
             PORT: ${PORT:-43117}
+            CUTTLELY_NATIVE_ROLE_POLICY: ${CUTTLELY_NATIVE_ROLE_POLICY:-on-demand}
             NODE_OPTIONS: '--max-old-space-size=2048'
             DATABASE_PATH: /var/cuttlely/data
             SECRETKEY_PATH: /var/cuttlely/data
