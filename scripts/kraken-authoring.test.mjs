@@ -126,6 +126,26 @@ test(
             const anonymous = await fetch(url + artifact.downloadUrl)
             assert.ok([401, 403, 404].includes(anonymous.status))
         }
+        const managed = await post(`harnesses/${name}/runs`, {
+            question: 'Create a CSV file using the existing managed writer.',
+            mode: 'router',
+            chatId: randomUUID()
+        })
+        assert.equal(managed.agents[0].status, 'completed', JSON.stringify(managed.agents))
+        assert.equal(managed.artifacts.length, 1)
+        assert.equal(managed.artifacts[0].type, 'csv')
+        assert.equal(
+            Buffer.from(managed.artifacts[0].base64, 'base64').toString(),
+            'Account,Amount,Source date\nExample,214934.93,2026-10-31\n'
+        )
+        const missing = await request(base + `harnesses/${name}/runs`, {
+            method: 'POST',
+            cookie,
+            body: { question: 'Create a CSV file. SIMULATE_MISSING_OUTPUT', mode: 'router', chatId: randomUUID() }
+        })
+        assert.equal(missing.status, 422)
+        assert.match(missing.json.message, /requested file was not created/i)
+        assert.equal(missing.json.artifacts, undefined)
         for (const route of ['prediction/', 'internal-prediction/'])
             for (const format of ['pdf', 'docx', 'xlsx', 'pptx', 'csv', 'png']) {
                 const body = {

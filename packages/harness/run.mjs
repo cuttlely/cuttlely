@@ -4919,20 +4919,6 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul, 
         let uploadReport,
             csvReportProduced = false
         if (pdfOnly && !playbookPdf.artifact()) throw new HarnessError('empty_output', 'The published playbook did not produce a PDF.')
-        if (
-            nativePdf &&
-            !nativePdf.artifact() &&
-            !playbookPdf?.artifact() &&
-            !(numeric?.generatedFiles() || []).some((item) => item.type === 'pdf')
-        )
-            throw new HarnessError('empty_output', 'The requested PDF was not created. No download was published.')
-        if (
-            authoring &&
-            authoring.formats.some(
-                (format) => ![...authoring.artifacts(), ...(numeric?.generatedFiles() || [])].some((item) => item.type === format)
-            )
-        )
-            throw new HarnessError('empty_output', 'A requested file was not created. No incomplete download set was published.')
         if (requestedReport && !report?.evidence().length)
             throw new HarnessError('empty_output', 'The selected specialist did not produce the requested CSV report.')
         if (files || requestedReport || pdfOnly) {
@@ -4953,6 +4939,11 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul, 
                 uploadReport = renderTabularEvidence(evidence)
                 artifacts.push(...report.finish())
             }
+            const produced = [...artifacts, ...(numeric?.generatedFiles() || [])]
+            if (nativePdf && !produced.some((item) => item.type === 'pdf'))
+                throw new HarnessError('empty_output', 'The requested PDF was not created. No download was published.')
+            if (authoring && authoring.formats.some((format) => !produced.some((item) => item.type === format)))
+                throw new HarnessError('empty_output', 'A requested file was not created. No incomplete download set was published.')
             ;(context.turnImages ||= []).push(artifacts.filter((item) => ['png', 'jpeg'].includes(item.type)))
             ;(context.turnFiles ||= []).push(artifacts.filter((item) => !['png', 'jpeg'].includes(item.type)))
         }

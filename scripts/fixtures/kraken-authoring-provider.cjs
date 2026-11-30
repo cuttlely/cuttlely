@@ -7,7 +7,13 @@ const question = (messages) => {
     const body = messages.map((m) => String(m.content)).join('\n')
     const format = /Create a (PDF|DOCX|XLSX|PPTX|CSV|PNG) file/i.exec(body)?.[1].toLowerCase()
     assert.ok(format, 'caller format missing')
-    return { format, task: `Create a ${format.toUpperCase()} file containing the verified source date 2026-10-31 and amount 214934.93.` }
+    return {
+        format,
+        task:
+            `Create a ${format.toUpperCase()} file containing the verified source date 2026-10-31 and amount 214934.93.` +
+            (body.includes('existing managed writer') ? ' Use the existing managed writer.' : '') +
+            (body.includes('SIMULATE_MISSING_OUTPUT') ? ' SIMULATE_MISSING_OUTPUT' : '')
+    }
 }
 Module._load = function (request, parent) {
     const lib = original.apply(this, arguments)
@@ -30,6 +36,14 @@ Module._load = function (request, parent) {
                         }
                         const { format, task } = question(messages)
                         if (names.includes('run_specialist')) return call('run_specialist', { name: 'math', task })
+                        if (task.includes('SIMULATE_MISSING_OUTPUT')) return text('Requested file created.')
+                        if (task.includes('existing managed writer')) {
+                            assert.ok(names.includes('write_file'))
+                            return call('write_file', {
+                                path: 'output/report.csv',
+                                content: 'Account,Amount,Source date\nExample,214934.93,2026-10-31\n'
+                            })
+                        }
                         const blocks = [
                             [
                                 'table',
