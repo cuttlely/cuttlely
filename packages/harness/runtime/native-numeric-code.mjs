@@ -253,6 +253,7 @@ export function openNativeNumericCode(
                             type: 'csv',
                             mime: TURN_FILE_TYPES['.csv'].mime,
                             base64: csvFile.base64,
+                            bytes: bytes.length,
                             specialist: specialist.name,
                             mtime: Date.now()
                         })

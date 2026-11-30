@@ -24,7 +24,8 @@ test(
         const auth = { email: 'qa@example.invalid', password: randomUUID() + 'Z52a!' },
             key = randomUUID(),
             secret = randomUUID(),
-            name = 'qa-file-role'
+            name = 'qa-file-role',
+            numericTeam = 'qa-numeric-csv'
         const cfg = {
             DATABASE_TYPE: 'postgres',
             DATABASE_HOST: db.connection.host,
@@ -37,7 +38,8 @@ test(
             CUTTLELY_INITIAL_OWNER_PASSWORD: auth.password,
             CUTTLELY_SECRETKEY_OVERWRITE: secret,
             CUTTLELY_LOCAL_USERS: 'true',
-            CUTTLELY_NATIVE_PRIME_TEAMS: name,
+            CUTTLELY_NATIVE_PRIME_TEAMS: name + ',' + numericTeam,
+            CUTTLELY_NATIVE_ROLE_POLICY: 'on-demand',
             KRAKEN_OPS_MODEL_KEY: key,
             CUTTLELY_NATIVE_FILE_DECODER: process.env.CUTTLELY_NATIVE_FILE_DECODER,
             CUTTLELY_NATIVE_FILE_SEARCH: process.env.CUTTLELY_NATIVE_FILE_SEARCH
@@ -142,29 +144,46 @@ test(
             const other = await request(at, { cookie: secondLogin.cookie })
             assert.equal(other.status, 404, suffix + ' foreign ' + other.status)
         }
-        const submitted = await request(url + '/api/v1/harnesses/' + name + '/runs/async', {
-            method: 'POST',
-            cookie,
-            body: { question: 'WRITE file and calculate report.', mode: 'router', chatId: randomUUID() }
-        })
-        assert.equal(submitted.status, 202)
-        let durableArtifact
-        for (let i = 0; i < 200; i++) {
-            const status = await request(url + submitted.json.resultUrl, { cookie })
-            assert.equal(status.status, 200)
-            if (status.json.finished && status.json.result) {
-                durableArtifact = status.json.result.artifacts[0]
-                break
+        async function backgroundArtifact(team, question, expected) {
+            const submitted = await request(url + '/api/v1/harnesses/' + team + '/runs/async', {
+                method: 'POST',
+                cookie,
+                body: { question, mode: 'router', chatId: randomUUID() }
+            })
+            assert.equal(submitted.status, 202)
+            for (let i = 0; i < 200; i++) {
+                const status = await request(url + submitted.json.resultUrl, { cookie })
+                assert.equal(status.status, 200)
+                if (status.json.finished) {
+                    assert.ok(status.json.result?.artifacts?.[0], status.text)
+                    const artifact = status.json.result.artifacts[0]
+                    assert.ok(artifact.downloadUrl.endsWith('/artifacts/0'))
+                    assert.equal(artifact.base64, undefined)
+                    assert.equal(artifact.bytes, Buffer.byteLength(expected))
+                    return (ownerCookie) =>
+                        fetch(url + artifact.downloadUrl, { headers: { cookie: ownerCookie, 'x-request-from': 'internal' } })
+                }
+                await new Promise((resolve) => setTimeout(resolve, 100))
             }
-            await new Promise((resolve) => setTimeout(resolve, 100))
+            assert.fail(`Background run for ${team} did not finish.`)
         }
-        assert.ok(durableArtifact?.downloadUrl?.endsWith('/artifacts/0'))
-        assert.equal(durableArtifact.base64, undefined)
-        const readRetained = (cookie) => fetch(url + durableArtifact.downloadUrl, { headers: { cookie, 'x-request-from': 'internal' } })
+        const managedCsv = 'result,value\nscore,19'
+        const readRetained = await backgroundArtifact(name, 'WRITE file and calculate report.', managedCsv)
         const firstFile = await readRetained(cookie)
         assert.equal(firstFile.status, 200)
-        assert.equal(await firstFile.text(), 'result,value\nscore,19')
+        assert.equal(await firstFile.text(), managedCsv)
         assert.equal((await readRetained(secondLogin.cookie)).status, 404)
+
+        const numericGraph = structuredClone(graph)
+        const numericRole = numericGraph.nodes.find((n) => n.data.name === 'harnessSpecialist')
+        Object.assign(numericRole.data.inputs, { enableFileAccess: false, enableCodeExecution: true })
+        await post('chatflows', { name: numericTeam, type: 'HARNESS', flowData: JSON.stringify(numericGraph) })
+        const numericCsv = 'Région,Total\r\nMontréal,19\r\n'
+        const readNumeric = await backgroundArtifact(numericTeam, 'Write a numeric CSV.', numericCsv)
+        const numericFile = await readNumeric(cookie)
+        assert.equal(numericFile.status, 200)
+        assert.equal(await numericFile.text(), numericCsv)
+        assert.equal((await readNumeric(secondLogin.cookie)).status, 404)
         const list = await request(url + '/api/v1/harnesses/' + name + '/runs', { cookie: secondLogin.cookie })
         assert.equal(list.status, 200)
         assert.ok(!list.text.includes(agentOutput.run.id))
@@ -250,7 +269,10 @@ test(
         await boot('replacement')
         const retainedAfterRestart = await readRetained(cookie)
         assert.equal(retainedAfterRestart.status, 200)
-        assert.equal(await retainedAfterRestart.text(), 'result,value\nscore,19')
+        assert.equal(await retainedAfterRestart.text(), managedCsv)
+        const numericAfterRestart = await readNumeric(cookie)
+        assert.equal(numericAfterRestart.status, 200)
+        assert.equal(await numericAfterRestart.text(), numericCsv)
 
         for (const [mode, chatId] of Object.entries(chats)) {
             const r = await post('harnesses/' + name + '/runs', { question: 'RECOVER stored result.', mode, chatId })
