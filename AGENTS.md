@@ -6,6 +6,8 @@ Cuttlely 2.0.1 is the current stable release. Agent teams (harnesses) serve appl
 
 ## Before any work
 
+For runtime work, confirm the exact Cuttlely version in the checkout or deployment. Cuttlely 1.8.0 and earlier use the Hermes Agent Runtime. Cuttlely 2.0.0 and later use the CHROMATA native runtime. Use the matching configuration, diagnostics, and tests.
+
 1. Read [README.md](./README.md), [CONTRIBUTING.md](./CONTRIBUTING.md), and [SECURITY.md](./SECURITY.md).
 2. Read [`.projects/cuttlely/README.md`](./.projects/cuttlely/README.md) and [`.projects/cuttlely/STATUS.md`](./.projects/cuttlely/STATUS.md). Those are the project notes: where the work stands, the plan, open questions, settled decisions, and the runbook. A new person runs the `take-over` skill to continue from them. If a checkout is missing the directory, follow this file, the README, and CONTRIBUTING.md, and do not invent a replacement.
 3. Run `pnpm install` once. For harness changes, run `pnpm harness:check` before and after.

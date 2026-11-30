@@ -1,6 +1,6 @@
 # CHROMATA native runtime: compatibility and upgrades
 
-CHROMATA is Cuttlely’s native agent harness. Cuttlely 2.0 runs every team through it. Use this guide to check saved assignments, provision workers and rehearse the move from an earlier release.
+CHROMATA is Cuttlely’s native agent harness. Cuttlely 2.0.0 and later use the CHROMATA native runtime. Cuttlely 1.8.0 and earlier use the Hermes Agent Runtime. Confirm the deployed Cuttlely version before choosing runtime diagnostics, configuration, or tests. Use this guide for CHROMATA compatibility and upgrades from earlier releases.
 
 Cuttlely owns the execution loop, scheduling, tool permissions and session storage. The native file worker carries selected MIT-licensed routines for text extraction, output formatting and redaction. Their copyright and license notices accompany the worker.
 
