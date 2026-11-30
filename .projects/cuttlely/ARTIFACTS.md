@@ -1,3 +1,11 @@
+## Native file authoring
+
+-   `packages/harness/runtime/native-pdf.mjs` and `native-authoring.mjs`: bounded typed authoring tools, current-caller selection, authority rechecks and artifact metadata.
+-   `packages/harness/runtime/managed-files/authored_file.py`: fixed Office, CSV and PNG renderer under the existing file sandbox. PDFs use the packaged ReportLab component.
+-   `packages/harness/runtime/native-{pdf,authoring,pdf-admission}.test.mjs`: real file readability, permissions, caller intent, page limits and revocation.
+-   `scripts/kraken-authoring.test.mjs` and its simulated provider: actual authenticated application runs and retained downloads for six formats in both modes and queued execution.
+-   `docs/reference/kraken-native-runtime.md#create-downloadable-documents-and-images`: deployment, permissions and operating limits. Docker and native-package gates require the real renderers.
+
 ## Chromata-first positioning and launch preparation
 
 -   `website/src/data/brands.mjs`, `website/src/components/{Hero,ChromataOverview,PlatformMap,HeaderLinks,SiteFooter}.astro`, `website/src/pages/{index,platform,[tower]}.astro` and `website/astro.config.mjs`: shared brand copy, first-screen positioning, execution overview, composable topology, product pages and redirects.
