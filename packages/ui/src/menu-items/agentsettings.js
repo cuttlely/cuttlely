@@ -79,7 +79,7 @@ const agent_settings = {
         },
         {
             id: 'loadChatflow',
-            title: 'Load Agents',
+            title: 'Load Cuttlely JSON',
             type: 'item',
             url: '',
             icon: icons.IconFileUpload,

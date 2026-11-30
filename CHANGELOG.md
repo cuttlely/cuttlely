@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Changed
+
+-   Canvas menus now use **Load Cuttlely JSON**, and the Chatflows list uses **Import Cuttlely JSON**. Both accept Cuttlely exports and compatible Flowise exports. [Canvas JSON import](docs/flowise-migration-wizard.md).
+
 ## [2.0.1] - 2026-11-29
 
 ### Fixed

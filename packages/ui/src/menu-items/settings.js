@@ -1,5 +1,3 @@
-import { HARNESS_LABEL } from '@/ui-component/flow/buildChoices'
-
 // assets
 import {
     IconTrash,
@@ -89,7 +87,7 @@ const settings = {
         },
         {
             id: 'loadChatflow',
-            title: 'Import Flowise JSON',
+            title: 'Load Cuttlely JSON',
             type: 'item',
             url: '',
             icon: icons.IconFileUpload,
@@ -128,7 +126,7 @@ export const settingsForCanvas = (isHarnessCanvas) => {
         ...settings,
         children: settings.children.map((item) => ({
             ...item,
-            title: item.id === 'loadChatflow' ? `Load ${HARNESS_LABEL}` : item.title.split('Chatflow').join('Harness')
+            title: item.title.replaceAll('Chatflow', 'Harness')
         }))
     }
 }
