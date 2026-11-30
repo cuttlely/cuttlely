@@ -1,3 +1,7 @@
+## Canvas JSON imports
+
+Chatflow, Agentflow, Harness and ETL canvases offer **Load Cuttlely JSON** in the gear menu. The Chatflows list offers **Import Cuttlely JSON**. Both open the canvas import dialog and accept Cuttlely exports and compatible Flowise exports. [Canvas JSON import](../../docs/flowise-migration-wizard.md).
+
 ## Background numeric CSV downloads
 
 Native numeric CSV artifacts carry the decoded UTF-8 byte length used by retained-run file validation. The background run regression checks an owner download, a foreign-caller refusal, and recovery after replacing the application disk with PostgreSQL retained storage.
