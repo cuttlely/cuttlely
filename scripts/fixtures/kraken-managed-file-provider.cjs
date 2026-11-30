@@ -38,6 +38,18 @@ Module._load = function (request, parent) {
                                       },
                                       'prime'
                                   )
+                        if (names.includes('execute_code')) {
+                            if (!after)
+                                return call(
+                                    'execute_code',
+                                    {
+                                        code: 'import csv\nwith open("numeric.csv", "w", newline="") as out:\n    writer = csv.writer(out)\n    writer.writerow(["Région", "Total"])\n    writer.writerow(["Montréal", 19])'
+                                    },
+                                    1
+                                )
+                            assert.equal(JSON.parse(last.content).status, 'success')
+                            return text('Numeric CSV created.')
+                        }
                         assert.deepEqual([...names].sort(), [...payload].sort())
                         const previous = after ? Number(messages.at(-2).content.split(' ').at(-1)) : 0
                         const result = after ? JSON.parse(last.content) : {}
@@ -81,6 +93,7 @@ Module._load = function (request, parent) {
                 const system = String(messages[0]?.content || ''),
                     body = messages.map((m) => m.content).join('\n')
                 if (system.startsWith('You name chat sessions.')) return text('File QA')
+                if (body.includes('Numeric CSV created.')) return text('Numeric CSV created.')
                 if (system.includes('steps') && !body.includes('Synthetic receipt 19.') && !body.includes('Recovered 19.'))
                     return text(
                         JSON.stringify({

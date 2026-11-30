@@ -100,7 +100,7 @@ The React tabs give a component that loads the same script. **Show Embed Chat Co
 npm install @cuttlely/chat
 ```
 
-The package version follows the server release. To match your server, pin the same version, for example `npm install @cuttlely/chat@2.0.0` for a 2.0.0 server.
+The package version follows the server release. To match your server, pin the same version, for example `npm install @cuttlely/chat@2.0.1` for a 2.0.1 server.
 
 ```js
 import { mount } from '@cuttlely/chat'

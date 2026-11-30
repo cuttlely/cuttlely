@@ -4,6 +4,12 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-11-29
+
+### Fixed
+
+-   Background agent runs now save and serve CSVs created by native numeric code, including files with multibyte text. [Upgrade notes](docs/upgrading.md#upgrading-to-201).
+
 ## [2.0.0] - 2026-11-29
 
 ### Added
@@ -1287,7 +1293,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/cuttlely/cuttlely/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/cuttlely/cuttlely/compare/v1.8.0...v2.0.0
 [1.8.0]: https://github.com/cuttlely/cuttlely/compare/v1.7.17...v1.8.0
 [1.7.17]: https://github.com/cuttlely/cuttlely/compare/v1.7.16...v1.7.17

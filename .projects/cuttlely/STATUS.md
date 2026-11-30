@@ -1,3 +1,7 @@
+## Background numeric CSV downloads
+
+Native numeric CSV artifacts carry the decoded UTF-8 byte length used by retained-run file validation. The background run regression checks an owner download, a foreign-caller refusal, and recovery after replacing the application disk with PostgreSQL retained storage.
+
 ## Cuttlely Agentic Application Lifecycle
 
 The homepage and Platform page introduce the Anatomy of Intelligence and the Cuttlely Agentic Application Lifecycle. The shared registry defines each product’s responsibility. The map places Chromata at the execution core, with one line per surrounding capability. Its caption explains feedback into Studio and the SQWD node is marked optional. The website, canonical documentation and brand previews share the lifecycle message. The release introduction links to the published Cuttlely 2.0.0 artifacts.
