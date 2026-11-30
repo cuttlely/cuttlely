@@ -9,7 +9,7 @@
 
 Cuttlely orchestrates teams of AI agents and controls what context each one sees, using the tables, tools and rules you choose. It gives your applications their own intelligent capabilities and coordinated agent teams. A team is a lead agent, Harness Prime, that splits each question among specialists, and in Cuttlely it is called a harness. Your app calls a team through the API, and people can chat with it on a share link or a website embed. Knowledge pipelines (ETL), visual workflows (chatflows and agentflows) and Build with AI give the teams what they need, and every change is a draft until you publish it. It all runs on infrastructure you control.
 
-New here? Start with [Your first 10 minutes](../README.md#your-first-10-minutes), or watch a customer care team resolve a late-order complaint in about a minute with [Try the demo](./how-to/try-the-demo.md). Building an app? Start with the [API guide](./api.md), then [Use a team from your app](../README.md#use-a-team-from-your-app). The harness [Prediction API](./how-to/harnesses.md#prediction-api) section is the reference for harness responses and stream events. Every task guide, including 1.7.13 agent mode, reusable Try profiles and runtime limits, the 1.7.12 roster stdio-framing and ETL concurrency fixes, the 1.7.11 runtime startup fix, 1.7.10 health-check and runtime-recovery changes, 1.7.9 standalone Harness tracing, ETL recovery, first-owner setup and import/operator fixes, 1.7.8 GitHub branch selection, the 1.7.7 chat cancellation fix, the 1.7.6 import, unpublished-harness preview, password reset and team-administration improvements, the 1.7.5 follow-up prompt fix, the 1.7.4 analyst, import and Try the demo fixes, earlier 1.7.3 canvas and import fixes, 1.7.2 tool-event, dialog and flow-to-flow access fixes, 1.7.1 access-key fixes and 1.7.0 security-exception requirements, is listed in [How-to guides](./how-to/README.md).
+Start with [Your first 10 minutes](../README.md#your-first-10-minutes) or follow the [customer care demo](./how-to/try-the-demo.md) to see a specialist team in action. To connect a published team to your application, use the [API guide](./api.md). Find setup and configuration steps in the [how-to guides](./how-to/README.md).
 
 ## The Anatomy of Intelligence
 
@@ -23,7 +23,7 @@ Chromata is the native execution foundation for agent workloads in the 2.0 relea
 
 _Specialized by design. United by Cuttlely._ CUTTLELY is the Native Agentic Application Platform that unites STUDIO — Design, CHROMATA — Execute, ANCHOR — Verify, GRASP — Understand and SQWD — Scale. The Cuttlely Agentic Application Lifecycle (AALC) lets teams compose the capabilities they need and feed production results, evaluations, evidence and insights into future Studio work.
 
-[Canonical brand architecture and availability](./reference/brand-architecture.md) records the official identities, six taglines, visual personalities and release status. The implementation guides below describe supported features, actual UI labels and operating requirements. **United by Cuttlely.**
+[Explore the platform](./reference/brand-architecture.md) to see what each product does and how they work together.
 
 ## Build
 
@@ -46,7 +46,7 @@ _Specialized by design. United by Cuttlely._ CUTTLELY is the Native Agentic Appl
 -   [Sort answer tables](./how-to/answer-tables.md). Click a column header in a chat answer's table to sort by numbers, amounts, dates or text, in the app chat and the embedded widget. The answer itself does not change.
 -   [Create and manage access keys](./how-to/access-keys.md). Operator prerequisites, scopes and resources, expiry, quotas, private calls, rotation, revocation and recovery.
 -   [Use the API in your own web app](./api.md). API keys, calling chatflows, agentflows and harnesses, streaming, conversation memory, uploads, errors and allowed origins, with a runnable [example app](../examples/web-app). [Call a chatflow from Orchestrate](./api.md#call-a-chatflow-from-orchestrate), [Call a chatflow over A2A](./api.md#call-a-chatflow-over-a2a), and the [MCP endpoint](./api.md#mcp-endpoint).
--   [Call a chatflow from IBM watsonx Orchestrate](./how-to/orchestrate.md). Register a published chatflow as the `external_chat` collaborator `cuttlely_orders` for native agent `larkfield_router`. Copy the sample YAML, fill it in, and import that copy. A2A 0.3.0 samples are included but not yet tested. [Record the Orchestrate demo](./how-to/orchestrate-demo.md) is the Larkfield Home orders runbook.
+-   [Call a chatflow from IBM watsonx Orchestrate](./how-to/orchestrate.md). Register a published chatflow as the `external_chat` collaborator `cuttlely_orders` for native agent `larkfield_router`. Copy the sample YAML, fill it in, and import that copy. A2A 0.3.0 samples are included but not yet tested.
 -   [Use a chatflow as an Orchestrate toolkit](./how-to/orchestrate-mcp.md). Register `/api/v1/mcp/:id` as a remote MCP toolkit in IBM watsonx Orchestrate.
 
 ## Install and sign in
@@ -62,7 +62,7 @@ _Specialized by design. United by Cuttlely._ CUTTLELY is the Native Agentic Appl
 
 ## Reference
 
--   [Chromata architecture](./reference/chromata-architecture.md). Native execution, integration boundaries, external workers and standalone readiness.
+-   [Chromata architecture](./reference/chromata-architecture.md). Native execution, API integration and worker and storage requirements.
 
 -   [Access keys](./reference/access-keys.md). One inbound API/SDK key list per workspace, resource and operation grants, expiry, rotation/revocation, caller allowlists, quotas, counters and audit events. Enforcement is default-off; restored-backup diagnostics and shadow comparison precede opt-in.
 

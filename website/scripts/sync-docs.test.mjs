@@ -10,7 +10,8 @@ import {
     rewriteTarget,
     sidebarFromIndex,
     SIDEBAR_OMIT,
-    splitPage
+    splitPage,
+    sync
 } from './sync-docs.mjs'
 
 const REPO = 'https://github.com/cuttlely/cuttlely'
@@ -41,6 +42,17 @@ describe('sync-docs', () => {
         assert.equal(rewriteTarget('https://render.com', from), null)
         assert.equal(rewriteTarget('https://cuttlely.com/media/products/testing.mp4?v=d1873063', from), null)
         assert.equal(rewriteTarget('#database', from), null)
+    })
+
+    it('keeps maintainer references out of site docs and directs readers to customer resources', () => {
+        const { docs, sidebar } = sync({ write: false })
+        const sidebarLinks = new Set(sidebar.flatMap(({ items }) => items.map(({ link }) => link)))
+        for (const file of ['docs/reference/brand-architecture.md', 'docs/how-to/orchestrate-demo.md']) {
+            assert.ok(!docs.includes(file))
+            assert.ok(!sidebarLinks.has(docRoute(file)))
+        }
+        assert.equal(rewriteTarget('../reference/brand-architecture.md', 'docs/products/studio.md').url, '/platform/')
+        assert.equal(rewriteTarget('./orchestrate-demo.md', 'docs/how-to/orchestrate.md').url, '/docs/how-to/orchestrate/')
     })
 
     it('leaves a poster image link and an absolute media link unchanged', () => {

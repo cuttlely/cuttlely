@@ -1,8 +1,8 @@
 ## Chromata-first positioning and launch preparation
 
 -   `website/src/data/brands.mjs`, `website/src/components/{Hero,ChromataOverview,PlatformMap,HeaderLinks,SiteFooter}.astro`, `website/src/pages/{index,platform,[tower]}.astro` and `website/astro.config.mjs`: shared brand copy, first-screen positioning, execution overview, composable topology, product pages and redirects.
--   `website/src/pages/{benchmarks,developers,enterprise,introducing-2-0}.astro`: matched comparison and methodology, application integration, operating controls and draft public announcement. `docs/reference/chromata-architecture.md` records the standalone distribution boundary.
--   `docs/reference/brand-architecture.md`, `docs/products/`, `docs/README.md`, translated READMEs and `assets/brand/cuttlely-2-messaging.md`: canonical identities, documentation pathways and reusable launch copy. `website/scripts/generate-og.mjs` and the generated social cards and README splashes carry the same message.
+-   `website/src/pages/{benchmarks,developers,enterprise,introducing-2-0}.astro`: matched comparison and methodology, application integration, operating controls and the public 2.0 announcement. `docs/reference/chromata-architecture.md` records runtime and deployment requirements.
+-   `docs/reference/brand-architecture.md`, `docs/products/`, `docs/README.md`, translated READMEs and `assets/brand/cuttlely-2-messaging.md`: canonical identities, documentation pathways and reusable launch copy. The canonical brand guide and the Orchestrate recording runbook stay in the repository. Their former website URLs redirect to Platform Overview and the Orchestrate integration guide. `website/scripts/generate-og.mjs` and the generated social cards and README splashes carry the same message.
 
 ## Admin time limits and caps
 

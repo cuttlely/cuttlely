@@ -1,6 +1,6 @@
 # Call a chatflow from IBM watsonx Orchestrate
 
-Let your IBM watsonx Orchestrate agents hand questions to a flow you built on the Cuttlely canvas: a published chatflow answers as a collaborator for a native agent. Bind an API key to the chatflow, then register an external agent whose `api_url` points at that flow. This page covers IBM's `external_chat` contract (OpenAI-style chat completions) and IBM's A2A 0.3.0 contract. The Larkfield Home orders demo, including the sample YAML, is in [Record the Orchestrate demo](./orchestrate-demo.md).
+Let your IBM watsonx Orchestrate agents hand questions to a flow you built on the Cuttlely canvas: a published chatflow answers as a collaborator for a native agent. Bind an API key to the chatflow, then register an external agent whose `api_url` points at that flow. This page covers IBM's `external_chat` contract (OpenAI-style chat completions) and IBM's A2A 0.3.0 contract. To follow the Larkfield Home example, use the [sample chatflow](../../samples/orchestrate/demo.chatflow.json) and [external agent YAML](../../samples/orchestrate/external-chat.agent.yaml).
 
 Copy each sample YAML, fill in the host, flow id and API key, and import **that filled-in copy**. Do not import the files from this repository: they hold placeholders, not a working agent.
 
@@ -145,6 +145,5 @@ One info line per Orchestrate request is logged as `[orchestrate] flow=… path=
 ## Next steps
 
 -   [Get started in 10 minutes](../../README.md#your-first-10-minutes)
--   [Record the Orchestrate demo](./orchestrate-demo.md)
 -   [Use the API in your own web app](../api.md)
 -   [Star on GitHub](https://github.com/cuttlely/cuttlely) if this page saved you time

@@ -8,7 +8,8 @@ import starlight from '@astrojs/starlight'
 import { applyScreenshotZoom } from './scripts/apply-screenshot-zoom.mjs'
 import { mediaUrl } from './scripts/media-version.mjs'
 import { omitLangflowImportFromSitemaps } from './scripts/omit-langflow-sitemap.mjs'
-import { REPO_URL, SITE_URL } from './scripts/site-config.mjs'
+import { REPO_ONLY_DOCS, REPO_URL, SITE_URL } from './scripts/site-config.mjs'
+import { docRoute } from './scripts/sync-docs.mjs'
 import { platform, socialAlt, towers } from './src/data/brands.mjs'
 
 const ogImage = `${SITE_URL}${mediaUrl('/social/og-light.png')}`
@@ -22,6 +23,7 @@ export default defineConfig({
     redirects: {
         // trailingSlash is always, so /migrate and /migrate/ are one route. Render still lists both.
         '/migrate/': '/flowise/',
+        ...Object.fromEntries(Array.from(REPO_ONLY_DOCS, ([file, destination]) => [docRoute(file), destination])),
         '/products/prism/': '/grasp/',
         '/iridia/': '/anchor/',
         '/products/iridia/': '/anchor/',

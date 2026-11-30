@@ -3,7 +3,13 @@ export const REPO_URL = 'https://github.com/cuttlely/cuttlely'
 export const SITE_URL = 'https://cuttlely.com'
 export const BRANCH = 'main'
 
-// Repository files that become their own site pages. Everything under docs/ is rendered too.
+// Maintainer references stay in the repository. Their former site routes lead to customer resources.
+export const REPO_ONLY_DOCS = new Map([
+    ['docs/reference/brand-architecture.md', '/platform/'],
+    ['docs/how-to/orchestrate-demo.md', '/docs/how-to/orchestrate/']
+])
+
+// Repository files that become their own site pages.
 export const ROOT_PAGES = {
     'CHANGELOG.md': '/changelog/',
     'FAQ.md': '/faq/',

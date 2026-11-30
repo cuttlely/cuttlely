@@ -28,10 +28,9 @@ const title = `${productName} | ${tower.identity}${tower.fullName ? '' : ' · Cu
         </div>
         <h1 id="_top" class="cl-display">{productName}</h1>
         <p class="cl-platform-lead">{tower.slug === 'chromata' ? chromataHeadline : tower.tagline}</p>
-        <p>{tower.positioning ?? 'Native execution. Durable memory. Distributed intelligence.'}</p>
+        {tower.positioning && <p>{tower.positioning}</p>}
         <p>{content.overview}</p>
         <ul class="cl-product-highlights" aria-label={`${productName} highlights`}>{content.highlights.map((highlight) => <li>{highlight}</li>)}</ul>
-        <p class="cl-note">Lifecycle responsibility · {tower.responsibility}</p>
         <p class="cl-availability"><strong>Cuttlely {tower.release}.</strong> {tower.availability}</p>
         <div class="cl-actions">
             <a class="cl-button cl-button-primary" href={content.start}>{content.cta}</a>
@@ -62,8 +61,7 @@ const title = `${productName} | ${tower.identity}${tower.fullName ? '' : ' · Cu
             <p>Combine the capabilities your application needs. Production results and evaluations can inform future work in Studio.</p>
         </section>
         <section aria-labelledby="guides-title">
-            <h2 id="guides-title">Reference and implementation</h2>
-            <p>Configuration, integration and operating guidance for {tower.name}.</p>
+            <h2 id="guides-title">Technical documentation</h2>
             <ul>{tower.guides.map(({ label, href }) => <li><a href={href}>{label}</a></li>)}</ul>
         </section>
         <section class="cl-section" aria-labelledby="ecosystem-title">
