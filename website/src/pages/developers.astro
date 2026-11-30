@@ -38,7 +38,7 @@ curl -sS -i "$CUTTLELY_URL$RESULT_PATH" \\
 <p>Opt in to expose a published flow through its Streamable HTTP MCP endpoint. It runs the published flow as a tool call. Use the flow’s configured token and rate limit.</p>
 <p><a href="/docs/api/#mcp-endpoint">MCP endpoint and client setup</a> · <a href="/docs/how-to/orchestrate/">IBM watsonx Orchestrate walkthrough</a></p>
 <h2>Deployment boundary</h2>
-<p>Chromata is consumed through Cuttlely’s server and configured workers. Cuttlely resolves workspace identity, published team configuration, models and provider credentials, registered tools, conversation storage and managed artifact delivery. Independent packages, CLI, SDK and managed runtime distribution are potential future interfaces.</p>
-<p><a href="/docs/reference/chromata-architecture/">Architecture and standalone readiness</a></p>
+<p>Chromata is consumed through Cuttlely’s server and configured workers. The server applies workspace permissions, loads the published team’s models and tools, and manages conversation storage and file delivery.</p>
+<p><a href="/docs/reference/chromata-architecture/">Chromata deployment requirements</a></p>
     </div>
 </StarlightPage>

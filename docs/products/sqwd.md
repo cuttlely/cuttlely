@@ -90,6 +90,6 @@ Provide infrastructure for the domains an application composes, from STUDIO deve
 
 Choose the domains your application needs. The five actions do not prescribe an execution sequence.
 
-[Canonical brand architecture](../reference/brand-architecture.md) · [All implementation guides](../README.md) · [Videos and tutorials](https://cuttlely.com/learn/)
+[Platform overview](../reference/brand-architecture.md) · [All implementation guides](../README.md) · [Videos and tutorials](https://cuttlely.com/learn/)
 
 **United by Cuttlely.**

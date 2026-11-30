@@ -193,4 +193,3 @@ Use **Server Settings → Database → Upgrade storage** to move supported runti
 
 -   [Call a chatflow from Orchestrate](./orchestrate.md). Register a published chatflow as an external agent that a native agent calls.
 -   [Use a chatflow as an Orchestrate toolkit](./orchestrate-mcp.md). Import a flow's MCP endpoint as a remote toolkit.
--   [Record the Orchestrate demo](./orchestrate-demo.md). The runbook for the Larkfield Home orders demo.

@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { Image } from 'astro:assets'
+import { REPO_ONLY_DOCS } from '../../scripts/site-config.mjs'
 import liveStatusShot from '../content/docs/docs/images/harnesses/run-card-live-status-playful.png'
 import answerTableShot from '../content/docs/docs/images/answer-tables/answer-table-sorted.png'
 import oidcShot from '../content/docs/docs/images/auth-sso/auth-sso-methods.png'
@@ -19,7 +20,7 @@ import ProductVideo from '../components/ProductVideo.astro'
 import BrandIcon from '../components/BrandIcon.astro'
 
 const howToDir = path.resolve(process.cwd(), '../docs/how-to')
-const guides = fs.readdirSync(howToDir).filter((name) => name.endsWith('.md') && name !== 'README.md').map((name) => {
+const guides = fs.readdirSync(howToDir).filter((name) => name.endsWith('.md') && name !== 'README.md' && !REPO_ONLY_DOCS.has(`docs/how-to/${name}`)).map((name) => {
     const source = fs.readFileSync(path.join(howToDir, name), 'utf8')
     const href = `/docs/how-to/${name.replace(/\.md$/, '')}/`
     const title = source.match(/^# (.+)$/m)?.[1] ?? name
@@ -156,7 +157,7 @@ const howTos = [
         <section id="all-guides" class="cl-section" aria-labelledby="all-guides-title">
             <p class="cl-kicker">Every task guide</p>
             <h2 id="all-guides-title">The full tutorial library</h2>
-            <p>This index is built from the repository’s how-to directory, so a guide does not disappear when the product navigation changes. Guides retain their actual UI labels, prerequisites and feature availability.</p>
+            <p>Find step-by-step guides for building, connecting and operating Cuttlely applications.</p>
             <ul class="cl-guide-index">{guides.map((guide) => <li><a href={guide.href}>{guide.title}</a><span>{guide.related.length ? guide.related.map(({ name }) => name).join(' · ') : platform.name}</span></li>)}</ul>
             <div class="cl-actions"><a class="cl-button cl-button-primary" href="/docs/">All documentation and reference</a><a class="cl-button cl-button-ghost" href="/docs/api/">API guide</a></div>
         </section>

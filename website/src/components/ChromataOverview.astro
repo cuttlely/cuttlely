@@ -5,7 +5,7 @@ import { chromata, chromataHeadline } from '../data/brands.mjs'
 
 const onProductPage = Astro.url.pathname === chromata.url
 const evidence = [
-    ['1,616', 'Verified Calculator turns across both engines and five configurations at revision 53dcf188.'],
+    ['1,616', 'Verified Calculator turns across both engines and five test configurations.'],
     ['2.08 s vs 2.84 s', 'Fresh-chat p95 at 32 connections and four workers, compared with v1.7.15.'],
     ['15.00 vs 11.09', 'Verified fresh turns per second in the same four-worker comparison.']
 ]
@@ -28,13 +28,13 @@ const command = `curl -N --fail-with-body "$CUTTLELY_URL/api/v1/harnesses/bakery
     <div class="cl-feature-grid">
         {evidence.map(([value, context]) => <article class="cl-feature-card"><h3>{value}</h3><p>{context}</p></article>)}
     </div>
-    <p>Authenticated PostgreSQL Calculator runs used zero model calls and measure execution overhead. The comparison is between native execution and the previous bundled runtime. A separate revision ran slower for a fresh single-client chat.</p>
+    <p>Authenticated PostgreSQL Calculator runs used zero model calls and measure execution overhead. The comparison is between native execution and the previous bundled runtime. A separate single-client test favored the previous runtime.</p>
     <p><a href="/benchmarks/">See results, limitations and reproduction steps</a></p>
 </section>
 <section id="chromata-integration" class="cl-section" aria-labelledby="chromata-integration-title">
     <h2 id="chromata-integration-title">Run a published team from your application</h2>
     <p>From your application server, send a question to a published team using a key authorized for that harness. Reuse the same caller-owned chat ID to continue the conversation.</p>
-    <Code code={command} lang="bash" />
+    {onProductPage && <Code code={command} lang="bash" />}
     <p>Read execution progress as it streams. Use the asynchronous runs endpoint for background work, then retrieve the result and its available evidence.</p>
     <p><a href="/developers/">Explore the complete integration</a></p>
 </section>

@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import { anchor, towers } from '../src/data/brands.mjs'
 import { demoLibrary, productContent } from '../src/data/product-content.mjs'
 import { visibleText } from './check-site.mjs'
+import { REPO_ONLY_DOCS } from './site-config.mjs'
 
 const site = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repo = path.resolve(site, '..')
@@ -39,13 +40,15 @@ test('Anchor uses its full product name, taglines and shared icon', (t) => {
     for (const d of anchor.icon.paths) assert.ok(html.includes(`d="${d}"`))
 })
 
-test('legacy product and documentation URLs redirect to Anchor and Grasp', (t) => {
+test('legacy product and maintainer documentation URLs redirect to customer pages', (t) => {
     for (const [legacy, canonical] of [
         ['/iridia/', '/anchor/'],
         ['/products/iridia/', '/anchor/'],
         ['/docs/products/iridia/', '/docs/products/anchor/'],
         ['/products/prism/', '/grasp/'],
-        ['/docs/products/prism/', '/docs/products/grasp/']
+        ['/docs/products/prism/', '/docs/products/grasp/'],
+        ['/docs/reference/brand-architecture/', '/platform/'],
+        ['/docs/how-to/orchestrate-demo/', '/docs/how-to/orchestrate/']
     ]) {
         const file = path.join(site, `dist${legacy}index.html`)
         if (!fs.existsSync(path.join(site, 'dist/index.html'))) return t.skip('build the website to check redirects')
@@ -81,14 +84,14 @@ test('the learning library retains every full narrated MP4 recording in the repo
     }
 })
 
-test('the built learning page exposes every task guide and recorded demonstration', (t) => {
+test('the built learning page exposes every customer task guide and recorded demonstration', (t) => {
     const file = path.join(site, 'dist/learn/index.html')
     if (!fs.existsSync(file)) return t.skip('build the website to check rendered inventory coverage')
     const html = fs.readFileSync(file, 'utf8')
     const index = html.match(/<section id="all-guides"[\s\S]*?<\/section>/)?.[0]
     assert.ok(index, 'complete guide index is rendered')
     for (const name of fs.readdirSync(path.join(repo, 'docs/how-to')).filter((name) => name.endsWith('.md') && name !== 'README.md')) {
-        assert.ok(index.includes(`href="/docs/how-to/${name.replace(/\.md$/, '')}/"`), name)
+        assert.equal(index.includes(`href="/docs/how-to/${name.replace(/\.md$/, '')}/"`), !REPO_ONLY_DOCS.has(`docs/how-to/${name}`), name)
     }
     for (const id of Object.keys(demoLibrary)) assert.ok(html.includes(`data-demo-id="${id}"`), id)
 })
