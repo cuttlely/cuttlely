@@ -11,7 +11,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { BRANCH, HOME_ANCHORS, REPO_URL, ROOT_PAGES } from './site-config.mjs'
+import { BRANCH, HOME_ANCHORS, REPO_ONLY_DOCS, REPO_URL, ROOT_PAGES } from './site-config.mjs'
 
 // Appended to the quickstart page. The home hero's "Docker not running?" link points at #docker-not-running.
 export const QUICKSTART_END = `
@@ -143,6 +143,7 @@ export function rewriteTarget(target, fromRepoPath, exists = () => true) {
     const hash = anchor ? `#${anchor}` : ''
     const repoPath = path.posix.normalize(path.posix.join(path.posix.dirname(fromRepoPath), decodeURI(rawPath))).replace(/\/$/, '')
     if (repoPath.startsWith('..')) return { url: `${REPO_URL}/blob/${BRANCH}/${rawPath}`, repoPath, missing: true }
+    if (REPO_ONLY_DOCS.has(repoPath)) return { url: REPO_ONLY_DOCS.get(repoPath), repoPath, missing: !exists(repoPath) }
     if (/^docs\/.+\.md$/.test(repoPath)) return { url: docRoute(repoPath) + hash, repoPath, missing: !exists(repoPath) }
     if (repoPath === 'README.md') {
         if (anchor === 'your-first-10-minutes') return { url: '/quickstart/', repoPath }
@@ -286,7 +287,7 @@ export function sync({ check = true, write = true } = {}) {
     // docs/**/*.md
     const docs = walk(path.join(REPO, 'docs'))
         .map((f) => path.relative(REPO, f).split(path.sep).join('/'))
-        .filter((f) => f.endsWith('.md'))
+        .filter((f) => f.endsWith('.md') && !REPO_ONLY_DOCS.has(f))
         .sort()
     for (const rel of docs) {
         const { title, description, body } = splitPage(read(rel))

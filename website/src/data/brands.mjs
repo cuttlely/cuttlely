@@ -21,7 +21,7 @@ export const platform = {
     icon: '/logo/cuttlely-mark.svg',
     artwork: 'primary',
     url: '/platform/',
-    docs: '/docs/reference/brand-architecture/',
+    docs: '/docs/',
     learn: '/learn/',
     release: '2.0',
     status: 'Released',
@@ -66,6 +66,7 @@ export const towers = [
         action: 'Execute',
         responsibility: 'Runtime and orchestration',
         tagline: 'Where intelligence comes alive.',
+        positioning: 'Native execution. Durable memory. Distributed intelligence.',
         personality: 'Adaptive, powerful',
         accent: '#be185d',
         artwork: 'chromata-conductor',
@@ -161,7 +162,6 @@ export const towers = [
         action: 'Scale',
         responsibility: 'Deployment and operations',
         tagline: 'Where intelligence reaches its full operational potential.',
-        positioning: 'Your agents. Our infrastructure.',
         personality: 'Reliable, distributed',
         accent: '#1d4ed8',
         artwork: 'sqwd-spread',
@@ -173,10 +173,9 @@ export const towers = [
         docs: '/docs/products/sqwd/',
         release: '2.0',
         status: 'Managed infrastructure direction',
-        availability:
-            'SQWD is the optional managed infrastructure direction. The deployment guides cover self-hosting. Managed service availability and commercial terms are pending confirmation.',
+        availability: 'SQWD is optional. You can self-host Cuttlely today. Availability of managed hosting has yet to be announced.',
         description:
-            'Support the operational life of agentic applications through managed agent infrastructure, with a reliable, distributed foundation for the broader ecosystem.',
+            'Explore deployment, monitoring and recovery for agent applications. Self-hosting is available today. Managed hosting through SQWD has yet to be announced.',
         connections:
             'Provide infrastructure for the domains an application composes, from STUDIO development and CHROMATA execution to ANCHOR verification and GRASP insight.',
         guides: [

@@ -14,7 +14,11 @@ import { productContent } from '../data/product-content.mjs'
         <h1 id="_top" class="cl-display">{platform.headline}</h1>
         <p class="cl-platform-lead"><em>{platform.tagline}</em></p>
         <p class="cl-platform-actions">{lifecycleActions}</p>
-        <p class="cl-availability"><strong>Cuttlely {platform.publishedVersion} is available.</strong> {platform.availability} <a href="/changelog/">Current releases</a>.</p>
+        <p>{platform.availability}</p>
+        <div class="cl-actions">
+            <a class="cl-button cl-button-primary" href="/quickstart/">Get started</a>
+            <a class="cl-button cl-button-ghost" href="/platform-tour/">Take the platform tour</a>
+        </div>
         </div>
         <BrandSplash brand={platform} />
         </div>
@@ -22,58 +26,25 @@ import { productContent } from '../data/product-content.mjs'
             <h2 id="platform-map-title">{platform.lifecycle}</h2>
             <PlatformMap />
         </section>
-        <section aria-labelledby="platform-identities-title">
-            <h2 id="platform-identities-title">Specialized capabilities</h2>
-            <p>The Agentic Application Lifecycle (AALC) adapts the idea of a software development lifecycle to applications that use agents. Teams can combine the capabilities they need and bring production findings back into design and evaluation.</p>
-            <div class="cl-platform-identity-scroll" role="region" aria-label="Lifecycle responsibilities by product" tabindex="0">
-            <table class="cl-platform-identities">
-                <thead><tr><th scope="col">Brand</th><th scope="col">Product identity</th><th scope="col">Action</th><th scope="col">Lifecycle responsibility</th><th scope="col">Visual personality</th></tr></thead>
-                <tbody>
-                    <tr><th scope="row">{platform.name}</th><td>{platform.identity}</td><td>{platform.action}</td><td>{platform.responsibility}</td><td>{platform.personality}</td></tr>
-                    {towers.map(({ name, identity, action, responsibility, personality, url }) => (
-                        <tr><th scope="row"><a href={url}>{name}</a></th><td>{identity}</td><td>{action}</td><td>{responsibility}</td><td>{personality}</td></tr>
-                    ))}
-                </tbody>
-            </table>
-            </div>
-            <p><strong>{platform.lifecycleSignoff}</strong></p>
-        </section>
         <section class="cl-section" aria-labelledby="platform-capabilities-title">
-            <p class="cl-kicker">Explore the responsibilities</p>
+            <span id="platform-identities-title" class="cl-anchor" aria-hidden="true"></span>
             <h2 id="platform-capabilities-title">What each product brings to your application</h2>
             <div class="cl-platform-capabilities">
                 {towers.map((tower) => <article style={`--tower-accent: ${tower.accent}`}>
                     <p class="cl-kicker">{tower.name} — {tower.action}</p>
-                    <h3>{tower.tagline}</h3>
-                    <p>{productContent[tower.slug].overview}</p>
+                    <h3><a href={tower.url}>{tower.identity}</a></h3>
+                    <p>{tower.description}</p>
                     <ul>{productContent[tower.slug].highlights.map((highlight) => <li>{highlight}</li>)}</ul>
                     <div class="cl-resource-links"><a href={`${tower.url}#capabilities`}>Capabilities</a><a href={`${tower.url}#demos`}>Videos</a><a href={`${tower.url}#tutorials`}>Tutorials</a></div>
                 </article>)}
             </div>
-            <div class="cl-actions"><a class="cl-button cl-button-primary" href={platform.learn}>Explore every video and tutorial</a><a class="cl-button cl-button-ghost" href="/quickstart/">Start building</a></div>
         </section>
         <section class="cl-section" aria-labelledby="unite-title">
-            <p class="cl-kicker">{platform.name} — {platform.action}</p>
-            <h2 id="unite-title">{platform.signoff}</h2>
+            <h2 id="unite-title">{platform.lifecycleSignoff}</h2>
             <div class="cl-actions">
-                <a class="cl-button cl-button-primary" href={platform.docs}>Read the brand architecture</a>
-                <a class="cl-button cl-button-ghost" href="/quickstart/">Start building</a>
+                <a class="cl-button cl-button-primary" href={platform.learn}>Browse videos and tutorials</a>
+                <a class="cl-button cl-button-ghost" href="/enterprise/">Explore enterprise controls</a>
             </div>
         </section>
     </div>
 </StarlightPage>
-
-<style>
-    .cl-platform-identity-scroll { overflow-x: auto; }
-    .cl-platform-identities {
-        min-width: 39rem;
-        width: 100%;
-        margin-block: 1.25rem;
-        border-collapse: collapse;
-    }
-    .cl-platform-identities :is(th, td) {
-        padding: 0.55rem 0.65rem 0.55rem 0;
-        border-block-end: 1px solid var(--cuttlely-border);
-        text-align: start;
-    }
-</style>

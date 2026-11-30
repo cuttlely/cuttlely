@@ -24,7 +24,7 @@ Like "cuddly".
 
 ### What is Cuttlely?
 
-Cuttlely is the Native Agentic Application Platform. Its 2.0 architecture unites STUDIO — Design, CHROMATA — Execute, ANCHOR — Verify, GRASP — Understand and SQWD — Scale. These are composable technology domains, not a required execution sequence. [Canonical identities and product availability](./docs/reference/brand-architecture.md).
+Cuttlely is the Native Agentic Application Platform. Its 2.0 architecture unites STUDIO — Design, CHROMATA — Execute, ANCHOR — Verify, GRASP — Understand and SQWD — Scale. Choose the capabilities your application needs. [Explore the platform](./docs/reference/brand-architecture.md).
 
 Cuttlely 2.0 brings application design, agent execution, trusted intelligence, business insight and infrastructure together. Its capabilities include:
 

@@ -25,15 +25,17 @@ Router Mode can skip model calls on specific paths:
 
 The runtime controls scheduling. Model planning, specialist reasoning and synthesis can still influence the answer. The [published runtime measurements](./kraken-native-runtime.md#concurrency-acceptance-for-a-release) compare native execution with the previous bundled runtime.
 
-## Runtime dependencies and standalone readiness
+## Runtime and deployment requirements
+
+<a id="runtime-dependencies-and-standalone-readiness"></a>
 
 | Concern                    | Current implementation boundary                                                                                                                                                                                           |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Identity and configuration | Cuttlely resolves workspace access, caller permissions, published team definitions, runtime settings and credentials.                                                                                                     |
-| Models and tools           | The harness uses configured model bindings and the Cuttlely tool registry, with native execution for supported assignments. Review each team's capabilities before cutover.                                               |
+| Models and tools           | The harness uses configured model bindings and the Cuttlely tool registry, with native execution for supported assignments. Check the compatibility guide before upgrading an existing team.                              |
 | Context and memory         | Specialist tasks, playbooks and conversation state support scoped work and follow-up turns. The installation and caller ownership define the persistence boundary.                                                        |
 | Workers                    | The Cuttlely API coordinates eligible background work with configured external workers. Direct predictions run in the API process.                                                                                        |
 | Durable state and files    | Supported PostgreSQL deployments preserve eligible state. Artifact handling uses configured Cuttlely storage and caller permissions. Recovery requires the matching installation key and supported storage configuration. |
-| Distribution               | Applications integrate through the Cuttlely server. Independent packages, standalone APIs, CLI, SDKs and managed capacity are possible future distribution models.                                                        |
+| Distribution               | Applications use the Cuttlely API to call published harnesses on the Cuttlely server.                                                                                                                                     |
 
 Follow the [native compatibility guide](./kraken-native-runtime.md) for assignment coverage, supported storage, rehearsal and rollback. See [performance methodology](./kraken-native-runtime.md#concurrency-acceptance-for-a-release) for matched workload tests, and [upgrade guidance](../upgrading.md) for prerequisites. The native runtime code retains applicable notices. [Upstream credits](../../CREDITS.md) document the projects Cuttlely builds on.

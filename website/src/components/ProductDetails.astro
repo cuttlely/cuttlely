@@ -18,8 +18,6 @@ const content = productContent[tower.slug]
 <section id="capabilities" class="cl-section" aria-labelledby="capabilities-title">
     <p class="cl-kicker">{tower.action} with {tower.name}</p>
     <h2 id="capabilities-title">{content.headline}</h2>
-    <p class="cl-product-section-lead">{content.overview}</p>
-    <p class="cl-note">Explore the capabilities below, with implementation guides for configuration and operating requirements.</p>
     <div class="cl-feature-grid">
         {content.capabilities.map((capability) => (
             <article class="cl-feature-card">
@@ -35,7 +33,6 @@ const content = productContent[tower.slug]
 <section id="in-practice" class="cl-section" aria-labelledby="in-practice-title">
     <p class="cl-kicker">See the work</p>
     <h2 id="in-practice-title">{tower.name} in practice</h2>
-    <p class="cl-note">Screenshots from the existing implementation guides retain their original interface and version context.</p>
     <div class="cl-product-screenshots">
         {content.screenshots.map((key) => {
             const shot = productScreenshots[key]
@@ -56,7 +53,7 @@ const content = productContent[tower.slug]
     <p class="cl-kicker">Watch and learn</p>
     <h2 id="demos-title">Demonstrations and walkthroughs</h2>
     <p class="cl-product-section-lead">{content.demoContext}</p>
-    <p><a href="/learn/#videos">Browse every recorded walkthrough</a>. Videos load when you choose to play; each includes a direct file link and its written tutorial.</p>
+    <p><a href="/learn/#videos">Browse every recorded walkthrough</a>.</p>
     <div class="cl-video-library">
         {content.demos.map((demoId) => <ProductVideo demoId={demoId} prefix={tower.slug} />)}
     </div>

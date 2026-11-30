@@ -100,6 +100,6 @@ Execute teams designed in STUDIO, use ANCHOR evidence where the application need
 
 Choose the domains your application needs. The five actions do not prescribe an execution sequence.
 
-[Canonical brand architecture](../reference/brand-architecture.md) · [All implementation guides](../README.md) · [Videos and tutorials](https://cuttlely.com/learn/)
+[Platform overview](../reference/brand-architecture.md) · [All implementation guides](../README.md) · [Videos and tutorials](https://cuttlely.com/learn/)
 
 **United by Cuttlely.**
