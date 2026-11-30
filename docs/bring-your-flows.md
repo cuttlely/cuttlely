@@ -20,11 +20,11 @@ For a Cuttlely flow or harness file, use **Import & verify** on the canvas gear 
 Import runs in the browser wizard only for now. There's no import API or CLI yet.
 
 1. In Flowise, export the flow to a JSON file. A file that holds one flow's `nodes` and `edges`, or a saved flow whose `flowData` holds them, both work. Template files with `nodes` and `edges` work the same way.
-2. In Cuttlely, open **Chatflows**, select **Import** at the top right, then **Import Flowise JSON**. On a chatflow canvas, the gear menu has **Import Flowise JSON** too.
+2. In Cuttlely, open **Chatflows**, select **Import** at the top right, then **Import Cuttlely JSON**. On a canvas, select **Load Cuttlely JSON** from the gear menu.
 
     ![Chatflows with the Import menu open beside Start from a template and Add New. The menu lists two JSON import items and What carries over.](./images/bring-your-flows/chatflows-import-buttons.png)
 
-3. The **Flowise migration wizard** opens. Select **Choose Flowise JSON** and pick your file.
+3. The **Import Cuttlely JSON** dialog opens. Select **Choose JSON file** and pick your Cuttlely or compatible Flowise export.
 
     ![The migration wizard on Upload, the first of five steps: Upload, Scan, Credentials, Nodes and Result. The text says API keys are not copied. A button below chooses the JSON file. Cancel is at the right.](./images/bring-your-flows/wizard-upload.png)
 
@@ -47,7 +47,7 @@ Import runs in the browser wizard only for now. There's no import API or CLI yet
 
 This picture shows classic cards, with every setting on the card. With the default compact cards, select a card to set its credential in the side panel. See [Canvas cards](./how-to/canvas.md).
 
-What the scan checks, rule by rule: [Flowise migration wizard](./flowise-migration-wizard.md).
+What the scan checks, rule by rule: [Canvas JSON import](./flowise-migration-wizard.md).
 
 ### What carries over
 

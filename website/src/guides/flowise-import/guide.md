@@ -24,12 +24,12 @@ Cuttlely also accepts a saved flow whose `flowData` holds the nodes and edges, a
 
 ## Import the JSON file into Cuttlely
 
-1. In Cuttlely, open **Chatflows**. Select **Import** at the top right, then select **Import Flowise JSON**. On a chatflow canvas, the gear menu has **Import Flowise JSON** too.
-2. The **Flowise migration wizard** opens on its **Upload** step. Select **Choose Flowise JSON** and pick your file.
+1. In Cuttlely, open **Chatflows**. Select **Import** at the top right, then select **Import Cuttlely JSON**. On a canvas, select **Load Cuttlely JSON** from the gear menu.
+2. The **Import Cuttlely JSON** dialog opens on its **Upload** step. Select **Choose JSON file** and pick your export.
 
 ![Flowise migration wizard Upload step: choose a Flowise chatflow JSON file. The copy says the scan lists what will import, which credentials to reconnect, and which nodes Cuttlely will not place, and that API keys are not copied.](import-wizard-upload.png)
 
-_Start the wizard by choosing a Flowise chatflow JSON file. API keys are not copied._
+_The screenshot shows the earlier wizard. Use **Choose JSON file** in the current dialog._
 
 3. On **Scan**, read what the wizard found. It counts the nodes and edges and lists what it fixed, such as a credential it cleared. Select **Next**.
 4. On **Credentials**, note each card that needs a credential. Select **Next**.
@@ -43,7 +43,7 @@ _The imported flow opens on the canvas with its connections in place. Connect yo
 
 8. Select **Save**. On a new, unsaved canvas, that first save creates the published flow, and the next canvas save is a draft. On a flow that is already saved, **Save** stores a draft, and Live changes only after **Publish**.
 
-Want the rule-by-rule detail on what Scan checks? It's in [Flowise migration wizard](https://github.com/cuttlely/cuttlely/blob/v1.7.6/docs/flowise-migration-wizard.md).
+Want the rule-by-rule detail on what Scan checks? It's in [Canvas JSON import](/docs/flowise-migration-wizard/).
 
 ## Check the flow before you rely on it
 

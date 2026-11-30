@@ -52,7 +52,7 @@ const after = [
                 <h1 id="_top" class="cl-display cl-hero-title">Bring your flows over.</h1>
                 <p class="cl-hero-lead">Drag-and-drop agents with real governance and lean context. Open source, Apache-2.0.</p>
                 <p class="cl-hero-proof">
-                    Import Flowise JSON opens a chatflow or agentflow on the canvas, node for node. You pick your credentials again, and everything that doesn't
+                    Import Cuttlely JSON opens compatible Flowise chatflow and agentflow exports on the canvas, node for node. You pick your credentials again, and everything that doesn't
                     carry over is listed below.
                 </p>
             </div>
@@ -105,7 +105,7 @@ const after = [
             </div>
         </div>
         <p class="cl-note cl-flowise-open">
-            Then open <code>http://localhost:43117</code>, go to <strong>Chatflows</strong>, and select <strong>Import</strong> → <strong>Import Flowise JSON</strong>. Pick a credential on each card and select <strong>Save</strong>.
+            Then open <code>http://localhost:43117</code>, go to <strong>Chatflows</strong>, and select <strong>Import</strong> → <strong>Import Cuttlely JSON</strong>. Pick a credential on each card and select <strong>Save</strong>.
         </p>
 
         <figure class="cl-demo-window cl-flowise-clip">
@@ -117,17 +117,17 @@ const after = [
                     width="1280"
                     height="720"
                     poster={mediaUrl('/media/flowise-import-poster.webp')}
-                    aria-label="Bakery helper after Import Flowise JSON: ChatOpenAI, Buffer Memory and Conversation Chain on the canvas, with an empty credential on ChatOpenAI."
+                    aria-label="Bakery helper after importing a Flowise export: ChatOpenAI, Buffer Memory and Conversation Chain on the canvas, with an empty credential on ChatOpenAI."
                     aria-describedby="cl-flowise-clip-caption"
                 ></video>
-                <button type="button" class="cl-play-overlay" data-play-with-sound aria-label="Play a walkthrough of Import Flowise JSON">
+                <button type="button" class="cl-play-overlay" data-play-with-sound aria-label="Play a walkthrough of importing a Flowise export">
                     <svg viewBox="0 0 24 24" width="36" height="36" aria-hidden="true">
                         <path d="M8 5v14l12-7z" fill="currentColor"></path>
                     </svg>
                 </button>
             </div>
             <figcaption id="cl-flowise-clip-caption" class="cl-demo-caption">
-                The opened canvas after Import Flowise JSON. A short walkthrough will play here; the poster is the bakery helper export.
+                The opened canvas after importing a Flowise export. A short walkthrough will play here; the poster is the bakery helper export.
             </figcaption>
         </figure>
 
@@ -142,7 +142,7 @@ const after = [
                         <Icon name="document" size="1.5rem" />
                         <span class="cl-display">One flow at a time</span>
                         <span>
-                            On <strong>Chatflows</strong>, select <strong>Import Flowise JSON</strong>. The wizard checks one chatflow or agentflow export and
+                            On <strong>Chatflows</strong>, select <strong>Import Cuttlely JSON</strong>. The wizard checks one chatflow or agentflow export and
                             opens it on the canvas that fits it.
                         </span>
                     </a>
@@ -201,7 +201,7 @@ const after = [
             </ul>
             <p>
                 <a class="cl-link-arrow" href="/docs/bring-your-flows/">What carries over <Icon name="right-arrow" /></a>
-                <a class="cl-link-arrow" href="/docs/flowise-migration-wizard/">Flowise migration wizard <Icon name="right-arrow" /></a>
+                <a class="cl-link-arrow" href="/docs/flowise-migration-wizard/">Canvas JSON import <Icon name="right-arrow" /></a>
                 <a class="cl-link-arrow" href="/flowise/import-guide/">How to import a Flowise export into Cuttlely <Icon name="right-arrow" /></a>
             </p>
         </section>

@@ -92,6 +92,6 @@ _Specialized by design. United by Cuttlely._ CUTTLELY is the Native Agentic Appl
 
 ## Bring your existing flows
 
--   [Bring your existing flows](./bring-your-flows.md). What opens today, and what is not supported yet. The rule-by-rule details are in [Flowise migration wizard](./flowise-migration-wizard.md).
+-   [Bring your existing flows](./bring-your-flows.md). What opens today, and what is not supported yet. The rule-by-rule details are in [Canvas JSON import](./flowise-migration-wizard.md).
 
 [Designate the instance operator](./how-to/instance-operator.md): host-controlled service administration, upgrade setup and recovery.

@@ -22,7 +22,7 @@ Larkfield Home is a made-up home goods store. Known demo orders: LH-30112 walnut
 ## Setup
 
 1. Sign in to Cuttlely.
-2. **Chatflows** → **Import** → **Import Flowise JSON** and choose `samples/orchestrate/demo.chatflow.json`. Save the flow as **Larkfield Home orders**.
+2. **Chatflows** → **Import** → **Import Cuttlely JSON** and choose `samples/orchestrate/demo.chatflow.json`. Save the flow as **Larkfield Home orders**.
 3. Add an xAI credential off-screen: **Credentials** → add **xAI API**, name it something like `xAI demo`, paste the key, save. Then open the canvas, select the **xAI Grok** card, and pick that credential. The imported JSON has an empty credential field. Do not photograph the paste dialog or any secret value.
 4. Create an API key (name it `orchestrate-demo`) and bind it to the flow in **API Endpoint**. Copy the key once; the UI will not show it again. Do not photograph the key.
 5. Publish the flow if you work with drafts. The Orchestrate route answers the private published chatflow. With enforcement on, grant prediction/streaming and any referenced Harness in **Access Keys**; with enforcement off, retain the legacy key binding. [Rollout](../reference/access-keys.md).

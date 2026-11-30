@@ -19,7 +19,9 @@ describe('build choices', () => {
         const names = GLOSSARY.map(([name]) => name)
         expect(names).toEqual(['Harnesses', 'Chatflows', 'Agentflows', 'Import', 'Credentials'])
         const importLine = GLOSSARY.find(([name]) => name === 'Import')[1]
-        expect(importLine).toMatch(/Flowise JSON/)
+        expect(importLine).toMatch(/Import Cuttlely JSON/)
+        expect(importLine).toMatch(/Load Cuttlely JSON/)
+        expect(importLine).toMatch(/compatible Flowise exports/)
         expect(importLine).toMatch(/Langflow/)
         expect(importLine).toMatch(/not supported yet/)
     })

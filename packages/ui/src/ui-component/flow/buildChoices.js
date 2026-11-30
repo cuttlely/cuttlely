@@ -51,7 +51,7 @@ export const GLOSSARY = [
     ['Agentflows', 'a multi-step workflow. Older legacy agentflows still run and open, but new ones always use the current canvas.'],
     [
         'Import',
-        'on Chatflows, and on the canvas gear. Flowise JSON opens in the migration wizard before the canvas. A simple Langflow chat (one model and an optional prompt) loads from its own button. Any other Langflow graph says it is not supported yet.'
+        'Use Import Cuttlely JSON on Chatflows or Load Cuttlely JSON in the canvas menu. Both accept compatible Flowise exports. A simple Langflow chat (one model and an optional prompt) loads from its own button. Any other Langflow graph says it is not supported yet.'
     ],
     ['Credentials', 'stay in this app. An import does not copy API keys. Create the credential, then select it on the chat model.']
 ]

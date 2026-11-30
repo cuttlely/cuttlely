@@ -417,7 +417,7 @@ export const scanFlowiseMigration = (parsed, options = {}) => {
             return refused('workspace', 'Workspace export is not supported. Import one chatflow JSON.')
         }
         if (isToolFile(parsed)) return refused('tool', TOOL_FILE_MESSAGE)
-        return refused('not-flowise', 'That file is not a Flowise chatflow JSON.')
+        return refused('not-flowise', 'That file is not a supported canvas JSON export.')
     }
 
     const catalog = catalogEntries(options.catalog)

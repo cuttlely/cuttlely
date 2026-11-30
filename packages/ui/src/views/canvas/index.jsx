@@ -374,7 +374,9 @@ const Canvas = () => {
             parsed = JSON.parse(file)
         } catch (e) {
             console.error(e)
-            showImportError(expect === 'langflow' ? 'That file is not a Langflow export.' : 'That file is not a Flowise chatflow JSON.')
+            showImportError(
+                expect === 'langflow' ? 'That file is not a Langflow export.' : 'That file is not a supported canvas JSON export.'
+            )
             return
         }
         if (parsed && parsed.cuttlelyLangflow && parsed.flow) {
@@ -390,7 +392,7 @@ const Canvas = () => {
         if (expect === 'flowise') {
             if (!flowise) {
                 showImportError(
-                    langflow ? 'That file is Langflow JSON. Use Import Langflow JSON.' : 'That file is not a Flowise chatflow JSON.'
+                    langflow ? 'That file is Langflow JSON. Use Import Langflow JSON.' : 'That file is not a supported canvas JSON export.'
                 )
                 return
             }
@@ -399,7 +401,7 @@ const Canvas = () => {
         }
         if (expect === 'langflow' || (expect === 'either' && langflow)) {
             if (!langflow) {
-                showImportError(flowise ? 'That file is Flowise JSON. Use Import Flowise JSON.' : 'That file is not a Langflow export.')
+                showImportError(flowise ? 'Use Load Cuttlely JSON for this canvas export.' : 'That file is not a Langflow export.')
                 return
             }
             const result = langflowToFlowise(parsed)
@@ -411,7 +413,7 @@ const Canvas = () => {
             return
         }
         if (!flowise) {
-            showImportError('That file is not a Flowise chatflow JSON.')
+            showImportError('That file is not a supported canvas JSON export.')
             return
         }
         importFlowiseCanvas(flowise)

@@ -146,7 +146,7 @@ const Chatflows = () => {
             const langflow = isLangflowExport(parsed)
             const canvas = langflow ? null : flowiseCanvasJson(parsed)
             if (!langflow) {
-                setImportError(canvas ? 'That file is Flowise JSON. Use Import Flowise JSON.' : 'That file is not a Langflow export.')
+                setImportError(canvas ? 'Use Import Cuttlely JSON for this canvas export.' : 'That file is not a Langflow export.')
                 return
             }
             const result = langflowToFlowise(parsed)
@@ -267,7 +267,7 @@ const Chatflows = () => {
                             open={Boolean(importMenu)}
                             onClose={() => setImportMenu(null)}
                         >
-                            <MenuItem onClick={() => openImport('flowise')}>Import Flowise JSON</MenuItem>
+                            <MenuItem onClick={() => openImport('flowise')}>Import Cuttlely JSON</MenuItem>
                             <MenuItem onClick={() => openImport('langflow')}>Import Langflow JSON</MenuItem>
                             <Divider />
                             <MenuItem

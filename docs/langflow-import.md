@@ -40,5 +40,5 @@ Chatflows, Harnesses, Agentflows, ETL, and Templates open with outcome choices. 
 -   **Chat / simple AI app** is a Chatflow: one chatbot or a simple flow you chat with.
 -   **Workflow / automation** is an Agentflow.
 -   **Knowledge / data pipeline** is ETL.
--   **Import** is a menu in the Chatflows header, and the canvas gear has it too. **Bring flows from another tool** under **What are you building?** links to [Bring your existing flows](./bring-your-flows.md). Flowise JSON opens in the migration wizard (`docs/flowise-migration-wizard.md`). Langflow JSON uses the rule above.
+-   **Import** is a menu in the Chatflows header, and the canvas gear has it too. **Bring flows from another tool** under **What are you building?** links to [Bring your existing flows](./bring-your-flows.md). For Cuttlely JSON and compatible Flowise exports, see [Canvas JSON import](./flowise-migration-wizard.md).
 -   **Credentials** stay in this app. Create one, then select it on the chat model.

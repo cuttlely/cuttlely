@@ -101,7 +101,7 @@ const FlowiseMigrationWizard = ({
                 parsed = JSON.parse(String(reader.result || ''))
             } catch {
                 setReport(null)
-                setParseError('That file is not a Flowise chatflow JSON.')
+                setParseError('That file is not a supported canvas JSON export.')
                 setStep(0)
                 return
             }
@@ -132,7 +132,7 @@ const FlowiseMigrationWizard = ({
     return (
         <Dialog fullWidth maxWidth='sm' open={open} onClose={close} aria-labelledby='flowise-migration-title'>
             <DialogTitle id='flowise-migration-title' sx={{ fontSize: '1.05rem' }}>
-                Flowise migration wizard
+                Import Cuttlely JSON
             </DialogTitle>
             <DialogContent>
                 <Stepper activeStep={step} alternativeLabel sx={{ mb: 2 }}>
@@ -162,8 +162,8 @@ const FlowiseMigrationWizard = ({
                             </Alert>
                         )}
                         <Typography variant='body2'>
-                            Choose a Flowise chatflow JSON file. The scan lists what will import, which credentials to reconnect, and which
-                            nodes Cuttlely will not place. API keys are not copied.
+                            Choose a Cuttlely JSON export or a compatible Flowise export. The scan checks which nodes can open and which
+                            credentials you need to reconnect. API keys are not copied.
                         </Typography>
                         <Button
                             variant='outlined'
@@ -171,7 +171,7 @@ const FlowiseMigrationWizard = ({
                             disabled={fileBlocked}
                             sx={{ textTransform: 'none', alignSelf: 'flex-start' }}
                         >
-                            Choose Flowise JSON
+                            Choose JSON file
                             <input type='file' hidden disabled={fileBlocked} accept='.json,application/json' onChange={onFile} />
                         </Button>
                         {fileName && (
