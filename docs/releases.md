@@ -1,5 +1,7 @@
 # Releases and support
 
+Version **2.0.2** restores routine PDF, PowerPoint, Word, Excel, CSV and PNG authoring through bundled isolated renderers, including retained background downloads. Existing protected business reports and caller-defined text/JSON retain their paths. [Upgrade and configuration](./upgrading.md#upgrading-to-202).
+
 This page covers how Cuttlely is versioned, what counts as a breaking change, and which versions get fixes. The [changelog](../CHANGELOG.md) lists what changed in each release.
 
 Version **2.0.1** restores retained CSV downloads for background runs using native numeric code. [2.0.1 upgrade guide](./upgrading.md#upgrading-to-201).

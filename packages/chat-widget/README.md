@@ -2,6 +2,8 @@
 
 The 2.0.1 package matches a 2.0.1 server. The 1.7.0 security-exception upgrade requirements still apply: back up the database, encryption key and settings before server upgrades. Read the [upgrade warnings](https://cuttlely.com/docs/upgrading/). Only the designated instance operator can change service settings, and enforcement stays Off by default. Read host-log proof in the hosting dashboard or Docker/Compose logs. Server upgrades require [operator onboarding and recovery](https://cuttlely.com/docs/how-to/instance-operator/); only verified host bindings grandfather; legacy installs claim in Server settings with a host-log code. Routine operator lifecycle is in the panel; the CLI is emergency recovery. Public embeds remain separate from private server-side API keys. Never put a privileged bearer in browser embed configuration.
 
+**Upcoming** · **2.0.2 displays native PDF, PowerPoint, Word, Excel, CSV and PNG outputs produced by the matching server.** File generation remains on the server with the specialist’s permissions. [Configuration](https://cuttlely.com/docs/reference/kraken-native-runtime/#create-downloadable-documents-and-images).
+
 The chat widget for a Cuttlely chatflow or agentflow. It renders inside a shadow root, streams the answer, and talks only to your Cuttlely server.
 
 Your server also serves this build at `/embed/chat.js`, which keeps the widget on the same version as that server. Install this package when an application imports the widget itself.

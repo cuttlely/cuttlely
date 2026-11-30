@@ -69,8 +69,8 @@ jobs:
               run: bash scripts/container-storage-recovery.sh cuttlely
             - name: Verify the offline native analysis and report components
               run: |
-                  docker run --rm --network none --entrypoint bash -e CUTTLELY_TEST_NATIVE_ANALYSIS_REQUIRED=1 cuttlely -ec '
-                      node --test packages/harness/runtime/native-wasm-analysis.test.mjs packages/harness/runtime/native-playbook-pdf.test.mjs
+                  docker run --rm --network none --entrypoint bash -e CUTTLELY_TEST_NATIVE_ANALYSIS_REQUIRED=1 -e CUTTLELY_TEST_NATIVE_FILES_REQUIRED=1 cuttlely -ec '
+                      node --test packages/harness/runtime/native-wasm-analysis.test.mjs packages/harness/runtime/native-playbook-pdf.test.mjs packages/harness/runtime/native-pdf.test.mjs packages/harness/runtime/native-authoring.test.mjs packages/harness/runtime/native-pdf-admission.test.mjs
                   '
             - name: Use Node.js 24.15.0
               id: node

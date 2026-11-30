@@ -14,6 +14,8 @@ build
 # restores only the outputs listed in turbo.json, and the UI writes build/.
 .turbo
 **/.turbo
+# Installers rebuild these hash-locked components inside the image.
+packages/harness/runtime/analysis-assets
 .cache
 **/.cache
 .eslintcache

@@ -8,6 +8,8 @@ Requires Node.js 20 or newer, and Docker.
 
 The launcher normally keeps SQLite and files in a Docker volume. Back up that volume and the original installation key before updating. For a host with disposable application storage, 1.7.15 can recover from PostgreSQL alone or with a private S3-compatible bucket. Migrate the original database and local files before replacing an existing SQLite installation. [Storage modes and migration procedures](https://github.com/cuttlely/cuttlely/blob/main/docs/how-to/postgres-side-stores.md).
 
+**Upcoming** · **2.0.2 restores PDF, PowerPoint, Word, Excel, CSV and PNG authoring in the versioned Docker image.** Existing Code Execution and File Access permissions apply. [Configuration](https://cuttlely.com/docs/reference/kraken-native-runtime/#create-downloadable-documents-and-images).
+
 ## Start
 
 ```bash

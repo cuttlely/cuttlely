@@ -411,7 +411,7 @@ export const executeFlow = async ({
     nestedFlowDepth
 }: IExecuteFlowParams) => {
     // The HTTP, nested-flow and queue entry points authorize the flow before dispatching it here.
-    await assertFlowRuntimeAvailable(chatflow, incomingInput?.overrideConfig)
+    await assertFlowRuntimeAvailable(chatflow, incomingInput?.overrideConfig, undefined, incomingInput?.question)
     const showToolEvents = resolveShowToolEvents(chatflow.chatbotConfig, chatflow.type)
     sseStreamer = streamChatflowSafe(sseStreamer, { showToolEvents })
     // Ensure incomingInput has all required properties with default values
@@ -1341,7 +1341,7 @@ export const utilBuildChatflow = async (
             }
         }
 
-        await assertFlowRuntimeAvailable(chatflow, req.body?.overrideConfig)
+        await assertFlowRuntimeAvailable(chatflow, req.body?.overrideConfig, undefined, req.body?.question)
 
         if (!isInternal) {
             const isKeyValidated = await validateFlowAPIKey(req, chatflow)

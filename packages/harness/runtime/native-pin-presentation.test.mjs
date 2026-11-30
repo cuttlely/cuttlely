@@ -108,6 +108,9 @@ test('the editable table preserves the destination-tested headers, original orde
 test('only explicitly requested report formats can carry the verified table', () => {
     const { context, role, item } = fixture()
     for (const [question, formats] of [
+        ['Create a one-page PDF briefing explaining how namespaces separate teams. Give me the PDF download.', ['pdf']],
+        ['Give me the PDF download.', ['pdf']],
+        ['Generate a two-page PDF report.', ['pdf']],
         ['Please attach a PDF and an Excel workbook.', ['pdf', 'xlsx']],
         ['Export the reviewed table as a Word document. Also attach a PDF.', ['docx', 'pdf']],
         ['Create a PDF from the Word document.', ['pdf']],

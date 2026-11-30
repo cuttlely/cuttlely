@@ -404,6 +404,7 @@ export const STEPS = [
             path.join(ROOT, 'scripts', 'kraken-recall.test.mjs'),
             path.join(ROOT, 'scripts', 'kraken-remote-mcp.test.mjs'),
             path.join(ROOT, 'scripts', 'kraken-managed-files.test.mjs'),
+            path.join(ROOT, 'scripts', 'kraken-authoring.test.mjs'),
             path.join(ROOT, 'scripts', 'kraken-team-parity.test.mjs'),
             path.join(ROOT, 'scripts', 'kraken-field-team.test.mjs'),
             path.join(ROOT, 'scripts', 'kraken-canvas-book.test.mjs'),

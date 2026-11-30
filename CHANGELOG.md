@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+-   File-enabled Code Execution specialists can create requested PDF, PowerPoint, Word, Excel, CSV and PNG downloads with bundled isolated renderers. One-page PDF requests reach rendering, and generated files carry the byte counts needed for retained background downloads. The same runtime ships through Docker, the npm launcher, GitHub releases and Render. [File authoring](docs/reference/kraken-native-runtime.md#create-downloadable-documents-and-images).
+
 ### Changed
 
 -   Canvas menus now use **Load Cuttlely JSON**, and the Chatflows list uses **Import Cuttlely JSON**. Both accept Cuttlely exports and compatible Flowise exports. [Canvas JSON import](docs/flowise-migration-wizard.md).

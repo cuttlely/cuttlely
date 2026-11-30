@@ -110,8 +110,7 @@ import {
     admittedNativeRolePin,
     assertNativeRoleSupported,
     assertNativeCanvasWorkspaces,
-    nativeRolePin,
-    onDemandNativeRoles,
+    nativeRolePinForRequest,
     nativePrimeInstructions,
     runNativePrime,
     runNativeToolLoop,
@@ -122,6 +121,8 @@ import { requestedPinPresentation, renderPinDocuments } from './runtime/native-p
 import { approvedStaticPage, asksForStaticRead, openStaticPage } from './runtime/native-static-page.mjs'
 import { dataRows } from './runtime/native-data-rows.mjs'
 import { openPlaybookPdf, publishedPdfOnly } from './runtime/native-playbook-pdf.mjs'
+import { openNativePdf } from './runtime/native-pdf.mjs'
+import { openNativeAuthoring } from './runtime/native-authoring.mjs'
 import { openNativeNumericCode } from './runtime/native-numeric-code.mjs'
 import { openOfflineTerminal } from './runtime/native-offline-terminal.mjs'
 import { withOfflinePythonTurn } from './runtime/native-offline-python-continuity.mjs'
@@ -508,7 +509,7 @@ async function runHarnessTurn({
 } = {}) {
     const harness = harnessForTurn(name, record)
     const engine = admittedEngine ?? selectAgentEngine(name)
-    const rolePin = admittedRolePin === undefined && onDemandNativeRoles(engine) ? nativeRolePin(harness) : admittedRolePin ?? null
+    const rolePin = admittedRolePin === undefined ? nativeRolePinForRequest(harness, engine, input) : admittedRolePin ?? null
     if (!chatId) {
         throw new HarnessError('bad_session', 'Harness cannot run: chatId is required.')
     }
@@ -770,12 +771,13 @@ async function runManagedHarness(args) {
         const tryId = args.record.chatflowId ? tryIdForFlow(args.record.chatflowId, args.record.tryOwner) : args.record.tryId
         args = { ...args, record: { ...args.record, tryId } }
         const engine = args[admittedAgentEngine] ?? selectAgentEngine(args.name)
+        const scopedNativeRoles = Boolean(nativeRolePinForRequest(args.record, engine, args.input))
         const owner = nativePredictionOwner(args, engine)
         const roles = args.record.specialists
         const independent =
             owner &&
             (roles.every(profileIndependentPredictionRole) ||
-                (onDemandNativeRoles(engine) &&
+                (scopedNativeRoles &&
                     args.flowOptions?.nestedFlowDepth === 0 &&
                     !args.images?.length &&
                     !args.managedUploadReceipts?.length &&
@@ -803,7 +805,7 @@ async function runManagedHarness(args) {
         // Check the signed caller and the saved publication again before preparing any role.
         if (
             owner &&
-            onDemandNativeRoles(engine) &&
+            scopedNativeRoles &&
             typeof args.recheckCanvasAccess === 'function' &&
             args.flowOptions?.nestedFlowDepth === 0 &&
             !args.images?.length &&
@@ -3297,6 +3299,8 @@ export function runSteps(context, steps, run = runStep) {
     })
 }
 
+const earlierPdfSources = new WeakMap()
+
 export function withEarlierResult(step, result) {
     const name = result?.name || step.after
     let note
@@ -3308,7 +3312,11 @@ export function withEarlierResult(step, result) {
         const reason = String(result?.error || 'no result').trim()
         note = `${name} did not finish (${reason}). Do not make up its result; say it is missing.`
     }
-    return { ...step, input: `${step.task}\n\n${note}` }
+    const delegated = { ...step, input: `${step.task}\n\n${note}` }
+    // Only the completed server result supplies citation metadata. A task, upload,
+    // or model-authored source label cannot create this turn-local handoff.
+    if (result?.status === 'completed' && Array.isArray(result.sources)) earlierPdfSources.set(delegated, result.sources)
+    return delegated
 }
 
 async function runPinFirst(context, specialist, match, moduleOptions) {
@@ -3859,6 +3867,7 @@ async function runStep(context, step) {
         step.answerMode === 'synthesis' && specialist.trustedInterpretation === true
             ? `${task}\n\nDelivery contract: return a concise, self-contained synthesis in the requested form, including the essential requested source facts and supported interpretation or actions. On successful validation the runtime will not append an entire factual report. Collect the evidence needed for every requested dimension; an omission from one packet is not proof that the fact is unavailable. Keep only material figures and exact source dates; preserve date precision and never fill in missing date components. Distinguish facts, inference and proposed actions. Do not repeat this delivery contract.`
             : task
+    const documentOptions = { pdfSources: earlierPdfSources.get(step) || [] }
     const started = Date.now()
     throwIfClient(context)
     emit(context, 'specialist', {
@@ -3905,7 +3914,7 @@ async function runStep(context, step) {
         let nativeQueryFacts
         if (!out) {
             try {
-                out = await runSpecialistOnce(context, specialist, executionTask)
+                out = await runSpecialistOnce(context, specialist, executionTask, documentOptions)
             } catch (error) {
                 throwIfClient(context)
                 if (overBudget(context)) throw error
@@ -3941,7 +3950,7 @@ async function runStep(context, step) {
                 analystDataTask(context, context.userText))
         const pinsOnly = dataTask ? pinnedOnlyTools(specialist) : []
         if (dataTask && !protectedOutput && analystQueryCount(context, specialist.name) === 0) {
-            out = await runSpecialistOnce(context, specialist, `${task}\n\n${analystToolRetry(pinsOnly)}`)
+            out = await runSpecialistOnce(context, specialist, `${task}\n\n${analystToolRetry(pinsOnly)}`, documentOptions)
             throwIfClient(context)
         }
         if (dataTask && !protectedOutput && analystQueryCount(context, specialist.name) === 0) {
@@ -4232,13 +4241,13 @@ function analystQueryCount(context, name) {
         .length
 }
 
-async function runSpecialistOnce(context, specialist, task) {
+async function runSpecialistOnce(context, specialist, task, options = {}) {
     let out
     try {
         out =
             !context.nativeSpecialists && specialist.profileName && needsAgentLoop(specialist)
                 ? await runHermesSpecialist(context, specialist, task)
-                : await runInlineSpecialist(context, specialist, task)
+                : await runInlineSpecialist(context, specialist, task, options)
     } finally {
         // Streamed text still held back for a whole path is sent, masked, once the specialist stops.
         forwardDelta(context, specialist, '', true)
@@ -4452,7 +4461,7 @@ const NATIVE_SPECIALIST_BATCH_LIMIT = 8
 
 // Tool discovery and dispatch share the roster and chat admitted to this turn. Keep
 // the two external sessions alive only for the duration of this delegation.
-async function runNativeSpecialistTools(context, specialist, task, model, soul) {
+async function runNativeSpecialistTools(context, specialist, task, model, soul, { pdfSources = [] } = {}) {
     const { workSignal: signal, assertNativeAuthority: assertCurrent } = context
     const books = specialist.playbooks || []
     const playbookContext = prepareNativePlaybooks(context.roster, specialist, context.chatId, context.turnId)
@@ -4526,6 +4535,21 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul) 
                 : null
         const playbookPdf = pdfOnly || (files && !browser ? openPlaybookPdf(context, specialist) : null)
         if (playbookPdf) register(playbookPdf.tool, (args) => playbookPdf.execute(args))
+        const nativePdf =
+            files && !browser && !handlers.has('render_pdf') && /\bpdf\b/i.test(task)
+                ? openNativePdf(context, specialist, {
+                      sources: () => [
+                          ...pdfSources,
+                          ...sources,
+                          ...(context.nativeResults || [])
+                              .filter((result) => result.status === 'completed')
+                              .flatMap((result) => result.sources || [])
+                      ]
+                  })
+                : null
+        if (nativePdf) register(nativePdf.tool, (args) => nativePdf.execute(args))
+        const authoring = files && !browser && !handlers.has('render_file') ? openNativeAuthoring(context, specialist) : null
+        if (authoring) register(authoring.tool, (args) => authoring.execute(args))
         for (const tool of files?.tools || []) {
             if (browser && tool.function.name !== 'read_file') continue
             register(tool, (args) => {
@@ -4783,7 +4807,13 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul) 
                     soul,
                     !browser && files?.note,
                     searchOnly && 'Use the assigned search tool. This role cannot open, navigate or interact with pages in this mode.',
-                    numeric && !offlinePython && 'The native execute_code tool supports only the fixed operations described in its schema.'
+                    numeric && !offlinePython && 'The native execute_code tool supports only the fixed operations described in its schema.',
+                    nativePdf &&
+                        !offlinePython &&
+                        'Use render_pdf for the requested PDF. It accepts authored text, verified source content and tables and creates the actual downloadable file. The bundled renderer replaces Python imports and PDF writes on this path. Preserve source values and dates, and honor the caller’s page limit.',
+                    authoring &&
+                        !offlinePython &&
+                        'Use render_file to create each requested Office, CSV or PNG file. Supply text and typed table cells directly. This bundled operation needs no Python imports or separate worker. Finish only after the actual files have been created.'
                 ]
                     .filter(Boolean)
                     .join('\n'),
@@ -4798,8 +4828,19 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul) 
             aliases: bridgeAliases,
             limitCode: 'tool_limit',
             validateCall:
-                (callerPresentation || plot || numeric || browser || shell || workbookTool || requestedReport || playbookPdf) &&
+                (callerPresentation ||
+                    plot ||
+                    numeric ||
+                    browser ||
+                    shell ||
+                    workbookTool ||
+                    requestedReport ||
+                    playbookPdf ||
+                    nativePdf ||
+                    authoring) &&
                 ((name, args) => {
+                    if (authoring && name === 'render_file') return authoring.validate(args)
+                    if (nativePdf && name === 'render_pdf') return nativePdf.validate(args)
                     if (playbookPdf && name === 'render_playbook_pdf') return playbookPdf.validate(args)
                     if (reportCode && name === 'execute_code') return reportCode.validate(args)
                     if (shell && name === 'terminal') return shell.validate(args)
@@ -4878,6 +4919,20 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul) 
         let uploadReport,
             csvReportProduced = false
         if (pdfOnly && !playbookPdf.artifact()) throw new HarnessError('empty_output', 'The published playbook did not produce a PDF.')
+        if (
+            nativePdf &&
+            !nativePdf.artifact() &&
+            !playbookPdf?.artifact() &&
+            !(numeric?.generatedFiles() || []).some((item) => item.type === 'pdf')
+        )
+            throw new HarnessError('empty_output', 'The requested PDF was not created. No download was published.')
+        if (
+            authoring &&
+            authoring.formats.some(
+                (format) => ![...authoring.artifacts(), ...(numeric?.generatedFiles() || [])].some((item) => item.type === format)
+            )
+        )
+            throw new HarnessError('empty_output', 'A requested file was not created. No incomplete download set was published.')
         if (requestedReport && !report?.evidence().length)
             throw new HarnessError('empty_output', 'The selected specialist did not produce the requested CSV report.')
         if (files || requestedReport || pdfOnly) {
@@ -4886,6 +4941,8 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul) 
                 throw new HarnessError('empty_output', `Specialist "${specialist.name}" returned an empty answer.`)
             const artifacts = files ? await files.finish() : []
             if (playbookPdf?.artifact()) artifacts.push(playbookPdf.artifact())
+            if (nativePdf?.artifact()) artifacts.push(nativePdf.artifact())
+            if (authoring) artifacts.push(...authoring.artifacts())
             const evidence = report?.evidence() || []
             csvReportProduced = evidence.length > 0
             if (
@@ -4931,7 +4988,7 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul) 
     }
 }
 
-async function runInlineSpecialist(context, specialist, task) {
+async function runInlineSpecialist(context, specialist, task, options = {}) {
     const model = specialist.model || chiefModel(context.roster)
     const soul = specialistSoul(specialist)
     const modules = specialist.modules || []
@@ -4945,7 +5002,7 @@ async function runInlineSpecialist(context, specialist, task) {
             specialist.mcpServers?.length ||
             modules.some((binding) => binding.nodeName !== 'calculator' && (binding.nodeName !== 'requestsGet' || usesBridge))
         )
-            return runNativeSpecialistTools(context, specialist, task, model, soul)
+            return runNativeSpecialistTools(context, specialist, task, model, soul, options)
     }
     if (!modules.length) {
         const reply = await callModel(context, model, {

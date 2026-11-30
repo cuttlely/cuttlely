@@ -20,6 +20,8 @@ module.exports = {
         '**/build',
         '**/coverage',
         '**/package-lock.json',
+        // Hash-locked generated Python/Wasm assets are not application sources.
+        'packages/harness/runtime/analysis-assets/**',
         // Local review logs and approved-plan scratch extracts are not application sources.
         '.agent-run/**',
         'API-KEYS-PLAN*',

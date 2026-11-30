@@ -144,6 +144,11 @@ export function renderFixedDocuments(table, signal) {
     return executeWorker(table, signal, reportWorker)
 }
 
+const authoredWorker = fileURLToPath(new URL('./managed-files/authored_file.py', import.meta.url))
+export function renderAuthoredFile(record, signal) {
+    return executeWorker(record, signal, authoredWorker)
+}
+
 // The model can select only a source from server-issued receipts validated during this turn.
 export function openUploadSampler(context) {
     if (!context.managedFileOwner || context.replay || !context.sampleInputs?.size) return null

@@ -139,3 +139,5 @@ hermes/*.egg-info/
 
 # Rebuilt from the bundled gateway skills during runtime setup.
 /packages/etl/bundled-skill-files.generated.json
+# Generated native analysis components and their vendored libraries.
+/packages/harness/runtime/analysis-assets/

@@ -124,6 +124,7 @@ jobs:
                       bash /usr/src/cuttlely/scripts/native-build-context.sh check /usr/src/cuttlely
                       test -s /usr/src/cuttlely/packages/harness/native-distribution.json
                       test -s /usr/src/cuttlely/packages/harness/runtime/managed-files/LICENSE-hermes
+                      CUTTLELY_TEST_NATIVE_ANALYSIS_REQUIRED=1 CUTTLELY_TEST_NATIVE_FILES_REQUIRED=1 node --test packages/harness/runtime/native-pdf.test.mjs packages/harness/runtime/native-authoring.test.mjs packages/harness/runtime/native-pdf-admission.test.mjs
                   '
                   node --input-type=module <<'NODE'
                   import { checkImage } from './scripts/release.mjs'

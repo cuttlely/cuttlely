@@ -34,7 +34,9 @@ const createInternalPrediction = async (req: Request, res: Response, next: NextF
         if (chatflow.type !== 'HARNESS' && supervisorUnavailable()) {
             await assertFlowRuntimeAvailable(
                 { ...chatflow, flowData: await flowDraftsService.flowDataForTestChat(chatflow) },
-                req.body?.overrideConfig
+                req.body?.overrideConfig,
+                undefined,
+                req.body?.question
             )
         }
 
