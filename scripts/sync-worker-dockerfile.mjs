@@ -7,7 +7,10 @@ export function workerDockerfile(source) {
         source
             .replace('EXPOSE 43117', 'EXPOSE 5566')
             .replace('"http://127.0.0.1:${PORT:-43117}/api/v1/ping/live"', '"http://127.0.0.1:${WORKER_PORT:-5566}/healthz"')
-            .replace('CMD ["bash", "scripts/start-cuttlely.sh"]', 'CMD ["bash", "scripts/start-queue-worker.sh"]')
+            .replace(
+                'CMD ["bash", "scripts/start-cuttlely.sh"]',
+                'ENV CUTTLELY_DATA_DIR=/home/node/.cuttlely\nCMD ["bash", "scripts/start-queue-worker.sh"]'
+            )
     )
 }
 

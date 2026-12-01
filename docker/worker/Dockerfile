@@ -166,4 +166,5 @@ HEALTHCHECK --interval=15s --timeout=5s --start-period=300s --retries=20 \
 
 # Root at start so the persistent disk can be chowned, then the entrypoint drops to node.
 ENTRYPOINT ["bash", "scripts/render-entrypoint.sh"]
+ENV CUTTLELY_DATA_DIR=/home/node/.cuttlely
 CMD ["bash", "scripts/start-queue-worker.sh"]
