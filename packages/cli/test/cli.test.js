@@ -1,11 +1,10 @@
-import testTemp from '../../../scripts/test-temp.cjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { DEFAULT_QUESTION_COUNT, DEFAULT_SERVER, DEFAULT_TIMEOUT_SECONDS, selectVerdict, summaryText } from '../lib/check.js'
 import {
@@ -26,7 +25,22 @@ import {
     publicUrl
 } from '../lib/cli.js'
 
-testTemp.activateTestTempScope()
+// The published CLI is self-contained, so its test fixtures use only Node APIs.
+const temporaryDirectories = new Set()
+function temporaryDirectory(prefix) {
+    const directory = mkdtempSync(join(tmpdir(), prefix))
+    temporaryDirectories.add(directory)
+    return directory
+}
+function cleanupTemporaryDirectories() {
+    for (const directory of temporaryDirectories) rmSync(directory, { recursive: true, force: true })
+    temporaryDirectories.clear()
+}
+after(() => {
+    cleanupTemporaryDirectories()
+    process.removeListener('exit', cleanupTemporaryDirectories)
+})
+process.once('exit', cleanupTemporaryDirectories)
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
@@ -203,7 +217,7 @@ test('start pulls the version tag, publishes the README port, and opens the brow
 })
 
 test('start honors --tag, --port, --env-file and --no-open', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'cuttlely-cli-'))
+    const dir = temporaryDirectory('cuttlely-cli-')
     const envFile = join(dir, 'cuttlely.env')
     writeFileSync(envFile, 'CUTTLELY_ANALYST=auto\n')
     const io = capture()
@@ -433,7 +447,7 @@ test('check help documents the command and the exit codes', async () => {
 })
 
 test('check exits 0 when the draft answers match, and writes the JSON result', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'cuttlely-check-'))
+    const dir = temporaryDirectory('cuttlely-check-')
     const jsonPath = join(dir, 'check.json')
     const io = checkIo()
     const { fetch, calls } = scriptedFetch([httpResult(202, checkBody({ status: 'running', completed: 0 })), httpResult(200, checkBody())])
@@ -886,7 +900,7 @@ function storedPass(checkId = 'check-1', { block = null, enabled = true, verdict
 }
 
 test('scored check exits 0 on a server pass and writes each score', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'cuttlely-scored-'))
+    const dir = temporaryDirectory('cuttlely-scored-')
     const jsonPath = join(dir, 'check.json')
     const io = checkIo()
     const cases = [scoreCase({ question: 'Do you have rye bread today?', expected: 'Yes, after 10.', draftResult: 'Pass' })]
