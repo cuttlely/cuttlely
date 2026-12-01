@@ -6,6 +6,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
+-   Native model turns retain private provider continuation state between tool calls. Discovery calls can proceed to reporting and file creation without losing the state required by the provider; the state stays out of run traces and caller responses.
 -   Standard Docker, npm-launcher, GitHub and Render deployments include isolated general Python and Bash execution using saved role permissions. Python and shell can share files in mixed roles; startup checks isolation, and cancellation reaps detached children. The queue-worker image uses the same native assets as the application image. [Execution and operating limits](docs/reference/kraken-native-runtime.md#run-saved-shell-and-python-workloads-offline).
 -   File-enabled Code Execution specialists can create requested PDF, PowerPoint, Word, Excel, CSV and PNG downloads with bundled isolated renderers. One-page PDF requests reach rendering, and generated files carry the byte counts needed for retained background downloads. The same runtime ships through Docker, the npm launcher, GitHub releases and Render. [File authoring](docs/reference/kraken-native-runtime.md#create-downloadable-documents-and-images).
 

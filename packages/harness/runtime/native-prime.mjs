@@ -15,6 +15,7 @@ import { existingFileDependency, managedFilesReady } from './native-files.mjs'
 import availability from '../availability.cjs'
 import { HarnessError } from '../errors.mjs'
 import { CHARS_PER_TOKEN, estimateTokens } from '../context.mjs'
+import { modelReplayCharacters, modelReplyMessage } from '../model.mjs'
 import { needsNativeCanvasCredential, supportsNativeCanvasBinding, unboundNativeSerp } from '../../../scripts/native-canvas-bindings.mjs'
 import { nativeMcpBindingSupported } from './native-mcp.mjs'
 import {
@@ -390,7 +391,10 @@ export async function runNativeToolLoop({
         if (budget) {
             let tokens = transcript.reduce(
                 (total, message) =>
-                    total + estimateTokens(message.content) + (message.tool_calls ? estimateTokens(JSON.stringify(message.tool_calls)) : 0),
+                    total +
+                    estimateTokens(message.content) +
+                    (message.tool_calls ? estimateTokens(JSON.stringify(message.tool_calls)) : 0) +
+                    Math.ceil(modelReplayCharacters(message) / CHARS_PER_TOKEN),
                 0
             )
             // Prefer deferring generated roster descriptions to losing the latest tool evidence.
@@ -461,7 +465,7 @@ export async function runNativeToolLoop({
             const correction = finishRetries < 2 && (await beforeFinish?.())
             if (!correction) return reply.content
             finishRetries += 1
-            transcript.push({ role: 'assistant', content: reply.content }, { role: 'user', content: correction })
+            transcript.push(modelReplyMessage(reply, { role: 'assistant', content: reply.content }), { role: 'user', content: correction })
             continue
         }
         if (reply.toolCalls.length > remaining || reply.toolCalls.length > maxBatchCalls)
@@ -487,7 +491,7 @@ export async function runNativeToolLoop({
         // Commit the whole validated batch before dispatch. Calls left in this state
         // when a worker dies never reached a tool.
         if (queueCall) for (const call of calls) call.receipt = queueCall(call.name)
-        const issued = { role: 'assistant', content: reply.content, tool_calls: reply.toolCalls }
+        const issued = modelReplyMessage(reply, { role: 'assistant', content: reply.content, tool_calls: reply.toolCalls })
         transcript.push(issued)
         for (const call of calls) {
             signal?.throwIfAborted()
