@@ -2,6 +2,10 @@ Function-calling fixtures must validate offered tool schemas as well as acceptin
 
 # Memory
 
+Prebuilt node manifests contain absolute source paths and timestamps. Generate and check them in the final production image tree after dependency pruning, and reject constructor failures rather than caching missing dependencies. Keep the application files immutable and verify cached loading in a separate read-only process.
+
+Temporary cleanup must wait for owned processes to stop. A process group alone misses detached test servers; a private Linux child subreaper can adopt only that run's orphaned descendants. Fence temporary-root deletion by its identity, preserve unrelated roots and fail when descendant cleanup cannot be confirmed.
+
 Function-call item identifiers can depend on opaque provider continuation items. Preserve those items for the same live model instance between calls, include their cost in the context budget, and keep them out of serialized transcripts and alternate providers. A simulated chat object alone cannot verify the installed SDK's wire conversion; use a local HTTP fixture with the actual SDK.
 
 An artifact can render correctly in a synchronous turn and still fail retained-run storage when its decoded byte count is missing. Check generation, registration and authenticated download separately for each format. Positive file-request parsing must recognize page and slide modifiers while keeping JSON, editing and quoted example requests on their existing paths.

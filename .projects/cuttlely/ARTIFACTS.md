@@ -1,3 +1,8 @@
+## Immutable image manifests and test cleanup
+
+-   `scripts/build-node-manifests.mjs` generates manifests after the final production tree is copied; its separate check refuses manifest writes and verifies cached loading. `build-node-manifests.test.mjs` covers restarts, lazy first use, changed sources, omitted packs and failed production dependencies. Both image workflows and release image checks run the real checker on a read-only filesystem under an arbitrary UID.
+-   `scripts/test-temp.cjs` owns and identifies each temporary root. `test-temp-run.mjs` supervises verification, and Linux `test-temp-process.py` adopts only that command's orphaned descendants and confirms cleanup over a private pipe. `test-temp-environment.cjs` cleans Jest scopes after file teardown. `test-temp.test.mjs` covers ordinary failures, load errors, interruption, detached children and preservation of other roots.
+
 ## Bundled general execution
 
 -   `packages/harness/runtime/native-responses-replay.test.mjs`: real installed SDK and local HTTP provider fixture exercising discovery-to-reporting continuation, provider isolation, JSON privacy and context accounting.

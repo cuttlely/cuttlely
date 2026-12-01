@@ -4,6 +4,8 @@
 
 The 2.0.2 maintenance candidate includes bounded file authoring, complete provider schemas, standard on-demand admission and a bundled general Python/Bash executor. File/schema and deployment-default changes are merged. Complete execution isolation, authenticated route and image checks, full verification and protected integration before canonical release preparation. Validate the same candidate on a private hosted copy before publication. The npm launcher and Render use the application image; the queue-worker image shares its native build and assets. Custom worker images remain optional for additional dependencies or restricted hosts.
 
+The same release must include [#620](https://github.com/cuttlely/cuttlely/issues/620), restoring node-manifest caching in immutable images, and [#468](https://github.com/cuttlely/cuttlely/issues/468), cleaning temporary folders owned by tests and verification runs. Verify cached loading in the final image and cleanup after both successful and failing checks before preparing the combined release.
+
 ### Follow-up parity verification
 
 -   [ ] Verify browser automation against the Hermes 1.8.0 workflows, including deployment prerequisites, navigation, interaction and session behavior.

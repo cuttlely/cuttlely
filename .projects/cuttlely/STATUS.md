@@ -1,3 +1,9 @@
+## Additional 2.0.2 maintenance fixes
+
+The candidate addresses [#620](https://github.com/cuttlely/cuttlely/issues/620) by generating core and included pack manifests in the final production image tree. A fresh local process loads all five packages with 486 cached files, zero required files and no manifest writes. Fifty-six focused image, manifest, Compose and release tests pass. Both image workflows and release preparation now require an actual read-only image check under an arbitrary UID; those image checks remain pending.
+
+The candidate addresses [#468](https://github.com/cuttlely/cuttlely/issues/468) with owned temporary scopes for verification, Jest and the reported standalone fixtures. Linux verification adopts and retires only its own surviving descendants, including detached servers, before removing its temporary root. Failure to confirm process cleanup fails the command and preserves the root. Focused helper/verifier tests pass 25 cases; the CLI/start batch passes 77, the reported server suites pass 186 with one existing skip, UI passes 11 and versioning passes 434. Existing folders, concurrent runs and explicit fixture paths are preserved. Full verification of the combined candidate remains pending.
+
 ## Bundled general Python and shell execution
 
 The native Responses adapter now keeps provider continuation state in memory between tool calls, scoped to the same model instance and counted against the context budget. It does not serialize that state into traces or caller responses. A real-SDK local HTTP regression requires discovery followed by the reporting call and final answer; alternate-provider and context-limit regressions also pass. Twelve focused model tests pass. Hosted provider verification remains pending.
