@@ -3,6 +3,7 @@ import { HarnessError } from '../errors.mjs'
 import { requestedDocumentFormats } from './native-pin-presentation.mjs'
 import { renderPlaybookPdf } from './native-files.mjs'
 import { workerSlots } from './native-worker-slots.mjs'
+import { fileBlocksSchema } from './native-file-blocks.mjs'
 
 export const pdfRenderSlots = workerSlots(2, 32, 'The published PDF renderer is busy.')
 const slots = pdfRenderSlots
@@ -20,7 +21,7 @@ const spec = {
                 name: { type: 'string', description: 'Use the requested PDF file name, or report.pdf.' },
                 title: { type: 'string' },
                 subtitle: { type: 'string' },
-                blocks: { type: 'array', items: { type: 'array' } },
+                blocks: fileBlocksSchema(),
                 pageLimit: { type: 'integer', minimum: 1, maximum: 20 },
                 references: { type: 'array', items: { type: 'string' } }
             },
