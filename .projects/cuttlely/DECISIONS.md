@@ -553,3 +553,7 @@ Use Cuttlely Anchor for the formal product name and ANCHOR in the canonical towe
 ## D133. Ship only the Cuttlely runtime in 2.0
 
 Cuttlely source and release images use native execution. The 1.x runtime is archived at its release tag. Upgrade tests use that exact released writer in a disposable test fixture. The portable recovery helper reads 1.x state, and the distribution preserves the notices for code it retains. Unsupported saved roles require a documented replacement or a rollback to the backed-up 1.x installation. This supersedes D2 and the vendor-maintenance rules in D48 and D49.
+
+## D134. Standard Render deployments pull published images
+
+Supersedes the source-build assumption in D29. The standard Blueprint uses `runtime: image` and a version-pinned published Cuttlely image, with explicit deployment. Stable release preparation promotes the pin; a prerelease retains the stable channel. This avoids relying on hosted source builders to extract the executor’s device entries. An existing service can change source/runtime while retaining its database, disk, environment and original installation key; operators review that conversion and verify actual execution. Structural Blueprint checks do not establish image publication or hosted runtime readiness. Custom digest deployment and optional isolated workers remain operator choices. [Deployment and upgrades](../../docs/how-to/render.md).

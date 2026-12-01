@@ -1,3 +1,9 @@
+## Prebuilt Render deployment
+
+-   `render.yaml` selects the published stable application image with `runtime: image` and explicit deployment, retaining the existing service, database, disk, environment and health settings.
+-   `scripts/version-consistency.mjs`, its fixtures and `scripts/release.test.mjs` promote the image pin during canonical stable release preparation while preserving it for prereleases. `scripts/render-blueprint.mjs` validates the standard pin and deployment settings without requiring a local Dockerfile. These are structural checks, not publication or runtime evidence.
+-   `docs/how-to/render.md`, the native runtime/from-source guides, `docs/upgrading.md` and `CHANGELOG.md` cover version/digest selection, existing-service source conversion, retained state and execution verification. Custom operator digest deployments remain separate from the repository’s standard version pin.
+
 ## Restricted-builder execution provisioning
 
 -   The import menu and wizard frames in `docs/images/bring-your-flows/` and `website/src/guides/flowise-import/import-wizard-upload.png` are actual current local UI captures with synthetic sample data. Their labels match **Import Cuttlely JSON**; the paired website alt text describes both Cuttlely and compatible Flowise exports.
