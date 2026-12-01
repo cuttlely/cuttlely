@@ -1,3 +1,11 @@
+## Bundled general execution
+
+-   `packages/harness/runtime/native-bundled-executor.mjs` and `managed-files/executor_{broker,job,client,confinement,probe}.py`: local transport, private roots, distinct users, mandatory confinement, startup proof and lifecycle cleanup.
+-   `scripts/install-native-executor.py`, `Dockerfile` and `scripts/render-entrypoint.sh`: immutable public runtime assets and automatic deployment startup before the serving-user privilege drop.
+-   `scripts/sync-worker-dockerfile.mjs` and `scripts/native-source-check.mjs`: matching native application/queue-worker builds. `scripts/start-queue-worker.sh` retains worker health and signal handling.
+-   `native-bundled-executor.test.mjs`, `scripts/kraken-general-execution.test.mjs` and its simulated provider: physical language, file, isolation and resource checks, plus authenticated routes and retained downloads. `scripts/kraken-authoring.test.mjs` exercises bounded correction of premature completion without changing existing writers. Release preparation and image publication require actual execution through the default entrypoint.
+-   `docs/reference/kraken-native-runtime.md#run-saved-shell-and-python-workloads-offline`: permissions, standard deployment setup, bounds, session ownership and custom-worker alternatives.
+
 ## Native file authoring
 
 -   The 2.0.2 notices in `CHANGELOG.md`, `docs/upgrading.md`, translated READMEs, launcher/widget READMEs and the how-to index cover bundled authoring, standard on-demand deployment defaults and the explicit strict override.
