@@ -63,7 +63,15 @@ export async function buildNodeManifests(root, { check = false } = {}) {
         return originalWarn.apply(this, args)
     }
     try {
-        if (!check) for (const pack of locations) fs.rmSync(pack.manifestPath, { force: true })
+        if (!check)
+            for (const pack of locations) {
+                // Image-layer export can truncate file mtimes to whole seconds. Normalize the
+                // exact manifest inputs before describing them, so unpacking keeps the cache valid.
+                normalizeManifestTimestamps(pack.nodesDir, '.js')
+                if (pack.credentialsDir && fs.existsSync(pack.credentialsDir))
+                    normalizeManifestTimestamps(pack.credentialsDir, '.credential.js')
+                fs.rmSync(pack.manifestPath, { force: true })
+            }
         const pool = new NodesPool()
         const results = []
         for (const pack of locations) {
@@ -88,6 +96,17 @@ export async function buildNodeManifests(root, { check = false } = {}) {
         fs.renameSync = originalRename
         logger.error = originalError
         logger.warn = originalWarn
+    }
+}
+
+function normalizeManifestTimestamps(directory, suffix) {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+        const file = path.join(directory, entry.name)
+        if (entry.isDirectory()) normalizeManifestTimestamps(file, suffix)
+        else if (file.endsWith(suffix)) {
+            const stat = fs.statSync(file)
+            fs.utimesSync(file, stat.atimeMs / 1000, Math.floor(stat.mtimeMs / 1000))
+        }
     }
 }
 

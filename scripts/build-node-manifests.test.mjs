@@ -11,7 +11,7 @@ const builder = new URL('./build-node-manifests.mjs', import.meta.url).href
 const server = path.join(root, 'packages/server')
 const names = ['components', 'node-pack-vector-stores', 'node-pack-tools-mcp', 'node-pack-caches-memory', 'node-pack-legacy-chains']
 
-function fixture(t, { slim = false, broken = false } = {}) {
+function fixture(t, { slim = false, broken = false, credentials = false } = {}) {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cuttlely-manifest-test-'))
     const count = path.join(directory, 'constructors')
     const files = []
@@ -29,7 +29,10 @@ function fixture(t, { slim = false, broken = false } = {}) {
         const location = path.join(directory, 'packages', name)
         put(
             path.join(location, 'package.json'),
-            JSON.stringify({ name: '@cuttlely/' + name, cuttlely: { nodePack: { nodes: 'dist/nodes' } } })
+            JSON.stringify({
+                name: '@cuttlely/' + name,
+                cuttlely: { nodePack: { nodes: 'dist/nodes', ...(credentials ? { credentials: 'dist/credentials' } : {}) } }
+            })
         )
         const file = path.join(location, 'dist/nodes/Example.js')
         files.push(file)
@@ -42,6 +45,14 @@ function fixture(t, { slim = false, broken = false } = {}) {
                   )},'x'); this.name='example${index}'; this.label='Example'; this.inputs=[]; } init() { return 'ready'; } } module.exports={nodeClass:Example}`
         )
         fs.mkdirSync(path.join(location, 'dist/credentials'), { recursive: true })
+        if (credentials) {
+            const credential = path.join(location, 'dist/credentials/Example.credential.js')
+            files.push(credential)
+            put(
+                credential,
+                `class Example { constructor() { this.name='credential${index}'; this.label='Example'; } } module.exports={credClass:Example}`
+            )
+        }
     }
     const compiled = path.join(directory, 'packages/server/dist')
     put(path.join(directory, 'packages/server/package.json'), '{}')
@@ -135,6 +146,40 @@ test('an omitted node pack image only needs the core manifest', (t) => {
     assert.equal(JSON.parse(build.stdout.trim()).length, 1)
     const checked = f.run(true)
     assert.equal(checked.status, 0, checked.stdout + checked.stderr)
+})
+
+test('node and credential manifests survive an OCI whole-second timestamp round trip without refresh', (t) => {
+    const f = fixture(t, { credentials: true })
+    for (const file of f.files) fs.utimesSync(file, 1700000000.875, 1700000000.875)
+    const build = f.run()
+    assert.equal(build.status, 0, build.stdout + build.stderr)
+    for (const file of f.files) {
+        const stat = fs.statSync(file)
+        assert.equal(stat.mtimeMs, 1700000000000, 'the builder must normalize node and credential source timestamps')
+    }
+    // Image-layer export can use tar headers with whole-second mtimes. Round-trip the actual
+    // generated manifests and source tree, retaining their absolute destination paths.
+    const archive = path.join(f.directory, 'layer.tar')
+    for (const args of [
+        ['--format=ustar', '-cf', archive, '-C', f.directory, 'packages'],
+        ['-xf', archive, '-C', f.directory]
+    ]) {
+        const tar = spawnSync('tar', args, { encoding: 'utf8', timeout: 15000 })
+        assert.equal(tar.status, 0, tar.stdout + tar.stderr)
+    }
+    const before = f.files.map((file) => fs.statSync(file).mtimeMs)
+    const checked = f.run(true)
+    assert.equal(checked.status, 0, checked.stdout + checked.stderr)
+    assert.ok(JSON.parse(checked.stdout.trim()).every((pack) => pack.required === 0 && pack.cached === 2 && pack.moved === 0))
+    assert.deepEqual(
+        f.files.map((file) => fs.statSync(file).mtimeMs),
+        before,
+        '--check must not change source timestamps'
+    )
+    fs.utimesSync(f.files[0], 1700000001.875, 1700000001.875)
+    const stale = f.run(true)
+    assert.notEqual(stale.status, 0, 'a later source timestamp must still fail the immutable image check')
+    assert.equal(fs.statSync(f.files[0]).mtimeMs, 1700000001875, '--check must not repair stale source timestamps')
 })
 
 test('the actual CLI initializes storage without a home or writes outside its temporary directory', (t) => {
