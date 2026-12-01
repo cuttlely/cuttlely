@@ -31,6 +31,31 @@ if [ "$(id -u)" -eq 0 ]; then
         echo "The node user has no home directory" >&2
         exit 1
     fi
+    # A local broker owns the privilege drop and each private execution root.
+    # It inherits no application environment and dies with this serving process.
+    # Never fall back to running model code as the serving uid.
+    if [[ "${CUTTLELY_NATIVE_EXECUTOR:-on}" != off && -f /opt/cuttlely-executor/executor.json ]]; then
+        executor_scripts="$(dirname "$0")/../packages/harness/runtime/managed-files"
+        # Keep private job roots on the assets' filesystem so even hosts with a
+        # separate /run tmpfs can link immutable libraries and device entries.
+        export CUTTLELY_NATIVE_EXECUTOR_SOCKET=/opt/cuttlely-executor-state.sock
+        env -i PATH=/usr/bin:/bin LANG=C.UTF-8 /usr/bin/python3 -I -B "$executor_scripts/executor_broker.py" \
+            /opt/cuttlely-executor /opt/cuttlely-executor-state "$(id -u node)" "$$" &
+        executor_pid=$!
+        for _ in {1..100}; do
+            [[ -S "$CUTTLELY_NATIVE_EXECUTOR_SOCKET" ]] && break
+            if ! kill -0 "$executor_pid" 2>/dev/null; then break; fi
+            sleep 0.05
+        done
+        if ! env -i PATH=/usr/bin:/bin /usr/bin/python3 -I -B "$executor_scripts/executor_probe.py" \
+            "$CUTTLELY_NATIVE_EXECUTOR_SOCKET"; then
+            kill -TERM "$executor_pid" 2>/dev/null || true
+            wait "$executor_pid" || true
+            echo 'The bundled Python and shell sandbox could not start. Check host isolation support or explicitly disable CUTTLELY_NATIVE_EXECUTOR.' >&2
+            exit 1
+        fi
+        echo 'Bundled Python and shell execution is ready.'
+    fi
     export HOME="$node_home"
     export USER=node
     export LOGNAME=node

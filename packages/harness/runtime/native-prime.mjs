@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { stableStringify } from '../flow-graph.mjs'
 import { getHarness } from '../store.mjs'
 import { openNativeNumericCode } from './native-numeric-code.mjs'
+import { bundledExecutorSelected } from './native-bundled-executor.mjs'
 import { artifactFormatsInRequest } from './native-pin-presentation.mjs'
 import { ownedDraftSource, publishedCanvasSource, publishedCallerTryId } from '../canvas-ownership.mjs'
 import { exportedPlaybookCompanions, prepareNativePlaybooks } from './native-playbooks.mjs'
@@ -67,6 +68,11 @@ export function isNativeFileRequest(question) {
 // Python worker. Keep strict preflight for every other missing capability.
 export function nativeRolePinForRequest(roster, engine, question) {
     if (onDemandNativeRoles(engine)) return nativeRolePin(roster)
+    if (engine === 'native' && bundledExecutorSelected() && roster.specialists.some((role) => role.codeExecution || role.shell)) {
+        const gaps = compatibilityGaps(roster, { admitUnavailableTools: true, exportOnly: false, deferRoleGrants: false })
+        if (gaps.every(({ capabilities }) => capabilities.every((capability) => ['code execution', 'shell'].includes(capability))))
+            return nativeRolePin(roster)
+    }
     if (engine !== 'native' || !isNativeFileRequest(question)) return null
     const gaps = compatibilityGaps(roster, { admitUnavailableTools: true, exportOnly: false, deferRoleGrants: false })
     if (
@@ -365,6 +371,7 @@ export async function runNativeToolLoop({
     maxBatchCalls = maxCalls,
     queueCall,
     compactSystem,
+    beforeFinish,
     limitCode
 }) {
     const transcript = [...messages]
@@ -377,6 +384,7 @@ export async function runNativeToolLoop({
     const savedDeclarations = []
     let pendingReads = []
     let remaining = maxCalls
+    let finishRetries = 0
     for (;;) {
         signal?.throwIfAborted()
         if (budget) {
@@ -449,7 +457,13 @@ export async function runNativeToolLoop({
         readResults.push(...pendingReads)
         pendingReads = []
         signal?.throwIfAborted()
-        if (!reply.toolCalls.length) return reply.content
+        if (!reply.toolCalls.length) {
+            const correction = finishRetries < 2 && (await beforeFinish?.())
+            if (!correction) return reply.content
+            finishRetries += 1
+            transcript.push({ role: 'assistant', content: reply.content }, { role: 'user', content: correction })
+            continue
+        }
         if (reply.toolCalls.length > remaining || reply.toolCalls.length > maxBatchCalls)
             throw new HarnessError(limitCode, 'The native agent reached its tool call limit.')
         remaining -= reply.toolCalls.length

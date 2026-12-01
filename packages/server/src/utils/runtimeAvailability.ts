@@ -6,6 +6,7 @@ const availability = require('../../../harness/availability.cjs') as {
     assertRuntimeAvailable: (dataDir?: string) => void
     selectAgentEngine: (name: unknown) => 'native' | 'hermes'
     isNativeFileRequest: (question: unknown) => Promise<boolean>
+    bundledExecutorAvailable: () => Promise<boolean>
     assertSelectedHarnessAvailable: (
         name: unknown,
         target: {
@@ -25,6 +26,7 @@ export const selectAgentEngine = availability.selectAgentEngine
 export const runtimeState = availability.runtimeState
 export const assertRuntimeAvailable = availability.assertRuntimeAvailable
 export const isNativeFileRequest = availability.isNativeFileRequest
+export const bundledExecutorAvailable = availability.bundledExecutorAvailable
 
 /** Runtime refusals also come from the shared runtime as plain errors with these fields. */
 export function isRuntimeUnavailableError(error: unknown): error is Error & {

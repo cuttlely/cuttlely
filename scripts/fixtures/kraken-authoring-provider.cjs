@@ -20,6 +20,7 @@ const question = (messages) => {
         task:
             `Create a ${format.toUpperCase()} file containing the verified source date 2026-10-31 and amount 214934.93.` +
             (body.includes('existing managed writer') ? ' Use the existing managed writer.' : '') +
+            (body.includes('SIMULATE_EARLY_EXIT') ? ' SIMULATE_EARLY_EXIT' : '') +
             (body.includes('SIMULATE_MISSING_OUTPUT') ? ' SIMULATE_MISSING_OUTPUT' : '')
     }
 }
@@ -46,6 +47,11 @@ Module._load = function (request, parent) {
                         }
                         const { format, task } = question(messages)
                         if (names.includes('run_specialist')) return call('run_specialist', { name: 'math', task })
+                        if (
+                            task.includes('SIMULATE_EARLY_EXIT') &&
+                            !messages.some((message) => String(message.content).includes('download has not been created'))
+                        )
+                            return text('The requested file is ready.')
                         if (task.includes('SIMULATE_MISSING_OUTPUT')) return text('Requested file created.')
                         if (task.includes('existing managed writer')) {
                             assert.ok(names.includes('write_file'))

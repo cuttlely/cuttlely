@@ -558,6 +558,7 @@ test('a real run with --local commits, tags and builds, and nothing leaves the m
     assert.match(calls, /pnpm verify/)
     assert.match(calls, /docker build --platform linux\/amd64/)
     assert.match(calls, /docker run -d --name cuttlely-release-check-/)
+    assert.match(calls, /docker run --rm --network none -e CUTTLELY_TEST_BUNDLED_EXECUTOR_REQUIRED=1/)
     assert.doesNotMatch(calls, /docker push|gh release/)
 })
 

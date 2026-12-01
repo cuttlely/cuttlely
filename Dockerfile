@@ -124,6 +124,9 @@ RUN if [ "$INCLUDE_BROWSER" != "0" ] && [ "$INCLUDE_BROWSER" != "1" ]; then \
 COPY --from=build /opt/cuttlely-analysis-assets/ /opt/cuttlely-analysis-assets/
 COPY --from=build /opt/cuttlely-report-assets/ /opt/cuttlely-report-assets/
 COPY --from=build /opt/cuttlely-file-decoder/ /opt/cuttlely-file-decoder/
+COPY scripts/install-native-executor.py /tmp/install-native-executor.py
+RUN python3 -I /tmp/install-native-executor.py /opt/cuttlely-executor /opt/cuttlely-report-assets \
+    && rm /tmp/install-native-executor.py
 # Files remain root-owned so the serving UID cannot replace the native marker or the recovery helper.
 RUN --mount=type=bind,from=build,source=/usr/src/cuttlely,target=/opt/cuttlely-build \
     mkdir -p /usr/src/cuttlely \
