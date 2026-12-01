@@ -21,6 +21,16 @@ def install(destination, report_assets):
         source = Path(source)
         target = root / str(target or source).lstrip("/")
         target.parent.mkdir(parents=True, exist_ok=True)
+        # Dependencies can repeat after their first immutable copy. Recreate the
+        # owned destination instead of requiring root to overwrite a read-only file.
+        try:
+            previous = target.lstat()
+        except FileNotFoundError:
+            pass
+        else:
+            if not stat.S_ISREG(previous.st_mode) or previous.st_uid != os.geteuid() or previous.st_nlink != 1:
+                raise RuntimeError("Unexpected executor asset destination")
+            target.unlink()
         shutil.copyfile(source.resolve(strict=True), target)
         target.chmod(0o555 if os.access(source, os.X_OK) else 0o444)
 
@@ -63,9 +73,8 @@ def install(destination, report_assets):
             shutil.copytree(source, root / location, symlinks=False, dirs_exist_ok=True)
     for name in ("work", "tmp", "dev"):
         (root / name).mkdir()
-    for name, device in (("null", (1, 3)), ("urandom", (1, 9))):
-        os.mknod(root / "dev" / name, stat.S_IFCHR | 0o666, os.makedev(*device))
-        (root / "dev" / name).chmod(0o666 if name == "null" else 0o444)
+    # Image builders can forbid mknod. The trusted runtime broker creates the
+    # real devices in each private job root before dropping its privileges.
     (root / "executor.json").write_text('{"version":1,"network":false}\n')
     for entry in root.rglob("*"):
         if not entry.is_symlink() and not entry.is_char_device():
