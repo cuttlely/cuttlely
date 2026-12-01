@@ -1,6 +1,6 @@
 ## Restricted-builder execution provisioning
 
--   `scripts/install-native-executor.py` builds ordinary immutable runtime files without device-creation privileges. `executor_broker.py` provisions real null and entropy devices only inside trusted private job roots before dropping privileges. `executor_probe.py` verifies their identity and behavior as part of startup qualification. Runtime capability failures remain fatal to bundled sandbox startup. `scripts/native-executor-provisioning.test.mjs` runs the complete installer with device creation denied and is included in full and fast verification.
+-   `scripts/install-native-executor.py` builds ordinary immutable runtime files without device-creation privileges. `executor_broker.py` provisions real null and entropy devices only inside trusted private job roots before dropping privileges. `executor_probe.py` verifies their identity and behavior as part of startup qualification. Runtime capability failures remain fatal to bundled sandbox startup. `scripts/native-executor-provisioning.test.mjs` runs the complete installer with device creation denied and is included in full and fast verification. `capacity-wait.test.mjs` uses controlled clock advances for orchestration and body-identity success fixtures while retaining real child-process backoff, expiry and cancellation checks.
 
 ## Immutable image manifests and test cleanup
 
