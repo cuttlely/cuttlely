@@ -52,6 +52,8 @@ Node 20+ 및 Docker
 
 [10분 만에 시작하기](https://cuttlely.com/quickstart/) · [GitHub에서 스타 주기](https://github.com/cuttlely/cuttlely) · [이미 플로우가 있나요? 가져오세요](https://cuttlely.com/flowise/)
 
+**다음 릴리스** · **2.0.2에서는 내장된 격리 렌더러로 PDF, PowerPoint, Word, Excel, CSV 및 PNG를 생성할 수 있습니다.** [설정 및 제한](./docs/reference/kraken-native-runtime.md#create-downloadable-documents-and-images).
+
 **2.0.1에서는 네이티브 수치 코드로 백그라운드 실행에서 생성한 CSV를 다시 다운로드할 수 있습니다.** [업그레이드 안내](./docs/upgrading.md#upgrading-to-201).
 
 **2.0.0에서는 CHROMATA를 통해 네이티브 에이전트 실행을 지원합니다.** [업그레이드 안내](./docs/upgrading.md#upgrading-to-200).

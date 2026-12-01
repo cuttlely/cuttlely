@@ -1,3 +1,9 @@
+## Native file authoring
+
+The working branch restores explicit PDF, PowerPoint, Word, Excel, CSV and PNG requests for Code Execution specialists with File Access. Bounded renderers use the packaged libraries and existing isolation; general Python and shell keep their separate worker requirements. Positive caller requests, saved-role permissions and publication authority remain required. Generated files include decoded byte counts for retained background delivery. Protected SQL projections and uploaded-data reports retain their existing paths.
+
+Focused checks pass 26 cases, including real PDF/Office/CSV/PNG parsing. The authenticated PostgreSQL application fixture passes 31 successful runs across synchronous Router Mode, Agent Mode, queued execution, scoped public prediction and in-app prediction, including the existing managed CSV writer. It also refuses a claimed file with no output. Retained download bytes and anonymous refusal are checked. Website validation passes 136 tests with ten browser-tool skips and checks 17,835 links across 112 HTML pages. Full verification, protected merge, image publication and live deployment remain separate checks.
+
 ## Canvas JSON imports
 
 Chatflow, Agentflow, Harness and ETL canvases offer **Load Cuttlely JSON** in the gear menu. The Chatflows list offers **Import Cuttlely JSON**. Both open the canvas import dialog and accept Cuttlely exports and compatible Flowise exports. [Canvas JSON import](../../docs/flowise-migration-wizard.md).

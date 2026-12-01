@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { stableStringify } from '../flow-graph.mjs'
 import { getHarness } from '../store.mjs'
 import { openNativeNumericCode } from './native-numeric-code.mjs'
+import { artifactFormatsInRequest } from './native-pin-presentation.mjs'
 import { ownedDraftSource, publishedCanvasSource, publishedCallerTryId } from '../canvas-ownership.mjs'
 import { exportedPlaybookCompanions, prepareNativePlaybooks } from './native-playbooks.mjs'
 import { existingFileDependency, managedFilesReady } from './native-files.mjs'
@@ -56,6 +57,34 @@ export function nativeRolePin(roster) {
 
 export function onDemandNativeRoles(engine) {
     return engine === 'native' && process.env.CUTTLELY_NATIVE_ROLE_POLICY === 'on-demand'
+}
+
+export function isNativeFileRequest(question) {
+    return typeof question === 'string' && question.length <= 6000 && artifactFormatsInRequest(question).length > 0
+}
+
+// A requested bundled file needs the saved code/file permission, not a general
+// Python worker. Keep strict preflight for every other missing capability.
+export function nativeRolePinForRequest(roster, engine, question) {
+    if (onDemandNativeRoles(engine)) return nativeRolePin(roster)
+    if (engine !== 'native' || !isNativeFileRequest(question)) return null
+    const gaps = compatibilityGaps(roster, { admitUnavailableTools: true, exportOnly: false, deferRoleGrants: false })
+    if (
+        !gaps.length ||
+        !gaps.every(({ specialist, capabilities }) => {
+            const role = roster.specialists.find((item) => item.name === specialist)
+            return (
+                role?.codeExecution === true &&
+                role.fileAccess === true &&
+                !role.shell &&
+                !role.browser &&
+                !role.trustedOutputs?.length &&
+                capabilities.every((capability) => capability === 'code execution')
+            )
+        })
+    )
+        return null
+    return nativeRolePin(roster)
 }
 
 export function assertNativeRoleSupported(specialist, approvedBrowserTask = false, verifiedUploadShell = false) {

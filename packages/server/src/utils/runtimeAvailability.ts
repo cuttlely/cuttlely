@@ -5,9 +5,16 @@ const availability = require('../../../harness/availability.cjs') as {
     runtimeState: (dataDir?: string) => string
     assertRuntimeAvailable: (dataDir?: string) => void
     selectAgentEngine: (name: unknown) => 'native' | 'hermes'
+    isNativeFileRequest: (question: unknown) => Promise<boolean>
     assertSelectedHarnessAvailable: (
         name: unknown,
-        target: { record?: unknown; canvas?: RuntimeFlow; workspaceId?: string; readSelection?: () => Promise<CanvasSelection> }
+        target: {
+            record?: unknown
+            canvas?: RuntimeFlow
+            workspaceId?: string
+            readSelection?: () => Promise<CanvasSelection>
+            question?: unknown
+        }
     ) => void | Promise<void>
 }
 
@@ -17,6 +24,7 @@ export const preparesBundledProfiles = availability.preparesBundledProfiles
 export const selectAgentEngine = availability.selectAgentEngine
 export const runtimeState = availability.runtimeState
 export const assertRuntimeAvailable = availability.assertRuntimeAvailable
+export const isNativeFileRequest = availability.isNativeFileRequest
 
 /** Runtime refusals also come from the shared runtime as plain errors with these fields. */
 export function isRuntimeUnavailableError(error: unknown): error is Error & {
@@ -87,8 +95,14 @@ function requestKeepsSavedTeam(flow: RuntimeFlow, overrides: unknown, toolAgent:
 }
 
 /** Check only an authorized flow. Resolve a saved caller target only within its own workspace. */
-export function assertFlowRuntimeAvailable(flow: RuntimeFlow, overrides?: unknown, readSelection?: () => Promise<CanvasSelection>) {
-    if (flow.type === 'HARNESS') return assertSelectedHarnessAvailable(flow.name, { canvas: flow, readSelection })
+export function assertFlowRuntimeAvailable(
+    flow: RuntimeFlow,
+    overrides?: unknown,
+    readSelection?: () => Promise<CanvasSelection>,
+    question?: unknown
+) {
+    const documentRequest = typeof question === 'string' ? { question } : {}
+    if (flow.type === 'HARNESS') return assertSelectedHarnessAvailable(flow.name, { canvas: flow, readSelection, ...documentRequest })
     if (!supervisorUnavailable()) return
     let canvas: CanvasGraph
     try {
@@ -118,7 +132,7 @@ export function assertFlowRuntimeAvailable(flow: RuntimeFlow, overrides?: unknow
         )
     )
         return assertRuntimeAvailable()
-    return Promise.all(names.map((name) => availability.assertSelectedHarnessAvailable(name, { workspaceId: flow.workspaceId }))).then(
-        () => {}
-    )
+    return Promise.all(
+        names.map((name) => availability.assertSelectedHarnessAvailable(name, { workspaceId: flow.workspaceId, ...documentRequest }))
+    ).then(() => {})
 }

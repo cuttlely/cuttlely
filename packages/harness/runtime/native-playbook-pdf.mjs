@@ -4,7 +4,8 @@ import { requestedDocumentFormats } from './native-pin-presentation.mjs'
 import { renderPlaybookPdf } from './native-files.mjs'
 import { workerSlots } from './native-worker-slots.mjs'
 
-const slots = workerSlots(2, 32, 'The published PDF renderer is busy.')
+export const pdfRenderSlots = workerSlots(2, 32, 'The published PDF renderer is busy.')
+const slots = pdfRenderSlots
 const denied = () => new HarnessError('native_unsupported', 'Use a published PDF playbook with the content supplied by this caller.')
 const spec = {
     type: 'function',
@@ -171,6 +172,7 @@ export function openPlaybookPdf(context, specialist, pdfOnly = false) {
                     type: 'pdf',
                     mime: 'application/pdf',
                     base64: result.pdf,
+                    bytes: bytes.length,
                     specialist: specialist.name,
                     mtime: Date.now()
                 }

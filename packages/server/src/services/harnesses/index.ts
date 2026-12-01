@@ -1555,7 +1555,7 @@ const startRun = async (
         dataSource: opts.runtime?.appDataSource,
         canvasRecord: opts.record
     })
-    await assertSelectedHarnessAvailable(name, { record: opts.record || prepared.harness })
+    await assertSelectedHarnessAvailable(name, { record: opts.record || prepared.harness, question: prepared.question })
     const apiKeyId = callerKeyId(opts.caller)
     if (!opts.runtime) await configureRuntime()
     const nestedFlowCaller = opts.nestedFlowCaller ?? nestedFlowCallerFromHarness(opts.caller, opts.sessionUserId)
@@ -1705,9 +1705,9 @@ const startBackgroundRun = async (
             expectedChatflowId: opts.expectedChatflowId
         })
         // Refuse before admission so a key is not charged for a run that cannot start (clients retry on Retry-After).
-        await assertSelectedHarnessAvailable(name, { record: prepared.harness })
+        await assertSelectedHarnessAvailable(name, { record: prepared.harness, question: prepared.question })
         if (opts.admit) opts.caller = await opts.admit()
-        await assertSelectedHarnessAvailable(name, { record: prepared.harness })
+        await assertSelectedHarnessAvailable(name, { record: prepared.harness, question: prepared.question })
         const apiKeyId = callerKeyId(opts.caller)
         const source = opts.source || 'api'
         chatId = typeof body?.chatId === 'string' && body.chatId ? prepared.chatId : `${source}-${randomUUID()}`

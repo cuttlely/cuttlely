@@ -203,7 +203,9 @@ export const authorizePrediction: RequestHandler = authorizeFlowAccess({
         // Multipart fields are still unknown. Runtime admission checks whether the saved flow permits overrides.
         assertFlowRuntimeAvailable(
             chatflow,
-            req.is('multipart/form-data') && getAPIOverrideConfig(chatflow).apiOverrideStatus ? true : req.body?.overrideConfig
+            req.is('multipart/form-data') && getAPIOverrideConfig(chatflow).apiOverrideStatus ? true : req.body?.overrideConfig,
+            undefined,
+            req.body?.question
         ),
     getChatflowId: (req) => req.params.id,
     keyOnly: true,

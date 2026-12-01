@@ -16,7 +16,9 @@ import {
     admittedAgentEngine,
     admittedNativeRolePin,
     nativeRolePin,
+    nativeRolePinForRequest,
     onDemandNativeRoles,
+    isNativeFileRequest,
     selectAgentEngine
 } from './runtime/native-prime.mjs'
 
@@ -56,9 +58,12 @@ export function jobPayload(args) {
     const engine = selectAgentEngine(args.name)
     const actor = serializableNestedFlowCaller(flow.nestedFlowCaller || flow.harnessCaller)
     const identity = actor?.via === 'session' ? actor.tryOwner : actor?.via === 'api_key' ? actor.apiKeyId : undefined
-    const record = engine === 'native' && flow.workspaceId && (onDemandNativeRoles(engine) || identity) ? getHarness(args.name) : null
+    const record =
+        engine === 'native' && flow.workspaceId && (onDemandNativeRoles(engine) || identity || isNativeFileRequest(args.input))
+            ? getHarness(args.name)
+            : null
     const own = record && record.workspaceId === flow.workspaceId
-    const rolePin = own && onDemandNativeRoles(engine) ? nativeRolePin(record) : null
+    const rolePin = own ? nativeRolePinForRequest(record, engine, args.input) : null
     const cancelScope =
         own && identity && record.chatflowId && record.createdAt && record.updatedAt
             ? {

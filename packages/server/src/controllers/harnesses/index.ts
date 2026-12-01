@@ -127,7 +127,7 @@ const createRun = async (req: Request, res: Response, next: NextFunction) => {
         const prepared = await harnessesService.assertRunRequest(req.params.name, req.body || {}, workspaceId, caller, {
             expectedChatflowId
         })
-        await assertSelectedHarnessAvailable(req.params.name, { record: prepared.harness })
+        await assertSelectedHarnessAvailable(req.params.name, { record: prepared.harness, question: prepared.question })
         await completeAccessKeyAdmission(req)
         caller = await harnessCallerFor(req)
     } catch (error) {

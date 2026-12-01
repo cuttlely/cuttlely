@@ -10,11 +10,14 @@ import { statementHash } from './pinned-query.mjs'
 const formats = {
     pptx: 'power\\s?point(?:\\s+(?:presentation|deck))?|pptx',
     pdf: 'pdf(?:\\s+(?:document|report))?',
-    docx: 'word\\s+(?:document|report)|docx',
-    xlsx: 'excel\\s+(?:workbook|spreadsheet|report)|xlsx'
+    docx: 'word\\s+(?:document|report|file)|docx',
+    xlsx: 'excel\\s+(?:workbook|spreadsheet|report|file)|xlsx|xslx',
+    csv: 'csv(?:\\s+(?:file|export))?',
+    png: 'png(?:\\s+(?:image|chart|diagram))?'
 }
-const verb = '(?:create|make|build|generate|export|attach|send|return|provide|deliver|save)'
-const modifier = '(?:(?:a|an|the|one|valid|new|editable|downloadable|requested|real)\\s+){0,5}\\.?'
+const verb = '(?:create|make|build|generate|export|attach|send|return|provide|deliver|save|give(?:\\s+me)?)'
+const pageModifier = '(?:single|one|two|three|four|five|six|seven|eight|nine|ten|[1-9]|1[0-9]|20)[ -](?:page|slide)'
+const modifier = '(?:(?:a|an|the|one|valid|new|editable|downloadable|requested|real|' + pageModifier + ')\\s+){0,5}\\.?'
 const item = modifier + '(?:' + Object.values(formats).join('|') + ')\\b'
 const listSeparator = '(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+)'
 const create = new RegExp(
@@ -27,7 +30,7 @@ const create = new RegExp(
         '(?:' +
         listSeparator +
         item +
-        '){0,3})',
+        '){0,5})',
     'i'
 )
 const choices = Object.entries(formats).map(([format, pattern]) => ({
@@ -37,6 +40,10 @@ const choices = Object.entries(formats).map(([format, pattern]) => ({
 }))
 
 export function requestedDocumentFormats(context) {
+    return requestedArtifactFormats(context).filter((format) => !['csv', 'png'].includes(format))
+}
+
+export function requestedArtifactFormats(context) {
     const request = context.moduleOptions?.nativeSourceTurn?.question
     if (
         context.moduleOptions?.nativeSourceTurn?.directCallerQuestion !== true ||
@@ -49,10 +56,14 @@ export function requestedDocumentFormats(context) {
         request.length > 6000
     )
         return []
-    return documentFormatsInRequest(request)
+    return artifactFormatsInRequest(request)
 }
 
 export function documentFormatsInRequest(request) {
+    return artifactFormatsInRequest(request).filter((format) => !['csv', 'png'].includes(format))
+}
+
+export function artifactFormatsInRequest(request) {
     // Quoted/example/file content and hypothetical work are not a positive caller choice.
     if (
         /<\/?(?:doc|file)\b|[`"“”]|(?:^|\n)\s*>|(?:^|\s)['‘][^\n]+['’](?:\s|[.!?;]|$)/i.test(request) ||

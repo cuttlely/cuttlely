@@ -67,13 +67,13 @@ function assertSelectedHarnessAvailable(name, target) {
     if (!supervisorUnavailable()) return
     if (selectAgentEngine(name) !== 'native') throw unavailable()
     return Promise.all([import('./runtime/native-prime.mjs'), nativeRoster(name, target)]).then(
-        ([{ useNativeSpecialists }, roster]) => {
+        ([{ useNativeSpecialists, nativeRolePinForRequest }, roster]) => {
             try {
                 if (
                     roster?.name === name &&
                     roster.chief?.model?.nodeName &&
                     roster.specialists?.length &&
-                    useNativeSpecialists(roster, 'native')
+                    useNativeSpecialists(roster, 'native', nativeRolePinForRequest(roster, 'native', target?.question))
                 )
                     return
             } catch {
@@ -85,6 +85,11 @@ function assertSelectedHarnessAvailable(name, target) {
             throw unavailable()
         }
     )
+}
+
+async function isNativeFileRequest(question) {
+    const native = await import('./runtime/native-prime.mjs')
+    return native.isNativeFileRequest(question)
 }
 
 async function nativeRoster(name, target) {
@@ -129,5 +134,6 @@ module.exports = {
     assertRuntimeAvailable,
     selectAgentEngine,
     preparesBundledProfiles,
-    assertSelectedHarnessAvailable
+    assertSelectedHarnessAvailable,
+    isNativeFileRequest
 }

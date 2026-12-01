@@ -2,6 +2,8 @@
 
 ## Current release work
 
+The 2.0.2 maintenance candidate restores routine file authoring with bundled renderers and retained-download metadata. Complete the final full gate, protected feature/version merges, exact-version image checks and live canaries before publication. The npm launcher and Render use the same application image and assets. General Python and shell retain their enrolled workers.
+
 Version 1.7.15 ships PostgreSQL disk-loss recovery, a guided migration from local stores and optional S3-compatible storage for application files. [Release notes](https://github.com/cuttlely/cuttlely/releases/tag/v1.7.15) · [Verification](./STATUS.md#1715-release)
 
 Version 1.7.14 ships the staged installation-key rotation, optional startup key guard, configurable specialist SQL attempts, setup and sign-in fixes, and a single status in the import verification alert. [Release notes](https://github.com/cuttlely/cuttlely/releases/tag/v1.7.14) · [Verification and deployment](./STATUS.md#1714-release)

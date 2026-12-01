@@ -1,6 +1,6 @@
 import { Request, Response } from 'express'
 import { assertVerifiedHarnessDelivery, isVerifiedAnswerEvent } from '../../utils/verifiedHarnessDelivery'
-import { assertFlowRuntimeAvailable, selectAgentEngine } from '../../utils/runtimeAvailability'
+import { assertFlowRuntimeAvailable, isNativeFileRequest, selectAgentEngine } from '../../utils/runtimeAvailability'
 import { StatusCodes } from 'http-status-codes'
 import { removeSpecificFileFromUpload } from '@cuttlely/components'
 import { AppError } from '../../errors/appError'
@@ -48,8 +48,8 @@ export async function runHarnessCanvasChat(
     if (
         options.canvas === 'draft' &&
         caller.via === 'session' &&
-        process.env.CUTTLELY_NATIVE_ROLE_POLICY === 'on-demand' &&
-        selectAgentEngine(chatflow.name) === 'native'
+        selectAgentEngine(chatflow.name) === 'native' &&
+        (process.env.CUTTLELY_NATIVE_ROLE_POLICY === 'on-demand' || (await isNativeFileRequest(req.body?.question)))
     ) {
         selection = await flowDraftsService.selectOwnedHarnessDraft({ ...chatflow, type: 'HARNESS' }, tryOwner)
     }
@@ -61,7 +61,8 @@ export async function runHarnessCanvasChat(
                   selection ??= await flowDraftsService.canvasForTestChat(chatflow)
                   return { ...selection, tryOwner }
               }
-            : undefined
+            : undefined,
+        req.body?.question
     )
     await refuseUploads(req)
     const streaming = isStreamingRequest(req)
