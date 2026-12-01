@@ -1,6 +1,7 @@
 """Run one offline task in a disposable container and return confined artifacts."""
 
 import base64
+from contextlib import nullcontext
 import json
 import os
 import re
@@ -61,7 +62,7 @@ def child_limits():
     resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_FILE, MAX_FILE))
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 
-def run(request, workspace="/work", child_setup=child_limits, python=sys.executable, prepare=None, libraries=None):
+def run(request, workspace="/work", child_setup=child_limits, python=sys.executable, prepare=None, libraries=None, retire=None):
     os.chdir(workspace)
     save_inputs(request["files"])
     if prepare:
@@ -77,8 +78,11 @@ def run(request, workspace="/work", child_setup=child_limits, python=sys.executa
     environment = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/work", "TMPDIR": "/tmp",
                    "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}
     with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
-        with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr,
-                              env=environment, preexec_fn=child_setup, start_new_session=True) as child:
+        child = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr,
+                                 env=environment, preexec_fn=child_setup, start_new_session=True)
+        # A failed bundled retirement must propagate to the outer broker rather
+        # than blocking in Popen.__exit__ while an unretired guest is still live.
+        with (nullcontext(child) if retire else child):
             timed_out = False
             try:
                 exit_code = child.wait(timeout=request["timeoutMs"] / 1000)
@@ -86,10 +90,13 @@ def run(request, workspace="/work", child_setup=child_limits, python=sys.executa
                 timed_out = True
                 exit_code = 124
             finally:
-                try:
-                    os.killpg(child.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
+                if retire:
+                    retire()
+                else:
+                    try:
+                        os.killpg(child.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
                 child.wait()
         stdout.seek(0)
         stderr.seek(0)

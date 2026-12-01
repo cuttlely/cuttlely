@@ -132,6 +132,17 @@ jobs:
 
                   await checkImage(process.env.IMAGE_TAG)
                   NODE
+            - name: Verify bundled execution with the restricted hosting capabilities
+              env:
+                  IMAGE_TAG: cuttlely-release-check:${{ github.run_id }}
+              run: >-
+                  docker run --rm --network none --cap-drop=ALL
+                  --cap-add=CHOWN --cap-add=DAC_OVERRIDE --cap-add=FOWNER
+                  --cap-add=SETGID --cap-add=SETUID --cap-add=SYS_CHROOT
+                  --security-opt=no-new-privileges
+                  -e CUTTLELY_TEST_BUNDLED_EXECUTOR_REQUIRED=1
+                  "$IMAGE_TAG" node --test --test-concurrency=1
+                  packages/harness/runtime/native-bundled-executor.test.mjs scripts/kraken-general-execution.test.mjs
             - name: Remove release check image
               env:
                   IMAGE_TAG: cuttlely-release-check:${{ github.run_id }}

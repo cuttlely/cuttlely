@@ -73,8 +73,9 @@ def install(destination, report_assets):
             shutil.copytree(source, root / location, symlinks=False, dirs_exist_ok=True)
     for name in ("work", "tmp", "dev"):
         (root / name).mkdir()
-    # Image builders can forbid mknod. The trusted runtime broker creates the
-    # real devices in each private job root before dropping its privileges.
+    # Ordinary provisioning never creates devices. Docker ADD restores the
+    # fixed archive here. Empty source-install templates retain the runtime
+    # compatibility path on hosts that permit device creation.
     (root / "executor.json").write_text('{"version":1,"network":false}\n')
     for entry in root.rglob("*"):
         if not entry.is_symlink() and not entry.is_char_device():

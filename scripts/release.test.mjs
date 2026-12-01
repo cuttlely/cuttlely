@@ -761,7 +761,7 @@ test('the release image workflow has narrow permissions, pinned actions and env-
     assert.match(checkBuild, /docker image rm "\$IMAGE_TAG" \|\| true/)
     assert.match(checkBuild, /native-build-context\.sh check \/usr\/src\/cuttlely/)
     assert.equal(text.match(/context: \$\{\{ runner\.temp \}\}\/native-release-context/g)?.length, 2)
-    assert.equal(checkBuild.match(/IMAGE_TAG: cuttlely-release-check:\$\{\{ github\.run_id \}\}/g)?.length, 2)
+    assert.equal(checkBuild.match(/IMAGE_TAG: cuttlely-release-check:\$\{\{ github\.run_id \}\}/g)?.length, 3)
     assert.doesNotMatch(checkBuild, /docker image rm[^\n]*\$\{\{/)
     assert.match(text, /if: contains\(steps\.plan\.outputs\.platforms, 'linux\/arm64'\)/)
     const pushBuild = text.slice(text.indexOf('- name: Build and push'), text.indexOf('- name: Inspect pushed image'))

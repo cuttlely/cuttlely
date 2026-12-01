@@ -1,5 +1,6 @@
 """Check actual execution before advertising the local worker to Cuttlely."""
 
+import errno
 import json
 import socket
 import sys
@@ -18,16 +19,35 @@ request = {
               "    assert len(first) == len(second) == 32 and first != second\n"
               "try: socket.socket()\nexcept PermissionError: pass\nelse: raise AssertionError('network')\nprint('executor-ready')"
 }
-with socket.socket(socket.AF_UNIX) as client:
-    client.settimeout(10)
-    client.connect(sys.argv[1])
-    client.sendall((json.dumps({"mode": "run"}) + "\n" + json.dumps(request) + "\n").encode())
-    packet = bytearray()
-    while not packet.endswith(b"\n") and len(packet) <= 65536:
-        block = client.recv(65536)
-        if not block:
-            break
-        packet.extend(block)
-    reply = json.loads(packet)
-    if reply.get("exitCode") != 0 or reply.get("stdout") != "executor-ready\n":
-        sys.exit(125)
+def fail(phase, number=0):
+    number = number if type(number) is int and 0 <= number <= 4095 else 0
+    print("Bundled executor startup failure " + json.dumps({"phase": phase, "errno": number, "signal": 0}, sort_keys=True), file=sys.stderr)
+    return 125
+
+
+def main():
+    try:
+        with socket.socket(socket.AF_UNIX) as client:
+            client.settimeout(10)
+            client.connect(sys.argv[1])
+            client.sendall((json.dumps({"mode": "run"}) + "\n" + json.dumps(request) + "\n").encode())
+            packet = bytearray()
+            while not packet.endswith(b"\n"):
+                block = client.recv(min(4096, 65537 - len(packet)))
+                if not block:
+                    break
+                packet.extend(block)
+                if len(packet) > 65536:
+                    raise ValueError
+            reply = json.loads(packet)
+    except OSError as error:
+        return fail("probe_transport", errno.ETIMEDOUT if isinstance(error, TimeoutError) else error.errno)
+    except (ValueError, TypeError):
+        return fail("probe_protocol")
+    if not isinstance(reply, dict) or reply.get("exitCode") != 0 or reply.get("stdout") != "executor-ready\n":
+        return fail("probe_execution")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

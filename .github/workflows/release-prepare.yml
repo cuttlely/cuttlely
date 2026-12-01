@@ -135,6 +135,15 @@ jobs:
               run: pnpm release "$RELEASE_VERSION" --local
               env:
                   PGPASSWORD: postgres
+            - name: Verify prepared image with the restricted hosting capabilities
+              run: >-
+                  docker run --rm --network none --cap-drop=ALL
+                  --cap-add=CHOWN --cap-add=DAC_OVERRIDE --cap-add=FOWNER
+                  --cap-add=SETGID --cap-add=SETUID --cap-add=SYS_CHROOT
+                  --security-opt=no-new-privileges
+                  -e CUTTLELY_TEST_BUNDLED_EXECUTOR_REQUIRED=1
+                  "ghcr.io/${GITHUB_REPOSITORY,,}:$RELEASE_VERSION" node --test --test-concurrency=1
+                  packages/harness/runtime/native-bundled-executor.test.mjs scripts/kraken-general-execution.test.mjs
             - name: Validate and export the prepared release
               run: |
                   node --input-type=module <<'NODE'
