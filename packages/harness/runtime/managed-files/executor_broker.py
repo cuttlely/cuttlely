@@ -33,7 +33,7 @@ DEVICES = {"null": (1, 3, 0o666), "urandom": (1, 9, 0o444)}
 STARTUP_TIMEOUT = 3.0
 STARTUP_CHILD_TIMEOUT = 2.0
 STARTUP_PHASES = frozenset((
-    "startup_child", "clone_validate", "clone_assets", "clone_devices", "clone_workdirs", "clone_ownership",
+    "startup_child", "startup_root", "clone_validate", "clone_assets", "clone_devices", "clone_workdirs", "clone_ownership",
     "confinement_import", "seccomp_library", "chroot", "setgroups", "setgid", "setuid",
     "no_new_privileges", "dump_protection", "landlock_abi", "landlock_ruleset", "landlock_rules",
     "landlock_enforce", "seccomp_init", "seccomp_rules", "seccomp_load", "resource_limits", "ready",
@@ -100,19 +100,17 @@ def storage_bytes(directory):
     return total
 
 
-def clone_tree(source, destination, phase=None):
-    # Immutable public files are hardlinked; all mutable directories are private.
-    # The uid cannot write/chmod/chown the root-owned links or their directories.
-    note = phase or (lambda _name: None)
-    note("clone_validate")
+def checked_device_directory(directory):
+    metadata = directory.lstat()
+    if not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != 0 or metadata.st_gid != 0 or metadata.st_mode & 0o022:
+        raise RuntimeError("Bundled executor devices require a root-owned directory")
+
+
+def source_device_layout(source):
+    # Validate the entire source layout before either kind of private root is
+    # created. Startup and real execution use exactly the same device rules.
     source_devices = source / "dev"
-
-    def checked_directory(directory):
-        metadata = directory.lstat()
-        if not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != 0 or metadata.st_gid != 0 or metadata.st_mode & 0o022:
-            raise RuntimeError("Bundled executor devices require a root-owned directory")
-
-    checked_directory(source_devices)
+    checked_device_directory(source_devices)
     existing = list(source_devices.iterdir())
     # Device-bearing images can reuse validated real inodes without requiring
     # runtime CAP_MKNOD. Never chmod/chown a linked device: that would change
@@ -125,25 +123,25 @@ def clone_tree(source, destination, phase=None):
         if (not stat.S_ISCHR(metadata.st_mode) or metadata.st_rdev != os.makedev(major, minor)
                 or metadata.st_uid != 0 or metadata.st_gid != 0 or stat.S_IMODE(metadata.st_mode) != mode):
             raise RuntimeError("Invalid bundled executor device")
-    def link(source_file, destination_file, *, follow_symlinks=True):
-        try:
-            os.link(source_file, destination_file, follow_symlinks=follow_symlinks)
-        except OSError as error:
-            # copytree otherwise converts the numeric errno into path-bearing text.
-            raise SetupFailure(error.errno) from None
+    return source_devices, bool(existing)
 
-    note("clone_assets")
-    shutil.copytree(source, destination, copy_function=link, symlinks=True,
-                    ignore=lambda directory, names: names if Path(directory) == source_devices else [])
-    note("clone_devices")
-    devices = destination / "dev"
-    checked_directory(devices)
+
+def link_immutable(source_file, destination_file, *, follow_symlinks=True):
+    try:
+        os.link(source_file, destination_file, follow_symlinks=follow_symlinks)
+    except OSError as error:
+        # copytree otherwise converts the numeric errno into path-bearing text.
+        raise SetupFailure(error.errno) from None
+
+
+def provision_devices(source_devices, devices, existing):
+    checked_device_directory(devices)
     devices.chmod(0o700)
     try:
         for name, (major, minor, mode) in DEVICES.items():
             device = devices / name
             if existing:
-                link(source_devices / name, device, follow_symlinks=False)
+                link_immutable(source_devices / name, device, follow_symlinks=False)
                 original = (source_devices / name).lstat()
                 linked = device.lstat()
                 if (not stat.S_ISCHR(linked.st_mode) or linked.st_rdev != os.makedev(major, minor)
@@ -156,9 +154,45 @@ def clone_tree(source, destination, phase=None):
                 device.chmod(mode)
     finally:
         devices.chmod(0o555)
+
+
+def clone_tree(source, destination, phase=None):
+    # Immutable public files are hardlinked; all mutable directories are private.
+    # The uid cannot write/chmod/chown the root-owned links or their directories.
+    note = phase or (lambda _name: None)
+    note("clone_validate")
+    source_devices, existing = source_device_layout(source)
+    note("clone_assets")
+    shutil.copytree(source, destination, copy_function=link_immutable, symlinks=True,
+                    ignore=lambda directory, names: names if Path(directory) == source_devices else [])
+    note("clone_devices")
+    provision_devices(source_devices, destination / "dev", existing)
     note("clone_workdirs")
     for name in ("work", "tmp"):
         (destination / name).chmod(0o700)
+
+
+def startup_tree(source, destination, phase=None):
+    # This fixed child never executes a guest program. Empty directories still
+    # install every filesystem rule; the following real Python probe exercises
+    # the full immutable template through the unchanged real-job clone path.
+    note = phase or (lambda _name: None)
+    note("clone_validate")
+    source_devices, existing = source_device_layout(source)
+    note("startup_root")
+    destination.mkdir(mode=0o700)
+    readonly = ("bin", "usr", "usr/bin", "lib", "lib64")
+    for name in readonly:
+        (destination / name).mkdir(mode=0o700)
+    note("clone_devices")
+    (destination / "dev").mkdir(mode=0o700)
+    provision_devices(source_devices, destination / "dev", existing)
+    note("clone_workdirs")
+    for name in ("work", "tmp"):
+        (destination / name).mkdir(mode=0o700)
+    for name in readonly:
+        (destination / name).chmod(0o555)
+    destination.chmod(0o555)
 
 
 def startup_confinement(root, uid, phase):
@@ -219,7 +253,7 @@ def startup_self_test(base, state, uid):
                 signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGALRM})
                 signal.setitimer(signal.ITIMER_REAL, STARTUP_CHILD_TIMEOUT)
                 note("startup_child")
-                clone_tree(base, root, phase=note)
+                startup_tree(base, root, phase=note)
                 note("clone_ownership")
                 for name in ("work", "tmp"):
                     os.chown(root / name, uid, uid)
