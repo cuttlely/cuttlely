@@ -1,3 +1,7 @@
+## Real socket delivery in check fixtures
+
+An HTTP response finish event is a local transport handoff, not proof that the client read the body. To test an interrupted response, hold its delivery after the owned check exists and await the actual server disconnect. Keep separate tests for bounded write-error handling and already-read responses. Timer sleeps cannot establish TCP event ordering.
+
 Function-calling fixtures must validate offered tool schemas as well as accepting selected calls. A simulated provider that ignores schemas can pass real file rendering while missing incomplete nested array definitions. Keep every array item typed, provide valid JSON block examples, and verify a live provider before release publication.
 
 # Memory
