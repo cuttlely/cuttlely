@@ -1,5 +1,6 @@
 ## Native file authoring
 
+-   The 2.0.2 notices in `CHANGELOG.md`, `docs/upgrading.md`, translated READMEs, launcher/widget READMEs and the how-to index cover bundled authoring, standard on-demand deployment defaults and the explicit strict override.
 -   `packages/harness/runtime/native-pdf.mjs` and `native-authoring.mjs`: bounded typed authoring tools, current-caller selection, authority rechecks and artifact metadata.
 -   `packages/harness/runtime/managed-files/authored_file.py`: fixed Office, CSV and PNG renderer under the existing file sandbox. PDFs use the packaged ReportLab component.
 -   `packages/harness/runtime/native-file-blocks.mjs` and `native-file-schema.test.mjs`: complete nested array schemas for function-calling providers, with JSON block examples and contract checks for new authoring and existing published PDFs.
