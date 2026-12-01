@@ -69,6 +69,15 @@ jobs:
               run: docker run --rm --network none --read-only --user 12345:0 --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=64m --entrypoint node cuttlely scripts/build-node-manifests.mjs --check
             - name: Verify bundled Python and shell through the default entrypoint
               run: docker run --rm --network none -e CUTTLELY_TEST_BUNDLED_EXECUTOR_REQUIRED=1 cuttlely node --test --test-concurrency=1 packages/harness/runtime/native-bundled-executor.test.mjs scripts/kraken-general-execution.test.mjs
+            - name: Verify bundled execution with the restricted hosting capabilities
+              run: >-
+                  docker run --rm --network none --cap-drop=ALL
+                  --cap-add=CHOWN --cap-add=DAC_OVERRIDE --cap-add=FOWNER
+                  --cap-add=SETGID --cap-add=SETUID --cap-add=SYS_CHROOT
+                  --security-opt=no-new-privileges
+                  -e CUTTLELY_TEST_BUNDLED_EXECUTOR_REQUIRED=1
+                  cuttlely node --test --test-concurrency=1
+                  packages/harness/runtime/native-bundled-executor.test.mjs scripts/kraken-general-execution.test.mjs
             - name: Run signed teams and recover data through the restricted release image
               run: bash scripts/container-storage-recovery.sh cuttlely
             - name: Verify the offline native analysis and report components

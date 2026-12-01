@@ -35,7 +35,8 @@ ENV NODE_OPTIONS=--max-old-space-size=8192
 WORKDIR /usr/src/cuttlely
 
 COPY . .
-RUN bash scripts/native-build-context.sh check .
+RUN bash scripts/native-build-context.sh check . \
+    && python3 -I scripts/build-native-executor-devices.py --check
 RUN python3 scripts/install-native-file-decoder.py /opt/cuttlely-file-decoder \
     && python3 scripts/install-native-report-assets.py /opt/cuttlely-report-assets \
     && python3 scripts/install-native-analysis-assets.py /opt/cuttlely-analysis-assets
@@ -128,6 +129,10 @@ COPY --from=build /opt/cuttlely-file-decoder/ /opt/cuttlely-file-decoder/
 COPY scripts/install-native-executor.py /tmp/install-native-executor.py
 RUN python3 -I /tmp/install-native-executor.py /opt/cuttlely-executor /opt/cuttlely-report-assets \
     && rm /tmp/install-native-executor.py
+# ADD restores fixed device metadata through the builder's file operation. RUN
+# and the serving container do not need permission to create device nodes.
+ADD scripts/native-executor-devices.tar /opt/cuttlely-executor/dev/
+RUN python3 -I -c 'import os, stat; from pathlib import Path; root=Path("/opt/cuttlely-executor/dev"); directory=root.lstat(); expected={"null":(3,0o666),"urandom":(9,0o444)}; assert stat.S_ISDIR(directory.st_mode) and directory.st_uid==0 and directory.st_gid==0 and not directory.st_mode&0o022 and set(os.listdir(root))==set(expected), "Image builder must restore a real root-owned executor device directory"; assert all(stat.S_ISCHR((m := (root/name).lstat()).st_mode) and m.st_uid==0 and m.st_gid==0 and stat.S_IMODE(m.st_mode)==mode and m.st_rdev==os.makedev(1,minor) for name,(minor,mode) in expected.items()), "Image builder must restore real root-owned executor character devices"'
 # Files remain root-owned so the serving UID cannot replace the native marker or the recovery helper.
 RUN --mount=type=bind,from=build,source=/usr/src/cuttlely,target=/opt/cuttlely-build \
     mkdir -p /usr/src/cuttlely \

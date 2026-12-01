@@ -1,6 +1,7 @@
 """Supervise one confined Python interpreter for one signed delegation."""
 
 import base64
+from contextlib import nullcontext
 import ctypes
 import json
 import os
@@ -157,7 +158,7 @@ def output_files():
     return files
 
 
-def main(workspace="/work", child_setup=None, python=sys.executable, prepare=None):
+def main(workspace="/work", child_setup=None, python=sys.executable, prepare=None, retire=None):
     # The kernel has the same unprivileged uid inside the container. Keep the
     # supervisor's descriptors inaccessible via procfs even to that uid.
     if ctypes.CDLL(None).prctl(4, 0, 0, 0, 0) != 0:  # PR_SET_DUMPABLE
@@ -175,9 +176,10 @@ def main(workspace="/work", child_setup=None, python=sys.executable, prepare=Non
     environment = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/work", "TMPDIR": "/tmp",
                    "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}
 
-    with subprocess.Popen([python, "-I", "-S", "-B", "-c", KERNEL], stdin=subprocess.PIPE,
-                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=environment,
-                          preexec_fn=child_setup, start_new_session=True) as kernel:
+    kernel = subprocess.Popen([python, "-I", "-S", "-B", "-c", KERNEL], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=environment,
+                              preexec_fn=child_setup, start_new_session=True)
+    with (nullcontext(kernel) if retire else kernel):
         try:
             for cell in range(1, MAX_CELLS + 1):
                 request = first if cell == 1 else read_frame(sys.stdin.buffer, 256 * 1024)
@@ -209,9 +211,18 @@ def main(workspace="/work", child_setup=None, python=sys.executable, prepare=Non
                 print(json.dumps({**result, "files": published}, ensure_ascii=False), flush=True)
         finally:
             try:
-                os.killpg(kernel.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+                if retire:
+                    retire()
+                    kernel.wait()
+                else:
+                    try:
+                        os.killpg(kernel.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+            finally:
+                if retire:
+                    kernel.stdin.close()
+                    kernel.stdout.close()
 
 
 if __name__ == "__main__":
