@@ -1,3 +1,7 @@
+## Fixed startup proof and actual execution
+
+A nonexecuting confinement and retirement self-test does not need the full interpreter and library tree. Prepare every policy directory and the same validated devices without traversing the asset tree; keep the fixed child's self-retirement guard and the parent's confirmed cleanup. The following actual Python probe and ordinary jobs must still use the full template. A timeout at `clone_assets` proves neither device availability nor the cause of the delay. A diagnostic rejected by its source-provenance check yields no device or timing evidence, even if the platform reports successful job completion.
+
 ## Image qualification and hosted extraction
 
 A Docker `ADD` file operation can succeed on CI and still fail while extracting character-device entries on a hosted source builder. An archive metadata check and a passing restricted-capability runtime suite do not prove that another builder can materialize those image layers. Use a qualified prebuilt image when source extraction is refused, then verify actual target startup and execution before calling the deployment successful.
