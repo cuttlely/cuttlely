@@ -228,76 +228,78 @@ describe('capped read aligns to the next log record', () => {
         expect(shown).not.toContain('cuttlely-test')
     })
 
-    test('every cut offset of each fixture key stays free of body, iv, and footer', async () => {
-        const row = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/ABCDEF'
-        const short = 'abc12Q'
-        const fixtures = [
-            {
-                id: 'pkcs1',
-                iv: IV,
-                body: BODY + BODY,
-                lines: [
-                    banner('BEGIN', 'RSA PRIVATE KEY'),
-                    'Proc-Type: 4,ENCRYPTED',
-                    'DEK-Info: DES-EDE3-CBC,' + IV,
-                    '',
-                    BODY,
-                    BODY,
-                    banner('END', 'RSA PRIVATE KEY')
-                ]
-            },
-            {
-                id: 'pkcs8',
-                iv: '',
-                body: BODY + BODY,
-                lines: [banner('BEGIN', 'PRIVATE KEY'), BODY, BODY, banner('END', 'PRIVATE KEY')]
-            },
-            {
-                id: 'openssh',
-                iv: '',
-                body: row + short,
-                lines: [banner('BEGIN', 'OPENSSH PRIVATE KEY'), row, row, short, banner('END', 'OPENSSH PRIVATE KEY')]
-            },
-            {
-                id: 'ec',
-                iv: IV,
-                body: BODY + BODY,
-                lines: [
-                    banner('BEGIN', 'EC PRIVATE KEY'),
-                    'Proc-Type: 4,ENCRYPTED',
-                    'DEK-Info: DES-EDE3-CBC,' + IV,
-                    '',
-                    BODY,
-                    BODY,
-                    banner('END', 'EC PRIVATE KEY')
-                ]
-            }
-        ]
-        const pieces = (value: string, size: number) => {
-            const found: string[] = []
-            for (let index = 0; index + size <= value.length; index += 1) found.push(value.slice(index, index + size))
-            return found
+    // Each key/newline combination retains its own default test budget and checks every offset.
+    const row = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/ABCDEF'
+    const short = 'abc12Q'
+    const fixtures = [
+        {
+            id: 'pkcs1',
+            iv: IV,
+            body: BODY + BODY,
+            lines: [
+                banner('BEGIN', 'RSA PRIVATE KEY'),
+                'Proc-Type: 4,ENCRYPTED',
+                'DEK-Info: DES-EDE3-CBC,' + IV,
+                '',
+                BODY,
+                BODY,
+                banner('END', 'RSA PRIVATE KEY')
+            ]
+        },
+        {
+            id: 'pkcs8',
+            iv: '',
+            body: BODY + BODY,
+            lines: [banner('BEGIN', 'PRIVATE KEY'), BODY, BODY, banner('END', 'PRIVATE KEY')]
+        },
+        {
+            id: 'openssh',
+            iv: '',
+            body: row + short,
+            lines: [banner('BEGIN', 'OPENSSH PRIVATE KEY'), row, row, short, banner('END', 'OPENSSH PRIVATE KEY')]
+        },
+        {
+            id: 'ec',
+            iv: IV,
+            body: BODY + BODY,
+            lines: [
+                banner('BEGIN', 'EC PRIVATE KEY'),
+                'Proc-Type: 4,ENCRYPTED',
+                'DEK-Info: DES-EDE3-CBC,' + IV,
+                '',
+                BODY,
+                BODY,
+                banner('END', 'EC PRIVATE KEY')
+            ]
         }
+    ]
+    const pieces = (value: string, size: number) => {
+        const found: string[] = []
+        for (let index = 0; index + size <= value.length; index += 1) found.push(value.slice(index, index + size))
+        return found
+    }
+    const cutCases = fixtures.flatMap((fixture) => [
+        { fixture, nl: '\n', name: `${fixture.id} with newlines` },
+        { fixture, nl: '', name: `${fixture.id} without newlines` }
+    ])
+
+    test.each(cutCases)('every cut offset of $name stays free of body, iv, and footer', async ({ fixture, nl }) => {
         // Seed 0 walks every byte offset once. The same offsets are checked with and without newlines.
         const seed = 0
-        for (const fixture of fixtures) {
-            for (const nl of ['\n', '']) {
-                const key = wrapped(fixture.lines, nl)
-                const forbidden = [...pieces(fixture.body, 16), ...pieces(fixture.iv, 8), '-----END']
-                for (let step = 0; step < key.length; step += 1) {
-                    const offset = (seed + step) % key.length
-                    const result = await readFrom(key.slice(offset) + '\n' + INFO + '\n')
-                    const shown = result.lines.join('\n')
-                    expect(result.truncated).toBe(true)
-                    expect(shown).toContain('oven recovered')
-                    for (const piece of forbidden) {
-                        if (piece && shown.includes(piece)) {
-                            throw new Error(`${fixture.id} nl=${nl === '\n'} offset=${offset} still shows ${piece}`)
-                        }
-                    }
-                    expect(shown).not.toContain('[secret hidden]')
+        const key = wrapped(fixture.lines, nl)
+        const forbidden = [...pieces(fixture.body, 16), ...pieces(fixture.iv, 8), '-----END']
+        for (let step = 0; step < key.length; step += 1) {
+            const offset = (seed + step) % key.length
+            const result = await readFrom(key.slice(offset) + '\n' + INFO + '\n')
+            const shown = result.lines.join('\n')
+            expect(result.truncated).toBe(true)
+            expect(shown).toContain('oven recovered')
+            for (const piece of forbidden) {
+                if (piece && shown.includes(piece)) {
+                    throw new Error(`${fixture.id} nl=${nl === '\n'} offset=${offset} still shows ${piece}`)
                 }
             }
+            expect(shown).not.toContain('[secret hidden]')
         }
     })
 })

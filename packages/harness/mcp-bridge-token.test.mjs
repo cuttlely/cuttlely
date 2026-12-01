@@ -7,11 +7,17 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cuttlely-bridge-token-'))
+const dataDirIdentity = fs.lstatSync(dataDir)
+after(() => {
+    const current = fs.lstatSync(dataDir)
+    assert.ok(current.isDirectory() && current.dev === dataDirIdentity.dev && current.ino === dataDirIdentity.ino)
+    fs.rmSync(dataDir, { recursive: true, force: true })
+})
 const hermesHome = path.join(dataDir, 'custom-hermes')
 process.env.CUTTLELY_DATA_DIR = dataDir
 process.env.CUTTLELY_HERMES_HOME = hermesHome

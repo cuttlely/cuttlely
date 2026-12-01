@@ -67,6 +67,7 @@ function canvasNode(id: string, name: string, category: string, inputs: Record<s
 
 describe('graph run traces', () => {
     let dir: string
+    let previousDataDir: string | undefined
     let memory: { spans: () => FinishedTraceSpan[]; reset: () => void }
     let multiFile: string
     let seqFile: string
@@ -74,6 +75,8 @@ describe('graph run traces', () => {
     beforeAll(() => {
         memory = installInMemoryTraces()
         dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cuttlely-graph-traces-'))
+        previousDataDir = process.env.CUTTLELY_DATA_DIR
+        process.env.CUTTLELY_DATA_DIR = dir
         multiFile = path.join(dir, 'multi.js')
         seqFile = path.join(dir, 'seq.js')
         const anchor = JSON.stringify(path.join(__dirname, 'graphTraces.test.ts'))
@@ -274,10 +277,16 @@ describe('graph run traces', () => {
     })
 
     afterAll(async () => {
+        // A successful flow dynamically imports itWorked, which queues its notification.
+        // Drain both turns before removing its settings fixture or finishing the Jest scope.
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        await new Promise<void>((resolve) => setImmediate(resolve))
         clearTraceEnv()
         delete (global as { __cuttlelySeqMemory?: unknown }).__cuttlelySeqMemory
         delete (global as { __cuttlelySeqRound?: unknown }).__cuttlelySeqRound
         await shutdownCuttlelyTraces()
+        if (previousDataDir === undefined) delete process.env.CUTTLELY_DATA_DIR
+        else process.env.CUTTLELY_DATA_DIR = previousDataDir
         fs.rmSync(dir, { recursive: true, force: true })
     })
 
