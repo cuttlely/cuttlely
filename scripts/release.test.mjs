@@ -612,6 +612,7 @@ test('a minor release bumps both package files; then a resumed run drafts, and -
     for (const file of VERSION_FILES) {
         assert.equal(JSON.parse(fs.readFileSync(path.join(f.repo, file), 'utf8')).version, '1.1.0', file)
     }
+    assert.match(fs.readFileSync(path.join(f.repo, 'render.yaml'), 'utf8'), /url: ghcr\.io\/cuttlely\/cuttlely:1\.1\.0\n/)
     res = f.runRelease(['1.1.0', '--local-image', '--push', '--publish', '--skip-image-check'])
     assert.equal(res.code, 0, res.out)
     assert.match(res.out, /Resuming: v1\.1\.0 is already on this commit/)
@@ -651,6 +652,8 @@ test('a local prerelease keeps stable install pins and builds only the preview i
     assert.equal(result.code, 0, result.out)
     const changed = sh(f.repo, 'git', ['diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD'])
     assert.ok(!changed.split('\n').includes('README.md'))
+    assert.ok(!changed.split('\n').includes('render.yaml'))
+    assert.match(fs.readFileSync(path.join(f.repo, 'render.yaml'), 'utf8'), /url: ghcr\.io\/cuttlely\/cuttlely:1\.0\.0\n/)
     assert.match(fs.readFileSync(path.join(f.repo, 'packages/cli/README.md'), 'utf8'), /npx cuttlely@2\.0\.0-rc\.1 start/)
     assert.match(f.calls(), /-t ghcr\.io\/acme\/cuttlely:2\.0\.0-rc\.1/)
     assert.doesNotMatch(f.calls(), /-t ghcr\.io\/acme\/cuttlely:latest/)

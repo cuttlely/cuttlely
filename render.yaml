@@ -1,8 +1,10 @@
 # Cuttlely on Render. This file describes a stack you can apply from the
 # Dashboard. Do not deploy it from CI. Review it before you apply it.
 #
-# One web service runs Cuttlely with the CHROMATA native runtime in the same
-# container (scripts/start-cuttlely.sh). Render sets PORT.
+# One web service pulls the released Cuttlely image with the CHROMATA native
+# runtime in the same container (scripts/start-cuttlely.sh). Render sets PORT.
+# The protected release builds the image; Render does not rebuild it. Update
+# the release pin and deploy the image explicitly when upgrading.
 # The process binds HOST 0.0.0.0. Do not set PORT here.
 #
 # Cuttlely does not read DATABASE_URL. packages/server/src/DataSource.ts uses
@@ -45,39 +47,18 @@ databases:
 services:
     - type: web
       name: cuttlely
-      runtime: docker
+      runtime: image
       region: oregon
       # Standard has one CPU and 2 GB of RAM for a trial with light QA.
       # Start at 2c-4g for general use. Concurrent evaluations and Chromium may need 2c-8g.
       plan: 1c-2g
-      branch: main
-      # commit deploys every push to main. autoDeploy: true is the old field name.
-      autoDeployTrigger: commit
-      # Skip the build and deploy when a push only touches files the image does
-      # not use. website/ is in .dockerignore. The root Markdown files listed
-      # here are not read at runtime. Other Markdown stays out of this list on
-      # purpose: the bundled handbook ETL sample indexes README.md, AGENTS.md
-      # and the .md files under docs/ and samples/ from the image. Native teams
-      # also load their saved instructions and assigned playbooks at runtime.
-      buildFilter:
-          ignoredPaths:
-              - website/**
-              - docs/images/**
-              - ARCHITECTURE.md
-              - CHANGELOG.md
-              - CODE_OF_CONDUCT.md
-              - CONTRIBUTING.md
-              - CREDITS.md
-              - FAQ.md
-              - README.ja.md
-              - README.ko.md
-              - SECURITY.md
-              - SUPPORT.md
+      image:
+          url: ghcr.io/cuttlely/cuttlely:2.0.1
+      # Image-backed services require an explicit deploy; moving a tag does not deploy it.
+      autoDeployTrigger: 'off'
       # Application liveness keeps UI traffic available during agent runtime recovery.
       # Use /api/v1/ping separately for strict agent readiness.
       healthCheckPath: /api/v1/ping/live
-      dockerfilePath: ./Dockerfile
-      dockerContext: .
       numInstances: 1
       disk:
           name: cuttlely-data

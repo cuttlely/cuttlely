@@ -20,7 +20,7 @@ secret='NOT_FOR_OPERATOR_LOGS'
 keeper=subprocess.Popen([sys.executable,'-c','import time; time.sleep(30)'])
 results=[]
 try:
- for phase,number,behavior in [('ready',0,'ok'),('clone_assets',errno.EXDEV,'clone'),('clone_devices',errno.EPERM,'clone'),('chroot',errno.EPERM,'error'),('setuid',errno.EPERM,'error'),('landlock_abi',errno.ENOSYS,'error'),('seccomp_load',errno.EACCES,'error'),('chroot',errno.ETIMEDOUT,'timeout'),('chroot',0,'signal'),('startup_protocol',errno.EPROTO,'unknown'),('startup_protocol',errno.EPROTO,'oversized'),('startup_cleanup',errno.EACCES,'cleanup')]:
+ for phase,number,behavior in [('ready',0,'ok'),('startup_root',errno.ENOSPC,'clone'),('clone_devices',errno.EPERM,'clone'),('chroot',errno.EPERM,'error'),('setuid',errno.EPERM,'error'),('landlock_abi',errno.ENOSYS,'error'),('seccomp_load',errno.EACCES,'error'),('chroot',errno.ETIMEDOUT,'timeout'),('chroot',0,'signal'),('startup_protocol',errno.EPROTO,'unknown'),('startup_protocol',errno.EPROTO,'oversized'),('startup_cleanup',errno.EACCES,'cleanup')]:
   with tempfile.TemporaryDirectory(prefix='executor-startup-') as temporary:
    state=pathlib.Path(temporary);sentinel=state/'unrelated';sentinel.write_text('preserve');pids=[]
    original_fork=os.fork;original_write=os.write
@@ -31,8 +31,8 @@ try:
    def clone(_base,root,phase=None):
     phase('clone_validate');root.mkdir()
     for name in ('work','tmp'):(root/name).mkdir()
-    phase('clone_assets')
-    if behavior=='clone' and number==errno.EXDEV:raise OSError(number,secret)
+    phase('startup_root')
+    if behavior=='clone' and number==errno.ENOSPC:raise OSError(number,secret)
     phase('clone_devices')
     if behavior=='clone':raise OSError(number,secret)
    def confine(_root,_uid,note):
@@ -46,7 +46,7 @@ try:
     return original_write(fd,data)
    output=io.StringIO();descriptors=len(os.listdir('/proc/self/fd'))
    with contextlib.ExitStack() as stack:
-    stack.enter_context(patch.object(broker,'clone_tree',clone));stack.enter_context(patch.object(broker,'startup_confinement',confine))
+    stack.enter_context(patch.object(broker,'startup_tree',clone));stack.enter_context(patch.object(broker,'clone_tree',side_effect=AssertionError('full asset clone reached bootstrap')));stack.enter_context(patch.object(broker,'startup_confinement',confine))
     stack.enter_context(patch.object(broker,'processes',lambda _uid:[]));stack.enter_context(patch.object(broker,'STARTUP_TIMEOUT',0.08))
     stack.enter_context(patch.object(os,'chown',lambda *_args:None));stack.enter_context(patch.object(os,'fork',fork));stack.enter_context(patch.object(os,'write',write))
     stack.enter_context(patch.object(broker._signals,'retire_child',lambda pid,_uid,**_kwargs:(os.kill(pid,signal.SIGKILL),True)[1]))
@@ -163,6 +163,55 @@ print(json.dumps({'runtimeMknodUnused':True,'sourcePermissionsAndBytesUnchanged'
     })
 })
 
+test('the fixed startup root installs every policy path without traversing or linking the asset tree', () => {
+    const result = python(`import importlib.util,json,os,pathlib,shutil,stat,sys,tempfile,types
+from unittest.mock import patch
+spec=importlib.util.spec_from_file_location('broker',pathlib.Path(sys.argv[1])/'executor_broker.py')
+b=importlib.util.module_from_spec(spec);spec.loader.exec_module(b)
+with tempfile.TemporaryDirectory(prefix='executor-minimal-startup-') as temporary:
+ parent=pathlib.Path(temporary);source=parent/'image';source.mkdir();target=parent/'startup'
+ for name in ('dev','usr','usr/lib','work','tmp'):(source/name).mkdir()
+ asset=source/'usr/lib/immutable';asset.write_text('full Python template stays outside the fixed bootstrap');asset.chmod(0o444)
+ modes={'null':0o666,'urandom':0o444};minors={'null':3,'urandom':9}
+ for name,mode in modes.items():(source/'dev'/name).write_text('public '+name);(source/'dev'/name).chmod(mode)
+ original_lstat=pathlib.Path.lstat;original_chmod=os.chmod;original_link=os.link;original_iterdir=pathlib.Path.iterdir
+ device_paths={folder/'dev'/name for folder in (source,target) for name in modes};before={name:original_lstat(source/'dev'/name) for name in modes};asset_before=original_lstat(asset);links=[];phases=[]
+ def metadata(path,*args,**kwargs):
+  value=original_lstat(path,*args,**kwargs)
+  if path not in device_paths and path not in (source/'dev',target/'dev'):return value
+  fields={key:getattr(value,key) for key in ['st_mode','st_uid','st_gid','st_rdev','st_dev','st_ino','st_nlink']};fields['st_uid']=fields['st_gid']=0
+  if path in device_paths:fields['st_mode']=stat.S_IFCHR|stat.S_IMODE(value.st_mode);fields['st_rdev']=os.makedev(1,minors[path.name])
+  return types.SimpleNamespace(**fields)
+ def link(start,end,**kwargs):
+  assert pathlib.Path(start) in {source/'dev'/name for name in modes} and kwargs=={'follow_symlinks':False}
+  links.append(pathlib.Path(start).name);return original_link(start,end,**kwargs)
+ def chmod(path,*args,**kwargs):
+  assert pathlib.Path(path) not in device_paths,'linked device chmod attempted'
+  return original_chmod(path,*args,**kwargs)
+ def iterdir(path):
+  assert path!=source,'full template traversal reached fixed bootstrap'
+  return original_iterdir(path)
+ try:
+  with patch.object(pathlib.Path,'lstat',metadata),patch.object(pathlib.Path,'iterdir',iterdir),patch.object(os,'link',side_effect=link),patch.object(os,'mknod',side_effect=AssertionError('runtime mknod attempted')),patch.object(os,'chown',side_effect=AssertionError('linked device chown attempted')),patch.object(os,'chmod',side_effect=chmod),patch.object(b.shutil,'copytree',side_effect=AssertionError('full asset copy reached fixed bootstrap')):b.startup_tree(source,target,phase=phases.append)
+  assert sorted(links)==['null','urandom']
+  assert phases==['clone_validate','startup_root','clone_devices','clone_workdirs']
+  assert sorted(str(path.relative_to(target)) for path in target.rglob('*'))==['bin','dev','dev/null','dev/urandom','lib','lib64','tmp','usr','usr/bin','work']
+  for name in ('','bin','usr','usr/bin','lib','lib64','dev'):assert stat.S_IMODE(original_lstat(target/name).st_mode)==0o555
+  for name in ('work','tmp'):assert stat.S_IMODE(original_lstat(target/name).st_mode)==0o700
+  for name,mode in modes.items():
+   old=original_lstat(source/'dev'/name);new=original_lstat(target/'dev'/name)
+   assert (old.st_dev,old.st_ino)==(new.st_dev,new.st_ino) and stat.S_IMODE(old.st_mode)==mode
+  assert original_lstat(asset)==asset_before
+ finally:
+  if target.exists():
+   for path in target.rglob('*'):
+    if path.is_dir():path.chmod(0o700)
+   target.chmod(0o700);shutil.rmtree(target)
+ for name in modes:assert original_lstat(source/'dev'/name).st_nlink==before[name].st_nlink
+print(json.dumps({'onlyTwoDeviceLinks':True,'assetTreeUntouched':True,'completePolicyPaths':True,'privateCleanup':True}))`)
+    assert.deepEqual(result, { onlyTwoDeviceLinks: true, assetTreeUntouched: true, completePolicyPaths: true, privateCleanup: true })
+})
+
 test('invalid image device layouts fail before creating the private clone', () => {
     const result = python(`import importlib.util,json,os,pathlib,stat,sys,tempfile,types
 from unittest.mock import patch
@@ -194,14 +243,16 @@ for fault in ['partial','extra','regular','symlink','owner','mode','number','dir
      if fault=='mode':fields['st_mode']=stat.S_IFCHR|0o600
      if fault=='number':fields['st_rdev']=os.makedev(1,5)
    return types.SimpleNamespace(**fields)
-  with patch.object(pathlib.Path,'lstat',metadata),patch.object(os,'mknod',side_effect=AssertionError('mknod reached invalid input')):
-   try:b.clone_tree(source,target)
-   except RuntimeError:pass
-   else:raise AssertionError('invalid device layout accepted: '+fault)
-  assert not target.exists()
-  results.append(fault)
+  for prepare in (b.clone_tree,b.startup_tree):
+   target=parent/prepare.__name__
+   with patch.object(pathlib.Path,'lstat',metadata),patch.object(os,'mknod',side_effect=AssertionError('mknod reached invalid input')):
+    try:prepare(source,target)
+    except RuntimeError:pass
+    else:raise AssertionError('invalid device layout accepted: '+fault)
+   assert not target.exists()
+   results.append(prepare.__name__+':'+fault)
 print(json.dumps(results))`)
-    assert.equal(result.length, 9)
+    assert.equal(result.length, 18)
 })
 
 test('the fixed bootstrap retires itself when cross-uid signals are unavailable', () => {
@@ -223,7 +274,7 @@ def confine(_root,_uid,note):
 with tempfile.TemporaryDirectory(prefix='executor-startup-alarm-') as temporary:
  state=pathlib.Path(temporary);sentinel=state/'unrelated';sentinel.write_text('preserve')
  output=io.StringIO();descriptors=len(os.listdir('/proc/self/fd'))
- with patch.object(broker,'clone_tree',clone),patch.object(broker,'startup_confinement',confine),patch.object(broker,'processes',lambda _uid:[]),patch.object(broker,'STARTUP_TIMEOUT',0.5),patch.object(broker,'STARTUP_CHILD_TIMEOUT',0.08),patch.object(os,'chown',lambda *_args:None),patch.object(os,'fork',fork),patch.object(os,'kill',side_effect=PermissionError(errno.EPERM,'NOT_FOR_OPERATOR_LOGS')) as kill:
+ with patch.object(broker,'startup_tree',clone),patch.object(broker,'clone_tree',side_effect=AssertionError('full asset clone reached bootstrap')),patch.object(broker,'startup_confinement',confine),patch.object(broker,'processes',lambda _uid:[]),patch.object(broker,'STARTUP_TIMEOUT',0.5),patch.object(broker,'STARTUP_CHILD_TIMEOUT',0.08),patch.object(os,'chown',lambda *_args:None),patch.object(os,'fork',fork),patch.object(os,'kill',side_effect=PermissionError(errno.EPERM,'NOT_FOR_OPERATOR_LOGS')) as kill:
   started=time.monotonic()
   with contextlib.redirect_stderr(output):assert not broker.startup_self_test(state,state,os.getuid())
   assert time.monotonic()-started<1
@@ -266,7 +317,7 @@ for behavior,number in [('sent',0),('gone',errno.ESRCH),('denied',errno.EPERM),(
   raise OSError(number,'NOT_FOR_OPERATOR_LOGS')
  with tempfile.TemporaryDirectory(prefix='executor-startup-retirement-') as temporary:
   state=pathlib.Path(temporary);output=io.StringIO()
-  with patch.object(b,'clone_tree',clone),patch.object(b,'startup_confinement',confine),patch.object(b,'processes',return_value=[]),patch.object(b,'STARTUP_TIMEOUT',0.3),patch.object(b,'STARTUP_CHILD_TIMEOUT',0.05),patch.object(os,'chown',lambda *_args:None),patch.object(os,'fork',fork),patch.object(b._signals,'retire_child',side_effect=retire),contextlib.redirect_stderr(output):ok=b.startup_self_test(state,state,os.getuid())
+  with patch.object(b,'startup_tree',clone),patch.object(b,'clone_tree',side_effect=AssertionError('full asset clone reached bootstrap')),patch.object(b,'startup_confinement',confine),patch.object(b,'processes',return_value=[]),patch.object(b,'STARTUP_TIMEOUT',0.3),patch.object(b,'STARTUP_CHILD_TIMEOUT',0.05),patch.object(os,'chown',lambda *_args:None),patch.object(os,'fork',fork),patch.object(b._signals,'retire_child',side_effect=retire),contextlib.redirect_stderr(output):ok=b.startup_self_test(state,state,os.getuid())
   assert calls[0] is True and not (state/'startup-check').exists()
   assert ok==(behavior=='sent')
   if not ok:

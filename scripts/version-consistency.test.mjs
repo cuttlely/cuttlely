@@ -6,7 +6,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { RELEASE_DOC_FIXTURE as CONTENTS } from './fixtures/release-docs.mjs'
-import { checkVersionConsistency, releaseDocText } from './version-consistency.mjs'
+import { RELEASE_DOC_FILES, checkVersionConsistency, releaseDocText } from './version-consistency.mjs'
 
 const SCRIPT = fileURLToPath(new URL('./version-consistency.mjs', import.meta.url))
 const EXPECTED = '2.3.4'
@@ -26,7 +26,7 @@ function fixture(t, changes = {}) {
 test('all designated release spots match the root package version', (t) => {
     const result = checkVersionConsistency(fixture(t))
     assert.equal(result.expected, EXPECTED)
-    assert.equal(result.spots, 16)
+    assert.equal(result.spots, 17)
     assert.deepEqual(result.errors, [])
 })
 
@@ -88,7 +88,8 @@ test('every concrete image or widget pin is checked', (t) => {
     for (const [file, pin] of [
         ['docs/how-to/docker.md', '`ghcr.io/cuttlely/cuttlely:2.3.3`'],
         ['docs/how-to/share-and-embed.md', '`@cuttlely/chat@2.3.3`'],
-        ['docker-compose.yml', '    image: ghcr.io/cuttlely/cuttlely:2.3.3']
+        ['docker-compose.yml', '    image: ghcr.io/cuttlely/cuttlely:2.3.3'],
+        ['render.yaml', '      url: ghcr.io/cuttlely/cuttlely:2.3.3']
     ]) {
         const errors = checkVersionConsistency(fixture(t, { [file]: CONTENTS[file] + pin + '\n' })).errors
         assert.equal(errors.length, 1)
@@ -212,7 +213,7 @@ test('prerelease versions keep the stable notices and reject leaked preview pins
 
 test('prerelease package commands select that version without changing stable release docs', () => {
     const preview = '2.4.0-rc.1'
-    for (const file of ['README.md', 'docs/how-to/docker.md', 'docker-compose.yml']) {
+    for (const file of ['README.md', 'docs/how-to/docker.md', 'docker-compose.yml', 'render.yaml']) {
         assert.equal(releaseDocText(file, CONTENTS[file], EXPECTED, preview), CONTENTS[file])
     }
     const cli = 'npx cuttlely start\nThe `2.3.4` pin below selects the 2.3.4 maintenance release.\n'
@@ -243,7 +244,7 @@ test('the command exits successfully for a matching tree and nonzero with action
     const env = { ...process.env }
     delete env.NODE_TEST_CONTEXT
     for (const [changes, status, diagnostic] of [
-        [{}, 0, /VERSION-CONSISTENCY: 16 release spots match 2\.3\.4/],
+        [{}, 0, /VERSION-CONSISTENCY: 17 release spots match 2\.3\.4/],
         [{ 'FAQ.md': '# Cuttlely FAQ (2.3.3)\n' }, 1, /FAQ\.md:1 .*found 2\.3\.3; expected 2\.3\.4/],
         [{ 'FAQ.md': '# Missing title\n' }, 1, /FAQ\.md:1 .*found <missing spot>; expected 2\.3\.4/]
     ]) {
@@ -275,3 +276,20 @@ test('a release promotes only its own headline and leaves prior release history 
         'Use ghcr.io/cuttlely/cuttlely:2.3.5 with dependency 2.3.4.\n## Release history\nUse ghcr.io/cuttlely/cuttlely:2.3.4.\n'
     )
 })
+
+test('canonical release files promote the Render image pin without changing its settings', () => {
+    assert.ok(RELEASE_DOC_FILES.includes('render.yaml'))
+    const source = CONTENTS['render.yaml'].replace('2.3.4', '2.0.1')
+    assert.equal(releaseDocText('render.yaml', source, '2.0.1', '2.0.2'), source.replace('2.0.1', '2.0.2'))
+    assert.equal(releaseDocText('render.yaml', source, '2.0.1', '2.0.2-rc.1'), source)
+    assert.equal(releaseDocText('render.yaml', source, '2.0.2-rc.1', '2.0.2', '2.0.1'), source.replace('2.0.1', '2.0.2'))
+})
+
+for (const reference of ['ghcr.io/cuttlely/cuttlely:latest', 'ghcr.io/other/cuttlely:2.3.4', 'ghcr.io/cuttlely/cuttlely:2.4.0-rc.1']) {
+    test(`the Render release surface refuses ${reference}`, (t) => {
+        const text = CONTENTS['render.yaml'].replace('ghcr.io/cuttlely/cuttlely:2.3.4', reference)
+        const { errors } = checkVersionConsistency(fixture(t, { 'render.yaml': text }))
+        assert.equal(errors.length, 1)
+        assert.match(errors[0], /render\.yaml:/)
+    })
+}

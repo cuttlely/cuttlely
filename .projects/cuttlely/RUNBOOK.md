@@ -247,12 +247,12 @@ CUTTLELY_HARNESS_QUEUE=external CUTTLELY_HARNESS_WORKERS=1 bash scripts/start-cu
 
 ## Render
 
-The Blueprint is `render.yaml` (D29). Apply it from the Render Dashboard; this repository never calls the Render API, and `pnpm verify` only checks the file. The full steps, including sign-in, are in `docs/how-to/render.md` and `docs/identity/workos-authkit-setup.md`.
+The Blueprint is `render.yaml` (D29, updated by D134). Apply it from the Render Dashboard; this repository never calls the Render API, and `pnpm verify` only checks the file. The full steps, including sign-in, are in `docs/how-to/render.md` and `docs/identity/workos-authkit-setup.md`. The standard Blueprint pulls a version-pinned published image and requires an explicit deploy. Stable release preparation updates its pin; prereleases keep the stable image. Confirm registry availability and actual target execution separately from structural validation.
 
 -   A `render.yaml` change is server config: run the full `pnpm verify`.
 -   The Blueprint and Cuttlely container builds set `CUTTLELY_NATIVE_ROLE_POLICY=on-demand`. After deployment, check readiness, then run a request that selects a supported specialist in a published mixed team. Use the [native runtime guide](../../docs/reference/kraken-native-runtime.md#trying-a-mixed-team-on-demand) for policy overrides.
 -   The first sync asks for the `sync: false` identity values and `CUTTLELY_BOOTSTRAP_EMAIL`. For generic OIDC, set `APP_URL` and the secret variable named on the setup card on every server. Never put their values in git, chat or shell history. Do not add model-provider credentials; harness models use in-app credentials.
--   Confirm the plans before the first sync. The database name, user, region and Postgres major version, and the web runtime, cannot change after create.
+-   Confirm the plans before the first sync. The database name, user, region and Postgres major version cannot change after create. An existing web service can change source/runtime through the Dashboard or Blueprint sync; retain the same service, database, disk, environment and installation key. Follow the guide’s conversion procedure rather than creating replacement stateful resources.
 -   Leave `numInstances` at 1. Wait for `GET /api/v1/ping` to return `pong`; the first boot is slow.
 -   Losing `FLOWISE_SECRETKEY_OVERWRITE` or `CUTTLELY_SECRETKEY_OVERWRITE` makes stored credentials unreadable. If both are set to different values, Cuttlely refuses to start.
 -   Analyst storage is Auto when `CUTTLELY_ANALYST` is unset. Set `off` in the Dashboard to turn the private store off. Use a separate database in `CUTTLELY_POSTGRES_URL` when the database user cannot create roles (D23). Do not put either variable in `render.yaml`.

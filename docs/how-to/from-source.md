@@ -70,6 +70,8 @@ If that fails with `EACCES`, Node was installed for every user on the machine. R
 
 5. For Linux file, report or legacy recovery features, install the tooling described in the [native runtime guide](../reference/kraken-native-runtime.md#native-distribution-and-workers). Standard images include these helpers and the general Python/Bash executor. A source installation needs immutable executor assets and its supervised privilege drop, or an optional pinned worker. [Execution setup and limits](../reference/kraken-native-runtime.md#run-saved-shell-and-python-workloads-offline).
 
+    The source installer does not include the standard image’s device entries. An empty source template requires host permission to create private null and entropy devices at runtime. Use the standard image or optional worker if the source host cannot support this path. For Render, use the [prebuilt-image Blueprint](./render.md). Source image builds also require a builder that permits extraction of the image’s fixed device entries.
+
 ## Start Cuttlely
 
 ```bash

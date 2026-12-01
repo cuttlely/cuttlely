@@ -47,7 +47,8 @@ export const RELEASE_SPOTS = [
         pattern: /^\s*#?\s*CUTTLELY_IMAGE=ghcr\.io\/cuttlely\/cuttlely:\d/,
         values: IMAGE_PIN
     },
-    { file: 'docker-compose.yml', label: 'release image pin', pattern: /\bghcr\.io\/cuttlely\/cuttlely:\d/, values: IMAGE_PIN }
+    { file: 'docker-compose.yml', label: 'release image pin', pattern: /\bghcr\.io\/cuttlely\/cuttlely:\d/, values: IMAGE_PIN },
+    { file: 'render.yaml', label: 'release image pin', pattern: /^\s*url:\s*['"]?ghcr\.io\/cuttlely\/cuttlely:\d/, values: IMAGE_PIN }
 ]
 
 // Omit past-release sections through their next sibling/parent heading. This

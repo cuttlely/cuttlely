@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { latestStableVersion } from './version-consistency.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(ROOT, 'packages', 'components', 'package.json'))
@@ -86,7 +87,12 @@ export function imageErrors(dockerfileText) {
     return errors
 }
 
-export function validateBlueprint(doc, rawText = '') {
+function publishedVersion() {
+    const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version
+    return version.split('+', 1)[0].includes('-') ? latestStableVersion(fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8')) : version
+}
+
+export function validateBlueprint(doc, rawText = '', expectedVersion = publishedVersion()) {
     const errors = []
     for (const pattern of SECRET_PATTERNS) {
         pattern.re.lastIndex = 0
@@ -95,8 +101,8 @@ export function validateBlueprint(doc, rawText = '') {
 
     const services = Array.isArray(doc.services) ? doc.services : null
     if (!services || services.length === 0) errors.push('services must list at least one service')
-    const web = (services || []).find((service) => service && service.type === 'web' && service.runtime === 'docker')
-    if (!web) errors.push('services must include a web service with runtime docker')
+    const web = (services || []).find((service) => service && service.type === 'web' && service.runtime === 'image')
+    if (!web) errors.push('services must include a web service with runtime image')
 
     const databases = Array.isArray(doc.databases) ? doc.databases : null
     if (!databases || databases.length === 0) errors.push('databases must list a Render Postgres instance')
@@ -105,15 +111,14 @@ export function validateBlueprint(doc, rawText = '') {
 
     if (web) {
         if (web.healthCheckPath !== '/api/v1/ping/live') errors.push('healthCheckPath must be /api/v1/ping/live')
-        if (web.branch !== 'main') errors.push('branch must be main')
-        if (web.autoDeployTrigger !== 'commit') errors.push('autoDeployTrigger must be commit (auto-deploy on main)')
-        if (has(web, 'autoDeploy') && web.autoDeploy !== true) errors.push('autoDeploy must not turn deploys off')
-        const dockerfile = web.dockerfilePath
-        if (dockerfile !== './Dockerfile' && dockerfile !== 'Dockerfile') {
-            errors.push('dockerfilePath must be the root Dockerfile')
+        const imageUrl = `ghcr.io/cuttlely/cuttlely:${expectedVersion}`
+        if (!/^\d+\.\d+\.\d+$/.test(expectedVersion) || !web.image || web.image.url !== imageUrl) {
+            errors.push(`image.url must pin the published Cuttlely release ${imageUrl}`)
         }
-        if (has(web, 'dockerContext') && web.dockerContext !== '.' && web.dockerContext !== './') {
-            errors.push('dockerContext must be the repo root')
+        if (web.autoDeployTrigger !== 'off') errors.push('autoDeployTrigger must be off (image deploys are explicit)')
+        if (has(web, 'autoDeploy')) errors.push('use autoDeployTrigger off instead of the deprecated autoDeploy field')
+        for (const field of ['repo', 'branch', 'rootDir', 'buildFilter', 'buildCommand', 'dockerfilePath', 'dockerContext']) {
+            if (has(web, field)) errors.push(`${field} must not be set for the prebuilt image`)
         }
         if (web.scaling) errors.push('a disk service cannot set scaling')
         if (web.numInstances !== 1) errors.push('numInstances must be 1 because the disk is single-instance')
@@ -239,12 +244,6 @@ function main() {
         process.exit(1)
     }
     const result = validateBlueprint(doc, text)
-    const dockerfile = path.join(path.dirname(file), 'Dockerfile')
-    if (fs.existsSync(dockerfile)) {
-        result.errors.push(...imageErrors(fs.readFileSync(dockerfile, 'utf8')))
-    } else {
-        result.errors.push('Dockerfile is missing next to render.yaml')
-    }
     result.ok = result.errors.length === 0
     if (!result.ok) {
         for (const error of result.errors) console.error(error)
