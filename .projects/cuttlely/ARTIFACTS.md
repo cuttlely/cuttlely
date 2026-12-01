@@ -1,3 +1,7 @@
+## Restricted-builder execution provisioning
+
+-   `scripts/install-native-executor.py` builds ordinary immutable runtime files without device-creation privileges. `executor_broker.py` provisions real null and entropy devices only inside trusted private job roots before dropping privileges. `executor_probe.py` verifies their identity and behavior as part of startup qualification. Runtime capability failures remain fatal to bundled sandbox startup. `scripts/native-executor-provisioning.test.mjs` runs the complete installer with device creation denied and is included in full and fast verification.
+
 ## Immutable image manifests and test cleanup
 
 -   `scripts/build-node-manifests.mjs` normalizes node and credential timestamps for image-layer export and generates manifests after the final production tree is copied; its separate check refuses manifest writes and verifies cached loading. Logger, data and storage initialization use the command’s owned temporary scope before application imports. `build-node-manifests.test.mjs` covers restarts, lazy first use, changed sources, omitted packs and failed production dependencies. Both image workflows and release image checks run the real checker on a read-only filesystem under an arbitrary UID.
