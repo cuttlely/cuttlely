@@ -17,5 +17,7 @@ export const RELEASE_DOC_FIXTURE = {
     'docs/how-to/share-and-embed.md': '# Embed\n\nPin `npm install @cuttlely/chat@2.3.4` for a 2.3.4 server.\n',
     '.env.example': '# CUTTLELY_IMAGE=ghcr.io/cuttlely/cuttlely:2.3.4\n',
     'docker-compose.yml':
-        '# CUTTLELY_IMAGE=ghcr.io/cuttlely/cuttlely:2.3.4    pin the 2.3.4 release image\nservices:\n  cuttlely:\n    image: ${CUTTLELY_IMAGE:-ghcr.io/cuttlely/cuttlely:latest}\n'
+        '# CUTTLELY_IMAGE=ghcr.io/cuttlely/cuttlely:2.3.4    pin the 2.3.4 release image\nservices:\n  cuttlely:\n    image: ${CUTTLELY_IMAGE:-ghcr.io/cuttlely/cuttlely:latest}\n',
+    'render.yaml':
+        'services:\n  - type: web\n    name: cuttlely\n    runtime: image\n    image:\n      url: ghcr.io/cuttlely/cuttlely:2.3.4\n    autoDeployTrigger: off\n'
 }

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { imageErrors, loadBlueprint, validateBlueprint } from './render-blueprint.mjs'
+import testTemp from './test-temp.cjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -21,14 +23,13 @@ databases:
 services:
     - type: web
       name: cuttlely
-      runtime: docker
+      runtime: image
       region: oregon
       plan: pro
-      branch: main
-      autoDeployTrigger: commit
+      image:
+          url: ghcr.io/cuttlely/cuttlely:2.3.4
+      autoDeployTrigger: off
       healthCheckPath: /api/v1/ping/live
-      dockerfilePath: ./Dockerfile
-      dockerContext: .
       numInstances: 1
       disk:
           name: cuttlely-data
@@ -93,7 +94,7 @@ ${extra}`
 }
 
 function messages(text) {
-    return validateBlueprint(loadBlueprint(text), text).errors
+    return validateBlueprint(loadBlueprint(text), text, '2.3.4').errors
 }
 
 // Split so the source line is not itself a secret-shaped token.
@@ -104,9 +105,54 @@ const fakeUrl = ['postgres', '://cuttlely:cuttlely@db/cuttlely'].join('')
 describe('render blueprint', () => {
     it('accepts the minimal blueprint', () => {
         const text = minimal()
-        const result = validateBlueprint(loadBlueprint(text), text)
+        const result = validateBlueprint(loadBlueprint(text), text, '2.3.4')
         assert.deepEqual(result.errors, [])
         assert.equal(result.ok, true)
+    })
+
+    for (const reference of [
+        'ghcr.io/cuttlely/cuttlely:2.3.3',
+        'ghcr.io/cuttlely/cuttlely:latest',
+        'ghcr.io/cuttlely/cuttlely:2.3.4-rc.1',
+        'ghcr.io/cuttlely/other:2.3.4',
+        'ghcr.io/other/cuttlely:2.3.4'
+    ]) {
+        it(`rejects the unqualified image reference ${reference}`, () => {
+            const errors = messages(minimal().replace('ghcr.io/cuttlely/cuttlely:2.3.4', reference))
+            assert.ok(errors.some((error) => error.includes('image.url must pin the published Cuttlely release')))
+        })
+    }
+
+    it('requires an image reference and explicit image deployment', () => {
+        const errors = messages(
+            minimal()
+                .replace(/ {6}image:\n[^\n]+\n/, '')
+                .replace('autoDeployTrigger: off', 'autoDeployTrigger: commit')
+        )
+        assert.ok(errors.some((error) => error.includes('image.url')))
+        assert.ok(errors.some((error) => error.includes('autoDeployTrigger')))
+        assert.ok(messages(minimal().replace('runtime: image', 'runtime: docker')).some((error) => error.includes('runtime image')))
+    })
+
+    for (const field of ['repo', 'branch', 'rootDir', 'buildFilter', 'buildCommand', 'dockerfilePath', 'dockerContext']) {
+        it(`rejects the source-build field ${field}`, () => {
+            const errors = messages(minimal().replace('      plan: pro', `      plan: pro\n      ${field}: unused`))
+            assert.ok(errors.some((error) => error.startsWith(`${field} must not be set`)))
+        })
+    }
+
+    it('validates a standalone image Blueprint without a local Dockerfile', (t) => {
+        const scope = testTemp.createTestTempScope()
+        t.after(scope.cleanup)
+        const file = path.join(scope.root, 'render.yaml')
+        fs.copyFileSync(path.join(ROOT, 'render.yaml'), file)
+        const env = { ...process.env }
+        delete env.NODE_TEST_CONTEXT
+        const result = spawnSync(process.execPath, [path.join(ROOT, 'scripts/render-blueprint.mjs'), file], { env, encoding: 'utf8' })
+        assert.ifError(result.error)
+        assert.equal(result.status, 0, result.stderr)
+        assert.match(result.stdout, /render blueprint ok/)
+        assert.equal(fs.existsSync(path.join(scope.root, 'Dockerfile')), false)
     })
 
     it('rejects a missing disk, a wrong health check, and a free plan', () => {
@@ -270,7 +316,9 @@ describe('render blueprint', () => {
         assert.deepEqual(result.errors, [])
         assert.equal(result.ok, true)
         const doc = loadBlueprint(text)
-        assert.equal(doc.services[0].runtime, 'docker')
+        assert.equal(doc.services[0].runtime, 'image')
+        assert.equal(doc.services[0].autoDeployTrigger, 'off')
+        assert.equal(doc.services[0].image.url.startsWith('ghcr.io/cuttlely/cuttlely:'), true)
         assert.equal(doc.services[0].disk.mountPath, '/var/cuttlely')
         assert.ok(doc.databases[0].name)
         const keys = doc.services[0].envVars.map((entry) => entry.key)

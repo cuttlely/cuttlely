@@ -6,7 +6,7 @@ Use Render when a team needs one shared Cuttlely on the internet. On your own co
 
 For timeout and streaming concepts that also apply to managed gateways, see the [reverse proxy guide](./reverse-proxy.md). The Blueprint already sets its required proxy hop count.
 
-These steps were checked against [`render.yaml`](../../render.yaml) and Render's documentation. No deploy was made for this guide, so there are no screenshots of the Dashboard.
+The Blueprint in [`render.yaml`](../../render.yaml) pulls the published Cuttlely image from GitHub Container Registry. The repository supplies the infrastructure definition; Render does not build the application from its source. The standard Blueprint pins a published release version; custom deployments can pin a verified image digest. Verify the resulting deployment before moving traffic. [Render image deployment reference](https://render.com/docs/deploying-an-image).
 
 ## Deploying on ephemeral storage
 
@@ -18,12 +18,12 @@ For an existing service, back up the original volume and encryption key **before
 
 | Resource               | Value in `render.yaml`                                                                                                                                                                                                                                                      |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Web service `cuttlely` | `runtime: docker`, built from the root `Dockerfile` (Node 24, Chromium and the native agent runtime). It starts `scripts/start-cuttlely.sh`.                                                                                                                                |
+| Web service `cuttlely` | `runtime: image`, pulled from the version-pinned `image.url` in the Blueprint. It uses the image’s standard entrypoint and bundled runtime assets.                                                                                                                          |
 | Web plan               | `1c-2g` (Standard): one CPU and 2 GB of RAM for light QA. Use `2c-4g` as a starting point for general use. Concurrent evaluations and browser specialists may need `2c-8g`.                                                                                                 |
 | Instances              | `numInstances: 1`. A service with a disk can't be scaled out.                                                                                                                                                                                                               |
 | Disk `cuttlely-data`   | 10 GB at `/var/cuttlely`. It can grow later and can't shrink.                                                                                                                                                                                                               |
 | Health check           | `GET /api/v1/ping/live`. It returns 503 during the boot compile gate on the first boot only, or while the application database is unreachable. A runtime-only failure keeps UI traffic available. Strict `/api/v1/ping` is a separate monitoring and agent-readiness check. |
-| Deploys                | `autoDeployTrigger: commit` on branch `main`: every push to `main` deploys.                                                                                                                                                                                                 |
+| Deploys                | `autoDeployTrigger: off`. Choose an image reference and deploy deliberately; ordinary application source commits do not replace the pinned image.                                                                                                                           |
 | Database `cuttlely-db` | Postgres 16, plan `basic-1gb`, database and user `cuttlely`                                                                                                                                                                                                                 |
 | Region                 | `oregon` for both, so the service reaches the database on Render's internal network                                                                                                                                                                                         |
 | Preview environments   | Off (`previews.generation: off`)                                                                                                                                                                                                                                            |
@@ -58,7 +58,7 @@ The repository never calls the Render API. You apply the Blueprint in the Dashbo
 
 5. Review the list of resources, then select **Deploy Blueprint**.
 
-Render creates the database, the disk, and the service, then builds the image. The service is live when the health check passes. Render shows the address on the service page, for example `https://your-service.onrender.com`.
+Render creates the database, the disk, and the service, then pulls the configured image. Render shows the address on the service page, for example `https://your-service.onrender.com`. Wait for the deploy to become **Live**, then check strict readiness and a representative saved-team request. The liveness check alone does not establish that execution tools are ready.
 
 The Blueprint uses application liveness so a runtime-only failure does not remove the UI and operator recovery routes from traffic. On an existing service, verify **Health Check Path** is `/api/v1/ping/live` after upgrading; also check any custom gateway or load balancer. Use strict `/api/v1/ping` separately for monitoring. Both endpoints remain unauthenticated and expose the existing runtime, Analyst and database headers. On exhaustion, recovery runs inside the image: Node keeps serving during the 300-second cooldown, then the whole stack restarts in place with a fresh burst. The Blueprint does not enable the optional container-exit mode. On a containment restart only, shutdown is capped at five seconds and the boot wait at ten seconds, leaving 45 seconds for Node/database startup before Render's [60-second running-instance restart threshold](https://render.com/docs/health-checks). The first cold startup keeps its existing compile gate; an unreachable database still fails liveness. [Health checks and restart timing](./docker.md#health-checks) · [Runtime recovery](./server-settings.md#agent-runtime-recovery).
 
@@ -133,11 +133,32 @@ What auto mode creates, which URL wins, and the canvas steps are in [Analyst mod
 
 ## Deploys and data
 
--   Every push to `main` deploys. With a disk attached, Render stops the old instance before it starts the new one, so each deploy has a short outage.
+-   Image-backed services deploy manually. Publishing another image under a tag does not itself trigger a deploy. Update the saved image reference or select **Manual Deploy → Deploy latest reference** for the configured reference. [Image deploy triggers](https://render.com/docs/deploying-an-image#triggering-a-deploy).
+-   With a disk attached, Render stops the old instance before it starts the replacement, so plan for a short outage. [Persistent disk limits](https://render.com/docs/disks#disk-limitations-and-considerations).
 -   A browser tab left open across a deploy or a restart can fail to load part of a page, because the files it asks for were replaced or the server was not answering yet. The page then shows **Loading the latest version of this page…**, checks `/api/v1/ping` until the server answers (for up to about a minute), and reloads once. If the server does not answer in that time, or the part still fails right after that reload, the page says it could not be loaded and shows **Reload**; reload again once the service is live. Files under `/assets/` have content-based names and are sent with `Cache-Control: public, max-age=31536000, immutable`; a name that is not in the current build answers 404. The page itself is sent with `Cache-Control: no-cache`, so a browser checks for a new build on every load.
 -   Everything Cuttlely writes outside Postgres is on the disk at `/var/cuttlely`: the key files, uploads, harness records, the agent runtime home, ETL files, logs, and version history. Render takes a snapshot of the disk every day, and you can restore one from the service's **Disk** page.
 -   Render backs up paid Postgres databases continuously, for point-in-time recovery. The window depends on your workspace plan.
 -   Keep `FLOWISE_SECRETKEY_OVERWRITE`. If it changes or is lost, stored credentials can't be read.
+
+## Upgrade the image
+
+1. Back up the application database, `/var/cuttlely` and the original installation encryption key. Record the current image reference so it remains available for rollback. Read the target release’s [upgrade notes](../upgrading.md).
+2. Select a published `linux/amd64` Cuttlely image. The standard Blueprint pins `ghcr.io/cuttlely/cuttlely:<published-version>` to the repository’s released version. For a custom deployment, Render also accepts `ghcr.io/cuttlely/cuttlely@sha256:<verified-digest>`. A digest identifies exact bytes; keep that artifact available in the registry. Upcoming release notices do not establish that its image is published.
+3. For a Blueprint-managed service, update its image reference in the Blueprint and review the sync before applying it. For an independently managed service, update the saved reference under **Settings → Image**. Preserve the existing database bindings, disk, environment values and installation key. A one-off deploy override does not update the reference used by later deploys.
+4. Wait for the selected deploy to become **Live**. Confirm the application version, strict `/api/v1/ping` readiness and actual execution through the saved teams that use the service. For file workflows, download and open a generated file through the original caller’s authenticated link.
+
+Render pulls the image again for replacement instances and deploys. Keep the previous verified image available until the upgrade rehearsal succeeds. Changing an image does not reverse a database migration or restore stored data; use the [rollback procedure](../reference/kraken-native-runtime.md#rollback).
+
+## Move an existing source service to the image
+
+Render supports [changing an existing service’s source and runtime](https://render.com/docs/native-runtimes#changing-a-services-runtime). Keep the existing service so its database connection, disk and environment can be retained.
+
+1. Before changing the source, record the existing service, database and disk identities, mount path, health check, environment and original encryption key privately, and verify the backups described above. Keep the disk mounted at `/var/cuttlely` and keep the same database and file-storage settings.
+2. For a Blueprint-managed service, keep its existing service name, database references, disk and environment configuration. Change `runtime` to `image`, set `image.url` to the chosen published version or verified digest, and remove Git/build fields such as `repo`, `branch`, `rootDir`, `dockerfilePath`, `dockerContext` and `buildFilter`. Use the image’s standard entrypoint. Review the sync for updates to the existing service; do not accept replacement database or disk resources.
+3. For a service managed directly in the Dashboard, open **Settings → Build → Source → Edit**, choose the prebuilt image as the new source, then review and deploy. Keep the same service and retained settings. The Blueprint and Dashboard must agree if the service remains Blueprint-managed, or a later sync can replace the chosen reference.
+4. Confirm the original disk and database are still attached, the encryption key is unchanged, the expected image is live, and the readiness and saved-team checks above pass.
+
+A source builder can refuse extraction of the executor’s character-device entries with `operation not permitted`. Use a prebuilt image that passed the image execution checks, then verify it on the target service. Build completion or an accepted deploy request alone is not runtime verification. [Execution prerequisites](../reference/kraken-native-runtime.md#run-saved-shell-and-python-workloads-offline).
 
 ## Recover access
 
