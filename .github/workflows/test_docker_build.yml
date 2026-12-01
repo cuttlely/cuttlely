@@ -65,6 +65,8 @@ jobs:
         steps:
             - uses: actions/checkout@v7
             - run: docker build --no-cache -t cuttlely .
+            - name: Verify cached nodes on a read-only installation under an arbitrary UID
+              run: docker run --rm --network none --read-only --user 12345:0 --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=64m --entrypoint node cuttlely scripts/build-node-manifests.mjs --check
             - name: Verify bundled Python and shell through the default entrypoint
               run: docker run --rm --network none -e CUTTLELY_TEST_BUNDLED_EXECUTOR_REQUIRED=1 cuttlely node --test --test-concurrency=1 packages/harness/runtime/native-bundled-executor.test.mjs scripts/kraken-general-execution.test.mjs
             - name: Run signed teams and recover data through the restricted release image

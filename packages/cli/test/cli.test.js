@@ -1,3 +1,4 @@
+import testTemp from '../../../scripts/test-temp.cjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
@@ -24,6 +25,8 @@ import {
     parseArgs,
     publicUrl
 } from '../lib/cli.js'
+
+testTemp.activateTestTempScope()
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 

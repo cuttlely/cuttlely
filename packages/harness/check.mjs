@@ -1,3 +1,4 @@
+import testTemp from '../../scripts/test-temp.cjs'
 import fs from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
@@ -34,6 +35,8 @@ function downloadRegressionPng() {
 }
 
 import './test/legacy-gateway-policy.mjs'
+
+testTemp.activateTestTempScope()
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cuttlely-harness-'))

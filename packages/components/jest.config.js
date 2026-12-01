@@ -1,6 +1,6 @@
 module.exports = {
     preset: 'ts-jest',
-    testEnvironment: 'node',
+    testEnvironment: '<rootDir>/../../scripts/test-temp-environment.cjs',
     roots: [
         '<rootDir>/nodes',
         '<rootDir>/src',

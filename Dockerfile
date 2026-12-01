@@ -131,6 +131,8 @@ RUN python3 -I /tmp/install-native-executor.py /opt/cuttlely-executor /opt/cuttl
 RUN --mount=type=bind,from=build,source=/usr/src/cuttlely,target=/opt/cuttlely-build \
     mkdir -p /usr/src/cuttlely \
     && cp -a /opt/cuttlely-build/. /usr/src/cuttlely/ \
+    && node /usr/src/cuttlely/scripts/build-node-manifests.mjs \
+    && node /usr/src/cuttlely/scripts/build-node-manifests.mjs --check \
     && chmod -R go=rX /usr/src/cuttlely \
     && bash /usr/src/cuttlely/scripts/native-build-context.sh check /usr/src/cuttlely \
     && python3 -I -c 'import pg8000.native, sqlite3; from cryptography.hazmat.primitives.ciphers.aead import AESGCM; assert hasattr(sqlite3.Connection, "serialize")'

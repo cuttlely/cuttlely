@@ -831,6 +831,22 @@ export async function checkImage(tag) {
         '--rm',
         '--network',
         'none',
+        '--read-only',
+        '--user',
+        '12345:0',
+        '--tmpfs',
+        '/tmp:rw,nosuid,nodev,mode=1777,size=64m',
+        '--entrypoint',
+        'node',
+        tag,
+        'scripts/build-node-manifests.mjs',
+        '--check'
+    ])
+    run('docker', [
+        'run',
+        '--rm',
+        '--network',
+        'none',
         '-e',
         'CUTTLELY_TEST_BUNDLED_EXECUTOR_REQUIRED=1',
         tag,

@@ -1,6 +1,6 @@
 module.exports = {
     roots: ['<rootDir>/src'],
-    testEnvironment: 'node',
+    testEnvironment: '<rootDir>/../../scripts/test-temp-environment.cjs',
     testMatch: ['<rootDir>/src/**/*.test.js'],
     testPathIgnorePatterns: ['/node_modules/', '/build/'],
     moduleNameMapper: {

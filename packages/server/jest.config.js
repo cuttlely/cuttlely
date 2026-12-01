@@ -2,7 +2,7 @@ module.exports = {
     // Use ts-jest preset for testing TypeScript files with Jest
     preset: 'ts-jest',
     // Set the test environment to Node.js
-    testEnvironment: 'node',
+    testEnvironment: '<rootDir>/../../scripts/test-temp-environment.cjs',
 
     // Define the root directory for tests and modules
     roots: ['<rootDir>/src'],

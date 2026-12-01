@@ -1,3 +1,4 @@
+import testTemp from './test-temp.cjs'
 // The start script's local-account default: same outcome as before for existing installs, and a
 // default it fills in is listed so a value saved in Server settings still wins.
 import assert from 'node:assert/strict'
@@ -7,6 +8,8 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+
+testTemp.activateTestTempScope()
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const script = fs.readFileSync(path.join(ROOT, 'scripts', 'start-cuttlely.sh'), 'utf8')

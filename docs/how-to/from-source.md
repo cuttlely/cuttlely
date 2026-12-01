@@ -226,6 +226,8 @@ pnpm verify --fast
 
 The short run doesn't build, so a fresh checkout needs that components build (or a `pnpm build`) first. [Verify before a pull request](../../CONTRIBUTING.md#verify-before-a-pull-request) has the rule for which run a change needs.
 
+Verification isolates temporary files for each run and removes them after success or failure, leaving other runs and existing folders alone. On Linux it uses Python 3 to stop surviving test processes before cleanup. The reports in `.verify/` remain available after the temporary files are removed.
+
 ## Where your data lives
 
 | What                                           | Where                           | Set with            |
