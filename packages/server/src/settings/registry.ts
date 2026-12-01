@@ -2416,6 +2416,11 @@ export const KEPT_OUT: KeptOutGroup[] = [
         group: 'Current date tool',
         keys: ['CUTTLELY_DEFAULT_TIMEZONE'],
         why: 'The Current Date Time tool reads this from the host when the node Timezone field is empty. A per-call timezone still wins.'
+    },
+    {
+        group: 'Native role admission',
+        keys: ['CUTTLELY_NATIVE_ROLE_POLICY'],
+        why: 'Operators configure native role admission on the host so the API and workers use the intended policy.'
     }
 ]
 

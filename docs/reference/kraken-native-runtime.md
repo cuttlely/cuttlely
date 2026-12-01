@@ -1,6 +1,6 @@
 # CHROMATA native runtime: compatibility and upgrades
 
-CHROMATA is Cuttlely’s native agent harness. Cuttlely 2.0 runs every team through it. Use this guide to check saved assignments, provision workers and rehearse the move from an earlier release.
+CHROMATA is Cuttlely’s native agent harness. Cuttlely 2.0.0 and later use the CHROMATA native runtime. Cuttlely 1.8.0 and earlier use the Hermes Agent Runtime. Confirm the deployed Cuttlely version before choosing runtime diagnostics, configuration, or tests. Use this guide for CHROMATA compatibility and upgrades from earlier releases.
 
 Cuttlely owns the execution loop, scheduling, tool permissions and session storage. The native file worker carries selected MIT-licensed routines for text extraction, output formatting and redaction. Their copyright and license notices accompany the worker.
 
@@ -29,7 +29,7 @@ Cuttlely owns the execution loop, scheduling, tool permissions and session stora
 
 ### Clean native install
 
-Use the native-only image for the API and any external workers. Configure PostgreSQL and the same persistent installation key for every process on an ephemeral host. Choose PostgreSQL for managed files or configure the same private S3-compatible store on every process. If using SQLite, retain the data volume. Start with strict policy for new teams and use an on-demand rehearsal when importing a team with deferred grants.
+Use the native-only image for the API and any external workers. Configure PostgreSQL and the same persistent installation key for every process on an ephemeral host. Choose PostgreSQL for managed files or configure the same private S3-compatible store on every process. If using SQLite, retain the data volume. Rehearse imported teams with each specialist and tool they need.
 
 Create the first operator and workspace, add a test model credential, publish a simple team, and send a real signed request. Verify the answer and the native trace. With an external worker, also submit a named run and read its completed result. On ephemeral hosts, repeat after replacing the API and worker disks, using the same database and key.
 
@@ -55,7 +55,7 @@ On demand, Field Team’s API specialist can run its saved GET card. The card ke
 2. Submit known questions through the chat or API clients use. Check each answer, its expected sources, any generated downloads and the run trace. The trace includes `engine: native`. Rehearse both existing and new chats.
 3. Repeat a named run and a published prediction after replacing a worker. Complete or cancel jobs from the previous image before cutover.
 
-The default `strict` policy checks every saved specialist before a model or tool runs. The runtime can return `native_unsupported` with the affected specialists and grants. The on-demand policy below keeps mixed teams available for supported paths. Review provider access and destination-specific query tests on the candidate installation.
+The `strict` policy checks every saved specialist before a model or tool runs. The runtime can return `native_unsupported` with the affected specialists and grants. The on-demand policy below keeps mixed teams available for supported paths. Review provider access and destination-specific query tests on the candidate installation.
 
 ### Running several published chats with one key
 
@@ -69,7 +69,7 @@ A playbook that needs a companion file, a session or skill-directory substitutio
 
 ### Trying a mixed team on demand
 
-Set `CUTTLELY_NATIVE_ROLE_POLICY=on-demand` on processes that admit turns, then restart them. This applies to eligible published teams. Remove the setting or set it to `strict` to restore whole-team checks on new turns. Queued native turns retain the policy recorded at admission.
+The Cuttlely images, Render Blueprint and source environment template set `CUTTLELY_NATIVE_ROLE_POLICY=on-demand` for eligible published teams. For a source install using an existing configuration, set the same variable on the API and worker processes. To require whole-team checks, set it to `strict` in the deployment configuration and restart the affected processes. With the standard Compose file, set the override in `.env`. Queued native turns retain the policy recorded at admission.
 
 The on-demand policy keeps every specialist on the saved roster. The chief may answer directly or select roles whose saved permissions and operator grants cover the request. A router plan or one agent delegation batch that selects a blocked role fails before it starts that batch. Earlier completed work keeps its receipts. Check the reported specialist and grant when a request returns `native_unsupported`.
 
@@ -379,7 +379,7 @@ Workers check cancellation every 25 ms during an active turn. While waiting on a
 
 To let one external worker overlap two independent retrieval chats, set `CUTTLELY_NATIVE_RETRIEVAL_SLOTS=2` on that worker host and restart the worker. The default is one. This option requires the PostgreSQL harness queue. The API’s inline concurrency and the number of worker processes have their own settings.
 
-The second slot can take the oldest queued job when both turns are authenticated named-team API calls in native agent mode. Each saved team must have one OpenAI chat model and one specialist using the fixed, read-only Pinecone Retriever Tool with OpenAI embeddings. Assigned literal playbooks are supported. Other grants, fallback models, uploads, nested runs, on-demand role pins and router jobs run alone in that worker. A job waiting at the front keeps its place. The same chat keeps its existing lease. A worker receiving SIGTERM finishes accepted turns before it exits. To return to one slot, remove the setting and restart the worker.
+The second slot can take the oldest queued job when both turns are authenticated named-team API calls in native agent mode. Set `CUTTLELY_NATIVE_ROLE_POLICY=strict` on the API that admits these jobs so they can use the second slot. Each saved team must have one OpenAI chat model and one specialist using the fixed, read-only Pinecone Retriever Tool with OpenAI embeddings. Assigned literal playbooks are supported. Other grants, fallback models, uploads, nested runs, on-demand role pins and router jobs run alone in that worker. A job waiting at the front keeps its place. The same chat keeps its existing lease. A worker receiving SIGTERM finishes accepted turns before it exits. To return to one slot, remove the setting and restart the worker.
 
 The native MCP cooldown applies to one conversation owner, team generation, specialist and tool server in the process serving the call. Three consecutive failures pause that scope for 60 seconds. Another owner can use the same chat ID and tool server independently. A turn without a verified conversation owner has its own cooldown scope.
 

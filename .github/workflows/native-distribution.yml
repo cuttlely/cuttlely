@@ -35,5 +35,8 @@ jobs:
                   bash scripts/native-build-context.sh check .
                   bash scripts/native-build-context.sh archive HEAD |
                     docker build --build-arg INCLUDE_BROWSER=0 -t cuttlely-native -
+                  docker run --rm --network none --entrypoint /bin/sh cuttlely-native -ec '
+                    test "$CUTTLELY_NATIVE_ROLE_POLICY" = on-demand
+                  '
             - name: Run an authenticated team on a read-only installation with an external worker
               run: bash scripts/container-storage-recovery.sh cuttlely-native

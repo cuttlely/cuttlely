@@ -45,6 +45,8 @@ ENV WORKER_PORT=5566
 # Expose port (can be overridden by env var)
 EXPOSE ${WORKER_PORT}
 
+ENV CUTTLELY_NATIVE_ROLE_POLICY=on-demand
+
 # Give the node user ownership of the application files (node:*-alpine already has this user)
 RUN chown -R node:node /usr/src /app
 
