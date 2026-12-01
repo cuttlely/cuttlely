@@ -37,7 +37,7 @@ if [ "$(id -u)" -eq 0 ]; then
     if [[ "${CUTTLELY_NATIVE_EXECUTOR:-on}" != off && -f /opt/cuttlely-executor/executor.json ]]; then
         executor_scripts="$(dirname "$0")/../packages/harness/runtime/managed-files"
         # Keep private job roots on the assets' filesystem so even hosts with a
-        # separate /run tmpfs can link immutable libraries and device entries.
+        # separate /run tmpfs can link immutable libraries.
         export CUTTLELY_NATIVE_EXECUTOR_SOCKET=/opt/cuttlely-executor-state.sock
         env -i PATH=/usr/bin:/bin LANG=C.UTF-8 /usr/bin/python3 -I -B "$executor_scripts/executor_broker.py" \
             /opt/cuttlely-executor /opt/cuttlely-executor-state "$(id -u node)" "$$" &

@@ -68,6 +68,7 @@ export const STEPS = [
             path.join(ROOT, 'scripts', 'verify.test.mjs'),
             path.join(ROOT, 'scripts', 'test-temp.test.mjs'),
             path.join(ROOT, 'scripts', 'build-node-manifests.test.mjs'),
+            path.join(ROOT, 'scripts', 'native-executor-provisioning.test.mjs'),
             path.join(ROOT, 'scripts', 'version-consistency.test.mjs'),
             path.join(ROOT, 'packages', 'harness', 'dashflows.test.mjs'),
             path.join(ROOT, 'packages', 'harness', 'mcp-stdio.test.mjs'),

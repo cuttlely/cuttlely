@@ -27,6 +27,7 @@ MAX_FRAME = 7 * 1024 * 1024
 MAX_STORAGE = 16 * 1024 * 1024
 MAX_MEMORY = 384 * 1024 * 1024
 PROGRAM = str(Path(__file__).resolve().with_name("executor_job.py"))
+DEVICES = {"null": (1, 3, 0o666), "urandom": (1, 9, 0o444)}
 
 
 def processes(uid):
@@ -85,7 +86,38 @@ def storage_bytes(directory):
 def clone_tree(source, destination):
     # Immutable public files are hardlinked; all mutable directories are private.
     # The uid cannot write/chmod/chown the root-owned links or their directories.
-    shutil.copytree(source, destination, copy_function=os.link, symlinks=True)
+    source_devices = source / "dev"
+
+    def checked_directory(directory):
+        metadata = directory.lstat()
+        if not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != 0 or metadata.st_gid != 0 or metadata.st_mode & 0o022:
+            raise RuntimeError("Bundled executor devices require a root-owned directory")
+
+    checked_directory(source_devices)
+    existing = list(source_devices.iterdir())
+    # Old, trusted images included these devices. Validate them, but never link
+    # their inodes into a mutable clone or change anything in the image itself.
+    if existing and {entry.name for entry in existing} != set(DEVICES):
+        raise RuntimeError("Unexpected bundled executor device entries")
+    for entry in existing:
+        metadata = entry.lstat()
+        major, minor, mode = DEVICES[entry.name]
+        if (not stat.S_ISCHR(metadata.st_mode) or metadata.st_rdev != os.makedev(major, minor)
+                or metadata.st_uid != 0 or metadata.st_gid != 0 or stat.S_IMODE(metadata.st_mode) != mode):
+            raise RuntimeError("Invalid bundled executor device")
+    shutil.copytree(source, destination, copy_function=os.link, symlinks=True,
+                    ignore=lambda directory, names: names if Path(directory) == source_devices else [])
+    devices = destination / "dev"
+    checked_directory(devices)
+    devices.chmod(0o700)
+    try:
+        for name, (major, minor, mode) in DEVICES.items():
+            device = devices / name
+            os.mknod(device, stat.S_IFCHR | mode, os.makedev(major, minor))
+            os.chown(device, 0, 0)
+            device.chmod(mode)
+    finally:
+        devices.chmod(0o555)
     for name in ("work", "tmp"):
         (destination / name).chmod(0o700)
 
