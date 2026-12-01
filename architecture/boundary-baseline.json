@@ -4,6 +4,10 @@
             "name": "@langchain/core"
         },
         {
+            "name": "@langchain/openai",
+            "reason": "The native Responses wire regression uses the existing installed OpenAI SDK against a local HTTP fixture to verify provider continuation replay."
+        },
+        {
             "name": "@napi-rs/canvas",
             "reason": "Trusted pinned outputs render validated monthly utilization source data as native PNG bytes without model code."
         },
