@@ -1,6 +1,6 @@
 # Releases and support
 
-Version **2.0.2** restores routine PDF, PowerPoint, Word, Excel, CSV and PNG authoring through bundled isolated renderers, including retained background downloads. Existing protected business reports and caller-defined text/JSON retain their paths. [Upgrade and configuration](./upgrading.md#upgrading-to-202).
+Version **2.0.2** restores routine PDF, PowerPoint, Word, Excel, CSV and PNG authoring through bundled isolated renderers, including retained background downloads. Standard deployments also include self-contained, isolated general Python and Bash execution using saved role permissions. Application and queue-worker images ship node manifests so read-only starts and restarts reuse cached descriptors. Existing protected business reports and caller-defined text/JSON retain their paths. [Upgrade and configuration](./upgrading.md#upgrading-to-202).
 
 This page covers how Cuttlely is versioned, what counts as a breaking change, and which versions get fixes. The [changelog](../CHANGELOG.md) lists what changed in each release.
 

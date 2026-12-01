@@ -1,8 +1,8 @@
 # Cuttlely on Render. This file describes a stack you can apply from the
 # Dashboard. Do not deploy it from CI. Review it before you apply it.
 #
-# One web service runs Cuttlely and Hermes in the same container
-# (scripts/start-cuttlely.sh). Hermes stays on 127.0.0.1. Render sets PORT.
+# One web service runs Cuttlely with the CHROMATA native runtime in the same
+# container (scripts/start-cuttlely.sh). Render sets PORT.
 # The process binds HOST 0.0.0.0. Do not set PORT here.
 #
 # Cuttlely does not read DATABASE_URL. packages/server/src/DataSource.ts uses
@@ -22,7 +22,7 @@
 # sync would overwrite a Dashboard value of off.
 #
 # The disk is one mount, /var/cuttlely. Uploads, harness session sqlite,
-# harness-queue.sqlite, ETL files, and the Hermes home all live under it.
+# harness-queue.sqlite, ETL files, and compatibility runtime state live under it.
 # A disk forces numInstances 1 and a deploy with downtime. Do not add scaling.
 
 previews:
@@ -57,8 +57,8 @@ services:
       # not use. website/ is in .dockerignore. The root Markdown files listed
       # here are not read at runtime. Other Markdown stays out of this list on
       # purpose: the bundled handbook ETL sample indexes README.md, AGENTS.md
-      # and the .md files under docs/ and samples/ from the image, and Hermes
-      # loads its skills and SOUL.md at runtime.
+      # and the .md files under docs/ and samples/ from the image. Native teams
+      # also load their saved instructions and assigned playbooks at runtime.
       buildFilter:
           ignoredPaths:
               - website/**
