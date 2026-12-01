@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # The shared image entrypoint starts the sandbox and drops to the serving user.
 set -euo pipefail
-node docker/worker/healthcheck/healthcheck.js &
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+node "$ROOT/docker/worker/healthcheck/healthcheck.js" &
 health_pid=$!
-node packages/server/bin/run worker &
+(
+    cd "$ROOT/packages/server/bin"
+    exec node ./run worker
+) &
 worker_pid=$!
 stop() {
     kill -TERM "$worker_pid" "$health_pid" 2>/dev/null || true

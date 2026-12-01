@@ -68,7 +68,7 @@ If that fails with `EACCES`, Node was installed for every user on the machine. R
 
     It ends with `Tasks: 10 successful, 10 total`. On an 8-core machine a first build took about 40 seconds.
 
-5. For Linux file, report or legacy recovery features, install the tooling described in the [native runtime guide](../reference/kraken-native-runtime.md#native-distribution-and-workers). The Docker image includes these helpers. General Python and shell use a separate pinned worker image.
+5. For Linux file, report or legacy recovery features, install the tooling described in the [native runtime guide](../reference/kraken-native-runtime.md#native-distribution-and-workers). Standard images include these helpers and the general Python/Bash executor. A source installation needs immutable executor assets and its supervised privilege drop, or an optional pinned worker. [Execution setup and limits](../reference/kraken-native-runtime.md#run-saved-shell-and-python-workloads-offline).
 
 ## Start Cuttlely
 
