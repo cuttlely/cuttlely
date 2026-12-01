@@ -1,5 +1,6 @@
 ## Bundled general execution
 
+-   `packages/harness/runtime/native-responses-replay.test.mjs`: real installed SDK and local HTTP provider fixture exercising discovery-to-reporting continuation, provider isolation, JSON privacy and context accounting.
 -   `packages/harness/runtime/native-bundled-executor.mjs` and `managed-files/executor_{broker,job,client,confinement,probe}.py`: local transport, private roots, distinct users, mandatory confinement, startup proof and lifecycle cleanup.
 -   `scripts/install-native-executor.py`, `Dockerfile` and `scripts/render-entrypoint.sh`: immutable public runtime assets and automatic deployment startup before the serving-user privilege drop.
 -   `scripts/sync-worker-dockerfile.mjs` and `scripts/native-source-check.mjs`: matching native application/queue-worker builds. `scripts/start-queue-worker.sh` retains worker health and signal handling.

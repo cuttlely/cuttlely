@@ -2,6 +2,8 @@ Function-calling fixtures must validate offered tool schemas as well as acceptin
 
 # Memory
 
+Function-call item identifiers can depend on opaque provider continuation items. Preserve those items for the same live model instance between calls, include their cost in the context budget, and keep them out of serialized transcripts and alternate providers. A simulated chat object alone cannot verify the installed SDK's wire conversion; use a local HTTP fixture with the actual SDK.
+
 An artifact can render correctly in a synchronous turn and still fail retained-run storage when its decoded byte count is missing. Check generation, registration and authenticated download separately for each format. Positive file-request parsing must recognize page and slide modifiers while keeping JSON, editing and quoted example requests on their existing paths.
 
 File-completion checks must inspect the verified outputs from every authorized writer, including existing managed files. Requiring the new renderer alone rejects a valid CSV already created by the saved role. Keep a missing-output refusal beside the compatibility regression.
