@@ -2,6 +2,7 @@
 
 -   `packages/harness/runtime/native-pdf.mjs` and `native-authoring.mjs`: bounded typed authoring tools, current-caller selection, authority rechecks and artifact metadata.
 -   `packages/harness/runtime/managed-files/authored_file.py`: fixed Office, CSV and PNG renderer under the existing file sandbox. PDFs use the packaged ReportLab component.
+-   `packages/harness/runtime/native-file-blocks.mjs` and `native-file-schema.test.mjs`: complete nested array schemas for function-calling providers, with JSON block examples and contract checks for new authoring and existing published PDFs.
 -   `packages/harness/runtime/native-{pdf,authoring,pdf-admission}.test.mjs`: real file readability, permissions, caller intent, page limits and revocation.
 -   `scripts/kraken-authoring.test.mjs` and its simulated provider: actual authenticated application runs for six formats in both modes, queued execution and both prediction routes, with retained download checks, existing-writer compatibility and refusal when no file was produced.
 -   `docs/reference/kraken-native-runtime.md#create-downloadable-documents-and-images`: deployment, permissions and operating limits. Docker and native-package gates require the real renderers.

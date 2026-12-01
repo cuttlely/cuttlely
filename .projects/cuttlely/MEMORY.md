@@ -1,3 +1,5 @@
+Function-calling fixtures must validate offered tool schemas as well as accepting selected calls. A simulated provider that ignores schemas can pass real file rendering while missing incomplete nested array definitions. Keep every array item typed, provide valid JSON block examples, and verify a live provider before release publication.
+
 # Memory
 
 An artifact can render correctly in a synchronous turn and still fail retained-run storage when its decoded byte count is missing. Check generation, registration and authenticated download separately for each format. Positive file-request parsing must recognize page and slide modifiers while keeping JSON, editing and quoted example requests on their existing paths.
