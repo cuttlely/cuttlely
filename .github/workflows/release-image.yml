@@ -121,6 +121,7 @@ jobs:
                   IMAGE_TAG: cuttlely-release-check:${{ github.run_id }}
               run: |
                   docker run --rm --network none --entrypoint /bin/sh "$IMAGE_TAG" -ec '
+                      test "$CUTTLELY_NATIVE_ROLE_POLICY" = on-demand
                       bash /usr/src/cuttlely/scripts/native-build-context.sh check /usr/src/cuttlely
                       test -s /usr/src/cuttlely/packages/harness/native-distribution.json
                       test -s /usr/src/cuttlely/packages/harness/runtime/managed-files/LICENSE-hermes
