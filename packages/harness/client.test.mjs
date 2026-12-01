@@ -227,7 +227,7 @@ test('stop retries transient failures and confirms worker exit rather than its s
 
 test('unconfirmed stop is bounded and reported as unconfirmed', async () => {
     let posts = 0
-    const started = Date.now()
+    const started = performance.now()
     const confirmed = await stopRun({
         harnessName: profile,
         runId: 'blocked',
@@ -239,7 +239,7 @@ test('unconfirmed stop is bounded and reported as unconfirmed', async () => {
     })
     assert.equal(confirmed, false)
     assert.ok(posts > 0)
-    assert.ok(Date.now() - started < 1000)
+    assert.ok(performance.now() - started < 1000)
 })
 
 // Model a runtime with two slots: one belongs to another chat, and one to our

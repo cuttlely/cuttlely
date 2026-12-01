@@ -5,6 +5,7 @@ import https from 'https'
 import net from 'net'
 import os from 'os'
 import path from 'path'
+import { performance } from 'node:perf_hooks'
 import tls from 'tls'
 
 process.env.PUPPETEER_SKIP_DOWNLOAD = 'true'
@@ -129,9 +130,9 @@ function consumeTransformMs(): number {
 // The transformer appends that time while require() is on the stack.
 // A warm cache appends nothing, so the whole require is module evaluation.
 function timedLoad<T>(loader: (id: string) => T, file: string): { exported: T; evalMs: number; transformMs: number } {
-    const started = Date.now()
+    const started = performance.now()
     const exported = loader(file)
-    const wall = Date.now() - started
+    const wall = performance.now() - started
     const compiled = consumeTransformMs()
     return { exported, evalMs: Math.max(0, wall - compiled), transformMs: compiled }
 }
@@ -314,14 +315,14 @@ describe('node and credential load coverage', () => {
     })
 
     it('loads every catalog node and credential class without a network call', async () => {
-        const started = Date.now()
+        const started = performance.now()
         const problems: Problem[] = []
-        const catalogStarted = Date.now()
+        const catalogStarted = performance.now()
         const catalogCheck = spawnSync(process.execPath, [path.join(repoRoot, 'scripts/build-module-catalog.mjs'), '--check'], {
             cwd: repoRoot,
             encoding: 'utf8'
         })
-        const catalogMs = Date.now() - catalogStarted
+        const catalogMs = performance.now() - catalogStarted
         if (catalogCheck.status !== 0) {
             problems.push(catalogCheck.stderr || catalogCheck.stdout || 'module catalog check failed')
         }
@@ -413,7 +414,7 @@ describe('node and credential load coverage', () => {
                 continue
             }
             const before = outbound.length
-            const initStarted = Date.now()
+            const initStarted = performance.now()
             try {
                 const inputs: Record<string, unknown> = {}
                 sampleInputs(instance.inputs, inputs)
@@ -449,7 +450,7 @@ describe('node and credential load coverage', () => {
                     skips.push({ name: entry.name, reason: 'init imports an ES module the test runner cannot load' })
                 else problems.push(`${entry.name} init failed: ${message}`)
             } finally {
-                initMs += Date.now() - initStarted
+                initMs += performance.now() - initStarted
             }
         }
 
@@ -465,7 +466,7 @@ describe('node and credential load coverage', () => {
         if (!inited.includes('promptTemplate')) problems.push('prompt template init was not called')
         if (outbound.length) problems.push(`outbound calls: ${outbound.join(', ')}`)
 
-        const elapsed = Date.now() - started
+        const elapsed = performance.now() - started
         const loadMs = credentialEvalMs + nodeEvalMs + initMs
         const compiledMs = credentialTransformMs + nodeTransformMs
         process.stdout.write(
