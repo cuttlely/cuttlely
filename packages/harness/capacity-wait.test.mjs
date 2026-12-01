@@ -119,24 +119,35 @@ test('accepted or post-admission failed runs never reenter admission', async () 
     }
 })
 
-test('a rejected admission cannot change the body of a later retry', async () => {
+test('a rejected admission cannot change the body of a later retry', async (t) => {
+    // This case verifies body identity, not wall-clock scheduling. Keep its
+    // admission window stable if the host clock is corrected during the test.
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.UTC(2026, 0, 1) })
+    const waiting = Promise.withResolvers()
     const body = { input: 'Original supplied rows', session_id: 'same-turn' }
     const original = JSON.stringify(body)
     const sent = []
-    await createRun({
+    let accepted = 0
+    const run = createRun({
         ...request,
         body,
         capacityWaitSeconds: 3,
+        onCapacityWait: (wait) => waiting.resolve(wait),
         fetchImpl: async (_url, init) => {
             sent.push(init.body)
             if (sent.length === 1) {
                 body.input = 'A caller changed this object while admission was pending'
                 return json(limited, 429, { 'retry-after': '0' })
             }
+            accepted += 1
             return json({ run_id: 'run_original_body_once', status: 'running' }, 202)
         }
     })
+    assert.deepEqual(await Promise.race([waiting.promise, run]), { attempt: 1, delayMs: 1000 })
+    t.mock.timers.tick(1000)
+    await run
     assert.deepEqual(sent, [original, original])
+    assert.equal(accepted, 1)
 })
 
 test('quota, server, malformed and ambiguous transport errors are not retried', async () => {
