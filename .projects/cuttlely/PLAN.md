@@ -4,6 +4,14 @@
 
 The 2.0.2 maintenance candidate includes bounded file authoring, complete provider schemas, standard on-demand admission and a bundled general Python/Bash executor. File/schema and deployment-default changes are merged. Complete execution isolation, authenticated route and image checks, full verification and protected integration before canonical release preparation. Validate the same candidate on a private hosted copy before publication. The npm launcher and Render use the application image; the queue-worker image shares its native build and assets. Custom worker images remain optional for additional dependencies or restricted hosts.
 
+### Follow-up parity verification
+
+-   [ ] Verify browser automation against the Hermes 1.8.0 workflows, including deployment prerequisites, navigation, interaction and session behavior.
+-   [ ] Verify network access separately, recording supported outbound workflows, configuration and allowed/denied behavior.
+-   [ ] Verify additional Python packages separately, recording bundled libraries, custom-worker requirements and actual workload results.
+
+Record the tested revisions and deployments, evidence and operating limits for each area before extending parity claims. This follow-up verification is separate from the current 2.0.2 document, Python and shell qualification.
+
 Version 1.7.15 ships PostgreSQL disk-loss recovery, a guided migration from local stores and optional S3-compatible storage for application files. [Release notes](https://github.com/cuttlely/cuttlely/releases/tag/v1.7.15) · [Verification](./STATUS.md#1715-release)
 
 Version 1.7.14 ships the staged installation-key rotation, optional startup key guard, configurable specialist SQL attempts, setup and sign-in fixes, and a single status in the import verification alert. [Release notes](https://github.com/cuttlely/cuttlely/releases/tag/v1.7.14) · [Verification and deployment](./STATUS.md#1714-release)
