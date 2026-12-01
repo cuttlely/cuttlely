@@ -86,6 +86,37 @@ async function maskText(text, resolved) {
     return masked
 }
 
+async function toolRejectionDiagnostic(resolved, error, phase) {
+    const detail = await maskText(error?.message || '', resolved)
+    const payload = error?.error || error?.response?.data?.error || error
+    const maskedCode = typeof payload?.code === 'string' ? await maskText(payload.code, resolved) : ''
+    const maskedParameter = typeof payload?.param === 'string' ? await maskText(payload.param, resolved) : ''
+    const code = /^[a-z_]{1,80}$/i.test(maskedCode) ? maskedCode : undefined
+    const parameter = /^[\w.[\]-]{1,160}$/.test(maskedParameter) ? maskedParameter : undefined
+    const context = /In context=(\([^\n)]{1,512}\))/.exec(detail)?.[1]
+    const schemaContext = context && /^[\w\s'",().$-]+$/.test(context) ? context : undefined
+    const reason = /missing items/i.test(detail)
+        ? 'missing_array_items'
+        : /additionalProperties/.test(detail)
+        ? 'additional_properties'
+        : /required/i.test(detail)
+        ? 'required_fields'
+        : /reasoning|tool output|call_id/i.test(detail)
+        ? 'tool_history'
+        : /schema|anyOf/i.test(detail)
+        ? 'tool_schema'
+        : 'tool_request'
+    // Provider error bodies can contain request data. Retain only structural
+    // diagnostics, with credential masking applied before parsing the path.
+    console.info(`[harness] ${resolved.label || 'chat model'} rejected tool calls; using JSON tool choice`, {
+        phase,
+        reason,
+        ...(code && { code }),
+        ...(parameter && { parameter }),
+        ...(schemaContext && { schemaContext })
+    })
+}
+
 async function failModel(resolved, error) {
     if (error?.harnessError) throw error
     const label = resolved?.label || 'chat model'
@@ -586,7 +617,8 @@ export async function invokeChat(
             let bound = chat
             try {
                 bound = await bindTools(chat, tools, toolChoice)
-            } catch {
+            } catch (error) {
+                await toolRejectionDiagnostic(resolved, error, 'binding')
                 return await useFallback(1)
             }
             try {
@@ -596,7 +628,7 @@ export async function invokeChat(
                 return parsed
             } catch (error) {
                 if (!rejectsToolCalls(error)) throw error
-                console.info(`[harness] ${resolved.label || 'chat model'} rejected tool calls; using JSON tool choice`)
+                await toolRejectionDiagnostic(resolved, error, 'provider')
                 // The provider rejection is the one retry. Its reply is the answer when it is not a tool choice.
                 return await useFallback(0)
             }
