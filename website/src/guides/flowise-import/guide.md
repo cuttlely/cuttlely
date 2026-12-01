@@ -27,7 +27,7 @@ Cuttlely also accepts a saved flow whose `flowData` holds the nodes and edges, a
 1. In Cuttlely, open **Chatflows**. Select **Import** at the top right, then select **Import Cuttlely JSON**. On a canvas, select **Load Cuttlely JSON** from the gear menu.
 2. The **Import Cuttlely JSON** dialog opens on its **Upload** step. Select **Choose JSON file** and pick your export.
 
-![Flowise migration wizard Upload step: choose a Flowise chatflow JSON file. The copy says the scan lists what will import, which credentials to reconnect, and which nodes Cuttlely will not place, and that API keys are not copied.](import-wizard-upload.png)
+![Import Cuttlely JSON wizard on Upload: choose a Cuttlely export or a compatible Flowise JSON export. The scan checks which nodes can open and which credentials need reconnecting. API keys are not copied.](import-wizard-upload.png)
 
 _The screenshot shows the earlier wizard. Use **Choose JSON file** in the current dialog._
 
