@@ -137,6 +137,47 @@ test('an omitted node pack image only needs the core manifest', (t) => {
     assert.equal(checked.status, 0, checked.stdout + checked.stderr)
 })
 
+test('the actual CLI initializes storage without a home or writes outside its temporary directory', (t) => {
+    const f = fixture(t)
+    const build = f.run()
+    assert.equal(build.status, 0, build.stdout + build.stderr)
+    const command = path.join(f.directory, 'scripts/build-node-manifests.mjs')
+    fs.mkdirSync(path.dirname(command), { recursive: true })
+    fs.copyFileSync(fileURLToPath(builder), command)
+    const temporary = path.join(f.directory, 'tmp')
+    fs.mkdirSync(temporary)
+    const env = { ...process.env, TMPDIR: temporary, STORAGE_TYPE: 's3' }
+    delete env.HOME
+    delete env.BLOB_STORAGE_PATH
+    const checked = spawnSync(
+        process.execPath,
+        [
+            '--input-type=module',
+            '-e',
+            `import fs from 'node:fs'; import path from 'node:path'; import Module from 'node:module'; import {pathToFileURL} from 'node:url';
+            const load=Module._load;
+            Module._load=function(request,...args) {
+                if (request.includes('S3StorageProvider')) throw new Error('The CLI selected application cloud storage');
+                return load.call(this,request,...args);
+            };
+            const mkdir=fs.mkdirSync;
+            fs.mkdirSync=function(file,...args) {
+                if (!path.resolve(String(file)).startsWith(${JSON.stringify(temporary + path.sep)}))
+                    throw new Error('Read-only installation: attempted mkdir '+file);
+                return mkdir.call(this,file,...args);
+            };
+            process.argv=[process.execPath,${JSON.stringify(command)},'--check'];
+            await import(pathToFileURL(${JSON.stringify(command)}));`
+        ],
+        { encoding: 'utf8', env, cwd: f.directory, timeout: 15000 }
+    )
+    assert.equal(checked.status, 0, checked.stdout + checked.stderr)
+    assert.ok(JSON.parse(checked.stdout.trim()).every((pack) => pack.required === 0 && pack.cached === 1))
+    assert.equal(fs.readFileSync(f.count, 'utf8'), 'xxxxx', 'the CLI check must leave constructors lazy')
+    assert.deepEqual(fs.readdirSync(temporary), [], 'the CLI must remove its owned logger/storage scratch directory')
+    assert.equal(fs.existsSync(path.join(f.directory, '.cuttlely')), false)
+})
+
 test('a missing or changed manifest fails the image check and rebuilding refreshes it', (t) => {
     const f = fixture(t)
     assert.notEqual(f.run(true).status, 0, 'a missing manifest cannot pass by being generated during the check')

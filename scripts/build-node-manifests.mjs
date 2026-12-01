@@ -97,6 +97,10 @@ async function main() {
     // Constructors receive no application data or settings; no server or database is started.
     process.env.LOG_PATH = temporary
     process.env.CUTTLELY_DATA_DIR = temporary
+    // Logger initialization creates its storage provider before any nodes are loaded.
+    // Keep that provider inside this command's scratch space, even without a writable home.
+    process.env.STORAGE_TYPE = 'local'
+    process.env.BLOB_STORAGE_PATH = temporary
     try {
         console.log(JSON.stringify(await buildNodeManifests(root, { check: process.argv.includes('--check') })))
     } finally {
