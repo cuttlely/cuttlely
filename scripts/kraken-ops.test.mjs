@@ -42,6 +42,7 @@ test(
             CUTTLELY_INITIAL_OWNER_EMAIL: account.email,
             CUTTLELY_INITIAL_OWNER_PASSWORD: account.password,
             CUTTLELY_NATIVE_PRIME_TEAMS: [name, name + '-unsupported'].join(','),
+            CUTTLELY_NATIVE_ROLE_POLICY: 'strict',
             CUTTLELY_HARNESS_QUEUE: 'external',
             CUTTLELY_ANALYST: 'off',
             INBOUND_ACCESS_V2: 'on',
