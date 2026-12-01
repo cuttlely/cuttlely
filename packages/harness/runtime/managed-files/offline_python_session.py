@@ -28,6 +28,8 @@ import sysconfig
 import tempfile
 import traceback
 import types
+import subprocess
+import signal
 
 resource.setrlimit(resource.RLIMIT_FSIZE, (262144, 262144))
 resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
@@ -37,6 +39,8 @@ for kind in ("purelib", "platlib"):
     directory = sysconfig.get_path(kind)
     if directory and directory not in sys.path:
         sys.path.append(directory)
+if os.path.isdir("/opt/python"):
+    sys.path.append("/opt/python")
 
 control_in = os.fdopen(os.dup(0), "rb")
 control_out = os.fdopen(os.dup(1), "w", encoding="utf-8")
@@ -62,7 +66,22 @@ while True:
                 sys.stdout, sys.stderr = text_out, text_err
                 code = 0
                 try:
-                    exec(compile(request["source"], "<cell>", "exec"), workspace.__dict__)
+                    if request.get("language") == "shell":
+                        with subprocess.Popen(["/bin/bash", "--noprofile", "--norc", "-c", request["source"]],
+                                              stdin=subprocess.DEVNULL, stdout=1, stderr=2, start_new_session=True) as shell:
+                            try:
+                                status = shell.wait(timeout=request["timeoutMs"] / 1000)
+                                code = status if status >= 0 else 128 - status
+                            except subprocess.TimeoutExpired:
+                                code = 124
+                            finally:
+                                try:
+                                    os.killpg(shell.pid, signal.SIGKILL)
+                                except ProcessLookupError:
+                                    pass
+                                shell.wait()
+                    else:
+                        exec(compile(request["source"], "<cell>", "exec"), workspace.__dict__)
                 except Exception:
                     code = 1
                     traceback.print_exc(limit=20, file=text_err)
@@ -138,31 +157,37 @@ def output_files():
     return files
 
 
-def main():
+def main(workspace="/work", child_setup=None, python=sys.executable, prepare=None):
     # The kernel has the same unprivileged uid inside the container. Keep the
     # supervisor's descriptors inaccessible via procfs even to that uid.
     if ctypes.CDLL(None).prctl(4, 0, 0, 0, 0) != 0:  # PR_SET_DUMPABLE
         raise OSError("Could not protect the session supervisor")
     signal.alarm(28)
-    os.chdir("/work")
+    os.chdir(workspace)
     first = read_frame(sys.stdin.buffer, MAX_REQUEST)
-    if first is None or set(first) != {"id", "source", "files"}:
+    if first is None or "files" not in first:
         raise ValueError
     install_uploads(first.pop("files"))
+    if prepare:
+        prepare()
     signal.alarm(180)
     published = {}
     environment = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/work", "TMPDIR": "/tmp",
                    "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}
 
-    with subprocess.Popen([sys.executable, "-I", "-S", "-B", "-c", KERNEL], stdin=subprocess.PIPE,
+    with subprocess.Popen([python, "-I", "-S", "-B", "-c", KERNEL], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=environment,
-                          start_new_session=True) as kernel:
+                          preexec_fn=child_setup, start_new_session=True) as kernel:
         try:
             for cell in range(1, MAX_CELLS + 1):
                 request = first if cell == 1 else read_frame(sys.stdin.buffer, 256 * 1024)
                 if request is None:
                     return
-                if set(request) != {"id", "source"} or request["id"] != cell:
+                if (set(request) not in ({"id", "source"}, {"id", "source", "language", "timeoutMs"})
+                        or request["id"] != cell):
+                    raise ValueError
+                if "language" in request and (request["language"] != "shell"
+                        or type(request["timeoutMs"]) is not int or not 100 <= request["timeoutMs"] <= 30000):
                     raise ValueError
                 source = request["source"]
                 if not isinstance(source, str) or not source.strip() or "\0" in source or len(source.encode()) > 32768:
@@ -172,7 +197,7 @@ def main():
                 kernel.stdin.flush()
                 result = read_frame(kernel.stdout, 512 * 1024)
                 if (result is None or set(result) != {"id", "exitCode", "stdout", "stdoutBytesTotal", "stderr"}
-                        or result["id"] != cell or result["exitCode"] not in (0, 1)):
+                        or result["id"] != cell or type(result["exitCode"]) is not int or not 0 <= result["exitCode"] <= 255):
                     raise ValueError
                 after = output_files()
                 # A later successful no-op cannot publish files left by a failed
@@ -189,7 +214,8 @@ def main():
                 pass
 
 
-try:
-    main()
-except (ValueError, TypeError, OSError, KeyError):
-    sys.exit(125)
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, TypeError, OSError, KeyError):
+        sys.exit(125)

@@ -124,7 +124,7 @@ The UI displays seconds and the API stores milliseconds for `_MS` settings. **Ag
 
 **Chat lock lease** refuses a second message in the same chat with HTTP 409: “A reply is still in progress in this chat. Try again in a moment.” The chat shows a notice and keeps the message for retry. Cuttlely renews the lease while the turn runs and releases it when the turn finishes or fails; cancellation and the earliest enabled turn or agent-run deadline stop renewal even if cleanup hangs. With both deadlines off, renewal continues until cancellation or completion. A crashed process stops renewing, so its lock expires one lease after the last renewal. The field displays seconds and stores whole milliseconds; clearing it restores the turn time limit plus 5 seconds, or 2 minutes when the turn time limit is off. **0** means **Never expires**: a crashed run can then keep the chat busy indefinitely, including across restarts. Lease renewal does not change the queue's or startup recovery's extra 15-second stale-run allowance.
 
-General Python and shell use the operator-configured [offline worker](../reference/kraken-native-runtime.md#run-saved-shell-and-python-workloads-offline). Its execution, file, process and session limits apply independently of the harness turn settings.
+General Python and shell use the bundled [offline executor](../reference/kraken-native-runtime.md#run-saved-shell-and-python-workloads-offline). Its execution, file, process and session limits apply independently of the harness turn settings.
 
 Other product limits, including publish checks and sign-in limits, keep the precedence described in their sections below.
 

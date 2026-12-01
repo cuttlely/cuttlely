@@ -7,6 +7,7 @@ import { checkoutOfflinePython } from './native-offline-python-continuity.mjs'
 import { openOfflinePythonSession } from './native-offline-python-session.mjs'
 import { hasOfflineWorkerGrant, offlineWorkerReady } from './native-offline-worker.mjs'
 import { workerSlots } from './native-worker-slots.mjs'
+import { bundledExecutorSelected } from './native-bundled-executor.mjs'
 
 const maxSourceBytes = 32 * 1024
 const maxWorkerFileBytes = 256 * 1024
@@ -36,7 +37,7 @@ export function openOfflinePython(
 ) {
     if (
         specialist?.codeExecution !== true ||
-        specialist.shell ||
+        (specialist.shell && !bundledExecutorSelected()) ||
         specialist.browser ||
         specialist.pinFirst ||
         specialist.trustedOutputs?.length ||
@@ -124,7 +125,7 @@ export function openOfflinePython(
         if (inputFailure) throw inputFailure
     }
 
-    return {
+    const api = {
         tools: [
             {
                 type: 'function',
@@ -149,7 +150,8 @@ export function openOfflinePython(
             }
         ],
         validate,
-        async execute(name, args) {
+        async execute(name, args, shellRequest) {
+            if (shellRequest && (!bundledExecutorSelected() || !specialist.shell)) throw unsupported()
             validate(name, args)
             await turns.acquire(signal)
             try {
@@ -176,7 +178,7 @@ export function openOfflinePython(
                             throw new HarnessError('tool_limit', 'The offline Python delegation reached its 32-cell limit.')
                         session ??= openSession({ files: sessionUploads, ...(lease ? {} : { signal }) })
                         totalCells += 1
-                        result = await session.execute(args.code, { signal })
+                        result = await session.execute(args.code, { signal, ...shellRequest })
                     } else {
                         result = await run({
                             language: 'python',
@@ -204,6 +206,7 @@ export function openOfflinePython(
                     }
                     throw error
                 }
+                if (shellRequest) return result
                 const stdout = reportedText(result.stdout, maxStdoutBytes)
                 if (Number.isSafeInteger(result.stdoutBytesTotal) && result.stdoutBytesTotal >= 0) {
                     stdout.total = result.stdoutBytesTotal
@@ -233,6 +236,10 @@ export function openOfflinePython(
             } finally {
                 turns.release()
             }
+        },
+        async runShell(request) {
+            request.signal?.throwIfAborted()
+            return api.execute('execute_code', { code: request.source }, { language: 'shell', timeoutMs: request.timeoutMs })
         },
         complete() {
             if (!lease || !session || !successful || lost) return
@@ -271,4 +278,5 @@ export function openOfflinePython(
             return artifacts
         }
     }
+    return api
 }

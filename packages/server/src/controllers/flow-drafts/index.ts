@@ -340,8 +340,8 @@ const startCheck = async (req: Request, res: Response, next: NextFunction) => {
             stopOwned(true)
         }
         const onDelivered = () => {
-            // The reset error is delivered before the next immediate. Once that turn passes with
-            // no error, the 202 was handed off and this listener must not stay on a reused socket.
+            // Allow one turn for a queued write/reset error, then retire this request's listeners.
+            // finish is a local handoff, not a peer acknowledgment; do not watch a reused socket.
             setImmediate(() => {
                 if (!gone) detach()
             })

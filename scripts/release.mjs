@@ -826,6 +826,36 @@ async function waitForPing(container) {
 }
 
 export async function checkImage(tag) {
+    run('docker', [
+        'run',
+        '--rm',
+        '--network',
+        'none',
+        '--read-only',
+        '--user',
+        '12345:0',
+        '--tmpfs',
+        '/tmp:rw,nosuid,nodev,mode=1777,size=64m',
+        '--entrypoint',
+        'node',
+        tag,
+        'scripts/build-node-manifests.mjs',
+        '--check'
+    ])
+    run('docker', [
+        'run',
+        '--rm',
+        '--network',
+        'none',
+        '-e',
+        'CUTTLELY_TEST_BUNDLED_EXECUTOR_REQUIRED=1',
+        tag,
+        'node',
+        '--test',
+        '--test-concurrency=1',
+        'packages/harness/runtime/native-bundled-executor.test.mjs',
+        'scripts/kraken-general-execution.test.mjs'
+    ])
     const name = `cuttlely-release-check-${process.pid}`
     const volume = `${name}-data`
     run('docker', ['run', '-d', '--name', name, '-v', `${volume}:/var/cuttlely`, '-e', 'CUTTLELY_LOCAL_ADMIN=false', tag])

@@ -7,6 +7,7 @@
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
+const { performance } = require('node:perf_hooks')
 const tsJest = require('ts-jest').default
 
 const inner = tsJest.createTransformer()
@@ -35,15 +36,15 @@ function charge(ms) {
 
 function wrap(fn) {
     return function timedTransform(...args) {
-        const start = Date.now()
+        const start = performance.now()
         const result = fn.apply(inner, args)
         if (result && typeof result.then === 'function') {
             return result.then((value) => {
-                charge(Date.now() - start)
+                charge(performance.now() - start)
                 return value
             })
         }
-        charge(Date.now() - start)
+        charge(performance.now() - start)
         return result
     }
 }

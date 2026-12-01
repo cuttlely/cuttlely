@@ -126,7 +126,12 @@ async function guardHarnessRun(name, run) {
     return run()
 }
 
+async function bundledExecutorAvailable() {
+    return (await import('./runtime/native-bundled-executor.mjs')).bundledExecutorSelected()
+}
+
 module.exports = {
+    bundledExecutorAvailable,
     setHarnessAvailabilityCheck,
     guardHarnessRun,
     runtimeState,

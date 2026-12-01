@@ -50,6 +50,8 @@ Out of scope: a deployment's own settings (for example a server exposed to the i
 
 Report vulnerabilities in Cuttlely’s native execution layer and its adapted third-party helpers through the private form above. Cuttlely maintainers triage, fix and release that code here. Maintainers coordinate with upstream projects when a finding also affects their code. See the [included projects and licenses](./CREDITS.md) and [Cuttlely’s license](./LICENSE.md).
 
+The 2.0.2 standard image includes a local execution broker that starts before the application drops privileges. Model-authored Python and shell run as distinct unprivileged users in private filesystems, with no application credentials or outbound network. Saved permissions and signed caller authorization still apply. The broker owns confinement, resource bounds and descendant cleanup; it accepts no model-selected host commands, mounts, identities or sandbox options. Host prerequisites and restricted-deployment alternatives are documented in [native execution](./docs/reference/kraken-native-runtime.md#run-saved-shell-and-python-workloads-offline).
+
 ## What Cuttlely connects to
 
 Cuttlely does not report usage, check for updates or load fonts, scripts or images from other sites. Besides the model providers your flows use, a server makes one request of its own: once a day it fetches the model list the Cuttlely maintainers keep in this repository. Every other connection below starts because you configured something or opened a feature that needs it.

@@ -1,9 +1,12 @@
+import testTemp from './test-temp.cjs'
 // A harness question asked while Hermes is still starting waits for it instead of failing at once.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+
+testTemp.activateTestTempScope()
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cuttlely-start-wait-'))
 process.env.CUTTLELY_DATA_DIR = dataDir

@@ -6,6 +6,8 @@ import { matchesTurnType, TURN_FILE_LIMITS, TURN_FILE_TYPES } from '../images.mj
 import { redactSecrets } from '../trace.mjs'
 import { openBackgroundShell } from './native-background-shell.mjs'
 import { offlineWorkerGrantSource, offlineWorkerReady, runOfflineWorker } from './native-offline-worker.mjs'
+import { bundledExecutorSelected } from './native-bundled-executor.mjs'
+import { publishedCanvasSource } from '../canvas-ownership.mjs'
 
 const setting = 'CUTTLELY_NATIVE_OFFLINE_TERMINALS'
 const maxSourceBytes = 32 * 1024
@@ -73,16 +75,17 @@ function stdoutForModel(stdout, stderr) {
     return redactSecrets(stripVTControlCharacters(output).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, ''))
 }
 
-export function openOfflineTerminal(context, role, { ready = offlineWorkerReady, run = runOfflineWorker } = {}) {
+export function openOfflineTerminal(context, role, { ready = offlineWorkerReady, run = runOfflineWorker, sharedFiles = false } = {}) {
     if (
         role?.shell !== true ||
         role.browser ||
-        role.codeExecution ||
-        role.fileAccess ||
-        role.modules?.length ||
-        role.mcpServers?.length ||
-        role.playbooks?.length ||
-        role.preset ||
+        (!bundledExecutorSelected() &&
+            (role.codeExecution ||
+                role.fileAccess ||
+                role.modules?.length ||
+                role.mcpServers?.length ||
+                role.playbooks?.length ||
+                role.preset)) ||
         role.pinFirst ||
         role.trustedOutputs?.length ||
         !ready()
@@ -107,19 +110,22 @@ export function openOfflineTerminal(context, role, { ready = offlineWorkerReady,
 
     // A live prediction can release its physical Try after dispatch. Its signed
     // actor and saved publication witness remain the authority for the job.
-    const published = Boolean(context.roster.tryId)
+    const published = Boolean(context.roster.tryId && publishedCanvasSource(context.roster, { livePrediction: true }))
     const signal = published ? context.clientSignal : context.workSignal
-    const backgroundShell = openBackgroundShell(context, role, enrolled, {
-        assertCurrent,
-        assertRunning: published
-            ? () => {
-                  signal?.throwIfAborted()
-                  assertEnrolled()
-              }
-            : assertCurrent,
-        signal,
-        formatOutput: stdoutForModel
-    })
+    const backgroundShell =
+        !sharedFiles &&
+        (!context.roster.tryId || published) &&
+        openBackgroundShell(context, role, enrolled, {
+            assertCurrent,
+            assertRunning: published
+                ? () => {
+                      signal?.throwIfAborted()
+                      assertEnrolled()
+                  }
+                : assertCurrent,
+            signal,
+            formatOutput: stdoutForModel
+        })
     return {
         processTool: backgroundShell?.tool,
         manageProcess: backgroundShell?.execute,
@@ -129,6 +135,7 @@ export function openOfflineTerminal(context, role, { ready = offlineWorkerReady,
                 name: 'terminal',
                 description: [
                     'Run a shell command or script in this turn’s offline workspace at /work.',
+                    ...(sharedFiles ? ['This terminal shares uploads and output/ files with execute_code in this role.'] : []),
                     ...(backgroundShell
                         ? [
                               'Set background=true to start a bounded job. Use process_manage with its session ID. Read the job result from the final log.'
@@ -178,6 +185,7 @@ export function openOfflineTerminal(context, role, { ready = offlineWorkerReady,
         },
         generatedFiles() {
             assertCurrent()
+            if (sharedFiles) return []
             const generated = []
             for (const [path, base64] of Object.entries(outputs)) {
                 if (generated.length >= TURN_FILE_LIMITS.count) break

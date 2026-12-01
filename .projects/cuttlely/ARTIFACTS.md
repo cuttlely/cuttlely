@@ -1,3 +1,17 @@
+## Immutable image manifests and test cleanup
+
+-   `scripts/build-node-manifests.mjs` normalizes node and credential timestamps for image-layer export and generates manifests after the final production tree is copied; its separate check refuses manifest writes and verifies cached loading. Logger, data and storage initialization use the command’s owned temporary scope before application imports. `build-node-manifests.test.mjs` covers restarts, lazy first use, changed sources, omitted packs and failed production dependencies. Both image workflows and release image checks run the real checker on a read-only filesystem under an arbitrary UID.
+-   `scripts/test-temp.cjs` owns and identifies each temporary root. `test-temp-run.mjs` supervises verification, and Linux `test-temp-process.py` adopts only that command's orphaned descendants and confirms cleanup over a private pipe. `test-temp-environment.cjs` cleans Jest scopes after file teardown. `test-temp.test.mjs` covers ordinary failures, load errors, interruption, detached children and preservation of other roots. The standalone MCP-token suite removes its exact owned root, and graph-tracing fixtures drain deferred success notifications before restoring settings and removing temporary files.
+
+## Bundled general execution
+
+-   `packages/harness/runtime/native-responses-replay.test.mjs`: real installed SDK and local HTTP provider fixture exercising discovery-to-reporting continuation, provider isolation, JSON privacy and context accounting.
+-   `packages/harness/runtime/native-bundled-executor.mjs` and `managed-files/executor_{broker,job,client,confinement,probe}.py`: local transport, private roots, distinct users, mandatory confinement, startup proof and lifecycle cleanup.
+-   `scripts/install-native-executor.py`, `Dockerfile` and `scripts/render-entrypoint.sh`: immutable public runtime assets and automatic deployment startup before the serving-user privilege drop.
+-   `scripts/sync-worker-dockerfile.mjs` and `scripts/native-source-check.mjs`: matching native application/queue-worker builds. `scripts/start-queue-worker.sh` retains worker health and signal handling.
+-   `native-bundled-executor.test.mjs`, `scripts/kraken-general-execution.test.mjs` and its simulated provider: physical language, file, isolation and resource checks, plus authenticated routes and retained downloads. `scripts/kraken-authoring.test.mjs` exercises bounded correction of premature completion without changing existing writers. Release preparation and image publication require actual execution through the default entrypoint.
+-   `docs/reference/kraken-native-runtime.md#run-saved-shell-and-python-workloads-offline`: permissions, standard deployment setup, bounds, session ownership and custom-worker alternatives.
+
 ## Native file authoring
 
 -   The 2.0.2 notices in `CHANGELOG.md`, `docs/upgrading.md`, translated READMEs, launcher/widget READMEs and the how-to index cover bundled authoring, standard on-demand deployment defaults and the explicit strict override.

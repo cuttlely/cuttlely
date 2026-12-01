@@ -86,6 +86,37 @@ async function maskText(text, resolved) {
     return masked
 }
 
+async function toolRejectionDiagnostic(resolved, error, phase) {
+    const detail = await maskText(error?.message || '', resolved)
+    const payload = error?.error || error?.response?.data?.error || error
+    const maskedCode = typeof payload?.code === 'string' ? await maskText(payload.code, resolved) : ''
+    const maskedParameter = typeof payload?.param === 'string' ? await maskText(payload.param, resolved) : ''
+    const code = /^[a-z_]{1,80}$/i.test(maskedCode) ? maskedCode : undefined
+    const parameter = /^[\w.[\]-]{1,160}$/.test(maskedParameter) ? maskedParameter : undefined
+    const context = /In context=(\([^\n)]{1,512}\))/.exec(detail)?.[1]
+    const schemaContext = context && /^[\w\s'",().$-]+$/.test(context) ? context : undefined
+    const reason = /missing items/i.test(detail)
+        ? 'missing_array_items'
+        : /additionalProperties/.test(detail)
+        ? 'additional_properties'
+        : /required/i.test(detail)
+        ? 'required_fields'
+        : /reasoning|tool output|call_id/i.test(detail)
+        ? 'tool_history'
+        : /schema|anyOf/i.test(detail)
+        ? 'tool_schema'
+        : 'tool_request'
+    // Provider error bodies can contain request data. Retain only structural
+    // diagnostics, with credential masking applied before parsing the path.
+    console.info(`[harness] ${resolved.label || 'chat model'} rejected tool calls; using JSON tool choice`, {
+        phase,
+        reason,
+        ...(code && { code }),
+        ...(parameter && { parameter }),
+        ...(schemaContext && { schemaContext })
+    })
+}
+
 async function failModel(resolved, error) {
     if (error?.harnessError) throw error
     const label = resolved?.label || 'chat model'
@@ -218,7 +249,23 @@ function responsesReplay(messages) {
     })
 }
 
-function toLangChain(messages, chat, options) {
+// Provider continuation state belongs to one live model instance. Keep it out
+// of JSON transcripts, traces, caller responses and cross-provider fallbacks.
+const modelFrames = new WeakMap()
+
+export function modelReplyMessage(reply, message) {
+    const frame = modelFrames.get(reply)
+    if (frame) modelFrames.set(message, frame)
+    return message
+}
+
+export function modelReplayCharacters(message) {
+    return modelFrames.get(message)?.characters || 0
+}
+
+function toLangChain(messages, chat, options, resolved) {
+    const sdk = typeof chat._useResponsesApi === 'function' ? chat : resolved?.chat || chat
+    const responses = sdk._useResponsesApi?.({ ...sdk.defaultOptions, ...chat.kwargs, ...options }) ?? sdk.useResponsesApi
     const converted = (messages || []).map((message) => {
         if (
             message instanceof SystemMessage ||
@@ -233,11 +280,19 @@ function toLangChain(messages, chat, options) {
         if (role === 'system') return new SystemMessage(content)
         if (role === 'assistant' || role === 'ai') {
             const calls = rawToolCalls(message)
-            if (!calls.length) return new AIMessage(content)
-            const responseItems = calls.filter((call) => call.response_item_id).map((call) => [call.id, call.response_item_id])
+            const frame = modelFrames.get(message)
+            const sameProvider = Boolean(frame && frame.origin === resolved)
+            const reasoning = responses && sameProvider ? frame.reasoning : undefined
+            if (!calls.length && !reasoning) return new AIMessage(content)
+            const responseItems = calls
+                .filter((call) => call.response_item_id && (!frame || sameProvider))
+                .map((call) => [call.id, call.response_item_id])
             return new AIMessage({
                 content,
-                ...(responseItems.length && { additional_kwargs: { __openai_function_call_ids__: Object.fromEntries(responseItems) } }),
+                additional_kwargs: {
+                    ...(reasoning && { reasoning }),
+                    ...(responseItems.length && { __openai_function_call_ids__: Object.fromEntries(responseItems) })
+                },
                 tool_calls: calls.map((call, index) => {
                     const shaped = toolCallOf(call, index)
                     const args = decodeToolArguments(shaped.function.arguments, {})
@@ -252,7 +307,6 @@ function toLangChain(messages, chat, options) {
     })
     // Ask the active SDK model which transport this invocation uses. A saved chat
     // can move between Responses and Chat Completions when a fallback is selected.
-    const responses = chat._useResponsesApi?.({ ...chat.defaultOptions, ...options }) ?? chat.useResponsesApi
     return responses ? responsesReplay(converted) : converted
 }
 
@@ -264,7 +318,7 @@ export function userContent(text, images) {
 }
 
 function withJsonInstruction(messages) {
-    const copy = (messages || []).map((message) => ({ ...message }))
+    const copy = (messages || []).map((message) => modelReplyMessage(message, { ...message }))
     const system = copy.find((message) => message.role === 'system')
     if (system) system.content = `${messageText(system.content)}\n${JSON_NOTE}`
     else copy.unshift({ role: 'system', content: JSON_NOTE })
@@ -446,15 +500,19 @@ function completionReason(result) {
     return {}
 }
 
-function chatResult(result, json) {
+function chatResult(result, json, resolved) {
     if (typeof result === 'string') return { content: json ? lenientJson(result) : result, toolCalls: [], usage: null }
     const content = messageText(result?.content)
-    return {
+    const reply = {
         content: json ? lenientJson(content) : content,
         toolCalls: providerToolCalls(result),
         usage: reportedUsage(result),
         ...completionReason(result)
     }
+    const reasoning = result?.additional_kwargs?.reasoning
+    if (resolved && reasoning && typeof reasoning === 'object' && reasoning.type === 'reasoning')
+        modelFrames.set(reply, { origin: resolved, reasoning, characters: JSON.stringify(reasoning).length })
+    return reply
 }
 
 function callSignal(signal, limit) {
@@ -468,8 +526,8 @@ function deliverText(onDelta, text) {
 }
 
 // Token deltas go out as the provider sends them. A chat model with no stream() still returns one reply.
-async function streamChat(chat, messages, options, json, onDelta) {
-    let iterable = chat.stream(toLangChain(messages, chat, options), options)
+async function streamChat(chat, messages, options, json, onDelta, resolved) {
+    let iterable = chat.stream(toLangChain(messages, chat, options, resolved), options)
     if (iterable && typeof iterable.then === 'function') iterable = await iterable
     let content = ''
     let combined = null
@@ -481,7 +539,7 @@ async function streamChat(chat, messages, options, json, onDelta) {
         content += piece
         onDelta(piece)
     }
-    if (combined && typeof combined.concat === 'function') return chatResult(combined, json)
+    if (combined && typeof combined.concat === 'function') return chatResult(combined, json, resolved)
     return {
         content: json ? lenientJson(content) : content,
         toolCalls: providerToolCalls(combined),
@@ -570,7 +628,11 @@ export async function invokeChat(
             let usage = null
             const choice = await fallbackToolChoice(
                 async (nextMessages) => {
-                    const parsed = chatResult(await chat.invoke(toLangChain(nextMessages, chat, options), options), false)
+                    const parsed = chatResult(
+                        await chat.invoke(toLangChain(nextMessages, chat, options, resolved), options),
+                        false,
+                        resolved
+                    )
                     usage = combineRetryUsage(usage, openAiUsage(parsed.usage))
                     return parsed
                 },
@@ -586,26 +648,27 @@ export async function invokeChat(
             let bound = chat
             try {
                 bound = await bindTools(chat, tools, toolChoice)
-            } catch {
+            } catch (error) {
+                await toolRejectionDiagnostic(resolved, error, 'binding')
                 return await useFallback(1)
             }
             try {
-                const result = await bound.invoke(toLangChain(prepared, bound, options), options)
-                const parsed = chatResult(result, json)
+                const result = await bound.invoke(toLangChain(prepared, bound, options, resolved), options)
+                const parsed = chatResult(result, json, resolved)
                 deliverText(onDelta, parsed.content)
                 return parsed
             } catch (error) {
                 if (!rejectsToolCalls(error)) throw error
-                console.info(`[harness] ${resolved.label || 'chat model'} rejected tool calls; using JSON tool choice`)
+                await toolRejectionDiagnostic(resolved, error, 'provider')
                 // The provider rejection is the one retry. Its reply is the answer when it is not a tool choice.
                 return await useFallback(0)
             }
         }
         if (typeof onDelta === 'function' && typeof chat.stream === 'function') {
-            return streamChat(chat, prepared, options, json, onDelta)
+            return streamChat(chat, prepared, options, json, onDelta, resolved)
         }
-        const result = await chat.invoke(toLangChain(prepared, chat, options), options)
-        const parsed = chatResult(result, json)
+        const result = await chat.invoke(toLangChain(prepared, chat, options, resolved), options)
+        const parsed = chatResult(result, json, resolved)
         deliverText(onDelta, parsed.content)
         return parsed
     } catch (error) {

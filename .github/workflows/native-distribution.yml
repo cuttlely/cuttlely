@@ -38,5 +38,9 @@ jobs:
                   docker run --rm --network none --entrypoint /bin/sh cuttlely-native -ec '
                     test "$CUTTLELY_NATIVE_ROLE_POLICY" = on-demand
                   '
+            - name: Verify cached nodes on a read-only installation under an arbitrary UID
+              run: docker run --rm --network none --read-only --user 12345:0 --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=64m --entrypoint node cuttlely-native scripts/build-node-manifests.mjs --check
             - name: Run an authenticated team on a read-only installation with an external worker
               run: bash scripts/container-storage-recovery.sh cuttlely-native
+            - name: Verify bundled execution in the native deployment
+              run: docker run --rm --network none -e CUTTLELY_TEST_BUNDLED_EXECUTOR_REQUIRED=1 cuttlely-native node --test --test-concurrency=1 packages/harness/runtime/native-bundled-executor.test.mjs scripts/kraken-general-execution.test.mjs

@@ -1208,7 +1208,9 @@ function agentChiefResult(context, profileName, sessionId, started, input, text,
     }
     const trace = buildRunTrace({
         harness: context.name,
-        agents,
+        agents: context.nativePrime
+            ? agents.map((agent, slot) => ({ ...agent, tools: context.nativeDelegationTools?.[slot] || [] }))
+            : agents,
         report,
         timings: { ...timings, profileMs: context.profileMs },
         wallMs: Date.now() - started,
@@ -1326,6 +1328,15 @@ async function runNativeDelegation(context, profileName, sessionId, specialist, 
         return `Specialist "${specialist.name}" failed.`
     } finally {
         step.tools = toolsFor(context, specialist.name, firstTool)
+        if (slot !== undefined) {
+            context.nativeDelegationTools ??= []
+            context.nativeDelegationTools[slot] = snapshotSpecialist({
+                calls: context.calls.slice(firstCall),
+                tools: context.toolLog.slice(firstTool),
+                name: specialist.name,
+                failed: step.status !== 'completed'
+            }).tools
+        }
         const calls = context.calls.slice(firstCall)
         step.model = calls.at(-1)?.model
         step.fallback = calls.findLast((call) => call.fallback)?.fallback
@@ -4637,7 +4648,15 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul, 
                 office
             )
         if (reportCode) register(reportCode.tool, (args) => reportCode.execute(args))
-        const offlineTerminal = !browser && !pdfOnly && !outputFiles && openOfflineTerminal(context, specialist)
+        const offlineTerminal =
+            !browser &&
+            !pdfOnly &&
+            !outputFiles &&
+            openOfflineTerminal(
+                context,
+                specialist,
+                offlinePython && specialist.shell ? { run: (request) => offlinePython.runShell(request), sharedFiles: true } : undefined
+            )
         const shell =
             !pdfOnly &&
             (outputFiles
@@ -4809,10 +4828,8 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul, 
                     searchOnly && 'Use the assigned search tool. This role cannot open, navigate or interact with pages in this mode.',
                     numeric && !offlinePython && 'The native execute_code tool supports only the fixed operations described in its schema.',
                     nativePdf &&
-                        !offlinePython &&
                         'Use render_pdf for the requested PDF. It accepts authored text, verified source content and tables and creates the actual downloadable file. The bundled renderer replaces Python imports and PDF writes on this path. Preserve source values and dates, and honor the caller’s page limit.',
                     authoring &&
-                        !offlinePython &&
                         'Use render_file to create each requested Office, CSV or PNG file. Supply text and typed table cells directly. This bundled operation needs no Python imports or separate worker. Finish only after the actual files have been created.'
                 ]
                     .filter(Boolean)
@@ -4823,6 +4840,26 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul, 
             tools,
             signal,
             budget,
+            beforeFinish:
+                (nativePdf || authoring) &&
+                (() => {
+                    const produced = [
+                        ...(files?.stagedFileTypes() || []),
+                        ...(nativePdf?.artifact() ? ['pdf'] : []),
+                        ...(authoring?.artifacts() || []).map((item) => item.type),
+                        ...(numeric?.generatedFiles() || []).map((item) => item.type),
+                        ...(shell?.generatedFiles?.() || []).map((item) => item.type)
+                    ]
+                    const missing = [...(nativePdf ? ['pdf'] : []), ...(authoring?.formats || [])].filter(
+                        (format) => !produced.includes(format)
+                    )
+                    return (
+                        missing.length &&
+                        `The requested ${missing.join(
+                            ', '
+                        )} download has not been created. Listing skills or describing a file does not create it. Use the offered render_pdf or render_file tool with the requested content and its documented JSON arrays, then finish after the actual file exists. Preserve verified source values and dates.`
+                    )
+                }),
             maxCalls: Math.max(40, playbookCallLimit(books, budget, playbookContext)),
             maxBatchCalls: NATIVE_SPECIALIST_BATCH_LIMIT,
             aliases: bridgeAliases,

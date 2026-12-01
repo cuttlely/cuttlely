@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { stableStringify } from '../flow-graph.mjs'
 import { getHarness } from '../store.mjs'
 import { openNativeNumericCode } from './native-numeric-code.mjs'
+import { bundledExecutorSelected } from './native-bundled-executor.mjs'
 import { artifactFormatsInRequest } from './native-pin-presentation.mjs'
 import { ownedDraftSource, publishedCanvasSource, publishedCallerTryId } from '../canvas-ownership.mjs'
 import { exportedPlaybookCompanions, prepareNativePlaybooks } from './native-playbooks.mjs'
@@ -14,6 +15,7 @@ import { existingFileDependency, managedFilesReady } from './native-files.mjs'
 import availability from '../availability.cjs'
 import { HarnessError } from '../errors.mjs'
 import { CHARS_PER_TOKEN, estimateTokens } from '../context.mjs'
+import { modelReplayCharacters, modelReplyMessage } from '../model.mjs'
 import { needsNativeCanvasCredential, supportsNativeCanvasBinding, unboundNativeSerp } from '../../../scripts/native-canvas-bindings.mjs'
 import { nativeMcpBindingSupported } from './native-mcp.mjs'
 import {
@@ -67,6 +69,11 @@ export function isNativeFileRequest(question) {
 // Python worker. Keep strict preflight for every other missing capability.
 export function nativeRolePinForRequest(roster, engine, question) {
     if (onDemandNativeRoles(engine)) return nativeRolePin(roster)
+    if (engine === 'native' && bundledExecutorSelected() && roster.specialists.some((role) => role.codeExecution || role.shell)) {
+        const gaps = compatibilityGaps(roster, { admitUnavailableTools: true, exportOnly: false, deferRoleGrants: false })
+        if (gaps.every(({ capabilities }) => capabilities.every((capability) => ['code execution', 'shell'].includes(capability))))
+            return nativeRolePin(roster)
+    }
     if (engine !== 'native' || !isNativeFileRequest(question)) return null
     const gaps = compatibilityGaps(roster, { admitUnavailableTools: true, exportOnly: false, deferRoleGrants: false })
     if (
@@ -365,6 +372,7 @@ export async function runNativeToolLoop({
     maxBatchCalls = maxCalls,
     queueCall,
     compactSystem,
+    beforeFinish,
     limitCode
 }) {
     const transcript = [...messages]
@@ -377,12 +385,16 @@ export async function runNativeToolLoop({
     const savedDeclarations = []
     let pendingReads = []
     let remaining = maxCalls
+    let finishRetries = 0
     for (;;) {
         signal?.throwIfAborted()
         if (budget) {
             let tokens = transcript.reduce(
                 (total, message) =>
-                    total + estimateTokens(message.content) + (message.tool_calls ? estimateTokens(JSON.stringify(message.tool_calls)) : 0),
+                    total +
+                    estimateTokens(message.content) +
+                    (message.tool_calls ? estimateTokens(JSON.stringify(message.tool_calls)) : 0) +
+                    Math.ceil(modelReplayCharacters(message) / CHARS_PER_TOKEN),
                 0
             )
             // Prefer deferring generated roster descriptions to losing the latest tool evidence.
@@ -449,7 +461,13 @@ export async function runNativeToolLoop({
         readResults.push(...pendingReads)
         pendingReads = []
         signal?.throwIfAborted()
-        if (!reply.toolCalls.length) return reply.content
+        if (!reply.toolCalls.length) {
+            const correction = finishRetries < 2 && (await beforeFinish?.())
+            if (!correction) return reply.content
+            finishRetries += 1
+            transcript.push(modelReplyMessage(reply, { role: 'assistant', content: reply.content }), { role: 'user', content: correction })
+            continue
+        }
         if (reply.toolCalls.length > remaining || reply.toolCalls.length > maxBatchCalls)
             throw new HarnessError(limitCode, 'The native agent reached its tool call limit.')
         remaining -= reply.toolCalls.length
@@ -473,7 +491,7 @@ export async function runNativeToolLoop({
         // Commit the whole validated batch before dispatch. Calls left in this state
         // when a worker dies never reached a tool.
         if (queueCall) for (const call of calls) call.receipt = queueCall(call.name)
-        const issued = { role: 'assistant', content: reply.content, tool_calls: reply.toolCalls }
+        const issued = modelReplyMessage(reply, { role: 'assistant', content: reply.content, tool_calls: reply.toolCalls })
         transcript.push(issued)
         for (const call of calls) {
             signal?.throwIfAborted()

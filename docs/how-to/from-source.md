@@ -68,7 +68,7 @@ If that fails with `EACCES`, Node was installed for every user on the machine. R
 
     It ends with `Tasks: 10 successful, 10 total`. On an 8-core machine a first build took about 40 seconds.
 
-5. For Linux file, report or legacy recovery features, install the tooling described in the [native runtime guide](../reference/kraken-native-runtime.md#native-distribution-and-workers). The Docker image includes these helpers. General Python and shell use a separate pinned worker image.
+5. For Linux file, report or legacy recovery features, install the tooling described in the [native runtime guide](../reference/kraken-native-runtime.md#native-distribution-and-workers). Standard images include these helpers and the general Python/Bash executor. A source installation needs immutable executor assets and its supervised privilege drop, or an optional pinned worker. [Execution setup and limits](../reference/kraken-native-runtime.md#run-saved-shell-and-python-workloads-offline).
 
 ## Start Cuttlely
 
@@ -225,6 +225,8 @@ pnpm verify --fast
 ```
 
 The short run doesn't build, so a fresh checkout needs that components build (or a `pnpm build`) first. [Verify before a pull request](../../CONTRIBUTING.md#verify-before-a-pull-request) has the rule for which run a change needs.
+
+Verification isolates temporary files for each run and removes them after success or failure, leaving other runs and existing folders alone. On Linux it uses Python 3 to stop surviving test processes before cleanup. The reports in `.verify/` remain available after the temporary files are removed.
 
 ## Where your data lives
 

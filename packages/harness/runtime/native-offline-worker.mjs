@@ -1,9 +1,10 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { publishedCanvasSource } from '../canvas-ownership.mjs'
+import { ownedDraftSource, publishedCanvasSource } from '../canvas-ownership.mjs'
 import { HarnessError } from '../errors.mjs'
 import { managedUploadActor } from '../prediction-files.mjs'
+import { bundledExecutorCommand, bundledExecutorSelected } from './native-bundled-executor.mjs'
 
 const program = readFileSync(new URL('./managed-files/offline_worker.py', import.meta.url), 'utf8')
 const maxFile = 256 * 1024
@@ -16,7 +17,7 @@ const workerTimedOut = () => new HarnessError('native_worker_timeout', 'The offl
 let active = 0
 
 export function offlineWorkerReady() {
-    return imageDigest.test(process.env.CUTTLELY_NATIVE_WORKER_IMAGE || '')
+    return bundledExecutorSelected() || imageDigest.test(process.env.CUTTLELY_NATIVE_WORKER_IMAGE || '')
 }
 
 export function offlineWorkerGrantSource(context, role, setting) {
@@ -33,7 +34,20 @@ export function offlineWorkerGrantSource(context, role, setting) {
         return undefined
     const roster = context.roster
     if (!roster || (roster.tryId && roster.tryOwner !== managedUploadActor(caller))) return undefined
-    const published = roster.tryId ? publishedCanvasSource(roster, { livePrediction: true }) : roster
+    const raw = process.env[setting]
+    const automatic =
+        raw === undefined &&
+        bundledExecutorSelected() &&
+        ['CUTTLELY_NATIVE_OFFLINE_PYTHON', 'CUTTLELY_NATIVE_OFFLINE_TERMINALS'].includes(setting) &&
+        roster.specialists?.includes(role) &&
+        (setting === 'CUTTLELY_NATIVE_OFFLINE_PYTHON' ? role.codeExecution === true : role.shell === true)
+    const draft = automatic && ownedDraftSource(roster)
+    if (draft && (caller.via !== 'session' || draft.owner !== managedUploadActor(caller))) return undefined
+    const published = draft
+        ? { workspaceId: draft.workspaceId, chatflowId: draft.chatflowId, createdAt: draft.revision, updatedAt: draft.revision }
+        : roster.tryId
+        ? publishedCanvasSource(roster, { livePrediction: !automatic })
+        : roster
     if (!published?.workspaceId || !published.chatflowId || !published.createdAt) return undefined
     if (
         !roster.tryId &&
@@ -41,7 +55,7 @@ export function offlineWorkerGrantSource(context, role, setting) {
         (authority.harnessIds?.[context.name] !== published.chatflowId || options.expectedHarnessChatflowId !== published.chatflowId)
     )
         return undefined
-    const raw = process.env[setting]
+    if (automatic) return published
     if (!raw || raw.length > 32768) return undefined
     let grants
     try {
@@ -126,6 +140,8 @@ function validatedResponse(stdout) {
     } catch {
         throw workerUnavailable()
     }
+    if (reply?.error === 'native_worker_busy')
+        throw new HarnessError('native_worker_busy', 'The offline execution worker is busy. Retry shortly.')
     if (
         !reply ||
         !Number.isInteger(reply.exitCode) ||
@@ -161,8 +177,9 @@ export function acquireOfflineWorkerSlot(signal) {
     }
 }
 
-export function offlineWorkerContainer(name, program) {
+export function offlineWorkerContainer(name, program, mode = 'run') {
     if (!offlineWorkerReady()) throw workerUnavailable()
+    if (bundledExecutorSelected()) return bundledExecutorCommand(mode)
     const executable = process.env.CUTTLELY_NATIVE_WORKER_DOCKER || 'docker'
     const image = process.env.CUTTLELY_NATIVE_WORKER_IMAGE
     return {
@@ -205,6 +222,9 @@ export function offlineWorkerContainer(name, program) {
 }
 
 export async function removeOfflineWorker(executable, name) {
+    // Closing the bundled client's connection cancels the job. The root broker
+    // retires its uid and reaps all descendants before reusing the physical slot.
+    if (executable === '/usr/bin/python3') return
     try {
         await dockerCommand(executable, ['rm', '-f', name], { timeout: 6000, limit: 4096 })
     } catch {

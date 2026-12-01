@@ -5,7 +5,16 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { HarnessError } from '../errors.mjs'
-import { mergeTurnArtifacts, newTurnImageDir, removeTurnImageDir, turnFiles, turnImages } from '../images.mjs'
+import {
+    matchesTurnType,
+    mergeTurnArtifacts,
+    newTurnImageDir,
+    removeTurnImageDir,
+    TURN_FILE_TYPES,
+    TURN_IMAGE_TYPES,
+    turnFiles,
+    turnImages
+} from '../images.mjs'
 import { managedFileOwnerTag, managedUploadActor, readManagedUpload } from '../prediction-files.mjs'
 import { specialistProfileName, specialistWorkspace, tryProfileName } from '../profile.mjs'
 import { readManagedWorkspace } from '../session.mjs'
@@ -493,6 +502,15 @@ export function openManagedFiles(context, specialist) {
                 // A missing file may have similarly named siblings. Neither names nor paths belong in a public diagnostic.
                 ...(name === 'read_file' && response.result.not_found === true ? { managedFileNotFound: true } : {})
             }
+        },
+        stagedFileTypes() {
+            context.assertNativeAuthority()
+            return Object.entries(files).flatMap(([name, base64]) => {
+                if (!name.startsWith('output/')) return []
+                const kind =
+                    TURN_FILE_TYPES[path.posix.extname(name).toLowerCase()] || TURN_IMAGE_TYPES[path.posix.extname(name).toLowerCase()]
+                return kind && matchesTurnType(kind.type, Buffer.from(base64, 'base64')) ? [kind.type] : []
+            })
         },
         async finish() {
             context.assertNativeAuthority()

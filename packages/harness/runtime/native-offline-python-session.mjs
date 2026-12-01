@@ -14,10 +14,14 @@ const timedOut = () =>
 
 function resultFrame(bytes, id) {
     const result = JSON.parse(bytes.toString('utf8'))
+    if (result?.error === 'native_worker_busy')
+        throw new HarnessError('native_worker_busy', 'The offline execution worker is busy. Retry shortly.')
     if (
         !result ||
         result.id !== id ||
-        ![0, 1].includes(result.exitCode) ||
+        !Number.isInteger(result.exitCode) ||
+        result.exitCode < 0 ||
+        result.exitCode > 255 ||
         typeof result.stdout !== 'string' ||
         typeof result.stderr !== 'string' ||
         !Number.isInteger(result.stdoutBytesTotal) ||
@@ -50,7 +54,7 @@ function resultFrame(bytes, id) {
 export function openOfflinePythonSession({ files, signal, cellTimeoutMs = 20_000 }) {
     signal?.throwIfAborted()
     const name = 'cuttlely-offline-' + randomUUID()
-    const { executable, args } = offlineWorkerContainer(name, program)
+    const { executable, args } = offlineWorkerContainer(name, program, 'python')
     const release = acquireOfflineWorkerSlot(signal)
     let child
     try {
@@ -124,8 +128,8 @@ export function openOfflinePythonSession({ files, signal, cellTimeoutMs = 20_000
             idle = setTimeout(() => close(timedOut()), 45_000)
             idle.unref()
             waiter.resolve(result)
-        } catch {
-            close()
+        } catch (error) {
+            close(error?.harnessError ? error : unavailable())
         }
     })
     signal?.addEventListener('abort', onAbort, { once: true })
@@ -135,16 +139,18 @@ export function openOfflinePythonSession({ files, signal, cellTimeoutMs = 20_000
         get available() {
             return !closing && nextId <= 32
         },
-        async execute(source, { signal: cellSignal } = {}) {
+        async execute(source, { signal: cellSignal, language, timeoutMs } = {}) {
             signal?.throwIfAborted()
             cellSignal?.throwIfAborted()
             if (fault) throw fault
             if (pending || nextId > 32) throw unavailable()
             clearTimeout(idle)
             const id = nextId++
-            const input = JSON.stringify({ id, source, ...(id === 1 && { files }) }) + '\n'
+            if (language !== undefined && (language !== 'shell' || !Number.isInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 30000))
+                throw unavailable()
+            const input = JSON.stringify({ id, source, ...(language && { language, timeoutMs }), ...(id === 1 && { files }) }) + '\n'
             return new Promise((resolve, reject) => {
-                const timer = setTimeout(() => close(timedOut()), cellTimeoutMs + (id === 1 ? 8000 : 0))
+                const timer = setTimeout(() => close(timedOut()), (language ? timeoutMs + 1000 : cellTimeoutMs) + (id === 1 ? 8000 : 0))
                 const abort = () => close(cellSignal.reason)
                 pending = { id, resolve, reject, timer, signal: cellSignal, abort }
                 cellSignal?.addEventListener('abort', abort, { once: true })

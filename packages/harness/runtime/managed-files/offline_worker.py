@@ -17,14 +17,19 @@ MAX_FILES = 16
 BASENAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,119}")
 
 def save_inputs(files):
+    if not isinstance(files, dict) or len(files) > MAX_FILES:
+        raise ValueError
     os.mkdir("uploads")
     os.mkdir("output")
     for name, data in files.items():
         section, base = name.split("/", 1)
         if section not in ("uploads", "output") or not BASENAME.fullmatch(base):
             raise ValueError
+        body = base64.b64decode(data, validate=True)
+        if len(body) > MAX_FILE:
+            raise ValueError
         with open(name, "xb") as handle:
-            handle.write(base64.b64decode(data, validate=True))
+            handle.write(body)
 
 def output_files():
     files = {}
@@ -56,20 +61,24 @@ def child_limits():
     resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_FILE, MAX_FILE))
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 
-def run(request):
-    os.chdir("/work")
+def run(request, workspace="/work", child_setup=child_limits, python=sys.executable, prepare=None, libraries=None):
+    os.chdir(workspace)
     save_inputs(request["files"])
+    if prepare:
+        prepare()
     source = request["source"]
+    if request["language"] == "python" and libraries:
+        source = "import sys; sys.path.insert(0, " + repr(libraries) + "); exec(compile(" + repr(source) + ", '<cell>', 'exec'))"
     command = (
         ["/bin/bash", "--noprofile", "--norc", "-c", source]
         if request["language"] == "shell"
-        else [sys.executable, "-I", "-S", "-B", "-c", source]
+        else [python, "-I", "-S", "-B", "-c", source]
     )
     environment = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/work", "TMPDIR": "/tmp",
                    "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}
     with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
         with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr,
-                              env=environment, preexec_fn=child_limits, start_new_session=True) as child:
+                              env=environment, preexec_fn=child_setup, start_new_session=True) as child:
             timed_out = False
             try:
                 exit_code = child.wait(timeout=request["timeoutMs"] / 1000)
@@ -90,11 +99,22 @@ def run(request):
                 "stderr": stderr.read(32768).decode("utf-8", errors="replace"),
                 "files": {} if exit_code else output_files(), "timedOut": timed_out}
 
-try:
+def main(**options):
     signal.alarm(38)
     packet = sys.stdin.buffer.readline(MAX_INPUT + 2)
     if len(packet) > MAX_INPUT + 1 or not packet.endswith(b"\n"):
         raise ValueError
-    print(json.dumps(run(json.loads(packet)), ensure_ascii=False))
-except (ValueError, TypeError, OSError, KeyError):
-    sys.exit(125)
+    request = json.loads(packet)
+    if (not isinstance(request, dict) or set(request) != {"language", "source", "files", "timeoutMs"}
+            or request["language"] not in ("python", "shell") or not isinstance(request["source"], str)
+            or not request["source"].strip() or "\0" in request["source"] or len(request["source"].encode()) > 32768
+            or type(request["timeoutMs"]) is not int or not 100 <= request["timeoutMs"] <= 30000):
+        raise ValueError
+    print(json.dumps(run(request, **options), ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, TypeError, OSError, KeyError):
+        sys.exit(125)

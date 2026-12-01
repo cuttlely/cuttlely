@@ -126,6 +126,17 @@ test(
             const anonymous = await fetch(url + artifact.downloadUrl)
             assert.ok([401, 403, 404].includes(anonymous.status))
         }
+        for (const format of ['pdf', 'docx', 'xlsx', 'pptx', 'csv', 'png']) {
+            const corrected = await post(`harnesses/${name}/runs`, {
+                question: `Create a ${format.toUpperCase()} file containing the source date 2026-10-31 and amount 214934.93. SIMULATE_EARLY_EXIT`,
+                mode: 'router',
+                chatId: randomUUID()
+            })
+            assert.equal(corrected.agents[0].status, 'completed')
+            assert.equal(corrected.artifacts.length, 1)
+            assert.equal(corrected.artifacts[0].type, format)
+            assert.equal(matchesTurnType(format, Buffer.from(corrected.artifacts[0].base64, 'base64')), true)
+        }
         const managed = await post(`harnesses/${name}/runs`, {
             question: 'Create a CSV file using the existing managed writer.',
             mode: 'router',

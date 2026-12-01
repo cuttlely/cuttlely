@@ -1,3 +1,4 @@
+import testTemp from '../../scripts/test-temp.cjs'
 import fs from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
@@ -34,6 +35,8 @@ function downloadRegressionPng() {
 }
 
 import './test/legacy-gateway-policy.mjs'
+
+testTemp.activateTestTempScope()
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cuttlely-harness-'))
@@ -1368,10 +1371,10 @@ check(
             playbookList('not json').length === 0
     )
     const dashName = '-'.repeat(100000)
-    const dashStarted = Date.now()
+    const dashStarted = performance.now()
     const dashedProfile = specialistProfileName('bakery', dashName)
     const dashedPlaybook = playbookList([{ name: dashName, content: 'rules' }])
-    const dashMs = Date.now() - dashStarted
+    const dashMs = performance.now() - dashStarted
     check(
         'a 100k-dash name slugs without a polynomial trim',
         dashMs < 1000 && dashedProfile === 'bakery--' && dashedPlaybook[0]?.name === 'playbook-1',
@@ -2719,12 +2722,12 @@ check(
         JSON.stringify({ sent, choice })
     )
 }
-const backtrackingStarted = Date.now()
+const backtrackingStarted = performance.now()
 const backtracking = validArgs({ type: 'object', properties: { input: { type: 'string', pattern: '^(a+)+$' } } }, `${'a'.repeat(40)}!`)
 check(
     'validArgs never compiles a schema pattern, so a backtracking pattern returns at once',
-    backtracking == null && Date.now() - backtrackingStarted < 50,
-    `${Date.now() - backtrackingStarted} ms`
+    backtracking == null && performance.now() - backtrackingStarted < 50,
+    `${performance.now() - backtrackingStarted} ms`
 )
 function silentFetch() {
     const calls = []
@@ -3306,7 +3309,7 @@ check(
     const prose = parseSteps('I would ask the knowledge specialist to explain Vault HA.', roster, 'tell me about vault ha')
     const chosen = parseSteps('No JSON here.', roster, 'q', { defaultSpecialist: 'Postgres' })
     const unknownDefault = parseSteps('No JSON here.', roster, 'q', { defaultSpecialist: 'nobody' })
-    const slowStart = Date.now()
+    const slowStart = performance.now()
     readRouteJson('```' + '\t'.repeat(200000))
     readRouteJson('{'.repeat(200000))
     readRouteJson('```json\n' + '```'.repeat(50000))
@@ -3340,7 +3343,7 @@ check(
             !JSON.stringify({ diag, shown }).includes(madeUp),
         JSON.stringify({ diag, shown })
     )
-    check('reading a long unreadable routing reply stays fast', Date.now() - slowStart < 1000, `${Date.now() - slowStart}ms`)
+    check('reading a long unreadable routing reply stays fast', performance.now() - slowStart < 1000, `${performance.now() - slowStart}ms`)
     check(
         'a fenced or wrapped routing reply routes to the one specialist it names',
         fenced.length === 1 && fenced[0].specialist.name === 'knowledge' && wrapped.length === 1 && wrapped[0].specialist.name === 'vault',
@@ -9448,7 +9451,7 @@ function slowChat() {
     }
 }
 const budgetNodes = async (nodeName) => (nodeName === 'slowChat' ? slowChat() : teamNodes(nodeName))
-const budgetStarted = Date.now()
+const budgetStarted = performance.now()
 const budgetRun = await runHarness({
     name: 'budget-pair',
     chatId: 'budget-1',
@@ -9460,16 +9463,16 @@ const budgetRun = await runHarness({
 })
 check(
     'a specialist over the turn budget fails and the turn returns',
-    Date.now() - budgetStarted < 1000 &&
+    performance.now() - budgetStarted < 1000 &&
         budgetRun.agents.find((agent) => agent.name === 'slow')?.status === 'failed' &&
         /turn budget/.test(budgetRun.agents.find((agent) => agent.name === 'slow')?.error || '') &&
         budgetRun.agents.find((agent) => agent.name === 'quick')?.status === 'completed' &&
         budgetRun.text.includes('specialist:'),
-    JSON.stringify({ ms: Date.now() - budgetStarted, agents: budgetRun.agents, text: budgetRun.text })
+    JSON.stringify({ ms: performance.now() - budgetStarted, agents: budgetRun.agents, text: budgetRun.text })
 )
 const savedBudget = process.env.CUTTLELY_HARNESS_TURN_BUDGET_MS
 process.env.CUTTLELY_HARNESS_TURN_BUDGET_MS = '60'
-const envStarted = Date.now()
+const envStarted = performance.now()
 const envRun = await runHarness({
     name: 'budget-pair',
     chatId: 'budget-env',
@@ -9482,7 +9485,7 @@ if (savedBudget === undefined) delete process.env.CUTTLELY_HARNESS_TURN_BUDGET_M
 else process.env.CUTTLELY_HARNESS_TURN_BUDGET_MS = savedBudget
 check(
     'CUTTLELY_HARNESS_TURN_BUDGET_MS overrides the 45s default',
-    Date.now() - envStarted < 1000 && envRun.agents.find((agent) => agent.name === 'slow')?.status === 'failed',
+    performance.now() - envStarted < 1000 && envRun.agents.find((agent) => agent.name === 'slow')?.status === 'failed',
     envRun.agents.find((agent) => agent.name === 'slow')?.error
 )
 saveHarness(
@@ -9500,7 +9503,7 @@ saveHarness(
     { overwrite: true }
 )
 let routeBudgetError
-const routeBudgetStarted = Date.now()
+const routeBudgetStarted = performance.now()
 try {
     await runHarness({
         name: 'budget-route',
@@ -9518,10 +9521,10 @@ check(
     'a turn that exceeds its budget during routing fails as over_budget',
     routeBudgetError?.code === 'over_budget' &&
         /turn budget/.test(routeBudgetError.message || '') &&
-        Date.now() - routeBudgetStarted < 1000,
-    `${routeBudgetError?.code} ${routeBudgetError?.message} ${Date.now() - routeBudgetStarted}ms`
+        performance.now() - routeBudgetStarted < 1000,
+    `${routeBudgetError?.code} ${routeBudgetError?.message} ${performance.now() - routeBudgetStarted}ms`
 )
-const directBudgetStarted = Date.now()
+const directBudgetStarted = performance.now()
 let directBudgetError
 try {
     await runHarness({
@@ -9556,8 +9559,8 @@ try {
 }
 check(
     'a direct tool over budget fails closed instead of hanging',
-    directBudgetError?.code === 'over_budget' && Date.now() - directBudgetStarted < 1000,
-    `${directBudgetError?.code} ${directBudgetError?.message} ${Date.now() - directBudgetStarted}ms`
+    directBudgetError?.code === 'over_budget' && performance.now() - directBudgetStarted < 1000,
+    `${directBudgetError?.code} ${directBudgetError?.message} ${performance.now() - directBudgetStarted}ms`
 )
 const { openAiUsage } = await import('./gateway.mjs')
 check(
@@ -9605,7 +9608,7 @@ check(
 const abortEvents = []
 const abortController = new AbortController()
 let abortError
-const abortStarted = Date.now()
+const abortStarted = performance.now()
 const aborting = runHarness({
     name: 'team',
     chatId: 'team-abort',
@@ -9628,7 +9631,7 @@ try {
 check(
     'a client abort cancels the harness and stops Hermes',
     abortError?.code === 'aborted' &&
-        Date.now() - abortStarted < 1000 &&
+        performance.now() - abortStarted < 1000 &&
         !abortEvents.includes('final') &&
         contract.seen.some((entry) => entry.kind === 'stop'),
     `${abortError?.code} events=${abortEvents.join(',')} stop=${contract.seen.filter((entry) => entry.kind === 'stop').length}`
@@ -9846,7 +9849,7 @@ saveHarness(
     },
     { overwrite: true }
 )
-const slowFallbackStarted = Date.now()
+const slowFallbackStarted = performance.now()
 const slowFallbackRun = await runHarness({
     name: 'fallback-slow',
     chatId: 'fallback-slow',
@@ -9859,8 +9862,8 @@ if (savedFallbackMs === undefined) delete process.env.CUTTLELY_HARNESS_MODEL_FAL
 else process.env.CUTTLELY_HARNESS_MODEL_FALLBACK_MS = savedFallbackMs
 check(
     'a slow primary chat model switches to the fallback',
-    Date.now() - slowFallbackStarted < 1000 && slowFallbackRun.text.startsWith('answer:'),
-    `${Date.now() - slowFallbackStarted}ms ${slowFallbackRun.text}`
+    performance.now() - slowFallbackStarted < 1000 && slowFallbackRun.text.startsWith('answer:'),
+    `${performance.now() - slowFallbackStarted}ms ${slowFallbackRun.text}`
 )
 function hedgeDelay(ms, signal) {
     return new Promise((resolve, reject) => {

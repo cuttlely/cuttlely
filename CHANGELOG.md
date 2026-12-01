@@ -6,11 +6,15 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
+-   Tests and verification runs clean their owned temporary folders after completion or failure. Linux verification also retires surviving test descendants before cleanup, including detached servers; other runs and existing temporary folders are preserved. [#468](https://github.com/cuttlely/cuttlely/issues/468)
+-   Application and queue-worker images ship node manifests built from their final installed files. Starts and restarts reuse cached descriptors on read-only installations without changing application ownership or logging manifest permission warnings. [#620](https://github.com/cuttlely/cuttlely/issues/620)
+-   Native model turns retain private provider continuation state between tool calls. Discovery calls can proceed to reporting and file creation without losing the state required by the provider; the state stays out of run traces and caller responses.
+-   Standard Docker, npm-launcher, GitHub and Render deployments include isolated general Python and Bash execution using saved role permissions. Python and shell can share files in mixed roles; startup checks isolation, and cancellation reaps detached children. The queue-worker image uses the same native assets as the application image. [Execution and operating limits](docs/reference/kraken-native-runtime.md#run-saved-shell-and-python-workloads-offline).
 -   File-enabled Code Execution specialists can create requested PDF, PowerPoint, Word, Excel, CSV and PNG downloads with bundled isolated renderers. One-page PDF requests reach rendering, and generated files carry the byte counts needed for retained background downloads. The same runtime ships through Docker, the npm launcher, GitHub releases and Render. [File authoring](docs/reference/kraken-native-runtime.md#create-downloadable-documents-and-images).
 
 ### Changed
 
--   Standard application and worker images, Compose, the Render Blueprint and source environment template use on-demand native role checks. Unselected deferred roles no longer block supported requests for a mixed team; selected roles still require their saved permissions and configured workers. Set `CUTTLELY_NATIVE_ROLE_POLICY=strict` for whole-team admission. [Mixed-team deployment](docs/reference/kraken-native-runtime.md#trying-a-mixed-team-on-demand).
+-   Standard application and worker images, Compose, the Render Blueprint and source environment template use on-demand native role checks. Unselected deferred roles no longer block supported requests for a mixed team; selected roles still require their saved permissions and runtime prerequisites. Set `CUTTLELY_NATIVE_ROLE_POLICY=strict` for whole-team admission. [Mixed-team deployment](docs/reference/kraken-native-runtime.md#trying-a-mixed-team-on-demand).
 -   Canvas menus now use **Load Cuttlely JSON**, and the Chatflows list uses **Import Cuttlely JSON**. Both accept Cuttlely exports and compatible Flowise exports. [Canvas JSON import](docs/flowise-migration-wizard.md).
 
 ## [2.0.1] - 2026-11-29

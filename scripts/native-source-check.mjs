@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { runtimeRecoveryHelper } from '../packages/etl/runtime-sessions.mjs'
 
 assert.equal(fs.existsSync(new URL('../hermes', import.meta.url)), false, 'the source checkout must not contain a bundled runtime')
+const workerImage = spawnSync(process.execPath, [fileURLToPath(new URL('./sync-worker-dockerfile.mjs', import.meta.url)), '--check'], {
+    stdio: 'inherit'
+})
+if (workerImage.error) throw workerImage.error
+assert.equal(workerImage.status, 0, 'API and queue-worker images must use the same native assets')
 const { script, python } = runtimeRecoveryHelper()
 assert.equal(fs.statSync(script).isFile(), true)
 if (process.argv.includes('--recovery')) {

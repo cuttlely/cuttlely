@@ -8,6 +8,7 @@ import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { runWithTestTemp } from './test-temp-run.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const REPORT_DIR = path.join(ROOT, '.verify')
@@ -65,6 +66,8 @@ export const STEPS = [
             // Keep those files serial so they do not compete for a small runner's CPU.
             '--test-concurrency=1',
             path.join(ROOT, 'scripts', 'verify.test.mjs'),
+            path.join(ROOT, 'scripts', 'test-temp.test.mjs'),
+            path.join(ROOT, 'scripts', 'build-node-manifests.test.mjs'),
             path.join(ROOT, 'scripts', 'version-consistency.test.mjs'),
             path.join(ROOT, 'packages', 'harness', 'dashflows.test.mjs'),
             path.join(ROOT, 'packages', 'harness', 'mcp-stdio.test.mjs'),
@@ -767,4 +770,11 @@ function main() {
     console.log(`report ${path.join(REPORT_DIR, 'verify-report.json')}`)
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+    if (process.argv[2] === '--owned-temp-child') {
+        process.argv.splice(2, 1)
+        main()
+    } else {
+        process.exitCode = await runWithTestTemp(process.execPath, [process.argv[1], '--owned-temp-child', ...process.argv.slice(2)])
+    }
+}

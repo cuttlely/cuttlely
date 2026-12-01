@@ -2,7 +2,17 @@
 
 ## Current release work
 
-The 2.0.2 maintenance candidate restores routine file authoring with bundled renderers and retained-download metadata. The feature merge is complete and the provider-schema correction passed full verification and CI. Complete the protected schema and deployment-default merges, then the canonical full/image preparation, version merge and hosted canaries before publication. The npm launcher and Render use the same application image and assets. General Python and shell retain their enrolled workers.
+The 2.0.2 maintenance candidate includes bounded file authoring, complete provider schemas, standard on-demand admission and a bundled general Python/Bash executor. File/schema and deployment-default changes are merged. Local execution isolation and authenticated route checks pass; the combined candidate passes all 30 full verification stages and expanded harness checks. Complete exact-head CI, actual image checks and protected integration before canonical release preparation. Validate the same candidate on a private hosted copy before publication. The npm launcher and Render use the application image; the queue-worker image shares its native build and assets. Custom worker images remain optional for additional dependencies or restricted hosts.
+
+The same release must include [#620](https://github.com/cuttlely/cuttlely/issues/620), restoring node-manifest caching in immutable images, and [#468](https://github.com/cuttlely/cuttlely/issues/468), cleaning temporary folders owned by tests and verification runs. Owned temporary cleanup passes after both successful and failing full verification runs. Verify cached loading in the final image before preparing the combined release.
+
+### Follow-up parity verification
+
+-   [ ] Verify browser automation against the Hermes 1.8.0 workflows, including deployment prerequisites, navigation, interaction and session behavior.
+-   [ ] Verify network access separately, recording supported outbound workflows, configuration and allowed/denied behavior.
+-   [ ] Verify additional Python packages separately, recording bundled libraries, custom-worker requirements and actual workload results.
+
+Record the tested revisions and deployments, evidence and operating limits for each area before extending parity claims. This follow-up verification is separate from the current 2.0.2 document, Python and shell qualification.
 
 Version 1.7.15 ships PostgreSQL disk-loss recovery, a guided migration from local stores and optional S3-compatible storage for application files. [Release notes](https://github.com/cuttlely/cuttlely/releases/tag/v1.7.15) · [Verification](./STATUS.md#1715-release)
 

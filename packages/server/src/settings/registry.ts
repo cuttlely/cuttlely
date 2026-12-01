@@ -2421,6 +2421,11 @@ export const KEPT_OUT: KeptOutGroup[] = [
         group: 'Native role admission',
         keys: ['CUTTLELY_NATIVE_ROLE_POLICY'],
         why: 'Operators configure native role admission on the host so the API and workers use the intended policy.'
+    },
+    {
+        group: 'Native execution isolation',
+        keys: ['CUTTLELY_NATIVE_EXECUTOR', 'CUTTLELY_NATIVE_EXECUTOR_SOCKET'],
+        why: 'The deployment owns executor startup and its private local transport. Browser settings cannot select an execution host.'
     }
 ]
 
