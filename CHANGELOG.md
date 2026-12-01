@@ -10,6 +10,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Changed
 
+-   Standard application and worker images, Compose, the Render Blueprint and source environment template use on-demand native role checks. Unselected deferred roles no longer block supported requests for a mixed team; selected roles still require their saved permissions and configured workers. Set `CUTTLELY_NATIVE_ROLE_POLICY=strict` for whole-team admission. [Mixed-team deployment](docs/reference/kraken-native-runtime.md#trying-a-mixed-team-on-demand).
 -   Canvas menus now use **Load Cuttlely JSON**, and the Chatflows list uses **Import Cuttlely JSON**. Both accept Cuttlely exports and compatible Flowise exports. [Canvas JSON import](docs/flowise-migration-wizard.md).
 
 ## [2.0.1] - 2026-11-29

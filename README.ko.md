@@ -52,7 +52,7 @@ Node 20+ 및 Docker
 
 [10분 만에 시작하기](https://cuttlely.com/quickstart/) · [GitHub에서 스타 주기](https://github.com/cuttlely/cuttlely) · [이미 플로우가 있나요? 가져오세요](https://cuttlely.com/flowise/)
 
-**다음 릴리스** · **2.0.2에서는 내장된 격리 렌더러로 PDF, PowerPoint, Word, Excel, CSV 및 PNG를 생성할 수 있습니다.** [설정 및 제한](./docs/reference/kraken-native-runtime.md#create-downloadable-documents-and-images).
+**다음 릴리스** · **2.0.2에서는 내장된 격리 렌더러로 PDF, PowerPoint, Word, Excel, CSV 및 PNG를 생성할 수 있습니다.** 표준 배포는 선택된 네이티브 역할을 필요할 때 확인합니다. [설정 및 제한](./docs/reference/kraken-native-runtime.md#create-downloadable-documents-and-images) · [혼합 팀 검사](./docs/reference/kraken-native-runtime.md#trying-a-mixed-team-on-demand).
 
 **2.0.1에서는 네이티브 수치 코드로 백그라운드 실행에서 생성한 CSV를 다시 다운로드할 수 있습니다.** [업그레이드 안내](./docs/upgrading.md#upgrading-to-201).
 

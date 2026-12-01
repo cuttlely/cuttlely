@@ -52,7 +52,7 @@ Node 20+ and Docker
 
 [Get started in 10 minutes](https://cuttlely.com/quickstart/) · [Star on GitHub](https://github.com/cuttlely/cuttlely) · [Already have flows? Bring them over](https://cuttlely.com/flowise/)
 
-**Upcoming** · **2.0.2 restores native PDF, PowerPoint, Word, Excel, CSV and PNG authoring with bundled isolated renderers.** [Configuration and limits](./docs/reference/kraken-native-runtime.md#create-downloadable-documents-and-images).
+**Upcoming** · **2.0.2 restores native PDF, PowerPoint, Word, Excel, CSV and PNG authoring with bundled isolated renderers.** Standard deployments use on-demand native role checks. [Configuration and limits](./docs/reference/kraken-native-runtime.md#create-downloadable-documents-and-images) · [Mixed-team checks](./docs/reference/kraken-native-runtime.md#trying-a-mixed-team-on-demand).
 
 **2.0.1 restores CSV downloads from background agent runs that use native numeric code.** [Upgrade guide](./docs/upgrading.md#upgrading-to-201).
 
