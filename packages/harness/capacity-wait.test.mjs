@@ -73,14 +73,19 @@ test('flag off preserves the first admission failure and performs no retry', asy
     assert.equal(calls, 1)
 })
 
-test('rejected attempts reuse the original body and admit work exactly once', async () => {
+test('rejected attempts reuse the original body and admit work exactly once', async (t) => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.UTC(2026, 0, 1) })
+    const waiting = [Promise.withResolvers(), Promise.withResolvers()]
     const bodies = [],
         waits = []
     let admitted = 0
-    const result = await createRun({
+    const running = createRun({
         ...request,
         capacityWaitSeconds: 5,
-        onCapacityWait: (wait) => waits.push(wait),
+        onCapacityWait: (wait) => {
+            waits.push(wait)
+            waiting[wait.attempt - 1]?.resolve(wait)
+        },
         fetchImpl: async (_url, init) => {
             bodies.push(init.body)
             if (bodies.length <= 2) return json(limited, 429, { 'retry-after': '0' })
@@ -88,6 +93,11 @@ test('rejected attempts reuse the original body and admit work exactly once', as
             return json({ run_id: 'run_once', status: 'running' }, 202)
         }
     })
+    assert.deepEqual(await Promise.race([waiting[0].promise, running]), { attempt: 1, delayMs: 1000 })
+    t.mock.timers.tick(1000)
+    assert.deepEqual(await Promise.race([waiting[1].promise, running]), { attempt: 2, delayMs: 2000 })
+    t.mock.timers.tick(2000)
+    const result = await running
     assert.deepEqual(result, { run_id: 'run_once', status: 'running' })
     assert.equal(admitted, 1)
     assert.equal(bodies.length, 3)
@@ -248,7 +258,9 @@ test('canvas and stored rosters opt in one specialist without changing the other
     assert.ok(getHarness('capacity-config').specialists.every((specialist) => !('capacityWaitSeconds' in specialist)))
 })
 
-test('an opted-in harness recovers admission without executing a second accepted turn', async () => {
+test('an opted-in harness recovers admission without executing a second accepted turn', async (t) => {
+    // Exercise orchestration under a fixed admission clock; other cases cover expiry and real child-process backoff.
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.UTC(2026, 0, 1) })
     const name = 'capacity-execution'
     const question = 'Summarize the supplied fixture rows.'
     saveHarness({
@@ -256,9 +268,15 @@ test('an opted-in harness recovers admission without executing a second accepted
         chief: { model: { nodeName: 'fixtureChat', inputs: {} } },
         specialists: [{ name: 'worker', capacityWaitSeconds: 3, codeExecution: true }]
     })
+    const waiting = Promise.withResolvers()
+    const info = console.info
+    t.mock.method(console, 'info', (...args) => {
+        info(...args)
+        if (args[0] === `[harness] ${name} worker waits for runtime capacity: admission retry 1 in 1000ms`) waiting.resolve(args[0])
+    })
     let attempts = 0,
         admitted = 0
-    const result = await runHarness({
+    const running = runHarness({
         name,
         input: question,
         chatId: 'chat',
@@ -287,6 +305,12 @@ test('an opted-in harness recovers admission without executing a second accepted
             return json({ status: 'completed', output: 'Processed the fixture rows once.' })
         }
     })
+    assert.equal(
+        await Promise.race([waiting.promise, running]),
+        `[harness] ${name} worker waits for runtime capacity: admission retry 1 in 1000ms`
+    )
+    t.mock.timers.tick(1000)
+    const result = await running
     assert.equal(attempts, 2)
     assert.equal(admitted, 1)
     assert.equal(result.agents[0].status, 'completed')
