@@ -8,6 +8,8 @@ On the starting page after an in-place restart, liveness can already answer 200 
 
 ## Upgrading to 2.0.2
 
+Standard application/worker images, Compose and Render now set `CUTTLELY_NATIVE_ROLE_POLICY=on-demand`. Supported paths in a mixed team can run while unused deferred roles retain their requirements. A selected role still needs its saved permissions and any required enrolled worker. Set an explicit `strict` value to require whole-team checks. Existing source installations should configure the same host policy on the API and worker processes; the source environment template supplies the new default. [Mixed-team policy and overrides](./reference/kraken-native-runtime.md#trying-a-mixed-team-on-demand).
+
 Upgrade the API and serving workers together to restore routine document and image authoring for specialists with Code Execution and File Access. Explicit PDF, PowerPoint, Word, Excel, CSV and PNG requests use bundled isolated renderers, including retained background downloads. General Python and shell continue to require their enrolled worker. No database migration or new service setting is added. Rehearse file contents and authenticated downloads on a private copy before rollout. [Configuration and limits](./reference/kraken-native-runtime.md#create-downloadable-documents-and-images).
 
 ## Upgrading to 2.0.1

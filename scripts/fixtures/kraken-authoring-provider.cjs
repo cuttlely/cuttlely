@@ -3,6 +3,14 @@ const Module = require('node:module'),
     original = Module._load
 const text = (content) => ({ content, usage_metadata: { input_tokens: 4, output_tokens: 3 } })
 const call = (name, args) => ({ ...text('Create requested file'), tool_calls: [{ name, args, id: 'authoring-call' }] })
+function providerSchema(schema) {
+    if (!schema || typeof schema !== 'object') return
+    if (schema.type === 'array') assert.ok(schema.items, 'function-calling array schema needs items')
+    for (const value of Object.values(schema)) {
+        if (Array.isArray(value)) value.forEach(providerSchema)
+        else providerSchema(value)
+    }
+}
 const question = (messages) => {
     const body = messages.map((m) => String(m.content)).join('\n')
     const format = /Create a (PDF|DOCX|XLSX|PPTX|CSV|PNG) file/i.exec(body)?.[1].toLowerCase()
@@ -27,6 +35,8 @@ Module._load = function (request, parent) {
             }
             bindTools(tools) {
                 const names = tools.map((tool) => tool.function?.name || tool.name)
+                for (const tool of tools)
+                    if (['render_pdf', 'render_file'].includes(tool.function?.name)) providerSchema(tool.function.parameters)
                 return {
                     invoke: async (messages) => {
                         const after = messages.at(-1)._getType() === 'tool'

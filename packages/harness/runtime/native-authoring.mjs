@@ -3,6 +3,7 @@ import { matchesTurnType, TURN_FILE_TYPES, TURN_IMAGE_TYPES } from '../images.mj
 import { requestedArtifactFormats } from './native-pin-presentation.mjs'
 import { renderAuthoredFile } from './native-files.mjs'
 import { pdfRenderSlots } from './native-playbook-pdf.mjs'
+import { fileBlocksSchema } from './native-file-blocks.mjs'
 
 const denied = () => new HarnessError('native_unsupported', 'Use the requested file format with bounded text and rectangular tables.')
 const validText = (value, max = 4096) => typeof value === 'string' && value.length <= max && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value)
@@ -103,7 +104,7 @@ export function openNativeAuthoring(context, specialist, { render = renderAuthor
                         name: { type: 'string' },
                         format: { type: 'string', enum: formats },
                         title: { type: 'string' },
-                        blocks: { type: 'array', items: { type: 'array' } }
+                        blocks: fileBlocksSchema(true)
                     },
                     required: ['name', 'format', 'title', 'blocks']
                 }

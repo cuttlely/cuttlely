@@ -2,6 +2,7 @@ import { HarnessError } from '../errors.mjs'
 import { requestedDocumentFormats } from './native-pin-presentation.mjs'
 import { pdfRenderSlots } from './native-playbook-pdf.mjs'
 import { renderPlaybookPdf } from './native-files.mjs'
+import { fileBlocksSchema } from './native-file-blocks.mjs'
 
 // Fixed application code runs in the packaged, fuel-metered ReportLab component.
 // The model supplies text and table cells, never Python, paths, imports or a template.
@@ -175,7 +176,7 @@ export function openNativePdf(context, specialist, { sources = () => [], render 
                         name: { type: 'string', description: 'A PDF basename, such as briefing.pdf.' },
                         title: { type: 'string' },
                         subtitle: { type: 'string' },
-                        blocks: { type: 'array', items: { type: 'array' } },
+                        blocks: fileBlocksSchema(),
                         pageLimit: { type: 'integer', minimum: 1, maximum: Math.max(1, pageLimit ?? 20) },
                         references: {
                             type: 'array',

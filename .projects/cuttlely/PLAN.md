@@ -2,7 +2,7 @@
 
 ## Current release work
 
-The 2.0.2 maintenance candidate restores routine file authoring with bundled renderers and retained-download metadata. Complete the final full gate, protected feature/version merges, exact-version image checks and live canaries before publication. The npm launcher and Render use the same application image and assets. General Python and shell retain their enrolled workers.
+The 2.0.2 maintenance candidate restores routine file authoring with bundled renderers and retained-download metadata. The feature merge is complete and the provider-schema correction passed full verification and CI. Complete the protected schema and deployment-default merges, then the canonical full/image preparation, version merge and hosted canaries before publication. The npm launcher and Render use the same application image and assets. General Python and shell retain their enrolled workers.
 
 Version 1.7.15 ships PostgreSQL disk-loss recovery, a guided migration from local stores and optional S3-compatible storage for application files. [Release notes](https://github.com/cuttlely/cuttlely/releases/tag/v1.7.15) · [Verification](./STATUS.md#1715-release)
 

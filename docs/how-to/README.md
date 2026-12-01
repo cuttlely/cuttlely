@@ -4,7 +4,7 @@ Step-by-step guides for building, installing, signing in and running Cuttlely. E
 
 ## Upcoming · New in 2.0.2
 
-Create PDF, PowerPoint, Word, Excel, CSV and PNG downloads with the bundled native renderers. [Permissions, deployment and limits](../reference/kraken-native-runtime.md#create-downloadable-documents-and-images).
+Create PDF, PowerPoint, Word, Excel, CSV and PNG downloads with the bundled native renderers. [Permissions, deployment and limits](../reference/kraken-native-runtime.md#create-downloadable-documents-and-images). Standard deployments use [on-demand native role checks](../reference/kraken-native-runtime.md#trying-a-mixed-team-on-demand); operators can explicitly require `strict` whole-team admission.
 
 ## New in 2.0.1
 

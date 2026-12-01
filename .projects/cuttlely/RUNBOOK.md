@@ -1,6 +1,6 @@
 ## Native file authoring checks
 
-Provision the file, report and analysis assets described in the source guide. Run `node --test packages/harness/runtime/native-pdf.test.mjs packages/harness/runtime/native-authoring.test.mjs packages/harness/runtime/native-pdf-admission.test.mjs`, then `node --test scripts/kraken-authoring.test.mjs` with a disposable PostgreSQL service. The application fixture needs normal application pool capacity; the ETL helper's six-connection temporary cluster is too small. Require the asset checks in the packaged-image gate and test authenticated downloads, not just tool acknowledgments.
+Provision the file, report and analysis assets described in the source guide. Run `node --test packages/harness/runtime/native-pdf.test.mjs packages/harness/runtime/native-authoring.test.mjs packages/harness/runtime/native-pdf-admission.test.mjs packages/harness/runtime/native-file-schema.test.mjs`, then `node --test scripts/kraken-authoring.test.mjs` with a disposable PostgreSQL service. The application fixture needs normal application pool capacity; the ETL helper's six-connection temporary cluster is too small. Require the asset and provider-schema checks in the packaged-image gate and test authenticated downloads, not just tool acknowledgments. Update older file-authoring playbooks to use the offered bundled renderer instead of executing a Python helper for routine documents.
 
 ## Agent team limits in Server settings
 
