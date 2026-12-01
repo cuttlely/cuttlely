@@ -208,13 +208,16 @@ describe('start check over a live socket', () => {
             release = resolve
         })
         const server = http.createServer(app())
+        const socketClosed = new Promise<void>((resolve) => {
+            server.once('connection', (socket) => socket.once('close', () => resolve()))
+        })
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()))
         const port = (server.address() as any).port
         try {
             const pending = post(port, { questions: ['What time do you open?'] })
             await entered
             pending.request().destroy()
-            await new Promise((resolve) => setTimeout(resolve, 50))
+            await socketClosed
             release()
             await pending.done
             expect(checks.get(FLOW)?.status).not.toBe('running')
@@ -224,47 +227,61 @@ describe('start check over a live socket', () => {
             expect(again.status).toBe(202)
             expect(again.json.status).toBe('running')
         } finally {
-            server.close()
+            release()
+            await new Promise<void>((resolve) => server.close(() => resolve()))
         }
     })
 
-    it('frees the running slot when the socket resets as the 202 is written', async () => {
-        let release: () => void = () => undefined
-        const entered = new Promise<void>((resolve) => {
-            scan.entered = resolve
-        })
-        scan.wait = new Promise<void>((resolve) => {
-            release = resolve
-        })
+    it('frees the running slot when the socket resets before the 202 finishes', async () => {
         const releaseReplay = holdReplay()
-        const server = http.createServer(app())
+        let releaseDelivery: () => void = () => undefined
+        let holdDelivery = true
+        let ready: (response: http.ServerResponse) => void = () => undefined
+        const responseReady = new Promise<http.ServerResponse>((resolve) => {
+            ready = resolve
+        })
+        const application = app()
+        const server = http.createServer((req, res) => {
+            const end = res.end
+            res.end = ((...args: any[]) => {
+                if (!holdDelivery || res.statusCode !== 202) return (end as any).apply(res, args)
+                holdDelivery = false
+                // The owned check exists, but the response has not been handed to the socket.
+                // Hold this boundary until the actual peer reset reaches the server.
+                releaseDelivery = () => {
+                    releaseDelivery = () => undefined
+                    ;(end as any).apply(res, args)
+                }
+                ready(res)
+                return res
+            }) as typeof res.end
+            application(req, res)
+        })
         const port = await listen(server)
         try {
             const pending = post(port, { questions: ['What time do you open?'] })
-            await entered
-            await new Promise<void>((resolve) => {
-                setTimeout(() => {
-                    release()
-                    pending.request().socket?.resetAndDestroy()
-                    resolve()
-                }, 0)
-            })
-            const response = await pending.done
-            expect(response.error && (response.error as NodeJS.ErrnoException).code).toBe('ECONNRESET')
-            const deadline = Date.now() + 2000
-            while (checks.get(FLOW)?.status === 'running' && Date.now() < deadline) {
+            const response = await responseReady
+            expect(checks.get(FLOW)?.status).toBe('running')
+            expect(response.writableFinished).toBe(false)
+            const socketClosed = new Promise<void>((resolve) => response.req.socket.once('close', () => resolve()))
+            pending.request().socket?.resetAndDestroy()
+            const client = await pending.done
+            expect(client.error && (client.error as NodeJS.ErrnoException).code).toBe('ECONNRESET')
+            await socketClosed
+            releaseDelivery()
+            const deadline = performance.now() + 2000
+            while (checks.get(FLOW)?.status === 'running' && performance.now() < deadline) {
                 await new Promise((resolve) => setTimeout(resolve, 10))
             }
             expect(checks.get(FLOW)?.status).toBe('stopped')
-            scan.wait = Promise.resolve()
-            scan.entered = () => undefined
             replayHooks.run = async () => ({ text: 'open at 7', metrics: [] })
             const again = await post(port, { questions: ['What time do you open?'] }).done
             expect(again.status).toBe(202)
             expect(again.json.status).toBe('running')
         } finally {
+            releaseDelivery()
             releaseReplay()
-            server.close()
+            await new Promise<void>((resolve) => server.close(() => resolve()))
         }
     })
 
