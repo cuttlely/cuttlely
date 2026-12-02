@@ -1,3 +1,9 @@
+## File approval across mixed execution cells
+
+Bytes alone cannot prove that a successful retry produced a file: a failed command can leave identical unapproved bytes behind. Observe actual in-place writes for that cell and bind them to the same singly linked regular-file inode; reads, metadata changes and path substitutions do not grant approval. Observation failures must remain closed, and failed overwrites must revoke current approval.
+
+A mixed Python/Shell role may have no bounded authoring tool. Check its actual generated artifacts before finishing and after the existing bounded correction loop, preserving completed Python cells and state. A relative filename is not delivery evidence. Verify transport separately: retained named runs have authenticated download URLs, while synchronous and prediction routes can legitimately carry verified inline bytes. Preserve tool-error history even when later operations recover. Startup, version and heartbeat health do not replace an actual workload and artifact check.
+
 ## Reserved PostgreSQL sessions and relation names
 
 Pooled health queries do not keep a separate reserved session active. Send coordinator heartbeats on its actual lock-owning connection, serialize them with member queries and retire the session on a hard heartbeat timeout; rejecting only a timer leaves a driver query pending. Use monotonic diagnostic ages and an explicit safe-field projection, retaining fail-closed admission after loss.
