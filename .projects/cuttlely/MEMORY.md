@@ -1,3 +1,7 @@
+## Trusted asset preparation and guest execution
+
+Separate trusted image-asset preparation from the fixed guest execution and response budgets. A root-only acknowledgment may confirm only the full template, validated devices and ownership; actual confinement, isolated execution and confirmed retirement must still pass before readiness. Give preparation and receipt their own absolute deadlines, reject malformed or extra frames before sending source, and restore alarm state on success or failure. Fixed phase and elapsed-time diagnostics support a later host qualification; an engineering timeout is not a measured latency guarantee or proof of the underlying delay.
+
 ## Fixed startup proof and actual execution
 
 A nonexecuting confinement and retirement self-test does not need the full interpreter and library tree. Prepare every policy directory and the same validated devices without traversing the asset tree; keep the fixed child's self-retirement guard and the parent's confirmed cleanup. The following actual Python probe and ordinary jobs must still use the full template. A timeout at `clone_assets` proves neither device availability nor the cause of the delay. A diagnostic rejected by its source-provenance check yields no device or timing evidence, even if the platform reports successful job completion.
