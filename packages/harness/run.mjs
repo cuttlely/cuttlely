@@ -3472,6 +3472,44 @@ export function verifiedMonetaryQueryReadout(specialist, captured, text) {
     )
 }
 
+// A caller's JSON projection is still validated as an interpretation of the actual source. This exception
+// prevents the legacy row presenter from replacing its syntax; it does not override source-owned reports.
+export function verifiedCallerJsonProjection(request, specialist, captured, text) {
+    const directive = String(request || '').replace(
+        /```[\s\S]*?(?:```|$)|`[^`]*`|"(?:\\.|[^"\\])*"|“[^”]*”|(?<!\w)'(?:\\.|[^'\\])*'(?!\w)/g,
+        ' '
+    )
+    if (
+        !/\b(?:return|reply|respond|output|provide)\s+(?:(?:the\s+(?:answer|result)\s+)?(?:as|in|with)\s+)?(?:only\s+)?json\b/i.test(
+            directive
+        ) ||
+        /\b(?:explain|discuss|describe|evaluate|consider)\s+(?:whether|why|when|how)\b/i.test(directive) ||
+        /\b(?:do\s+not|don't|never)\s+(?:return|reply|respond|output|provide)\b/i.test(directive) ||
+        specialist.trustedInterpretation !== true ||
+        specialist.trustedOutputPolicy !== VERIFIED_QUERY_POLICY ||
+        !specialist.trustedOutputs?.length ||
+        captured.some((item) =>
+            specialist.trustedOutputs.some((contract) => item.toolName === contract.pin || item.toolName?.endsWith(`__${contract.pin}`))
+        ) ||
+        !verifiedUnmappedOutput(specialist, captured, { dataTask: true })
+    )
+        return false
+    try {
+        const value = JSON.parse(text)
+        if (!value || typeof value !== 'object') return false
+    } catch {
+        return false
+    }
+    return (
+        protectedLiteralIssues(
+            text,
+            captured.map((item) => item.result),
+            [],
+            reportingCurrencySymbol(specialist.trustedOutputs)
+        ).length === 0
+    )
+}
+
 export function interpretationPathsForCapture(specialist, item, paths = specialist.trustedInterpretationPaths) {
     const mapped = specialist.trustedOutputs?.some(
         (contract) => item.toolName === contract.pin || item.toolName?.endsWith(`__${contract.pin}`)
@@ -3978,8 +4016,9 @@ async function runStep(context, step) {
         } else if (dataTask) {
             const captured = context.trustedCaptures?.get(specialist.name) || []
             const preserveReadout = verifiedMonetaryQueryReadout(specialist, captured, out.text)
+            const preserveJson = verifiedCallerJsonProjection(context.userText, specialist, captured, out.text)
             const groundedText = groundAnalystSpecialistText(out.text, context.toolLog, specialist.name)
-            if (preserveReadout && groundedText !== out.text) nativeQueryFacts = groundedText
+            if (preserveReadout && !preserveJson && groundedText !== out.text) nativeQueryFacts = groundedText
             out = {
                 ...out,
                 // Pin-first text is the harness's own rendering of the logged result (escaped cells, author columns), so
@@ -3987,6 +4026,7 @@ async function runStep(context, step) {
                 text:
                     preRun ||
                     preserveReadout ||
+                    preserveJson ||
                     (specialist.trustedInterpretation === true &&
                         (context.trustedCaptures?.get(specialist.name) || []).some((item) =>
                             specialist.trustedOutputs?.some((contract) => item.toolName === contract.pin)
