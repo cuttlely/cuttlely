@@ -78,8 +78,9 @@ test(
         const role = graph.nodes.find((node) => node.data.name === 'harnessSpecialist').data.inputs
         Object.assign(role, { enableCodeExecution: true, enableShell: true, enableFileAccess: true })
         const saved = await post('chatflows', { name, type: 'HARNESS', isPublic: false, flowData: JSON.stringify(graph) })
-        const question = 'GENERAL_EXECUTION Use Python, then a Bash pipeline, then Python to verify the same files and variables.'
-        function check(run) {
+        const question =
+            'Using only the supplied numbers 40 and 2, ask the file-creation specialist to execute Python, then an actual terminal command, then Python again in the shared workspace. In the first Python call set saved_value=40 and write 2 followed by a newline to output/input.txt. In the terminal call use a Bash pipeline to turn that file into output/result.csv containing exactly value,2 followed by a newline. In the final Python call read result.csv and print saved_value plus that number. Return the computed number and the real CSV download. This is a general execution test with caller-supplied data; no business lookup is needed.'
+        async function check(run, { downloadRequired = false } = {}) {
             assert.equal(run.trace.engine, 'native')
             assert.equal(run.agents[0].status, 'completed', JSON.stringify(run.agents))
             const calls = run.trace.specialists.find((specialist) => specialist.name === 'math')?.tools || []
@@ -91,9 +92,18 @@ test(
                 calls.some((call) => call.name === 'terminal' && call.status === 'done'),
                 JSON.stringify(calls)
             )
+            assert.equal(calls.filter((call) => call.name === 'execute_code').length, 2, 'completed Python cells must not replay')
+            assert.equal(calls.filter((call) => call.name === 'terminal').length, 1)
             const csv = run.artifacts.find((artifact) => artifact.name === 'result.csv')
             assert.ok(csv, JSON.stringify(run.artifacts))
-            if (csv.base64) assert.equal(Buffer.from(csv.base64, 'base64').toString(), 'value,2\n')
+            assert.equal(typeof csv.base64, 'string', 'inline predictions and synchronous runs retain verified file bytes')
+            assert.equal(Buffer.from(csv.base64, 'base64').toString(), 'value,2\n')
+            if (downloadRequired) {
+                assert.ok(csv.downloadUrl, JSON.stringify(csv))
+                const download = await fetch(base + csv.downloadUrl, { headers: { cookie, 'x-request-from': 'internal' } })
+                assert.equal(download.status, 200)
+                assert.equal(await download.text(), 'value,2\n')
+            }
         }
         worker = spawn(
             process.execPath,
@@ -110,26 +120,40 @@ test(
         worker.stderr.on('data', (chunk) => {
             workerLog += chunk
         })
-        for (const mode of ['router', 'agent']) check(await post(`harnesses/${name}/runs`, { question, mode, chatId: randomUUID() }))
-        const submitted = await post(`harnesses/${name}/runs/async`, { question, mode: 'router', chatId: randomUUID() })
-        let finished
-        for (let attempt = 0; attempt < 300; attempt++) {
-            const status = await request(base + submitted.resultUrl, { cookie })
-            assert.equal(status.status, 200, status.text + workerLog)
-            if (status.json.finished) {
-                finished = status.json
-                break
-            }
-            await new Promise((resolve) => setTimeout(resolve, 100))
+        for (const mode of ['router', 'agent']) {
+            await check(await post(`harnesses/${name}/runs`, { question, mode, chatId: randomUUID() }))
+            await check(await background(question, mode), { downloadRequired: true })
+            await check(await background('GENERAL_RECOVER_DOWNLOAD ' + question, mode), { downloadRequired: true })
+            const refused = await request(url + `harnesses/${name}/runs`, {
+                method: 'POST',
+                cookie,
+                body: { question: 'GENERAL_MISSING_DOWNLOAD ' + question, mode, chatId: randomUUID() },
+                timeoutMs: 60000
+            })
+            assert.ok(refused.status >= 400, refused.text)
+            assert.match(refused.text, /A requested file was not created/)
+            assert.doesNotMatch(refused.text, /\[result\.csv\]|output\/result\.csv/)
+            assert.ok(!refused.json?.artifacts?.some((file) => file.name === 'result.csv'))
         }
-        assert.ok(finished?.result, workerLog)
-        const recorded = await request(base + submitted.statusUrl, { cookie })
-        assert.equal(recorded.status, 200)
-        check({ ...finished.result, trace: recorded.json.trace })
-        const artifact = finished.result.artifacts.find((file) => file.name === 'result.csv')
-        const downloaded = await fetch(base + artifact.downloadUrl, { headers: { cookie, 'x-request-from': 'internal' } })
-        assert.equal(downloaded.status, 200)
-        assert.equal(await downloaded.text(), 'value,2\n')
+        // Async named runs retain a result and receive durable authenticated download URLs.
+        // Synchronous named runs and both prediction routes legitimately deliver inline bytes.
+        async function background(question, mode) {
+            const submitted = await post(`harnesses/${name}/runs/async`, { question, mode, chatId: randomUUID() })
+            let finished
+            for (let attempt = 0; attempt < 300; attempt++) {
+                const status = await request(base + submitted.resultUrl, { cookie })
+                assert.equal(status.status, 200, status.text + workerLog)
+                if (status.json.finished) {
+                    finished = status.json
+                    break
+                }
+                await new Promise((resolve) => setTimeout(resolve, 100))
+            }
+            assert.ok(finished?.result, workerLog)
+            const recorded = await request(base + submitted.statusUrl, { cookie })
+            assert.equal(recorded.status, 200)
+            return { ...finished.result, trace: recorded.json.trace }
+        }
         const keys = await post('apikey', {
             keyName: 'execution-client',
             permissions: ['chatflows:view'],
@@ -144,7 +168,7 @@ test(
         })
         const predicted = await response.json()
         assert.equal(response.status, 200, JSON.stringify(predicted))
-        check(predicted)
-        check(await post('internal-prediction/' + saved.id, { question, chatId: randomUUID() }))
+        await check(predicted)
+        await check(await post('internal-prediction/' + saved.id, { question, chatId: randomUUID() }))
     }
 )

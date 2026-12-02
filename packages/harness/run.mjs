@@ -117,7 +117,7 @@ import {
     useNativeSpecialists,
     selectAgentEngine
 } from './runtime/native-prime.mjs'
-import { requestedPinPresentation, renderPinDocuments } from './runtime/native-pin-presentation.mjs'
+import { requestedArtifactFormats, requestedPinPresentation, renderPinDocuments } from './runtime/native-pin-presentation.mjs'
 import { approvedStaticPage, asksForStaticRead, openStaticPage } from './runtime/native-static-page.mjs'
 import { dataRows } from './runtime/native-data-rows.mjs'
 import { openPlaybookPdf, publishedPdfOnly } from './runtime/native-playbook-pdf.mjs'
@@ -4746,6 +4746,8 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul, 
             })
             if (offlineTerminal.processTool) register(offlineTerminal.processTool, (args) => offlineTerminal.manageProcess(args))
         } else if (shell) register(shell.tool, (args) => shell.execute(args))
+        const executionFormats = offlinePython || offlineTerminal ? requestedArtifactFormats(context) : []
+        const requiredDownloads = [...new Set([...(nativePdf ? ['pdf'] : []), ...(authoring?.formats || []), ...executionFormats])]
         const used = new Set(handlers.keys())
         const gatewayRole = context.nativePrime || needsAgentLoop(specialist)
         let bridgeAliases
@@ -4917,7 +4919,7 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul, 
             signal,
             budget,
             beforeFinish:
-                (nativePdf || authoring) &&
+                requiredDownloads.length > 0 &&
                 (() => {
                     const produced = [
                         ...(files?.stagedFileTypes() || []),
@@ -4926,9 +4928,11 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul, 
                         ...(numeric?.generatedFiles() || []).map((item) => item.type),
                         ...(shell?.generatedFiles?.() || []).map((item) => item.type)
                     ]
-                    const missing = [...(nativePdf ? ['pdf'] : []), ...(authoring?.formats || [])].filter(
-                        (format) => !produced.includes(format)
-                    )
+                    const missing = requiredDownloads.filter((format) => !produced.includes(format))
+                    if (missing.length && executionFormats.length && !nativePdf && !authoring)
+                        return `The requested ${missing.join(
+                            ', '
+                        )} download is not available for delivery. Complete the authorized file-generation steps under output/ and verify the actual file before finishing. Preserve completed Python cells and their state. A filename or relative link is not a downloadable artifact.`
                     return (
                         missing.length &&
                         `The requested ${missing.join(
@@ -5031,6 +5035,7 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul, 
         }
         let uploadReport,
             csvReportProduced = false
+        const deliveredTypes = new Set()
         if (pdfOnly && !playbookPdf.artifact()) throw new HarnessError('empty_output', 'The published playbook did not produce a PDF.')
         if (requestedReport && !report?.evidence().length)
             throw new HarnessError('empty_output', 'The selected specialist did not produce the requested CSV report.')
@@ -5052,6 +5057,7 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul, 
                 uploadReport = renderTabularEvidence(evidence)
                 artifacts.push(...report.finish())
             }
+            for (const artifact of artifacts) deliveredTypes.add(artifact.type)
             const produced = [...artifacts, ...(numeric?.generatedFiles() || [])]
             if (nativePdf && !produced.some((item) => item.type === 'pdf'))
                 throw new HarnessError('empty_output', 'The requested PDF was not created. No download was published.')
@@ -5062,6 +5068,9 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul, 
         }
         if (callerPresentation) (context.turnFiles ||= []).push([callerPresentation.finish()])
         const generatedFiles = [...(numeric?.generatedFiles() || []), ...(shell?.generatedFiles?.() || [])]
+        for (const artifact of generatedFiles) deliveredTypes.add(artifact.type)
+        if (executionFormats.some((format) => !deliveredTypes.has(format)))
+            throw new HarnessError('empty_output', 'A requested file was not created. No incomplete download set was published.')
         if (generatedFiles?.length) {
             signal?.throwIfAborted()
             assertCurrent()
