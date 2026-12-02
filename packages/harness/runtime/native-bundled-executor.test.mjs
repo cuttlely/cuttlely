@@ -190,11 +190,15 @@ test('mixed Python and shell roles share successful files and preserve Python va
         ).status,
         'success'
     )
-    const result = JSON.parse(
-        await shell.execute({ command: 'cat output/value.txt | awk \'{print "value," $1}\' > output/count.csv; cat output/count.csv' })
+    const firstAttempt = JSON.parse(await shell.execute({ command: 'printf "value,2\\n" > output/count.csv; exit 7' }))
+    assert.equal(firstAttempt.exit_code, 7)
+    assert.equal(
+        python.generatedFiles().some((file) => file.name === 'count.csv'),
+        false
     )
+    const result = JSON.parse(await shell.execute({ command: 'cat output/value.txt | awk \'{print "value," $1}\' > output/count.csv' }))
     assert.equal(result.exit_code, 0)
-    assert.equal(result.output, 'value,2')
+    assert.equal(result.output, '', 'redirection-only successful commands still export files')
     const continued = JSON.parse(
         await python.execute('execute_code', { code: 'print(count + int(Path("output/count.csv").read_text().strip().split(",")[1]))' })
     )

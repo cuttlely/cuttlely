@@ -71,9 +71,20 @@ export function artifactFormatsInRequest(request) {
     )
         return []
     const wanted = new Set()
+    const exclusiveText =
+        /\b(?:return|reply(?:\s+with)?|respond(?:\s+with)?|output)\s+only\s+(?:json|(?:the\s+)?title|(?:the\s+)?text)\b/i.test(request)
     for (const part of request.split(/(?<=[.!?;])\s+|\n+/)) {
-        const match = create.exec(part.trim())
-        if (!match || /^\s*(?:,?\s*or\b|\/)/i.test(part.trim().slice(match[0].length))) continue
+        const instruction = part.trim()
+        // Match only the prefix before inspecting the remaining explicit file request. Keeping the
+        // separator and remainder out of one regex avoids repeated backtracking on long whitespace.
+        const prefix =
+            !exclusiveText &&
+            /^(return|provide|deliver|give(?:\s+me)?)\s+(?:the\s+)?(?:computed\s+)?(?:number|result|answer)\s+and\b/i.exec(instruction)
+        const rest = prefix ? instruction.slice(prefix[0].length).trim() : ''
+        const compound = rest && !/\bor\b/i.test(rest) && /\b(?:download|file|export|attachment)[.!?]?$/i.test(rest)
+        const directive = compound ? `${prefix[1]} ${rest}` : instruction
+        const match = create.exec(directive)
+        if (!match || /^\s*(?:,?\s*or\b|\/)/i.test(directive.slice(match[0].length))) continue
         for (const choice of choices) {
             if (choice.named.test(match[1]) && !choice.declined.test(request)) wanted.add(choice.format)
         }

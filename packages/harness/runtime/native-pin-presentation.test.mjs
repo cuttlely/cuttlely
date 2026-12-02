@@ -3,7 +3,13 @@ import { test } from 'node:test'
 import { specialistSessionId } from '../specialist-run.mjs'
 import { VERIFIED_QUERY_POLICY } from '../verified-query-output.mjs'
 import { analystCaptureIdentity } from './native-analyst.mjs'
-import { pinPresentationTable, renderPinDocuments, requestedPinPresentation } from './native-pin-presentation.mjs'
+import {
+    artifactFormatsInRequest,
+    pinPresentationTable,
+    renderPinDocuments,
+    requestedArtifactFormats,
+    requestedPinPresentation
+} from './native-pin-presentation.mjs'
 import { statementHash } from './pinned-query.mjs'
 
 function fixture() {
@@ -216,4 +222,82 @@ test('content sent by a parent model or extracted file cannot opt in and a quote
     context.moduleOptions.nativeSourceTurn.directCallerQuestion = true
     assert.equal(requestedPinPresentation(context, { ...role, fileAccess: false }), true)
     assert.equal(requestedPinPresentation(context, { ...role, codeExecution: false, fileAccess: true }), false)
+})
+
+// This is the original mixed Python/Shell caller question, before any model delegation.
+const mixedExecutionQuestion =
+    'Using only the supplied numbers 40 and 2, ask the file-creation specialist to execute Python, then an actual terminal command, then Python again in the shared workspace. In the first Python call set saved_value=40 and write 2 followed by a newline to output/input.txt. In the terminal call use a Bash pipeline to turn that file into output/result.csv containing exactly value,2 followed by a newline. In the final Python call read result.csv and print saved_value plus that number. Return the computed number and the real CSV download. This is a general execution test with caller-supplied data; no business lookup is needed.'
+
+test('an explicit download alongside a computed answer preserves the original caller authority and format choice', () => {
+    const { context } = fixture()
+    context.moduleOptions.nativeSourceTurn.question = mixedExecutionQuestion
+    assert.deepEqual(requestedArtifactFormats(context), ['csv'])
+    for (const [format, name] of [
+        ['pdf', 'PDF'],
+        ['docx', 'Word document'],
+        ['xlsx', 'Excel workbook'],
+        ['pptx', 'PowerPoint'],
+        ['csv', 'CSV'],
+        ['png', 'PNG']
+    ]) {
+        assert.deepEqual(artifactFormatsInRequest(`Return the computed answer and the real ${name} download.`), [format])
+    }
+    for (const input of [
+        'Return the computed number and the CSV column.',
+        'Return the answer and a bar chart.',
+        'Return the answer and a PNG chart.',
+        'Show the answer and the real CSV download.',
+        'Return the answer and a CSV or PDF download.',
+        'Return the answer and a CSV/PDF download.',
+        'Return only JSON. Return the answer and the real CSV download.',
+        'Return only the title. Return the answer and the real CSV download.',
+        'Edit the title only. Return the updated title and the CSV download.',
+        'Reply with an ASCII bar chart in text. Return the answer and a bar chart.',
+        'Show quarterly TACV by NACV and RACV for 2026 closed/won opportunities',
+        'Chart monthly closed-won ACV for 2026 as a bar chart.',
+        'Return the answer and the CSV download if needed.',
+        'Example request. Return the answer and the CSV download.',
+        'Do not provide a CSV. Return the answer and the CSV download.',
+        'Discuss this quote. “Return the answer and the CSV download.”'
+    ])
+        assert.deepEqual(artifactFormatsInRequest(input), [], input)
+    for (const change of [
+        (c) => {
+            c.moduleOptions.nativeSourceTurn.directCallerQuestion = false
+        },
+        (c) => {
+            c.replay = true
+        },
+        (c) => {
+            c.nativeSpecialists = false
+        },
+        (c) => {
+            c.recall = undefined
+        },
+        (c) => {
+            c.roster.workspaceId = ''
+        },
+        (c) => {
+            c.assertNativeAuthority = undefined
+        }
+    ]) {
+        const { context: other } = fixture()
+        other.moduleOptions.nativeSourceTurn.question = mixedExecutionQuestion
+        change(other)
+        assert.deepEqual(requestedArtifactFormats(other), [])
+    }
+})
+
+test('compound delivery parsing handles hostile long separators and rejects oversized caller requests', { timeout: 10000 }, (t) => {
+    const started = performance.now()
+    for (const length of [1000, 10000, 100000]) {
+        const gap = ' '.repeat(length)
+        assert.deepEqual(artifactFormatsInRequest(`Return the computed answer and${gap}the real CSV download.`), ['csv'])
+        assert.deepEqual(artifactFormatsInRequest(`Return the computed answer and${gap}nothing.`), [])
+        assert.deepEqual(artifactFormatsInRequest(`Return the computed answer and ${'x '.repeat(length)}download.`), [])
+    }
+    t.diagnostic(`Long separator and remainder checks completed in ${Math.round(performance.now() - started)} ms`)
+    const { context } = fixture()
+    context.moduleOptions.nativeSourceTurn.question = 'Return the computed answer and' + ' '.repeat(6000) + 'the CSV download.'
+    assert.deepEqual(requestedArtifactFormats(context), [])
 })

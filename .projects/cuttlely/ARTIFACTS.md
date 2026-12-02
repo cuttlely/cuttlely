@@ -1,3 +1,11 @@
+## Mixed Python/Shell output recovery
+
+-   `packages/harness/runtime/managed-files/offline_python_session.py` records per-cell in-place writes before approving same-byte successful retries. It retains inode/link checks and removes approval after failed overwrites; missing, malformed or lost observation fails closed.
+-   `packages/harness/runtime/native-offline-output-recovery.test.mjs` runs five direct real-supervisor cases for same-byte recovery, empty stdout, read-only/no-op and metadata exclusions, inode/link substitutions, failed overwrites and observer failure. Linux CI requires these cases rather than skipping an unavailable fixture.
+-   `packages/harness/run.mjs` checks actual requested output formats before completion and final delivery for general execution. `native-pin-presentation.mjs` recognizes an original caller's computed-answer-plus-download request using a bounded prefix and separate file-delivery check. Its fixture preserves JSON, title editing, ordinary charts, quoted-content and authority exclusions and exercises long separators.
+-   `scripts/kraken-general-execution.test.mjs` and its simulated provider retain the signed Router/Agent, background and prediction routes. They add bounded completion repair, missing-file refusal, empty-stdout pipelines and Python-state checks. Retained named outputs require actual authenticated downloads; synchronous and prediction transports verify exact inline bytes. This physical fixture requires the bundled broker and keeps its existing top-level test count.
+-   `CHANGELOG.md` and the native runtime reference describe the correction and preserve the separate browser, network and additional-package parity boundary.
+
 ## PostgreSQL coordinator and identifier maintenance
 
 -   `packages/server/src/utils/appStoreSource.ts` owns the reserved session, sanitized diagnostics and idempotent disposal. `packages/etl/storage-upgrade.mjs` schedules and bounds its SQL heartbeat while coordinating member queries. Existing adapter, health-probe and `packages/etl/check/upgrade-control.test.mjs` fixtures cover loss, cleanup, storage interactions, isolated TCP idle expiry and actual PostgreSQL client retirement.
