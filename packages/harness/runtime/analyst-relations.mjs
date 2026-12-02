@@ -166,7 +166,8 @@ class ScopeRefusal extends Error {
     }
 }
 
-const IDENT = String.raw`(?:[A-Za-z_][A-Za-z0-9_$]*|"(?:[^"]|"")+")`
+const IDENT = String.raw`(?:[A-Za-z_\u0080-\uffff][A-Za-z0-9_$\u0080-\uffff]*|"(?:[^"\u0000]|"")+")`
+const BARE_IDENTIFIER = new RegExp(`^${IDENT}$`)
 const QUALIFIED = new RegExp(`^${IDENT}\\.${IDENT}$`)
 
 // One reader for the node's saved selection, shared with the node and the server: runtime/node-guard.cjs.
@@ -214,7 +215,14 @@ export async function listRelations(runner) {
 }
 
 export function selectedRelationsRead(names) {
-    const valid = parseRelationSelection(names).filter((name) => QUALIFIED.test(name))
+    const seen = new Set()
+    const valid = parseRelationSelection(names).filter((name) => {
+        if (!QUALIFIED.test(name)) return false
+        const key = JSON.stringify(nameParts(name))
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+    })
     return valid.length ? { sql: SELECTED_RELATIONS_SQL, params: [valid] } : null
 }
 
@@ -297,7 +305,7 @@ export function columnErrorHint(error, statement, relations) {
 }
 
 function unquote(part) {
-    return part.startsWith('"') ? part.slice(1, -1).replace(/""/g, '"') : part.toLowerCase()
+    return part.startsWith('"') ? part.slice(1, -1).replace(/""/g, '"') : part.replace(/[A-Z]/g, (letter) => letter.toLowerCase())
 }
 
 function nameParts(name) {
@@ -312,18 +320,24 @@ export function findRelation(relations, requested) {
     const exact = relations.find((relation) => relation.name === text)
     if (exact) return exact
     const wanted = nameParts(text)
-    if (wanted) return relations.find((relation) => String(nameParts(relation.name)) === String(wanted)) || null
+    if (wanted) {
+        return (
+            relations.find((relation) => {
+                const parts = nameParts(relation.name)
+                return parts && parts[0] === wanted[0] && parts[1] === wanted[1]
+            }) || null
+        )
+    }
     const matches = bareMatches(relations, text)
     return matches.length === 1 ? matches[0] : null
 }
 
-// A quoted name matches exactly. An unquoted one matches a relation with exactly that name (such as Price List,
-// which cannot be written unquoted), then folds to lower case as Postgres does.
+// SQL identifiers follow PostgreSQL quoting and case folding. A free-form label such as Price List, which
+// cannot be written as one unquoted identifier, retains the exact-name convenience within the selection.
 function bareMatches(relations, text) {
     const local = (relation) => nameParts(relation.name)?.[1]
-    if (text.startsWith('"')) return relations.filter((relation) => local(relation) === unquote(text))
-    const exact = relations.filter((relation) => local(relation) === text)
-    return exact.length ? exact : relations.filter((relation) => local(relation) === text.toLowerCase())
+    const wanted = BARE_IDENTIFIER.test(text) ? unquote(text) : text
+    return relations.filter((relation) => local(relation) === wanted)
 }
 
 // A bare name that more than one selected relation has, in different schemas.

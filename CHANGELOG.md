@@ -6,6 +6,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
+-   The PostgreSQL **Tables and views** picker keeps equivalent quoted identifier spellings as one selection across refresh and save. Quoted case, embedded quotes and dots stay significant; missing selections remain restricted until explicitly removed. Toggling and counts use the same identity rules as selected-relation lookup.
 -   PostgreSQL storage coordinators keep their reserved connection active with a bounded SQL heartbeat every five minutes. Heartbeats share the coordinator's operation ordering, stop on closure or failure, and report only sanitized connection diagnostics. Connection loss still closes API admission and fails health probes until restart. [#628](https://github.com/cuttlely/cuttlely/issues/628)
 -   Tests and verification runs clean their owned temporary folders after completion or failure. Linux verification also retires surviving test descendants before cleanup, including detached servers; other runs and existing temporary folders are preserved. [#468](https://github.com/cuttlely/cuttlely/issues/468)
 -   Application and queue-worker images ship node manifests built from their final installed files. Starts and restarts reuse cached descriptors on read-only installations without changing application ownership or logging manifest permission warnings. [#620](https://github.com/cuttlely/cuttlely/issues/620)

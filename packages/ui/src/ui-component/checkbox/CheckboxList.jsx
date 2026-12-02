@@ -4,7 +4,17 @@ import { Box, Button, Checkbox, CircularProgress, Stack, TextField, Typography }
 import { useTheme } from '@mui/material/styles'
 
 import { LoadMessages, LOAD_FAILED } from '@/ui-component/alert/LoadMessages'
-import { filterChoices, missingNames, savedValue, selectedNames, selectionSummary, splitOptions, toggleName } from '@/utils/checkboxList'
+import {
+    filterChoices,
+    missingNames,
+    reconcileNames,
+    relationChoices,
+    savedValue,
+    selectedNames,
+    selectionSummary,
+    splitOptions,
+    toggleName
+} from '@/utils/checkboxList'
 
 const FILTER_FROM = 8
 
@@ -17,6 +27,10 @@ export const CheckboxList = ({ loadOptions, value, onSelect, disabled = false })
     const [filter, setFilter] = useState('')
 
     const [attempt, setAttempt] = useState(0)
+
+    useEffect(() => {
+        setNames(selectedNames(value))
+    }, [value])
 
     useEffect(() => {
         let cancelled = false
@@ -38,9 +52,11 @@ export const CheckboxList = ({ loadOptions, value, onSelect, disabled = false })
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [attempt])
 
-    const { choices, messages } = useMemo(() => splitOptions(options), [options])
+    const { choices: loadedChoices, messages } = useMemo(() => splitOptions(options), [options])
+    const choices = useMemo(() => relationChoices(loadedChoices), [loadedChoices])
+    const selection = useMemo(() => reconcileNames(names, choices), [names, choices])
     const shown = useMemo(() => filterChoices(choices, filter), [choices, filter])
-    const missing = useMemo(() => missingNames(names, choices), [names, choices])
+    const missing = useMemo(() => missingNames(selection, choices), [selection, choices])
 
     const save = (next) => {
         setNames(next)
@@ -66,14 +82,18 @@ export const CheckboxList = ({ loadOptions, value, onSelect, disabled = false })
                 disabled={disabled}
                 checked={checked}
                 inputProps={{ 'aria-label': option.label || option.name }}
-                onChange={() => save(toggleName(names, choices, option.name))}
+                onChange={() => save(toggleName(selection, choices, option.name))}
             />
             <Box sx={{ minWidth: 0, pt: 0.5 }}>
                 <Typography variant='body2' sx={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>
                     {option.label || option.name}
                 </Typography>
                 <Typography variant='caption' color={gone ? 'error' : 'text.secondary'} sx={{ display: 'block' }}>
-                    {gone ? 'Not in this database any more. Untick to remove it.' : option.description}
+                    {gone
+                        ? messages.length
+                            ? 'Saved selection kept. Retry to check this table or view.'
+                            : 'Not in this database any more. Untick to remove it.'
+                        : option.description}
                 </Typography>
             </Box>
         </Box>
@@ -91,7 +111,7 @@ export const CheckboxList = ({ loadOptions, value, onSelect, disabled = false })
     return (
         <Box sx={{ mt: 1, width: '100%' }}>
             <LoadMessages messages={messages} onRetry={() => setAttempt((value) => value + 1)} />
-            {choices.length > 0 && (
+            {(choices.length > 0 || selection.length > 0) && (
                 <>
                     <Stack direction='row' alignItems='center' gap={1} sx={{ mb: 0.5 }}>
                         {choices.length >= FILTER_FROM && (
@@ -110,17 +130,17 @@ export const CheckboxList = ({ loadOptions, value, onSelect, disabled = false })
                         <Button
                             size='small'
                             disabled={disabled}
-                            onClick={() => save([...new Set([...names, ...shown.map((option) => option.name)])])}
+                            onClick={() => save(reconcileNames([...selection, ...shown.map((option) => option.name)], choices))}
                         >
                             Tick all{filter ? ' shown' : ''}
                         </Button>
                     </Stack>
                     <Box sx={{ maxHeight: 400, overflowY: 'auto', pr: 0.5 }} role='group' aria-label='Tables and views'>
                         {missing.map((item) => row({ name: item, label: item }, true, true))}
-                        {shown.map((option) => row(option, names.includes(option.name)))}
+                        {shown.map((option) => row(option, selection.includes(option.name)))}
                     </Box>
                     <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: 0.75 }}>
-                        {selectionSummary(names, choices)}
+                        {selectionSummary(selection, choices)}
                     </Typography>
                 </>
             )}

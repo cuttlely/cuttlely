@@ -250,6 +250,8 @@ Open the **Postgres (MCP)** card. **Tables and views** lists every table, view a
 
 Save the harness. The selection is stored on the node as the list of names. A Postgres (MCP) card saved before this field existed shows the orange outdated-node triangle. Select **Sync Nodes** and save to add the field.
 
+The picker recognizes equivalent PostgreSQL identifier spellings. For example, `public.user` and `public."user"` stay one ticked selection after refresh or save. Quoted case remains significant: `public."User"` is a different table. Dots and doubled quotes inside a quoted identifier remain part of its name. A failed refresh keeps the saved selection until you change it; it does not allow access to other tables.
+
 -   **Nothing ticked** keeps the behavior from before the picker: the analyst can query every table the login can read, and there is no describe tool.
 -   **A ticked name the database no longer has** stays in the list, marked **Not in this database any more**, until you untick it. If none of the ticked names exist, every query is refused with `None of the selected tables or views exist any more. Update the selection on the PostgreSQL MCP node.` The analyst does not fall back to every table.
 
