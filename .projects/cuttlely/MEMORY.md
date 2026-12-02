@@ -2,6 +2,8 @@
 
 Pooled health queries do not keep a separate reserved session active. Send coordinator heartbeats on its actual lock-owning connection, serialize them with member queries and retire the session on a hard heartbeat timeout; rejecting only a timer leaves a driver query pending. Use monotonic diagnostic ages and an explicit safe-field projection, retaining fail-closed admission after loss.
 
+Diagnostic redaction fixtures can use explicit sensitive-field sentinels instead of credential-shaped URLs. Check those fixtures with the focused secret scanner before the full gate; keep the scanner and its allowlist intact.
+
 Compare PostgreSQL schema and relation components independently. Quoted case and escaped quotes are significant, and a dot inside quotes belongs to its identifier. SQL separator whitespace outside those components must parse consistently in the picker and runtime; quoted whitespace stays literal. Joining parsed components into a string can collide. Reconciliation must retain unmatched selections: an empty saved selection means unrestricted readable tables.
 
 ## Complete provider replay and caller output format
