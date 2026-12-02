@@ -61,6 +61,87 @@ def shown(value):
     return "" if value is None else str(value)
 
 
+def png_image(title, blocks):
+    from PIL import Image, ImageDraw, ImageFont
+    regular = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 22)
+    bold = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 26)
+    measure = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    width, margin, line_height, padding = 1200, 40, 38, 12
+    jobs, line_count, y = [], 0, 35
+
+    def wrapped(value, font, available):
+        lines = []
+        for paragraph in shown(value).replace("\r\n", "\n").replace("\r", "\n").expandtabs(4).split("\n"):
+            if not paragraph:
+                lines.append("")
+            while paragraph:
+                low, high = 0, len(paragraph)
+                while low < high:
+                    middle = (low + high + 1) // 2
+                    box = measure.textbbox((0, 0), paragraph[:middle], font=font)
+                    if box[2] - box[0] <= available:
+                        low = middle
+                    else:
+                        high = middle - 1
+                if not low:
+                    raise ValueError
+                cut = low
+                if cut < len(paragraph):
+                    space = paragraph.rfind(" ", 0, cut)
+                    if space > 0:
+                        cut = space + 1
+                lines.append(paragraph[:cut])
+                paragraph = paragraph[cut:]
+                if len(lines) > 100:
+                    raise ValueError
+        return lines
+
+    def add_text(value, font, x, top, available, color):
+        nonlocal line_count
+        lines = wrapped(value, font, available)
+        line_count += len(lines)
+        if line_count > 100:
+            raise ValueError
+        jobs.extend(("text", x, top + index * line_height, line, font, color) for index, line in enumerate(lines))
+        return len(lines) * line_height
+
+    y += add_text(title, bold, margin, y, width - 2 * margin, "#6A3DF2") + 16
+    for kind, value in blocks:
+        if kind == "table":
+            headers, rows = value
+            columns = len(headers)
+            edges = [margin + index * (width - 2 * margin) // columns for index in range(columns + 1)]
+            for index, row in enumerate([headers, *rows]):
+                font = bold if index == 0 else regular
+                cells = [wrapped(item, font, edges[column + 1] - edges[column] - 2 * padding) for column, item in enumerate(row)]
+                row_height = max(len(lines) for lines in cells) * line_height + 2 * padding
+                for column, lines in enumerate(cells):
+                    line_count += len(lines)
+                    if line_count > 100:
+                        raise ValueError
+                    jobs.append(("cell", edges[column], y, edges[column + 1], y + row_height, index == 0))
+                    jobs.extend(("text", edges[column] + padding, y + padding + line * line_height, content, font, "#6A3DF2" if index == 0 else "#172033") for line, content in enumerate(lines))
+                y += row_height
+            y += 16
+        else:
+            y += add_text(("• " if kind == "bullet" else "") + value, bold if kind == "h" else regular, margin, y, width - 2 * margin, "#6A3DF2" if kind == "h" else "#172033") + 8
+        if y + margin > 3880:
+            raise ValueError
+    image = Image.new("RGB", (width, max(200, y + margin)), "white")
+    draw = ImageDraw.Draw(image)
+    for job in jobs:
+        if job[0] == "cell":
+            _, left, top, right, bottom, header = job
+            draw.rectangle((left, top, right, bottom), fill="#F5F3FF" if header else "white", outline="#CBD5E1", width=2)
+        else:
+            _, left, top, line, font, color = job
+            box = draw.textbbox((0, 0), line, font=font)
+            if box[3] - box[1] > line_height:
+                raise ValueError
+            draw.text((left - box[0], top - box[1]), line, font=font, fill=color)
+    return image
+
+
 def main():
     raw = sys.stdin.buffer.read(32769)
     if len(raw) > 32768:
@@ -174,25 +255,8 @@ def main():
         deck.save(destination)
         Presentation(destination)
     else:
-        from PIL import Image, ImageDraw, ImageFont
-        regular = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 22)
-        bold = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 26)
-        lines = [(line, True) for line in textwrap.wrap(title, 68)]
-        for kind, value in blocks:
-            if kind == "table":
-                headers, rows = value
-                for row in [headers, *rows]:
-                    lines.extend((line, row is headers) for line in textwrap.wrap(" | ".join(shown(c) for c in row), 80))
-            else:
-                lines.extend((line, kind == "h") for line in textwrap.wrap(("• " if kind == "bullet" else "") + value, 80))
-        if not 1 <= len(lines) <= 100:
-            raise ValueError
-        image = Image.new("RGB", (1200, max(200, len(lines) * 38 + 80)), "white")
-        draw = ImageDraw.Draw(image)
-        for index, (line, heading) in enumerate(lines):
-            if draw.textbbox((0, 0), line, font=bold if heading else regular)[2] > 1120:
-                raise ValueError
-            draw.text((40, 35 + index * 38), line, font=bold if heading else regular, fill="#6A3DF2" if heading else "#172033")
+        from PIL import Image
+        image = png_image(title, blocks)
         image.save(destination, format="PNG")
         with Image.open(destination) as check:
             check.verify()
