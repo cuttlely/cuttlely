@@ -331,13 +331,6 @@ const ImportVerifyDialog = ({
                             ))}
                         </TextField>
                     ))}
-                    {(record?.blockers || [])
-                        .filter((item) => !connectionBlocked || !connectionFailureText(item.message))
-                        .map((item) => (
-                            <Typography key={item.id} variant='body2'>
-                                {item.message}
-                            </Typography>
-                        ))}
                     {approvalCount > 0 && (
                         <Alert severity='warning'>
                             <Typography variant='body2'>
@@ -356,6 +349,13 @@ const ImportVerifyDialog = ({
                             />
                         </Alert>
                     )}
+                    {(record?.blockers || [])
+                        .filter((item) => !connectionBlocked || !connectionFailureText(item.message))
+                        .map((item) => (
+                            <Typography key={item.id} variant='body2'>
+                                {item.message}
+                            </Typography>
+                        ))}
                     {error ? <Alert severity='error'>{error}</Alert> : null}
                     {record?.publishOffered && publishHash && draftKnown && canvasDirty ? (
                         <Typography variant='body2'>Save your changes, then verify again before publishing.</Typography>
