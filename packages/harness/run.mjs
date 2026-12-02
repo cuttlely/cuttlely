@@ -4919,27 +4919,28 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul, 
             signal,
             budget,
             beforeFinish:
-                requiredDownloads.length > 0 &&
-                (() => {
-                    const produced = [
-                        ...(files?.stagedFileTypes() || []),
-                        ...(nativePdf?.artifact() ? ['pdf'] : []),
-                        ...(authoring?.artifacts() || []).map((item) => item.type),
-                        ...(numeric?.generatedFiles() || []).map((item) => item.type),
-                        ...(shell?.generatedFiles?.() || []).map((item) => item.type)
-                    ]
-                    const missing = requiredDownloads.filter((format) => !produced.includes(format))
-                    if (missing.length && executionFormats.length && !nativePdf && !authoring)
-                        return `The requested ${missing.join(
-                            ', '
-                        )} download is not available for delivery. Complete the authorized file-generation steps under output/ and verify the actual file before finishing. Preserve completed Python cells and their state. A filename or relative link is not a downloadable artifact.`
-                    return (
-                        missing.length &&
-                        `The requested ${missing.join(
-                            ', '
-                        )} download has not been created. Listing skills or describing a file does not create it. Use the offered render_pdf or render_file tool with the requested content and its documented JSON arrays, then finish after the actual file exists. Preserve verified source values and dates.`
-                    )
-                }),
+                requiredDownloads.length > 0
+                    ? () => {
+                          const produced = [
+                              ...(files?.stagedFileTypes() || []),
+                              ...(nativePdf?.artifact() ? ['pdf'] : []),
+                              ...(authoring?.artifacts() || []).map((item) => item.type),
+                              ...(numeric?.generatedFiles() || []).map((item) => item.type),
+                              ...(shell?.generatedFiles?.() || []).map((item) => item.type)
+                          ]
+                          const missing = requiredDownloads.filter((format) => !produced.includes(format))
+                          if (missing.length && executionFormats.length && !nativePdf && !authoring)
+                              return `The requested ${missing.join(
+                                  ', '
+                              )} download is not available for delivery. Complete the authorized file-generation steps under output/ and verify the actual file before finishing. Preserve completed Python cells and their state. A filename or relative link is not a downloadable artifact.`
+                          return (
+                              missing.length &&
+                              `The requested ${missing.join(
+                                  ', '
+                              )} download has not been created. Listing skills or describing a file does not create it. Use the offered render_pdf or render_file tool with the requested content and its documented JSON arrays, then finish after the actual file exists. Preserve verified source values and dates.`
+                          )
+                      }
+                    : undefined,
             maxCalls: Math.max(40, playbookCallLimit(books, budget, playbookContext)),
             maxBatchCalls: NATIVE_SPECIALIST_BATCH_LIMIT,
             aliases: bridgeAliases,
