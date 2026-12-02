@@ -8,6 +8,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
+-   File-enabled roles with admitted Python execution keep their selected file workflow. Runtime guidance and missing-download corrections no longer force a bounded renderer over the role’s Python instructions; both paths still require real registered artifacts.
 -   Mixed Python and Bash roles verify that requested downloads were actually registered before finishing. A successful in-place rewrite can recover output left by a failed cell even when its bytes are unchanged; reads, metadata changes and no-ops do not publish failed output. Missing files trigger bounded completion steps or a clear failure instead of an invented download.
 -   The PostgreSQL **Tables and views** picker keeps equivalent quoted identifier spellings as one selection across refresh and save. Quoted case, embedded quotes and dots stay significant; missing selections remain restricted until explicitly removed. Toggling and counts use the same identity rules as selected-relation lookup.
 -   PostgreSQL storage coordinators keep their reserved connection active with a bounded SQL heartbeat every five minutes. Heartbeats share the coordinator's operation ordering, stop on closure or failure, and report only sanitized connection diagnostics. Connection loss still closes API admission and fails health probes until restart. [#628](https://github.com/cuttlely/cuttlely/issues/628)

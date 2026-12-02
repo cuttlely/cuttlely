@@ -7,6 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
+import { matchesTurnType } from '../packages/harness/images.mjs'
 import { bundledExecutorSelected } from '../packages/harness/runtime/native-bundled-executor.mjs'
 import { dataEnv, freePort, request, startServer, waitForPing } from './upgrade-check.mjs'
 
@@ -25,7 +26,8 @@ test(
             url = base + '/api/v1/'
         const account = { email: 'execution@example.invalid', password: randomUUID() + 'Pa1!' }
         const key = randomUUID(),
-            name = 'qa-general-execution'
+            name = 'qa-general-execution',
+            authoringName = 'qa-python-authoring'
         let server, worker
         let workerLog = ''
         t.after(async () => {
@@ -50,7 +52,7 @@ test(
             CUTTLELY_LOCAL_ADMIN: 'true',
             CUTTLELY_SECRETKEY_OVERWRITE: randomUUID(),
             CUTTLELY_AGENT_ENGINE_DEFAULT: 'native',
-            CUTTLELY_NATIVE_PRIME_TEAMS: name,
+            CUTTLELY_NATIVE_PRIME_TEAMS: name + ',' + authoringName,
             CUTTLELY_NATIVE_ROLE_POLICY: 'strict',
             INBOUND_ACCESS_V2: 'on',
             KRAKEN_GENERAL_EXECUTION_KEY: key
@@ -78,6 +80,13 @@ test(
         const role = graph.nodes.find((node) => node.data.name === 'harnessSpecialist').data.inputs
         Object.assign(role, { enableCodeExecution: true, enableShell: true, enableFileAccess: true })
         const saved = await post('chatflows', { name, type: 'HARNESS', isPublic: false, flowData: JSON.stringify(graph) })
+        const authoringGraph = structuredClone(graph)
+        Object.assign(authoringGraph.nodes.find((node) => node.data.name === 'harnessSpecialist').data.inputs, {
+            enableShell: false,
+            instructions:
+                'Use general execute_code and installed Python libraries to create the requested files. Preserve the source date and numeric amount. Do not use a bounded renderer merely to verify a file.'
+        })
+        await post('chatflows', { name: authoringName, type: 'HARNESS', isPublic: false, flowData: JSON.stringify(authoringGraph) })
         const question =
             'Using only the supplied numbers 40 and 2, ask the file-creation specialist to execute Python, then an actual terminal command, then Python again in the shared workspace. In the first Python call set saved_value=40 and write 2 followed by a newline to output/input.txt. In the terminal call use a Bash pipeline to turn that file into output/result.csv containing exactly value,2 followed by a newline. In the final Python call read result.csv and print saved_value plus that number. Return the computed number and the real CSV download. This is a general execution test with caller-supplied data; no business lookup is needed.'
         async function check(run, { downloadRequired = false } = {}) {
@@ -139,8 +148,8 @@ test(
         }
         // Async named runs retain a result and receive durable authenticated download URLs.
         // Synchronous named runs and both prediction routes legitimately deliver inline bytes.
-        async function background(question, mode) {
-            const submitted = await post(`harnesses/${name}/runs/async`, { question, mode, chatId: randomUUID() })
+        async function background(question, mode, harness = name) {
+            const submitted = await post(`harnesses/${harness}/runs/async`, { question, mode, chatId: randomUUID() })
             let finished
             for (let attempt = 0; attempt < 300; attempt++) {
                 const status = await request(base + submitted.resultUrl, { cookie })
@@ -155,6 +164,53 @@ test(
             const recorded = await request(base + submitted.statusUrl, { cookie })
             assert.equal(recorded.status, 200)
             return { ...finished.result, trace: recorded.json.trace }
+        }
+        // The real bundled interpreter and bounded authoring tools coexist on this saved role.
+        // Actual Python files must satisfy the same completion guards and authenticated delivery.
+        for (const mode of ['router', 'agent']) {
+            for (const format of ['pdf', 'docx', 'xlsx', 'pptx', 'png']) {
+                const question = `Create a ${format.toUpperCase()} file containing account Example, amount 137.25 and source date 2026-10-31. Use Python. PYTHON_AUTHORING_${format.toUpperCase()}`
+                const run = await background(question, mode, authoringName)
+                assert.equal(run.trace.engine, 'native')
+                assert.equal(run.agents[0].status, 'completed', JSON.stringify(run.agents))
+                const calls = run.trace.specialists.find((specialist) => specialist.name === 'math')?.tools || []
+                assert.equal(calls.filter((call) => call.name === 'execute_code' && call.status === 'done').length, 1)
+                assert.equal(
+                    calls.some((call) => ['render_pdf', 'render_file', 'terminal'].includes(call.name)),
+                    false
+                )
+                const artifact = run.artifacts.find((file) => file.type === format)
+                assert.ok(artifact?.downloadUrl, JSON.stringify(run.artifacts))
+                assert.equal(artifact.base64, undefined, 'retained runs deliver URLs instead of inline bytes')
+                const download = await fetch(base + artifact.downloadUrl, { headers: { cookie, 'x-request-from': 'internal' } })
+                assert.equal(download.status, 200)
+                const bytes = Buffer.from(await download.arrayBuffer())
+                assert.equal(bytes.length, artifact.bytes)
+                assert.ok(matchesTurnType(format, bytes), `${mode} Python ${format}`)
+            }
+        }
+        for (const format of ['pdf', 'xlsx']) {
+            const question = `Create a ${format.toUpperCase()} file with amount 137.25 and source date 2026-10-31 using Python. PYTHON_AUTHORING_${format.toUpperCase()}`
+            const corrected = await background(question + ' AUTHORING_EARLY_EXIT', 'router', authoringName)
+            assert.equal(corrected.agents[0].status, 'completed', JSON.stringify(corrected.agents))
+            assert.equal(corrected.artifacts.length, 1)
+            assert.equal(corrected.artifacts[0].type, format)
+            const artifact = corrected.artifacts[0]
+            assert.ok(artifact.downloadUrl)
+            const download = await fetch(base + artifact.downloadUrl, { headers: { cookie, 'x-request-from': 'internal' } })
+            assert.equal(download.status, 200)
+            const correctedBytes = Buffer.from(await download.arrayBuffer())
+            assert.equal(correctedBytes.length, artifact.bytes)
+            assert.ok(matchesTurnType(format, correctedBytes))
+            const refused = await request(url + `harnesses/${authoringName}/runs`, {
+                method: 'POST',
+                cookie,
+                body: { question: question + ' AUTHORING_MISSING_OUTPUT', mode: 'router', chatId: randomUUID() },
+                timeoutMs: 60000
+            })
+            assert.equal(refused.status, 422, refused.text)
+            assert.match(refused.text, /requested (?:file|PDF) was not created/i)
+            assert.equal(refused.json.artifacts, undefined)
         }
         const keys = await post('apikey', {
             keyName: 'execution-client',

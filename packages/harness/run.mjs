@@ -4906,9 +4906,13 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul, 
                     searchOnly && 'Use the assigned search tool. This role cannot open, navigate or interact with pages in this mode.',
                     numeric && !offlinePython && 'The native execute_code tool supports only the fixed operations described in its schema.',
                     nativePdf &&
-                        'Use render_pdf for the requested PDF. It accepts authored text, verified source content and tables and creates the actual downloadable file. The bundled renderer replaces Python imports and PDF writes on this path. Preserve source values and dates, and honor the caller’s page limit.',
+                        (offlinePython
+                            ? 'Both render_pdf and general execute_code are available for the requested PDF. Honor the caller and assigned specialist’s choice. Python writes flat files under output/; render_pdf takes a bare filename, without output/ or an absolute path. Preserve verified source content and dates, honor the requested page limit, and finish only after the actual PDF exists.'
+                            : 'Use render_pdf for the requested PDF. It accepts authored text, verified source content and tables and creates the actual downloadable file. The bundled renderer replaces Python imports and PDF writes on this path. Preserve source values and dates, and honor the caller’s page limit.'),
                     authoring &&
-                        'Use render_file to create each requested Office, CSV or PNG file. Supply text and typed table cells directly. This bundled operation needs no Python imports or separate worker. Finish only after the actual files have been created.'
+                        (offlinePython
+                            ? 'Both render_file and general execute_code are available for the requested Office, CSV or PNG files. Honor the caller and assigned specialist’s choice. Python writes flat files under output/; render_file takes a bare filename, without output/ or an absolute path. Preserve verified source content, dates and native cell types, and finish only after the actual requested files exist.'
+                            : 'Use render_file to create each requested Office, CSV or PNG file. Supply text and typed table cells directly. This bundled operation needs no Python imports or separate worker. Finish only after the actual files have been created.')
                 ]
                     .filter(Boolean)
                     .join('\n'),
@@ -4929,10 +4933,12 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul, 
                               ...(shell?.generatedFiles?.() || []).map((item) => item.type)
                           ]
                           const missing = requiredDownloads.filter((format) => !produced.includes(format))
-                          if (missing.length && executionFormats.length && !nativePdf && !authoring)
-                              return `The requested ${missing.join(
-                                  ', '
-                              )} download is not available for delivery. Complete the authorized file-generation steps under output/ and verify the actual file before finishing. Preserve completed Python cells and their state. A filename or relative link is not a downloadable artifact.`
+                          if (missing.length && executionFormats.length)
+                              return `The requested ${missing.join(', ')} download is not available for delivery. ${
+                                  offlinePython
+                                      ? 'Honor the caller and assigned specialist’s tool choice: use offered execute_code with flat files under output/, or an offered renderer with a bare filename when selected.'
+                                      : 'Complete the authorized file-generation steps under output/.'
+                              } Verify the actual file before finishing. Preserve completed steps and Python state. A filename or relative link is not a downloadable artifact.`
                           return (
                               missing.length &&
                               `The requested ${missing.join(
