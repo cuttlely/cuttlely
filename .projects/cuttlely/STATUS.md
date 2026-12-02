@@ -2,7 +2,7 @@
 
 The follow-up at `66b3d3d2` retains every Responses continuation group in order with streaming enabled or disabled, including zero-data-retention replay, while keeping provider state private and preserving context limits and tool pairing. Caller-requested valid JSON from verified unmapped sources survives source grounding without a row-report footer; source provenance and literal validation remain required. Ordinary reports and source-owned mapped outputs retain their existing paths.
 
-Normal components compilation and 114 focused provider, pairing and protected-output tests pass without skips. The website build passes 112 pages and 17,860 internal links. New full aggregate verification, expanded harness checks, remote eligibility, image checks and actual hosted qualification remain pending for this combined source. The source remains version 2.0.1; 2.0.2 is not published.
+Normal components compilation and 114 focused provider, pairing and protected-output tests pass without skips. The fixture correction at `dbb74133` loads the actual owned model through the existing production node bridge and isolates its application storage. The normal boundary checker and all 126 combined boundary/provider/protected-output tests pass without skips; architectural rules are unchanged. The website build passes 112 pages and 17,860 internal links. New full aggregate verification, expanded harness checks, remote eligibility, image checks and actual hosted qualification remain pending for this combined source. The source remains version 2.0.1; 2.0.2 is not published.
 
 ## Render image deployment
 
