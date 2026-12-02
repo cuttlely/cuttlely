@@ -1,6 +1,6 @@
 ## Disposable verification services
 
-For a disposable PostgreSQL service on a nondefault port, set `PGPORT` and `CUTTLELY_TEST_PG_PORT` to the same port. Price and usage migration fixtures use `PGPORT` for both their admin and TypeORM connections. Full application/recovery fixtures need normal application connection capacity; the ETL helper's six-connection temporary cluster is insufficient. Provision the pinned native verification assets and set `CUTTLELY_NATIVE_FILE_SEARCH` to the installed search executable when it differs from the image default.
+For a disposable PostgreSQL service on a nondefault port, set `PGPORT` and `CUTTLELY_TEST_PG_PORT` to the same port. Price, usage, evaluation and identity fixtures use `PGPORT` for both their admin and TypeORM connections. Full application/recovery fixtures need normal application connection capacity; the ETL helper's six-connection temporary cluster is insufficient. Provision the pinned native verification assets and set `CUTTLELY_NATIVE_FILE_SEARCH` to the installed search executable when it differs from the image default.
 
 ## Native provider replay and caller JSON checks
 
