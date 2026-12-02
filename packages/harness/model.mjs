@@ -613,12 +613,9 @@ async function streamChat(chat, messages, options, json, onDelta, resolved) {
         onDelta(piece)
     }
     if (combined && typeof combined.concat === 'function') return chatResult(combined, json, resolved)
-    return {
-        content: json ? lenientJson(content) : content,
-        toolCalls: providerToolCalls(combined),
-        usage: reportedUsage(combined),
-        ...completionReason(combined)
-    }
+    const reply = chatResult(combined, json, resolved)
+    reply.content = json ? lenientJson(content) : content
+    return reply
 }
 
 async function bindTools(chat, tools, toolChoice) {

@@ -435,3 +435,126 @@ test('provider reasoning dependency errors outrank generic required-field diagno
     assert.equal(captured[0][1].parameter, 'input')
     assert.doesNotMatch(JSON.stringify(captured), new RegExp(secret))
 })
+
+for (const streaming of [false, true])
+    for (const streamEntry of [false, true])
+        test(`onDelta retains ordered provider groups, streaming=${streaming}, streamEntry=${streamEntry}`, async (t) => {
+            const f = await provider(t, (body) => {
+                const error = dependencyError(body)
+                if (error) return { error }
+                if (!body.tools?.length) return { output: answer('{"answer":"fallback lost continuation"}') }
+                return {
+                    output: body.input.some((item) => item.type === 'function_call_output')
+                        ? answer('all complete')
+                        : [...group('first', 'a'), ...group('second', 'b')]
+                }
+            })
+            const resolved = f.model(streaming),
+                executed = [],
+                deltas = []
+            // SDK default tools keep the owned model intact while selecting
+            // invokeChat's no-per-call-tools streamChat path rather than bound.invoke.
+            if (streamEntry) resolved.chat.defaultOptions = { tools, tool_choice: 'auto' }
+            const text = await runNativeToolLoop({
+                messages: [{ role: 'user', content: 'Run two synthetic operations.' }],
+                tools,
+                maxCalls: 4,
+                complete: async (messages, offered) => {
+                    const reply = await invokeChat(resolved, {
+                        messages,
+                        ...(streamEntry ? {} : { tools: offered, toolChoice: 'auto' }),
+                        timeoutMs: 5000,
+                        onDelta: (piece) => deltas.push(piece)
+                    })
+                    assert.doesNotMatch(JSON.stringify(reply), /encrypted|Synthetic private|synthetic-provider-private|rs_a|rs_b/)
+                    return reply
+                },
+                execute: async (name) => {
+                    executed.push(name)
+                    return { content: 'done' }
+                }
+            })
+            assert.equal(text, 'all complete')
+            assert.deepEqual(executed, ['first', 'second'])
+            assert.equal(f.requests.length, 2, 'no provider rejection or JSON fallback')
+            assert.equal(resolved.chat.streaming, streaming, 'saved model setting is unchanged')
+            assert.ok(f.requests.every((request) => request.stream === streaming))
+            assert.deepEqual(
+                f.requests[1].input.filter((item) => ['reasoning', 'function_call'].includes(item.type)).map((item) => item.id),
+                ['rs_a', 'fc_a', 'rs_b', 'fc_b']
+            )
+            assert.deepEqual(deltas, ['all complete'])
+        })
+
+for (const json of [false, true])
+    test(`streamChat preserves multiple plain non-concat chunks and JSON normalization, json=${json}`, async () => {
+        const pieces = json ? ['{"ok":', 'true,"count":', '12}'] : ['alpha ', 'beta ', 'gamma']
+        const resolved = {
+            label: 'Synthetic plain chunks',
+            chat: {
+                invoke: async () => assert.fail('stream entry should not invoke directly'),
+                stream: async function* () {
+                    for (const content of pieces) yield { content }
+                }
+            }
+        }
+        const deltas = []
+        const reply = await invokeChat(resolved, {
+            messages: [{ role: 'user', content: 'synthetic' }],
+            json,
+            onDelta: (piece) => deltas.push(piece)
+        })
+        assert.equal(reply.content, pieces.join(''))
+        assert.deepEqual(deltas, pieces)
+        assert.deepEqual(reply.toolCalls, [])
+        if (json) assert.deepEqual(JSON.parse(reply.content), { ok: true, count: 12 })
+    })
+
+test('streamChat preserves empty-stream and failed-stream behavior', async () => {
+    const failure = new Error('Synthetic stream interruption')
+    const resolved = {
+        label: 'Synthetic empty chunks',
+        chat: {
+            invoke: async () => assert.fail('stream entry should not invoke directly'),
+            stream: async function* () {}
+        }
+    }
+    const deltas = []
+    const options = { messages: [{ role: 'user', content: 'synthetic' }], onDelta: (piece) => deltas.push(piece) }
+    const empty = await invokeChat(resolved, options)
+    assert.deepEqual(empty, { content: '', toolCalls: [], usage: null })
+    assert.deepEqual(deltas, [])
+    resolved.chat.stream = async function* () {
+        yield { content: 'partial' }
+        throw failure
+    }
+    await assert.rejects(invokeChat(resolved, options), (error) => error === failure)
+    assert.deepEqual(deltas, ['partial'])
+})
+
+test('nonstream onDelta full-output continuation stays private and counts against native context budget', async (t) => {
+    const large = [...group('first', 'large_a'), ...group('second', 'large_b')]
+    large[0].encrypted_content = 'x'.repeat(8192)
+    const f = await provider(t, () => ({ output: large })),
+        resolved = f.model(false),
+        deltas = []
+    resolved.chat.defaultOptions = { tools, tool_choice: 'auto' }
+    await assert.rejects(
+        runNativeToolLoop({
+            messages: [{ role: 'user', content: 'Run the synthetic operations.' }],
+            tools,
+            maxCalls: 4,
+            budget: 200,
+            complete: async (messages) => {
+                const reply = await invokeChat(resolved, { messages, onDelta: (piece) => deltas.push(piece) })
+                assert.doesNotMatch(JSON.stringify(reply), /encrypted|Synthetic private|rs_large|x{100}/)
+                return reply
+            },
+            execute: async () => ({ content: 'done' })
+        }),
+        { code: 'context_limit' }
+    )
+    assert.equal(f.requests.length, 1)
+    assert.deepEqual(deltas, [])
+    assert.equal(resolved.chat.streaming, false)
+})
