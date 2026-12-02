@@ -2,7 +2,7 @@
 
 The Cuttlely 2.0 messaging follows the [canonical brand architecture](./docs/reference/brand-architecture.md): CUTTLELY is the Native Agentic Application Platform powered by CHROMATA, the Scalable Native Agent Harness. CUTTLELY unites STUDIO, CHROMATA, ANCHOR, GRASP and SQWD. Preserve the official identities, actions and taglines. Use `website/src/data/brands.mjs` for shared website definitions and `brand-artwork.mjs` for existing mascot assets. Keep lifecycle capabilities composable and use the approved Cuttlely 2.0 launch messaging. Preserve feature-specific availability and operating limits, including Experimental BETA flags. The reference includes the visual and messaging rollout checklist.
 
-Cuttlely 2.0.1 is the current stable release. Agent teams (harnesses) serve applications through the API and people through chat. They use ETL pipelines, chatflows and agentflows. Dashflows is Experimental and default-off. Cuttlely 2.0 executes agents through CHROMATA. Package names follow [ARCHITECTURE.md](./ARCHITECTURE.md). Path, environment variable and data names stay stable. See [CREDITS.md](./CREDITS.md), [NOTICE](./NOTICE) and [LICENSE.md](./LICENSE.md).
+Cuttlely 2.0.2 is the current stable release. Agent teams (harnesses) serve applications through the API and people through chat. They use ETL pipelines, chatflows and agentflows. Dashflows is Experimental and default-off. Cuttlely 2.0 executes agents through CHROMATA. Package names follow [ARCHITECTURE.md](./ARCHITECTURE.md). Path, environment variable and data names stay stable. See [CREDITS.md](./CREDITS.md), [NOTICE](./NOTICE) and [LICENSE.md](./LICENSE.md).
 
 ## Before any work
 

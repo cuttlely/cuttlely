@@ -4,6 +4,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-02
+
 ### Fixed
 
 -   The PostgreSQL **Tables and views** picker keeps equivalent quoted identifier spellings as one selection across refresh and save. Quoted case, embedded quotes and dots stay significant; missing selections remain restricted until explicitly removed. Toggling and counts use the same identity rules as selected-relation lookup.
@@ -1311,7 +1313,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.0.1...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.0.2...HEAD
+[2.0.2]: https://github.com/cuttlely/cuttlely/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/cuttlely/cuttlely/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/cuttlely/cuttlely/compare/v1.8.0...v2.0.0
 [1.8.0]: https://github.com/cuttlely/cuttlely/compare/v1.7.17...v1.8.0
