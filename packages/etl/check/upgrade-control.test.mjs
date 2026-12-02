@@ -180,8 +180,9 @@ test('connection loss cancels an in-flight heartbeat and logs only permitted con
         connectionAgeMs: 3605000,
         lastSuccessfulQueryAgeMs: 300000,
         backendPid: 42,
-        message: 'postgres://private:password@host/db',
-        parameters: ['private-value']
+        message: 'CONNECTION_DETAIL_SENTINEL',
+        connectionString: 'CONNECTION_STRING_SENTINEL',
+        parameters: ['PRIVATE_PARAMETER_SENTINEL']
     })
     fixture.hook((sql) => sql === 'SELECT 1' && new Promise(() => {}))
     t.mock.timers.tick(50)
@@ -192,7 +193,7 @@ test('connection loss cancels an in-flight heartbeat and logs only permitted con
     assert.equal(fixture.errors.length, 1)
     assert.match(fixture.errors[0], /"driverCode":"ECONNRESET"/)
     assert.match(fixture.errors[0], /"backendPid":42/)
-    assert.doesNotMatch(fixture.errors[0], /password|postgres:|parameters|private-value|host/)
+    assert.doesNotMatch(fixture.errors[0], /CONNECTION_DETAIL_SENTINEL|CONNECTION_STRING_SENTINEL|PRIVATE_PARAMETER_SENTINEL|parameters/)
     assert.equal(fixture.releases.length, 1)
     t.mock.timers.tick(1000)
     await flushHeartbeat()

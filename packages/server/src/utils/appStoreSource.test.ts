@@ -165,12 +165,15 @@ it('tracks only safe diagnostics and successful queries on the reserved PostgreS
             lastSuccessfulQueryAgeMs: expect.any(Number),
             backendPid: 1234
         })
-        const sensitive = Object.assign(new Error('postgres://private:password@host/db'), {
+        const sensitive = Object.assign(new Error('CONNECTION_DETAIL_SENTINEL'), {
             code: 'ECONNRESET',
-            detail: 'private SQL params'
+            detail: 'PRIVATE_PARAMETER_SENTINEL',
+            connectionString: 'CONNECTION_STRING_SENTINEL'
         })
         expect(session.diagnostics(sensitive).driverCode).toBe('ECONNRESET')
-        expect(JSON.stringify(session.diagnostics(sensitive))).not.toMatch(/password|postgres:|params|host/)
+        expect(JSON.stringify(session.diagnostics(sensitive))).not.toMatch(
+            /CONNECTION_DETAIL_SENTINEL|CONNECTION_STRING_SENTINEL|PRIVATE_PARAMETER_SENTINEL/
+        )
         expect(session.diagnostics({ code: 'secret\nvalue' }).driverCode).toBeNull()
         expect(obtainMasterConnection).toHaveBeenCalledTimes(1)
     } finally {
