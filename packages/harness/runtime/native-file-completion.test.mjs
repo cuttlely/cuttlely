@@ -10,6 +10,7 @@ import { fileOnlyArtifactRequest } from '../run.mjs'
 import { managedFilesReady } from './native-files.mjs'
 import { matchesTurnType } from '../images.mjs'
 import { dataEnv, freePort, request, startServer, waitForPing } from '../../../scripts/upgrade-check.mjs'
+import { fileCompletionGraph } from '../../../scripts/fixtures/native-file-completion.mjs'
 
 function readAcknowledgedFile(format, bytes) {
     return JSON.parse(
@@ -168,16 +169,7 @@ test(
             assert.ok(response.status >= 200 && response.status < 300, route + ': ' + response.text)
             return response.json
         }
-        const credential = await post('credentials', { name: 'QA file ack', credentialName: 'xaiApi', plainDataObj: { xaiApiKey: key } })
-        const graph = JSON.parse(JSON.parse(fs.readFileSync(repository + '/samples/harnesses/calculator.canvas.json')).flowData)
-        graph.nodes = graph.nodes.filter((node) => node.data.name !== 'calculator')
-        graph.edges = graph.edges.filter((edge) => edge.source !== 'calculator_0')
-        graph.nodes.find((node) => node.data.name === 'chatXAI').data.credential = credential.id
-        Object.assign(graph.nodes.find((node) => node.data.name === 'harnessSpecialist').data.inputs, {
-            enableFileAccess: true,
-            enableCodeExecution: true,
-            enableShell: false
-        })
+        const graph = await fileCompletionGraph(post, key, repository)
         await post('chatflows', { name, type: 'HARNESS', isPublic: false, flowData: JSON.stringify(graph) })
         for (const mode of ['router', 'agent'])
             for (const format of ['pptx', 'png', 'xlsx'])
