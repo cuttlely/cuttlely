@@ -43,7 +43,7 @@ export function queryFingerprint(pin: SavedQuery, node: Record<string, unknown> 
         .digest('hex')
 }
 
-export type QueryState = 'pending' | 'running' | 'passed' | 'empty' | 'failed'
+export type QueryState = 'pending' | 'running' | 'passed' | 'empty' | 'failed' | 'approved'
 
 export interface QueryProgress {
     nodeId: string
@@ -56,8 +56,47 @@ export interface QueryProgress {
     attempts: number
     rowCount?: number
     statementHash?: string
-    // sha256 of the statement, parameters, connection, and guard settings this server tested.
+    // sha256 of the statement, parameters, connection, and guard settings this server tested or explicitly approved.
     fingerprint?: string
+    failureKind?: 'missing-inputs' | 'connection'
+    approval?: { by: string; at: string; reason: 'missing-inputs' | 'missing-sample-rows'; inputs: string[] }
+}
+
+export function missingSampleFailure(query: QueryProgress): boolean {
+    return (
+        missingInputFailure(query) ||
+        (query?.state === 'failed' &&
+            query.rowCount === 0 &&
+            Boolean(query.statementHash) &&
+            query.message ===
+                'The query ran and returned no rows, so the report or CSV was not proven. Retry after the table has rows. No sample values were requested.')
+    )
+}
+
+export function connectionFailureMessage(message: unknown): boolean {
+    return (
+        typeof message === 'string' &&
+        /password authentication failed|authentication failed|invalid password|permission denied|not permitted|\b(?:28P01|28000|42501|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT)\b|connection (?:refused|terminated|timed out)|could not connect|unable to connect|certificate|credential .+ not found/i.test(
+            message
+        )
+    )
+}
+
+export function connectionFailure(query: QueryProgress): boolean {
+    return query?.state === 'failed' && (query.failureKind === 'connection' || connectionFailureMessage(query.message))
+}
+
+// Older server records predate failureKind. Only this exact non-execution result is eligible.
+export function missingInputFailure(query: QueryProgress): boolean {
+    return (
+        query?.state === 'failed' &&
+        !query.statementHash &&
+        query.rowCount === undefined &&
+        (query.failureKind === 'missing-inputs' ||
+            (typeof query.message === 'string' &&
+                query.message.startsWith('Cuttlely could not choose test values for ') &&
+                query.message.endsWith('. The query was not run, and no sample values were requested.')))
+    )
 }
 
 export interface SmokeProgress {
@@ -114,6 +153,7 @@ export interface VerifyDeps {
         sampleValues: Record<string, unknown>
         credentialId: string
     }) => Promise<TestPinResult>
+    approvePin?: (input: { nodeId: string; entry: SavedQuery; credentialId: string }) => Promise<TestPinResult>
     discover: (input: { node: Record<string, unknown>; sql: string }) => Promise<{ rows: Array<Record<string, unknown>> }>
     pdfAvailable: () => Promise<boolean>
     renderPdfSample: () => Promise<void>
@@ -156,6 +196,7 @@ function publicConnections(list: ConnectionResolution[]): VerifyRecord['connecti
 }
 
 export function finishRecord(record: VerifyRecord, now: string): VerifyRecord {
+    const approved = record.queries.filter((item) => item.state === 'approved').length
     const skippedFeature = record.blockers.some((item) => item.severity === 'incomplete')
     const cancelled = record.status === 'cancelled'
     const waiting = record.blockers.some((item) => item.action === 'choose-connection')
@@ -168,7 +209,9 @@ export function finishRecord(record: VerifyRecord, now: string): VerifyRecord {
     else if (pending) status = 'incomplete'
     const summary =
         status === 'ready'
-            ? record.queries.length
+            ? approved
+                ? `Ready to publish. ${approved} saved queries were manually approved without representative test inputs or rows. Other required checks passed. Nothing was published.`
+                : record.queries.length
                 ? 'Ready to publish. Saved queries were tested on this server, and the checks for this flow passed. Nothing was published.'
                 : 'Ready to publish. This flow has no saved queries, and the checks that apply to it passed. Nothing was published.'
             : status === 'attention'
@@ -387,6 +430,7 @@ export async function executeVerify(options: {
     record: VerifyRecord | null
     choices?: Record<string, string>
     retryFailures?: boolean
+    inputApproval?: { by: string; draftHash: string }
     deps: VerifyDeps
 }): Promise<VerifyRecord> {
     const deps = options.deps
@@ -418,6 +462,7 @@ async function verifyBody(options: {
     record: VerifyRecord | null
     choices?: Record<string, string>
     retryFailures?: boolean
+    inputApproval?: { by: string; draftHash: string }
     deps: VerifyDeps
 }): Promise<VerifyRecord> {
     const deps = options.deps
@@ -517,6 +562,18 @@ async function verifyBody(options: {
 
     const currentHash = hashFlow(options.flowText || '')
     const previous = options.record?.draftHash === currentHash ? options.record : null
+    if (
+        options.inputApproval &&
+        (!options.inputApproval.by ||
+            options.inputApproval.draftHash !== currentHash ||
+            !previous ||
+            previous.status === 'running' ||
+            previous.queries.some(connectionFailure) ||
+            Object.keys(options.choices || {}).length > 0 ||
+            !previous.queries.some(missingSampleFailure))
+    ) {
+        throw new Error('The draft or its missing-input results changed. Verify this draft again before approving it.')
+    }
     let flow = parsed
     const credentials = await deps.credentials()
     const choices = options.choices || {}
@@ -539,7 +596,13 @@ async function verifyBody(options: {
         const key = `${nodeId}\0${String(pin.id || '')}`
         const old = prior.get(key)
         const fingerprint = fingerprintFor(nodeId, pin)
-        if (old && (old.state === 'passed' || old.state === 'empty') && old.fingerprint && old.fingerprint === fingerprint) keep.add(key)
+        if (
+            old &&
+            (old.state === 'passed' || old.state === 'empty' || old.state === 'approved') &&
+            old.fingerprint &&
+            old.fingerprint === fingerprint
+        )
+            keep.add(key)
     }
     flow = untrustImportedFlow(flow, keep).flow as typeof flow
 
@@ -559,11 +622,12 @@ async function verifyBody(options: {
             name: String(pin.name || ''),
             title: String(pin.purpose || pin.name || 'Saved query'),
             state,
-            message: state === 'passed' || state === 'empty' ? old?.message || '' : '',
+            message: state === 'passed' || state === 'empty' || state === 'approved' ? old?.message || '' : '',
             attempts: state === 'pending' ? 0 : old?.attempts || 0,
             rowCount: reused ? old?.rowCount : undefined,
             statementHash: reused ? old?.statementHash : undefined,
-            fingerprint: reused ? old?.fingerprint : undefined
+            fingerprint: reused ? old?.fingerprint : undefined,
+            approval: reused ? old?.approval : undefined
         }
     })
 
@@ -685,8 +749,40 @@ async function verifyBody(options: {
                     query.attempts += 1
                     return
                 }
+                const oldQuery = prior.get(`${query.nodeId}\0${query.pinId}`)
+                if (options.inputApproval && oldQuery && missingSampleFailure(oldQuery)) {
+                    if (!deps.approvePin) throw new Error('Manual sample approval is unavailable on this server.')
+                    const credentialId = resolutions.find((item) => item.slot.nodeId === query.nodeId)?.credentialId || ''
+                    const approved = await withTimeout(
+                        deps.approvePin({ nodeId: query.nodeId, entry: queryForTest(pin), credentialId }),
+                        timeoutMs,
+                        deps.signal
+                    )
+                    if (approved.ok && approved.entry && approved.statementHash) {
+                        query.state = 'approved'
+                        query.statementHash = approved.statementHash
+                        query.fingerprint = queryFingerprint(pin, node, credentialId)
+                        query.rowCount = oldQuery.rowCount
+                        query.attempts = oldQuery.attempts
+                        query.approval = {
+                            by: options.inputApproval.by,
+                            at: deps.now(),
+                            reason: missingInputFailure(oldQuery) ? 'missing-inputs' : 'missing-sample-rows',
+                            inputs: []
+                        }
+                        query.message =
+                            'Manually approved and stamped without a new sample run because representative test inputs or rows were unavailable.'
+                        flow = replaceQuery(flow, query.nodeId, { ...approved.entry, verifiedHere: true }, query.indexOnNode) as typeof flow
+                    } else {
+                        query.state = 'failed'
+                        query.message = approved.message || 'This query could not be manually approved.'
+                        if (connectionFailureMessage(query.message)) query.failureKind = 'connection'
+                    }
+                    return
+                }
                 const params = paramsOf(pin)
                 const relations = relationsOf(node)
+                let connectionError = ''
                 let sample: Record<string, unknown> = literalSamples(String(pin.sql || ''), params)
                 const planned = planDiscovery(String(pin.sql || ''), relations)
                 if ('text' in planned) {
@@ -707,6 +803,7 @@ async function verifyBody(options: {
                             query.message = 'Verification was stopped.'
                             return
                         }
+                        if (connectionFailureMessage(err.message)) connectionError = err.message || ''
                     }
                 }
                 sample = { ...valuesFromDiscovery(params, [], []), ...sample }
@@ -733,10 +830,19 @@ async function verifyBody(options: {
                             query.message = 'Verification was stopped.'
                             return
                         }
+                        if (connectionFailureMessage((error as { message?: string }).message)) connectionError = (error as Error).message
                     }
                 }
                 const missing = missingRequired(params, sample)
+                if (connectionError) {
+                    query.state = 'failed'
+                    query.failureKind = 'connection'
+                    query.attempts += 1
+                    query.message = connectionError
+                    return
+                }
                 if (missing.length) {
+                    query.failureKind = 'missing-inputs'
                     query.state = 'failed'
                     query.attempts += 1
                     query.message = `Cuttlely could not choose test values for ${missing.join(
@@ -775,6 +881,7 @@ async function verifyBody(options: {
                 if (!result?.ok) {
                     query.state = 'failed'
                     query.message = result?.message || 'The query could not be tested.'
+                    if (connectionFailureMessage(query.message)) query.failureKind = 'connection'
                     return
                 }
                 const rowCount = Number(result.rowCount || 0)
@@ -808,15 +915,15 @@ async function verifyBody(options: {
     const queryTests: Record<string, { tested: boolean; message: string }> = {}
     for (const query of record.queries) {
         const key = `${query.nodeId}\0${query.pinId}`
-        const tested = (query.state === 'passed' || query.state === 'empty') && Boolean(query.statementHash)
+        const accepted = (query.state === 'passed' || query.state === 'empty' || query.state === 'approved') && Boolean(query.statementHash)
         queryTests[key] = {
-            tested,
+            tested: accepted && query.state !== 'approved',
             message:
                 query.state === 'passed' || query.state === 'empty'
                     ? 'The saved query ran, but this test did not return a statement hash.'
                     : query.message
         }
-        if (tested && query.statementHash) hashes[key] = query.statementHash
+        if (accepted && query.statementHash) hashes[key] = query.statementHash
     }
     let pdfAvailable: boolean | undefined
     const mayNeedPdf = JSON.stringify(flow).includes('pdf')
@@ -923,6 +1030,25 @@ async function runSmoke(
 ): Promise<SmokeProgress[]> {
     const out: SmokeProgress[] = []
     for (const need of needs) {
+        const relevant =
+            need.id === 'analysis'
+                ? queries
+                : queries.filter((query) => need.pins.some((pin) => pin.nodeId === query.nodeId && pin.pinId === query.pinId))
+        if (
+            need.id !== 'pdf' &&
+            relevant.some((query) => query.state === 'approved') &&
+            relevant.every((query) =>
+                (need.id === 'analysis' ? ['passed', 'empty', 'approved'] : ['passed', 'approved']).includes(query.state)
+            )
+        ) {
+            out.push({
+                id: need.id,
+                label: need.label,
+                state: 'skipped',
+                message: 'Not executed: required test inputs were unavailable and the related queries were manually approved.'
+            })
+            continue
+        }
         if (need.id === 'analysis') {
             const failed = queries.some((item) => item.state === 'failed' || item.state === 'pending')
             const ran = queries.some((item) => item.state === 'passed' || item.state === 'empty')

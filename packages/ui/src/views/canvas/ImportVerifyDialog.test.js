@@ -559,3 +559,93 @@ describe('Import & verify canvas', () => {
         act(() => root.unmount())
     })
 })
+
+describe('manual approval of sample gaps', () => {
+    const sampleFailure = { nodeId: 'pg', pinId: 'pin-1', state: 'failed', failureKind: 'missing-inputs', message: 'Missing test input' }
+    const shown = (extra = {}) => ({
+        status: 'attention',
+        draftHash: 'checked-draft',
+        blockers: [],
+        connections: [],
+        queries: [sampleFailure],
+        ...extra
+    })
+    afterEach(() => {
+        jest.clearAllMocks()
+        document.body.innerHTML = ''
+    })
+
+    test('requires explicit acknowledgement and submits the exact verified draft without reimporting it', async () => {
+        importVerifyApi.status.mockResolvedValue({ data: shown() })
+        importVerifyApi.start.mockResolvedValue({ data: { status: 'ready', queries: [], blockers: [], connections: [] } })
+        flowDraftsApi.getStatus.mockResolvedValue({ data: { mode: 'draft', draft: { flowData: stored } } })
+        const root = await renderDialog({ chatflow: { id: 'flow-override' }, draftStatus: { mode: 'draft' }, onClose: () => {} })
+        const button = [...document.querySelectorAll('button')].find((item) => item.textContent === 'Force verify queries without samples')
+        expect(button.disabled).toBe(true)
+        await act(async () => {
+            document.querySelector('input[type="checkbox"]').click()
+        })
+        expect(button.disabled).toBe(false)
+        await act(async () => {
+            button.click()
+        })
+        expect(importVerifyApi.start).toHaveBeenCalledWith('flow-override', {
+            approveMissingInputs: true,
+            expectedDraftHash: 'checked-draft',
+            resume: true
+        })
+        expect(flowDraftsApi.saveDraft).not.toHaveBeenCalled()
+        await act(async () => root.unmount())
+    })
+
+    test('offers connection repair even when an existing credential was reused and disables force approval', async () => {
+        const failure = {
+            nodeId: 'pg',
+            pinId: 'pin-2',
+            state: 'failed',
+            message: 'password authentication failed for the saved database user'
+        }
+        importVerifyApi.status.mockResolvedValue({
+            data: shown({
+                queries: [sampleFailure, failure],
+                connections: [
+                    {
+                        slotId: 'pg:credential',
+                        nodeId: 'pg',
+                        nodeLabel: 'Warehouse connection',
+                        status: 'reused',
+                        credentialId: 'cred-old',
+                        options: [
+                            { id: 'cred-old', name: 'Old warehouse' },
+                            { id: 'cred-new', name: 'Current warehouse' }
+                        ]
+                    }
+                ]
+            })
+        })
+        const root = await renderDialog({ chatflow: { id: 'flow-bad-connection' }, draftStatus: { mode: 'draft' }, onClose: () => {} })
+        expect(document.body.textContent).toContain('correct its password in Credentials')
+        expect(document.body.textContent).toContain('cannot be force-verified')
+        expect(document.querySelector('a[href="/credentials"]')).not.toBeNull()
+        expect(document.querySelector('input[type="checkbox"]').disabled).toBe(true)
+        expect(
+            [...document.querySelectorAll('button')].find((item) => item.textContent === 'Force verify queries without samples').disabled
+        ).toBe(true)
+        const select = document.querySelector('[role="combobox"]') || document.querySelector('[aria-haspopup="listbox"]')
+        expect(select).not.toBeNull()
+        await act(async () => {
+            select.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+        })
+        expect(document.body.textContent).toContain('Current warehouse')
+        await act(async () => {
+            document.querySelector('li[data-value="cred-new"]').click()
+        })
+        importVerifyApi.start.mockResolvedValue({ data: { status: 'attention', queries: [], connections: [], blockers: [] } })
+        flowDraftsApi.getStatus.mockResolvedValue({ data: { mode: 'draft', draft: { flowData: stored } } })
+        await act(async () => {
+            click('Choose connection')
+        })
+        expect(importVerifyApi.start).toHaveBeenCalledWith('flow-bad-connection', { choices: { 'pg:credential': 'cred-new' } })
+        await act(async () => root.unmount())
+    })
+})

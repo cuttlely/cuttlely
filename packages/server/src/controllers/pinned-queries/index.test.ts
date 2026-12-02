@@ -1,3 +1,5 @@
+import { execFileSync } from 'child_process'
+import { pathToFileURL } from 'url'
 import express from 'express'
 import request from 'supertest'
 
@@ -36,7 +38,7 @@ import { setTeamPermissionLookup } from '../../identity/rbac'
 import { setHarnessFlowLookup } from '../../services/harnesses/apiAccess'
 import errorHandlerMiddleware from '../../middlewares/errors'
 import pinnedQueriesRouter from '../../routes/pinned-queries'
-import { setPinnedQueryDeps } from '../../services/pinned-queries'
+import { approvePinnedQueryMissingInputs, setPinnedQueryDeps } from '../../services/pinned-queries'
 import { recordPinnedQueryTest } from '../../services/chatflows/pinnedQueryAudit'
 
 const GUARD_PARITY = JSON.parse(
@@ -302,6 +304,88 @@ describe('pinned query test route', () => {
         setHarnessFlowLookup(null)
         if (previous === undefined) delete process.env.CUTTLELY_PINNED_QUERIES
         else process.env.CUTTLELY_PINNED_QUERIES = previous
+    })
+
+    it('manual input approval issues a real destination-scoped stamp after a connection probe, without executing the query', async () => {
+        const result = await approvePinnedQueryMissingInputs({
+            params: { chatflowId: FLOW },
+            user,
+            body: { nodeId: 'pg_0', entry: entry(), canvas: { credential: 'cred-demo', inputs: {} } }
+        } as any)
+        expect(result.executed).toBe(false)
+        expect(calls.query).toHaveLength(1)
+        expect(calls.query[0].sql).toBe('SELECT 1 AS input_approval_ready LIMIT 1')
+        expect(calls.query[0].options.pinned).toBeUndefined()
+        expect(calls.stamps).toBe(1)
+        expect(calls.stampFields[0]).toMatchObject({ workspaceId: 'team-a', cred: 'cred-demo', testedColumns: [] })
+        expect((result.entry as any).needsRetest).toBe(false)
+        expect(calls.audits).toHaveLength(0)
+    })
+
+    it('manual approval stamp passes the real runtime verifier and rejects changed credential, SQL or guards', async () => {
+        const runtime = pathToFileURL(path.resolve(__dirname, '../../../../harness/runtime/')).href
+        const invoke = (module: string, fn: string, args: unknown[]) =>
+            JSON.parse(
+                execFileSync(
+                    process.execPath,
+                    [
+                        '--input-type=module',
+                        '-e',
+                        `import { ${fn} } from ${JSON.stringify(
+                            `${runtime}/${module}.mjs`
+                        )}; process.stdout.write(JSON.stringify(${fn}(...JSON.parse(process.argv[1]))))`,
+                        JSON.stringify(args)
+                    ],
+                    { encoding: 'utf8' }
+                )
+            )
+        installDeps({
+            compilePinned: (pin: unknown) => invoke('pinned-query', 'compilePinned', [pin]),
+            stampPayload: (fields: unknown) => {
+                calls.stampFields.push(fields)
+                return invoke('pinned-stamp', 'stampPayload', [fields])
+            },
+            computeStamp: (key: string, payload: string) => invoke('pinned-stamp', 'computeStamp', [key, payload]),
+            getPinnedQueryKey: async () => 'ZZ-TEST-input-approval-key'
+        })
+        const result = await approvePinnedQueryMissingInputs({
+            params: { chatflowId: FLOW },
+            user,
+            body: { nodeId: 'pg_0', entry: entry(), canvas: { credential: 'cred-demo', inputs: {} } }
+        } as any)
+        const fields = calls.stampFields[0]
+        const stamp = (result.entry as any).testedStamp
+        const verify = (changed = {}) =>
+            invoke('pinned-stamp', 'verifyStamp', [
+                'ZZ-TEST-input-approval-key',
+                invoke('pinned-stamp', 'stampPayload', [{ ...fields, ...changed }]),
+                stamp
+            ])
+        expect(verify()).toBe(true)
+        expect(verify({ cred: 'other' })).toBe(false)
+        expect(verify({ workspaceId: 'other' })).toBe(false)
+        expect(verify({ statementHash: 'changed-sql' })).toBe(false)
+        expect(verify({ relations: ['other_table'] })).toBe(false)
+        expect(calls.query).toHaveLength(1)
+    })
+
+    it('manual input approval cannot stamp a failed password or permission probe', async () => {
+        for (const failure of ['password authentication failed', 'permission denied']) {
+            resetCalls()
+            const probe = jest.fn(async () => {
+                throw new Error(failure)
+            })
+            installDeps({ queryAnalystUrl: probe })
+            await expect(
+                approvePinnedQueryMissingInputs({
+                    params: { chatflowId: FLOW },
+                    user,
+                    body: { nodeId: 'pg_0', entry: entry(), canvas: { credential: 'cred-demo', inputs: {} } }
+                } as any)
+            ).rejects.toThrow()
+            expect(calls.stamps).toBe(0)
+            expect(probe).toHaveBeenCalledTimes(1)
+        }
     })
 
     it('per-flow-type permission', async () => {
