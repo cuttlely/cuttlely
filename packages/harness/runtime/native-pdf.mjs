@@ -1,4 +1,5 @@
 import { HarnessError } from '../errors.mjs'
+import { NativeAuthoringInputError } from './native-authoring-input.mjs'
 import { requestedDocumentFormats } from './native-pin-presentation.mjs'
 import { pdfRenderSlots } from './native-playbook-pdf.mjs'
 import { renderPlaybookPdf } from './native-files.mjs'
@@ -108,9 +109,8 @@ export function openNativePdf(context, specialist, { sources = () => [], render 
         attempts = 0
     function validate(args) {
         context.assertNativeAuthority()
+        if (artifact || attempts >= 2) throw denied()
         if (
-            artifact ||
-            attempts >= 2 ||
             !args ||
             typeof args !== 'object' ||
             Object.keys(args).some((key) => !allowedProperties.has(key)) ||
@@ -126,13 +126,13 @@ export function openNativePdf(context, specialist, { sources = () => [], render 
             (args.pageLimit !== undefined && (!Number.isInteger(args.pageLimit) || args.pageLimit < 1 || args.pageLimit > 20)) ||
             (pageLimit !== undefined && (pageLimit < 1 || (args.pageLimit !== undefined && args.pageLimit > pageLimit)))
         )
-            throw denied()
+            throw new NativeAuthoringInputError(denied().message)
         let cells = 0
         for (const block of args.blocks) {
-            if (!Array.isArray(block) || block.length !== 2) throw denied()
+            if (!Array.isArray(block) || block.length !== 2) throw new NativeAuthoringInputError(denied().message)
             const [kind, value] = block
             if (kind === 'table') {
-                if (!Array.isArray(value) || value.length !== 2) throw denied()
+                if (!Array.isArray(value) || value.length !== 2) throw new NativeAuthoringInputError(denied().message)
                 const [headers, rows] = value
                 if (
                     !Array.isArray(headers) ||
@@ -143,10 +143,10 @@ export function openNativePdf(context, specialist, { sources = () => [], render 
                     rows.length > 128 ||
                     !rows.every((row) => Array.isArray(row) && row.length === headers.length && row.every((v) => text(v, 512)))
                 )
-                    throw denied()
+                    throw new NativeAuthoringInputError(denied().message)
                 cells += headers.length * (rows.length + 1)
             } else {
-                if (!['h', 'p', 'bullet'].includes(kind) || !text(value, 4096)) throw denied()
+                if (!['h', 'p', 'bullet'].includes(kind) || !text(value, 4096)) throw new NativeAuthoringInputError(denied().message)
                 cells++
             }
         }
@@ -159,7 +159,7 @@ export function openNativePdf(context, specialist, { sources = () => [], render 
             !references.every((url) => approved.has(url)) ||
             Buffer.byteLength(JSON.stringify({ ...args, references })) > 32768
         )
-            throw denied()
+            throw new NativeAuthoringInputError(denied().message)
         return { ...args, references, ...(pageLimit !== undefined && { pageLimit: Math.min(args.pageLimit ?? pageLimit, pageLimit) }) }
     }
     return {

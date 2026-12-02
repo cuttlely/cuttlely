@@ -14,6 +14,7 @@ import { exportedPlaybookCompanions, prepareNativePlaybooks } from './native-pla
 import { existingFileDependency, managedFilesReady } from './native-files.mjs'
 import availability from '../availability.cjs'
 import { HarnessError } from '../errors.mjs'
+import { NativeAuthoringInputError } from './native-authoring-input.mjs'
 import { CHARS_PER_TOKEN, estimateTokens } from '../context.mjs'
 import { modelReplayCharacters, modelReplyMessage } from '../model.mjs'
 import { needsNativeCanvasCredential, supportsNativeCanvasBinding, unboundNativeSerp } from '../../../scripts/native-canvas-bindings.mjs'
@@ -386,6 +387,7 @@ export async function runNativeToolLoop({
     let pendingReads = []
     let remaining = maxCalls
     let finishRetries = 0
+    let authoringInputRetries = 0
     for (;;) {
         signal?.throwIfAborted()
         if (budget) {
@@ -487,7 +489,31 @@ export async function runNativeToolLoop({
                 throw new HarnessError('bad_task', 'Expected tool arguments as an object.')
             return { name, id: call.id, args }
         })
-        if (validateCall) for (const call of calls) await validateCall(call.name, call.args)
+        if (validateCall) {
+            try {
+                for (const call of calls) await validateCall(call.name, call.args)
+            } catch (error) {
+                signal?.throwIfAborted()
+                if (!(error instanceof NativeAuthoringInputError) || authoringInputRetries >= 2) throw error
+                authoringInputRetries += 1
+                // Nothing in this batch was queued or dispatched. Preserve the provider's
+                // continuation and answer every call ID without replaying completed work.
+                transcript.push(modelReplyMessage(reply, { role: 'assistant', content: reply.content, tool_calls: reply.toolCalls }))
+                for (const call of calls)
+                    transcript.push({
+                        role: 'tool',
+                        tool_call_id: call.id,
+                        content: JSON.stringify({
+                            error: 'This entire tool batch was not executed because renderer input validation failed.',
+                            correction: error.message,
+                            executed: false,
+                            instruction:
+                                'Correct the renderer arguments using its declared schema, or use another already offered authorized tool. Preserve the requested content, completed work and existing interpreter state.'
+                        })
+                    })
+                continue
+            }
+        }
         // Commit the whole validated batch before dispatch. Calls left in this state
         // when a worker dies never reached a tool.
         if (queueCall) for (const call of calls) call.receipt = queueCall(call.name)

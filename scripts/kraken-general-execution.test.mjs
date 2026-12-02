@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import fs from 'node:fs'
@@ -211,6 +211,54 @@ test(
             assert.equal(refused.status, 422, refused.text)
             assert.match(refused.text, /requested (?:file|PDF) was not created/i)
             assert.equal(refused.json.artifacts, undefined)
+        }
+        // A malformed bounded renderer call must reject its entire batch without
+        // dispatching the valid Python companion. The same interpreter can then
+        // author and verify the caller's workbook while keeping completed state.
+        const repairQuestion =
+            'Create an XLSX workbook with worksheet Example and columns Item, Amount, Source date. Include exactly Alpha, 10.5, 2026-10-31 and Beta, 20, 2026-10-31. Amount cells must be numeric. PYTHON_AUTHORING_XLSX'
+        for (const mode of ['router', 'agent']) {
+            const corrected = await background(repairQuestion + ' AUTHORING_RENDER_INPUT_RECOVER', mode, authoringName)
+            assert.equal(corrected.trace.engine, 'native')
+            assert.equal(corrected.agents[0].status, 'completed', JSON.stringify(corrected.agents))
+            const calls = corrected.trace.specialists.find((specialist) => specialist.name === 'math')?.tools || []
+            assert.equal(calls.filter((call) => call.name === 'execute_code' && call.status === 'done').length, 2)
+            assert.equal(
+                calls.some((call) => ['render_file', 'terminal'].includes(call.name)),
+                false,
+                'rejected calls never dispatch'
+            )
+            assert.equal(corrected.artifacts.length, 1, 'the rejected companion must not create an extra file')
+            const artifact = corrected.artifacts[0]
+            assert.equal(artifact.type, 'xlsx')
+            assert.equal(artifact.name, 'repaired.xlsx')
+            assert.ok(artifact.downloadUrl)
+            const download = await fetch(base + artifact.downloadUrl, { headers: { cookie, 'x-request-from': 'internal' } })
+            assert.equal(download.status, 200)
+            const bytes = Buffer.from(await download.arrayBuffer())
+            assert.equal(bytes.length, artifact.bytes)
+            assert.ok(matchesTurnType('xlsx', bytes))
+            // Python reopened these exact bytes and checked Example, both literal
+            // rows, native numeric cells and supplied source dates before hashing.
+            const verifiedHash = /RENDER_INPUT_DOWNLOAD_SHA256:([a-f0-9]{64})/.exec(corrected.text)?.[1]
+            assert.ok(verifiedHash, corrected.text)
+            assert.equal(createHash('sha256').update(bytes).digest('hex'), verifiedHash)
+            for (const marker of ['AUTHORING_RENDER_INPUT_EXHAUST', 'AUTHORING_RENDER_INPUT_NO_OUTPUT']) {
+                const refused = await request(url + `harnesses/${authoringName}/runs`, {
+                    method: 'POST',
+                    cookie,
+                    body: { question: repairQuestion + ' ' + marker, mode, chatId: randomUUID() },
+                    timeoutMs: 60000
+                })
+                assert.equal(refused.status, 422, refused.text)
+                assert.match(
+                    refused.text,
+                    marker === 'AUTHORING_RENDER_INPUT_EXHAUST'
+                        ? /Use the requested file format with bounded text and rectangular tables/
+                        : /requested (?:file|PDF) was not created/i
+                )
+                assert.equal(refused.json.artifacts, undefined, 'neither exhausted validation nor a no-op creates an artifact')
+            }
         }
         const keys = await post('apikey', {
             keyName: 'execution-client',
