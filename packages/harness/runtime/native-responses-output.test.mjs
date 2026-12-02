@@ -1,14 +1,37 @@
 import assert from 'node:assert/strict'
 import http from 'node:http'
-import { createRequire } from 'node:module'
+import path from 'node:path'
+import testTemp from '../../../scripts/test-temp.cjs'
 import test from 'node:test'
 import { invokeChat, modelReplyMessage } from '../model.mjs'
+import { freshNodeInstance } from '../bridge.mjs'
 import { runNativeToolLoop } from './native-prime.mjs'
 import { declaredSavedDrawing } from './native-presentation.mjs'
 
-const require = createRequire(new URL('../../components/package.json', import.meta.url))
-const { ChatOpenAI } = require('@langchain/openai')
-const { ToolChoiceResponses } = await import('../../components/dist/nodes/chatmodels/ChatOpenAI/FlowiseChatOpenAI.js')
+// Node initialization loads application logger/storage helpers. Keep their writes
+// in this process's owned scope even with inherited S3 or application paths.
+const temporary = testTemp.activateTestTempScope()
+Object.assign(process.env, {
+    BLOB_STORAGE_PATH: path.join(temporary.root, 'storage'),
+    SECRETKEY_PATH: path.join(temporary.root, 'secrets'),
+    CUTTLELY_DATA_DIR: temporary.root,
+    LOG_PATH: path.join(temporary.root, 'logs'),
+    STORAGE_TYPE: 'local'
+})
+
+// Load the owned model through the same package bridge used by native runs.
+const node = await freshNodeInstance('chatOpenAI')
+const template = await node.init(
+    { id: 'synthetic-template', inputs: { modelName: 'gpt-5.6-luna', openAIApiKey: 'synthetic-key', streaming: false } },
+    '',
+    {}
+)
+assert.equal(node.name, 'chatOpenAI')
+assert.equal(template.constructor.name, 'ChatOpenAI')
+assert.equal(template.responses.constructor.name, 'ToolChoiceResponses')
+assert.equal(template.apiKey, 'synthetic-key')
+assert.equal(template.responses.apiKey, 'synthetic-key')
+const ChatOpenAI = template.constructor
 const tools = ['first', 'second', 'third'].map((name) => ({
     type: 'function',
     function: {
@@ -93,27 +116,22 @@ async function provider(t, next) {
         server.closeAllConnections()
         await new Promise((resolve) => server.close(resolve))
     })
-    const model = (streaming = false, zdrEnabled = false) => ({
-        chat: new ChatOpenAI({
+    const model = (streaming = false, zdrEnabled = false) => {
+        const chat = new ChatOpenAI('synthetic-provider', {
             apiKey: 'synthetic-key',
             model: 'gpt-5.6-luna',
             useResponsesApi: true,
             streaming,
             zdrEnabled,
-            responses: new ToolChoiceResponses({
-                apiKey: 'synthetic-key',
-                model: 'gpt-5.6-luna',
-                streaming,
-                zdrEnabled,
-                maxRetries: 0,
-                configuration: { baseURL: `http://127.0.0.1:${server.address().port}/v1` }
-            }),
             maxRetries: 0,
             configuration: { baseURL: `http://127.0.0.1:${server.address().port}/v1` }
-        }),
-        toolCalling: true,
-        label: 'Synthetic provider'
-    })
+        })
+        assert.equal(chat.constructor, ChatOpenAI)
+        assert.equal(chat.responses.constructor.name, 'ToolChoiceResponses')
+        assert.equal(chat.apiKey, 'synthetic-key')
+        assert.equal(chat.responses.apiKey, 'synthetic-key')
+        return { chat, toolCalling: true, label: 'Synthetic provider' }
+    }
     return { requests, model }
 }
 
