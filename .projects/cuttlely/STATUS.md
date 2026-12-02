@@ -1,3 +1,9 @@
+## Import verification sample overrides
+
+The import verifier supports explicit signed-in approval for missing test inputs or representative report/CSV rows. Approved queries receive normal destination-scoped runtime stamps after a read-only connection probe; the saved record distinguishes manual approval from executed tests. Related sample smoke checks are marked skipped. SQL failures, credentials and permissions, changed drafts and mismatched output contracts remain blocking. Failed reused connections now expose credential selection and a Credentials repair link above the error list.
+
+The focused server batch passes 81 cases, including the real runtime stamp verifier and stale-draft/connection refusal. The UI batch passes 20 cases. The audit/controller follow-up passes 31 cases. Full verification, remote CI and deployment/import acceptance remain pending for this change. Product manifests remain at 2.0.2; this change does not publish a new release.
+
 ## 2.0.2 authoring-input repair and publication hold
 
 File-tool guidance merged normally in [#636](https://github.com/cuttlely/cuttlely/pull/636) as canonical main `01c7f53e`; all four product manifests are 2.0.2. Its feature source `7de08c4b` and canonical main have identical Git trees. Source-bound full and expanded verification, required Node CI, the actual CodeQL security summary and both physical image suites passed. The tested CI image and its anonymous registry digest chain were verified for the feature source, and that image reached healthy hosted startup. The canonical full 30-stage result remains valid for its original source; it does not qualify a subsequent repair or establish identical rebuilt image bytes.
