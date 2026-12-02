@@ -378,12 +378,15 @@ p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
 results=[]
 for phase in ['probe_transport','probe_protocol','probe_execution']:
  class Client:
+  def __init__(self):self.reads=0
   def __enter__(self):return self
   def __exit__(self,*_args):pass
   def settimeout(self,*_args):pass
   def connect(self,*_args):pass
   def sendall(self,*_args):pass
   def recv(self,*_args):
+   self.reads+=1
+   if self.reads==1:return b'{"type":"assets_ready","elapsedMs":1}\\n'
    if phase=='probe_transport':raise ConnectionResetError(104,'NOT_FOR_OPERATOR_LOGS')
    if phase=='probe_protocol':return b'NOT_FOR_OPERATOR_LOGS\\n'
    return b'{"exitCode":1,"stdout":"NOT_FOR_OPERATOR_LOGS","stderr":"NOT_FOR_OPERATOR_LOGS"}\\n'
@@ -395,4 +398,189 @@ for phase in ['probe_transport','probe_protocol','probe_execution']:
  results.append(record)
 print(json.dumps(results))`)
     assert.equal(result.length, 3)
+})
+
+test('startup ACK validation rejects malformed, incomplete and extra data before sending source', () => {
+    const result = python(`import contextlib,importlib.util,io,json,pathlib,sys
+from unittest.mock import patch
+spec=importlib.util.spec_from_file_location('probe',pathlib.Path(sys.argv[1])/'executor_probe.py')
+p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
+cases=[b'{}\\n',b'[]\\n',b'{"type":"preparing","elapsedMs":0}\\n',b'{"type":"assets_ready"}\\n',b'{"type":"assets_ready","elapsedMs":true}\\n',b'{"type":"assets_ready","elapsedMs":1.5}\\n',b'{"type":"assets_ready","elapsedMs":-1}\\n',b'{"type":"assets_ready","elapsedMs":30001}\\n',b'{"type":"assets_ready","elapsedMs":0,"extra":0}\\n',b'{"type":"wrong","type":"assets_ready","elapsedMs":0}\\n',b'{"type":"assets_ready","elapsedMs":0}\\n{}\\n',b'{"exitCode":0,"stdout":"executor-ready"}\\n',b'{"type":"assets_ready"',b'x'*257]
+for data in cases:
+ class Client:
+  def __init__(self):self.sent=[];self.chunks=iter([data,b''])
+  def __enter__(self):return self
+  def __exit__(self,*_args):pass
+  def settimeout(self,*_args):pass
+  def connect(self,*_args):pass
+  def sendall(self,data):self.sent.append(json.loads(data))
+  def recv(self,*_args):return next(self.chunks,b'')
+ client=Client();output=io.StringIO()
+ with patch.object(p.socket,'socket',return_value=client),patch.object(sys,'argv',['probe','/synthetic']),contextlib.redirect_stderr(output):assert p.main()==125
+ assert client.sent==[{'mode':'startup_probe'}]
+ assert json.loads(output.getvalue().removeprefix('Bundled executor startup failure '))=={'phase':'probe_protocol','errno':0,'signal':0}
+print(json.dumps({'rejected':len(cases),'noSourceBeforeValidAck':True}))`)
+    assert.deepEqual(result, { rejected: 14, noSourceBeforeValidAck: true })
+})
+
+test('startup preparation has an absolute ACK deadline separate from guest and final-response budgets', () => {
+    const result = python(`import contextlib,errno,importlib.util,io,json,pathlib,sys
+from unittest.mock import patch
+spec=importlib.util.spec_from_file_location('probe',pathlib.Path(sys.argv[1])/'executor_probe.py')
+p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
+results=[]
+for slow in [False,True]:
+ clock=[0.0]
+ class Client:
+  def __init__(self):self.sent=[];self.timeouts=[];self.reads=0
+  def __enter__(self):return self
+  def __exit__(self,*_args):pass
+  def settimeout(self,value):self.timeouts.append(value)
+  def connect(self,*_args):pass
+  def sendall(self,data):self.sent.append((clock[0],json.loads(data)))
+  def recv(self,*_args):
+   self.reads+=1
+   if slow:
+    clock[0]+=20
+    return b'{' if self.reads==1 else b'"type":"assets_ready","elapsedMs":1}\\n'
+   if self.reads==1:
+    assert len(self.sent)==1;clock[0]+=25;return b'{"type":"assets_ready","elapsedMs":25000}\\n'
+   assert len(self.sent)==2;clock[0]+=1;return b'{"exitCode":0,"stdout":"executor-ready\\\\n"}\\n'
+ client=Client();output=io.StringIO()
+ with patch.object(p.time,'monotonic',lambda:clock[0]),patch.object(p.socket,'socket',return_value=client),patch.object(sys,'argv',['probe','/synthetic']),contextlib.redirect_stderr(output):status=p.main()
+ if slow:
+  assert status==125 and len(client.sent)==1
+  assert client.timeouts==[10.0,35.0,15.0]
+  assert json.loads(output.getvalue().removeprefix('Bundled executor startup failure '))=={'phase':'probe_assets','errno':errno.ETIMEDOUT,'signal':0}
+ else:
+  assert status==0 and output.getvalue()==''
+  assert client.sent[0]==(0.0,{'mode':'startup_probe'}) and client.sent[1][0]==25.0
+  assert client.sent[1][1]==p.request and client.sent[1][1]['timeoutMs']==2000
+  assert client.timeouts==[10.0,35.0,10.0,10.0]
+ results.append({'absoluteExpiry':slow,'status':status})
+print(json.dumps(results))`)
+    assert.deepEqual(result, [
+        { absoluteExpiry: false, status: 0 },
+        { absoluteExpiry: true, status: 125 }
+    ])
+})
+
+test('asset preparation handles an unblocked absolute alarm and confirms retirement before cleanup', () => {
+    const result = python(`import contextlib,ctypes,errno,importlib.util,io,json,os,pathlib,signal,sys,tempfile,time
+from unittest.mock import patch
+spec=importlib.util.spec_from_file_location('broker',pathlib.Path(sys.argv[1])/'executor_broker.py')
+b=importlib.util.module_from_spec(spec);spec.loader.exec_module(b)
+results=[]
+for behavior in ['slow','timeout','cancel','retirement_failed','pending_before','unblock_alarm','disarm_alarm']:
+ with tempfile.TemporaryDirectory(prefix='executor-assets-guard-') as temporary:
+  state=pathlib.Path(temporary);root=state/'job-0';events=[];sent=[];original_rmtree=b.shutil.rmtree
+  old_handler=signal.getsignal(signal.SIGALRM);old_mask=signal.pthread_sigmask(signal.SIG_BLOCK,{signal.SIGALRM});blocked=signal.pthread_sigmask(signal.SIG_BLOCK,set());old_term=signal.getsignal(signal.SIGTERM);old_int=signal.getsignal(signal.SIGINT)
+  real_timer=signal.setitimer;real_mask=signal.pthread_sigmask;injected=[False]
+  if behavior=='pending_before':os.kill(os.getpid(),signal.SIGALRM)
+  def timer(which,seconds,interval=0):
+   result=real_timer(which,seconds,interval)
+   if behavior=='disarm_alarm' and seconds==0 and not injected[0] and callable(signal.getsignal(signal.SIGALRM)):
+    injected[0]=True;os.kill(os.getpid(),signal.SIGALRM)
+   return result
+  def mask(operation,numbers):
+   if behavior=='unblock_alarm' and operation==signal.SIG_UNBLOCK and not injected[0] and callable(signal.getsignal(signal.SIGALRM)):
+    injected[0]=True;os.kill(os.getpid(),signal.SIGALRM)
+   return real_mask(operation,numbers)
+  class Client:
+   header=bytearray(b'{"mode":"startup_probe"}\\n')
+   def settimeout(self,*_args):pass
+   def recv(self,*_args):value=bytes(self.header[:1]);del self.header[:1];return value
+   def sendall(self,data):sent.append(json.loads(data));events.append('ack')
+   def close(self):events.append('closed')
+  class Libc:
+   def prctl(self,*_args):return 0
+  def prepare(_base,target,_uid,phase):
+   target.mkdir();(target/'partial').write_text('trusted fixture')
+   phase('clone_assets');time.sleep(0.03);phase('clone_devices')
+   if behavior=='cancel':os.kill(os.getpid(),signal.SIGTERM)
+   time.sleep(0.03)
+  def spawn(*_args,**_kwargs):
+   assert signal.getitimer(signal.ITIMER_REAL)==(0.0,0.0)
+   assert signal.getsignal(signal.SIGALRM)==old_handler and signal.pthread_sigmask(signal.SIG_BLOCK,set())==blocked
+   assert sent and sent[0]['type']=='assets_ready';events.append('spawn');raise RuntimeError('fixed supervisor stopped by fixture')
+  def retire(_uid):
+   events.append('retired')
+   if behavior=='retirement_failed':raise OSError(errno.EPERM,'NOT_FOR_OPERATOR_LOGS')
+  def remove(path):assert 'retired' in events;events.append('removed');original_rmtree(path)
+  def exit(code):raise SystemExit(code)
+  output=io.StringIO()
+  try:
+   with patch.object(b,'prepare_job_root',prepare),patch.object(b,'ASSET_SETUP_TIMEOUT',0.2 if behavior in ('slow','disarm_alarm') else 0.05),patch.object(b.signal,'setitimer',side_effect=timer),patch.object(b.signal,'pthread_sigmask',side_effect=mask),patch.object(b.os,'setsid',lambda:None),patch.object(b.ctypes,'CDLL',return_value=Libc()),patch.object(b,'processes',return_value=[]),patch.object(b,'stop_jobs',retire),patch.object(b.subprocess,'Popen',side_effect=spawn),patch.object(b.shutil,'rmtree',side_effect=remove),patch.object(b.os,'_exit',side_effect=exit),contextlib.redirect_stderr(output):
+    try:b.handle(Client(),state,state,0,12345,allow_startup_probe=True)
+    except SystemExit as error:assert error.code==0
+    except OSError as error:assert behavior=='retirement_failed' and error.errno==errno.EPERM
+   assert signal.getsignal(signal.SIGALRM)==old_handler and signal.getitimer(signal.ITIMER_REAL)==(0.0,0.0)
+   assert signal.pthread_sigmask(signal.SIG_BLOCK,set())==blocked
+   if behavior=='pending_before':assert signal.SIGALRM in signal.sigpending()
+  finally:
+   # This fixture queued the preexisting self-signal; prove production left it
+   # untouched, then consume only that fixture signal before restoring its mask.
+   if behavior=='pending_before':assert signal.sigtimedwait({signal.SIGALRM},0).si_signo==signal.SIGALRM
+   signal.pthread_sigmask(signal.SIG_SETMASK,old_mask);signal.signal(signal.SIGTERM,old_term);signal.signal(signal.SIGINT,old_int)
+  records=[json.loads(line.removeprefix('Bundled executor asset preparation ')) for line in output.getvalue().splitlines()]
+  assert records and all(set(r)=={'phase','errno','elapsedMs'} and type(r['elapsedMs']) is int and r['elapsedMs']>=0 for r in records)
+  if behavior=='slow':assert sent and 'spawn' in events and records[-1]['phase']=='assets_ready'
+  else:
+   assert not sent and 'spawn' not in events
+   assert records[-1]['errno']==(errno.EINTR if behavior=='cancel' else errno.EBUSY if behavior=='pending_before' else errno.ETIMEDOUT)
+  assert root.exists()==(behavior=='retirement_failed')
+  if behavior in ('pending_before','unblock_alarm'):assert 'retired' in events and 'removed' not in events
+  elif behavior!='retirement_failed':assert events.index('retired')<events.index('removed')
+  assert 'NOT_FOR_OPERATOR_LOGS' not in output.getvalue()
+  results.append(behavior)
+print(json.dumps(results))`)
+    assert.deepEqual(result, ['slow', 'timeout', 'cancel', 'retirement_failed', 'pending_before', 'unblock_alarm', 'disarm_alarm'])
+})
+
+test('ordinary run and Python frames remain compatible while the reserved mode requires the server flag', () => {
+    const result = python(`import contextlib,importlib.util,json,os,pathlib,socket,subprocess,sys,tempfile
+from unittest.mock import patch
+spec=importlib.util.spec_from_file_location('broker',pathlib.Path(sys.argv[1])/'executor_broker.py')
+b=importlib.util.module_from_spec(spec);spec.loader.exec_module(b)
+results=[]
+for mode,allowed in [('run',False),('python',False),('startup_probe',False),('startup_probe',True)]:
+ with tempfile.TemporaryDirectory(prefix='executor-assets-protocol-') as temporary:
+  state=pathlib.Path(temporary);root=state/'job-0';record=state/'spawn.json';client,server=socket.socketpair();original_popen=subprocess.Popen
+  def prepare(_base,target,_uid,phase=None):
+   target.mkdir()
+   for name in ('work','tmp'):(target/name).mkdir()
+   if phase:phase('clone_assets');phase('clone_ownership')
+  def spawn(arguments,**kwargs):
+   assert not signal.getitimer(signal.ITIMER_REAL)[0]
+   record.write_text(json.dumps({'mode':arguments[-3],'guestStartedAfterSetup':True}))
+   program='import json,sys; r=json.loads(sys.stdin.readline()); assert r["timeoutMs"]==2000; print(json.dumps({"exitCode":0,"stdout":"executor-ready"+chr(10)}),flush=True)'
+   return original_popen([sys.executable,'-I','-B','-c',program],**kwargs)
+  import signal
+  pid=os.fork()
+  if pid==0:
+   client.close()
+   try:
+    with patch.object(b,'prepare_job_root',prepare),patch.object(b,'processes',return_value=[]),patch.object(b,'stop_jobs',lambda _uid:None),patch.object(b.subprocess,'Popen',side_effect=spawn):b.handle(server,state,state,0,12345,allow_startup_probe=allowed)
+   finally:os._exit(125)
+  server.close();client.settimeout(3)
+  def line():
+   packet=bytearray()
+   while not packet.endswith(b'\\n'):
+    block=client.recv(4096)
+    if not block:return None
+    packet.extend(block)
+   return json.loads(packet)
+  client.sendall((json.dumps({'mode':mode})+'\\n').encode())
+  if mode=='startup_probe':
+   first=line()
+   if allowed:assert set(first)=={'type','elapsedMs'} and first['type']=='assets_ready'
+   else:assert first is None
+  if mode!='startup_probe' or allowed:
+   client.sendall(b'{"timeoutMs":2000}\\n');assert line()=={'exitCode':0,'stdout':'executor-ready\\n'}
+  client.close();_,status=os.waitpid(pid,0);assert os.WIFEXITED(status) and os.WEXITSTATUS(status)==0
+  assert record.exists()==(mode!='startup_probe' or allowed) and not root.exists()
+  if record.exists():assert json.loads(record.read_text())['mode']==('run' if mode=='startup_probe' else mode)
+  results.append({'mode':mode,'allowed':allowed})
+print(json.dumps(results))`)
+    assert.equal(result.length, 4)
 })

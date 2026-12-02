@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto'
 import { after, before, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
+import { missingNames, reconcileNames } from '../packages/ui/src/utils/checkboxList.js'
 import {
     SCOPE_NONE_LEFT,
     SCOPE_ONLY_SELECT,
@@ -28,6 +29,7 @@ import {
     parseRelationSelection,
     relationLine,
     relationToolNote,
+    selectedRelationsRead,
     treeObjectIds
 } from '../packages/harness/runtime/analyst-relations.mjs'
 import {
@@ -349,6 +351,56 @@ describe('analyst relations: pure helpers', () => {
         assert.equal(findRelation(sample, '"Odd Name".daily')?.name, '"Odd Name".daily')
         assert.equal(findRelation(sample, 'payroll_notes'), null)
         assert.equal(findRelation(sample, ''), null)
+    })
+
+    it('matches quoted PostgreSQL identifiers without conflating case or identifier boundaries', () => {
+        const selected = [
+            { name: 'external_source__gainsight."user"' },
+            { name: 'external_source__gainsight."User"' },
+            { name: '"a.b"."say""hi"' },
+            { name: '"a,b".c' },
+            { name: 'public."Ä"' },
+            { name: 'public."ä"' }
+        ]
+        assert.equal(findRelation(selected, 'EXTERNAL_SOURCE__GAINSIGHT.USER'), selected[0])
+        assert.equal(findRelation(selected, '"external_source__gainsight"."user"'), selected[0])
+        assert.equal(findRelation(selected, 'external_source__gainsight."User"'), selected[1])
+        assert.equal(findRelation(selected, '"a.b"."say""hi"'), selected[2])
+        assert.equal(findRelation(selected, 'a."b.sayhi"'), null)
+        assert.equal(findRelation(selected, 'a."b,c"'), null)
+        assert.equal(findRelation(selected, 'external_source__gainsight."USER"'), null)
+        assert.equal(findRelation(selected.slice(0, 2), 'User'), selected[0])
+        assert.equal(findRelation(selected.slice(0, 2), '"User"'), selected[1])
+        assert.equal(findRelation([selected[1]], 'User'), null)
+        assert.equal(findRelation(selected, 'PUBLIC.Ä'), selected[4])
+        assert.equal(findRelation(selected, 'public.ä'), selected[5])
+        assert.deepEqual(
+            selectedRelationsRead([
+                'external_source__gainsight.user',
+                '"external_source__gainsight"."user"',
+                'external_source__gainsight."User"',
+                '"a,b".c',
+                'a."b,c"',
+                'public.gone'
+            ]).params,
+            [['external_source__gainsight.user', 'external_source__gainsight."User"', '"a,b".c', 'a."b,c"', 'public.gone']]
+        )
+    })
+
+    it('accepts SQL whitespace outside qualified identifiers without trimming their quoted contents', () => {
+        const relations = [{ name: 'public."user"' }, { name: '" schema "." user "' }, { name: '"a . b"."say ""hi"" "' }]
+        assert.equal(findRelation(relations, ' public . user '), relations[0])
+        assert.equal(findRelation(relations, '\t"public"\n.\r"user"\f'), relations[0])
+        assert.equal(findRelation(relations, ' " schema " . " user " '), relations[1])
+        assert.equal(findRelation(relations, ' "a . b" . "say ""hi"" " '), relations[2])
+        assert.equal(findRelation(relations, 'schema.user'), null)
+        assert.equal(findRelation(relations, 'public . "User"'), null)
+        assert.deepEqual(selectedRelationsRead([' public . user ', 'public."user"']).params, [['public . user']])
+        for (const name of ['public .', 'pub lic.user', 'public..user', 'public . "unfinished']) {
+            assert.equal(selectedRelationsRead([name]), null)
+            assert.deepEqual(reconcileNames([name], relations), [name])
+            assert.deepEqual(missingNames([name], relations), [name])
+        }
     })
 
     it('collects relation, function and operator ids, and ignores ids written inside names', () => {
@@ -831,6 +883,88 @@ describe('analyst relations: bakery database', () => {
             new RegExp(SCOPE_NONE_LEFT.slice(0, 30))
         )
         await refusal(describeAnalystUrlRelation(url, { name: 'gone' }, ['public.gone']), /None of the selected/)
+    })
+
+    it('resolves saved quoted-equivalent selections once and keeps case, missing and privilege restrictions', async (t) => {
+        if (skipped(t)) return
+        const owner = new Client(adminConfig(dbName))
+        await owner.connect()
+        try {
+            await owner.query(`CREATE SCHEMA "Quoted.Schema";
+                CREATE TABLE "Quoted.Schema"."user" (id integer);
+                CREATE TABLE "Quoted.Schema"."User" (id integer);
+                CREATE TABLE "Quoted.Schema"."a.b" (id integer);
+                CREATE TABLE "Quoted.Schema"."say""hi" (id integer);
+                CREATE TABLE "Quoted.Schema"." user " (id integer);
+                CREATE TABLE "Quoted.Schema"."Ä" (id integer);
+                CREATE TABLE "Quoted.Schema"."ä" (id integer);
+                CREATE TABLE "Quoted.Schema".private_table (id integer);
+                GRANT USAGE ON SCHEMA "Quoted.Schema" TO "${reader}";
+                GRANT SELECT ON "Quoted.Schema"."user", "Quoted.Schema"."User", "Quoted.Schema"."a.b", "Quoted.Schema"."say""hi",
+                    "Quoted.Schema"."Ä", "Quoted.Schema"."ä", "Quoted.Schema"." user "
+                    TO "${reader}"`)
+            const selected = [
+                '"Quoted.Schema".user',
+                '"Quoted.Schema"."user"',
+                '"Quoted.Schema"."a.b"',
+                '"Quoted.Schema"."say""hi"',
+                '"Quoted.Schema".Ä',
+                '"Quoted.Schema"."Ä"'
+            ]
+            const resolved = await analystUrlRelations(url, selected)
+            assert.deepEqual(
+                resolved.map((relation) => relation.name),
+                ['"Quoted.Schema"."user"', '"Quoted.Schema"."a.b"', '"Quoted.Schema"."say""hi"', '"Quoted.Schema"."Ä"']
+            )
+            const rows = await queryAnalystUrl(url, 'SELECT count(*)::int AS n FROM "Quoted.Schema"."user" LIMIT 1', {
+                relations: selected
+            })
+            assert.equal(rows.rows[0].n, 0)
+            assert.equal((await describeAnalystUrlRelation(url, { name: 'User' }, selected)).name, '"Quoted.Schema"."user"')
+            await refusal(describeAnalystUrlRelation(url, { name: '"User"' }, selected), /not one of the selected/)
+            // Exercise the real picker helpers against actual discovery, then save/reload and execute through
+            // the runtime. Direct raw-name resolution also proves the runtime accepts the same whitespace.
+            const discovered = (await listAnalystUrlRelations(url)).map((relation) => ({ name: relation.name }))
+            for (const [saved, canonical] of [
+                [' "Quoted.Schema" . user ', '"Quoted.Schema"."user"'],
+                ['\t"Quoted.Schema"\n.\r"user"\f', '"Quoted.Schema"."user"'],
+                [' "Quoted.Schema" . " user " ', '"Quoted.Schema"." user "']
+            ]) {
+                assert.deepEqual(missingNames([saved], discovered), [])
+                const persisted = JSON.parse(JSON.stringify(reconcileNames([saved], discovered)))
+                assert.deepEqual(persisted, [canonical])
+                assert.deepEqual(
+                    (await analystUrlRelations(url, [saved])).map((relation) => relation.name),
+                    [canonical]
+                )
+                const answer = await queryAnalystUrl(url, `SELECT count(*)::int AS n FROM ${canonical} LIMIT 1`, { relations: persisted })
+                assert.equal(answer.rows[0].n, 0)
+                assert.equal((await describeAnalystUrlRelation(url, { name: saved }, persisted)).name, canonical)
+            }
+            const rawAnswer = await queryAnalystUrl(url, 'SELECT count(*)::int AS n FROM "Quoted.Schema"."user" LIMIT 1', {
+                relations: [' "Quoted.Schema" . user ']
+            })
+            assert.equal(rawAnswer.rows[0].n, 0)
+            for (const name of ['"User"', '"ä"', 'private_table']) {
+                await refusal(
+                    queryAnalystUrl(url, `SELECT * FROM "Quoted.Schema".${name} LIMIT 1`, { relations: selected }),
+                    /table selection does not include/
+                )
+            }
+            for (const name of ['"Quoted.Schema".gone', '"Quoted.Schema".private_table', '"quoted.schema".user']) {
+                assert.deepEqual(await analystUrlRelations(url, [name]), [])
+                await refusal(queryAnalystUrl(url, 'SELECT 1 LIMIT 1', { relations: [name] }), new RegExp(SCOPE_NONE_LEFT.slice(0, 30)))
+            }
+            for (const name of [' "Quoted.Schema" . gone ', '"Quoted.Schema" .', '"Quoted.Schema"..user', ' "Quoted.Schema" . "USER" ']) {
+                const retained = reconcileNames([name], discovered)
+                assert.deepEqual(retained, [name])
+                assert.deepEqual(missingNames(retained, discovered), retained)
+                await refusal(queryAnalystUrl(url, 'SELECT 1 LIMIT 1', { relations: retained }), new RegExp(SCOPE_NONE_LEFT.slice(0, 30)))
+            }
+        } finally {
+            await owner.query('DROP SCHEMA IF EXISTS "Quoted.Schema" CASCADE')
+            await owner.end()
+        }
     })
 
     it('describes one selected relation: columns, keys, relationships among selected relations, view definition', async (t) => {

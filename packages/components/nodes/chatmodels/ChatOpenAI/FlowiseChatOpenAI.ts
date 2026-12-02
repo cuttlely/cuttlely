@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import type { OpenAI } from 'openai'
 import { ChatOpenAI as LangchainChatOpenAI, ChatOpenAIFields, ChatOpenAIResponses } from '@langchain/openai'
 import { IMultiModalOption, IVisionChatModal } from '../../../src'
 
@@ -9,6 +11,9 @@ const STRING_TOOL_CHOICES = new Map<string, string>([
     ['none', 'none']
 ])
 
+const responseFrames = new AsyncLocalStorage<{ output?: unknown[] }>()
+const responseOutput = Symbol.for('cuttlely.responses.output')
+
 /**
  * Responses API client that keeps a string tool choice. The bundled LangChain Responses adapter only carries
  * object tool choices (a named function), so `required`, `auto` and `none` never reached `/responses` and a
@@ -16,6 +21,41 @@ const STRING_TOOL_CHOICES = new Map<string, string>([
  * through modelKwargs.
  */
 export class ToolChoiceResponses extends ChatOpenAIResponses {
+    async _generate(...args: Parameters<ChatOpenAIResponses['_generate']>) {
+        return responseFrames.run({}, async () => {
+            const result = await super._generate(...args)
+            const output = responseFrames.getStore()?.output
+            // The pinned SDK drops earlier reasoning items on nonstreamed calls.
+            // Keep native replay data out of enumerable JSON and trace metadata.
+            if (output) {
+                for (const generation of result.generations)
+                    Object.defineProperty(generation.message, responseOutput, { value: output, configurable: true })
+            }
+            return result
+        })
+    }
+
+    completionWithRetry(
+        request: OpenAI.Responses.ResponseCreateParamsStreaming,
+        options?: OpenAI.RequestOptions
+    ): Promise<AsyncIterable<OpenAI.Responses.ResponseStreamEvent>>
+    // eslint-disable-next-line no-dupe-class-members -- TypeScript overload preserves the nonstream SDK return type.
+    completionWithRetry(
+        request: OpenAI.Responses.ResponseCreateParamsNonStreaming,
+        options?: OpenAI.RequestOptions
+    ): Promise<OpenAI.Responses.Response>
+    // eslint-disable-next-line no-dupe-class-members -- This is the single implementation of the two SDK overloads.
+    async completionWithRetry(
+        request: OpenAI.Responses.ResponseCreateParamsStreaming | OpenAI.Responses.ResponseCreateParamsNonStreaming,
+        options?: OpenAI.RequestOptions
+    ) {
+        if (request.stream) return super.completionWithRetry(request, options)
+        const result = await super.completionWithRetry(request, options)
+        const frame = responseFrames.getStore()
+        if (frame && result.status === 'completed' && !result.error && Array.isArray(result.output)) frame.output = result.output
+        return result
+    }
+
     invocationParams(options?: this['ParsedCallOptions']): any {
         const params: any = super.invocationParams(options)
         const choice = (options as any)?.tool_choice

@@ -99,10 +99,10 @@ async function toolRejectionDiagnostic(resolved, error, phase) {
         ? 'missing_array_items'
         : /additionalProperties/.test(detail)
         ? 'additional_properties'
-        : /required/i.test(detail)
-        ? 'required_fields'
         : /reasoning|tool output|call_id/i.test(detail)
         ? 'tool_history'
+        : /required/i.test(detail)
+        ? 'required_fields'
         : /schema|anyOf/i.test(detail)
         ? 'tool_schema'
         : 'tool_request'
@@ -245,7 +245,16 @@ function responsesReplay(messages) {
         const additional = items
             ? { ...message.additional_kwargs, __openai_function_call_ids__: Object.fromEntries(mappedItems) }
             : message.additional_kwargs
-        return new AIMessage({ ...message, additional_kwargs: additional, tool_calls: calls })
+        let index = 0
+        const output = message.response_metadata?.output?.map((item) =>
+            item.type === 'function_call' ? { ...item, call_id: calls[index++].id } : item
+        )
+        return new AIMessage({
+            ...message,
+            additional_kwargs: additional,
+            tool_calls: calls,
+            ...(output && { response_metadata: { ...message.response_metadata, output } })
+        })
     })
 }
 
@@ -266,7 +275,7 @@ export function modelReplayCharacters(message) {
 function toLangChain(messages, chat, options, resolved) {
     const sdk = typeof chat._useResponsesApi === 'function' ? chat : resolved?.chat || chat
     const responses = sdk._useResponsesApi?.({ ...sdk.defaultOptions, ...chat.kwargs, ...options }) ?? sdk.useResponsesApi
-    const converted = (messages || []).map((message) => {
+    const converted = (messages || []).flatMap((message) => {
         if (
             message instanceof SystemMessage ||
             message instanceof HumanMessage ||
@@ -283,12 +292,46 @@ function toLangChain(messages, chat, options, resolved) {
             const frame = modelFrames.get(message)
             const sameProvider = Boolean(frame && frame.origin === resolved)
             const reasoning = responses && sameProvider ? frame.reasoning : undefined
-            if (!calls.length && !reasoning) return new AIMessage(content)
+            let output
+            if (responses && sameProvider && frame.output) {
+                let index = 0
+                output = frame.output.map((item) => {
+                    if (item.type !== 'function_call') return item
+                    const call = toolCallOf(calls[index++], index - 1)
+                    return { ...item, arguments: call.function.arguments }
+                })
+            }
+            if (!calls.length && !reasoning && !output) return new AIMessage(content)
+            // ZDR cannot replay stored output IDs. Its SDK path accepts encrypted
+            // reasoning on individual assistant frames instead of raw output.
+            if (output && sdk.zdrEnabled) {
+                let index = 0
+                return output.map((item) => {
+                    if (item.type === 'reasoning') return new AIMessage({ content: [], additional_kwargs: { reasoning: item } })
+                    if (item.type === 'function_call') {
+                        const call = toolCallOf(calls[index++], index - 1)
+                        return new AIMessage({
+                            content: [],
+                            tool_calls: [
+                                {
+                                    id: call.id,
+                                    name: call.function.name,
+                                    args: decodeToolArguments(call.function.arguments, {}),
+                                    type: 'tool_call'
+                                }
+                            ]
+                        })
+                    }
+                    if (item.type === 'message') return new AIMessage({ content: item.content })
+                    return new AIMessage({ content: [], additional_kwargs: { tool_outputs: [item] } })
+                })
+            }
             const responseItems = calls
                 .filter((call) => call.response_item_id && (!frame || sameProvider))
                 .map((call) => [call.id, call.response_item_id])
             return new AIMessage({
                 content,
+                ...(output && { response_metadata: { output } }),
                 additional_kwargs: {
                     ...(reasoning && { reasoning }),
                     ...(responseItems.length && { __openai_function_call_ids__: Object.fromEntries(responseItems) })
@@ -510,8 +553,38 @@ function chatResult(result, json, resolved) {
         ...completionReason(result)
     }
     const reasoning = result?.additional_kwargs?.reasoning
-    if (resolved && reasoning && typeof reasoning === 'object' && reasoning.type === 'reasoning')
-        modelFrames.set(reply, { origin: resolved, reasoning, characters: JSON.stringify(reasoning).length })
+    const outputSymbol = Symbol.for('cuttlely.responses.output')
+    const nativeOutput = result?.[outputSymbol] ?? result?.response_metadata?.output
+    if (result && Object.hasOwn(result, outputSymbol)) delete result[outputSymbol]
+    const functions = Array.isArray(nativeOutput) && nativeOutput.filter((item) => item?.type === 'function_call')
+    // The SDK's single reasoning slot loses earlier interleaved reasoning items.
+    // Keep its complete ordered output privately, including streamed final metadata.
+    // Normalize only protocol call IDs so every replayed output stays paired with
+    // the admitted calls, including duplicate or oversized IDs.
+    let output
+    if (
+        Array.isArray(nativeOutput) &&
+        nativeOutput.length &&
+        nativeOutput.every((item) => item && typeof item === 'object' && typeof item.type === 'string') &&
+        functions.length === reply.toolCalls.length &&
+        functions.every((item, index) => item.name === reply.toolCalls[index].function.name)
+    ) {
+        let index = 0
+        output = nativeOutput.map((item) => {
+            if (item.type !== 'function_call') return item
+            // Arguments already live in the budgeted transcript and can be
+            // replaced by attested saved-declaration compaction before replay.
+            const metadata = { ...item }
+            delete metadata.arguments
+            return { ...metadata, call_id: reply.toolCalls[index++].id }
+        })
+    }
+    if (resolved && (output || (reasoning && typeof reasoning === 'object' && reasoning.type === 'reasoning')))
+        modelFrames.set(reply, {
+            origin: resolved,
+            ...(output ? { output } : { reasoning }),
+            characters: JSON.stringify(output || reasoning).length
+        })
     return reply
 }
 
@@ -540,12 +613,9 @@ async function streamChat(chat, messages, options, json, onDelta, resolved) {
         onDelta(piece)
     }
     if (combined && typeof combined.concat === 'function') return chatResult(combined, json, resolved)
-    return {
-        content: json ? lenientJson(content) : content,
-        toolCalls: providerToolCalls(combined),
-        usage: reportedUsage(combined),
-        ...completionReason(combined)
-    }
+    const reply = chatResult(combined, json, resolved)
+    reply.content = json ? lenientJson(content) : content
+    return reply
 }
 
 async function bindTools(chat, tools, toolChoice) {

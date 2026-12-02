@@ -24,7 +24,14 @@ process.env.CUTTLELY_DATA_DIR = dir
 process.env.CUTTLELY_HERMES_HOME = path.join(dir, 'runtime')
 process.env.CUTTLELY_PINNED_QUERIES = '1'
 delete process.env.HERMES_API_URL
-const { runHarness, verifiedMonetaryQueryReadout, interpretationPathsForCapture, selectionSources } = await import('./run.mjs')
+const {
+    runHarness,
+    verifiedMonetaryQueryReadout,
+    verifiedCallerJsonProjection,
+    callerDirectiveText,
+    interpretationPathsForCapture,
+    selectionSources
+} = await import('./run.mjs')
 const { answerSelections } = await import('./answer-context.mjs')
 const { saveHarness, getHarness } = await import('./store.mjs')
 const { offeredPinnedTools, invokeOfferedPinnedTool, setGatewayContext, registerProfileToken, forgetProfileToken, startGateway } =
@@ -475,6 +482,7 @@ async function runFixture({
     createModelFile = true,
     noToolEvents = false,
     input = 'Please query the database and create the requested chart and evidence.',
+    delegatedTask = 'Query the database and produce the requested output.',
     copies = 1,
     csv = false,
     mixedCsv = false,
@@ -693,7 +701,7 @@ async function runFixture({
                                 ? JSON.stringify({
                                       steps: people.map((p) => ({
                                           specialist: p.name,
-                                          task: 'Query the database and produce the requested output.',
+                                          task: delegatedTask,
                                           ...(answerMode ? { answerMode } : {})
                                       }))
                                   })
@@ -2088,4 +2096,267 @@ test('a fabricated source ID in citation repair leaves protected facts and attac
     assert(!out.payload.text.includes('Invented support'))
     assert.equal(out.payload.artifacts.length, 1)
     assert.equal(out.prompts.filter((m) => String(m[0]?.content).startsWith('Repair a documentation answer')).length, 1)
+})
+
+test('caller-requested JSON survives actual stamped unmapped runStep without a source-row footer', async () => {
+    for (const [result, expected, input] of [
+        [
+            { rows: [{ company: 'Example Co', contract_value: '7312.45' }] },
+            { company: 'Example Co', contract_value: 7312.45 },
+            'Query the database. For Example Co return only JSON with exactly company as a string and contract_value as a number.'
+        ],
+        [
+            { rows: [{ enabled: true, count: 7, missing: null, label: 'Sample Group' }] },
+            { label: 'Sample Group', measures: [7], enabled: true, missing: null },
+            'Query the database. Reply with JSON only: label string, measures array of numbers, enabled boolean, missing null.'
+        ]
+    ]) {
+        const prose = JSON.stringify(expected)
+        const out = await runFixture({
+            unmapped: true,
+            policy: 'verified-query-passthrough',
+            interpretation: true,
+            reportingSymbol: '$',
+            result,
+            prose,
+            createModelFile: false,
+            input
+        })
+        assert.equal(out.calls.length, 1)
+        assert.equal(out.payload.text, prose)
+        assert.deepEqual(JSON.parse(out.payload.text), expected)
+        assert.equal(out.payload.trace.specialists[0].status, 'completed')
+        assert(!out.prompts.some((messages) => String(messages[0]?.content).startsWith('Repair an evidence-based answer')))
+    }
+})
+
+test('caller JSON exception preserves guarded-query provenance without a factual footer', async () => {
+    const expected = { division: 'Sample Unit', total: 62.75 }
+    const out = await runFixture({
+        freeQuery: true,
+        unmapped: true,
+        policy: 'verified-query-passthrough',
+        interpretation: true,
+        reportingSymbol: '$',
+        result: { rows: [{ division: expected.division, total: '62.75' }] },
+        prose: JSON.stringify(expected),
+        createModelFile: false,
+        input: 'Query the database. Return only JSON with division string and total number.'
+    })
+    assert.equal(out.payload.text, JSON.stringify(expected))
+    assert.equal(out.calls.length, 1)
+})
+
+test('caller JSON exception rejects unsupported values and missing captures in actual runStep', async () => {
+    const options = {
+        unmapped: true,
+        policy: 'verified-query-passthrough',
+        interpretation: true,
+        reportingSymbol: '$',
+        result: { rows: [{ company: 'Example Co', balance: '321.09' }] },
+        prose: '{"company":"Example Co","balance":999.11}',
+        createModelFile: false,
+        input: 'Query the database. Return only JSON with company string and balance number.'
+    }
+    const wrong = await runFixture(options)
+    assert.notEqual(wrong.payload.text, options.prose)
+    assert(!wrong.payload.text.includes('999.11'))
+    assert.equal(wrong.calls.length, 1)
+    const missing = await runFixture({ ...options, prose: '{"balance":321.09}', noCapture: true })
+    assert.notEqual(missing.payload.text, '{"balance":321.09}')
+    assert.equal(missing.payload.trace.specialists[0].status, 'failed')
+})
+
+test('ordinary human report and source-owned mapped report retain their existing rendering', async () => {
+    const json = '{"company":"Example Co","balance":321.09}'
+    const result = { rows: [{ company: 'Example Co', balance: '321.09' }] }
+    const ordinary = await runFixture({
+        unmapped: true,
+        policy: 'verified-query-passthrough',
+        interpretation: true,
+        reportingSymbol: '$',
+        result,
+        prose: json,
+        createModelFile: false,
+        input: 'Query the database for the current balance for Example Co?'
+    })
+    assert.equal(ordinary.payload.text, 'company: Example Co, balance: 321.09')
+    const mapped = await runFixture({
+        markdownOnly: true,
+        policy: 'verified-query-passthrough',
+        interpretation: true,
+        reportingSymbol: '$',
+        result: { rows: [{ scope: 'Verified scope.', report: 'SOURCE-OWNED REPORT' }] },
+        prose: '{"report":"SOURCE-OWNED REPORT"}',
+        createModelFile: false,
+        input: 'Query the database. Return only JSON with the report.'
+    })
+    assert(mapped.payload.text.includes('SOURCE-OWNED REPORT'))
+    assert.notEqual(mapped.payload.text, '{"report":"SOURCE-OWNED REPORT"}')
+})
+
+test('caller JSON preservation requires original request, author policy and every actual source receipt', () => {
+    const specialist = {
+        trustedInterpretation: true,
+        trustedOutputPolicy: 'verified-query-passthrough',
+        trustedOutputs: [{ ...mdContract, reportingCurrencySymbol: '$' }]
+    }
+    const source = {
+        callId: 'server-call',
+        sourceTurn: 'server-turn',
+        toolName: 'pq_json_metric',
+        pinned: { name: 'pq_json_metric', hash: 'a'.repeat(64), version: 3 },
+        result: { rows: [{ balance: '321.09' }] }
+    }
+    const request = 'Return only JSON with balance number.'
+    const prose = '{"balance":321.09}'
+    const check = (person = specialist, captures = [source], text = prose, input = request) =>
+        verifiedCallerJsonProjection(input, person, captures, text)
+    assert.equal(check(), true)
+    for (const person of [
+        { ...specialist, trustedInterpretation: false },
+        { ...specialist, trustedOutputPolicy: 'verified-passthrough' },
+        { ...specialist, trustedOutputs: [{ ...mdContract, pin: source.toolName, hash: source.pinned.hash }] }
+    ])
+        assert.equal(check(person), false)
+    for (const changed of [
+        { ...source, callId: '' },
+        { ...source, sourceTurn: '' },
+        { ...source, pinned: undefined },
+        { ...source, pinned: { ...source.pinned, name: 'pq_other' } },
+        { ...source, pinned: { ...source.pinned, hash: 'invalid' } },
+        { ...source, pinned: { ...source.pinned, version: 0 } },
+        { ...source, result: { ...source.result, error: 'failed' } },
+        { ...source, result: { ...source.result, status: 'error' } },
+        { ...source, result: { ...source.result, columnsChanged: true } }
+    ])
+        assert.equal(check(specialist, [changed]), false)
+    assert.equal(check(specialist, [source, { ...source, sourceTurn: '' }]), false)
+    assert.equal(check(specialist, []), false)
+    for (const input of [
+        'What is the balance?',
+        'Do not return JSON; explain the balance.',
+        'Explain the phrase "return only JSON".',
+        "Explain the phrase 'return only JSON'.",
+        'Explain whether to return JSON.',
+        'Edit this title: `Return only JSON`'
+    ])
+        assert.equal(check(specialist, [source], prose, input), false)
+    for (const text of ['{"balance":999.11}', '```json\n' + prose + '\n```', prose + '\nSource report', 'null'])
+        assert.equal(check(specialist, [source], text), false)
+})
+
+test('a model delegated task cannot invent caller JSON format intent', async () => {
+    const prose = '{"company":"Example Co","balance":321.09}'
+    const delegatedTask = 'Query the database and return only JSON with company and balance.'
+    const out = await runFixture({
+        copies: 2,
+        unmapped: true,
+        policy: 'verified-query-passthrough',
+        interpretation: true,
+        reportingSymbol: '$',
+        result: { rows: [{ company: 'Example Co', balance: '321.09' }] },
+        prose,
+        createModelFile: false,
+        input: 'Query the database for the current balance.',
+        delegatedTask
+    })
+    assert.equal(out.calls.length, 2)
+    assert(out.payload.trace.route.steps.every((step) => step.task === delegatedTask))
+    assert(!out.payload.text.includes(prose))
+    assert(out.payload.text.includes('company: Example Co, balance: 321.09'))
+})
+
+test('unterminated quoted or code spans cannot authorize caller JSON projection', () => {
+    const specialist = {
+        trustedInterpretation: true,
+        trustedOutputPolicy: 'verified-query-passthrough',
+        trustedOutputs: [{ ...mdContract, reportingCurrencySymbol: '$' }]
+    }
+    const source = {
+        callId: 'server-call',
+        sourceTurn: 'server-turn',
+        toolName: 'pq_json_metric',
+        pinned: { name: 'pq_json_metric', hash: 'a'.repeat(64), version: 3 },
+        result: { rows: [{ balance: '321.09' }] }
+    }
+    for (const request of [
+        '"Return only JSON',
+        "'Return only JSON",
+        '“Return only JSON',
+        '`Return only JSON',
+        '```json\nReturn only JSON',
+        '"' + String.raw`\"`.repeat(8) + 'Return only JSON'
+    ])
+        assert.equal(verifiedCallerJsonProjection(request, specialist, [source], '{"balance":321.09}'), false)
+})
+
+test('caller directive scanner preserves outside text, apostrophes and proper quote/code boundaries', () => {
+    for (const [input, expected] of [
+        ['Return only JSON with "balance" number.', 'Return only JSON with   number.'],
+        ['"Return only JSON" Return only JSON.', '  Return only JSON.'],
+        ["'Return only JSON' Return only JSON.", '  Return only JSON.'],
+        ['“Return only JSON” Return only JSON.', '  Return only JSON.'],
+        ['`Return only JSON` Return only JSON.', '  Return only JSON.'],
+        ['```json\nReturn only JSON\n``` Return only JSON.', '  Return only JSON.'],
+        [String.raw`"quoted \"Return only JSON\"" Return only JSON.`, '  Return only JSON.'],
+        [String.raw`'quoted \'Return only JSON\'' Return only JSON.`, '  Return only JSON.'],
+        ["Don't return JSON.", "Don't return JSON."],
+        ["It's ready. Return only JSON.", "It's ready. Return only JSON."],
+        ["For ExampleCo's Labs return only JSON.", "For ExampleCo's Labs return only JSON."]
+    ])
+        assert.equal(callerDirectiveText(input), expected)
+})
+
+test('caller directive scanning has a linear read bound for escaped and unmatched delimiter attacks', () => {
+    for (const size of [32, 4096, 65536])
+        for (const input of [
+            '"' + String.raw`\"`.repeat(size) + ' Return only JSON',
+            '“'.repeat(size) + ' Return only JSON',
+            '```' + '`x'.repeat(size) + ' Return only JSON',
+            "'" + String.raw`\'`.repeat(size) + ' Return only JSON'
+        ]) {
+            let reads = 0
+            // Instrument the real scanner's string interface, not a timing surrogate
+            // or a production test knob. Every indexed/length access is counted.
+            const counted = new Proxy(Object(input), {
+                get(target, property) {
+                    reads += 1
+                    return Reflect.get(target, property)
+                }
+            })
+            assert.equal(callerDirectiveText(counted), ' ')
+            assert(reads <= 4 * input.length + 8, `read count ${reads} exceeds the linear bound for ${input.length} characters`)
+        }
+})
+
+test('large properly closed quoted spans preserve only the original caller outside JSON directive', () => {
+    const specialist = {
+        trustedInterpretation: true,
+        trustedOutputPolicy: 'verified-query-passthrough',
+        trustedOutputs: [{ ...mdContract, reportingCurrencySymbol: '$' }]
+    }
+    const source = {
+        callId: 'server-call',
+        sourceTurn: 'server-turn',
+        toolName: 'pq_json_metric',
+        pinned: { name: 'pq_json_metric', hash: 'a'.repeat(64), version: 3 },
+        result: { rows: [{ balance: '321.09' }] }
+    }
+    const command = ' Return only JSON with balance number.'
+    for (const size of [1024, 65536])
+        for (const quoted of ['"' + String.raw`\"`.repeat(size) + ' Return only JSON"', '“'.repeat(size) + ' Return only JSON”']) {
+            assert.equal(callerDirectiveText(quoted + command), ' ' + command)
+            assert.equal(verifiedCallerJsonProjection(quoted + command, specialist, [source], '{"balance":321.09}'), true)
+            assert.equal(verifiedCallerJsonProjection(quoted, specialist, [source], '{"balance":321.09}'), false)
+        }
+    let conversions = 0
+    const request = {
+        toString() {
+            conversions += 1
+            return "It's ready. Return only JSON with balance number."
+        }
+    }
+    assert.equal(verifiedCallerJsonProjection(request, specialist, [source], '{"balance":321.09}'), true)
+    assert.equal(conversions, 1, 'the original caller entry still coerces its request once')
 })

@@ -1,4 +1,15 @@
-import { filterChoices, missingNames, savedValue, selectedNames, selectionSummary, splitOptions, toggleName } from './checkboxList'
+import {
+    filterChoices,
+    missingNames,
+    reconcileNames,
+    relationChoices,
+    relationNameKey,
+    savedValue,
+    selectedNames,
+    selectionSummary,
+    splitOptions,
+    toggleName
+} from './checkboxList'
 
 const choices = [
     { name: 'public.monthly_sales', label: 'public.monthly_sales', description: 'materialized view · 6 columns · Shop sales per month' },
@@ -42,5 +53,86 @@ describe('checkbox list', () => {
     it('says what an empty selection means', () => {
         expect(selectionSummary([], choices)).toMatch(/every table/)
         expect(selectionSummary(['public.stores'], choices)).toBe('1 of 3 ticked. Queries that read anything else are refused.')
+    })
+
+    it('matches PostgreSQL quoted spellings without a false missing entry or duplicate selection', () => {
+        const listed = [{ name: 'external_source__gainsight."user"' }, { name: 'public.stores' }]
+        const saved = ['external_source__gainsight.user', '"external_source__gainsight"."user"']
+        expect(missingNames(saved, listed)).toEqual([])
+        expect(reconcileNames(saved, listed)).toEqual(['external_source__gainsight."user"'])
+        expect(toggleName(saved, listed, listed[0].name)).toEqual([])
+        expect(toggleName([], listed, 'external_source__gainsight.user')).toEqual([listed[0].name])
+        expect(selectionSummary(saved, listed)).toBe('1 of 2 ticked. Queries that read anything else are refused.')
+        const refreshed = reconcileNames(selectedNames(savedValue(reconcileNames(saved, listed))), [
+            { name: '"external_source__gainsight".user' }
+        ])
+        expect(refreshed).toEqual(['"external_source__gainsight".user'])
+    })
+
+    it('preserves meaningful case, quoted dots, embedded quotes and identifier boundaries', () => {
+        for (const [first, second] of [
+            ['PUBLIC.USER', '"public"."user"'],
+            ['PUBLIC.Ä', '"public"."Ä"'],
+            ['"Schema.With.Dot"."say""hi"', '"Schema.With.Dot"."say""hi"']
+        ]) {
+            expect(relationNameKey(first)).toBe(relationNameKey(second))
+        }
+        for (const [first, second] of [
+            ['public.user', 'public."User"'],
+            ['"Public".user', 'public.user'],
+            ['"a.b".c', 'a."b.c"'],
+            ['"a,b".c', 'a."b,c"'],
+            ['public."say""hi"', 'public."sayhi"'],
+            ['public."Ä"', 'public."ä"'],
+            ['public.Ä', 'public.ä']
+        ]) {
+            expect(relationNameKey(first)).not.toBe(relationNameKey(second))
+        }
+    })
+
+    it('reconciles SQL whitespace outside identifiers while retaining whitespace inside quotes', () => {
+        const listed = [{ name: 'public."user"' }, { name: '" public "." user "' }, { name: '"a . b"."say ""hi"" "' }]
+        const saved = [
+            ' public.user ',
+            'public . user',
+            '\t"public"\r\n.\f"user"\v',
+            ' " public " . " user " ',
+            ' "a . b" . "say ""hi"" " '
+        ]
+        expect(reconcileNames(saved, listed)).toEqual(listed.map((choice) => choice.name))
+        expect(missingNames(saved, listed)).toEqual([])
+        expect(selectionSummary(saved, listed)).toBe('3 of 3 ticked. Queries that read anything else are refused.')
+        expect(relationNameKey(' public . "User" ')).not.toBe(relationNameKey('public.user'))
+        const malformed = ['public .', 'pub lic.user', 'public..user', 'public . "unfinished']
+        expect(reconcileNames(malformed, listed)).toEqual(malformed)
+        expect(missingNames(malformed, listed)).toEqual(malformed)
+    })
+
+    it('retains genuinely missing and unrecognized selections, including an empty discovery', () => {
+        const saved = ['public."User"', 'public.gone', 'unrecognized saved selection']
+        expect(reconcileNames(saved, [{ name: 'public."user"' }])).toEqual(saved)
+        expect(missingNames(saved, [{ name: 'public."user"' }])).toEqual(saved)
+        expect(reconcileNames(saved, [])).toEqual(saved)
+        expect(toggleName(saved, [], 'public.gone')).toEqual(['public."User"', 'unrecognized saved selection'])
+        expect(selectionSummary(saved, [])).toBe(
+            '0 of 0 ticked. 3 saved selections not listed; kept until unticked. Queries that read anything else are refused.'
+        )
+    })
+
+    it('deduplicates PostgreSQL choices separately from generic dropdown options', () => {
+        const listed = [{ name: 'public.user' }, { name: '"public"."user"' }, { name: 'public."User"' }]
+        expect(splitOptions(listed).choices).toEqual(listed)
+        expect(relationChoices(listed)).toEqual([listed[0], listed[2]])
+        expect(reconcileNames([...listed.map((option) => option.name), 'public.gone'], listed)).toEqual([
+            'public.user',
+            'public."User"',
+            'public.gone'
+        ])
+        expect(
+            selectionSummary(
+                listed.map((option) => option.name),
+                listed
+            )
+        ).toBe('2 of 2 ticked. Queries that read anything else are refused.')
     })
 })

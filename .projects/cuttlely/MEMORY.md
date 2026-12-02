@@ -1,3 +1,23 @@
+## Reserved PostgreSQL sessions and relation names
+
+Pooled health queries do not keep a separate reserved session active. Send coordinator heartbeats on its actual lock-owning connection, serialize them with member queries and retire the session on a hard heartbeat timeout; rejecting only a timer leaves a driver query pending. Use monotonic diagnostic ages and an explicit safe-field projection, retaining fail-closed admission after loss.
+
+Diagnostic redaction fixtures can use explicit sensitive-field sentinels instead of credential-shaped URLs. Check those fixtures with the focused secret scanner before the full gate; keep the scanner and its allowlist intact.
+
+Compare PostgreSQL schema and relation components independently. Quoted case and escaped quotes are significant, and a dot inside quotes belongs to its identifier. SQL separator whitespace outside those components must parse consistently in the picker and runtime; quoted whitespace stays literal. Joining parsed components into a string can collide. Reconciliation must retain unmatched selections: an empty saved selection means unrestricted readable tables.
+
+## Complete provider replay and caller output format
+
+A provider can return several interleaved continuation and function groups in one reply. A single SDK reasoning slot is insufficient. Preserve ordered native frames privately per model and invocation, account for their context size, and test the actual SDK in both streaming modes. Zero-data-retention conversion and admitted argument compaction need their own preservation fixtures. An empty alternate-model fallback field does not rule out internal JSON tool fallback; inspect the safe rejection diagnostic before blaming SQL or rendering. Load cross-package integration fixtures through the existing production bridge and isolate their application storage; keep the architectural boundaries intact. Keep provider-specific synthetic initialization in the fixture layer, outside provider-neutral harness source; do not weaken source scans or hide credential field names. A disabled-streaming SDK can yield a plain message rather than a concatenating chunk. Normalize that message before returning it, preserve accumulated text, and return the same private-frame-owned reply rather than an object-spread copy.
+
+Check the CodeQL security summary separately from its analysis jobs: successful analyzers can still report a new blocking alert. Mask untrusted quoted prompt text with a monotonic scanner and bound its actual reads; an escaped-quote or unmatched-delimiter regex can rescan the same suffix repeatedly. Unterminated spans should not authorize caller formatting.
+
+A valid caller JSON projection can be lost before literal validation if a generic row presenter mistakes it for a raw source packet. Preserve only original-caller format intent backed by the existing verified receipts and literal checks, then keep the same protected output validation. A model delegation cannot authorize a different caller format, and mapped source reports keep their own rendering.
+
+## Trusted asset preparation and guest execution
+
+Separate trusted image-asset preparation from the fixed guest execution and response budgets. A root-only acknowledgment may confirm only the full template, validated devices and ownership; actual confinement, isolated execution and confirmed retirement must still pass before readiness. Give preparation and receipt their own absolute deadlines, reject malformed or extra frames before sending source, and restore alarm state on success or failure. Fixed phase and elapsed-time diagnostics support a later host qualification; an engineering timeout is not a measured latency guarantee or proof of the underlying delay.
+
 ## Fixed startup proof and actual execution
 
 A nonexecuting confinement and retirement self-test does not need the full interpreter and library tree. Prepare every policy directory and the same validated devices without traversing the asset tree; keep the fixed child's self-retirement guard and the parent's confirmed cleanup. The following actual Python probe and ordinary jobs must still use the full template. A timeout at `clone_assets` proves neither device availability nor the cause of the delay. A diagnostic rejected by its source-provenance check yields no device or timing evidence, even if the platform reports successful job completion.
