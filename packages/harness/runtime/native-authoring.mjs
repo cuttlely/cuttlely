@@ -1,4 +1,5 @@
 import { HarnessError } from '../errors.mjs'
+import { NativeAuthoringInputError } from './native-authoring-input.mjs'
 import { matchesTurnType, TURN_FILE_TYPES, TURN_IMAGE_TYPES } from '../images.mjs'
 import { requestedArtifactFormats } from './native-pin-presentation.mjs'
 import { renderAuthoredFile } from './native-files.mjs'
@@ -36,12 +37,11 @@ export function openNativeAuthoring(context, specialist, { render = renderAuthor
         attempts = new Map()
     function validate(args) {
         context.assertNativeAuthority()
+        if (args && (artifacts.has(args.format) || (attempts.get(args.format) || 0) >= 2)) throw denied()
         if (
             !args ||
             Object.keys(args).some((key) => !['name', 'format', 'title', 'blocks'].includes(key)) ||
             !formats.includes(args.format) ||
-            artifacts.has(args.format) ||
-            (attempts.get(args.format) || 0) >= 2 ||
             !validText(args.title, 240) ||
             !args.title.trim() ||
             typeof args.name !== 'string' ||
@@ -52,13 +52,13 @@ export function openNativeAuthoring(context, specialist, { render = renderAuthor
             !args.blocks.length ||
             args.blocks.length > 128
         )
-            throw denied()
+            throw new NativeAuthoringInputError(denied().message)
         let cells = 0
         for (const block of args.blocks) {
-            if (!Array.isArray(block) || block.length !== 2) throw denied()
+            if (!Array.isArray(block) || block.length !== 2) throw new NativeAuthoringInputError(denied().message)
             const [kind, value] = block
             if (kind === 'table') {
-                if (!Array.isArray(value) || value.length !== 2) throw denied()
+                if (!Array.isArray(value) || value.length !== 2) throw new NativeAuthoringInputError(denied().message)
                 const [headers, rows] = value
                 if (
                     !Array.isArray(headers) ||
@@ -69,11 +69,11 @@ export function openNativeAuthoring(context, specialist, { render = renderAuthor
                     rows.length > 128 ||
                     !rows.every((row) => Array.isArray(row) && row.length === headers.length && row.every(validCell))
                 )
-                    throw denied()
+                    throw new NativeAuthoringInputError(denied().message)
                 cells += headers.length * (rows.length + 1)
             } else {
                 if (!['h', 'p', 'bullet'].includes(kind) || !validText(value) || (['xlsx', 'csv'].includes(args.format) && kind !== 'h'))
-                    throw denied()
+                    throw new NativeAuthoringInputError(denied().message)
                 cells++
             }
         }
@@ -82,11 +82,11 @@ export function openNativeAuthoring(context, specialist, { render = renderAuthor
             Buffer.byteLength(JSON.stringify(args)) > 32768 ||
             (args.format === 'csv' && (args.blocks.length !== 1 || args.blocks[0][0] !== 'table'))
         )
-            throw denied()
+            throw new NativeAuthoringInputError(denied().message)
         if (args.format === 'pptx' && slideCount !== undefined) {
             const count = args.blocks.filter(([kind]) => kind === 'h').length + (args.blocks[0][0] === 'h' ? 0 : 1)
             if (count !== slideCount)
-                throw new HarnessError('native_unsupported', `Supply exactly ${slideCount} slides, starting each with an h block.`)
+                throw new NativeAuthoringInputError(`Supply exactly ${slideCount} slides, starting each with an h block.`)
         }
         return args
     }
