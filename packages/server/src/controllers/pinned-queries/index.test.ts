@@ -320,6 +320,11 @@ describe('pinned query test route', () => {
         expect(calls.stampFields[0]).toMatchObject({ workspaceId: 'team-a', cred: 'cred-demo', testedColumns: [] })
         expect((result.entry as any).needsRetest).toBe(false)
         expect(calls.audits).toHaveLength(0)
+        const audit = mockAuditSql.find((call) => call.text.includes('INSERT INTO'))
+        expect(audit).toBeDefined()
+        expect(JSON.parse(String(audit!.params[7]))).toMatchObject({ kind: 'approve-missing-inputs', user: user.id, cred: 'cred-demo' })
+        expect(JSON.stringify(mockAuditSql)).not.toContain(entry().sql)
+        expect(JSON.stringify(mockAuditSql)).not.toContain(CRED_URL)
     })
 
     it('manual approval stamp passes the real runtime verifier and rejects changed credential, SQL or guards', async () => {

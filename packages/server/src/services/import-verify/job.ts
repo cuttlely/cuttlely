@@ -76,7 +76,7 @@ export function missingSampleFailure(query: QueryProgress): boolean {
 export function connectionFailureMessage(message: unknown): boolean {
     return (
         typeof message === 'string' &&
-        /password authentication failed|authentication failed|invalid password|permission denied|not permitted|\b(?:28P01|28000|42501|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT)\b|connection (?:refused|terminated|timed out)|could not connect|unable to connect|certificate|credential .+ not found/i.test(
+        /password authentication failed|authentication failed|invalid password|permission denied|not permitted|\b(?:28P01|28000|42501|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT)\b|connection (?:refused|terminated|timed out)|could not connect|unable to connect|certificate|credential [^\r\n]{1,200} not found/i.test(
             message
         )
     )
