@@ -8,6 +8,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
+-   Native requests only for files retain their verified attachments when the model returns an empty final acknowledgment. Completion uses actual collected filenames after required source steps complete and the requested formats and current permissions pass validation; missing files and separate computation or structured-answer requirements keep their existing failure checks.
 -   Native file authors can correct rejected PDF or Office renderer arguments within a bounded model turn. An invalid batch executes nothing; completed work is retained, and authority changes, exhausted limits and post-dispatch failures still stop the run.
 -   File-enabled roles with admitted Python execution keep their selected file workflow. Runtime guidance and missing-download corrections no longer force a bounded renderer over the role’s Python instructions; both paths still require real registered artifacts.
 -   Mixed Python and Bash roles verify that requested downloads were actually registered before finishing. A successful in-place rewrite can recover output left by a failed cell even when its bytes are unchanged; reads, metadata changes and no-ops do not publish failed output. Missing files trigger bounded completion steps or a clear failure instead of an invented download.

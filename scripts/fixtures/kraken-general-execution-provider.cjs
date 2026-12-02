@@ -7,10 +7,42 @@ const task = 'GENERAL_EXECUTION Use Python, then a Bash pipeline, then Python to
 const repairNote = 'The requested csv download is not available for delivery.'
 const authoringMarker = /PYTHON_AUTHORING_(PDF|DOCX|XLSX|PPTX|PNG)/
 const rendererInputModes = ['AUTHORING_RENDER_INPUT_RECOVER', 'AUTHORING_RENDER_INPUT_EXHAUST', 'AUTHORING_RENDER_INPUT_NO_OUTPUT']
+const acknowledgementModes = [
+    'AUTHORING_ACK_EMPTY',
+    'AUTHORING_ACK_WHITESPACE',
+    'AUTHORING_ACK_RENDERER',
+    'AUTHORING_ACK_NO_FILE',
+    'AUTHORING_ACK_WRONG_FORMAT',
+    'AUTHORING_ACK_FAILED_OUTPUT_ONLY',
+    'AUTHORING_ACK_STALE_OUTPUT'
+]
 const workbookHashMarker = /RENDER_INPUT_DOWNLOAD_SHA256:([a-f0-9]{64})/
 function authoringCompletion(messages) {
+    if (messages.some((message) => acknowledgementModes.some((mode) => String(message.content).includes(mode))))
+        return text('The requested file is attached.')
     const hash = workbookHashMarker.exec(messages.map((message) => String(message.content)).join('\n'))
     return text('Python file created.' + (hash ? '\n' + hash[0] : ''))
+}
+function rendererFileArgs(format) {
+    return {
+        name: 'ack-report.' + format,
+        format,
+        title: 'Example',
+        blocks:
+            format === 'pptx'
+                ? [
+                      ['h', 'Account'],
+                      ['p', 'Example'],
+                      ['h', 'Amount'],
+                      ['p', '137.25'],
+                      ['h', 'Source date'],
+                      ['p', '2026-10-31']
+                  ]
+                : [
+                      ['h', 'Example'],
+                      ['table', [['Account', 'Amount', 'Source date'], [['Example', 137.25, '2026-10-31']]]]
+                  ]
+    }
 }
 function repairedWorkbookCode() {
     return [
@@ -152,9 +184,15 @@ function executionTask(messages) {
             rendererInputModes
                 .filter((mode) => content.includes(mode))
                 .map((mode) => ' ' + mode)
+                .join('') +
+            acknowledgementModes
+                .filter((mode) => content.includes(mode))
+                .map((mode) => ' ' + mode)
                 .join('')
         )
-    const marker = ['GENERAL_RECOVER_DOWNLOAD', 'GENERAL_MISSING_DOWNLOAD'].find((name) => content.includes(name))
+    const marker = ['GENERAL_RECOVER_DOWNLOAD', 'GENERAL_MISSING_DOWNLOAD', 'GENERAL_EMPTY_ACK_COMPOUND'].find((name) =>
+        content.includes(name)
+    )
     return marker ? marker + ' ' + task : task
 }
 
@@ -182,13 +220,69 @@ Module._load = function (request, parent) {
                         const authoring = authoringMarker.exec(currentTask)
                         if (authoring) {
                             const format = authoring[1].toLowerCase()
-                            assert.ok(tools.find((tool) => tool.function?.name === 'execute_code')?.function.parameters.properties.code)
+                            const generalPython = tools.find((tool) => tool.function?.name === 'execute_code')?.function.parameters
+                                .properties.code
+                            if (!currentTask.includes('AUTHORING_ACK_RENDERER')) assert.ok(generalPython)
                             assert.ok(names.includes(format === 'pdf' ? 'render_pdf' : 'render_file'), 'bounded renderer remains available')
                             assert.equal(names.includes('terminal'), false, 'file role must retain its original shell restriction')
                             const prompt = messages.map((message) => String(message.content)).join('\n')
-                            assert.match(prompt, /Both render_(?:pdf|file) and general execute_code are available/)
-                            assert.doesNotMatch(prompt, /bundled renderer replaces Python imports|Use render_file to create each requested/)
+                            if (!currentTask.includes('AUTHORING_ACK_RENDERER')) {
+                                assert.match(prompt, /Both render_(?:pdf|file) and general execute_code are available/)
+                                assert.doesNotMatch(
+                                    prompt,
+                                    /bundled renderer replaces Python imports|Use render_file to create each requested/
+                                )
+                            } else
+                                assert.match(
+                                    prompt,
+                                    /Both render_file and general execute_code are available|Use render_file to create each requested/
+                                )
                             const results = messages.filter((message) => message._getType() === 'tool')
+                            if (acknowledgementModes.some((mode) => currentTask.includes(mode))) {
+                                const acknowledgement = currentTask.includes('AUTHORING_ACK_WHITESPACE') ? ' \n\t ' : ''
+                                const corrections = messages.filter(
+                                    (message) =>
+                                        message._getType() === 'human' &&
+                                        typeof message.content === 'string' &&
+                                        message.content.startsWith('The requested ')
+                                )
+                                assert.ok(corrections.length <= 2, 'completion correction budget remains unchanged')
+                                if (!results.length) {
+                                    if (currentTask.includes('AUTHORING_ACK_NO_FILE')) return text(acknowledgement)
+                                    if (currentTask.includes('AUTHORING_ACK_RENDERER')) return call('render_file', rendererFileArgs(format))
+                                    if (currentTask.includes('AUTHORING_ACK_STALE_OUTPUT'))
+                                        return call('execute_code', {
+                                            code: 'from pathlib import Path\nassert authoring_done is True\nassert Path("output/python-report.xlsx").exists()\nprint("prior-artifact-only")'
+                                        })
+                                    const generatedFormat = currentTask.includes('AUTHORING_ACK_WRONG_FORMAT') ? 'png' : format
+                                    const failed = currentTask.includes('AUTHORING_ACK_FAILED_OUTPUT_ONLY')
+                                    return call('execute_code', {
+                                        code:
+                                            pythonFileCode(generatedFormat) +
+                                            (failed ? '\nraise RuntimeError("Unapproved failed-cell output")' : '')
+                                    })
+                                }
+                                assert.equal(results.length, 1, 'file generation must not replay to obtain an acknowledgement')
+                                const result = JSON.parse(results[0].content)
+                                if (currentTask.includes('AUTHORING_ACK_RENDERER')) {
+                                    assert.equal(result.format, format)
+                                    assert.ok(result.bytes > 0)
+                                } else if (currentTask.includes('AUTHORING_ACK_FAILED_OUTPUT_ONLY')) {
+                                    assert.equal(result.status, 'error')
+                                } else {
+                                    assert.equal(result.status, 'success')
+                                    assert.match(
+                                        result.output,
+                                        currentTask.includes('AUTHORING_ACK_STALE_OUTPUT')
+                                            ? /prior-artifact-only/
+                                            : new RegExp(
+                                                  'python-file-ready:' +
+                                                      (currentTask.includes('AUTHORING_ACK_WRONG_FORMAT') ? 'png' : format)
+                                              )
+                                    )
+                                }
+                                return text(acknowledgement)
+                            }
                             const rendererInputMode = rendererInputModes.find((mode) => currentTask.includes(mode))
                             if (rendererInputMode) {
                                 assert.equal(format, 'xlsx')
@@ -279,12 +373,19 @@ Module._load = function (request, parent) {
                             })
                         }
                         assert.match(results[2].content, /42/)
+                        if (currentTask.includes('GENERAL_EMPTY_ACK_COMPOUND')) return text('')
                         return text('Verified result: 42.')
                     }
                 }
             }
             async invoke(messages) {
                 if (String(messages[0]?.content).startsWith('You name chat sessions.')) return text('General execution')
+                if (
+                    messages.some((message) => acknowledgementModes.some((mode) => String(message.content).includes(mode))) &&
+                    messages.some((message) => String(message.content).includes('State only rows, counts, amounts')) &&
+                    messages.some((message) => /(?:python-report|ack-report)\.(?:pptx|png|xlsx)/.test(String(message.content)))
+                )
+                    return text('The requested file is attached.')
                 if (messages.some((message) => String(message.content).includes('Python file created.')))
                     return authoringCompletion(messages)
                 if (messages.some((message) => String(message.content).includes('Verified result: 42.')))

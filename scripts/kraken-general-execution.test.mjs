@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -12,6 +12,59 @@ import { bundledExecutorSelected } from '../packages/harness/runtime/native-bund
 import { dataEnv, freePort, request, startServer, waitForPing } from './upgrade-check.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
+
+function readAcknowledgedFile(format, bytes) {
+    return JSON.parse(
+        execFileSync(
+            '/usr/bin/python3',
+            [
+                '-IB',
+                '-c',
+                `
+import io,json,sys
+sys.path.insert(0,sys.argv[1])
+kind=sys.argv[2]; data=io.BytesIO(sys.stdin.buffer.read())
+if kind=='pptx':
+ from pptx import Presentation
+ deck=Presentation(data)
+ text='\\n'.join(shape.text for slide in deck.slides for shape in slide.shapes if shape.has_text_frame)
+ assert len(deck.slides)==3
+ assert all(value in text for value in ['Example','137.25','2026-10-31'])
+ result={'slides':len(deck.slides),'verified':True}
+elif kind=='xlsx':
+ from openpyxl import load_workbook
+ book=load_workbook(data)
+ assert book.sheetnames==['Example']
+ sheet=book.active
+ assert list(sheet.values)==[('Account','Amount','Source date'),('Example',137.25,'2026-10-31')]
+ assert sheet['B2'].data_type=='n'
+ book.close()
+ result={'rows':2,'numeric':True,'verified':True}
+else:
+ from PIL import Image
+ image=Image.open(data); image.load()
+ assert image.format=='PNG' and image.width>=900 and image.height>=160
+ colors=image.getcolors(4000000)
+ assert colors and len(colors)>2
+ result={'format':image.format,'width':image.width,'height':image.height,'verified':True}
+print(json.dumps(result))`,
+                process.env.CUTTLELY_NATIVE_REPORT_ASSETS || '/opt/cuttlely-report-assets',
+                format
+            ],
+            { input: bytes, encoding: 'utf8' }
+        )
+    )
+}
+
+function acknowledgementQuestion(format) {
+    const description =
+        format === 'pptx'
+            ? 'Create a three-slide PPTX file containing account Example, amount 137.25 and source date 2026-10-31.'
+            : format === 'xlsx'
+            ? 'Create an XLSX workbook with worksheet Example and columns Account, Amount, Source date. Include Example, 137.25, 2026-10-31 with a numeric Amount.'
+            : 'Create a PNG file containing a readable table with account Example, amount 137.25 and source date 2026-10-31.'
+    return description + ' Give me the ' + format.toUpperCase() + ' download. PYTHON_AUTHORING_' + format.toUpperCase()
+}
 test(
     'signed router, agent, background and prediction routes execute general Python and shell without enrollment',
     {
@@ -148,8 +201,8 @@ test(
         }
         // Async named runs retain a result and receive durable authenticated download URLs.
         // Synchronous named runs and both prediction routes legitimately deliver inline bytes.
-        async function background(question, mode, harness = name) {
-            const submitted = await post(`harnesses/${harness}/runs/async`, { question, mode, chatId: randomUUID() })
+        async function background(question, mode, harness = name, chatId = randomUUID()) {
+            const submitted = await post(`harnesses/${harness}/runs/async`, { question, mode, chatId })
             let finished
             for (let attempt = 0; attempt < 300; attempt++) {
                 const status = await request(base + submitted.resultUrl, { cookie })
@@ -259,6 +312,76 @@ test(
                 )
                 assert.equal(refused.json.artifacts, undefined, 'neither exhausted validation nor a no-op creates an artifact')
             }
+        }
+        // File-only completion uses verified artifacts rather than model acknowledgement prose.
+        const staleChats = new Map()
+        for (const mode of ['router', 'agent']) {
+            for (const format of ['pptx', 'png', 'xlsx']) {
+                for (const producer of ['python', 'renderer']) {
+                    for (const acknowledgement of ['AUTHORING_ACK_EMPTY', 'AUTHORING_ACK_WHITESPACE']) {
+                        const chatId = randomUUID()
+                        const selected = producer === 'renderer' ? ' AUTHORING_ACK_RENDERER' : ''
+                        const completed = await background(
+                            acknowledgementQuestion(format) + ' ' + acknowledgement + selected,
+                            mode,
+                            authoringName,
+                            chatId
+                        )
+                        assert.equal(completed.agents[0].status, 'completed', JSON.stringify(completed.agents))
+                        const calls = completed.trace.specialists.find((specialist) => specialist.name === 'math')?.tools || []
+                        const generated = calls.filter((call) => ['execute_code', 'render_file', 'render_pdf'].includes(call.name))
+                        assert.equal(generated.length, 1, 'completed generation must not replay to obtain prose')
+                        assert.equal(generated[0].name, producer === 'python' ? 'execute_code' : 'render_file')
+                        assert.equal(generated[0].status, 'done')
+                        assert.equal(
+                            calls.some((call) => call.name === 'terminal'),
+                            false
+                        )
+                        assert.equal(completed.artifacts.length, 1)
+                        const artifact = completed.artifacts[0]
+                        assert.equal(artifact.type, format)
+                        assert.ok(artifact.downloadUrl)
+                        assert.equal(artifact.base64, undefined, 'retained run delivers the real authenticated URL')
+                        const downloaded = await fetch(base + artifact.downloadUrl, { headers: { cookie, 'x-request-from': 'internal' } })
+                        assert.equal(downloaded.status, 200)
+                        const bytes = Buffer.from(await downloaded.arrayBuffer())
+                        assert.equal(bytes.length, artifact.bytes)
+                        assert.ok(matchesTurnType(format, bytes))
+                        assert.equal(readAcknowledgedFile(format, bytes).verified, true)
+                        if (format === 'xlsx' && producer === 'python' && acknowledgement === 'AUTHORING_ACK_EMPTY')
+                            staleChats.set(mode, chatId)
+                    }
+                }
+            }
+            for (const marker of [
+                'AUTHORING_ACK_NO_FILE',
+                'AUTHORING_ACK_WRONG_FORMAT',
+                'AUTHORING_ACK_FAILED_OUTPUT_ONLY',
+                'AUTHORING_ACK_STALE_OUTPUT'
+            ]) {
+                const refused = await request(url + 'harnesses/' + authoringName + '/runs', {
+                    method: 'POST',
+                    cookie,
+                    body: {
+                        question: acknowledgementQuestion('xlsx') + ' AUTHORING_ACK_EMPTY ' + marker,
+                        mode,
+                        chatId: marker === 'AUTHORING_ACK_STALE_OUTPUT' ? staleChats.get(mode) : randomUUID()
+                    },
+                    timeoutMs: 60000
+                })
+                assert.equal(refused.status, 422, refused.text)
+                assert.match(refused.text, /(?:requested (?:file|PDF) was not created|returned an empty answer)/i)
+                assert.equal(refused.json.artifacts, undefined, 'missing, wrong, failed-only and prior-turn files cannot qualify')
+            }
+            const compound = await request(url + 'harnesses/' + name + '/runs', {
+                method: 'POST',
+                cookie,
+                body: { question: 'GENERAL_EMPTY_ACK_COMPOUND ' + question, mode, chatId: randomUUID() },
+                timeoutMs: 60000
+            })
+            assert.equal(compound.status, 422, compound.text)
+            assert.match(compound.text, /returned an empty answer/)
+            assert.equal(compound.json.artifacts, undefined, 'a file receipt cannot replace the separately requested computed answer')
         }
         const keys = await post('apikey', {
             keyName: 'execution-client',

@@ -3311,6 +3311,7 @@ export function runSteps(context, steps, run = runStep) {
 }
 
 const earlierPdfSources = new WeakMap()
+const missingArtifactPrerequisites = new WeakSet()
 
 export function withEarlierResult(step, result) {
     const name = result?.name || step.after
@@ -3324,6 +3325,7 @@ export function withEarlierResult(step, result) {
         note = `${name} did not finish (${reason}). Do not make up its result; say it is missing.`
     }
     const delegated = { ...step, input: `${step.task}\n\n${note}` }
+    if (result?.status !== 'completed' || !String(result.text || '').trim()) missingArtifactPrerequisites.add(delegated)
     // Only the completed server result supplies citation metadata. A task, upload,
     // or model-authored source label cannot create this turn-local handoff.
     if (result?.status === 'completed' && Array.isArray(result.sources)) earlierPdfSources.set(delegated, result.sources)
@@ -3943,6 +3945,39 @@ function fatalNativeRoleError(context, specialist, error) {
     return specialist.codeExecution === true && ['forbidden', 'bad_task', 'empty_output'].includes(error?.code)
 }
 
+// A file receipt cannot replace a separate calculation, program result or caller-defined answer.
+// The positive file choice still comes exclusively from the original, authorized caller turn.
+export function fileOnlyArtifactRequest(context, specialistName, missingPrerequisite = false) {
+    // Agent delegations have no authoritative dependency list. After another role
+    // failed, keep the existing empty-answer error; same-author tool recovery is distinct.
+    if (
+        missingPrerequisite ||
+        (context.nativePrime &&
+            (context.nativeResults || []).some(
+                (result) => result.name !== specialistName && ['failed', 'cancelled'].includes(result.status)
+            ))
+    )
+        return false
+    if (!requestedArtifactFormats(context).length) return false
+    const question = context.moduleOptions.nativeSourceTurn.question
+    return !(
+        /\b(?:answers?|results?|numbers?|compute|computed|calculate|calculation|computation|evaluate|solve|sum|total|difference|average|median|count|code|program|script|run|execute|print|stdout|stderr|json|jsonl|ndjson|yaml|xml)\b/i.test(
+            question
+        ) ||
+        /\b[A-Za-z_]\w*\s*=(?!=)/.test(question) ||
+        /\b(?:return|reply|respond|output)\b[^.!?;\n]{0,160}\b(?:only|exact|keys|schema|title|text)\b/i.test(question) ||
+        /\b(?:and|also|then)\s+(?:tell|explain|summari[sz]e|describe|state|compare|answer)\b/i.test(question) ||
+        question
+            .split(/[.!?;\n]/)
+            .some((part) =>
+                /^(?:(?:please|could you|can you|would you|also|then)\s+){0,3}(?:what|why|how|which|who|when|where|tell|show|explain|summari[sz]e|describe|state|compare|answer|list)\b/i.test(
+                    part.trimStart()
+                )
+            ) ||
+        /\b(?:return|give|provide|output)\s+[-+]?\d/i.test(question)
+    )
+}
+
 async function runStep(context, step) {
     const { specialist } = step
     const note = context.stagedNotes?.get(specialist.name)
@@ -3952,7 +3987,10 @@ async function runStep(context, step) {
         step.answerMode === 'synthesis' && specialist.trustedInterpretation === true
             ? `${task}\n\nDelivery contract: return a concise, self-contained synthesis in the requested form, including the essential requested source facts and supported interpretation or actions. On successful validation the runtime will not append an entire factual report. Collect the evidence needed for every requested dimension; an omission from one packet is not proof that the fact is unavailable. Keep only material figures and exact source dates; preserve date precision and never fill in missing date components. Distinguish facts, inference and proposed actions. Do not repeat this delivery contract.`
             : task
-    const documentOptions = { pdfSources: earlierPdfSources.get(step) || [] }
+    const documentOptions = {
+        pdfSources: earlierPdfSources.get(step) || [],
+        missingArtifactPrerequisite: missingArtifactPrerequisites.has(step)
+    }
     const started = Date.now()
     throwIfClient(context)
     emit(context, 'specialist', {
@@ -4548,7 +4586,14 @@ const NATIVE_SPECIALIST_BATCH_LIMIT = 8
 
 // Tool discovery and dispatch share the roster and chat admitted to this turn. Keep
 // the two external sessions alive only for the duration of this delegation.
-async function runNativeSpecialistTools(context, specialist, task, model, soul, { pdfSources = [] } = {}) {
+async function runNativeSpecialistTools(
+    context,
+    specialist,
+    task,
+    model,
+    soul,
+    { pdfSources = [], missingArtifactPrerequisite = false } = {}
+) {
     const { workSignal: signal, assertNativeAuthority: assertCurrent } = context
     const books = specialist.playbooks || []
     const playbookContext = prepareNativePlaybooks(context.roster, specialist, context.chatId, context.turnId)
@@ -4748,6 +4793,15 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul, 
         } else if (shell) register(shell.tool, (args) => shell.execute(args))
         const executionFormats = offlinePython || offlineTerminal ? requestedArtifactFormats(context) : []
         const requiredDownloads = [...new Set([...(nativePdf ? ['pdf'] : []), ...(authoring?.formats || []), ...executionFormats])]
+        const artifactOnlyCompletion =
+            requiredDownloads.length > 0 &&
+            !analyst &&
+            !specialist.trustedOutputs?.length &&
+            !requestedReport &&
+            !callerPresentation &&
+            !plot &&
+            !supplied &&
+            fileOnlyArtifactRequest(context, specialist.name, missingArtifactPrerequisite)
         const used = new Set(handlers.keys())
         const gatewayRole = context.nativePrime || needsAgentLoop(specialist)
         let bridgeAliases
@@ -4893,7 +4947,7 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul, 
         // Preserve any already-admitted tool with this name, including a saved canvas tool.
         const workbookTool = sampler?.workbookTool && !handlers.has('sample_workbook')
         if (workbookTool) register(sampler.workbookTool, (args) => sampler.executeWorkbook(args))
-        const text = await runNativeToolLoop({
+        let text = await runNativeToolLoop({
             messages: specialistPrompt(
                 context,
                 specialist,
@@ -4938,7 +4992,7 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul, 
                                   offlinePython
                                       ? 'Honor the caller and assigned specialist’s tool choice: use offered execute_code with flat files under output/, or an offered renderer with a bare filename when selected.'
                                       : 'Complete the authorized file-generation steps under output/.'
-                              } Verify the actual file before finishing. Preserve completed steps and Python state. A filename or relative link is not a downloadable artifact.`
+                              } Verify the actual file before finishing. Outputs written by a failed cell need a successful actual rewrite; reading them or running a no-op does not commit them for delivery. Preserve completed steps and Python state. A filename or relative link is not a downloadable artifact.`
                           return (
                               missing.length &&
                               `The requested ${missing.join(
@@ -5032,7 +5086,7 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul, 
                     ? 'The isolated browser did not return a completed page report.'
                     : 'The static page reader did not return a completed page report.'
             )
-        if (numeric && !text?.trim() && !specialist.trustedOutputs?.length)
+        if (numeric && !text?.trim() && !specialist.trustedOutputs?.length && !artifactOnlyCompletion)
             throw new HarnessError('empty_output', `Specialist "${specialist.name}" returned an empty answer.`)
         if (plot) {
             const { artifact, text: verified } = plot.finish()
@@ -5043,12 +5097,13 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul, 
         let uploadReport,
             csvReportProduced = false
         const deliveredTypes = new Set()
+        const completedArtifacts = []
         if (pdfOnly && !playbookPdf.artifact()) throw new HarnessError('empty_output', 'The published playbook did not produce a PDF.')
         if (requestedReport && !report?.evidence().length)
             throw new HarnessError('empty_output', 'The selected specialist did not produce the requested CSV report.')
         if (files || requestedReport || pdfOnly) {
             // Only a completed delegation may hand its staged files to Prime.
-            if (context.nativePrime && !text?.trim() && !specialist.trustedOutputs?.length)
+            if (context.nativePrime && !text?.trim() && !specialist.trustedOutputs?.length && !artifactOnlyCompletion)
                 throw new HarnessError('empty_output', `Specialist "${specialist.name}" returned an empty answer.`)
             const artifacts = files ? await files.finish() : []
             if (playbookPdf?.artifact()) artifacts.push(playbookPdf.artifact())
@@ -5065,13 +5120,14 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul, 
                 artifacts.push(...report.finish())
             }
             for (const artifact of artifacts) deliveredTypes.add(artifact.type)
-            const produced = [...artifacts, ...(numeric?.generatedFiles() || [])]
+            const produced = [...artifacts, ...(numeric?.generatedFiles() || []), ...(shell?.generatedFiles?.() || [])]
             if (nativePdf && !produced.some((item) => item.type === 'pdf'))
                 throw new HarnessError('empty_output', 'The requested PDF was not created. No download was published.')
             if (authoring && authoring.formats.some((format) => !produced.some((item) => item.type === format)))
                 throw new HarnessError('empty_output', 'A requested file was not created. No incomplete download set was published.')
             ;(context.turnImages ||= []).push(artifacts.filter((item) => ['png', 'jpeg'].includes(item.type)))
             ;(context.turnFiles ||= []).push(artifacts.filter((item) => !['png', 'jpeg'].includes(item.type)))
+            completedArtifacts.push(...artifacts)
         }
         if (callerPresentation) (context.turnFiles ||= []).push([callerPresentation.finish()])
         const generatedFiles = [...(numeric?.generatedFiles() || []), ...(shell?.generatedFiles?.() || [])]
@@ -5083,6 +5139,20 @@ async function runNativeSpecialistTools(context, specialist, task, model, soul, 
             assertCurrent()
             ;(context.turnImages ||= []).push(generatedFiles.filter((item) => Object.hasOwn(TURN_IMAGE_TYPES, '.' + item.type)))
             ;(context.turnFiles ||= []).push(generatedFiles.filter((item) => !Object.hasOwn(TURN_IMAGE_TYPES, '.' + item.type)))
+            completedArtifacts.push(...generatedFiles)
+        }
+        if (artifactOnlyCompletion && !text?.trim()) {
+            // These are this delegation's typed, validated artifacts, after collection and
+            // delivery registration. Staged names, previous-turn files and model links cannot qualify.
+            assertCurrent()
+            if (!fileOnlyArtifactRequest(context, specialist.name, missingArtifactPrerequisite))
+                throw new HarnessError('empty_output', 'A prerequisite did not complete. No file-only confirmation was created.')
+            if (requiredDownloads.some((format) => !completedArtifacts.some((item) => item.type === format)))
+                throw new HarnessError('empty_output', 'A requested file was not created. No incomplete download set was published.')
+            const names = completedArtifacts
+                .filter((item) => requiredDownloads.includes(item.type))
+                .map((item) => `${item.name} (${item.type.toUpperCase()})`)
+            text = `Created ${[...new Set(names)].join(', ')}. The files are attached for download.`
         }
         if (analyst && !context.nativePrime) attachCapturedAnalystResults(context, specialist, started, firstTool)
         // A single successful journalled operation, in this delegation, established its own numerical answer.
