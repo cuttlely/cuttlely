@@ -1,3 +1,9 @@
+## Reserved PostgreSQL sessions and relation names
+
+Pooled health queries do not keep a separate reserved session active. Send coordinator heartbeats on its actual lock-owning connection, serialize them with member queries and retire the session on a hard heartbeat timeout; rejecting only a timer leaves a driver query pending. Use monotonic diagnostic ages and an explicit safe-field projection, retaining fail-closed admission after loss.
+
+Compare PostgreSQL schema and relation components independently. Quoted case and escaped quotes are significant, and a dot inside quotes belongs to its identifier. Joining parsed components into a string can collide. Reconciliation must retain unmatched selections: an empty saved selection means unrestricted readable tables.
+
 ## Complete provider replay and caller output format
 
 A provider can return several interleaved continuation and function groups in one reply. A single SDK reasoning slot is insufficient. Preserve ordered native frames privately per model and invocation, account for their context size, and test the actual SDK in both streaming modes. Zero-data-retention conversion and admitted argument compaction need their own preservation fixtures. An empty alternate-model fallback field does not rule out internal JSON tool fallback; inspect the safe rejection diagnostic before blaming SQL or rendering. Load cross-package integration fixtures through the existing production bridge and isolate their application storage; keep the architectural boundaries intact. Keep provider-specific synthetic initialization in the fixture layer, outside provider-neutral harness source; do not weaken source scans or hide credential field names. A disabled-streaming SDK can yield a plain message rather than a concatenating chunk. Normalize that message before returning it, preserve accumulated text, and return the same private-frame-owned reply rather than an object-spread copy.

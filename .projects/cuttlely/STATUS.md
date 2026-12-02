@@ -1,3 +1,13 @@
+## PostgreSQL coordinator and identifier maintenance
+
+Commit `7259bed8` adds a five-minute SQL heartbeat on the storage coordinator's reserved PostgreSQL session. One heartbeat has a ten-second bound; it never queues behind active member queries, and arriving member work waits for that one flight. Timeout discards the actual session, while loss retains sticky API admission and health failures without automatic reconnection. Closure and failure stop the timer. Diagnostics contain only a bounded driver code, monotonic connection/query ages and an optional backend PID.
+
+The coordinator adapter and health-probe tests pass 16 cases; the storage and migration regressions pass 17 without skips. An isolated PostgreSQL/TCP proxy confirms that reserved-session SQL prevents simulated idle expiry, separate pooled health traffic does not, and a silent heartbeat response is bounded with physical client retirement and no queued queries. This simulation does not establish the cause of an external incident.
+
+Commit `4b7481ba` reconciles PostgreSQL table-picker selections by schema/name identity. Equivalent quoted spellings deduplicate; quoted case, embedded quotes, dots and UTF-8 names retain their identities. Missing selections stay visible and restrictive after refresh, including empty or failed discovery. Listed counts and retained unlisted counts are separate. Runtime lookup compares both identifier components and folds valid unquoted bare identifiers while preserving exact selected-only free-form labels.
+
+The picker helpers, actual DOM behavior and generic dropdown regressions pass 18 cases. The complete Analyst relation suite passed 157 cases with one PostgreSQL-version-specific skip before the final bare-name correction; all five affected final-source cases then passed, including real PostgreSQL lookup and selected-table refusals. Independent review found no blocker. The current website build checks 112 pages and 17,865 internal links. Product version remains 2.0.1; combined full verification, expanded harness checks, actual security-summary clearance, CI images, canonical 2.0.2 preparation and hosted QA remain pending. No 2.0.2 artifact has been published.
+
 ## Native replay and caller JSON candidate
 
 The follow-up at `66b3d3d2` retains every Responses continuation group in order with streaming enabled or disabled, including zero-data-retention replay, while keeping provider state private and preserving context limits and tool pairing. Caller-requested valid JSON from verified unmapped sources survives source grounding without a row-report footer; source provenance and literal validation remain required. Ordinary reports and source-owned mapped outputs retain their existing paths.
