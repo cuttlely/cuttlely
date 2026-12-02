@@ -8,7 +8,7 @@ Requires Node.js 20 or newer, and Docker.
 
 The launcher normally keeps SQLite and files in a Docker volume. Back up that volume and the original installation key before updating. For a host with disposable application storage, 1.7.15 can recover from PostgreSQL alone or with a private S3-compatible bucket. Migrate the original database and local files before replacing an existing SQLite installation. [Storage modes and migration procedures](https://github.com/cuttlely/cuttlely/blob/main/docs/how-to/postgres-side-stores.md).
 
-**Upcoming** · **2.0.2 restores PDF, PowerPoint, Word, Excel, CSV and PNG authoring in the versioned Docker image.** Existing Code Execution and File Access permissions apply. Standard server deployments use on-demand native role checks. Standard images also include isolated general Python and Bash execution using saved role permissions, without per-role worker enrollment. [Configuration](https://cuttlely.com/docs/reference/kraken-native-runtime/#create-downloadable-documents-and-images) · [Mixed-team checks](https://cuttlely.com/docs/reference/kraken-native-runtime/#trying-a-mixed-team-on-demand) · [Python and shell](https://cuttlely.com/docs/reference/kraken-native-runtime/#run-saved-shell-and-python-workloads-offline).
+**2.0.2 restores PDF, PowerPoint, Word, Excel, CSV and PNG authoring in the versioned Docker image.** Existing Code Execution and File Access permissions apply. Standard server deployments use on-demand native role checks. Standard images also include isolated general Python and Bash execution using saved role permissions, without per-role worker enrollment. [Configuration](https://cuttlely.com/docs/reference/kraken-native-runtime/#create-downloadable-documents-and-images) · [Mixed-team checks](https://cuttlely.com/docs/reference/kraken-native-runtime/#trying-a-mixed-team-on-demand) · [Python and shell](https://cuttlely.com/docs/reference/kraken-native-runtime/#run-saved-shell-and-python-workloads-offline).
 
 ## Start
 
@@ -18,10 +18,10 @@ npx cuttlely start
 
 That pulls `ghcr.io/cuttlely/cuttlely`, tagged with the same version as the `cuttlely` package you ran, keeps data in the Docker volume `cuttlely-data`, publishes port **43117**, waits until `http://127.0.0.1:43117/api/v1/ping` answers `pong`, prints `http://localhost:43117`, and opens it.
 
-The `2.0.1` pin below selects the 2.0.1 maintenance release. The 1.7.0 security-exception upgrade requirements still apply. Back up the database, encryption key and settings first. Only the designated instance operator can change service settings; legacy installs without a verified host binding claim explicitly in Server settings with a code from the hosting dashboard or Docker/Compose logs. Routine operator lifecycle is in the panel; the CLI is emergency recovery. Enforcement stays Off by default. Read the [upgrade warnings](https://cuttlely.com/docs/upgrading/) and [operator recovery guide](https://cuttlely.com/docs/how-to/instance-operator/) before deployment.
+The `2.0.2` pin below selects the 2.0.2 maintenance release. The 1.7.0 security-exception upgrade requirements still apply. Back up the database, encryption key and settings first. Only the designated instance operator can change service settings; legacy installs without a verified host binding claim explicitly in Server settings with a code from the hosting dashboard or Docker/Compose logs. Routine operator lifecycle is in the panel; the CLI is emergency recovery. Enforcement stays Off by default. Read the [upgrade warnings](https://cuttlely.com/docs/upgrading/) and [operator recovery guide](https://cuttlely.com/docs/how-to/instance-operator/) before deployment.
 
 ```bash
-npx cuttlely start --port 8080 --tag 2.0.1 --env-file .env --no-open
+npx cuttlely start --port 8080 --tag 2.0.2 --env-file .env --no-open
 ```
 
 | Flag         | Meaning                                                                  |

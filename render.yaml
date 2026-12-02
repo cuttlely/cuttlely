@@ -53,7 +53,7 @@ services:
       # Start at 2c-4g for general use. Concurrent evaluations and Chromium may need 2c-8g.
       plan: 1c-2g
       image:
-          url: ghcr.io/cuttlely/cuttlely:2.0.1
+          url: ghcr.io/cuttlely/cuttlely:2.0.2
       # Image-backed services require an explicit deploy; moving a tag does not deploy it.
       autoDeployTrigger: 'off'
       # Application liveness keeps UI traffic available during agent runtime recovery.
