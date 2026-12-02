@@ -96,13 +96,15 @@ test(
             assert.equal(calls.filter((call) => call.name === 'terminal').length, 1)
             const csv = run.artifacts.find((artifact) => artifact.name === 'result.csv')
             assert.ok(csv, JSON.stringify(run.artifacts))
-            assert.equal(typeof csv.base64, 'string', 'inline predictions and synchronous runs retain verified file bytes')
-            assert.equal(Buffer.from(csv.base64, 'base64').toString(), 'value,2\n')
             if (downloadRequired) {
+                assert.equal(csv.bytes, 8)
                 assert.ok(csv.downloadUrl, JSON.stringify(csv))
                 const download = await fetch(base + csv.downloadUrl, { headers: { cookie, 'x-request-from': 'internal' } })
                 assert.equal(download.status, 200)
                 assert.equal(await download.text(), 'value,2\n')
+            } else {
+                assert.equal(typeof csv.base64, 'string', 'inline predictions and synchronous runs retain verified file bytes')
+                assert.equal(Buffer.from(csv.base64, 'base64').toString(), 'value,2\n')
             }
         }
         worker = spawn(
