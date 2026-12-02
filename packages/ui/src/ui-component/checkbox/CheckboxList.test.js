@@ -43,7 +43,10 @@ describe('PostgreSQL table picker selections', () => {
         const name = 'external_source__gainsight."user"'
         const old = 'external_source__gainsight.user'
         const choices = [{ name }, { name: 'external_source__gainsight."User"' }]
-        await render(JSON.stringify([old, '"external_source__gainsight"."user"', 'public.gone']), choices)
+        await render(
+            JSON.stringify([old, '"external_source__gainsight"."user"', ' "external_source__gainsight" . "user" ', 'public.gone']),
+            choices
+        )
         expect(checkbox(name).checked).toBe(true)
         expect(checkbox(choices[1].name).checked).toBe(false)
         expect(checkbox(old)).toBeUndefined()

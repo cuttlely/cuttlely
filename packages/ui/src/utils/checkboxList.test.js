@@ -90,6 +90,24 @@ describe('checkbox list', () => {
         }
     })
 
+    it('reconciles SQL whitespace outside identifiers while retaining whitespace inside quotes', () => {
+        const listed = [{ name: 'public."user"' }, { name: '" public "." user "' }, { name: '"a . b"."say ""hi"" "' }]
+        const saved = [
+            ' public.user ',
+            'public . user',
+            '\t"public"\r\n.\f"user"\v',
+            ' " public " . " user " ',
+            ' "a . b" . "say ""hi"" " '
+        ]
+        expect(reconcileNames(saved, listed)).toEqual(listed.map((choice) => choice.name))
+        expect(missingNames(saved, listed)).toEqual([])
+        expect(selectionSummary(saved, listed)).toBe('3 of 3 ticked. Queries that read anything else are refused.')
+        expect(relationNameKey(' public . "User" ')).not.toBe(relationNameKey('public.user'))
+        const malformed = ['public .', 'pub lic.user', 'public..user', 'public . "unfinished']
+        expect(reconcileNames(malformed, listed)).toEqual(malformed)
+        expect(missingNames(malformed, listed)).toEqual(malformed)
+    })
+
     it('retains genuinely missing and unrecognized selections, including an empty discovery', () => {
         const saved = ['public."User"', 'public.gone', 'unrecognized saved selection']
         expect(reconcileNames(saved, [{ name: 'public."user"' }])).toEqual(saved)

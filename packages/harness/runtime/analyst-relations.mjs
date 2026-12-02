@@ -168,7 +168,8 @@ class ScopeRefusal extends Error {
 
 const IDENT = String.raw`(?:[A-Za-z_\u0080-\uffff][A-Za-z0-9_$\u0080-\uffff]*|"(?:[^"\u0000]|"")+")`
 const BARE_IDENTIFIER = new RegExp(`^${IDENT}$`)
-const QUALIFIED = new RegExp(`^${IDENT}\\.${IDENT}$`)
+const SQL_SPACE = String.raw`[ \t\r\n\f\v]*`
+const QUALIFIED = new RegExp(`^${SQL_SPACE}(${IDENT})${SQL_SPACE}\\.${SQL_SPACE}(${IDENT})${SQL_SPACE}$`)
 
 // One reader for the node's saved selection, shared with the node and the server: runtime/node-guard.cjs.
 export const parseRelationSelection = nodeGuard.parseRelationSelection
@@ -309,7 +310,7 @@ function unquote(part) {
 }
 
 function nameParts(name) {
-    const match = String(name).match(new RegExp(`^(${IDENT})\\.(${IDENT})$`))
+    const match = String(name).match(QUALIFIED)
     return match ? [unquote(match[1]), unquote(match[2])] : null
 }
 

@@ -4,7 +4,8 @@
 // PostgreSQL folds unquoted ASCII letters, but preserves every character inside quoted identifiers.
 // Parse the two identifiers together: a dot or doubled quote inside a quoted name is part of that name.
 const IDENTIFIER = '(?:[A-Za-z_\\u0080-\\uffff][A-Za-z0-9_$\\u0080-\\uffff]*|"(?:[^"\\u0000]|"")+")'
-const QUALIFIED_NAME = new RegExp(`^(${IDENTIFIER})\\.(${IDENTIFIER})$`)
+const SQL_SPACE = '[ \\t\\r\\n\\f\\v]*'
+const QUALIFIED_NAME = new RegExp(`^${SQL_SPACE}(${IDENTIFIER})${SQL_SPACE}\\.${SQL_SPACE}(${IDENTIFIER})${SQL_SPACE}$`)
 
 export function relationNameKey(name) {
     const text = String(name)
