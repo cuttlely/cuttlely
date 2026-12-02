@@ -94,7 +94,7 @@
         "tar-fs": "3.1.1",
         "unset-value": "2.0.1",
         "webpack-dev-middleware": "7.4.2",
-        "ws": "8.22.0",
+        "ws": "8.23.1",
         "xlsx": "0.18.5",
         "uuid": "^11.1.1",
         "@tootallnate/once": ">=3.0.1",
