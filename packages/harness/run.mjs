@@ -3472,13 +3472,49 @@ export function verifiedMonetaryQueryReadout(specialist, captured, text) {
     )
 }
 
+// Mask quoted data and code in one forward pass. Unterminated spans stay masked
+// through the end, so incomplete quoted text cannot establish caller format intent.
+// The production caller supplies its already-coerced request string.
+export function callerDirectiveText(text) {
+    const outside = []
+    let quote = ''
+    let escaped = false
+    const word = (character) =>
+        (character >= 'a' && character <= 'z') ||
+        (character >= 'A' && character <= 'Z') ||
+        (character >= '0' && character <= '9') ||
+        character === '_'
+    for (let index = 0; index < text.length; index += 1) {
+        const character = text[index]
+        if (quote) {
+            if (escaped) escaped = false
+            else if ((quote === '"' || quote === "'") && character === '\\') escaped = true
+            else if (quote === '```') {
+                if (character === '`' && text[index + 1] === '`' && text[index + 2] === '`') {
+                    quote = ''
+                    index += 2
+                }
+            } else if (character === quote && (quote !== "'" || !word(text[index + 1]))) quote = ''
+            continue
+        }
+        if (character === '`') {
+            quote = text[index + 1] === '`' && text[index + 2] === '`' ? '```' : '`'
+            if (quote === '```') index += 2
+        } else if (character === '"' || character === '“' || (character === "'" && !word(text[index - 1]))) {
+            quote = character === '“' ? '”' : character
+        } else {
+            outside.push(character)
+            continue
+        }
+        outside.push(' ')
+    }
+    return outside.join('')
+}
+
 // A caller's JSON projection is still validated as an interpretation of the actual source. This exception
 // prevents the legacy row presenter from replacing its syntax; it does not override source-owned reports.
 export function verifiedCallerJsonProjection(request, specialist, captured, text) {
-    const directive = String(request || '').replace(
-        /```[\s\S]*?(?:```|$)|`[^`]*`|"(?:\\.|[^"\\])*"|“[^”]*”|(?<!\w)'(?:\\.|[^'\\])*'(?!\w)/g,
-        ' '
-    )
+    const directive = callerDirectiveText(String(request || ''))
     if (
         !/\b(?:return|reply|respond|output|provide)\s+(?:(?:the\s+(?:answer|result)\s+)?(?:as|in|with)\s+)?(?:only\s+)?json\b/i.test(
             directive

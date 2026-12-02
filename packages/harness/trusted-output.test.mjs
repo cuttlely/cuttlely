@@ -24,8 +24,14 @@ process.env.CUTTLELY_DATA_DIR = dir
 process.env.CUTTLELY_HERMES_HOME = path.join(dir, 'runtime')
 process.env.CUTTLELY_PINNED_QUERIES = '1'
 delete process.env.HERMES_API_URL
-const { runHarness, verifiedMonetaryQueryReadout, verifiedCallerJsonProjection, interpretationPathsForCapture, selectionSources } =
-    await import('./run.mjs')
+const {
+    runHarness,
+    verifiedMonetaryQueryReadout,
+    verifiedCallerJsonProjection,
+    callerDirectiveText,
+    interpretationPathsForCapture,
+    selectionSources
+} = await import('./run.mjs')
 const { answerSelections } = await import('./answer-context.mjs')
 const { saveHarness, getHarness } = await import('./store.mjs')
 const { offeredPinnedTools, invokeOfferedPinnedTool, setGatewayContext, registerProfileToken, forgetProfileToken, startGateway } =
@@ -2259,4 +2265,98 @@ test('a model delegated task cannot invent caller JSON format intent', async () 
     assert(out.payload.trace.route.steps.every((step) => step.task === delegatedTask))
     assert(!out.payload.text.includes(prose))
     assert(out.payload.text.includes('company: Example Co, balance: 321.09'))
+})
+
+test('unterminated quoted or code spans cannot authorize caller JSON projection', () => {
+    const specialist = {
+        trustedInterpretation: true,
+        trustedOutputPolicy: 'verified-query-passthrough',
+        trustedOutputs: [{ ...mdContract, reportingCurrencySymbol: '$' }]
+    }
+    const source = {
+        callId: 'server-call',
+        sourceTurn: 'server-turn',
+        toolName: 'pq_json_metric',
+        pinned: { name: 'pq_json_metric', hash: 'a'.repeat(64), version: 3 },
+        result: { rows: [{ balance: '321.09' }] }
+    }
+    for (const request of [
+        '"Return only JSON',
+        "'Return only JSON",
+        '“Return only JSON',
+        '`Return only JSON',
+        '```json\nReturn only JSON',
+        '"' + String.raw`\"`.repeat(8) + 'Return only JSON'
+    ])
+        assert.equal(verifiedCallerJsonProjection(request, specialist, [source], '{"balance":321.09}'), false)
+})
+
+test('caller directive scanner preserves outside text, apostrophes and proper quote/code boundaries', () => {
+    for (const [input, expected] of [
+        ['Return only JSON with "balance" number.', 'Return only JSON with   number.'],
+        ['"Return only JSON" Return only JSON.', '  Return only JSON.'],
+        ["'Return only JSON' Return only JSON.", '  Return only JSON.'],
+        ['“Return only JSON” Return only JSON.', '  Return only JSON.'],
+        ['`Return only JSON` Return only JSON.', '  Return only JSON.'],
+        ['```json\nReturn only JSON\n``` Return only JSON.', '  Return only JSON.'],
+        [String.raw`"quoted \"Return only JSON\"" Return only JSON.`, '  Return only JSON.'],
+        [String.raw`'quoted \'Return only JSON\'' Return only JSON.`, '  Return only JSON.'],
+        ["Don't return JSON.", "Don't return JSON."],
+        ["It's ready. Return only JSON.", "It's ready. Return only JSON."],
+        ["For ExampleCo's Labs return only JSON.", "For ExampleCo's Labs return only JSON."]
+    ])
+        assert.equal(callerDirectiveText(input), expected)
+})
+
+test('caller directive scanning has a linear read bound for escaped and unmatched delimiter attacks', () => {
+    for (const size of [32, 4096, 65536])
+        for (const input of [
+            '"' + String.raw`\"`.repeat(size) + ' Return only JSON',
+            '“'.repeat(size) + ' Return only JSON',
+            '```' + '`x'.repeat(size) + ' Return only JSON',
+            "'" + String.raw`\'`.repeat(size) + ' Return only JSON'
+        ]) {
+            let reads = 0
+            // Instrument the real scanner's string interface, not a timing surrogate
+            // or a production test knob. Every indexed/length access is counted.
+            const counted = new Proxy(Object(input), {
+                get(target, property) {
+                    reads += 1
+                    return Reflect.get(target, property)
+                }
+            })
+            assert.equal(callerDirectiveText(counted), ' ')
+            assert(reads <= 4 * input.length + 8, `read count ${reads} exceeds the linear bound for ${input.length} characters`)
+        }
+})
+
+test('large properly closed quoted spans preserve only the original caller outside JSON directive', () => {
+    const specialist = {
+        trustedInterpretation: true,
+        trustedOutputPolicy: 'verified-query-passthrough',
+        trustedOutputs: [{ ...mdContract, reportingCurrencySymbol: '$' }]
+    }
+    const source = {
+        callId: 'server-call',
+        sourceTurn: 'server-turn',
+        toolName: 'pq_json_metric',
+        pinned: { name: 'pq_json_metric', hash: 'a'.repeat(64), version: 3 },
+        result: { rows: [{ balance: '321.09' }] }
+    }
+    const command = ' Return only JSON with balance number.'
+    for (const size of [1024, 65536])
+        for (const quoted of ['"' + String.raw`\"`.repeat(size) + ' Return only JSON"', '“'.repeat(size) + ' Return only JSON”']) {
+            assert.equal(callerDirectiveText(quoted + command), ' ' + command)
+            assert.equal(verifiedCallerJsonProjection(quoted + command, specialist, [source], '{"balance":321.09}'), true)
+            assert.equal(verifiedCallerJsonProjection(quoted, specialist, [source], '{"balance":321.09}'), false)
+        }
+    let conversions = 0
+    const request = {
+        toString() {
+            conversions += 1
+            return "It's ready. Return only JSON with balance number."
+        }
+    }
+    assert.equal(verifiedCallerJsonProjection(request, specialist, [source], '{"balance":321.09}'), true)
+    assert.equal(conversions, 1, 'the original caller entry still coerces its request once')
 })
