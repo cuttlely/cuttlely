@@ -1,3 +1,10 @@
+## Native Responses replay and caller JSON
+
+-   `FlowiseChatOpenAI.ts` keeps complete successful nonstream provider output in invocation-scoped private state before SDK conversion; `model.mjs` replays ordered native frames only to their originating model and preserves call pairing and context accounting.
+-   `runtime/native-responses-output.test.mjs` uses the actual owned wrapper and pinned SDK for streaming, nonstreaming, concurrent calls, zero-data-retention, opacity, pairing, JSON and saved-declaration compaction. The existing continuation and pairing fixtures remain required.
+-   `run.mjs` preserves source-validated JSON requested by the original caller; `trusted-output.test.mjs` covers actual stamped-pin and guarded-query execution, supported types, invalid values, missing provenance, ordinary reports, mapped output and delegated-format negatives.
+-   `CHANGELOG.md`, `docs/upgrading.md` and the native runtime reference describe the correction and required private replay without changing saved model settings or query permissions.
+
 ## Prebuilt Render deployment
 
 -   `render.yaml` selects the published stable application image with `runtime: image` and explicit deployment, retaining the existing service, database, disk, environment and health settings.

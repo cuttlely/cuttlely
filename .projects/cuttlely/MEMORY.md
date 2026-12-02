@@ -1,3 +1,9 @@
+## Complete provider replay and caller output format
+
+A provider can return several interleaved continuation and function groups in one reply. A single SDK reasoning slot is insufficient. Preserve ordered native frames privately per model and invocation, account for their context size, and test the actual SDK in both streaming modes. Zero-data-retention conversion and admitted argument compaction need their own preservation fixtures. An empty alternate-model fallback field does not rule out internal JSON tool fallback; inspect the safe rejection diagnostic before blaming SQL or rendering.
+
+A valid caller JSON projection can be lost before literal validation if a generic row presenter mistakes it for a raw source packet. Preserve only original-caller format intent backed by the existing verified receipts and literal checks, then keep the same protected output validation. A model delegation cannot authorize a different caller format, and mapped source reports keep their own rendering.
+
 ## Trusted asset preparation and guest execution
 
 Separate trusted image-asset preparation from the fixed guest execution and response budgets. A root-only acknowledgment may confirm only the full template, validated devices and ownership; actual confinement, isolated execution and confirmed retirement must still pass before readiness. Give preparation and receipt their own absolute deadlines, reject malformed or extra frames before sending source, and restore alarm state on success or failure. Fixed phase and elapsed-time diagnostics support a later host qualification; an engineering timeout is not a measured latency guarantee or proof of the underlying delay.
