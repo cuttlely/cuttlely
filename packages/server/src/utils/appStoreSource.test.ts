@@ -1,4 +1,5 @@
 import { changeSideStores, closeSideStores, makeAppStoreSource, registerAppStoreSource, sideStoreAdmission } from './appStoreSource'
+import { EventEmitter } from 'events'
 
 function fakeDataSource(fail = false) {
     const runners: any[] = []
@@ -129,4 +130,83 @@ it('distinguishes coordinator loss from storage maintenance in API responses', a
     } finally {
         await closeSideStores()
     }
+})
+
+function reservedConnection() {
+    const client = Object.assign(new EventEmitter(), {
+        processID: 1234,
+        query: jest.fn(async (_sql: string, _params: unknown[]) => ({ rows: [{ ok: true }], fields: [], rowCount: 1 }))
+    })
+    const release = jest.fn()
+    const obtainMasterConnection = jest.fn(async () => [client, release])
+    return {
+        client,
+        release,
+        obtainMasterConnection,
+        dataSource: { options: { type: 'postgres' }, driver: { obtainMasterConnection } } as any
+    }
+}
+
+it('tracks only safe diagnostics and successful queries on the reserved PostgreSQL connection', async () => {
+    const { client, dataSource, obtainMasterConnection } = reservedConnection()
+    const session = await makeAppStoreSource(dataSource).session()
+    try {
+        expect(session.diagnostics()).toEqual({
+            driverCode: null,
+            connectionAgeMs: expect.any(Number),
+            lastSuccessfulQueryAgeMs: null,
+            backendPid: 1234
+        })
+        await session.execute('SELECT $1', ['synthetic-private-value'])
+        expect(client.query).toHaveBeenCalledWith('SELECT $1', ['synthetic-private-value'])
+        expect(session.diagnostics()).toEqual({
+            driverCode: null,
+            connectionAgeMs: expect.any(Number),
+            lastSuccessfulQueryAgeMs: expect.any(Number),
+            backendPid: 1234
+        })
+        const sensitive = Object.assign(new Error('postgres://private:password@host/db'), {
+            code: 'ECONNRESET',
+            detail: 'private SQL params'
+        })
+        expect(session.diagnostics(sensitive).driverCode).toBe('ECONNRESET')
+        expect(JSON.stringify(session.diagnostics(sensitive))).not.toMatch(/password|postgres:|params|host/)
+        expect(session.diagnostics({ code: 'secret\nvalue' }).driverCode).toBeNull()
+        expect(obtainMasterConnection).toHaveBeenCalledTimes(1)
+    } finally {
+        session.release()
+    }
+})
+
+it.each(['error', 'end'])('marks a reserved PostgreSQL %s once, refuses reuse and never reconnects', async (event) => {
+    const { client, dataSource, release, obtainMasterConnection } = reservedConnection()
+    const session = await makeAppStoreSource(dataSource).session()
+    const notify = jest.fn()
+    session.onLost(notify)
+    const error = Object.assign(new Error('sensitive connection details'), { code: 'ECONNRESET' })
+    client.emit(event, error)
+    client.emit(event, error)
+    expect(notify).toHaveBeenCalledTimes(1)
+    expect(session.diagnostics().driverCode).toBe(event === 'error' ? 'ECONNRESET' : null)
+    await expect(session.execute('SELECT 1')).rejects.toThrow()
+    expect(client.query).not.toHaveBeenCalled()
+    session.release()
+    session.release()
+    expect(release).toHaveBeenCalledTimes(1)
+    expect(release).toHaveBeenCalledWith(expect.any(Error))
+    expect(client.listenerCount('error')).toBe(0)
+    expect(client.listenerCount('end')).toBe(0)
+    expect(obtainMasterConnection).toHaveBeenCalledTimes(1)
+})
+
+it('discards a timed-out reserved session once and refuses any later query', async () => {
+    const { client, dataSource, release } = reservedConnection()
+    const session = await makeAppStoreSource(dataSource).session()
+    const timeout = Object.assign(new Error('The coordinator heartbeat timed out.'), { code: 'ETIMEDOUT' })
+    session.release(timeout)
+    session.release()
+    expect(release).toHaveBeenCalledTimes(1)
+    expect(release).toHaveBeenCalledWith(timeout)
+    await expect(session.execute('SELECT 1')).rejects.toThrow(/closed/)
+    expect(client.query).not.toHaveBeenCalled()
 })

@@ -5,6 +5,7 @@ import { SettingsError } from '../settings/service'
 import type { NextFunction, Request, Response } from 'express'
 import path from 'path'
 import { pathToFileURL } from 'url'
+import { performance } from 'perf_hooks'
 import { DataSource, QueryRunner } from 'typeorm'
 import type { PostgresDriver } from 'typeorm/driver/postgres/PostgresDriver'
 
@@ -13,6 +14,12 @@ import type { PostgresDriver } from 'typeorm/driver/postgres/PostgresDriver'
 const importEsm = new Function('specifier', 'return import(specifier)') as (specifier: string) => Promise<any>
 
 type Log = { info: (message: string) => void; warn: (message: string) => void; error: (message: string) => void }
+type SessionDiagnostics = {
+    driverCode: string | null
+    connectionAgeMs: number
+    lastSuccessfulQueryAgeMs: number | null
+    backendPid?: number
+}
 export type AppStoreSource = {
     dialect: string
     session: () => Promise<{
@@ -21,6 +28,7 @@ export type AppStoreSource = {
             params?: unknown[]
         ) => Promise<{ rows: any[]; fields: { name: string; dataTypeID: number }[]; affected: number }>
         onLost: (listener: () => void) => void
+        diagnostics: (error?: unknown) => SessionDiagnostics
         release: (error?: Error) => void
     }>
     query: (sql: string, params?: unknown[]) => Promise<any[]>
@@ -43,24 +51,47 @@ export function makeAppStoreSource(dataSource: DataSource): AppStoreSource {
             if (dialect !== 'postgres') throw new Error('ETL sessions require PostgreSQL.')
             const driver = dataSource.driver as PostgresDriver
             const [client, release] = await driver.obtainMasterConnection()
+            const connectedAt = performance.now()
+            let lastSuccessfulQueryAt: number | undefined
             let lost: Error | undefined
+            let released = false
             let notify: (() => void) | undefined
             const onError = (error: Error) => {
+                if (lost || released) return
                 lost = error
                 notify?.()
             }
+            const onEnd = () => onError(new Error('The reserved PostgreSQL session ended.'))
             client.on('error', onError)
+            client.on('end', onEnd)
             return {
                 onLost: (listener) => {
                     notify = listener
                     if (lost) listener()
                 },
+                diagnostics: (error = lost) => {
+                    const now = performance.now()
+                    const code = (error as { code?: unknown })?.code
+                    return {
+                        driverCode: typeof code === 'string' && /^(?:[A-Z0-9]{5}|E[A-Z0-9_]{1,31})$/.test(code) ? code : null,
+                        connectionAgeMs: Math.max(0, Math.floor(now - connectedAt)),
+                        lastSuccessfulQueryAgeMs:
+                            lastSuccessfulQueryAt === undefined ? null : Math.max(0, Math.floor(now - lastSuccessfulQueryAt)),
+                        ...(Number.isSafeInteger(client.processID) && client.processID > 0 ? { backendPid: client.processID } : {})
+                    }
+                },
                 async execute(sql, params = []) {
+                    if (lost) throw lost
+                    if (released) throw new Error('The reserved PostgreSQL session is closed.')
                     const result = await client.query(sql, params)
+                    lastSuccessfulQueryAt = performance.now()
                     return { rows: result.rows, fields: result.fields, affected: result.rowCount ?? 0 }
                 },
                 release: (error) => {
+                    if (released) return
+                    released = true
                     client.removeListener('error', onError)
+                    client.removeListener('end', onEnd)
                     release(error || lost)
                 }
             }

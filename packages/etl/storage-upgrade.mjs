@@ -14,6 +14,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
+import { performance } from 'node:perf_hooks'
 import { configureHarnessPostgres } from '../harness/side-store-postgres.mjs'
 import { harnessPgConfig, registerSideSchema } from '../harness/side-store-identity.mjs'
 import { hasActiveTryProfiles } from '../harness/profile.mjs'
@@ -64,10 +65,36 @@ export async function startStorageUpgrade({
     blobTarget = 'postgres',
     versionHistory,
     onJobsStopped = () => {},
-    newPostgresApplication = false
+    newPostgresApplication = false,
+    heartbeatIntervalMs = 5 * 60 * 1000,
+    heartbeatTimeoutMs = 10 * 1000
 }) {
     const member = await source.session()
-    const q = async (sql, params = []) => (await member.execute(sql, params)).rows
+    const connectedAt = performance.now()
+    let lastSuccessfulQueryAt = null
+    let pendingQueries = 0
+    let heartbeatTimer = null
+    let heartbeatFlight = null
+    let cancelHeartbeat = null
+    let closing = false
+    const execute = async (sql, params = []) => {
+        // A heartbeat never queues behind storage work. Storage work arriving during
+        // its one bounded query waits here instead of accumulating in the pg client.
+        if (heartbeatFlight) await heartbeatFlight
+        if (memberLost)
+            throw Object.assign(new Error(failure?.message || 'The storage coordinator is closed.'), {
+                code: failure?.code || 'coordinator_closed'
+            })
+        pendingQueries++
+        try {
+            const result = await member.execute(sql, params)
+            lastSuccessfulQueryAt = performance.now()
+            return result
+        } finally {
+            pendingQueries--
+        }
+    }
+    const q = async (sql, params = []) => (await execute(sql, params)).rows
     let state = { phase: 'sqlite', files: [] }
     const leases = new Set()
     async function tryLease(key) {
@@ -114,16 +141,89 @@ export async function startStorageUpgrade({
         if (blocked) gate.close(failure)
         else gate.open()
     }
-    function fail(code, message) {
+    function fail(code, message, diagnostics) {
         if (failure) return
         failure = { code, message }
+        clearTimeout(heartbeatTimer)
+        heartbeatTimer = null
         maintenance(true)
-        log.error?.(`${code}: ${message}`)
+        log.error?.(`${code}: ${message}${diagnostics ? ` ${JSON.stringify(diagnostics)}` : ''}`)
     }
-    member.onLost?.(() => {
+    function connectionLost(error) {
+        if (memberLost) return
         memberLost = true
-        fail('coordinator_connection_lost', 'The storage coordinator lost its PostgreSQL connection. Restart Cuttlely to restore service.')
-    })
+        const now = performance.now()
+        const observed = member.diagnostics?.(error)
+        const age = (value, fallback) => (Number.isSafeInteger(value) && value >= 0 ? value : fallback)
+        const code = observed?.driverCode || error?.code
+        const diagnostics = {
+            driverCode: typeof code === 'string' && /^(?:[A-Z0-9]{5}|E[A-Z0-9_]{1,31})$/.test(code) ? code : null,
+            connectionAgeMs: age(observed?.connectionAgeMs, Math.max(0, Math.floor(now - connectedAt))),
+            lastSuccessfulQueryAgeMs: age(
+                observed?.lastSuccessfulQueryAgeMs,
+                lastSuccessfulQueryAt === null ? null : Math.max(0, Math.floor(now - lastSuccessfulQueryAt))
+            ),
+            ...(Number.isSafeInteger(observed?.backendPid) && observed.backendPid > 0 ? { backendPid: observed.backendPid } : {})
+        }
+        fail(
+            'coordinator_connection_lost',
+            'The storage coordinator lost its PostgreSQL connection. Restart Cuttlely to restore service.',
+            diagnostics
+        )
+        cancelHeartbeat?.(error || new Error('The reserved PostgreSQL session ended.'))
+    }
+    member.onLost?.(() => connectionLost())
+    function scheduleHeartbeat() {
+        if (closing || failure) return
+        heartbeatTimer = setTimeout(runHeartbeat, heartbeatIntervalMs)
+        heartbeatTimer.unref?.()
+    }
+    async function runHeartbeat() {
+        heartbeatTimer = null
+        if (closing || failure) return
+        // Storage copying may spend a long time on files or other pooled sessions.
+        // It is safe to ping while that work is active, provided this member is idle.
+        if (pendingQueries) return scheduleHeartbeat()
+        heartbeatFlight = (async () => {
+            let deadline
+            try {
+                await Promise.race([
+                    Promise.resolve().then(() => {
+                        if (closing || memberLost) throw new Error('The storage coordinator is closed.')
+                        return member.execute('SELECT 1')
+                    }),
+                    new Promise((_, reject) => {
+                        cancelHeartbeat = reject
+                        deadline = setTimeout(
+                            () => reject(Object.assign(new Error('The coordinator heartbeat timed out.'), { code: 'ETIMEDOUT' })),
+                            heartbeatTimeoutMs
+                        )
+                        deadline.unref?.()
+                    })
+                ])
+                lastSuccessfulQueryAt = performance.now()
+            } catch (error) {
+                if (closing) memberLost = true
+                else connectionLost(error)
+                // Discard the reserved connection: racing a pg query alone would
+                // leave its active query and subsequent work pending indefinitely.
+                try {
+                    await member.release(error)
+                } catch {
+                    // Admission stays closed even if disposal itself fails.
+                }
+            } finally {
+                clearTimeout(deadline)
+                cancelHeartbeat = null
+            }
+        })()
+        try {
+            await heartbeatFlight
+        } finally {
+            heartbeatFlight = null
+            scheduleHeartbeat()
+        }
+    }
     function closeStores() {
         closeDb()
         closeQueueDb()
@@ -154,7 +254,7 @@ export async function startStorageUpgrade({
             selectPredictionFiles(predictionFiles || files)
             selectFiles?.(files)
             setDashStore(await openPostgresDashStore(source))
-            if (!state.pilot) await registerSideSchema((sql, params = []) => member.execute(sql, params), 'cuttlely_dashflows')
+            if (!state.pilot) await registerSideSchema(execute, 'cuttlely_dashflows')
         } else {
             selectEtlBackend(null)
             configureHarnessPostgres(null)
@@ -789,6 +889,7 @@ export async function startStorageUpgrade({
             refuse('Start the web application and complete its storage upgrade before starting this worker.')
         maintenance(progressing(state.phase))
         if (!progressing(state.phase)) await activate()
+        scheduleHeartbeat()
         return {
             status,
             transition,
@@ -797,8 +898,13 @@ export async function startStorageUpgrade({
             paused: () => Boolean(activity) || progressing(state.phase),
             failure: () => failure,
             close: async () => {
+                closing = true
+                clearTimeout(heartbeatTimer)
+                heartbeatTimer = null
+                cancelHeartbeat?.(new Error('The storage coordinator is closing.'))
                 let closeError
                 try {
+                    if (heartbeatFlight) await heartbeatFlight
                     await releaseJobPause(!memberLost)
                     if (!memberLost) await q('SELECT pg_advisory_unlock_shared(' + lock + ')')
                 } catch (error) {
@@ -810,6 +916,8 @@ export async function startStorageUpgrade({
             }
         }
     } catch (error) {
+        closing = true
+        clearTimeout(heartbeatTimer)
         await member.release(error)
         maintenance(true)
         throw error

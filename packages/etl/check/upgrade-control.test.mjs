@@ -9,6 +9,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import net from 'node:net'
+import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 import { createTestSource, skipReason } from './pg-source.mjs'
@@ -20,6 +22,380 @@ import { db, closeDb } from '../db.mjs'
 import { saveHarness, getHarness, setHarnessCategory } from '../../harness/store.mjs'
 import { gate, useBackend } from '../store.mjs'
 import { assertStorageReady, jobsStopped, pauseStorage } from '../../harness/side-store-maintenance.mjs'
+
+const flushHeartbeat = () => new Promise((resolve) => setImmediate(resolve))
+
+async function heartbeatFixture(t, options = {}) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'coordinator-heartbeat-'))
+    const previous = { data: process.env.CUTTLELY_DATA_DIR, etl: process.env.CUTTLELY_ETL_DIR }
+    process.env.CUTTLELY_DATA_DIR = root
+    process.env.CUTTLELY_ETL_DIR = path.join(root, 'etl')
+    const queries = [],
+        releases = [],
+        errors = []
+    let listener, queryHook
+    const member = {
+        async execute(sql, params) {
+            queries.push({ sql, params })
+            if (queryHook) await queryHook(sql, params)
+            return { rows: [{ ok: true, control: null, installed: null, pilot: null }], fields: [], affected: 1 }
+        },
+        onLost(callback) {
+            listener = callback
+        },
+        release(error) {
+            releases.push(error)
+        }
+    }
+    const source = { dialect: 'postgres', session: async () => member }
+    const controller = await startStorageUpgrade({
+        source,
+        config: {},
+        enabled: true,
+        heartbeatIntervalMs: 50,
+        heartbeatTimeoutMs: 20,
+        log: { info() {}, warn() {}, error: (message) => errors.push(message) },
+        ...options
+    })
+    let closed = false
+    async function close() {
+        if (!closed) {
+            closed = true
+            await controller.close()
+        }
+    }
+    t.after(async () => {
+        await close()
+        closeDb()
+        closeQueueDb()
+        closeSessions()
+        configureHarnessPostgres(null)
+        useBackend(null)
+        pauseStorage(false)
+        gate.open()
+        if (previous.data === undefined) delete process.env.CUTTLELY_DATA_DIR
+        else process.env.CUTTLELY_DATA_DIR = previous.data
+        if (previous.etl === undefined) delete process.env.CUTTLELY_ETL_DIR
+        else process.env.CUTTLELY_ETL_DIR = previous.etl
+        fs.rmSync(root, { recursive: true, force: true })
+    })
+    return {
+        controller,
+        queries,
+        releases,
+        errors,
+        member,
+        close,
+        lose: () => listener(),
+        hook: (hook) => (queryHook = hook),
+        heartbeats: () => queries.filter(({ sql }) => sql === 'SELECT 1')
+    }
+}
+
+test('the coordinator sends SQL on its reserved member every five minutes and stops when closed', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const fixture = await heartbeatFixture(t, { heartbeatIntervalMs: undefined })
+    t.mock.timers.tick(5 * 60 * 1000 - 1)
+    await flushHeartbeat()
+    assert.equal(fixture.heartbeats().length, 0)
+    t.mock.timers.tick(1)
+    await flushHeartbeat()
+    assert.equal(fixture.heartbeats().length, 1)
+    t.mock.timers.tick(5 * 60 * 1000)
+    await flushHeartbeat()
+    assert.equal(fixture.heartbeats().length, 2)
+    assert.equal(fixture.controller.failure(), null)
+    await fixture.close()
+    const count = fixture.queries.length
+    t.mock.timers.tick(10 * 60 * 1000)
+    await flushHeartbeat()
+    assert.equal(fixture.queries.length, count)
+    assert.equal(fixture.releases.length, 1)
+})
+
+test('a coordinator heartbeat never overlaps or queues behind a reserved storage query', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const fixture = await heartbeatFixture(t)
+    let unblock
+    fixture.hook((sql) => sql.startsWith('SELECT pg_try_advisory_lock(') && new Promise((resolve) => (unblock = resolve)))
+    const operation = fixture.controller.transition('resume-jobs')
+    await flushHeartbeat()
+    t.mock.timers.tick(100)
+    await flushHeartbeat()
+    assert.equal(fixture.heartbeats().length, 0)
+    fixture.hook(null)
+    unblock()
+    await operation
+    t.mock.timers.tick(50)
+    await flushHeartbeat()
+    assert.equal(fixture.heartbeats().length, 1)
+})
+
+test('long storage activity on other connections still keeps its idle reserved member alive', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const fixture = await heartbeatFixture(t)
+    let stopDrain
+    const operation = fixture.controller.transition('upgrade', { drain: () => new Promise((_, reject) => (stopDrain = reject)) })
+    await flushHeartbeat()
+    assert.equal(fixture.controller.progress().activity.action, 'upgrade')
+    for (let i = 0; i < 3; i++) {
+        t.mock.timers.tick(50)
+        await flushHeartbeat()
+    }
+    assert.equal(fixture.heartbeats().length, 3)
+    stopDrain(new Error('synthetic end of held storage work'))
+    await assert.rejects(operation, /synthetic end/)
+})
+
+test('one stalled heartbeat expires, discards its member and refuses waiting storage work without a pg query queue', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const fixture = await heartbeatFixture(t)
+    fixture.hook((sql) => sql === 'SELECT 1' && new Promise(() => {}))
+    t.mock.timers.tick(50)
+    await flushHeartbeat()
+    assert.equal(fixture.heartbeats().length, 1)
+    const before = fixture.queries.length
+    const operation = fixture.controller.transition('resume-jobs')
+    const rejected = assert.rejects(operation, /lost its PostgreSQL connection/)
+    await flushHeartbeat()
+    assert.equal(fixture.queries.length, before)
+    t.mock.timers.tick(20)
+    await flushHeartbeat()
+    await rejected
+    assert.equal(fixture.releases.length, 1)
+    assert.equal(fixture.releases[0].code, 'ETIMEDOUT')
+    assert.equal(fixture.controller.failure().code, 'coordinator_connection_lost')
+    assert.throws(gate.assertOpen, { code: 'coordinator_connection_lost', status: 503 })
+    await assert.rejects(fixture.controller.transition('resume-jobs'), /lost its PostgreSQL connection/)
+    t.mock.timers.tick(1000)
+    await flushHeartbeat()
+    assert.equal(fixture.queries.length, before)
+})
+
+test('connection loss cancels an in-flight heartbeat and logs only permitted connection diagnostics once', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const fixture = await heartbeatFixture(t)
+    fixture.member.diagnostics = () => ({
+        driverCode: 'ECONNRESET',
+        connectionAgeMs: 3605000,
+        lastSuccessfulQueryAgeMs: 300000,
+        backendPid: 42,
+        message: 'postgres://private:password@host/db',
+        parameters: ['private-value']
+    })
+    fixture.hook((sql) => sql === 'SELECT 1' && new Promise(() => {}))
+    t.mock.timers.tick(50)
+    await flushHeartbeat()
+    fixture.lose()
+    fixture.lose()
+    await flushHeartbeat()
+    assert.equal(fixture.errors.length, 1)
+    assert.match(fixture.errors[0], /"driverCode":"ECONNRESET"/)
+    assert.match(fixture.errors[0], /"backendPid":42/)
+    assert.doesNotMatch(fixture.errors[0], /password|postgres:|parameters|private-value|host/)
+    assert.equal(fixture.releases.length, 1)
+    t.mock.timers.tick(1000)
+    await flushHeartbeat()
+    assert.equal(fixture.heartbeats().length, 1)
+    await fixture.close()
+    assert.equal(fixture.errors.length, 1)
+})
+
+test('closing during a heartbeat retires its member and clears timers without a false connection-loss failure', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const fixture = await heartbeatFixture(t)
+    fixture.hook((sql) => sql === 'SELECT 1' && new Promise(() => {}))
+    t.mock.timers.tick(50)
+    await flushHeartbeat()
+    const count = fixture.queries.length
+    await fixture.close()
+    assert.equal(fixture.controller.failure(), null)
+    assert.equal(fixture.errors.length, 0)
+    assert.equal(fixture.releases[0].message, 'The storage coordinator is closing.')
+    t.mock.timers.tick(1000)
+    await flushHeartbeat()
+    assert.equal(fixture.queries.length, count)
+})
+
+test('a failed coordinator startup never leaves a heartbeat timer or retries its reserved query', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    let queries = 0,
+        releases = 0
+    const failure = new Error('synthetic startup failure')
+    const source = {
+        session: async () => ({
+            execute: async () => {
+                queries++
+                throw failure
+            },
+            release: () => {
+                releases++
+            }
+        })
+    }
+    t.after(() => {
+        pauseStorage(false)
+        gate.open()
+    })
+    await assert.rejects(startStorageUpgrade({ source, heartbeatIntervalMs: 50, log: { error() {} } }), failure)
+    t.mock.timers.tick(1000)
+    await flushHeartbeat()
+    assert.equal(queries, 1)
+    assert.equal(releases, 1)
+})
+
+test(
+    'reserved-session SQL prevents expiry through an isolated idle TCP proxy while pooled health queries do not',
+    { skip: skipReason },
+    async () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'coordinator-idle-proxy-'))
+        const previous = { data: process.env.CUTTLELY_DATA_DIR, etl: process.env.CUTTLELY_ETL_DIR }
+        const source = await createTestSource()
+        assert.equal(source.connection.host, '127.0.0.1', 'the idle simulation must use an isolated local PostgreSQL fixture')
+        const { Pool } = createRequire(new URL('../../server/package.json', import.meta.url))('pg')
+        const sockets = new Set()
+        let expirations = 0
+        let pauseResponses
+        const proxy = net.createServer((client) => {
+            const upstream = net.connect({ host: '127.0.0.1', port: source.connection.port })
+            pauseResponses = () => upstream.pause()
+            client.on('close', () => upstream.destroy())
+            upstream.on('close', () => client.destroy())
+            for (const socket of [client, upstream]) {
+                sockets.add(socket)
+                socket.on('close', () => sockets.delete(socket))
+                socket.on('error', () => {
+                    client.destroy()
+                    upstream.destroy()
+                })
+            }
+            client.setTimeout(1200, () => {
+                expirations++
+                client.destroy()
+                upstream.destroy()
+            })
+            client.pipe(upstream).pipe(client)
+        })
+        await new Promise((resolve, reject) => {
+            proxy.once('error', reject)
+            proxy.listen(0, '127.0.0.1', resolve)
+        })
+        const pool = new Pool({ ...source.connection, host: '127.0.0.1', port: proxy.address().port, max: 1 })
+        let controller,
+            reserved,
+            released = false,
+            heartbeats = 0
+        const queries = []
+        source.session = async () => {
+            reserved = await pool.connect()
+            const session = {
+                execute: async (sql, params) => {
+                    queries.push(sql)
+                    const result = await reserved.query(sql, params)
+                    if (sql === 'SELECT 1') heartbeats++
+                    return { rows: result.rows, fields: result.fields, affected: result.rowCount ?? 0 }
+                },
+                onLost: (listener) => reserved.on('error', listener),
+                release: (error) => {
+                    if (!released) {
+                        released = true
+                        reserved.release(error || true)
+                    }
+                }
+            }
+            return session
+        }
+        async function waitFor(predicate, timeout = 6000) {
+            const limit = performance.now() + timeout
+            while (!predicate()) {
+                assert.ok(performance.now() < limit, 'the isolated idle proxy condition must finish within its test deadline')
+                // These use a separate pool and cannot refresh the reserved TCP stream.
+                assert.equal((await source.query('SELECT 1 AS healthy'))[0].healthy, 1)
+                await new Promise((resolve) => setTimeout(resolve, 25))
+            }
+        }
+        try {
+            process.env.CUTTLELY_DATA_DIR = root
+            process.env.CUTTLELY_ETL_DIR = path.join(root, 'etl')
+            controller = await startStorageUpgrade({
+                source,
+                config: source.connection,
+                enabled: true,
+                heartbeatIntervalMs: 100,
+                heartbeatTimeoutMs: 700,
+                log: { info() {}, warn() {}, error() {} }
+            })
+            const backend = reserved.processID
+            const started = performance.now()
+            await waitFor(() => performance.now() - started >= 2800 && heartbeats >= 10)
+            assert.equal(expirations, 0)
+            assert.equal(controller.failure(), null)
+            assert.equal((await reserved.query('SELECT pg_backend_pid() AS pid')).rows[0].pid, backend)
+            await controller.close()
+            controller = null
+            released = false
+
+            // Control: ordinary pooled health traffic cannot protect an idle coordinator.
+            controller = await startStorageUpgrade({
+                source,
+                config: source.connection,
+                enabled: true,
+                heartbeatIntervalMs: 60000,
+                heartbeatTimeoutMs: 700,
+                log: { info() {}, warn() {}, error() {} }
+            })
+            await waitFor(() => controller.failure()?.code === 'coordinator_connection_lost')
+            assert.equal(expirations, 1)
+            assert.equal((await source.query('SELECT 1 AS healthy'))[0].healthy, 1)
+            assert.throws(gate.assertOpen, { code: 'coordinator_connection_lost', status: 503 })
+            const count = queries.length
+            await assert.rejects(controller.transition('resume-jobs'), /lost its PostgreSQL connection/)
+            assert.equal(queries.length, count)
+            await controller.close()
+            controller = null
+            released = false
+
+            // A silent response blackhole is bounded too: retire the actual pg client,
+            // rather than only rejecting a timer while its query remains pending.
+            controller = await startStorageUpgrade({
+                source,
+                config: source.connection,
+                enabled: true,
+                heartbeatIntervalMs: 100,
+                heartbeatTimeoutMs: 200,
+                log: { info() {}, warn() {}, error() {} }
+            })
+            const ended = new Promise((resolve) => reserved.once('end', resolve))
+            const beforeStall = queries.length
+            pauseResponses()
+            await waitFor(() => controller.failure()?.code === 'coordinator_connection_lost')
+            await ended
+            assert.equal(released, true)
+            assert.equal(reserved.queryQueue.length, 0)
+            assert.equal(queries.length, beforeStall + 1)
+            await assert.rejects(controller.transition('resume-jobs'), /lost its PostgreSQL connection/)
+            assert.equal(queries.length, beforeStall + 1)
+        } finally {
+            await controller?.close()
+            for (const socket of sockets) socket.destroy()
+            await new Promise((resolve) => proxy.close(resolve))
+            await pool.end()
+            await source.cleanup()
+            closeDb()
+            closeQueueDb()
+            closeSessions()
+            configureHarnessPostgres(null)
+            useBackend(null)
+            pauseStorage(false)
+            gate.open()
+            if (previous.data === undefined) delete process.env.CUTTLELY_DATA_DIR
+            else process.env.CUTTLELY_DATA_DIR = previous.data
+            if (previous.etl === undefined) delete process.env.CUTTLELY_ETL_DIR
+            else process.env.CUTTLELY_ETL_DIR = previous.etl
+            fs.rmSync(root, { recursive: true, force: true })
+        }
+    }
+)
 
 test('storage inventory preserves compiler-managed playbook bodies and requires declarations for their local companions', async (t) => {
     const { runtimeDependencies } = await import('../host-files.mjs')

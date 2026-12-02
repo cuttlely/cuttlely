@@ -10,6 +10,8 @@ On the starting page after an in-place restart, liveness can already answer 200 
 
 Before upgrading, confirm that the 2.0.2 image is published and available. Release preparation alone does not publish it.
 
+PostgreSQL storage coordinators now send a bounded SQL heartbeat on their reserved connection every five minutes. A lost connection still blocks ordinary API traffic and fails health probes until Cuttlely restarts; this change does not reconnect automatically. Host logs include only the driver code, connection age, time since the last successful coordinator query and backend PID when available. [Coordinator health](./how-to/postgres-side-stores.md).
+
 Application and queue-worker images now include node manifests generated from the final installed packages. Node descriptors remain lazy across starts and restarts, including read-only and arbitrary-UID deployments. The application tree stays root-owned. No data migration or permission change is needed for this correction. Extra mounted node packs still need their own prebuilt manifest or a writable package directory. [Node-pack caching](./how-to/node-packs.md).
 
 Native model turns retain all provider continuation groups across successive tool calls without changing saved streaming settings. Source grounding also preserves valid caller-requested JSON from verified queries, including numeric values, instead of replacing it with a source-row report. Rehearse a multi-tool request and a request for exact JSON keys and types alongside the file checks below. Existing source validation, query permissions and ordinary report formatting remain in effect.

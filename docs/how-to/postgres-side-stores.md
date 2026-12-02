@@ -47,6 +47,12 @@ An existing separate server-settings database still needs its original `CUTTLELY
 
 **Already verified on PostgreSQL or hybrid.** Keep the existing host secrets, storage selection, database and bucket bindings through the version update. Back up each durable store and exercise the replacement test. A different bucket or a missing storage flag can prevent the instance from starting. Restore the verified configuration before retrying.
 
+### Coordinator connection health
+
+The storage coordinator holds one PostgreSQL session for its membership lock. It sends a lightweight SQL heartbeat on that same reserved connection every five minutes, skipping while a storage query uses the connection. Storage queries arriving during a heartbeat wait for it to finish. Each heartbeat has a ten-second limit; a timed-out heartbeat discards its session so queries cannot accumulate behind it. Storage copying on other connections can continue while the reserved session is kept active.
+
+Losing the coordinator session still blocks ordinary API traffic and makes health probes fail, even when other pooled database connections work. Cuttlely does not reconnect automatically; restore database connectivity and restart Cuttlely to reacquire its lock and verify storage state. Failure logs include only a sanitized driver error code, connection age, time since the last successful coordinator query and the backend PID when available. They exclude connection strings, credentials, query parameters and driver error details.
+
 ## Move an existing SQLite application before its host is replaced
 
 Run the copy on the original instance while its files are still accessible. On an application service, deploying a new image or changing a host setting may replace that filesystem. Arrange a maintenance window, stop writes and workers, and take an off-instance backup of the original SQLite database, local application files and installation key. Keep the original writers stopped through the cutover.
