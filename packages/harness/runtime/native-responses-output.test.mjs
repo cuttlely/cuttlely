@@ -4,7 +4,7 @@ import path from 'node:path'
 import testTemp from '../../../scripts/test-temp.cjs'
 import test from 'node:test'
 import { invokeChat, modelReplyMessage } from '../model.mjs'
-import { freshNodeInstance } from '../bridge.mjs'
+import { syntheticResponsesTemplate } from '../../../scripts/fixtures/native-responses-model.mjs'
 import { runNativeToolLoop } from './native-prime.mjs'
 import { declaredSavedDrawing } from './native-presentation.mjs'
 
@@ -20,12 +20,7 @@ Object.assign(process.env, {
 })
 
 // Load the owned model through the same package bridge used by native runs.
-const node = await freshNodeInstance('chatOpenAI')
-const template = await node.init(
-    { id: 'synthetic-template', inputs: { modelName: 'gpt-5.6-luna', openAIApiKey: 'synthetic-key', streaming: false } },
-    '',
-    {}
-)
+const { node, template } = await syntheticResponsesTemplate()
 assert.equal(node.name, 'chatOpenAI')
 assert.equal(template.constructor.name, 'ChatOpenAI')
 assert.equal(template.responses.constructor.name, 'ToolChoiceResponses')
