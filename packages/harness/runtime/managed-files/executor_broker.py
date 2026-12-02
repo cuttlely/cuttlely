@@ -32,6 +32,8 @@ PROGRAM = str(Path(__file__).resolve().with_name("executor_job.py"))
 DEVICES = {"null": (1, 3, 0o666), "urandom": (1, 9, 0o444)}
 STARTUP_TIMEOUT = 3.0
 STARTUP_CHILD_TIMEOUT = 2.0
+ASSET_SETUP_TIMEOUT = 30.0
+ASSET_PHASES = frozenset(("asset_guard", "clone_validate", "clone_assets", "clone_devices", "clone_workdirs", "clone_ownership", "assets_ready"))
 STARTUP_PHASES = frozenset((
     "startup_child", "startup_root", "clone_validate", "clone_assets", "clone_devices", "clone_workdirs", "clone_ownership",
     "confinement_import", "seccomp_library", "chroot", "setgroups", "setgid", "setuid",
@@ -193,6 +195,94 @@ def startup_tree(source, destination, phase=None):
     for name in readonly:
         (destination / name).chmod(0o555)
     destination.chmod(0o555)
+
+
+def prepare_job_root(base, root, uid, phase=None):
+    note = phase or (lambda _name: None)
+    clone_tree(base, root, phase=note)
+    note("clone_ownership")
+    for name in ("work", "tmp"):
+        os.chown(root / name, uid, uid)
+
+
+def prepare_startup_assets(base, root, uid):
+    # One fixed engineering ceiling for trusted filesystem preparation, not a
+    # guest execution allowance or a measured hosting-latency guarantee. The
+    # clock starts before the full clone and never resets on phase progress.
+    started = time.monotonic()
+    deadline = started + ASSET_SETUP_TIMEOUT
+    current = "asset_guard"
+    previous_handler = signal.getsignal(signal.SIGALRM)
+    previous_timer = signal.getitimer(signal.ITIMER_REAL)
+    previous_mask = signal.pthread_sigmask(signal.SIG_BLOCK, set())
+    handler_owned = False
+    restoring = False
+    guard_expired = False
+
+    def elapsed():
+        return min(2147483647, max(0, int((time.monotonic() - started) * 1000)))
+
+    def diagnostic(number=0):
+        number = number if type(number) is int and 0 <= number <= 4095 else 0
+        print("Bundled executor asset preparation " + json.dumps({"phase": current, "errno": number, "elapsedMs": elapsed()}, sort_keys=True),
+              file=sys.stderr, flush=True)
+
+    def note(name):
+        nonlocal current
+        if name not in ASSET_PHASES:
+            raise ValueError
+        if time.monotonic() >= deadline:
+            raise SetupFailure(errno.ETIMEDOUT)
+        current = name
+        diagnostic()
+
+    def expired(_number, _frame):
+        nonlocal guard_expired
+        guard_expired = True
+        # A delivered expiration at the disarm boundary must not interrupt
+        # restoration. It still prevents ACK/supervisor creation afterward.
+        if not restoring:
+            raise SetupFailure(errno.ETIMEDOUT)
+
+    try:
+        try:
+            # Controllers are fresh forked children. Never replace another
+            # active timer if that invariant changes.
+            if previous_timer != (0.0, 0.0) or signal.SIGALRM in signal.sigpending():
+                raise SetupFailure(errno.EBUSY)
+            signal.signal(signal.SIGALRM, expired)
+            handler_owned = True
+            # Capture the prior mask separately above: unblocking a pending
+            # signal can invoke its handler before this call returns.
+            signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGALRM})
+            signal.setitimer(signal.ITIMER_REAL, ASSET_SETUP_TIMEOUT)
+            prepare_job_root(base, root, uid, phase=note)
+        finally:
+            if handler_owned:
+                try:
+                    restoring = True
+                    signal.setitimer(signal.ITIMER_REAL, 0)
+                    # Reconcile any delivered owned expiration while the
+                    # non-throwing restoration handler is still installed.
+                    signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGALRM})
+                    signal.signal(signal.SIGALRM, previous_handler)
+                    signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
+                    signal.setitimer(signal.ITIMER_REAL, *previous_timer)
+                except BaseException:
+                    current = "asset_guard"
+                    raise
+        # This means only assets and ownership are ready. Confinement and real
+        # execution still have to pass the unchanged supervisor and guest path.
+        if guard_expired:
+            raise SetupFailure(errno.ETIMEDOUT)
+        note("assets_ready")
+        elapsed_ms = elapsed()
+        if time.monotonic() >= deadline:
+            raise SetupFailure(errno.ETIMEDOUT)
+        return elapsed_ms
+    except BaseException as error:
+        diagnostic(errno.EINTR if isinstance(error, InterruptedError) else getattr(error, "errno", 0))
+        raise
 
 
 def startup_confinement(root, uid, phase):
@@ -385,7 +475,7 @@ def startup_self_test(base, state, uid):
     return True
 
 
-def handle(client, base, state, slot, uid):
+def handle(client, base, state, slot, uid, *, allow_startup_probe=False):
     root = state / ("job-" + str(slot))
     child = None
     retired = False
@@ -410,13 +500,19 @@ def handle(client, base, state, slot, uid):
                 return
             header.extend(packet)
         request = json.loads(header)
-        if not isinstance(request, dict) or set(request) != {"mode"} or request["mode"] not in ("run", "python"):
+        if not isinstance(request, dict) or set(request) != {"mode"} or request["mode"] not in ("run", "python", "startup_probe"):
             return
-        clone_tree(base, root)
-        for name in ("work", "tmp"):
-            os.chown(root / name, uid, uid)
+        startup_probe = request["mode"] == "startup_probe"
+        if startup_probe and allow_startup_probe is not True:
+            return
+        worker_mode = "run" if startup_probe else request["mode"]
+        if startup_probe:
+            elapsed_ms = prepare_startup_assets(base, root, uid)
+            client.sendall((json.dumps({"type": "assets_ready", "elapsedMs": elapsed_ms}, separators=(",", ":")) + "\n").encode())
+        else:
+            prepare_job_root(base, root, uid)
         environment = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}
-        child = subprocess.Popen([sys.executable, "-I", "-B", PROGRAM, request["mode"], str(root), str(uid)],
+        child = subprocess.Popen([sys.executable, "-I", "-B", PROGRAM, worker_mode, str(root), str(uid)],
                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                  env=environment, start_new_session=True, close_fds=True)
         # The supervisor is trusted, but transport and all guest output are bounded.
@@ -432,7 +528,7 @@ def handle(client, base, state, slot, uid):
             poll.register(child.stdout, selectors.EVENT_READ)
             while True:
                 now = time.monotonic()
-                if now - started > (190 if request["mode"] == "python" else 40) or now - last_input > 50:
+                if now - started > (190 if worker_mode == "python" else 40) or now - last_input > 50:
                     return
                 tasks = processes(uid)
                 if len(tasks) > 16 or sum(memory for _, memory in tasks) > MAX_MEMORY:
@@ -578,10 +674,10 @@ def serve(base, state, application_uid, parent_pid):
                     client, _ = server.accept()
                 except socket.timeout:
                     continue
-                _, uid, _ = struct.unpack("3i", client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+                _, peer_uid, _ = struct.unpack("3i", client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
                 slots = set(range(MAX_JOBS)) - set(children.values())
-                if uid not in (0, application_uid) or not slots:
-                    if uid in (0, application_uid):
+                if peer_uid not in (0, application_uid) or not slots:
+                    if peer_uid in (0, application_uid):
                         try:
                             client.sendall(b'{"error":"native_worker_busy"}\n')
                         except OSError:
@@ -589,11 +685,14 @@ def serve(base, state, application_uid, parent_pid):
                     client.close()
                     continue
                 slot = min(slots)
+                # Captured from the kernel before fork, never from a header or
+                # caller-supplied boolean. The serving uid gets ordinary modes.
+                allow_startup_probe = peer_uid == 0
                 pid = os.fork()
                 if pid == 0:
                     server.close()
                     try:
-                        handle(client, base, state, slot, uid_base + slot)
+                        handle(client, base, state, slot, uid_base + slot, allow_startup_probe=allow_startup_probe)
                     finally:
                         os._exit(125)
                 children[pid] = slot

@@ -4,6 +4,13 @@ import errno
 import json
 import socket
 import sys
+import time
+
+# Independent finite startup preparation allowance, including five seconds
+# beyond the broker's 30-second ceiling for failure/cleanup/transport. These are
+# fixed engineering budgets, not measured cold-host latency or caller knobs.
+ASSET_ACK_TIMEOUT = 35.0
+POST_ASSET_TIMEOUT = 10.0
 
 request = {
     "language": "python", "files": {}, "timeoutMs": 2000,
@@ -25,23 +32,55 @@ def fail(phase, number=0):
     return 125
 
 
+def unique_object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError
+    return result
+
+
+def frame(client, deadline, maximum):
+    packet = bytearray()
+    while b"\n" not in packet:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError
+        client.settimeout(remaining)
+        block = client.recv(min(4096, maximum + 1 - len(packet)))
+        if not block:
+            raise ValueError
+        packet.extend(block)
+        if len(packet) > maximum:
+            raise ValueError
+        if time.monotonic() >= deadline:
+            raise TimeoutError
+    line, _, trailing = packet.partition(b"\n")
+    if trailing:
+        raise ValueError
+    return json.loads(line, object_pairs_hook=unique_object)
+
+
 def main():
+    phase = "probe_transport"
     try:
         with socket.socket(socket.AF_UNIX) as client:
-            client.settimeout(10)
+            client.settimeout(POST_ASSET_TIMEOUT)
             client.connect(sys.argv[1])
-            client.sendall((json.dumps({"mode": "run"}) + "\n" + json.dumps(request) + "\n").encode())
-            packet = bytearray()
-            while not packet.endswith(b"\n"):
-                block = client.recv(min(4096, 65537 - len(packet)))
-                if not block:
-                    break
-                packet.extend(block)
-                if len(packet) > 65536:
-                    raise ValueError
-            reply = json.loads(packet)
+            client.sendall((json.dumps({"mode": "startup_probe"}) + "\n").encode())
+            phase = "probe_assets"
+            ready = frame(client, time.monotonic() + ASSET_ACK_TIMEOUT, 256)
+            if (not isinstance(ready, dict) or set(ready) != {"type", "elapsedMs"}
+                    or ready["type"] != "assets_ready" or type(ready["elapsedMs"]) is not int
+                    or not 0 <= ready["elapsedMs"] <= 30000):
+                raise ValueError
+            # No source is sent until full template/device/ownership setup is
+            # acknowledged. This receipt makes no confinement/execution claim.
+            phase = "probe_transport"
+            client.settimeout(POST_ASSET_TIMEOUT)
+            client.sendall((json.dumps(request) + "\n").encode())
+            reply = frame(client, time.monotonic() + POST_ASSET_TIMEOUT, 65536)
     except OSError as error:
-        return fail("probe_transport", errno.ETIMEDOUT if isinstance(error, TimeoutError) else error.errno)
+        return fail(phase, errno.ETIMEDOUT if isinstance(error, TimeoutError) else error.errno)
     except (ValueError, TypeError):
         return fail("probe_protocol")
     if not isinstance(reply, dict) or reply.get("exitCode") != 0 or reply.get("stdout") != "executor-ready\n":
