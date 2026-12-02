@@ -3,6 +3,9 @@ import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import test from 'node:test'
 import { openNativeAuthoring } from './native-authoring.mjs'
+import { NativeAuthoringInputError } from './native-authoring-input.mjs'
+import { runNativeToolLoop } from './native-prime.mjs'
+import { HarnessError } from '../errors.mjs'
 import { artifactFormatsInRequest, documentFormatsInRequest } from './native-pin-presentation.mjs'
 
 const role = { name: 'author', fileAccess: true, codeExecution: true }
@@ -172,4 +175,189 @@ test('Excel strings cannot become external formulas and CSV escapes spreadsheet 
             assert.equal(parsed[3][0], null)
         }
     }
+})
+
+const proposedCall = (id, name, args) => ({ id, function: { name, arguments: JSON.stringify(args) } })
+const proposedTurn = (...toolCalls) => ({ content: '', toolCalls })
+const loopTools = ['execute_code', 'render_file'].map((name) => ({ function: { name } }))
+
+test('malformed renderer input rejects the whole batch and correction preserves completed work', async () => {
+    const tool = openNativeAuthoring(context('xlsx'), role)
+    const invalid = { ...args('xlsx'), name: 'output/report.xlsx' }
+    const valid = args('xlsx')
+    const queued = [],
+        executed = []
+    let turns = 0
+    const output = await runNativeToolLoop({
+        messages: [],
+        tools: loopTools,
+        maxCalls: 8,
+        validateCall: (name, input) => {
+            if (name === 'render_file') tool.validate(input)
+        },
+        complete: async (history) => {
+            turns++
+            if (turns === 1) return proposedTurn(proposedCall('prior', 'execute_code', { code: 'already completed' }))
+            if (turns === 2)
+                return proposedTurn(
+                    proposedCall('held', 'execute_code', { code: 'must not run' }),
+                    proposedCall('invalid', 'render_file', invalid)
+                )
+            if (turns === 3) {
+                const feedback = history.slice(-2)
+                assert.deepEqual(
+                    feedback.map((entry) => entry.tool_call_id),
+                    ['held', 'invalid']
+                )
+                for (const entry of feedback) {
+                    const error = JSON.parse(entry.content)
+                    assert.equal(error.executed, false)
+                    assert.match(error.error, /entire tool batch was not executed/)
+                    assert.match(error.correction, /bounded text and rectangular tables/)
+                }
+                assert.equal(history.find((entry) => entry.tool_call_id === 'prior').content, 'confirmed prior')
+                return proposedTurn(proposedCall('corrected', 'render_file', valid))
+            }
+            return { content: 'The requested file is ready.', toolCalls: [] }
+        },
+        queueCall: (name) => {
+            queued.push(name)
+            return { name }
+        },
+        execute: (name, input) => {
+            executed.push([name, input])
+            return 'confirmed ' + (name === 'execute_code' ? 'prior' : 'file')
+        }
+    })
+    assert.equal(output, 'The requested file is ready.')
+    assert.deepEqual(queued, ['execute_code', 'render_file'])
+    assert.deepEqual(executed, [
+        ['execute_code', { code: 'already completed' }],
+        ['render_file', valid]
+    ])
+})
+
+test('renderer input correction stops after two feedback turns and consumes the normal call budget', async () => {
+    for (const maxCalls of [10, 2]) {
+        let turns = 0,
+            executions = 0,
+            queued = 0
+        await assert.rejects(
+            runNativeToolLoop({
+                messages: [],
+                tools: loopTools,
+                maxCalls,
+                limitCode: 'tool_limit',
+                complete: async () => {
+                    turns++
+                    return proposedTurn(proposedCall('bad-' + turns, 'render_file', {}))
+                },
+                validateCall: () => {
+                    throw new NativeAuthoringInputError('Use the declared renderer schema.')
+                },
+                queueCall: () => {
+                    queued++
+                },
+                execute: () => {
+                    executions++
+                }
+            }),
+            { code: maxCalls === 2 ? 'tool_limit' : 'native_unsupported' }
+        )
+        assert.equal(turns, 3)
+        assert.equal(executions, 0)
+        assert.equal(queued, 0)
+    }
+})
+
+test('authority, ordinary validation, unavailable tools and malformed JSON remain fatal before dispatch', async () => {
+    for (const failure of ['authority', 'ordinary', 'unavailable', 'json', 'aborted']) {
+        let turns = 0,
+            queued = 0,
+            executions = 0
+        const controller = new AbortController()
+        const expected =
+            failure === 'authority'
+                ? 'harness_changed'
+                : failure === 'unavailable'
+                ? 'forbidden'
+                : failure === 'json'
+                ? 'bad_task'
+                : failure === 'aborted'
+                ? 'aborted'
+                : 'native_unsupported'
+        await assert.rejects(
+            runNativeToolLoop({
+                messages: [],
+                tools: loopTools,
+                maxCalls: 8,
+                signal: controller.signal,
+                complete: async () => {
+                    turns++
+                    const call = proposedCall('bad', failure === 'unavailable' ? 'ungranted' : 'render_file', {})
+                    if (failure === 'json') call.function.arguments = '{'
+                    return proposedTurn(call)
+                },
+                validateCall: () => {
+                    if (failure === 'aborted') {
+                        controller.abort(new HarnessError('aborted', 'Stopped.'))
+                        throw new NativeAuthoringInputError('Do not retry a stopped request.')
+                    }
+                    throw new HarnessError(expected, 'Validation failed closed.')
+                },
+                queueCall: () => {
+                    queued++
+                },
+                execute: () => {
+                    executions++
+                }
+            }),
+            { code: expected }
+        )
+        assert.equal(turns, 1)
+        assert.equal(queued, 0)
+        assert.equal(executions, 0)
+    }
+})
+
+test('renderer backend failure is never retried by the input-correction path', async () => {
+    let turns = 0,
+        executions = 0
+    await assert.rejects(
+        runNativeToolLoop({
+            messages: [],
+            tools: loopTools,
+            maxCalls: 8,
+            complete: async () => {
+                turns++
+                return proposedTurn(proposedCall('valid', 'render_file', args('xlsx')))
+            },
+            validateCall: (name, input) => openNativeAuthoring(context('xlsx'), role).validate(input),
+            execute: () => {
+                executions++
+                throw new NativeAuthoringInputError('Execution failed after dispatch.')
+            }
+        }),
+        { code: 'native_unsupported' }
+    )
+    assert.equal(turns, 1)
+    assert.equal(executions, 1)
+})
+
+test('completed renderer output and exhausted render attempts cannot request input corrections', async () => {
+    const completed = openNativeAuthoring(context('csv'), role, {
+        render: async () => ({ base64: Buffer.from('Item,Amount\r\nExample,10.5\r\n').toString('base64') })
+    })
+    await completed.execute({ ...args('csv'), blocks: [['table', [['Item', 'Amount'], [['Example', 10.5]]]]] })
+    assert.throws(
+        () => completed.validate(args('csv')),
+        (error) => error.code === 'native_unsupported' && !(error instanceof NativeAuthoringInputError)
+    )
+    const exhausted = openNativeAuthoring(context('csv'), role, { render: async () => ({ error: 'Layout unavailable.' }) })
+    for (let attempt = 0; attempt < 2; attempt++) assert.equal((await exhausted.execute(args('csv'))).error, true)
+    assert.throws(
+        () => exhausted.validate(args('csv')),
+        (error) => error.code === 'native_unsupported' && !(error instanceof NativeAuthoringInputError)
+    )
+    assert.deepEqual(exhausted.artifacts(), [])
 })

@@ -4,6 +4,8 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { openNativePdf, requestedPdfPageLimit } from './native-pdf.mjs'
+import { NativeAuthoringInputError } from './native-authoring-input.mjs'
+import { runNativeToolLoop } from './native-prime.mjs'
 
 const question = 'Create a one-page PDF briefing explaining how namespaces help separate teams. Give me the PDF download.'
 const role = { name: 'assets', codeExecution: true, fileAccess: true }
@@ -164,4 +166,54 @@ test('an overlong one-page briefing publishes nothing and can be condensed once'
     assert.equal(pdf.artifact(), undefined)
     assert.equal((await pdf.execute(args)).error, false)
     assert.ok(pdf.artifact())
+})
+
+test('rejected PDF input can be corrected without authorizing paths, pages or invented citations', async () => {
+    for (const change of [{ name: 'output/briefing.pdf' }, { pageLimit: 2 }, { references: ['https://unreturned.example.invalid/'] }]) {
+        const pdf = openNativePdf(context(), role, { sources: () => [{ name: url }] })
+        let turns = 0,
+            executed = 0
+        const answer = await runNativeToolLoop({
+            messages: [],
+            tools: [pdf.tool],
+            maxCalls: 4,
+            complete: async (history) => {
+                turns++
+                if (turns === 2) {
+                    const feedback = JSON.parse(history.at(-1).content)
+                    assert.equal(feedback.executed, false)
+                    assert.match(feedback.correction, /bounded PDF text/)
+                }
+                return turns > 2
+                    ? { content: 'Ready', toolCalls: [] }
+                    : {
+                          content: '',
+                          toolCalls: [
+                              {
+                                  id: 'pdf-' + turns,
+                                  function: { name: 'render_pdf', arguments: JSON.stringify(turns === 1 ? { ...args, ...change } : args) }
+                              }
+                          ]
+                      }
+            },
+            validateCall: (name, input) => pdf.validate(input),
+            execute: (name, input) => {
+                executed++
+                assert.deepEqual(pdf.validate(input), { ...args, pageLimit: 1, references: [url] })
+                return 'validated'
+            }
+        })
+        assert.equal(answer, 'Ready')
+        assert.equal(executed, 1)
+        assert.deepEqual(pdf.artifact(), undefined)
+    }
+    const revokedContext = context()
+    const pdf = openNativePdf(revokedContext, role)
+    revokedContext.assertNativeAuthority = () => {
+        throw new Error('Authority lost')
+    }
+    assert.throws(
+        () => pdf.validate({ ...args, name: 'output/briefing.pdf' }),
+        (error) => error.message === 'Authority lost' && !(error instanceof NativeAuthoringInputError)
+    )
 })
