@@ -1,6 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
-import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography } from '@mui/material'
+import {
+    Alert,
+    Button,
+    Checkbox,
+    Dialog,
+    DialogActions,
+    DialogContent,
+    DialogTitle,
+    FormControlLabel,
+    MenuItem,
+    Stack,
+    TextField,
+    Typography
+} from '@mui/material'
 import chatflowsApi from '@/api/chatflows'
 import flowDraftsApi from '@/api/flowDrafts'
 import importVerifyApi from '@/api/importVerify'
@@ -9,9 +22,12 @@ import { requestFailureMessage } from '@/utils/errorSummary'
 import {
     PLACEHOLDER_FLOW,
     connectionNeedsChoice,
+    connectionFailureText,
+    failedConnectionNodes,
     deliverImportedDraft,
     draftStatusWhenImportUnknown,
     importDraftSaveOptions,
+    missingInputApprovalCount,
     progressLine,
     shouldReplaceDraft,
     showResume,
@@ -43,6 +59,7 @@ const ImportVerifyDialog = ({
     const [draftStatusFailed, setDraftStatusFailed] = useState(false)
     const [chatflowId, setChatflowId] = useState(chatflow?.id || '')
     const [choices, setChoices] = useState({})
+    const [approveInputs, setApproveInputs] = useState(false)
     const adoptedId = useRef('')
     const openRef = useRef(open)
     const dirtyRef = useRef(canvasDirty === true)
@@ -75,6 +92,7 @@ const ImportVerifyDialog = ({
     }, [open, chatflow?.id, chatflowId])
 
     const reset = () => {
+        setApproveInputs(false)
         setFileName('')
         setFlowText('')
         setName('')
@@ -87,6 +105,7 @@ const ImportVerifyDialog = ({
     }
 
     const publishHash = typeof record?.draftHash === 'string' ? record.draftHash : ''
+    useEffect(() => setApproveInputs(false), [publishHash, open])
     const draftKnown = Boolean(draftStatus?.mode) && draftStatus.mode !== 'unknown' && !draftStatusFailed
 
     const close = () => {
@@ -238,8 +257,11 @@ const ImportVerifyDialog = ({
         }
     }
 
-    const unresolved = (record?.connections || []).filter(connectionNeedsChoice)
+    const failedNodes = failedConnectionNodes(record)
+    const connectionBlocked = failedNodes.size > 0
+    const unresolved = (record?.connections || []).filter((item) => connectionNeedsChoice(item) || failedNodes.has(item.nodeId))
     const retryable = (record?.queries || []).some((item) => item.state === 'failed')
+    const approvalCount = missingInputApprovalCount(record)
     const flowId = verificationFlowId(chatflow?.id, chatflowId)
     const title = statusTitle(record?.status, record)
     const intoThisFlowBlocked = Boolean(verificationFlowId(chatflow?.id, chatflowId)) && draftStatus?.reason === 'publish-instantly'
@@ -279,14 +301,26 @@ const ImportVerifyDialog = ({
                             )}
                         </Alert>
                     )}
+                    {connectionBlocked && (
+                        <Alert severity='error'>
+                            Fix the database connection first. Password and permission failures cannot be force-verified.
+                            <Button component='a' href='/credentials' target='_blank' rel='noopener noreferrer'>
+                                Open Credentials
+                            </Button>
+                        </Alert>
+                    )}
                     {unresolved.map((slot) => (
                         <TextField
                             key={slot.slotId}
                             select
                             label={slot.nodeLabel || 'Connection'}
-                            value={choices[slot.slotId] || ''}
+                            value={choices[slot.slotId] ?? (failedNodes.has(slot.nodeId) ? slot.credentialId : '') ?? ''}
                             onChange={(event) => setChoices((current) => ({ ...current, [slot.slotId]: event.target.value }))}
-                            helperText='Choose a connection saved on this server. Secrets stay in Credentials.'
+                            helperText={
+                                failedNodes.has(slot.nodeId)
+                                    ? 'Connection failed. Choose another saved connection, or correct its password in Credentials, then retry.'
+                                    : 'Choose a connection saved on this server. Secrets stay in Credentials.'
+                            }
                             size='small'
                             fullWidth
                         >
@@ -297,11 +331,31 @@ const ImportVerifyDialog = ({
                             ))}
                         </TextField>
                     ))}
-                    {(record?.blockers || []).map((item) => (
-                        <Typography key={item.id} variant='body2'>
-                            {item.message}
-                        </Typography>
-                    ))}
+                    {approvalCount > 0 && (
+                        <Alert severity='warning'>
+                            <Typography variant='body2'>
+                                {approvalCount} saved queries lack representative test inputs or sample rows. You can force a verification
+                                stamp for those queries. No sample run is claimed, and other failures still block publishing.
+                            </Typography>
+                            <FormControlLabel
+                                control={
+                                    <Checkbox
+                                        checked={approveInputs}
+                                        disabled={busy || canvasDirty || !draftKnown || connectionBlocked}
+                                        onChange={(event) => setApproveInputs(event.target.checked)}
+                                    />
+                                }
+                                label='I approve these queries without a sample run'
+                            />
+                        </Alert>
+                    )}
+                    {(record?.blockers || [])
+                        .filter((item) => !connectionBlocked || !connectionFailureText(item.message))
+                        .map((item) => (
+                            <Typography key={item.id} variant='body2'>
+                                {item.message}
+                            </Typography>
+                        ))}
                     {error ? <Alert severity='error'>{error}</Alert> : null}
                     {record?.publishOffered && publishHash && draftKnown && canvasDirty ? (
                         <Typography variant='body2'>Save your changes, then verify again before publishing.</Typography>
@@ -310,6 +364,15 @@ const ImportVerifyDialog = ({
             </DialogContent>
             <DialogActions>
                 <Button onClick={close}>Close</Button>
+                {approvalCount > 0 && (
+                    <Button
+                        variant='outlined'
+                        disabled={busy || !approveInputs || canvasDirty || !draftKnown || !publishHash || connectionBlocked}
+                        onClick={() => run({ approveMissingInputs: true, expectedDraftHash: publishHash, resume: true })}
+                    >
+                        Force verify queries without samples
+                    </Button>
+                )}
                 {unresolved.length > 0 && (
                     <Button variant='contained' disabled={busy} onClick={() => run({ choices })}>
                         Choose connection

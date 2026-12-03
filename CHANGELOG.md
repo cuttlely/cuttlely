@@ -4,10 +4,15 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+-   Import & verify offers explicit manual verification stamps for missing test inputs or sample rows, and connection repair controls for reused credentials. Authentication and permission failures still block approval; runtime guards remain enforced.
+
 ## [2.0.2] - 2026-12-02
 
 ### Fixed
 
+-   Native PNG tables retain wrapped cells, shaded headers and visible row and column boundaries within the existing image limits.
+-   Bounded PDF reports initialize the built-in Symbol font fallback during the component build, preserving supported arrows and mathematical symbols without removing or replacing the caller's text.
+-   Native requests only for files retain their verified attachments when the model returns an empty final acknowledgment. Completion uses actual collected filenames after required source steps complete and the requested formats and current permissions pass validation; missing files and separate computation or structured-answer requirements keep their existing failure checks.
 -   Native file authors can correct rejected PDF or Office renderer arguments within a bounded model turn. An invalid batch executes nothing; completed work is retained, and authority changes, exhausted limits and post-dispatch failures still stop the run.
 -   File-enabled roles with admitted Python execution keep their selected file workflow. Runtime guidance and missing-download corrections no longer force a bounded renderer over the role’s Python instructions; both paths still require real registered artifacts.
 -   Mixed Python and Bash roles verify that requested downloads were actually registered before finishing. A successful in-place rewrite can recover output left by a failed cell even when its bytes are unchanged; reads, metadata changes and no-ops do not publish failed output. Missing files trigger bounded completion steps or a clear failure instead of an invented download.

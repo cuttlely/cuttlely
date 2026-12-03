@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { openNativeAuthoring } from './native-authoring.mjs'
 import { NativeAuthoringInputError } from './native-authoring-input.mjs'
@@ -130,6 +131,22 @@ print(json.dumps(result))`,
             assert.equal(parsed.format, 'PNG')
             assert.equal(parsed.size[0], 1200)
             assert.ok(parsed.colors > 2)
+            const layout = JSON.parse(
+                execFileSync(
+                    '/usr/bin/python3',
+                    [
+                        '-IB',
+                        fileURLToPath(new URL('../../../scripts/fixtures/native-png-table.py', import.meta.url)),
+                        assets,
+                        fileURLToPath(new URL('./managed-files/authored_file.py', import.meta.url))
+                    ],
+                    { input: Buffer.from(artifact.base64, 'base64'), encoding: 'utf8', timeout: 10000 }
+                )
+            )
+            assert.equal(layout.physicalFormat, 'PNG')
+            assert.ok(layout.physicalColumnGridPixels >= 100)
+            assert.ok(layout.physicalRowGridBands >= 3)
+            assert.equal(layout.cellAndBoundsTests, 6)
         } else {
             assert.ok(JSON.stringify(parsed.rows).includes('214934.93'))
             assert.ok(JSON.stringify(parsed.rows).includes('2026-10-31'))

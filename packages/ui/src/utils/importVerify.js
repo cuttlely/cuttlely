@@ -1,6 +1,6 @@
 // Imported test stamps belong to the server that wrote them. The query stays; the stamp does not.
 
-const STAMP_FIELDS = ['testedStamp', 'testedAt', 'testedBy', 'testedColumns', 'columnsChanged']
+const STAMP_FIELDS = ['testedStamp', 'testedAt', 'testedBy', 'testedColumns', 'columnsChanged', 'verificationMethod']
 
 export function readQueries(value) {
     let parsed = value
@@ -91,6 +91,20 @@ export function connectionNeedsChoice(item) {
     return item.status === 'empty' && item.required === true
 }
 
+export function failedConnectionNodes(record) {
+    return new Set(
+        (record?.queries || [])
+            .filter((query) => query.state === 'failed' && (query.failureKind === 'connection' || connectionFailureText(query.message)))
+            .map((query) => query.nodeId)
+    )
+}
+
+export function connectionFailureText(message) {
+    return /password authentication failed|authentication failed|invalid password|permission denied|not permitted|\b(?:28P01|28000|42501|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT)\b|connection (?:refused|terminated|timed out)|could not connect|unable to connect|certificate|credential [^\r\n]{1,200} not found/i.test(
+        message || ''
+    )
+}
+
 export function showResume(record) {
     if (!record || record.publishOffered || record.status === 'idle') return false
     // A running record whose job is still in this process is not ready to resume. After a restart the
@@ -171,4 +185,21 @@ export function adoptImportedIdentity({ created, flowType, agentV2 = false, reme
     if (typeof remember === 'function') remember(id)
     if (typeof replaceState === 'function') replaceState(historyState, '', canvasPathForImport(flowType, id, agentV2))
     return created
+}
+// Presentation only. The server rechecks eligibility, the actor and the exact draft.
+export function missingInputApprovalCount(record) {
+    return (record?.queries || []).filter(
+        (query) =>
+            query.state === 'failed' &&
+            ((query.rowCount === 0 &&
+                query.statementHash &&
+                query.message ===
+                    'The query ran and returned no rows, so the report or CSV was not proven. Retry after the table has rows. No sample values were requested.') ||
+                (!query.statementHash &&
+                    query.rowCount === undefined &&
+                    (query.failureKind === 'missing-inputs' ||
+                        (typeof query.message === 'string' &&
+                            query.message.startsWith('Cuttlely could not choose test values for ') &&
+                            query.message.endsWith('. The query was not run, and no sample values were requested.')))))
+    ).length
 }

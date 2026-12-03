@@ -236,8 +236,9 @@ class WitWorld(wit_world.WitWorld):
 # Populate the pure-Python renderer's deferred imports/font metrics at component build time.
 # The text-only profile never loads images, custom fonts, external resources or system entropy.
 def preinitialize():
+    # Prime standard Symbol fallback glyphs before the component loses runtime host imports.
     pdf=SimpleDocTemplate(io.BytesIO(),pagesize=letter,invariant=1)
-    pdf.build([Paragraph("Ready",ParagraphStyle("normal")),Table([["Key","Value"],["A","1"]])])
+    pdf.build([Paragraph("Ready → ≥",ParagraphStyle("normal")),Table([["Key","Value"],["A","1"]])])
     from html import unescape
     unescape("A &amp; B")
     urlsplit("https://example.org/")

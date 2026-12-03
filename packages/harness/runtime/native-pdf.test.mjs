@@ -156,6 +156,33 @@ test('the real isolated renderer produces a readable one-page sourced briefing',
     for (const value of ['Namespaces and Team Separation', 'Team A', 'Team B', 'Scope policies', url])
         assert.ok(parsed.text.includes(value), value)
     assert.throws(() => pdf.validate(args), { code: 'native_unsupported' })
+    // Standard Symbol arrows/math are ordinary briefing content. Their fallback
+    // must work inside the zero-import component, in headings, paragraphs and cells.
+    const symbols = openNativePdf(context(), role, { sources: () => [{ name: url }] })
+    const symbolArgs = {
+        ...args,
+        blocks: [
+            ['h', 'Parent → child namespace'],
+            ['p', 'Policy strength ≥ minimum privilege.'],
+            ['table', [['Boundary', 'Rule'], [['parent → child', 'minimum ≥ required']]]]
+        ]
+    }
+    assert.equal((await symbols.execute(symbolArgs)).error, false)
+    const symbolicText = execFileSync(
+        '/usr/bin/python3',
+        [
+            '-I',
+            '-c',
+            'import sys,io;sys.path.insert(0,sys.argv[1]);from pypdf import PdfReader;r=PdfReader(io.BytesIO(sys.stdin.buffer.read()),strict=True);assert len(r.pages)==1;print(r.pages[0].extract_text())',
+            root + 'pdf-verifier'
+        ],
+        { input: Buffer.from(symbols.artifact().base64, 'base64'), encoding: 'utf8' }
+    )
+    for (const value of ['Parent → child namespace', 'Policy strength ≥ minimum privilege.', 'parent → child', 'minimum ≥ required', url])
+        assert.ok(symbolicText.includes(value), value)
+    const unsupported = openNativePdf(context(), role)
+    assert.equal((await unsupported.execute({ ...args, blocks: [['p', 'Team 東京 namespace.']] })).error, true)
+    assert.equal(unsupported.artifact(), undefined, 'unsupported glyphs cannot silently become replacement boxes')
 })
 
 test('an overlong one-page briefing publishes nothing and can be condensed once', physical, async () => {
