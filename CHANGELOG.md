@@ -6,6 +6,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 -   Import & verify offers explicit manual verification stamps for missing test inputs or sample rows, and connection repair controls for reused credentials. Authentication and permission failures still block approval; runtime guards remain enforced.
 
+### Security
+
+-   The web UI's `react-router` and `react-router-dom` move to 7.18.5, which fixes prototype pollution in the vendored turbo-stream deserializer ([GHSA-qhgm-jj2j-75wj](https://github.com/advisories/GHSA-qhgm-jj2j-75wj)) and a denial of service through unbounded route-manifest path expansion during server rendering ([GHSA-2rq8-3rm6-2w8f](https://github.com/advisories/GHSA-2rq8-3rm6-2w8f)).
+
 ## [2.0.2] - 2026-12-02
 
 ### Fixed
