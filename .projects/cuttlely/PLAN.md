@@ -1,3 +1,7 @@
+## Import verification acceptance
+
+Qualify the explicit missing-sample approval on the final source, merge through normal checks, and verify an isolated full export import on the deployed candidate. Check wrong-credential refusal, connection repair, manual approval, exact-draft publication and unchanged runtime guard enforcement. Source comparison confirms the missing action is shared by the native and 1.x import implementations; a maintenance backport requires its own validation and is not yet applied.
+
 # Plan
 
 ## Current release work

@@ -6,6 +6,8 @@ export { inspectFlow } from './inspect'
 export type { Blocker } from './inspect'
 export {
     beginVerification,
+    connectionFailure,
+    missingSampleFailure,
     executeVerify,
     finishRecord,
     hashFlow,
