@@ -14,7 +14,7 @@ The separate Agent literal-program routing limitation remains open. Browser auto
 
 ## Signed-in workspace navigation
 
-The opt-in workspace UI adds Cuttlely Home and Studio, Chromata, Anchor, Grasp and SQWD. The account menu and Appearance settings share a browser preference keyed by the signed-in user. Classic is the initial layout. Existing feature addresses use the same route and permission guards.
+The opt-in workspace UI adds Cuttlely Home and Studio, Chromata, Anchor, Grasp and SQWD. The account menu and Appearance settings share a browser preference keyed by the signed-in user. Classic is the initial layout. Existing feature addresses use the same route and permission guards. The app compiles the website brand registry from an explicit UI build input and Docker context entry.
 
 Studio links the saved team canvas to Chromata run history and Anchor checks. New run records identify the source canvas and its Draft or Live state. Chromata links to run-specific Anchor evidence and available Grasp Analyst results. These views use the existing run, evaluation, query and artifact APIs. SQWD reads installation readiness and links to the existing administration tools under their original role and operator checks. Dashflows stays Experimental BETA and is off by default. [Workspace UI issue #615](https://github.com/cuttlely/cuttlely/issues/615)
 
