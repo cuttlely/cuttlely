@@ -25,6 +25,7 @@
             "packages/components/nodes/harness/**",
             "packages/components/src/managedUploadAdmission.ts",
             "packages/ui/src/views/harnesses/**",
+            "packages/ui/turbo.json",
             "packages/ui/src/views/workspace-ui/**",
             "packages/ui/src/layout/MinimalLayout/StudioLayout.jsx",
             "packages/ui/src/views/chatmessage/Harness*",
@@ -1170,7 +1171,11 @@
         },
         {
             "name": "Signed-in workspace UI",
-            "paths": ["packages/ui/src/views/workspace-ui/**", "packages/ui/src/layout/MinimalLayout/StudioLayout.jsx"],
+            "paths": [
+                "packages/ui/turbo.json",
+                "packages/ui/src/views/workspace-ui/**",
+                "packages/ui/src/layout/MinimalLayout/StudioLayout.jsx"
+            ],
             "entryPoints": [
                 "packages/ui/src/views/workspace-ui/preference.jsx",
                 "packages/ui/src/views/workspace-ui/navigation.js",
