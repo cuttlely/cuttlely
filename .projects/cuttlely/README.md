@@ -20,7 +20,7 @@ CUTTLELY is the Agentic Application Platform, open source under Apache-2.0. The 
 
 ## How to resume
 
-[1.8.0](https://github.com/cuttlely/cuttlely/releases/tag/v1.8.0) is the 1.x upgrade baseline. The Kraken release candidate includes native execution, the 2.0 website and the 1.x storage recovery path. Verify the exact release tree before tagging. `CHANGELOG.md` dates it `## [1.7.17] - 2026-11-27`. It includes PostgreSQL disk-loss recovery from #598 and the recovery-test worker provisioning fix from #601. The direct chief path is fixed in 1.7.13 through [agent mode](../../docs/how-to/harness-agent-mode.md). Orchestrate and A2A outage responses (#540) are closed. Historical 1.7.16 and earlier publication receipts remain in STATUS.
+[2.0.2](https://github.com/cuttlely/cuttlely/releases/tag/v2.0.2) is the current stable native release, published from canonical source `bed83dd0`. Begin with the current publication, verification, deployment and remaining acceptance boundaries in [STATUS](./STATUS.md), then the remaining work in [PLAN](./PLAN.md). [1.8.0](https://github.com/cuttlely/cuttlely/releases/tag/v1.8.0) remains the Hermes-backed 1.x upgrade baseline. Match configuration and diagnostics to the runtime version; previous release receipts remain historical evidence. The direct chief path uses [agent mode](../../docs/how-to/harness-agent-mode.md).
 
 Historical 1.7.8 and 1.7.7 publication and hosted-upgrade receipts remain in STATUS. `docs/releases.md` and `scripts/release.mjs` describe the protected-main release procedure. User/team lifecycle landed in #501; its CI and deployed checks are also recorded in STATUS. Keep preparation, publication and deployment checks separate.
 
