@@ -25,6 +25,8 @@
             "packages/components/nodes/harness/**",
             "packages/components/src/managedUploadAdmission.ts",
             "packages/ui/src/views/harnesses/**",
+            "packages/ui/src/views/workspace-ui/**",
+            "packages/ui/src/layout/MinimalLayout/StudioLayout.jsx",
             "packages/ui/src/views/chatmessage/Harness*",
             "packages/ui/src/api/harnesses.js",
             "packages/ui/src/utils/harness*",
@@ -1164,6 +1166,20 @@
                 "packages/server/src/database/migrations/sqlite/1791900000000-AddTokenUsageDay.ts",
                 "packages/server/src/database/migrations/sqlite/1793000000000-AddModelPriceOverride.ts",
                 "packages/ui/src/views/usage/index.jsx"
+            ]
+        },
+        {
+            "name": "Signed-in workspace UI",
+            "paths": ["packages/ui/src/views/workspace-ui/**", "packages/ui/src/layout/MinimalLayout/StudioLayout.jsx"],
+            "entryPoints": [
+                "packages/ui/src/views/workspace-ui/preference.jsx",
+                "packages/ui/src/views/workspace-ui/navigation.js",
+                "packages/ui/src/views/workspace-ui/CanvasWorkspaceMenu.jsx",
+                "packages/ui/src/views/workspace-ui/WorkspaceArea.jsx",
+                "packages/ui/src/views/workspace-ui/WorkspaceHome.jsx",
+                "packages/ui/src/views/workspace-ui/WorkspaceNavigation.jsx",
+                "packages/ui/src/views/workspace-ui/WorkspaceSearch.jsx",
+                "packages/ui/src/layout/MinimalLayout/StudioLayout.jsx"
             ]
         },
         {
