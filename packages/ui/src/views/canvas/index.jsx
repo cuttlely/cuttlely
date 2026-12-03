@@ -77,7 +77,7 @@ import {
 } from '@/utils/genericHelper'
 import { anyNeedsSync, applyEdgeRefs, healImportedFlow, stageCanvasPayload } from '@/utils/edgeRefs'
 import { readyToFit, FIT_ON_OPEN } from '@/utils/canvasFit'
-import { newCanvasType } from '@/utils/canvasKind'
+import { canvasAddress, newCanvasType } from '@/utils/canvasKind'
 import { templateKeyNote, templateWithYourKey } from '@/utils/yourKey'
 import { templateSettingsMessage } from '@/utils/templateSettingsNote'
 import useNotifier from '@/utils/useNotifier'
@@ -142,20 +142,13 @@ const Canvas = () => {
     const navigate = useNavigate()
     const { hasAssignedWorkspace } = useAuth()
 
-    const { state } = useLocation()
+    const { pathname, state } = useLocation()
     const templateFlowData = state ? state.templateFlowData : ''
 
-    const URLpath = document.location.pathname.toString().split('/')
-    const chatflowId =
-        URLpath[URLpath.length - 1] === 'canvas' ||
-        URLpath[URLpath.length - 1] === 'agentcanvas' ||
-        URLpath[URLpath.length - 1] === 'harnesscanvas' ||
-        URLpath[URLpath.length - 1] === 'etlcanvas'
-            ? ''
-            : URLpath[URLpath.length - 1]
-    const isAgentCanvas = URLpath.includes('agentcanvas') ? true : false
-    const isHarnessCanvas = URLpath.includes('harnesscanvas')
-    const isEtlCanvas = URLpath.includes('etlcanvas')
+    const { kind, id: chatflowId } = canvasAddress(pathname, document.location.pathname)
+    const isAgentCanvas = kind === 'agentcanvas'
+    const isHarnessCanvas = kind === 'harnesscanvas'
+    const isEtlCanvas = kind === 'etlcanvas'
     const isChatCanvas = !isAgentCanvas && !isHarnessCanvas && !isEtlCanvas
     const canvasTitle = isEtlCanvas ? 'Pipeline' : isHarnessCanvas ? 'Harness' : isAgentCanvas ? 'Agent' : 'Chatflow'
 

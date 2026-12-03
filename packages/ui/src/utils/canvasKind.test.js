@@ -1,4 +1,4 @@
-import { duplicateCanvasPath, newCanvasType } from './canvasKind'
+import { canvasAddress, duplicateCanvasPath, newCanvasType } from './canvasKind'
 
 // Mirrors how views/canvas/index.jsx reads the canvas kind from the route.
 const kindFromPath = (path) => {
@@ -17,4 +17,18 @@ describe('duplicating a harness', () => {
         expect(path).toBe('/harnesscanvas')
         expect(newCanvasType(kindFromPath(path))).toBe(source.type)
     })
+})
+
+test('the matched canvas holds its identity while a workspace navigation completes', () => {
+    expect(canvasAddress('/harnesscanvas/saved-team', '/workspace/anchor/customer-care')).toEqual({
+        kind: 'harnesscanvas',
+        id: 'saved-team'
+    })
+    expect(canvasAddress('/v2/agentcanvas/current', '/v2/agentcanvas/next').id).toBe('current')
+})
+
+test('first save adopts the browser address only for the matched new canvas', () => {
+    expect(canvasAddress('/harnesscanvas', '/harnesscanvas/new-team').id).toBe('new-team')
+    expect(canvasAddress('/v2/agentcanvas', '/v2/agentcanvas/new-flow').id).toBe('new-flow')
+    expect(canvasAddress('/harnesscanvas', '/workspace/chromata/customer-care').id).toBe('')
 })
