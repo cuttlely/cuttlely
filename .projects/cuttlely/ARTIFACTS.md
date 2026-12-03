@@ -1,3 +1,10 @@
+## 2.0.2 public release evidence
+
+-   [Published release](https://github.com/cuttlely/cuttlely/releases/tag/v2.0.2): annotated canonical source `bed83dd0`, including the normally merged [#640](https://github.com/cuttlely/cuttlely/pull/640) follow-up.
+-   [Canonical full verification](https://github.com/cuttlely/cuttlely/actions/runs/46989148146): the actual main checkout and original verification artifact establish all 30 full stages. [Stable image publication](https://github.com/cuttlely/cuttlely/actions/runs/46996203351) records required file and restricted execution checks before pushing version and latest tags.
+-   [CLI package](https://www.npmjs.com/package/cuttlely/v/2.0.2) and [chat widget](https://www.npmjs.com/package/@cuttlely/chat/v/2.0.2): anonymous version, latest, canonical-source, tarball-integrity and packaged-file checks accompany the normal npm publication.
+-   [STATUS](./STATUS.md) separates public publication, actual stable-image startup and source-bound application/file acceptance. Private operational receipts and customer content are not included in these public notes.
+
 ## Mixed Python/Shell output recovery
 
 -   `packages/harness/runtime/managed-files/offline_python_session.py` records per-cell in-place writes before approving same-byte successful retries. It retains inode/link checks and removes approval after failed overwrites; missing, malformed or lost observation fails closed.
