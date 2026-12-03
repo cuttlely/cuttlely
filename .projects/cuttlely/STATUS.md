@@ -12,6 +12,12 @@ All six requested file types were independently downloaded and parsed on the pre
 
 The separate Agent literal-program routing limitation remains open. Browser automation, network access and additional Python-package verification remain unchecked in [PLAN](./PLAN.md); full Hermes parity is not claimed. Earlier source-specific failures and interrupted runs below remain historical evidence.
 
+## Signed-in workspace navigation
+
+The opt-in workspace UI adds Cuttlely Home and Studio, Chromata, Anchor, Grasp and SQWD. The account menu and Appearance settings share a browser preference keyed by the signed-in user. Classic is the initial layout. Existing feature addresses use the same route and permission guards.
+
+Studio links the saved team canvas to Chromata run history and Anchor checks. New run records identify the source canvas and its Draft or Live state. Chromata links to run-specific Anchor evidence and available Grasp Analyst results. These views use the existing run, evaluation, query and artifact APIs. SQWD reads installation readiness and links to the existing administration tools under their original role and operator checks. Dashflows stays Experimental BETA and is off by default. [Workspace UI issue #615](https://github.com/cuttlely/cuttlely/issues/615)
+
 ## Import verification sample overrides
 
 The import verifier supports explicit signed-in approval for missing test inputs or representative report/CSV rows. Approved queries receive normal destination-scoped runtime stamps after a read-only connection probe; the saved record distinguishes manual approval from executed tests. Related sample smoke checks are marked skipped. SQL failures, credentials and permissions, changed drafts and mismatched output contracts remain blocking. Failed reused connections now expose credential selection and a Credentials repair link above the error list.
