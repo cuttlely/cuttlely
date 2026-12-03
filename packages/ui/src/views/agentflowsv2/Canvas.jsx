@@ -84,6 +84,7 @@ import { anyNeedsSync, needsSync } from '@/utils/edgeRefs'
 import useNotifier from '@/utils/useNotifier'
 import { usePrompt } from '@/utils/usePrompt'
 import { canvasFlowText, canvasTextToApply, draftStatusOpenDecision, planCanvasSave } from '@/utils/flowDrafts'
+import { canvasAddress } from '@/utils/canvasKind'
 import { adoptImportedIdentity, draftStatusWhenImportUnknown, preserveImportHold } from '@/utils/importVerify'
 import { canvasSaveDocument, liveSavePreflightForRoute } from '@/utils/canvasSave'
 import {
@@ -112,13 +113,11 @@ const AgentflowCanvas = () => {
     const navigate = useNavigate()
     const customization = useSelector((state) => state.customization)
 
-    const { state } = useLocation()
+    const { pathname, state } = useLocation()
     const templateFlowData = state ? state.templateFlowData : ''
 
-    const URLpath = document.location.pathname.toString().split('/')
-    const chatflowId =
-        URLpath[URLpath.length - 1] === 'canvas' || URLpath[URLpath.length - 1] === 'agentcanvas' ? '' : URLpath[URLpath.length - 1]
-    const canvasTitle = URLpath.includes('agentcanvas') ? 'Agent' : 'Chatflow'
+    const { id: chatflowId } = canvasAddress(pathname, document.location.pathname)
+    const canvasTitle = 'Agent'
 
     const { confirm } = useConfirm()
 
@@ -1347,7 +1346,10 @@ const AgentflowCanvas = () => {
                         color='inherit'
                         elevation={1}
                         sx={{
-                            bgcolor: theme.palette.background.default
+                            bgcolor: theme.palette.background.default,
+                            top: 'var(--studio-header-height, 0px)',
+                            left: 'var(--studio-left-inset, 0px)',
+                            width: 'auto'
                         }}
                     >
                         <Toolbar sx={{ height: 'auto', alignItems: 'center', py: { xs: 1, md: 0 } }}>
@@ -1397,7 +1399,7 @@ const AgentflowCanvas = () => {
                             />
                         </Toolbar>
                     </AppBar>
-                    <Box sx={{ pt: { xs: '120px', md: '70px' }, height: '100vh', width: '100%' }}>
+                    <Box sx={{ pt: { xs: '120px', md: '70px' }, height: 'calc(100dvh - var(--studio-header-height, 0px))', width: '100%' }}>
                         <ReactFlowProvider>
                             <CanvasPanelContext.Provider value={panelContext}>
                                 <div className='reactflow-parent-wrapper'>

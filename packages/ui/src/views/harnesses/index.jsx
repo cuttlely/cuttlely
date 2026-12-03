@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 
 import {
     Box,
@@ -29,6 +29,8 @@ import { t } from '@/i18n'
 import TryTheDemo from '@/ui-component/flow/TryTheDemo'
 import { HARNESS_LABEL } from '@/ui-component/flow/buildChoices'
 import useApi from '@/hooks/useApi'
+import { useWorkspaceUi } from '@/views/workspace-ui/preference'
+import { teamRunPath } from '@/views/workspace-ui/navigation'
 import {
     HARNESS_DELETE_PERMISSION,
     harnessCardDescription,
@@ -54,6 +56,11 @@ const actionButtonSx = {
 
 const Harnesses = () => {
     const navigate = useNavigate()
+    const { enabled } = useWorkspaceUi()
+    const openPath = (harness) =>
+        enabled && harness.chatflowId && !harness.orphaned
+            ? `/harnesscanvas/${encodeURIComponent(harness.chatflowId)}`
+            : harnessListPath(harness)
     const theme = useTheme()
     const listApi = useApi(harnessesApi.listHarnesses)
     const [search, setSearch] = useState('')
@@ -78,6 +85,11 @@ const Harnesses = () => {
 
     const renderRowActions = (harness) => (
         <>
+            {enabled && !harness.incomplete && !harness.orphaned && (
+                <Button component={Link} to={teamRunPath(harness.name)} size='small' onClick={(event) => event.stopPropagation()}>
+                    Runs
+                </Button>
+            )}
             {!harness.incomplete && (
                 <PermissionIconButton
                     permissionId={HARNESS_CATEGORY_PERMISSION}
@@ -286,7 +298,7 @@ const Harnesses = () => {
                         }))}
                         images={images}
                         filterFunction={() => true}
-                        getRowLink={harnessListPath}
+                        getRowLink={openPath}
                         renderActions={renderRowActions}
                         sortStorageKeyPrefix='harness'
                     />
@@ -303,7 +315,7 @@ const Harnesses = () => {
                                     }}
                                     images={images[rowId(harness)]}
                                     categories={harnessCategories(harness)}
-                                    onClick={() => navigate(harnessListPath(harness))}
+                                    onClick={() => navigate(openPath(harness))}
                                 />
                                 <Stack direction='row' sx={{ position: 'absolute', top: 8, right: 8 }}>
                                     {renderRowActions(harness)}

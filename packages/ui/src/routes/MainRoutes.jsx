@@ -1,4 +1,6 @@
 import { lazy } from 'react'
+import { Navigate } from 'react-router-dom'
+import { useWorkspaceUi, AppearanceSettings } from '@/views/workspace-ui/preference'
 
 // project imports
 import MainLayout from '@/layout/MainLayout'
@@ -6,6 +8,22 @@ import Loadable from '@/ui-component/loading/Loadable'
 
 import { DefaultRedirect } from '@/routes/DefaultRedirect'
 import { RequireAuth } from '@/routes/RequireAuth'
+
+const WorkspaceHome = Loadable(lazy(() => import('@/views/workspace-ui/WorkspaceHome')))
+const WorkspaceArea = Loadable(lazy(() => import('@/views/workspace-ui/WorkspaceArea')))
+const WorkspaceSettings = Loadable(
+    lazy(() => import('@/views/workspace-ui/WorkspaceArea').then((module) => ({ default: module.WorkspaceSettings })))
+)
+
+const WorkspaceLanding = () => {
+    const { enabled } = useWorkspaceUi()
+    return enabled ? <WorkspaceHome /> : <Navigate to='/' replace />
+}
+
+const WorkspaceStart = () => {
+    const { enabled } = useWorkspaceUi()
+    return enabled ? <Navigate to='/workspace/home' replace /> : <DefaultRedirect />
+}
 
 const DashFlows = Loadable(lazy(() => import('@/views/dashflows')))
 
@@ -86,7 +104,39 @@ const MainRoutes = {
         })),
         {
             path: '/',
-            element: <DefaultRedirect />
+            element: <WorkspaceStart />
+        },
+        {
+            path: '/workspace/home',
+            element: (
+                <RequireAuth>
+                    <WorkspaceLanding />
+                </RequireAuth>
+            )
+        },
+        {
+            path: '/workspace/settings',
+            element: (
+                <RequireAuth>
+                    <WorkspaceSettings />
+                </RequireAuth>
+            )
+        },
+        ...['/workspace/:area', '/workspace/:area/:name', '/workspace/:area/check/:canvasId'].map((path) => ({
+            path,
+            element: (
+                <RequireAuth>
+                    <WorkspaceArea />
+                </RequireAuth>
+            )
+        })),
+        {
+            path: '/settings/appearance',
+            element: (
+                <RequireAuth>
+                    <AppearanceSettings />
+                </RequireAuth>
+            )
         },
         {
             path: '/chatflows',

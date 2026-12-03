@@ -3,10 +3,12 @@ import { useSelector, useDispatch } from 'react-redux'
 import { useEffect, useState } from 'react'
 
 // material-ui
-import { Button, Avatar, Box, ButtonBase, Switch } from '@mui/material'
+import { Button, Avatar, Box, ButtonBase, Chip, Switch } from '@mui/material'
 import { useTheme, styled } from '@mui/material/styles'
 
 // project imports
+import WorkspaceSearch from '@/views/workspace-ui/WorkspaceSearch'
+import { useWorkspaceUi } from '@/views/workspace-ui/preference'
 import LogoSection from '../LogoSection'
 import ProfileSection from './ProfileSection'
 import WorkspaceSwitcher from '@/layout/MainLayout/Header/WorkspaceSwitcher'
@@ -80,6 +82,7 @@ const MaterialUISwitch = styled(Switch)(({ theme }) => ({
 
 const Header = ({ handleLeftDrawerToggle }) => {
     const theme = useTheme()
+    const { enabled } = useWorkspaceUi()
 
     const customization = useSelector((state) => state.customization)
     const logoutApi = useApi(accountApi.logout)
@@ -90,6 +93,9 @@ const Header = ({ handleLeftDrawerToggle }) => {
     const isAuthenticated = useSelector((state) => state.auth.isAuthenticated)
     const currentUser = useSelector((state) => state.auth.user)
     const teamCount = currentUser?.assignedWorkspaces?.length || 0
+    const workspaceName =
+        currentUser?.assignedWorkspaces?.find((item) => item.id === currentUser.activeWorkspaceId)?.name ||
+        currentUser?.activeWorkspace?.name
     const showTeamSwitcher = isAuthenticated && (isEnterpriseLicensed || teamCount > 1)
 
     useNotifier()
@@ -145,7 +151,11 @@ const Header = ({ handleLeftDrawerToggle }) => {
                     <LogoSection />
                 </Box>
                 {isAuthenticated && (
-                    <ButtonBase sx={{ borderRadius: '12px', overflow: 'hidden' }}>
+                    <ButtonBase
+                        aria-label='Toggle workspace navigation'
+                        onClick={handleLeftDrawerToggle}
+                        sx={{ borderRadius: '12px', overflow: 'hidden' }}
+                    >
                         <Avatar
                             variant='rounded'
                             sx={{
@@ -159,7 +169,6 @@ const Header = ({ handleLeftDrawerToggle }) => {
                                     color: theme.palette.secondary.light
                                 }
                             }}
-                            onClick={handleLeftDrawerToggle}
                             color='inherit'
                         >
                             <IconMenu2 stroke={1.5} size='1.3rem' />
@@ -167,10 +176,19 @@ const Header = ({ handleLeftDrawerToggle }) => {
                     </ButtonBase>
                 )}
             </Box>
+            {enabled && !showTeamSwitcher && workspaceName && (
+                <Chip
+                    size='small'
+                    variant='outlined'
+                    label={workspaceName}
+                    sx={{ ml: 2, display: { xs: 'none', sm: 'inline-flex' }, maxWidth: 190 }}
+                />
+            )}
             <Box sx={{ flexGrow: 1 }} />
+            {enabled && isAuthenticated && <WorkspaceSearch />}
             {showTeamSwitcher && <WorkspaceSwitcher />}
             {isCloud && isAuthenticated && <OrgWorkspaceBreadcrumbs />}
-            <MaterialUISwitch checked={isDark} onChange={changeDarkMode} />
+            <MaterialUISwitch checked={isDark} onChange={changeDarkMode} inputProps={{ 'aria-label': 'Dark theme' }} />
             <Box sx={{ ml: 2 }}></Box>
             <ProfileSection handleLogout={signOutClicked} />
         </>

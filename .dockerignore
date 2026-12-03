@@ -45,8 +45,13 @@ hermes
 # Contributor project notes are not needed at run time.
 .projects
 
-# The cuttlely.com website is not part of the product image.
-website
+# The app compiles the shared brand registry. Keep the rest of the website out of the context.
+website/*
+!website/src
+website/src/*
+!website/src/data
+website/src/data/*
+!website/src/data/brands.mjs
 
 # Docs screenshot capture is a local tool, not part of the product image or the npm packages.
 scripts/docs-shots

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
 
 // material-ui
 import { styled, useTheme } from '@mui/material/styles'
@@ -11,6 +11,8 @@ import Header from './Header'
 import Sidebar from './Sidebar'
 import { drawerWidth, headerHeight } from '@/store/constant'
 import { SET_MENU } from '@/store/actions'
+import { useWorkspaceUi } from '@/views/workspace-ui/preference'
+import { activeArea } from '@/views/workspace-ui/navigation'
 import RecoveryWarningBanner from '@/views/authentication/RecoveryWarningBanner'
 
 // styles
@@ -60,6 +62,9 @@ const Main = styled('main', { shouldForwardProp: (prop) => prop !== 'open' })(({
 
 const MainLayout = () => {
     const theme = useTheme()
+    const { enabled } = useWorkspaceUi()
+    const { pathname } = useLocation()
+    const accent = enabled ? activeArea(pathname)?.accent : undefined
     const matchDownMd = useMediaQuery(theme.breakpoints.down('lg'))
 
     // Handle left drawer
@@ -97,7 +102,29 @@ const MainLayout = () => {
             <Sidebar drawerOpen={leftDrawerOpened} drawerToggle={handleLeftDrawerToggle} />
 
             {/* main content */}
-            <Main theme={theme} open={leftDrawerOpened}>
+            <Main
+                theme={theme}
+                open={leftDrawerOpened}
+                sx={
+                    enabled
+                        ? {
+                              minWidth: 0,
+                              borderTop: accent ? `2px solid ${accent}` : undefined,
+                              width: { xs: '100%', md: undefined },
+                              mx: { xs: 0, md: undefined },
+                              px: { xs: 1.5, md: 2.5 },
+                              '& .MuiTypography-colorTextSecondary, & .MuiListItemText-secondary': {
+                                  color: theme.palette.mode === 'dark' ? '#bac7dc' : '#475569'
+                              },
+                              '& :focus-visible': { outline: '2px solid currentColor', outlineOffset: 2 },
+                              ...(accent && {
+                                  '& .MuiButton-outlined': { borderColor: accent },
+                                  '& .MuiChip-outlined': { borderColor: accent }
+                              })
+                          }
+                        : undefined
+                }
+            >
                 <RecoveryWarningBanner />
                 <Outlet />
             </Main>

@@ -224,8 +224,10 @@ function toPublic(row) {
     } catch {
         trace = null
     }
+    const { runCanvas, ...publicTrace } = trace || {}
     return {
         id: row.id,
+        ...(runCanvas ? { canvas: runCanvas } : {}),
         harness: row.harness_name,
         ...(row.mode === 'agent' ? { mode: 'agent' } : {}),
         chatId: row.chat_id || '',
@@ -243,7 +245,7 @@ function toPublic(row) {
         textPreview: row.text_preview || '',
         agents,
         timings,
-        trace,
+        trace: Object.keys(publicTrace).length ? publicTrace : null,
         traceId,
         tracePath: traceId ? `/execution/${traceId}` : null
     }
@@ -276,13 +278,19 @@ function traceForRecord(result) {
     }
 }
 
-function traceJson(result) {
+function traceJson(result, canvas) {
     const trace = result?.trace
-    if (!trace || typeof trace !== 'object' || !trace.route) return null
+    const runCanvas =
+        typeof canvas?.id === 'string' && canvas.id.length <= 128 && ['live', 'draft'].includes(canvas.edition) ? canvas : undefined
+    const hasTrace = trace && typeof trace === 'object' && trace.route
+    if (!hasTrace && !runCanvas) return null
     try {
-        const body = JSON.stringify(trace)
-        if (body.length > TRACE_JSON_LIMIT)
-            return trace.managedFileOwner ? JSON.stringify({ managedFileOwner: trace.managedFileOwner, truncated: true }) : null
+        const body = JSON.stringify({ ...(hasTrace ? trace : {}), runCanvas })
+        if (body.length > TRACE_JSON_LIMIT) {
+            return runCanvas || trace.managedFileOwner
+                ? JSON.stringify({ runCanvas, managedFileOwner: trace.managedFileOwner, truncated: true })
+                : null
+        }
         return body
     } catch {
         return null
@@ -571,7 +579,10 @@ export function accountReturnedBackgroundRun(name, runId, workspaceId, result) {
     return true
 }
 
-export function finishHarnessRun(pending, { result, error, finishedAt, traceId, diagnostics, saveResult = false, usageWorkspace } = {}) {
+export function finishHarnessRun(
+    pending,
+    { result, error, finishedAt, traceId, diagnostics, canvas, saveResult = false, usageWorkspace } = {}
+) {
     if (!pending?.id || !pending?.harness) return null
     const finished = Number.isFinite(finishedAt) ? finishedAt : Date.now()
     const started = Date.parse(pending.startedAt)
@@ -606,7 +617,7 @@ export function finishHarnessRun(pending, { result, error, finishedAt, traceId, 
                 previewText(recorded?.text || ''),
                 JSON.stringify(agents),
                 timings ? JSON.stringify(timings) : null,
-                traceJson(recorded),
+                traceJson(recorded, canvas),
                 safeTraceId(traceId),
                 privateDiagnostics,
                 pending.id,
