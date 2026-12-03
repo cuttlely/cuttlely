@@ -1,3 +1,4 @@
+import { WorkspaceUiPreference } from '@/views/workspace-ui/preference'
 import PropTypes from 'prop-types'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -405,7 +406,13 @@ const ProfileSection = ({ handleLogout }) => {
 
     return (
         <>
-            <ButtonBase ref={anchorRef} sx={{ borderRadius: '12px', overflow: 'hidden' }}>
+            <ButtonBase
+                ref={anchorRef}
+                aria-label='Account menu'
+                aria-expanded={open}
+                onClick={handleToggle}
+                sx={{ borderRadius: '12px', overflow: 'hidden' }}
+            >
                 <Avatar
                     variant='rounded'
                     sx={{
@@ -419,7 +426,6 @@ const ProfileSection = ({ handleLogout }) => {
                             color: theme.palette.secondary.light
                         }
                     }}
-                    onClick={handleToggle}
                     color='inherit'
                 >
                     <IconSettings stroke={1.5} size='1.3rem' />
@@ -517,6 +523,19 @@ const ProfileSection = ({ handleLogout }) => {
                                                     <ListItemText primary={<Typography variant='body2'>Import</Typography>} />
                                                 </PermissionListItemButton>
                                                 <input ref={inputRef} type='file' hidden onChange={fileChange} accept='.json' />
+                                                <WorkspaceUiPreference onChange={() => setOpen(false)} />
+                                                <ListItemButton
+                                                    onClick={() => {
+                                                        setOpen(false)
+                                                        navigate('/settings/appearance')
+                                                    }}
+                                                    sx={{ borderRadius: `${customization.borderRadius}px` }}
+                                                >
+                                                    <ListItemIcon>
+                                                        <IconSettings stroke={1.5} size='1.3rem' />
+                                                    </ListItemIcon>
+                                                    <ListItemText primary='Appearance settings' />
+                                                </ListItemButton>
                                                 <ListItemButton
                                                     sx={{ borderRadius: `${customization.borderRadius}px` }}
                                                     onClick={() => setCanvasLook(classicCards ? 'panel' : 'classic')}

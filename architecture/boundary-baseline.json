@@ -2297,6 +2297,21 @@
             "to": "packages/ui/src/layout/MainLayout/Sidebar/MenuList/NavCollapse/index.jsx"
         },
         {
+            "from": "packages/ui/src/layout/MinimalLayout/StudioLayout.jsx",
+            "to": "packages/ui/src/layout/MainLayout/Header/index.jsx",
+            "reason": "The workspace shell reuses the established navigation, role checks and feature API clients."
+        },
+        {
+            "from": "packages/ui/src/layout/MinimalLayout/StudioLayout.jsx",
+            "to": "packages/ui/src/layout/MainLayout/Sidebar/index.jsx",
+            "reason": "The workspace shell reuses the established navigation, role checks and feature API clients."
+        },
+        {
+            "from": "packages/ui/src/layout/MinimalLayout/StudioLayout.jsx",
+            "to": "packages/ui/src/store/constant.js",
+            "reason": "The workspace shell reuses the established navigation, role checks and feature API clients."
+        },
+        {
             "from": "packages/ui/src/routes/DefaultRedirect.test.js",
             "to": "packages/ui/src/routes/DefaultRedirect.jsx",
             "reason": "DefaultRedirect.test.js renders DefaultRedirect to check the landing order"
@@ -3130,6 +3145,66 @@
         {
             "from": "packages/ui/src/views/versionsettings/index.jsx",
             "to": "packages/ui/src/ui-component/cards/MainCard.jsx"
+        },
+        {
+            "from": "packages/ui/src/views/workspace-ui/navigation.js",
+            "to": "packages/ui/src/menu-items/dashboard.js",
+            "reason": "The workspace shell reuses the established navigation, role checks and feature API clients."
+        },
+        {
+            "from": "packages/ui/src/views/workspace-ui/objects.js",
+            "to": "packages/ui/src/api/chatflows.js",
+            "reason": "The workspace shell reuses the established navigation, role checks and feature API clients."
+        },
+        {
+            "from": "packages/ui/src/views/workspace-ui/objects.js",
+            "to": "packages/ui/src/api/evaluations.js",
+            "reason": "The workspace shell reuses the established navigation, role checks and feature API clients."
+        },
+        {
+            "from": "packages/ui/src/views/workspace-ui/objects.js",
+            "to": "packages/ui/src/hooks/useAuth.jsx",
+            "reason": "The workspace shell reuses the established navigation, role checks and feature API clients."
+        },
+        {
+            "from": "packages/ui/src/views/workspace-ui/WorkspaceArea.jsx",
+            "to": "packages/ui/src/api/client.js",
+            "reason": "The workspace shell reuses the established navigation, role checks and feature API clients."
+        },
+        {
+            "from": "packages/ui/src/views/workspace-ui/WorkspaceArea.jsx",
+            "to": "packages/ui/src/hooks/useAuth.jsx",
+            "reason": "The workspace shell reuses the established navigation, role checks and feature API clients."
+        },
+        {
+            "from": "packages/ui/src/views/workspace-ui/WorkspaceArea.jsx",
+            "to": "packages/ui/src/store/context/ConfigContext.jsx",
+            "reason": "The workspace shell reuses the established navigation, role checks and feature API clients."
+        },
+        {
+            "from": "packages/ui/src/views/workspace-ui/WorkspaceNavigation.jsx",
+            "to": "packages/ui/src/hooks/useAuth.jsx",
+            "reason": "The workspace shell reuses the established navigation, role checks and feature API clients."
+        },
+        {
+            "from": "packages/ui/src/views/workspace-ui/WorkspaceNavigation.jsx",
+            "to": "packages/ui/src/store/context/ConfigContext.jsx",
+            "reason": "The workspace shell reuses the established navigation, role checks and feature API clients."
+        },
+        {
+            "from": "packages/ui/src/views/workspace-ui/WorkspaceRun.jsx",
+            "to": "packages/ui/src/api/chatflows.js",
+            "reason": "The workspace shell reuses the established navigation, role checks and feature API clients."
+        },
+        {
+            "from": "packages/ui/src/views/workspace-ui/WorkspaceRun.jsx",
+            "to": "packages/ui/src/api/client.js",
+            "reason": "The workspace shell reuses the established navigation, role checks and feature API clients."
+        },
+        {
+            "from": "packages/ui/src/views/workspace-ui/WorkspaceRun.jsx",
+            "to": "packages/ui/src/hooks/useAuth.jsx",
+            "reason": "The workspace shell reuses the established navigation, role checks and feature API clients."
         },
         {
             "from": "scripts/components-package-alias.test.mjs",

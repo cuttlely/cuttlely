@@ -4,6 +4,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+-   The opt-in New UI brings Cuttlely Home, Studio, Chromata, Anchor, Grasp and SQWD to the signed-in workspace. Switch layouts in the account menu or Appearance settings. Existing accounts start in Classic.
+
 -   Import & verify offers explicit manual verification stamps for missing test inputs or sample rows, and connection repair controls for reused credentials. Authentication and permission failures still block approval; runtime guards remain enforced.
 
 ### Security

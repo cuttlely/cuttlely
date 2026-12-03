@@ -38,6 +38,7 @@ import ExportAsTemplateDialog from '@/ui-component/dialog/ExportAsTemplateDialog
 import { Available } from '@/ui-component/rbac/available'
 import { canvasNamePermission, canvasSaveButtonPermission, canvasUpdatePermission } from './canvasSavePermission'
 import VersionHistoryDrawer from '@/views/canvas/VersionHistoryDrawer'
+import CanvasWorkspaceMenu from '@/views/workspace-ui/CanvasWorkspaceMenu'
 import PublishDialog from '@/views/canvas/PublishDialog'
 
 // API
@@ -939,6 +940,7 @@ const CanvasHeader = ({
                             </Avatar>
                         </ButtonBase>
                     </Available>
+                    <CanvasWorkspaceMenu team={isHarnessCanvas ? chatflow : undefined} />
                     <ButtonBase ref={settingsRef} title='Settings' sx={{ borderRadius: '50%' }}>
                         <Avatar
                             variant='rounded'
@@ -966,8 +968,8 @@ const CanvasHeader = ({
                     data-testid='stale-draft-banner'
                     sx={{
                         position: 'fixed',
-                        top: stacked ? 120 : 72,
-                        left: 0,
+                        top: `calc(${stacked ? 120 : 72}px + var(--studio-header-height, 0px))`,
+                        left: 'var(--studio-left-inset, 0px)',
                         right: 0,
                         zIndex: theme.zIndex.appBar,
                         borderRadius: 0

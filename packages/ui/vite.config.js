@@ -47,7 +47,12 @@ export default defineConfig(async ({ mode }) => {
             port: process.env.VITE_PORT ?? 8080,
             host: process.env.VITE_HOST,
             fs: {
-                allow: [resolve(__dirname, '..'), resolve(__dirname, '../components'), resolve(__dirname, '../../harness')]
+                allow: [
+                    resolve(__dirname, '..'),
+                    resolve(__dirname, '../components'),
+                    resolve(__dirname, '../../harness'),
+                    resolve(__dirname, '../../website/src/data')
+                ]
             }
         }
     }

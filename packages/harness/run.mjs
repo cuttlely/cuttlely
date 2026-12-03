@@ -12,7 +12,7 @@ import { assignedOfficeReport } from './runtime/native-saved-office.mjs'
 import { openReportSizeCode, reportSizeReader } from './runtime/native-report-size.mjs'
 import { openReportSizeShell, openUploadShell } from './runtime/native-upload-shell.mjs'
 import { openManagedFiles, openUploadSampler, withManagedUploads } from './runtime/native-files.mjs'
-import { ownedDraftSource, publishedCanvasSource } from './canvas-ownership.mjs'
+import { runCanvasIdentity, ownedDraftSource, publishedCanvasSource } from './canvas-ownership.mjs'
 import { openUploadPlot, requestedUploadPlot } from './runtime/native-upload-plot.mjs'
 import { openNativeTabularReport, renderTabularEvidence, requestedMixedReport } from './runtime/native-tabular-report.mjs'
 import { harnessUsesPostgres } from './side-store-postgres.mjs'
@@ -291,13 +291,14 @@ function traceIdFrom(args) {
     return safeTraceId(args?.traceId) || safeTraceId(args?.flowOptions?.executionId) || safeTraceId(args?.metadata?.executionId)
 }
 
-function rememberRun(args, started, pending, result, error, diagnostics) {
+function rememberRun(args, started, pending, result, error, diagnostics, canvas) {
     let recorded = pending
     const terminal = {
         result,
         error,
         traceId: traceIdFrom(args),
         diagnostics,
+        canvas,
         saveResult: Boolean(args?.runId),
         usageWorkspace: args?.flowOptions?.workspaceId
     }
@@ -425,6 +426,7 @@ async function executeHarnessBody(args, discardOwnedTry) {
         if (!replay && diagnostics.length < 8) diagnostics.push(claim)
     }
     let result
+    let canvas
     let failure = null
     const tryName = args.record?.tryId ? tryProfileName(args.record.tryId) : ''
     if (tryName && discardOwnedTry) noteLiveTry(tryName)
@@ -434,6 +436,9 @@ async function executeHarnessBody(args, discardOwnedTry) {
             ...args,
             turnFolders,
             recordInterpretationDiagnostic,
+            recordCanvas: (value) => {
+                canvas = value
+            },
             recordAgentResult: (value) => {
                 result = maskWorkspacePaths(value)
             }
@@ -470,7 +475,7 @@ async function executeHarnessBody(args, discardOwnedTry) {
                 // Dropping the check's captured rows must not hide the run's own error.
             }
         } else {
-            rememberRun(args, started, pending, result, failure, diagnostics)
+            rememberRun(args, started, pending, result, failure, diagnostics, canvas)
         }
     }
 }
@@ -505,9 +510,11 @@ async function runHarnessTurn({
     trustedOutputPreview,
     turnFolders,
     recordInterpretationDiagnostic,
-    recordAgentResult
+    recordAgentResult,
+    recordCanvas
 } = {}) {
     const harness = harnessForTurn(name, record)
+    recordCanvas?.(runCanvasIdentity(harness))
     const engine = admittedEngine ?? selectAgentEngine(name)
     const rolePin = admittedRolePin === undefined ? nativeRolePinForRequest(harness, engine, input) : admittedRolePin ?? null
     if (!chatId) {
