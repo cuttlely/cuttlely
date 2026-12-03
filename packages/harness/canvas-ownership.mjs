@@ -6,6 +6,12 @@ import { getHarness } from './store.mjs'
 // stored roster fields and run bodies cannot impersonate it.
 const publishedCanvas = Symbol('published canvas owner')
 const draftCanvas = Symbol('authenticated saved draft')
+const selectedCanvas = Symbol('selected run canvas')
+
+export function runCanvasIdentity(roster) {
+    if (!roster?.chatflowId || typeof roster.chatflowId !== 'string') return undefined
+    return { id: roster.chatflowId, edition: roster[selectedCanvas] || 'live' }
+}
 
 export function ownedDraftSource(roster) {
     return roster?.[draftCanvas]
@@ -23,6 +29,7 @@ function sameCanvas(saved, roster) {
 
 export function bindCanvasOwner(roster, published, livePrediction = false, draftAuthority) {
     const saved = getHarness(roster.name)
+    roster[selectedCanvas] = published ? 'live' : 'draft'
     if (saved && !sameCanvas(saved, roster)) throw new HarnessError('wrong_workspace', 'The selected canvas does not own this agent team.')
     if (
         !published &&

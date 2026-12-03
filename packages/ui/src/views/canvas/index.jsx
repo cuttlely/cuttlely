@@ -1616,7 +1616,10 @@ const Canvas = () => {
                         color='inherit'
                         elevation={1}
                         sx={{
-                            bgcolor: theme.palette.background.default
+                            bgcolor: theme.palette.background.default,
+                            top: 'var(--studio-header-height, 0px)',
+                            left: 'var(--studio-left-inset, 0px)',
+                            width: 'auto'
                         }}
                     >
                         <Toolbar sx={{ height: 'auto', alignItems: 'center', py: { xs: 1, md: 0 } }}>
@@ -1670,7 +1673,7 @@ const Canvas = () => {
                             />
                         </Toolbar>
                     </AppBar>
-                    <Box sx={{ pt: { xs: '120px', md: '70px' }, height: '100vh', width: '100%' }}>
+                    <Box sx={{ pt: { xs: '120px', md: '70px' }, height: 'calc(100dvh - var(--studio-header-height, 0px))', width: '100%' }}>
                         <ReactFlowProvider>
                             <CanvasPanelContext.Provider value={panelContext}>
                                 <div className='reactflow-parent-wrapper'>

@@ -2,7 +2,7 @@ import { lazy } from 'react'
 
 // project imports
 import Loadable from '@/ui-component/loading/Loadable'
-import MinimalLayout from '@/layout/MinimalLayout'
+import StudioLayout from '@/layout/MinimalLayout/StudioLayout'
 import { RequireAuth } from '@/routes/RequireAuth'
 
 // canvas routing
@@ -16,7 +16,7 @@ const VersionCanvas = Loadable(lazy(() => import('@/views/versions/VersionCanvas
 
 const CanvasRoutes = {
     path: '/',
-    element: <MinimalLayout />,
+    element: <StudioLayout />,
     children: [
         {
             path: '/canvas',

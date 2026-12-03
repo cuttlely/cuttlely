@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { fetchEventSource } from '@microsoft/fetch-event-source'
 
 import { Alert, Box, Button, Chip, Paper, Stack, TextField, Typography } from '@mui/material'
@@ -15,6 +15,8 @@ import { formatListDateTime } from '@/utils/formatDate'
 import HarnessRunTrace, { questionFromInputPreview, tryItTraceQuestion } from '@/views/chatmessage/HarnessRunTrace'
 import { harnessCanvasRunPath, harnessRunPath, harnessResponseError, harnessBusyNotice } from '@/utils/harnessCanvasChat'
 import { emptyTrace, failTrace, reduceHarnessEvent } from '../../../../../packages/harness/trace.mjs'
+import { teamRunPath } from '@/views/workspace-ui/navigation'
+import { useWorkspaceUi } from '@/views/workspace-ui/preference'
 import HarnessSchedule from './HarnessSchedule'
 import { harnessOpenProblem } from '@/utils/harnessCard'
 
@@ -53,6 +55,10 @@ function latencyLabel(run) {
 const HarnessHome = () => {
     const { name } = useParams()
     const navigate = useNavigate()
+    const { enabled } = useWorkspaceUi()
+    const [query, setQuery] = useSearchParams()
+    const selectedId = query.get('run')
+    const bookmarkedRun = useApi(harnessesApi.getRun, { currentOnly: true })
     const harnessApi = useApi(harnessesApi.getHarness)
     const runsApi = useApi(harnessesApi.listRuns)
     const [question, setQuestion] = useState('')
@@ -62,7 +68,6 @@ const HarnessHome = () => {
     const [runError, setRunError] = useState('')
     const [runNotice, setRunNotice] = useState('')
     const [running, setRunning] = useState(false)
-    const [selectedId, setSelectedId] = useState(null)
     const chatIdRef = useRef('')
     const abortRef = useRef(null)
 
@@ -76,7 +81,13 @@ const HarnessHome = () => {
 
     const harness = harnessApi.data
     const runs = Array.isArray(runsApi.data) ? runsApi.data : []
-    const selected = runs.find((run) => run.id === selectedId) || null
+    const listedRun = runs.find((run) => run.id === selectedId)
+    const selected =
+        listedRun || (bookmarkedRun.data?.id === selectedId && bookmarkedRun.data?.harness === name ? bookmarkedRun.data : null)
+    useEffect(() => {
+        if (name && selectedId && !listedRun) bookmarkedRun.request(name, selectedId)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [name, selectedId, listedRun])
     const updated = formatListDateTime(harness?.updatedAt)
     const specialists = harness?.specialists?.length || 0
 
@@ -206,6 +217,11 @@ const HarnessHome = () => {
                             : 'Loading harness.'
                     }
                 >
+                    {enabled && harness && (
+                        <Button component={Link} to={teamRunPath(name, selectedId)}>
+                            Chromata runs
+                        </Button>
+                    )}
                     <Button
                         variant='outlined'
                         onClick={() => navigate(harness?.chatflowId ? `/harnesscanvas/${harness.chatflowId}` : '/harnesscanvas')}
@@ -293,11 +309,17 @@ const HarnessHome = () => {
                             <Paper
                                 key={run.id}
                                 variant='outlined'
-                                onClick={() => setSelectedId(run.id)}
+                                component='button'
+                                type='button'
+                                aria-pressed={selected?.id === run.id}
+                                onClick={() => setQuery({ run: run.id })}
                                 sx={{
                                     p: 1.5,
                                     borderRadius: 1.5,
                                     cursor: 'pointer',
+                                    color: 'text.primary',
+                                    textAlign: 'left',
+                                    font: 'inherit',
                                     borderColor: selected?.id === run.id ? 'primary.main' : undefined
                                 }}
                             >

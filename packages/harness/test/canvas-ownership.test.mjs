@@ -9,7 +9,7 @@ import { inspectExport } from '../../../scripts/kraken-preflight.mjs'
 import { stageRecord, restoreRecord, removeRecord } from '../record-files.mjs'
 import { getHarness, saveHarness } from '../store.mjs'
 import { rosterForCanvasRun, rosterFromFlow } from '../sync-from-flow.mjs'
-import { ownedDraftSource, publishedCanvasSource } from '../canvas-ownership.mjs'
+import { ownedDraftSource, publishedCanvasSource, runCanvasIdentity } from '../canvas-ownership.mjs'
 import { specialistProfileName, specialistWorkspace, tryIdForFlow } from '../profile.mjs'
 import { nativeCompatibilityGaps, nativeRolePin } from '../runtime/native-prime.mjs'
 const sample = JSON.parse(fs.readFileSync(new URL('../../../samples/harnesses/calculator.canvas.json', import.meta.url)))
@@ -38,6 +38,10 @@ test('only the selected Live graph can use a matched published host identity; re
     assert.equal(publishedCanvasSource(JSON.parse(JSON.stringify(live)), { livePrediction: true }), undefined)
     const draft = rosterForCanvasRun({ ...input, createdAt: saved.createdAt }, { published: false, tryOwner })
     assert.equal(publishedCanvasSource(draft), undefined)
+    assert.deepEqual(runCanvasIdentity(draft), { id: input.chatflowId, edition: 'draft' })
+    assert.deepEqual(runCanvasIdentity(selected), { id: input.chatflowId, edition: 'live' })
+    assert.deepEqual(runCanvasIdentity(saved), { id: input.chatflowId, edition: 'live' })
+    assert.equal(runCanvasIdentity({ name: 'without-canvas' }), undefined)
     assert.equal(publishedCanvasSource(JSON.parse(JSON.stringify(selected))), undefined)
     assert.throws(() => rosterForCanvasRun({ ...input, workspaceId: 'other' }, { published: true, tryOwner }), { code: 'wrong_workspace' })
     assert.throws(() => rosterForCanvasRun({ ...input, chatflowId: 'other' }, { published: true, tryOwner }), { code: 'wrong_workspace' })

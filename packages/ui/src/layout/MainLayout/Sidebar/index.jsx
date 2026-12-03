@@ -11,6 +11,8 @@ import { BrowserView, MobileView } from 'react-device-detect'
 
 // project imports
 import MenuList from './MenuList'
+import WorkspaceNavigation from '@/views/workspace-ui/WorkspaceNavigation'
+import { useWorkspaceUi } from '@/views/workspace-ui/preference'
 import LogoSection from '../LogoSection'
 import CloudMenuList from '@/layout/MainLayout/Sidebar/CloudMenuList'
 
@@ -21,6 +23,7 @@ import { drawerWidth, headerHeight } from '@/store/constant'
 
 const Sidebar = ({ drawerOpen, drawerToggle, window }) => {
     const theme = useTheme()
+    const { enabled } = useWorkspaceUi()
     const matchUpMd = useMediaQuery(theme.breakpoints.up('md'))
     const isAuthenticated = useSelector((state) => state.auth.isAuthenticated)
 
@@ -36,25 +39,34 @@ const Sidebar = ({ drawerOpen, drawerToggle, window }) => {
                     <LogoSection />
                 </Box>
             </Box>
-            <BrowserView>
-                <PerfectScrollbar
-                    component='div'
-                    style={{
-                        height: !matchUpMd ? 'calc(100vh - 56px)' : `calc(100vh - ${headerHeight}px)`,
-                        display: 'flex',
-                        flexDirection: 'column'
-                    }}
-                >
-                    <MenuList />
-                    <CloudMenuList />
-                </PerfectScrollbar>
-            </BrowserView>
-            <MobileView>
-                <Box sx={{ px: 2 }}>
-                    <MenuList />
+            {enabled ? (
+                <Box sx={{ overflowY: 'auto' }}>
+                    <WorkspaceNavigation onNavigate={matchUpMd ? undefined : drawerToggle} />
                     <CloudMenuList />
                 </Box>
-            </MobileView>
+            ) : (
+                <>
+                    <BrowserView>
+                        <PerfectScrollbar
+                            component='div'
+                            style={{
+                                height: !matchUpMd ? 'calc(100vh - 56px)' : `calc(100vh - ${headerHeight}px)`,
+                                display: 'flex',
+                                flexDirection: 'column'
+                            }}
+                        >
+                            <MenuList />
+                            <CloudMenuList />
+                        </PerfectScrollbar>
+                    </BrowserView>
+                    <MobileView>
+                        <Box sx={{ px: 2 }}>
+                            <MenuList />
+                            <CloudMenuList />
+                        </Box>
+                    </MobileView>
+                </>
+            )}
         </>
     )
 
@@ -67,7 +79,7 @@ const Sidebar = ({ drawerOpen, drawerToggle, window }) => {
                 flexShrink: { md: 0 },
                 width: matchUpMd ? drawerWidth : 'auto'
             }}
-            aria-label='mailbox folders'
+            aria-label='Workspace navigation'
         >
             {isAuthenticated && (
                 <Drawer
