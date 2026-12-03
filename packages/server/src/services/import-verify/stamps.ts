@@ -1,6 +1,6 @@
 // Imported test stamps were signed for another server. Keep the saved query and drop the stamp.
 
-const STAMP_FIELDS = ['testedStamp', 'testedAt', 'testedBy', 'testedColumns', 'columnsChanged'] as const
+const STAMP_FIELDS = ['testedStamp', 'testedAt', 'testedBy', 'testedColumns', 'columnsChanged', 'verificationMethod'] as const
 
 export interface SavedQuery {
     id?: string

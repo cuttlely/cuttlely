@@ -1667,7 +1667,7 @@ describe('evaluation routes', () => {
         const dataSource = new DataSource({
             type: 'postgres',
             host: '127.0.0.1',
-            port: 5432,
+            port: Number(process.env.PGPORT || 5432),
             username: 'postgres',
             password: PG_PASSWORD,
             database: name,
@@ -3663,7 +3663,7 @@ describe('evaluation routes', () => {
         const dataSource = new DataSource({
             type: 'postgres',
             host: '127.0.0.1',
-            port: 5432,
+            port: Number(process.env.PGPORT || 5432),
             username: 'postgres',
             password: PG_PASSWORD,
             database: name,
@@ -3704,7 +3704,7 @@ describe('evaluation routes', () => {
         const dataSource = new DataSource({
             type: 'postgres',
             host: '127.0.0.1',
-            port: 5432,
+            port: Number(process.env.PGPORT || 5432),
             username: 'postgres',
             password: PG_PASSWORD,
             database: name,
@@ -3756,7 +3756,7 @@ describe('evaluation routes', () => {
         const dataSource = new DataSource({
             type: 'postgres',
             host: '127.0.0.1',
-            port: 5432,
+            port: Number(process.env.PGPORT || 5432),
             username: 'postgres',
             password: PG_PASSWORD,
             database: name,
@@ -3808,7 +3808,7 @@ describe('evaluation routes', () => {
         const dataSource = new DataSource({
             type: 'postgres',
             host: '127.0.0.1',
-            port: 5432,
+            port: Number(process.env.PGPORT || 5432),
             username: 'postgres',
             password: PG_PASSWORD,
             database: name,

@@ -65,11 +65,14 @@ jest.mock('../../services/flow-drafts', () => ({
 
 jest.mock('../../services/import-verify', () => ({
     beginVerification: jest.fn(async () => null),
+    connectionFailure: (query: any) =>
+        query?.state === 'failed' && (query.failureKind === 'connection' || /password authentication failed/.test(query.message || '')),
+    missingSampleFailure: (query: any) => query?.state === 'failed' && query.failureKind === 'missing-inputs',
     recoverOrphanedRun: (record: unknown) => record,
     executeVerify: jest.fn()
 }))
 
-import { executeVerify } from '../../services/import-verify'
+import { beginVerification, executeVerify } from '../../services/import-verify'
 import chatflowsService from '../../services/chatflows'
 import flowDraftsService, { DraftChangedError } from '../../services/flow-drafts'
 
@@ -253,5 +256,46 @@ describe('import-verify start while a check is already running', () => {
             importVerify: JSON.stringify(runningRecord)
         }))
         ;(flowDraftsService.saveDraft as jest.Mock).mockReset()
+    })
+})
+
+describe('manual sample approval admission', () => {
+    const draft = '{"nodes":[],"edges":[]}'
+    const missing = { nodeId: 'pg', pinId: 'pin', state: 'failed', failureKind: 'missing-inputs' }
+    const prior = { ...runningRecord, status: 'attention', draftHash: `hash:${draft}`, queries: [missing] }
+    beforeEach(() => {
+        jest.clearAllMocks()
+        ;(flowDraftsService.getState as jest.Mock).mockImplementation(async () => ({
+            draftFlowData: draft,
+            importVerify: JSON.stringify(prior)
+        }))
+        ;(beginVerification as jest.Mock).mockResolvedValue(prior)
+        ;(executeVerify as jest.Mock).mockResolvedValue({ ...prior, status: 'ready' })
+    })
+    test('binds the approval to the signed-in actor and exact draft', async () => {
+        const req = request()
+        req.body = { approveMissingInputs: true, expectedDraftHash: prior.draftHash, by: 'forged-author' }
+        const next = jest.fn()
+        await controller.start(req, response() as any, next)
+        expect(next).not.toHaveBeenCalled()
+        expect(executeVerify).toHaveBeenCalledWith(expect.objectContaining({ inputApproval: { by: 'user-1', draftHash: prior.draftHash } }))
+    })
+    test.each(['stale', 'connection', 'choices'])('rejects %s approvals before starting a job', async (kind) => {
+        const req = request()
+        req.body = { approveMissingInputs: true, expectedDraftHash: kind === 'stale' ? 'old' : prior.draftHash }
+        if (kind === 'choices') req.body.choices = { pg: 'new-credential' }
+        if (kind === 'connection')
+            (flowDraftsService.getState as jest.Mock).mockResolvedValue({
+                draftFlowData: draft,
+                importVerify: JSON.stringify({
+                    ...prior,
+                    queries: [...prior.queries, { state: 'failed', message: 'password authentication failed' }]
+                })
+            })
+        const next = jest.fn()
+        await controller.start(req, response() as any, next)
+        expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 409 }))
+        expect(beginVerification).not.toHaveBeenCalled()
+        expect(executeVerify).not.toHaveBeenCalled()
     })
 })

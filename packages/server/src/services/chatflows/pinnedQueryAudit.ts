@@ -11,7 +11,7 @@ import { safeRecordAudit } from '../../identity/auditLog'
 import { importEsm } from '../../utils/importEsm'
 import logger from '../../utils/logger'
 
-export type PinnedChangeKind = 'create' | 'edit' | 'delete' | 'test'
+export type PinnedChangeKind = 'create' | 'edit' | 'delete' | 'test' | 'approve-missing-inputs'
 
 export interface PinnedQueryActor {
     id?: string | null
@@ -299,7 +299,16 @@ export function pinnedAuditDetail(input: {
 }
 
 function summaryFor(kind: PinnedChangeKind, pin: string): string {
-    const action = kind === 'create' ? 'created' : kind === 'edit' ? 'edited' : kind === 'delete' ? 'deleted' : 'tested'
+    const action =
+        kind === 'create'
+            ? 'created'
+            : kind === 'edit'
+            ? 'edited'
+            : kind === 'delete'
+            ? 'deleted'
+            : kind === 'approve-missing-inputs'
+            ? 'manually approved without sample execution'
+            : 'tested'
     const name = pin.replace(/[\u0000-\u001f]/g, '').slice(0, 80)
     return `Pinned query ${name} ${action}`.slice(0, 200)
 }
@@ -387,4 +396,9 @@ export async function recordPinnedQueryTest(input: PinnedQueryTestAudit): Promis
         cred: input.cred,
         paramNames: names
     })
+}
+
+/** An explicit sample override is audited separately from actual query execution. */
+export async function recordPinnedQueryApproval(input: PinnedQueryTestAudit): Promise<void> {
+    await writePinnedAudit({ ...input, kind: 'approve-missing-inputs' })
 }

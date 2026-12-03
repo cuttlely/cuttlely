@@ -8,8 +8,16 @@ import chatflowsService from '../../services/chatflows'
 import credentialsService from '../../services/credentials'
 import flowDraftsService, { canvasHash, DraftChangedError } from '../../services/flow-drafts'
 import { harnessCallerFor } from '../../services/harnesses/apiAccess'
-import { beginVerification, executeVerify, recoverOrphanedRun, type SavedQuery, type VerifyRecord } from '../../services/import-verify'
-import { readOnlyRows, testPinnedQuery, PinnedRequestError } from '../../services/pinned-queries'
+import {
+    beginVerification,
+    connectionFailure,
+    executeVerify,
+    missingSampleFailure,
+    recoverOrphanedRun,
+    type SavedQuery,
+    type VerifyRecord
+} from '../../services/import-verify'
+import { approvePinnedQueryMissingInputs, readOnlyRows, testPinnedQuery, PinnedRequestError } from '../../services/pinned-queries'
 import { pinnedQueriesEnabled } from '../../services/pinned-queries/sql'
 import { getRunningExpressApp } from '../../utils/getRunningExpressApp'
 import { pdfProbeCommand } from './python'
@@ -132,6 +140,33 @@ async function run(req: Request, retryFailures: boolean, controller: AbortContro
         const app = getRunningExpressApp()
         const loaded = app.nodesPool?.componentNodes ? Object.keys(app.nodesPool.componentNodes) : undefined
         const starting = (await flowDraftsService.getState(flow.id))?.draftFlowData || draft
+        const inputApproval =
+            req.body?.approveMissingInputs === true
+                ? { by: String(req.user?.id || ''), draftHash: String(req.body?.expectedDraftHash || '') }
+                : undefined
+        if (inputApproval) {
+            const current = readRecord((await flowDraftsService.getState(flow.id))?.importVerify)
+            if (current?.queries.some(connectionFailure)) {
+                throw new AppError(
+                    StatusCodes.CONFLICT,
+                    'Fix the failed database connections and retry verification before force-stamping queries.'
+                )
+            }
+            if (
+                !inputApproval.by ||
+                !current ||
+                current.status === 'running' ||
+                current.draftHash !== canvasHash(starting) ||
+                inputApproval.draftHash !== current.draftHash ||
+                !current.queries.some(missingSampleFailure) ||
+                Object.keys(choices).length
+            ) {
+                throw new AppError(
+                    StatusCodes.CONFLICT,
+                    'The draft or its missing-input results changed. Verify this draft again before approving it.'
+                )
+            }
+        }
         const previous = await beginVerification({
             read: async () => readRecord((await flowDraftsService.getState(flow.id))?.importVerify),
             write: (record) => writeRecord(flow.id, record),
@@ -144,6 +179,7 @@ async function run(req: Request, retryFailures: boolean, controller: AbortContro
             record: previous,
             choices,
             retryFailures,
+            inputApproval,
             deps: {
                 now: () => new Date().toISOString(),
                 saveFlow: async (flowText) => {
@@ -209,6 +245,22 @@ async function run(req: Request, retryFailures: boolean, controller: AbortContro
                         const message = pinned?.message || (error instanceof Error ? error.message : 'The query could not be tested.')
                         const transient = /timeout|timed out|ECONNRESET|503|504|temporarily/i.test(message)
                         return { ok: false, message, transient }
+                    }
+                },
+                approvePin: async ({ nodeId, entry, credentialId }) => {
+                    try {
+                        const result = await approvePinnedQueryMissingInputs({
+                            ...req,
+                            body: { nodeId, entry, canvas: { credential: credentialId, inputs: {} } },
+                            params: { ...req.params, chatflowId: flow.id }
+                        } as unknown as Request)
+                        return {
+                            ok: true,
+                            entry: result.entry as SavedQuery,
+                            statementHash: typeof result.statementHash === 'string' ? result.statementHash : undefined
+                        }
+                    } catch (error) {
+                        return { ok: false, message: error instanceof Error ? error.message : 'The query could not be approved.' }
                     }
                 },
                 discover: async ({ node, sql }) => readOnlyRows({ workspaceId, node, sql }),

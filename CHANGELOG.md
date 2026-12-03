@@ -4,6 +4,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+-   Import & verify offers explicit manual verification stamps for missing test inputs or sample rows, and connection repair controls for reused credentials. Authentication and permission failures still block approval; runtime guards remain enforced.
+
 ## [2.0.2] - 2026-12-02
 
 ### Fixed

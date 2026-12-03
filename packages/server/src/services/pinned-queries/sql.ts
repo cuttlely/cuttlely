@@ -30,7 +30,8 @@ export const ENTRY_KEYS = new Set([
     'testedColumns',
     'needsRetest',
     'statementHash',
-    'columnsChanged'
+    'columnsChanged',
+    'verificationMethod'
 ])
 export const PARAM_KEYS = new Set(['name', 'type', 'required', 'default', 'allowedValues', 'min', 'max', 'secure'])
 

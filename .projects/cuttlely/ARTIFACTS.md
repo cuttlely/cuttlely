@@ -5,6 +5,13 @@
 -   [CLI package](https://www.npmjs.com/package/cuttlely/v/2.0.2) and [chat widget](https://www.npmjs.com/package/@cuttlely/chat/v/2.0.2): anonymous version, latest, canonical-source, tarball-integrity and packaged-file checks accompany the normal npm publication.
 -   [STATUS](./STATUS.md) separates public publication, actual stable-image startup and source-bound application/file acceptance. Private operational receipts and customer content are not included in these public notes.
 
+## Import sample approval and connection repair
+
+-   `services/import-verify/job.ts` records explicit sample approvals and retains draft/fingerprint checks; its public index exposes eligibility predicates to the existing controller.
+-   `services/pinned-queries/index.ts` compiles the saved query, probes its authorized connection and signs the existing runtime payload without executing the missing-sample query. `services/chatflows/pinnedQueryAudit.ts` records a distinct approval event without SQL or parameter values.
+-   `ImportVerifyDialog.jsx` and `utils/importVerify.js` expose an explicit acknowledgment, force-stamp action and failed reused-credential repair. Server/controller and DOM tests exercise acceptance and refusal behavior.
+-   [Import and verify](../../docs/how-to/import-verify.md) explains manual versus executed verification, connection repair and retained runtime guards.
+
 ## Mixed Python/Shell output recovery
 
 -   `packages/harness/runtime/managed-files/offline_python_session.py` records per-cell in-place writes before approving same-byte successful retries. It retains inode/link checks and removes approval after failed overwrites; missing, malformed or lost observation fails closed.

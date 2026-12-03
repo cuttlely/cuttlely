@@ -1369,3 +1369,202 @@ SELECT CASE WHEN p.family = 'inventory' THEN 1 END FROM packet p`,
         ).toEqual({})
     })
 })
+
+describe('explicit approval when test inputs are unavailable', () => {
+    async function missingInputs() {
+        const calls = jest.fn(async ({ entry }: { entry: SavedQuery }) => ({
+            ok: true,
+            statementHash: 'cd'.repeat(32),
+            entry: {
+                ...entry,
+                testedStamp: 'manual-server-stamp',
+                testedColumns: [],
+                needsRetest: false,
+                verificationMethod: 'manual-missing-inputs'
+            }
+        }))
+        const context = memoryDeps({ discover: async () => ({ rows: [] }), approvePin: calls })
+        const initial = await executeVerify({ flowText: JSON.stringify(flow([pin()], 'cred-pg')), record: null, deps: context.deps })
+        expect(initial.queries[0].failureKind).toBe('missing-inputs')
+        return { ...context, initial, calls }
+    }
+
+    test('issues an accepted stamp and makes the exact draft publishable without claiming a sample execution', async () => {
+        const { deps, drafts, initial, calls } = await missingInputs()
+        const test = jest.spyOn(deps, 'testPin')
+        const approved = await executeVerify({
+            flowText: drafts.at(-1)!,
+            record: initial,
+            deps,
+            inputApproval: { by: 'author-1', draftHash: initial.draftHash }
+        })
+        expect(calls).toHaveBeenCalledTimes(1)
+        expect(test).not.toHaveBeenCalled()
+        expect(approved.status).toBe('ready')
+        expect(approved.queries[0]).toMatchObject({ state: 'approved', approval: { by: 'author-1', reason: 'missing-inputs' } })
+        expect(approved.queries[0].rowCount).toBeUndefined()
+        expect(approved.summary).toContain('manually approved without representative test inputs or rows')
+        const saved = parseFlow(drafts.at(-1))!
+        const pins = JSON.parse((saved.nodes[0] as any).data.inputs.pinnedQueries)
+        expect(queryReady(pins[0])).toBe(true)
+        expect(pins[0].verificationMethod).toBe('manual-missing-inputs')
+        expect(importVerifyPublishBlock(JSON.stringify(approved), drafts.at(-1))).toBeNull()
+    })
+
+    test('does not stamp a newer draft or accept an approval without an actor', async () => {
+        for (const actor of ['author-1', '']) {
+            const { deps, drafts, initial, calls } = await missingInputs()
+            const graph = parseFlow(drafts.at(-1))!
+            ;(graph.nodes[0] as any).data.inputs.analystRelations = 'other_table'
+            const result = await executeVerify({
+                flowText: actor ? JSON.stringify(graph) : drafts.at(-1)!,
+                record: initial,
+                deps,
+                inputApproval: { by: actor, draftHash: initial.draftHash }
+            })
+            expect(result.publishOffered).toBe(false)
+            expect(calls).not.toHaveBeenCalled()
+        }
+    })
+
+    test('keeps actual query errors blocking while approving only missing inputs', async () => {
+        const approve = jest.fn(async ({ entry }: { entry: SavedQuery }) => ({
+            ok: true,
+            statementHash: 'cd'.repeat(32),
+            entry: { ...entry, testedStamp: 'manual-server-stamp', needsRetest: false }
+        }))
+        const { deps, drafts } = memoryDeps({
+            discover: async () => ({ rows: [] }),
+            approvePin: approve,
+            testPin: async () => ({ ok: false, message: 'The SQL was refused.' })
+        })
+        const other = pin({ id: 'pin-2', name: 'pq_other', sql: 'SELECT 1 LIMIT 1', params: [] })
+        const initial = await executeVerify({ flowText: JSON.stringify(flow([pin(), other], 'cred-pg')), record: null, deps })
+        const result = await executeVerify({
+            flowText: drafts.at(-1)!,
+            record: initial,
+            deps,
+            inputApproval: { by: 'author-1', draftHash: initial.draftHash }
+        })
+        expect(approve).toHaveBeenCalledTimes(1)
+        expect(approve.mock.calls[0][0].entry.id).toBe('pin-1')
+        expect(result.status).toBe('attention')
+        expect(result.queries.find((query) => query.pinId === 'pin-2')?.state).toBe('failed')
+        expect(result.publishOffered).toBe(false)
+    })
+
+    test('requires a new approval after scope changes, and never approves on an ordinary retry', async () => {
+        const { deps, drafts, initial, calls } = await missingInputs()
+        const approved = await executeVerify({
+            flowText: drafts.at(-1)!,
+            record: initial,
+            deps,
+            inputApproval: { by: 'author-1', draftHash: initial.draftHash }
+        })
+        const graph = parseFlow(drafts.at(-1))!
+        ;(graph.nodes[0] as any).data.inputs.analystRelations = 'account'
+        calls.mockClear()
+        const result = await executeVerify({ flowText: JSON.stringify(graph), record: approved, deps, retryFailures: true })
+        expect(calls).not.toHaveBeenCalled()
+        expect(result.publishOffered).toBe(false)
+        expect(result.queries[0].state).toBe('failed')
+    })
+
+    test('skips only sample-dependent report checks and retains contract-hash failures', async () => {
+        for (const hash of ['cd'.repeat(32), 'ee'.repeat(32)]) {
+            const { deps, drafts, initial } = await missingInputs()
+            const graph = parseFlow(drafts.at(-1))!
+            ;(graph.nodes[0] as any).data.inputs.trustedOutputs = JSON.stringify([
+                { pin: 'pq_account_opportunity', hash, mode: 'table-payload-csv' }
+            ])
+            const checked = await executeVerify({ flowText: JSON.stringify(graph), record: initial, deps })
+            const result = await executeVerify({
+                flowText: drafts.at(-1)!,
+                record: checked,
+                deps,
+                inputApproval: { by: 'author-1', draftHash: checked.draftHash }
+            })
+            if (hash === 'cd'.repeat(32)) {
+                expect(result.status).toBe('ready')
+                expect(result.smoke.find((item) => item.id === 'csv')?.state).toBe('skipped')
+            } else {
+                expect(result.status).toBe('attention')
+                expect(result.blockers.some((blocker) => blocker.message.includes('does not match'))).toBe(true)
+            }
+        }
+    })
+})
+
+describe('sample overrides retain connection and permission checks', () => {
+    test('a failed discovery connection is a connection failure, not a missing-input escape', async () => {
+        const approve = jest.fn()
+        const { deps, drafts } = memoryDeps({
+            approvePin: approve,
+            discover: async () => {
+                throw new Error('password authentication failed')
+            }
+        })
+        const initial = await executeVerify({ flowText: JSON.stringify(flow([pin()], 'cred-pg')), record: null, deps })
+        expect(initial.queries[0]).toMatchObject({ state: 'failed', failureKind: 'connection' })
+        const result = await executeVerify({
+            flowText: drafts.at(-1)!,
+            record: initial,
+            deps,
+            inputApproval: { by: 'author-1', draftHash: initial.draftHash }
+        })
+        expect(result.publishOffered).toBe(false)
+        expect(approve).not.toHaveBeenCalled()
+    })
+
+    test('manual approval does not depend on rediscovering unavailable samples', async () => {
+        const approve = jest.fn(async ({ entry }: { entry: SavedQuery }) => ({
+            ok: true,
+            statementHash: 'cd'.repeat(32),
+            entry: { ...entry, testedStamp: 'manual-server-stamp', needsRetest: false }
+        }))
+        const { deps, drafts } = memoryDeps({ discover: async () => ({ rows: [] }), approvePin: approve })
+        const initial = await executeVerify({ flowText: JSON.stringify(flow([pin()], 'cred-pg')), record: null, deps })
+        const discover = jest.spyOn(deps, 'discover').mockRejectedValue(new Error('No sample can be discovered'))
+        const result = await executeVerify({
+            flowText: drafts.at(-1)!,
+            record: initial,
+            deps,
+            inputApproval: { by: 'author-1', draftHash: initial.draftHash }
+        })
+        expect(result.status).toBe('ready')
+        expect(discover).not.toHaveBeenCalled()
+        expect(approve).toHaveBeenCalledTimes(1)
+    })
+
+    test('an empty sample can be approved while preserving the observed zero rows', async () => {
+        const approve = jest.fn(async ({ entry }: { entry: SavedQuery }) => ({
+            ok: true,
+            statementHash: 'cd'.repeat(32),
+            entry: { ...entry, testedStamp: 'manual-server-stamp', needsRetest: false }
+        }))
+        const { deps, drafts } = memoryDeps({
+            approvePin: approve,
+            testPin: async () => ({
+                ok: true,
+                rowCount: 0,
+                statementHash: 'cd'.repeat(32),
+                entry: { ...pin(), testedStamp: 'empty-sample-stamp', needsRetest: false }
+            })
+        })
+        const graph = flow([pin()], 'cred-pg')
+        ;(graph.nodes[0].data.inputs as Record<string, unknown>).trustedOutputs = JSON.stringify([
+            { pin: 'pq_account_opportunity', hash: 'cd'.repeat(32), mode: 'table-payload-csv' }
+        ])
+        const initial = await executeVerify({ flowText: JSON.stringify(graph), record: null, deps })
+        expect(initial.queries[0]).toMatchObject({ state: 'failed', rowCount: 0 })
+        const result = await executeVerify({
+            flowText: drafts.at(-1)!,
+            record: initial,
+            deps,
+            inputApproval: { by: 'author-1', draftHash: initial.draftHash }
+        })
+        expect(result.status).toBe('ready')
+        expect(result.queries[0]).toMatchObject({ state: 'approved', rowCount: 0, approval: { reason: 'missing-sample-rows' } })
+        expect(result.smoke.find((smoke) => smoke.id === 'csv')?.state).toBe('skipped')
+    })
+})

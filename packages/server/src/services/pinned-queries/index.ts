@@ -411,6 +411,73 @@ export async function suggestPinnedTypes(req: Request): Promise<{ params: { name
     return { params: order.map((name, index) => ({ name, type: types[index] ?? null })) }
 }
 
+// Internal import action only. The import verifier establishes the exact draft and
+// missing-input eligibility before calling this; it is not a generic stamp route.
+export async function approvePinnedQueryMissingInputs(req: Request): Promise<Record<string, unknown>> {
+    if (!req.user?.id || req.user?.apiKeyId) throw new PinnedRequestError(403, 'Sign in to approve missing test inputs.')
+    const used = deps()
+    await ensureRuntime(used)
+    refuseIfOff(process.env, used.pinnedQueriesEnabled)
+    assertExactKeys(req.body || {}, new Set(['nodeId', 'entry', 'canvas']), CALLER_URL_MESSAGE)
+    const entry = normalizeEntry(req.body.entry)
+    const params = structuredClone(req.body.entry.params || [])
+    const { flow, node, workspaceId } = await savedNode(req, used)
+    const { postgresUrl, credentialId } = await connectionFor(node, workspaceId, used)
+    const guard = guardOptions(node, entry, used)
+    let compiled: CompiledPin
+    try {
+        compiled = used.compilePinned({ ...entry, params })
+        // This is a connection/guard probe, not an execution of the approved query.
+        await used.queryAnalystUrl(
+            postgresUrl,
+            'SELECT 1 AS input_approval_ready LIMIT 1',
+            analystOptions({
+                readOnlySql: true,
+                relations: guard.relations,
+                allowedFunctions: guard.allowedFunctions,
+                rowCap: 1,
+                statementTimeoutMs: guard.limits.timeoutMs
+            })
+        )
+    } catch (error) {
+        refuseRunner(error)
+    }
+    const testedColumns: { name: string; type: string }[] = []
+    const payload = used.stampPayload({
+        workspaceId,
+        cred: credentialId,
+        statementHash: compiled!.statementHash,
+        params,
+        relations: guard.relations,
+        allowedFunctions: guard.stampFunctions,
+        testedColumns
+    })
+    const stored = {
+        ...entry,
+        params,
+        testedStamp: used.computeStamp(await used.getPinnedQueryKey(), payload),
+        testedAt: new Date().toISOString(),
+        testedBy: req.user.id,
+        testedColumns,
+        needsRetest: false,
+        verificationMethod: 'manual-missing-inputs',
+        ...(guard.storedCap ? { rowCap: guard.storedCap } : {})
+    }
+    const { recordPinnedQueryApproval } = await import('../chatflows/pinnedQueryAudit')
+    await recordPinnedQueryApproval({
+        organizationId: String(req.user.activeOrganizationId || ''),
+        workspaceId,
+        userId: req.user.id,
+        flow: String(flow.id),
+        node: String(req.body.nodeId),
+        pin: entry.name,
+        hash: compiled!.statementHash,
+        cred: credentialId,
+        paramNames: params.map((param: { name: string }) => param.name)
+    })
+    return { ok: true, entry: stored, statementHash: compiled!.statementHash, executed: false }
+}
+
 export async function testPinnedQuery(req: Request): Promise<Record<string, unknown>> {
     const used = deps()
     await ensureRuntime(used)
