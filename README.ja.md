@@ -52,6 +52,8 @@ Node 20+ と Docker
 
 [10 分で始める](https://cuttlely.com/quickstart/) · [GitHub でスターを付ける](https://github.com/cuttlely/cuttlely) · [フローをお持ちですか？持ち込めます](https://cuttlely.com/flowise/)
 
+**次回** · **2.0.3 では、切り替え可能なワークスペースレイアウトと、サンプルがない場合の手動インポート検証を追加します。** アカウントメニューまたは外観設定からレイアウトを切り替えられます。 [インポートと検証](./docs/how-to/import-verify.md#approve-queries-without-samples)。
+
 **2.0.2 では、同梱の隔離レンダラーで PDF、PowerPoint、Word、Excel、CSV、PNG を作成できます。** 標準デプロイでは、選択されたネイティブロールをオンデマンドで確認します。保存済みの権限で一般的な Python と Bash を隔離実行でき、ロールごとのワーカー登録は不要です。 [設定と制限](./docs/reference/kraken-native-runtime.md#create-downloadable-documents-and-images) · [混成チームの確認](./docs/reference/kraken-native-runtime.md#trying-a-mixed-team-on-demand) · [Python とシェル](./docs/reference/kraken-native-runtime.md#run-saved-shell-and-python-workloads-offline)。
 
 **2.0.1 では、ネイティブ数値コードを使用したバックグラウンド実行の CSV を再びダウンロードできます。** [アップグレードガイド](./docs/upgrading.md#upgrading-to-201)。

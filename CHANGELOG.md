@@ -4,9 +4,15 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
--   The opt-in New UI brings Cuttlely Home, Studio, Chromata, Anchor, Grasp and SQWD to the signed-in workspace. Switch layouts in the account menu or Appearance settings. Existing accounts start in Classic.
+### Added
 
--   Import & verify offers explicit manual verification stamps for missing test inputs or sample rows, and connection repair controls for reused credentials. Authentication and permission failures still block approval; runtime guards remain enforced.
+-   The opt-in **New UI** brings Cuttlely Home, Studio, Chromata, Anchor, Grasp and SQWD to the signed-in workspace. Switch layouts in the account menu or Appearance settings. Existing accounts start in Classic. [#643](https://github.com/cuttlely/cuttlely/pull/643)
+-   **Import & verify** can record explicit manual approval when saved queries lack test inputs or sample rows. The approval creates a destination-scoped verification stamp. Authentication and permission failures still block approval, and runtime guards remain enforced. [#639](https://github.com/cuttlely/cuttlely/pull/639)
+
+### Fixed
+
+-   **Import & verify** shows connection repair controls for failed reused PostgreSQL credentials. [#639](https://github.com/cuttlely/cuttlely/pull/639)
+-   Pin `cross-spawn` to 7.1.0 across application packages. [#638](https://github.com/cuttlely/cuttlely/pull/638)
 
 ## [2.0.2] - 2026-12-02
 
