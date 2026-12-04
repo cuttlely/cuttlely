@@ -89,4 +89,4 @@ Yes. In **Admin > Users**, select **Reset password**, then **Generate reset link
 
 ## Why does an imported saved query need testing again?
 
-An export's test stamp belongs to its source server. **Import & verify** runs saved queries on this server with safe automatically chosen inputs and checks their output contracts. A missing connection, unsafe or unavailable sample, failed query or untested required output keeps the draft unready. The check leaves Live unchanged. [Import and verify](./how-to/import-verify.md).
+An export's test stamp belongs to its source server. **Import & verify** runs saved queries on this server with safe automatically chosen inputs and checks their output contracts. Eligible queries with missing test inputs or sample rows can receive an explicit manual approval. Connection and permission failures, SQL errors and other unapproved checks keep the draft unready. The check leaves Live unchanged. [Import and verify](./how-to/import-verify.md#approve-queries-without-samples).

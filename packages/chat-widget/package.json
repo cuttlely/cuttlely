@@ -1,6 +1,6 @@
 {
     "name": "@cuttlely/chat",
-    "version": "2.0.2",
+    "version": "2.0.3",
     "description": "Embeddable Cuttlely chat widget for applications",
     "license": "Apache-2.0",
     "type": "module",

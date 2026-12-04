@@ -4,13 +4,21 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
--   The opt-in New UI brings Cuttlely Home, Studio, Chromata, Anchor, Grasp and SQWD to the signed-in workspace. Switch layouts in the account menu or Appearance settings. Existing accounts start in Classic.
-
--   Import & verify offers explicit manual verification stamps for missing test inputs or sample rows, and connection repair controls for reused credentials. Authentication and permission failures still block approval; runtime guards remain enforced.
-
 ### Security
 
 -   The web UI's `react-router` and `react-router-dom` move to 7.18.5, which fixes prototype pollution in the vendored turbo-stream deserializer ([GHSA-qhgm-jj2j-75wj](https://github.com/advisories/GHSA-qhgm-jj2j-75wj)) and a denial of service through unbounded route-manifest path expansion during server rendering ([GHSA-2rq8-3rm6-2w8f](https://github.com/advisories/GHSA-2rq8-3rm6-2w8f)).
+
+## [2.0.3] - 2026-12-04
+
+### Added
+
+-   The opt-in **New UI** brings Cuttlely Home, Studio, Chromata, Anchor, Grasp and SQWD to the signed-in workspace. Switch layouts in the account menu or Appearance settings. Existing accounts start in Classic. [#643](https://github.com/cuttlely/cuttlely/pull/643)
+-   **Import & verify** can record explicit manual approval when saved queries lack test inputs or sample rows. The approval creates a destination-scoped verification stamp. Authentication and permission failures still block approval, and runtime guards remain enforced. [#639](https://github.com/cuttlely/cuttlely/pull/639)
+
+### Fixed
+
+-   **Import & verify** shows connection repair controls for failed reused PostgreSQL credentials. [#639](https://github.com/cuttlely/cuttlely/pull/639)
+-   Pin `cross-spawn` to 7.1.0 across application packages. [#638](https://github.com/cuttlely/cuttlely/pull/638)
 
 ## [2.0.2] - 2026-12-02
 
@@ -1327,7 +1335,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.0.2...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.0.3...HEAD
+[2.0.3]: https://github.com/cuttlely/cuttlely/compare/v2.0.2...v2.0.3
 [2.0.2]: https://github.com/cuttlely/cuttlely/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/cuttlely/cuttlely/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/cuttlely/cuttlely/compare/v1.8.0...v2.0.0
