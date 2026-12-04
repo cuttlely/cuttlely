@@ -2,7 +2,7 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
-## Upcoming · New in 2.0.3
+## New in 2.0.3
 
 -   Enable **New UI** from the account menu or Appearance to use Cuttlely Home and the workspace views. Existing users start in Classic.
 -   [Approve eligible saved queries without samples](./import-verify.md#approve-queries-without-samples) or choose a working connection when verifying an imported draft.

@@ -4,6 +4,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-12-04
+
 ### Added
 
 -   The opt-in **New UI** brings Cuttlely Home, Studio, Chromata, Anchor, Grasp and SQWD to the signed-in workspace. Switch layouts in the account menu or Appearance settings. Existing accounts start in Classic. [#643](https://github.com/cuttlely/cuttlely/pull/643)
@@ -1329,7 +1331,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.0.2...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.0.3...HEAD
+[2.0.3]: https://github.com/cuttlely/cuttlely/compare/v2.0.2...v2.0.3
 [2.0.2]: https://github.com/cuttlely/cuttlely/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/cuttlely/cuttlely/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/cuttlely/cuttlely/compare/v1.8.0...v2.0.0
