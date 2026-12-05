@@ -18,7 +18,7 @@ overrides:
   follow-redirects: 1.16.2
   body-parser: 2.4.0
   braces: 3.0.3
-  cross-spawn: 7.1.0
+  cross-spawn: 7.1.1
   form-data: 4.0.6
   glob-parent: 6.0.2
   json5: 2.2.3
@@ -8146,8 +8146,8 @@ packages:
   cross-fetch@4.0.0:
     resolution: {integrity: sha512-e4a5N8lVvuLgAWgnCrLr2PP0YyDOTHa9H/Rj54dirp61qXnNq46m82bRhNqIA5VccJtWBvPTFRV3TtvHUKPB1g==}
 
-  cross-spawn@7.1.0:
-    resolution: {integrity: sha512-/PHUIV1x/hZLpJN8KmyV2aYkT8pll4RjQ59TmhwkL/9B4HdOtlBQ2pos6iB2cfVRzpGHk3HXlRa8sdVYrPjIYw==}
+  cross-spawn@7.1.1:
+    resolution: {integrity: sha512-5C1f5EJPk6MZcJQRmWrfv8T5Vo+9H/OIZTOJdrTAZlmQDeMdmZxMQD6IHJMkvmF253SajbDvJ8UHJy3xjj9tyA==}
     engines: {node: '>= 8'}
 
   crypt@0.0.2:
@@ -19712,7 +19712,7 @@ snapshots:
       ajv-formats: 3.0.1(ajv@8.18.0)
       content-type: 1.0.5
       cors: 2.8.5
-      cross-spawn: 7.1.0
+      cross-spawn: 7.1.1
       eventsource: 3.0.5
       eventsource-parser: 3.1.1
       express: 5.2.1
@@ -19734,7 +19734,7 @@ snapshots:
       ajv-formats: 3.0.1(ajv@8.18.0)
       content-type: 1.0.5
       cors: 2.8.5
-      cross-spawn: 7.1.0
+      cross-spawn: 7.1.1
       eventsource: 3.0.5
       eventsource-parser: 3.1.1
       express: 5.2.1
@@ -23706,7 +23706,7 @@ snapshots:
     transitivePeerDependencies:
       - encoding
 
-  cross-spawn@7.1.0:
+  cross-spawn@7.1.1:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -24728,7 +24728,7 @@ snapshots:
       '@ungap/structured-clone': 1.2.0
       ajv: 6.12.6
       chalk: 4.1.2
-      cross-spawn: 7.1.0
+      cross-spawn: 7.1.1
       debug: 4.4.1
       doctrine: 3.0.0
       escape-string-regexp: 4.0.0
@@ -24841,7 +24841,7 @@ snapshots:
 
   execa@4.1.0:
     dependencies:
-      cross-spawn: 7.1.0
+      cross-spawn: 7.1.1
       get-stream: 5.2.0
       human-signals: 1.1.1
       is-stream: 2.0.1
@@ -24853,7 +24853,7 @@ snapshots:
 
   execa@5.1.1:
     dependencies:
-      cross-spawn: 7.1.0
+      cross-spawn: 7.1.1
       get-stream: 6.0.1
       human-signals: 2.1.0
       is-stream: 2.0.1
@@ -24865,7 +24865,7 @@ snapshots:
 
   execa@7.2.0:
     dependencies:
-      cross-spawn: 7.1.0
+      cross-spawn: 7.1.1
       get-stream: 6.0.1
       human-signals: 4.3.1
       is-stream: 3.0.0
@@ -25284,7 +25284,7 @@ snapshots:
 
   foreground-child@3.1.1:
     dependencies:
-      cross-spawn: 7.1.0
+      cross-spawn: 7.1.1
       signal-exit: 4.1.0
 
   forever-agent@0.6.1: {}
@@ -30494,7 +30494,7 @@ snapshots:
 
   spawndamnit@3.0.1:
     dependencies:
-      cross-spawn: 7.1.0
+      cross-spawn: 7.1.1
       signal-exit: 4.1.0
 
   spdx-correct@3.2.0:
@@ -31210,7 +31210,7 @@ snapshots:
 
   tsc-watch@6.0.4(typescript@5.5.2):
     dependencies:
-      cross-spawn: 7.1.0
+      cross-spawn: 7.1.1
       node-cleanup: 2.1.2
       ps-tree: 1.2.0
       string-argv: 0.3.2
