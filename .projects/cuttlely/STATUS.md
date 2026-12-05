@@ -1270,6 +1270,7 @@ PR #482 follow-up keeps an existing repository usable across disconnect and reco
 -   The root `pnpm.overrides` raises basic-ftp to `^6.2.4` (6.2.6 in `pnpm-lock.yaml`, through get-uri 6.0.3), which closes GHSA-5pm8-86m8-9m6r.
 -   The root `pnpm.overrides` pins ws to 8.23.1 (8.23.1 in `pnpm-lock.yaml`), past GHSA-37g9-w4hg-h9qr's first patched 8.23.0 for the 8.x line.
 -   The root `pnpm.overrides` and the server, ui and components overrides pin cross-spawn to 7.1.0 (7.1.0 in `pnpm-lock.yaml`), past GHSA-ghv9-86vm-4v8m's first patched 7.1.0 for the 7.x line.
+-   The ui package raises `react-router` and `react-router-dom` to `^7.18.5` (7.18.5 in `pnpm-lock.yaml`), which closes GHSA-qhgm-jj2j-75wj and GHSA-2rq8-3rm6-2w8f.
 -   Table-row parsing is linear-time on long input: the chat table sort removes trailing currency codes and symbols with a backward scan (`packages/chat-widget/src/tables.js`), and outgoing HTTP host-name checks trim trailing dots the same way (`packages/components/src/httpSecurity.ts`). Focused widget and host-check tests include 50,000-character cases.
 -   `npx cuttlely start` on Node 20: the health wait keeps the event loop alive, times out each try and retries through resets; the `cli-node` CI job runs the CLI tests on Node 20, 22 and 24 ([#252](https://github.com/cuttlely/cuttlely/pull/252), in the `v1.3.1` tag and its npm package).
 -   `npx cuttlely start` health timeout: the message points at `npx cuttlely logs` and no longer says Cuttlely is still starting (in 1.3.2).
