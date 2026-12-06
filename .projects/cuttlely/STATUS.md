@@ -1269,7 +1269,7 @@ PR #482 follow-up keeps an existing repository usable across disconnect and reco
 -   The website (`website/package.json`, `website/package-lock.json`) pins Astro 7.4.12, which closes GHSA-r3h5-4585-7x3w and GHSA-mh32-jxcr-mh9f.
 -   The root `pnpm.overrides` raises basic-ftp to `^6.2.4` (6.2.6 in `pnpm-lock.yaml`, through get-uri 6.0.3), which closes GHSA-5pm8-86m8-9m6r.
 -   The root `pnpm.overrides` pins ws to 8.23.1 (8.23.1 in `pnpm-lock.yaml`), past GHSA-37g9-w4hg-h9qr's first patched 8.23.0 for the 8.x line.
--   The root `pnpm.overrides` and the server, ui and components overrides pin cross-spawn to 7.1.0 (7.1.0 in `pnpm-lock.yaml`), past GHSA-ghv9-86vm-4v8m's first patched 7.1.0 for the 7.x line.
+-   The root `pnpm.overrides` and the server, ui and components overrides pin cross-spawn to 7.1.1 (7.1.1 in `pnpm-lock.yaml`), past GHSA-ghv9-86vm-4v8m's first patched 7.1.0 and GHSA-w3gc-668g-rf8f's first patched 7.1.1 for the 7.x line.
 -   The ui package raises `react-router` and `react-router-dom` to `^7.18.5` (7.18.5 in `pnpm-lock.yaml`), which closes GHSA-qhgm-jj2j-75wj and GHSA-2rq8-3rm6-2w8f.
 -   The ui package raises `dompurify` to `^3.5.0` (3.5.1 in `pnpm-lock.yaml`), which closes GHSA-hrxw-jjj6-2g2j and GHSA-qm7q-q8h9-jg8q.
 -   Table-row parsing is linear-time on long input: the chat table sort removes trailing currency codes and symbols with a backward scan (`packages/chat-widget/src/tables.js`), and outgoing HTTP host-name checks trim trailing dots the same way (`packages/components/src/httpSecurity.ts`). Focused widget and host-check tests include 50,000-character cases.

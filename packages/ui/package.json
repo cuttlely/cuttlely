@@ -14,7 +14,7 @@
         "axios": "1.20.0",
         "body-parser": "2.0.2",
         "braces": "3.0.3",
-        "cross-spawn": "7.1.0",
+        "cross-spawn": "7.1.1",
         "form-data": "4.0.4",
         "glob-parent": "6.0.2",
         "http-proxy-middleware": "3.0.3",
