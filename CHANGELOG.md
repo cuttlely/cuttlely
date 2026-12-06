@@ -9,6 +9,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 -   The web UI's `react-router` and `react-router-dom` move to 7.18.5, which fixes prototype pollution in the vendored turbo-stream deserializer ([GHSA-qhgm-jj2j-75wj](https://github.com/advisories/GHSA-qhgm-jj2j-75wj)) and a denial of service through unbounded route-manifest path expansion during server rendering ([GHSA-2rq8-3rm6-2w8f](https://github.com/advisories/GHSA-2rq8-3rm6-2w8f)).
 -   The web UI's HTML sanitizer `dompurify` moves to 3.5.1, which fixes two SAFE_FOR_TEMPLATES bypasses where nested tags or orphaned end tags could reassemble template expressions when sanitized output is reparsed ([GHSA-hrxw-jjj6-2g2j](https://github.com/advisories/GHSA-hrxw-jjj6-2g2j), [GHSA-qm7q-q8h9-jg8q](https://github.com/advisories/GHSA-qm7q-q8h9-jg8q)).
 -   The workspace process-spawning helper `cross-spawn` moves to 7.1.1, which fixes command injection on Windows when the command is not a plain program name or path ([GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f)).
+-   The build-time JavaScript minifier `terser` (an optional peer of the web UI's Vite build) is constrained to 5.51.3 or later, which fixes a leak of the input source map's `sourcesContent` into generated output ([GHSA-6jpm-p5cq-9q44](https://github.com/advisories/GHSA-6jpm-p5cq-9q44)).
 
 ## [2.0.3] - 2026-12-04
 
