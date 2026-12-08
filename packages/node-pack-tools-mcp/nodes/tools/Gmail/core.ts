@@ -113,7 +113,7 @@ class BaseGmailTool extends DynamicStructuredTool {
             message += Buffer.from(body, 'utf-8').toString('base64')
         }
 
-        return Buffer.from(message).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+        return Buffer.from(message).toString('base64url')
     }
 }
 
