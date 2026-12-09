@@ -52,7 +52,7 @@ Node 20+ 및 Docker
 
 [10분 만에 시작하기](https://cuttlely.com/quickstart/) · [GitHub에서 스타 주기](https://github.com/cuttlely/cuttlely) · [이미 플로우가 있나요? 가져오세요](https://cuttlely.com/flowise/)
 
-**다음 릴리스** · **2.0.4에서는 검증된 보고서를 전달했지만 선택적 해석에 필요한 근거가 없는 경우의 실행 상태를 수정합니다.** 종속성과 Gmail MIME 인코딩도 업데이트합니다. [변경 기록](./CHANGELOG.md).
+**2.0.4에서는 검증된 보고서를 전달했지만 선택적 해석에 필요한 근거가 없는 경우의 실행 상태를 수정합니다.** 종속성과 Gmail MIME 인코딩도 업데이트합니다. [변경 기록](./CHANGELOG.md).
 
 **2.0.3에서는 선택형 작업 공간 레이아웃을 추가하고 샘플이 없는 가져오기 쿼리를 수동으로 검증할 수 있습니다.** 계정 메뉴 또는 모양 설정에서 레이아웃을 변경할 수 있습니다. [가져오기 및 검증](./docs/how-to/import-verify.md#approve-queries-without-samples).
 
@@ -86,7 +86,7 @@ Node 20+ 및 Docker
 
 **1.7.6은 가져온 에이전트 팀 검증과 로컬 사용자 관리를 개선합니다.** **Import & verify**가 저장된 쿼리의 날짜·기간·숫자 테스트 값을 안전하게 선택하며, 아직 게시하지 않은 harness도 첫 Publish 전에 시험할 수 있습니다. **User Management**에 비밀번호 재설정 링크, Disable/Reactivate, **View team access**가 추가되었습니다. 대기 중인 초대는 실제 상태로 표시되고, 다시 초대하지 않고 팀 역할을 바꿀 수 있습니다. [가져오기와 검증](./docs/how-to/import-verify.md) · [사용자와 팀 관리](./docs/how-to/users-without-authkit.md). [모델 비용 추정치](./docs/reference/model-list.md)에는 Together AI Kimi K3의 현재 표준 요금을 반영했습니다.
 
-최신 안정 버전은 **2.0.3**입니다. 이미지 `2.0.3`를 지정하거나 `cuttlely@2.0.3`를 설치하세요. [2.0.3 릴리스 노트](https://github.com/cuttlely/cuttlely/releases/tag/v2.0.3) · [변경 기록](./CHANGELOG.md).
+최신 안정 버전은 **2.0.4**입니다. 이미지 `2.0.4`를 지정하거나 `cuttlely@2.0.4`를 설치하세요. [2.0.4 릴리스 노트](https://github.com/cuttlely/cuttlely/releases/tag/v2.0.4) · [변경 기록](./CHANGELOG.md).
 
 **1.7.0은 보안 예외 릴리스입니다. 이전 버전에서 업그레이드하는 경우 작업이 필요합니다.** 데이터베이스, 암호화 키, 설정을 백업한 다음, 브라우저 관리에서 잠기지 않도록 배포 전에 [운영자 지정 및 복구](./docs/how-to/instance-operator.md)를 읽으세요. 호스트 로그 일회용 코드로 하는 신청, `CUTTLELY_INSTANCE_OPERATOR`, 액세스 키 적용이 기본적으로 꺼져 있다는 점을 포함한 전체 체크리스트는 [업그레이드 주의사항](./docs/upgrading.md)("1.7.0 security-exception upgrade" 절)과 [변경 기록](./CHANGELOG.md)에 있습니다. 설정 코드는 첫 계정만 만들며, 호스트에서 로컬 로그인이 이미 켜져 있어야 합니다(Docker와 `npx cuttlely start`는 기본적으로 이를 켭니다). 이 코드로 서비스를 구성하거나 인스턴스 운영자를 지정할 수는 없습니다. [로그인](./docs/how-to/sign-in.md) · [처음 10분](#your-first-10-minutes).
 
