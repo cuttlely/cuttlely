@@ -339,7 +339,7 @@ While it runs, the button reads **Running** and **Stop** cancels the run. Starti
 
 ## Look at earlier runs
 
-**Runs** on the harness page lists recent runs, newest first. Each row has the start time, where the run came from, the time it took, the tokens, the start of the prompt, and a status: `succeeded`, `completed with errors`, `failed`, `cancelled`, `running`, or `queued`. Runs from **Try it** and the canvas chat are listed as `playground`, runs started through the API as `api`, and runs from a schedule as `schedule`.
+**Runs** on the harness page lists recent runs, newest first. Each row has the start time, where the run came from, the time it took, the tokens, the start of the prompt, and a status: `succeeded`, `completed with errors`, `failed`, `cancelled`, `running`, or `queued`. `completed with errors` means the team still answered, but a tool failed or a required trusted output was missing or failed. A run stays `succeeded` when every trusted output was delivered and an optional interpretation was left out only because the source had no evidence for it. Open the specialist row to see that omission. Runs from **Try it** and the canvas chat are listed as `playground`, runs started through the API as `api`, and runs from a schedule as `schedule`.
 
 Select a row to open its run card under the list. Select a specialist row in the card to see its task and tool chips.
 

@@ -361,7 +361,7 @@ When it is done:
 }
 ```
 
-`status` is `queued`, `running`, `succeeded`, `completed_with_errors` (a tool failed and the team still answered), `failed`, or `cancelled`. A failed run has `error` with a `code` and a `message`, for example `busy` when the same `chatId` already has a turn running, `over_budget` when the turn ran past its time budget, or `interrupted` when the server stopped during the run. Image bytes are not kept with the answer; `artifacts` keeps their names. `GET /api/v1/harnesses/<name>/runs/<runId>` returns the run history row with its trace, the same row the harness page shows, without the full answer.
+`status` is `queued`, `running`, `succeeded`, `completed_with_errors` (a tool failed, or a required trusted output was missing or failed, and the team still answered), `failed`, or `cancelled`. A run stays `succeeded` when every trusted output was delivered and an optional interpretation was left out only because the source had no evidence for it. That omission stays on the specialist trace as `interpretationOmitted` with `missing_source_evidence`. An interpretation withheld for another reason still records `completed_with_errors`. A failed run has `error` with a `code` and a `message`, for example `busy` when the same `chatId` already has a turn running, `over_budget` when the turn ran past its time budget, or `interrupted` when the server stopped during the run. Image bytes are not kept with the answer; `artifacts` keeps their names. `GET /api/v1/harnesses/<name>/runs/<runId>` returns the run history row with its trace, the same row the harness page shows, without the full answer.
 
 ### Errors and limits
 

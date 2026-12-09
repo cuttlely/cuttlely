@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+-   A harness run stays `succeeded` when every trusted output was delivered and an optional interpretation was left out because the source had no evidence for it. The omission stays on the specialist trace. A missing or failed trusted output, and an interpretation withheld for another reason, still record `completed_with_errors`. [#653](https://github.com/cuttlely/cuttlely/issues/653)
+
 ### Security
 
 -   The web UI's `react-router` and `react-router-dom` move to 7.18.5, which fixes prototype pollution in the vendored turbo-stream deserializer ([GHSA-qhgm-jj2j-75wj](https://github.com/advisories/GHSA-qhgm-jj2j-75wj)) and a denial of service through unbounded route-manifest path expansion during server rendering ([GHSA-2rq8-3rm6-2w8f](https://github.com/advisories/GHSA-2rq8-3rm6-2w8f)).

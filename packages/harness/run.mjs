@@ -1703,6 +1703,27 @@ function reportNote(context) {
     return `tokens ${tokens}, truncated ${cut}`
 }
 
+// An optional interpretation can be dropped when the captured source has nothing to interpret.
+// That omission stays on the specialist recovery record. It is not a missing trusted output.
+// A requested interpretation withheld for any other reason still leaves the delivery incomplete.
+function interpretationOmissionBlocksTrustedDelivery(result) {
+    if (result?.recovery?.reason !== 'interpretationOmitted' || !result.interpretationRequested) return false
+    const reasons = String(result.recovery.error || '')
+        .split(',')
+        .map((reason) => reason.trim())
+        .filter(Boolean)
+    return reasons.length === 0 || reasons.some((reason) => reason !== 'missing_source_evidence')
+}
+
+function trustedSectionsDelivered(results) {
+    return results.every(
+        (result) =>
+            result.status === 'completed' &&
+            (result.trustedOutput || result.trustedPassthrough || result.retrievedGuidance) &&
+            !interpretationOmissionBlocksTrustedDelivery(result)
+    )
+}
+
 export function answerDirectDecision(context, steps, results, question) {
     throwIfClient(context)
     if (steps[0]?.specialist?.answerDirect !== true) return { reason: 'off' }
@@ -1882,12 +1903,7 @@ async function runRosterWithUploads(context, input, dir) {
         ...(context.handoffSkipped === 'trustedOutput'
             ? {
                   trustedOutput: true,
-                  trustedOutputComplete: results.every(
-                      (result) =>
-                          result.status === 'completed' &&
-                          (result.trustedOutput || result.trustedPassthrough || result.retrievedGuidance) &&
-                          (result.recovery?.reason !== 'interpretationOmitted' || !result.interpretationRequested)
-                  ),
+                  trustedOutputComplete: trustedSectionsDelivered(results),
                   ...(context.deliveryDeadlineAt ? { trustedOutputDeadlineAt: context.deliveryDeadlineAt } : {})
               }
             : {})

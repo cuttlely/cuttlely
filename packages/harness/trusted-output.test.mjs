@@ -1670,6 +1670,61 @@ test('opted-in unmapped answers cannot deliver an invented figure or currency an
     assert.equal(out.payload.trace.specialists[0].recovery.reason, 'interpretationOmitted')
 })
 
+test('an omitted interpretation for missing source evidence records succeeded while real delivery failures stay errors', async () => {
+    const { listRuns } = await import('./history.mjs')
+    const report = 'Recorded example total: 8.'
+    const routed = { copies: 2, markdownOnly: true, interpretation: true, answerMode: 'analysis', createModelFile: false }
+    const omitted = await runFixture({
+        ...routed,
+        interpretationPaths: ['rows.0.reasons'],
+        result: { rows: [{ scope: 'Example period.', report }] },
+        prose: 'The requested reasons cannot be listed because the captured source did not include them.'
+    })
+    assert.equal(omitted.payload.trustedOutput, true)
+    assert.equal(omitted.payload.trustedOutputComplete, true)
+    assert.match(omitted.payload.text, /Recorded example total: 8\./)
+    assert.ok(
+        omitted.payload.trace.specialists.every(
+            (specialist) =>
+                specialist.recovery?.reason === 'interpretationOmitted' && specialist.recovery?.error === 'missing_source_evidence'
+        )
+    )
+    const [omittedRow] = listRuns(omitted.name)
+    assert.equal(omittedRow.status, 'succeeded')
+    assert.ok(
+        omittedRow.trace.specialists.every(
+            (specialist) =>
+                specialist.recovery?.reason === 'interpretationOmitted' && specialist.recovery?.error === 'missing_source_evidence'
+        )
+    )
+
+    const withheld = await runFixture({
+        ...routed,
+        result: {
+            rows: [{ scope: 'Example period.', report, notes: 'Procurement approval remains pending.' }]
+        },
+        prose: 'The recorded total is 99999999 and the owner should investigate this invented commercial loss immediately.'
+    })
+    assert.equal(withheld.payload.trace.specialists[0].status, 'completed')
+    assert.equal(withheld.payload.trace.specialists[0].recovery.reason, 'interpretationOmitted')
+    assert.notEqual(withheld.payload.trace.specialists[0].recovery.error, 'missing_source_evidence')
+    assert.equal(withheld.payload.trustedOutputComplete, false)
+    assert.match(withheld.payload.text, /Recorded example total: 8\./)
+    assert.ok(!withheld.payload.text.includes('99999999'))
+    const [withheldRow] = listRuns(withheld.name)
+    assert.equal(withheldRow.status, 'completed_with_errors')
+    assert.equal(withheldRow.trace.specialists[0].recovery.reason, 'interpretationOmitted')
+
+    const failed = await runFixture({
+        ...routed,
+        result: { error: 'Query failed' }
+    })
+    assert.equal(failed.payload.trustedOutputComplete, false)
+    assert.equal(failed.payload.trace.specialists[0].status, 'failed')
+    const [failedRow] = listRuns(failed.name)
+    assert.equal(failedRow.status, 'completed_with_errors')
+})
+
 test('an accepted unmapped repair replaces the rejected draft before any chief handoff', async () => {
     const repaired =
         'The recorded amount is 8.20. Procurement approval remains pending in the source notes; confirm the approval path with the owner.'
