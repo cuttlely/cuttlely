@@ -4,6 +4,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.0.4] - 2026-12-09
+
 ### Fixed
 
 -   A harness run stays `succeeded` when every trusted output was delivered and an optional interpretation was left out because the source had no evidence for it. The omission stays on the specialist trace. A missing or failed trusted output, and an interpretation withheld for another reason, still record `completed_with_errors`. [#653](https://github.com/cuttlely/cuttlely/issues/653)
@@ -1344,7 +1346,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.0.3...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.0.4...HEAD
+[2.0.4]: https://github.com/cuttlely/cuttlely/compare/v2.0.3...v2.0.4
 [2.0.3]: https://github.com/cuttlely/cuttlely/compare/v2.0.2...v2.0.3
 [2.0.2]: https://github.com/cuttlely/cuttlely/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/cuttlely/cuttlely/compare/v2.0.0...v2.0.1

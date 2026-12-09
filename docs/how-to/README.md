@@ -2,7 +2,7 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
-## Upcoming · New in 2.0.4
+## New in 2.0.4
 
 Harness runs record success when the verified report is complete and the source lacks evidence for an optional interpretation. The run trace records the omission. This update also includes Gmail MIME encoding and dependency updates. [Changelog](../../CHANGELOG.md).
 
