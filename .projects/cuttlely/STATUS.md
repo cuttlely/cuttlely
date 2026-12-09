@@ -1,5 +1,9 @@
 Cuttlely 2.0.3 is the tagged stable release at `a24f1103`. The 2.0.2 publication and acceptance receipts below remain historical for that source.
 
+## 2.0.4 release preparation
+
+The release includes the optional-interpretation status correction in [#654](https://github.com/cuttlely/cuttlely/pull/654), the Gmail MIME update in [#652](https://github.com/cuttlely/cuttlely/pull/652), and the dependency updates in the [changelog](../../CHANGELOG.md). The status correction is covered by the verified-report regression and the [candidate image checks](https://github.com/cuttlely/cuttlely/actions/runs/48395293600).
+
 ## 2.0.2 published release and current acceptance
 
 [Cuttlely 2.0.2](https://github.com/cuttlely/cuttlely/releases/tag/v2.0.2) is published at canonical main `bed83dd0`, following the normal merge of [#640](https://github.com/cuttlely/cuttlely/pull/640). Its Git tree matches tested feature source `841c89cd`. The release includes the reserved PostgreSQL coordinator heartbeat and sanitized diagnostics, PostgreSQL identifier selection repair, immutable image manifests ([#620](https://github.com/cuttlely/cuttlely/issues/620)), owned temporary cleanup ([#468](https://github.com/cuttlely/cuttlely/issues/468)), native output recovery and the bounded PNG/PDF rendering corrections. Automatic coordinator reconnection remains outside this change; the external connection-loss trigger is unconfirmed.

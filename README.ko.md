@@ -52,6 +52,8 @@ Node 20+ 및 Docker
 
 [10분 만에 시작하기](https://cuttlely.com/quickstart/) · [GitHub에서 스타 주기](https://github.com/cuttlely/cuttlely) · [이미 플로우가 있나요? 가져오세요](https://cuttlely.com/flowise/)
 
+**다음 릴리스** · **2.0.4에서는 검증된 보고서를 전달했지만 선택적 해석에 필요한 근거가 없는 경우의 실행 상태를 수정합니다.** 종속성과 Gmail MIME 인코딩도 업데이트합니다. [변경 기록](./CHANGELOG.md).
+
 **2.0.3에서는 선택형 작업 공간 레이아웃을 추가하고 샘플이 없는 가져오기 쿼리를 수동으로 검증할 수 있습니다.** 계정 메뉴 또는 모양 설정에서 레이아웃을 변경할 수 있습니다. [가져오기 및 검증](./docs/how-to/import-verify.md#approve-queries-without-samples).
 
 **2.0.2에서는 내장된 격리 렌더러로 PDF, PowerPoint, Word, Excel, CSV 및 PNG를 생성할 수 있습니다.** 표준 배포는 선택된 네이티브 역할을 필요할 때 확인합니다. 저장된 권한으로 일반 Python과 Bash를 격리 실행하며 역할별 워커 등록은 필요하지 않습니다. [설정 및 제한](./docs/reference/kraken-native-runtime.md#create-downloadable-documents-and-images) · [혼합 팀 검사](./docs/reference/kraken-native-runtime.md#trying-a-mixed-team-on-demand) · [Python 및 셸](./docs/reference/kraken-native-runtime.md#run-saved-shell-and-python-workloads-offline).

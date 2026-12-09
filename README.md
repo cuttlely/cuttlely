@@ -52,6 +52,8 @@ Node 20+ and Docker
 
 [Get started in 10 minutes](https://cuttlely.com/quickstart/) · [Star on GitHub](https://github.com/cuttlely/cuttlely) · [Already have flows? Bring them over](https://cuttlely.com/flowise/)
 
+**Upcoming** · **2.0.4 corrects harness run status when a verified report is delivered and its optional interpretation has no supporting evidence.** It also updates dependencies and Gmail MIME encoding. [Changelog](./CHANGELOG.md).
+
 **2.0.3 adds an opt-in workspace layout and manual import verification for missing samples.** Switch layouts from the account menu or Appearance. [Import and verify](./docs/how-to/import-verify.md#approve-queries-without-samples).
 
 **2.0.2 restores native PDF, PowerPoint, Word, Excel, CSV and PNG authoring with bundled isolated renderers.** Standard deployments use on-demand native role checks. Standard images also include isolated general Python and Bash execution using saved role permissions, without per-role worker enrollment. [Configuration and limits](./docs/reference/kraken-native-runtime.md#create-downloadable-documents-and-images) · [Mixed-team checks](./docs/reference/kraken-native-runtime.md#trying-a-mixed-team-on-demand) · [Python and shell](./docs/reference/kraken-native-runtime.md#run-saved-shell-and-python-workloads-offline).
