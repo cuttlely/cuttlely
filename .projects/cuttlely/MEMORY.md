@@ -1,3 +1,7 @@
+## Optional interpretation and run status
+
+An optional interpretation left out because the captured source has no evidence for it is not a missing trusted output. Keep that omission on the specialist recovery record (`interpretationOmitted` / `missing_source_evidence`) and record the run as succeeded when every trusted section was delivered. A missing or failed trusted output, and an interpretation withheld for another reason, still record `completed_with_errors`.
+
 ## File approval across mixed execution cells
 
 Bytes alone cannot prove that a successful retry produced a file: a failed command can leave identical unapproved bytes behind. Observe actual in-place writes for that cell and bind them to the same singly linked regular-file inode; reads, metadata changes and path substitutions do not grant approval. Observation failures must remain closed, and failed overwrites must revoke current approval.
