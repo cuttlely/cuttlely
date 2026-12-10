@@ -55,13 +55,13 @@ On the **Clean & Transform** card after the loader, set the key template to `{{b
 
 What a finished run does:
 
-| Result    | Meaning                                                                                                                           |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Processed | New file, or a file whose version changed.                                                                                        |
+| Result    | Meaning                                                                                                                                                                                                          |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Processed | New file, or a file whose version changed.                                                                                                                                                                       |
 | Unchanged | Same file id and same version as the previous run. The file is not downloaded again. The pipeline fingerprint for that file is `fileId:version`, and the run result includes the processed and unchanged counts. |
-| Skipped   | Unsupported type or over the size limit.                                                                                          |
-| Failed    | The file could not be read (encrypted, empty, or access denied).                                                                  |
-| Removed   | The listing finished, and the file is gone or no longer in the allowed folders.                                                   |
+| Skipped   | Unsupported type or over the size limit.                                                                                                                                                                         |
+| Failed    | The file could not be read (encrypted, empty, or access denied).                                                                                                                                                 |
+| Removed   | The listing finished, and the file is gone or no longer in the allowed folders.                                                                                                                                  |
 
 A run that does not finish does not remove indexed documents. That includes a page that fails, a rate limit, an authorization failure, a folder id that Box cannot find, and a file that cannot be read. Fix the cause and run again. A file that Box confirms is gone, after a listing that finishes, is removed.
 
