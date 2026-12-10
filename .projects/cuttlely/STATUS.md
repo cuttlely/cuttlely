@@ -2,7 +2,7 @@ Cuttlely 2.0.4 is the tagged stable release at `38e7e74f`. The 2.0.3 tag remains
 
 ## Box files
 
-This checkout connects Box with user OAuth (`boxOAuth2`), searches and reads inside chosen folders, ingests files through the Box document loader, and uploads only when the Box tool turns writes on. A read downloads the version it checked. A file whose id and version match the previous run is not downloaded again, and each file's pipeline fingerprint is `fileId:version`. The run result stores the processed and unchanged counts on the run counters and summary. A listing that does not finish leaves indexed documents in place. Web links are not treated as files. A Box service account is not included. Tests use a fake client. [Guide](../../docs/how-to/box.md). [#665](https://github.com/cuttlely/cuttlely/issues/665)
+This checkout connects Box with user OAuth (`boxOAuth2`), searches and reads inside chosen folders, ingests files through the Box document loader, and uploads only when the Box tool turns writes on. A read downloads the version it checked. A file whose id and version match the previous run is not downloaded again, and each file's pipeline fingerprint is `fileId:version`. The run result stores the processed and unchanged counts on the run counters and summary. Those totals are the completed Box units and the unchanged-source skips, added across every Box source. A listing that does not finish leaves indexed documents in place. Web links are not treated as files. A Box service account is not included. Tests use a fake client. [Guide](../../docs/how-to/box.md). [#665](https://github.com/cuttlely/cuttlely/issues/665)
 
 ## 2.0.4 release preparation
 
