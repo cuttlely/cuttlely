@@ -86,6 +86,31 @@ describe('Box workspace and folder boundaries', () => {
         expect(currentUser).not.toHaveBeenCalled()
     })
 
+    test('a read downloads the version from the metadata check', async () => {
+        const versions: Array<string | undefined> = []
+        const checked = item({
+            id: 'file-moved',
+            version: 'version-checked',
+            ancestorIds: ['0', 'folder-a'],
+            parentId: 'folder-a'
+        })
+        const result = await readBoxFile(
+            callOf(
+                clientOf({
+                    getFile: async () => checked,
+                    download: async (_id, version) => {
+                        versions.push(version)
+                        return Buffer.from('pinned text')
+                    }
+                })
+            ),
+            'file-moved'
+        )
+        expect(versions).toEqual(['version-checked'])
+        expect(result.reference.version).toBe('version-checked')
+        expect(result.text).toBe('pinned text')
+    })
+
     test('a file id outside the allowed folders is refused before download', async () => {
         const download = jest.fn()
         const outside = item({ id: 'file-out', ancestorIds: ['0', 'folder-b'], parentId: 'folder-b' })
@@ -240,8 +265,9 @@ describe('Box ingestion', () => {
     test('unchanged files are not processed again and a missing file is removed', async () => {
         const same = item({ id: 'file-same', version: 'v1', name: 'same.txt' })
         const edited = item({ id: 'file-edited', version: 'v2', etag: '2', name: 'edited.txt' })
+        const download = jest.fn(async () => Buffer.from('hello'))
         const result = await ingestBox(
-            callOf(clientOf({ listFolder: async () => ({ items: [same, edited] }), download: async () => Buffer.from('hello') })),
+            callOf(clientOf({ listFolder: async () => ({ items: [same, edited] }), download })),
             {},
             [
                 { fileId: 'file-same', version: 'v1' },
@@ -253,13 +279,35 @@ describe('Box ingestion', () => {
         expect(result.counts).toMatchObject({ processed: 1, unchanged: 1, removed: 1, failed: 0 })
         expect(result.removedIds).toEqual(['file-gone'])
         expect(result.outcomes).toEqual([
-            { fileId: 'file-same', outcome: 'unchanged' },
-            { fileId: 'file-edited', outcome: 'processed' }
+            { fileId: 'file-same', version: 'v1', outcome: 'unchanged' },
+            { fileId: 'file-edited', version: 'v2', outcome: 'processed' }
         ])
-        expect(result.documents.map((doc) => doc.metadata.boxFileId)).toEqual(['file-same', 'file-edited'])
-        expect(result.documents[0].metadata.boxVersion).toBe('v1')
+        expect(download).toHaveBeenCalledTimes(1)
+        expect(download).toHaveBeenCalledWith('file-edited', 'v2')
+        expect(result.documents.map((doc) => doc.metadata.boxFileId)).toEqual(['file-edited'])
+        expect(result.documents[0].metadata.boxVersion).toBe('v2')
         expect(result.documents[0].metadata.boxAudience).toBe('destination')
-        expect(documentsForIndex(result)).toHaveLength(2)
+        expect(documentsForIndex(result)).toHaveLength(1)
+        expect(documentsForIndex(result).boxCounts).toEqual(result.counts)
+    })
+
+    test('an unchanged version is not downloaded', async () => {
+        const download = jest.fn(async () => Buffer.from('hello'))
+        const result = await ingestBox(
+            callOf(
+                clientOf({
+                    listFolder: async () => ({ items: [item({ id: 'file-same', version: 'v1', name: 'same.txt' })] }),
+                    download
+                })
+            ),
+            {},
+            [{ fileId: 'file-same', version: 'v1' }]
+        )
+        expect(download).not.toHaveBeenCalled()
+        expect(result.counts.processed).toBe(0)
+        expect(result.counts.unchanged).toBe(1)
+        expect(result.documents).toEqual([])
+        expect(result.outcomes).toEqual([{ fileId: 'file-same', version: 'v1', outcome: 'unchanged' }])
     })
 
     test('a failed later page does not remove indexed files', async () => {
@@ -287,8 +335,8 @@ describe('Box ingestion', () => {
     })
 
     test('an encrypted file does not remove a sibling that left the folder', async () => {
-        const secret = item({ id: 'file-secret', name: 'secret.txt' })
-        const kept = item({ id: 'file-kept', name: 'kept.txt' })
+        const secret = item({ id: 'file-secret', name: 'secret.txt', version: 'v2' })
+        const kept = item({ id: 'file-kept', name: 'kept.txt', version: 'v1' })
         const result = await ingestBox(
             callOf(
                 clientOf({
@@ -506,6 +554,33 @@ describe('Box writes', () => {
 })
 
 describe('Box HTTP errors', () => {
+    test('a web link is not a file', async () => {
+        const fetchImpl = jest.fn(async () => ({
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            text: async () =>
+                JSON.stringify({
+                    entries: [
+                        {
+                            id: 'link-1',
+                            type: 'web_link',
+                            name: 'bookmark',
+                            etag: '1',
+                            parent: { id: 'folder-a' },
+                            path_collection: { entries: [{ id: '0' }, { id: 'folder-a' }] }
+                        }
+                    ]
+                }),
+            arrayBuffer: async () => Buffer.from('')
+        }))
+        const client = createBoxHttpClient({ accessToken: 'synthetic-access', fetch: fetchImpl })
+        const page = await client.search('notes', ['folder-a'])
+        expect(page.items).toHaveLength(1)
+        expect(page.items[0].type).toBe('web_link')
+        expect(page.items.filter((entry) => entry.type === 'file')).toEqual([])
+    })
+
     test('auth and rate-limit bodies do not leak into the error', async () => {
         const fetchImpl = jest.fn(async (url: string) => {
             if (String(url).includes('/users/me')) {

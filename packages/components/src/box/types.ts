@@ -2,7 +2,7 @@ import { BOX_APP_ORIGIN, BOX_MESSAGES } from './messages'
 
 export interface BoxItem {
     id: string
-    type: 'file' | 'folder'
+    type: 'file' | 'folder' | 'web_link'
     name: string
     etag: string
     version: string
@@ -24,7 +24,7 @@ export interface BoxClient {
     search(query: string, ancestorFolderIds: string[], marker?: string): Promise<BoxPage>
     getFile(fileId: string): Promise<BoxItem>
     getFolder(folderId: string): Promise<BoxItem>
-    download(fileId: string): Promise<Buffer>
+    download(fileId: string, version?: string): Promise<Buffer>
     findByName(folderId: string, name: string): Promise<BoxItem | null>
     uploadNew(input: { folderId: string; name: string; bytes: Buffer }): Promise<BoxItem>
     uploadVersion(input: { fileId: string; bytes: Buffer; etag: string; name?: string }): Promise<BoxItem>
@@ -95,7 +95,7 @@ export interface IngestCounts {
 export interface IngestResult {
     counts: IngestCounts
     documents: BoxDocument[]
-    outcomes: { fileId: string; outcome: 'processed' | 'unchanged' }[]
+    outcomes: { fileId: string; version: string; outcome: 'processed' | 'unchanged' }[]
     removedIds: string[]
     deleteIndexed: boolean
     failures: { fileId: string; code: string }[]

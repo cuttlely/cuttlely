@@ -6,7 +6,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Added
 
--   Box can be connected with user OAuth and used from a tool and a document loader. A flow can search, list, and read files inside the folders it is allowed to use. A document loader can ingest those files into an ETL pipeline, keep one copy of an unchanged file, and leave the indexed collection in place when a listing does not finish. Uploads and new versions stay off until the tool turns them on. [Box](docs/how-to/box.md). [#665](https://github.com/cuttlely/cuttlely/issues/665)
+-   Box can be connected with user OAuth and used from a tool and a document loader. A flow can search, list, and read files inside the folders it is allowed to use. A read downloads the version it checked and returns that same version. A document loader can ingest those files into an ETL pipeline. A file whose id and version match the previous run is not downloaded again. Each file's pipeline fingerprint is `fileId:version`, and the run result includes the processed and unchanged counts. A listing that does not finish leaves the indexed collection in place. Web links are not treated as files. Each Box request has a timeout, and a download stops once it passes the size limit. Uploads and new versions stay off until the tool turns them on. [Box](docs/how-to/box.md). [#665](https://github.com/cuttlely/cuttlely/issues/665)
 
 ## [2.0.4] - 2026-12-09
 

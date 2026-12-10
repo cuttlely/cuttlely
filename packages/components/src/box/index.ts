@@ -16,6 +16,7 @@ export {
 export { openBoxCall } from './nodeCall'
 export {
     coordinateTokenRefresh,
+    boxUnitFingerprint,
     createBoxFile,
     defaultTextExtractor,
     documentsForIndex,

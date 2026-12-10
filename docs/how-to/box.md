@@ -43,9 +43,9 @@ Add the **Box** tool on an agent or a chatflow.
 -   **Search** finds files inside the allowed folders and returns each file's id, name, version, and a Box link (`https://app.box.com/file/...`). That link opens in Box for someone who already has access. It is not a public link.
 -   **List folder** returns one page. When Box sends another page, the result includes a marker you can pass back.
 -   **Get file** returns the same reference without the file text.
--   **Read text** downloads a supported file and returns the text plus the reference.
+-   **Read text** downloads the version it just checked (`?version=` on the Box content call) and returns the text plus that same version in the reference.
 
-Supported types are text, Markdown, CSV, JSON, PDF, Word (`.docx`), PowerPoint (`.pptx`), and Excel (`.xlsx`). The default size limit is 10 MB. An unsupported type, a password-protected file, or a file with no text returns an error. It does not return an empty document and call that a success.
+Supported types are text, Markdown, CSV, JSON, PDF, Word (`.docx`), PowerPoint (`.pptx`), and Excel (`.xlsx`). A Box web link is not a file and is left out. The default size limit is 10 MB. A download stops once it passes that limit instead of saving the whole file first. Each Box request waits at most 30 seconds. An unsupported type, a password-protected file, or a file with no text returns an error. It does not return an empty document and call that a success.
 
 ## Ingest into a pipeline
 
@@ -58,7 +58,7 @@ What a finished run does:
 | Result    | Meaning                                                                                                                           |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | Processed | New file, or a file whose version changed.                                                                                        |
-| Unchanged | Same file id and same version as the previous run. The text is still passed through so the pipeline can keep the existing chunks. |
+| Unchanged | Same file id and same version as the previous run. The file is not downloaded again. The pipeline fingerprint for that file is `fileId:version`, and the run result includes the processed and unchanged counts. |
 | Skipped   | Unsupported type or over the size limit.                                                                                          |
 | Failed    | The file could not be read (encrypted, empty, or access denied).                                                                  |
 | Removed   | The listing finished, and the file is gone or no longer in the allowed folders.                                                   |
