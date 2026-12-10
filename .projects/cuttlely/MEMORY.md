@@ -1,6 +1,6 @@
 ## Box folder limits and incomplete listings
 
-A Box file id is not enough. The file's parent path has to include an allowed folder. An incomplete listing, a rate limit, or a file that cannot be read must leave indexed documents in place. The ETL loader is one unit: a finished run that returns a short document list removes the documents that were not returned, so the loader fails the run instead. The tool base class runs its own request path; a Box action implements that path rather than only supplying a callback. Tests use a fake client and do not call Box.
+A Box file id is not enough. The file's parent path has to include an allowed folder. A read downloads the version from that check. An incomplete listing, a rate limit, or a file that cannot be read must leave indexed documents in place. A matching file id and version is not downloaded again. Each Box file is its own pipeline unit with fingerprint `fileId:version`. The tool base class runs its own request path; a Box action implements that path rather than only supplying a callback. Tests use a fake client and do not call Box.
 
 ## Optional interpretation and run status
 
