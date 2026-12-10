@@ -6,17 +6,20 @@ import path from 'node:path'
 import { after, before, test } from 'node:test'
 import {
     catalog,
+    eligibleCardSources,
     materializeCached,
     pipelinePeriods,
     materialize,
     openDashStore,
     openSqliteDashStore,
+    validateBindings,
     validateDefinition,
     validateSnapshot
 } from './dashflows.mjs'
 import { openPostgresDashStore } from './dashflows-postgres.mjs'
 import { freshDatabase, pgSkip, poolSource } from './test/dashflows-pg.mjs'
 import { compilePinned } from './runtime/pinned-query.mjs'
+import './dashflows-route.mjs'
 
 // Synthetic contract fixture. This is not a Supreme export or a live database result.
 const queryName = (slug) => ['pq', slug].join('_')
@@ -82,6 +85,8 @@ async function storeTest(backend, fn) {
             expire: (id) => set('lease_until=0 WHERE id=$1', [id]),
             leaseUntil: async (id) =>
                 Number((await pg.source.query('SELECT lease_until FROM cuttlely_dashflows.dash_flow WHERE id=$1', [id]))[0].lease_until),
+            identity: async (id) =>
+                (await pg.source.query('SELECT owner, last_editor FROM cuttlely_dashflows.dash_flow WHERE id=$1', [id]))[0],
             setInterval: (id, intervalSeconds) =>
                 set('definition=$1,next_refresh=1 WHERE id=$2', [JSON.stringify({ ...definition, intervalSeconds }), id])
         })
@@ -106,6 +111,14 @@ async function storeTest(backend, fn) {
                 const db = new DatabaseSync(file)
                 try {
                     return db.prepare('SELECT lease_until FROM dash_flow WHERE id=?').get(id).lease_until
+                } finally {
+                    db.close()
+                }
+            },
+            identity: (id) => {
+                const db = new DatabaseSync(file)
+                try {
+                    return db.prepare('SELECT owner, last_editor FROM dash_flow WHERE id=?').get(id)
                 } finally {
                     db.close()
                 }
@@ -175,6 +188,48 @@ test('LIMIT equality, invalid numerics and multirow metrics cannot masquerade as
     assert.throws(() => validateSnapshot({ ...result(), rows: [{ region: 'North', amount: 'unknown' }] }, pin, card), /not numeric/)
     assert.deepEqual(validateSnapshot({ ...result(), rows: [] }, pin, card).rows, [])
 })
+const bindingSource = {
+    key: 'analyst:0:sample-pin',
+    name: queryName('monthly'),
+    hash: 'ab'.repeat(32),
+    params: [
+        { name: 'month', type: 'date', required: true },
+        { name: 'region', type: 'text', required: false, default: 'North', allowedValues: ['North', 'South'] },
+        { name: 'limit_n', type: 'int8', required: false, default: '10', min: '1', max: '100' },
+        { name: 'amount_min', type: 'numeric', required: false, min: '0', max: '5' },
+        { name: 'active', type: 'bool', required: false, default: false }
+    ],
+    columns: [
+        { name: 'region', type: 'text' },
+        { name: 'amount', type: 'numeric' },
+        { name: 'bucket', type: 'int4' },
+        { name: 'share', type: 'float8' },
+        { name: 'payload', type: 'jsonb' }
+    ]
+}
+const bindingCard = (patch = {}) => ({
+    id: 'card-1',
+    title: 'Regional amount',
+    kind: 'bar',
+    source: bindingSource.key,
+    hash: bindingSource.hash,
+    params: { month: '2026-10-01' },
+    scope: 'October 2026 / all regions',
+    valueField: 'amount',
+    labelField: 'region',
+    x: 0,
+    y: 0,
+    ...patch
+})
+const bindingDefinition = (cards) => ({
+    title: 'Synthetic source dashboard',
+    harness: harness.name,
+    intervalSeconds: 0,
+    cards
+})
+const bindingCodes = (cards, items = [bindingSource]) =>
+    validateBindings(bindingDefinition(cards), items).map((problem) => `${problem.cardId}:${problem.field}:${problem.code}`)
+
 test('definition bounds, unique identities and explicit scope are enforced', () => {
     assert.deepEqual(validateDefinition(definition), definition)
     assert.equal(validateDefinition({ ...definition, intervalSeconds: 0 }).intervalSeconds, 0)
@@ -187,6 +242,211 @@ test('definition bounds, unique identities and explicit scope are enforced', () 
         { cards: [{ ...card, valueField: '__proto__' }] }
     ])
         assert.throws(() => validateDefinition({ ...definition, ...patch }))
+})
+test('a valid card matches its catalog source, including defaults and numeric column types', () => {
+    assert.deepEqual(validateBindings(definition, catalog(harness)), [])
+    assert.deepEqual(validateBindings(bindingDefinition([bindingCard()]), [bindingSource]), [])
+    assert.deepEqual(
+        validateBindings(bindingDefinition([bindingCard({ params: { month: '2026-10-01', active: false } })]), [bindingSource]),
+        []
+    )
+    const withDefault = {
+        ...bindingSource,
+        params: [{ name: 'month', type: 'date', required: true, default: '2026-01-01' }]
+    }
+    assert.deepEqual(validateBindings(bindingDefinition([bindingCard({ params: {} })]), [withDefault]), [])
+    const numericChoice = {
+        ...bindingSource,
+        params: [{ name: 'amount_min', type: 'numeric', required: true, allowedValues: [1.5] }]
+    }
+    assert.deepEqual(validateBindings(bindingDefinition([bindingCard({ params: { amount_min: '1.50' } })]), [numericChoice]), [])
+    assert.deepEqual(
+        validateBindings(bindingDefinition([bindingCard({ params: { month: '2026-10-01', limit_n: 1 } })]), [bindingSource]),
+        []
+    )
+    assert.deepEqual(
+        validateBindings(bindingDefinition([bindingCard({ params: { month: '2026-10-01', limit_n: '100', amount_min: '5' } })]), [
+            bindingSource
+        ]),
+        []
+    )
+    for (const type of [
+        'numeric',
+        'int2',
+        'int4',
+        'int8',
+        'float4',
+        'float8',
+        'smallint',
+        'integer',
+        'bigint',
+        'real',
+        'double precision'
+    ]) {
+        const item = {
+            ...bindingSource,
+            columns: [
+                { name: 'amount', type },
+                { name: 'region', type: 'text' }
+            ]
+        }
+        assert.deepEqual(validateBindings(bindingDefinition([bindingCard()]), [item]), [], type)
+    }
+    for (const kind of ['bar', 'trend', 'donut']) {
+        assert.deepEqual(validateBindings(bindingDefinition([bindingCard({ kind })]), [bindingSource]), [], kind)
+    }
+    assert.deepEqual(
+        validateBindings(
+            bindingDefinition([
+                bindingCard({
+                    kind: 'table',
+                    valueField: '',
+                    labelField: '',
+                    columns: ['region', 'amount', 'bucket']
+                })
+            ]),
+            [bindingSource]
+        ),
+        []
+    )
+    assert.deepEqual(
+        validateBindings(
+            bindingDefinition([
+                bindingCard({
+                    rowsPath: 'payload.rows',
+                    valueField: 'nested_total',
+                    labelField: 'nested_label',
+                    columns: ['not_a_tested_column']
+                })
+            ]),
+            [bindingSource]
+        ),
+        []
+    )
+})
+test('each binding rule reports a plain-language problem and a valid value does not', () => {
+    const problemsFor = (patch, items) => validateBindings(bindingDefinition([bindingCard(patch)]), items || [bindingSource])
+    const one = (patch, code, field) => {
+        const problems = problemsFor(patch)
+        assert.equal(problems.length, 1, JSON.stringify(problems))
+        assert.equal(problems[0].code, code)
+        assert.equal(problems[0].field, field)
+        assert.equal(problems[0].cardId, 'card-1')
+        assert.match(problems[0].message, /Regional amount/)
+        return problems[0]
+    }
+    one({ params: { month: '2026-10-01', extra: 'no' } }, 'unknown_param', 'params.extra')
+    one({ params: {} }, 'missing_param', 'params.month')
+    assert.match(one({ params: { month: 'yesterday' } }, 'param_type', 'params.month').message, /date/)
+    one({ params: { month: '2026-10-01', region: 'East' } }, 'param_not_allowed', 'params.region')
+    assert.match(one({ params: { month: '2026-10-01', region: 'south' } }, 'param_not_allowed', 'params.region').message, /allowed/)
+    assert.match(one({ params: { month: '2026-10-01', limit_n: '0' } }, 'param_range', 'params.limit_n').message, /between 1 and 100/)
+    assert.match(one({ params: { month: '2026-10-01', limit_n: '101' } }, 'param_range', 'params.limit_n').message, /between 1 and 100/)
+    const minOnly = { ...bindingSource, params: [{ name: 'limit_n', type: 'int8', required: true, min: '1' }] }
+    const maxOnly = { ...bindingSource, params: [{ name: 'limit_n', type: 'int8', required: true, max: '100' }] }
+    assert.match(problemsFor({ params: { limit_n: '0' } }, [minOnly])[0].message, /at least 1/)
+    assert.match(problemsFor({ params: { limit_n: '101' } }, [maxOnly])[0].message, /at most 100/)
+    assert.match(
+        one({ params: { month: '2026-10-01', amount_min: '-0.01' } }, 'param_range', 'params.amount_min').message,
+        /between 0 and 5/
+    )
+    one({ params: { month: '2026-10-01', active: 'yes' } }, 'param_type', 'params.active')
+    one({ valueField: 'missing_measure' }, 'value_field_missing', 'valueField')
+    assert.match(one({ valueField: 'region' }, 'value_field_type', 'valueField').message, /numeric/)
+    one({ labelField: 'missing_label' }, 'label_field_missing', 'labelField')
+    assert.match(
+        one({ kind: 'table', valueField: '', labelField: '', columns: ['region', 'ghost'] }, 'column_missing', 'columns.ghost').message,
+        /ghost/
+    )
+    const nested = one({ rowsPath: 'missing.rows' }, 'rows_path', 'rowsPath')
+    assert.match(nested.message, /Nested fields are checked when the dashboard is refreshed/)
+    const bare = problemsFor({ params: { month: 'yesterday', extra: 'no' }, valueField: 'missing_measure' }, [
+        { ...bindingSource, columns: [] }
+    ])
+    assert.deepEqual(
+        bare.map((problem) => problem.code),
+        ['unknown_param', 'param_type', 'source_needs_retest']
+    )
+    assert.match(bare.at(-1).message, /Re-test this source/)
+    const missing = problemsFor({}, [])
+    assert.equal(missing[0].code, 'source_missing')
+    assert.match(missing[0].message, /tested source/)
+})
+test('one definition reports every problem on every card', () => {
+    const messy = bindingCard({
+        params: { region: 'East', limit_n: '0', extra: true },
+        valueField: 'region',
+        labelField: 'missing_label',
+        columns: ['ghost']
+    })
+    const second = bindingCard({
+        id: 'card-2',
+        title: 'Second card',
+        kind: 'metric',
+        params: { month: 'yesterday' },
+        labelField: ''
+    })
+    assert.deepEqual(bindingCodes([messy, second]), [
+        'card-1:params.extra:unknown_param',
+        'card-1:params.month:missing_param',
+        'card-1:params.region:param_not_allowed',
+        'card-1:params.limit_n:param_range',
+        'card-1:valueField:value_field_type',
+        'card-1:labelField:label_field_missing',
+        'card-1:columns.ghost:column_missing',
+        'card-2:params.month:param_type'
+    ])
+})
+test('eligible sources are tested pins with columns, and a failed binding still refreshes', async () => {
+    assert.equal(eligibleCardSources(harness).length, 1)
+    assert.equal(eligibleCardSources(harness)[0].key, card.source)
+    const blocked = (mutate) => {
+        const record = structuredClone(harness)
+        mutate(record)
+        assert.deepEqual(eligibleCardSources(record), [])
+    }
+    blocked((record) => {
+        record.specialists[0].modules[0].inputs.pinnedQueries[0].testedColumns = []
+    })
+    blocked((record) => {
+        record.specialists[0].modules[0].inputs.pinnedQueries[0].params[0].secure = true
+    })
+    blocked((record) => {
+        record.specialists[0].modules[0].inputs.pinnedQueries[0].needsRetest = true
+    })
+    blocked((record) => {
+        record.specialists[0].modules[0].inputs.pinnedQueries[0].testedStamp = ''
+    })
+    blocked((record) => {
+        record.specialists[0].modules[0].inputs.pinnedQueries[0].name = 'not-a-pin'
+    })
+    blocked((record) => {
+        record.specialists[0].modules[0].nodeName = 'otherNode'
+    })
+    blocked((record) => {
+        record.specialists[0].modules[0].inputs.pinnedQueries[0].sql = 'this is not a query'
+    })
+    const saved = validateDefinition({ ...definition, cards: [{ ...card, valueField: 'total' }] })
+    assert.equal(validateBindings(saved, catalog(harness))[0].code, 'value_field_missing')
+    const snapshot = await materialize(saved, harness, async () =>
+        JSON.stringify({
+            rows: [{ region: 'North', amount: '1', total: '10' }],
+            truncated: false,
+            pinned: result().pinned
+        })
+    )
+    assert.equal(snapshot.cards[0].rows[0].total, '10')
+})
+backendTest('a dashboard that fails the field check still loads and keeps its published snapshot', async (store) => {
+    const savedDefinition = validateDefinition({ ...definition, cards: [{ ...card, valueField: 'total' }] })
+    assert.ok(validateBindings(savedDefinition, catalog(harness)).length > 0)
+    const saved = await store.save(null, 'team-a', 'owner', savedDefinition)
+    assert.equal((await store.get(saved.id, 'team-a')).definition.cards[0].valueField, 'total')
+    await store.settle(saved.id, 'team-a', await store.claim(saved.id, 'team-a'), { id: 'kept', cards: [] }, null)
+    await store.publish(saved.id, 'team-a', 1)
+    const published = await store.published(saved.id, 'team-a')
+    assert.equal(published.definition.cards[0].valueField, 'total')
+    assert.equal(published.snapshot.id, 'kept')
 })
 backendTest('durable team isolation, optimistic saves, overlap leases and last-good snapshots', async (store, ctx) => {
     const saved = await store.save(null, 'team-a', 'owner', definition)
@@ -227,6 +487,141 @@ backendTest('saved non-weekly intervals stay stored but are not returned as due 
     await ctx.setInterval(saved.id, 3600)
     assert.equal((await store.get(saved.id, 'team-a')).definition.intervalSeconds, 3600)
     assert.deepEqual(await store.due(Date.now()), [])
+})
+backendTest('an edit keeps the creator as owner, records the last editor, and refresh stays with the owner', async (store, ctx) => {
+    const created = await store.save(null, 'team-a', 'creator-1', definition)
+    assert.equal(created.lastEditor, 'creator-1')
+    const createdRow = await ctx.identity(created.id)
+    assert.equal(createdRow.owner, 'creator-1')
+    assert.equal(createdRow.last_editor, 'creator-1')
+    const edited = await store.save(created.id, 'team-a', 'editor-2', { ...definition, title: 'Edited draft' }, created.revision)
+    assert.equal(edited.lastEditor, 'editor-2')
+    assert.equal(edited.definition.title, 'Edited draft')
+    const editedRow = await ctx.identity(created.id)
+    assert.equal(editedRow.owner, 'creator-1')
+    assert.equal(editedRow.last_editor, 'editor-2')
+    const reopened = await ctx.open()
+    try {
+        assert.equal((await reopened.get(created.id, 'team-a')).lastEditor, 'editor-2')
+    } finally {
+        reopened.close()
+    }
+    const kept = await ctx.identity(created.id)
+    assert.equal(kept.owner, 'creator-1')
+    assert.equal(kept.last_editor, 'editor-2')
+    await ctx.setInterval(created.id, 604800)
+    const due = await store.due(Date.now())
+    assert.equal(due.length, 1)
+    assert.equal(due[0].id, created.id)
+    assert.equal(due[0].owner, 'creator-1')
+    assert.equal('last_editor' in due[0], false)
+    assert.equal('lastEditor' in due[0], false)
+    const claim = await store.claim(created.id, 'team-a')
+    assert.equal(claim.owner, 'creator-1')
+    assert.equal('lastEditor' in claim, false)
+    await store.settle(created.id, 'team-a', claim, { id: 'refreshed' }, null)
+    const published = await store.publish(created.id, 'team-a', claim.revision, true)
+    const view = await store.publicView(published.publicToken)
+    assert.equal(view.owner, 'creator-1')
+    assert.equal('lastEditor' in view, false)
+})
+test('sqlite backfill copies owner into last_editor on an old schema row', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dashflow-old-'))
+    const file = path.join(dir, 'dash.sqlite')
+    const created = new DatabaseSync(file)
+    created.exec(`CREATE TABLE dash_flow (
+        id TEXT PRIMARY KEY, workspace TEXT NOT NULL, owner TEXT NOT NULL, revision INTEGER NOT NULL,
+        definition TEXT NOT NULL, snapshot TEXT, published TEXT, error TEXT,
+        next_refresh INTEGER NOT NULL DEFAULT 0, lease TEXT, lease_until INTEGER NOT NULL DEFAULT 0
+    )`)
+    created
+        .prepare('INSERT INTO dash_flow(id,workspace,owner,revision,definition) VALUES(?,?,?,1,?)')
+        .run('old-board', 'team-a', 'creator-1', JSON.stringify(definition))
+    created.close()
+    const read = () => {
+        const db = new DatabaseSync(file)
+        try {
+            return {
+                columns: db
+                    .prepare('PRAGMA table_info(dash_flow)')
+                    .all()
+                    .filter((column) => column.name === 'last_editor').length,
+                values: db.prepare('SELECT owner, last_editor FROM dash_flow WHERE id=?').get('old-board')
+            }
+        } finally {
+            db.close()
+        }
+    }
+    const first = await openDashStore(file)
+    try {
+        const filled = read()
+        assert.equal(filled.columns, 1)
+        assert.equal(filled.values.owner, 'creator-1')
+        assert.equal(filled.values.last_editor, 'creator-1')
+        assert.equal((await first.get('old-board', 'team-a')).lastEditor, 'creator-1')
+    } finally {
+        first.close()
+    }
+    const again = await openDashStore(file)
+    try {
+        const still = read()
+        assert.equal(still.columns, 1)
+        assert.equal(still.values.owner, 'creator-1')
+        assert.equal(still.values.last_editor, 'creator-1')
+        const edited = await again.save('old-board', 'team-a', 'editor-2', definition, 1)
+        assert.equal(edited.lastEditor, 'editor-2')
+        const after = read()
+        assert.equal(after.values.owner, 'creator-1')
+        assert.equal(after.values.last_editor, 'editor-2')
+        assert.equal((await again.claim('old-board', 'team-a')).owner, 'creator-1')
+    } finally {
+        again.close()
+        fs.rmSync(dir, { recursive: true, force: true })
+    }
+})
+test('postgres backfill copies owner into last_editor on an old schema row', { skip: pgSkip }, async () => {
+    await pg.source.query('DROP SCHEMA IF EXISTS cuttlely_dashflows CASCADE')
+    await pg.source.query('CREATE SCHEMA cuttlely_dashflows')
+    await pg.source.query(`CREATE TABLE cuttlely_dashflows.dash_flow (
+        id TEXT PRIMARY KEY, workspace TEXT NOT NULL, owner TEXT NOT NULL, revision BIGINT NOT NULL,
+        definition TEXT NOT NULL, snapshot TEXT, published TEXT, error TEXT,
+        next_refresh BIGINT NOT NULL DEFAULT 0, lease TEXT, lease_until BIGINT NOT NULL DEFAULT 0,
+        seq BIGSERIAL UNIQUE
+    )`)
+    await pg.source.query('INSERT INTO cuttlely_dashflows.dash_flow(id,workspace,owner,revision,definition) VALUES($1,$2,$3,1,$4)', [
+        'old-board',
+        'team-a',
+        'creator-1',
+        JSON.stringify(definition)
+    ])
+    const read = async () =>
+        (
+            await pg.source.query(
+                `SELECT owner, last_editor,
+                    (SELECT count(*) FROM information_schema.columns
+                        WHERE table_schema='cuttlely_dashflows' AND table_name='dash_flow' AND column_name='last_editor') AS columns
+                FROM cuttlely_dashflows.dash_flow WHERE id=$1`,
+                ['old-board']
+            )
+        )[0]
+    const first = await openPostgresDashStore(pg.source)
+    const filled = await read()
+    assert.equal(filled.owner, 'creator-1')
+    assert.equal(filled.last_editor, 'creator-1')
+    assert.equal(Number(filled.columns), 1)
+    assert.equal((await first.get('old-board', 'team-a')).lastEditor, 'creator-1')
+    const again = await openPostgresDashStore(pg.source)
+    const still = await read()
+    assert.equal(still.owner, 'creator-1')
+    assert.equal(still.last_editor, 'creator-1')
+    assert.equal(Number(still.columns), 1)
+    const edited = await again.save('old-board', 'team-a', 'editor-2', definition, 1)
+    assert.equal(edited.lastEditor, 'editor-2')
+    const after = await read()
+    assert.equal(after.owner, 'creator-1')
+    assert.equal(after.last_editor, 'editor-2')
+    assert.equal((await again.claim('old-board', 'team-a')).owner, 'creator-1')
+    again.close()
 })
 backendTest('list keeps newest-first order', async (store) => {
     const ids = []
@@ -660,4 +1055,208 @@ test('restart recovery reuses only this refresh chain and revalidates cached rec
     await assert.rejects(materializeCached(definition, harness, execute, cache, false, () => {}, since))
     await materializeCached(definition, harness, execute, cache)
     assert.equal(calls, 3)
+})
+
+backendTest('personal drafts are owner-scoped and cannot change audience in place', async (store) => {
+    const draft = await store.save(null, 'team-a', 'creator', { ...definition, visibility: 'personal' })
+    assert.ok((await store.list('team-a', 'creator')).some(({ id }) => id === draft.id))
+    assert.ok(!(await store.list('team-a', 'colleague')).some(({ id }) => id === draft.id))
+    await store.assertVisible(draft.id, 'team-a', 'creator')
+    for (const actor of ['colleague', null]) {
+        await assert.rejects(async () => store.assertVisible(draft.id, 'team-a', actor), /not found/i)
+    }
+    await assert.rejects(async () => store.save(draft.id, 'team-a', 'creator', definition, draft.revision), /visibility/i)
+    await assert.rejects(async () => store.save(draft.id, 'team-a', 'colleague', draft.definition, draft.revision), /not found/i)
+    const claim = await store.claim(draft.id, 'team-a')
+    const snapshot = await materialize(draft.definition, harness, async () => result())
+    await store.settle(draft.id, 'team-a', claim, snapshot, null)
+    await assert.rejects(async () => store.publish(draft.id, 'team-a', draft.revision), /team dashboards/i)
+})
+
+test('wizard and SQL measures aggregate complete typed rows with exact decimal math', async () => {
+    const calculated = {
+        ...card,
+        aggregateSql: 'SELECT region, SUM(amount) AS total_acv FROM source GROUP BY region',
+        valueField: 'total_acv'
+    }
+    assert.deepEqual(validateBindings({ cards: [calculated] }, catalog(harness)), [])
+    const raw = result()
+    raw.rows.push({ region: 'North', amount: '-0.0123456789' })
+    assert.deepEqual(validateSnapshot(raw, pin, calculated).rows, [
+        { region: 'North', total_acv: '123456789.0000000000' },
+        { region: 'South', total_acv: null }
+    ])
+    assert.throws(() => validateSnapshot({ ...raw, truncated: true }, pin, calculated), /complete/)
+    assert.ok(
+        validateBindings(
+            { cards: [{ ...calculated, aggregateSql: 'SELECT region, SUM(amount) AS total_acv FROM other GROUP BY region' }] },
+            catalog(harness)
+        ).length
+    )
+})
+
+backendTest('archive revokes publication, pauses refresh, and retains isolated revision history', async (store) => {
+    const first = await store.save(null, 'team-a', 'creator', definition)
+    const next = await store.save(first.id, 'team-a', 'second', { ...definition, title: 'Next revision' }, first.revision)
+    assert.deepEqual(await store.history(first.id, 'team-a'), [{ revision: first.revision, definition: first.definition }])
+    await store.settle(first.id, 'team-a', await store.claim(first.id, 'team-a'), { cards: [] }, null)
+    const pub = await store.publish(first.id, 'team-a', next.revision, true)
+    assert.equal(pub.definition._revisions, undefined)
+    await assert.rejects(async () => store.archive(first.id, 'team-a', first.revision, true), /Reload/)
+    const archived = await store.archive(first.id, 'team-a', next.revision, true)
+    await assert.rejects(async () => store.publicView(pub.publicToken), /not found/i)
+    await assert.rejects(async () => store.claim(first.id, 'team-a'), /Restore/)
+    const restored = await store.archive(first.id, 'team-a', archived.revision, false)
+    assert.equal(restored.published, false)
+    assert.equal(restored.definition.archived, undefined)
+})
+
+test('keeps the source observation range distinct from event dates and refresh timestamps', () => {
+    const packet = result()
+    packet.rows[0]._data_as_of = '2026-10-29'
+    packet.rows[1]._data_as_of = '2026-10-25 12:42:05+00'
+    assert.deepEqual(validateSnapshot(packet, pin, card).source.observation, {
+        field: '_data_as_of',
+        first: '2026-10-25T12:42:05.000Z',
+        last: '2026-10-29T00:00:00.000Z'
+    })
+    const eventOnly = result()
+    eventOnly.rows[0].close_date = '2026-11-02'
+    assert.equal(validateSnapshot(eventOnly, pin, card).source.observation, null)
+})
+
+test('portable layouts carry no bindings, snapshots or parameter values and bind only destination sources', async () => {
+    const { layoutTemplate, bindLayoutTemplate } = await import('./dashflow-template.mjs')
+    const layout = layoutTemplate(definition)
+    assert.deepEqual(Object.keys(layout.cards[0]).sort(), ['id', 'kind', 'title', 'x', 'y'])
+    assert.equal(JSON.stringify(layout).includes('2026-10-01'), false)
+    const bound = bindLayoutTemplate(layout, harness.name, [card], catalog(harness))
+    assert.equal(bound.visibility, 'personal')
+    assert.equal(bound.intervalSeconds, 0)
+    assert.deepEqual(validateBindings(validateDefinition(bound), catalog(harness)), [])
+    assert.throws(() => bindLayoutTemplate(layout, harness.name, [card], []), /destination/)
+})
+
+test('pivot and stacked cards require one row per pair and retain nulls and exact source values', () => {
+    for (const kind of ['stacked', 'pivot']) {
+        const multi = { ...card, kind, seriesField: 'stage' }
+        const packet = result()
+        packet.rows.forEach((r) => {
+            r.stage = 'Renewal'
+        })
+        assert.deepEqual(validateSnapshot(packet, pin, multi).rows, packet.rows)
+        packet.rows[1].region = 'North'
+        assert.throws(() => validateSnapshot(packet, pin, multi), /one source row per pair/)
+        assert.throws(() => validateDefinition({ ...definition, cards: [{ ...multi, seriesField: 'region' }] }), /different dimensions/)
+    }
+})
+
+for (const backend of BACKENDS)
+    test(
+        '[' + backend + '] opening a stale draft coalesces readers and preserves a fresh snapshot',
+        { skip: skipFor(backend) },
+        async () => {
+            await storeTest(backend, async (store) => {
+                const draft = await store.save(null, 'team', 'alice', definition)
+                assert.equal(await store.claim(draft.id, 'team', true), null)
+                await store.save(draft.id, 'team', 'alice', { ...definition, refreshOnOpenSeconds: 3600 }, draft.revision)
+                const claim = await store.claim(draft.id, 'team', true)
+                assert.ok(claim.token)
+                assert.equal(await store.claim(draft.id, 'team', true), null)
+                await store.settle(draft.id, 'team', claim, { id: 'fresh', refreshedAt: new Date().toISOString(), cards: [] }, null)
+                assert.equal(await store.claim(draft.id, 'team', true), null)
+            })
+        }
+    )
+
+for (const backend of BACKENDS)
+    test('[' + backend + '] restricted publications expose only permitted rows and bound fields', { skip: skipFor(backend) }, async () => {
+        const { readerPublication } = await import('./dashflow-audience.mjs')
+        await storeTest(backend, async (store) => {
+            const d = { ...definition, audience: { field: 'region', readers: [{ userId: 'seller', values: ['North'] }] } }
+            const saved = await store.save(null, 'team', 'designer', d)
+            const claim = await store.claim(saved.id, 'team')
+            const raw = result()
+            raw.rows[0].private_field = 'hidden-value'
+            const cardData = validateSnapshot(raw, pin, card)
+            await store.settle(saved.id, 'team', claim, { id: 'snap', cards: [cardData] }, null)
+            await assert.rejects(async () => store.publish(saved.id, 'team', saved.revision, true), /signed-in publication/)
+            const published = await store.publish(saved.id, 'team', saved.revision)
+            assert.deepEqual(
+                (await store.listPublications('team', 'seller')).map((x) => x.id),
+                [saved.id]
+            )
+            assert.deepEqual(await store.listPublications('team', 'unassigned'), [])
+            assert.equal(readerPublication(published, 'unassigned'), null)
+            const view = readerPublication(published, 'seller')
+            assert.deepEqual(view.snapshot.cards[0].rows, [{ region: 'North', amount: '123456789.0123456789' }])
+            assert.equal(view.definition.audience, undefined)
+            assert.deepEqual(view.definition.cards[0].params, {})
+            assert.equal(JSON.stringify(view).includes('hidden-value'), false)
+        })
+    })
+
+test('a validated lookup preserves unmatched deals and refuses duplicate right keys before summing ACV', async () => {
+    const rhs = {
+        id: 'risk-pin',
+        name: queryName('risk'),
+        version: 1,
+        sql: 'SELECT region, risk FROM regions LIMIT 100',
+        testedStamp: 'ok',
+        params: [],
+        testedColumns: [
+            { name: 'region', type: 'text' },
+            { name: 'risk', type: 'text' }
+        ]
+    }
+    const record = structuredClone(harness)
+    record.specialists[0].modules[0].inputs.pinnedQueries.push(rhs)
+    const hash = compilePinned(rhs).statementHash
+    const joined = {
+        ...card,
+        kind: 'table',
+        columns: ['region', 'amount', 'risk_label'],
+        lookup: {
+            source: 'analyst:0:risk-pin',
+            hash,
+            params: {},
+            leftKey: 'region',
+            rightKey: 'region',
+            field: 'risk',
+            alias: 'risk_label'
+        }
+    }
+    const d = validateDefinition({ ...definition, cards: [joined] })
+    assert.deepEqual(validateBindings(d, catalog(record)), [])
+    const rows = [{ region: 'North', risk: 'High' }]
+    const execute = (item) =>
+        item.name === pin.name ? result() : { rows, truncated: false, pinned: { id: rhs.id, name: rhs.name, version: 1, hash } }
+    const snapshot = await materialize(d, record, execute)
+    assert.deepEqual(
+        snapshot.cards[0].rows.map((row) => row.risk_label),
+        ['High', null]
+    )
+    rows.push({ region: 'North', risk: 'Low' })
+    await assert.rejects(materialize(d, record, execute), /occurs more than once/)
+})
+
+backendTest('team transfer revokes the old snapshot and schedule and requires a fresh revision', async (store) => {
+    const made = await store.save(null, 'team-a', 'first', { ...definition, intervalSeconds: 604800 })
+    await store.settle(made.id, 'team-a', await store.claim(made.id, 'team-a'), { cards: [] }, null)
+    const pub = await store.publish(made.id, 'team-a', made.revision, true)
+    assert.deepEqual(
+        (await store.listPublications('team-a', 'reader')).map((x) => x.id),
+        [made.id]
+    )
+    assert.deepEqual(await store.listPublications('team-b', 'reader'), [])
+    const next = await store.transferOwner(made.id, 'team-a', made.revision, 'second')
+    assert.equal(next.definition.intervalSeconds, 0)
+    assert.equal(next.snapshot, null)
+    assert.equal(next.published, false)
+    assert.deepEqual(await store.listPublications('team-a', 'reader'), [])
+    await assert.rejects(async () => store.publicView(pub.publicToken), /not found/i)
+    await assert.rejects(async () => store.transferOwner(made.id, 'team-a', made.revision, 'third'), /Reload/)
+    assert.equal((await store.claim(made.id, 'team-a')).owner, 'second')
+    const personal = await store.save(null, 'team-a', 'first', { ...definition, visibility: 'personal' })
+    await assert.rejects(async () => store.transferOwner(personal.id, 'team-a', personal.revision, 'second'), /Only team/)
 })

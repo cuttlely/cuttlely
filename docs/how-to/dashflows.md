@@ -15,11 +15,35 @@ While it is off, the sidebar item is hidden, private dashboard API requests retu
 1. Turn on Dashflows BETA and [pinned queries](./pinned-queries.md), connect the harness's PostgreSQL MCP node, test its queries and publish the harness. Pins with secure parameters are excluded from the BETA.
 2. Open **Dashflows**. The default reading view is a full-width command center; **Edit canvas** opens the drag/drop builder. Choose the harness and give the dashboard a title.
 3. Drag **Key metric**, **Bar chart**, **Trend line**, **Composition**, or **Evidence table** onto the canvas. Clicking a card type also works.
-4. Select a tested query. Enter its exact parameter object and an explicit business scope/period label. Choose a numeric field for a metric or chart, and a label field for a chart. A metric needs one row; calculate aggregates in the tested source.
+4. Select a tested query. Enter its exact parameter object and an explicit business scope/period label. Choose a numeric field for a metric or chart, and a label field for a chart. A metric displays one row. You can aggregate in the tested source or use **Calculate a measure** on a complete flat result.
 5. **Save draft**, then **Refresh**. The request is accepted immediately and the page polls the saved dashboard until the background refresh finishes. Missing credentials, changed stamps, invalid parameters, query failures, changed columns, partial pages and potentially capped results refuse the refresh. A failed refresh retains the last good snapshot for that saved definition.
 6. Hover a metric or chart mark for an executive summary with readable values, scope and source freshness. Click to open **Inspect evidence**: search and sort up to 100 stored account/opportunity records, filter their recorded risk, and inspect renewal dates, ACV and account context. Names lead the display; technical IDs and exact source data remain available under source verification. Aggregate-only pins explicitly show summary data without inventing an account list.
 
 The fingerprint identifies the executed statement, not the business meaning of a metric. Scope labels and parameter selection are author supplied. A tested pin does not independently establish the correct account, date range, population, denominator or currency. Decimal strings retain their original bytes. Null values are unavailable, not zero. The UI does not sum rows or invent derived measures.
+
+## Build with a wizard, a visual measure, or SQL
+
+Choose **Add card with wizard**, find a tested dataset by name or specialist, name the card, and select its scope and display. **Preview data** returns up to 20 rows and the total returned row count after validation. An editor with harness editing access can open the source SQL editor to test and publish a parameterized PostgreSQL query through the existing harness workflow.
+
+For a measure over a complete dataset, choose **Calculate a measure**, select a function and an optional grouping column, and choose **Apply calculation**. **Show SQL** exposes the same bounded expression used by the visual builder. For example:
+
+```sql
+SELECT region, SUM(net_acv) AS total_acv FROM source GROUP BY region
+```
+
+The supported functions are SUM, COUNT, MIN and MAX. The calculation preserves decimal precision and SQL null semantics. A lookup adds one field from a second tested source in the same harness. It requires matching key types and a unique key on the lookup side. Duplicate keys reject the refresh. A missing match keeps the original row and leaves the added field null. Pivot tables and stacked bars require two dimensions and one value per dimension pair.
+
+A card can nominate a flat output field for a dashboard-wide filter. Cards using that field respond to the selection. Scope filters on published dashboards operate on the stored rows. The refresh time and any source-supplied observation dates appear separately. The evidence view preserves precise amounts, and cards use compact currency.
+
+## Teams, personal drafts and portable layouts
+
+Dashflows adds team permissions for viewing, design, publishing, CSV export and public sharing. Existing dashboard viewers and editors retain the corresponding access through their existing chatflow grants. Grant CSV export explicitly. Choose **Personal** at creation for an owner-only draft, or use **Make personal copy**. A personal draft cannot be published. The creator remains the owner after another designer edits a team dashboard.
+
+Use **Publication audience** to restrict a flat dataset by an explicit field such as region. Assign allowed values to named team member IDs. Every row must supply the field. Tables must select their exportable columns. Protected reads project permitted rows and displayed fields on the server, including CSV. A named-reader publication refuses anonymous sharing, prepared aggregate packets, unrestricted evidence arrays, and API-key reads. Designers and publishers have draft access to the source data.
+
+To reuse layout across teams, an editor can request `GET /api/v1/dashflows/:id/template`. It returns the title, card names, types and positions. In the destination team, `POST /api/v1/dashflows/from-template` accepts that template, a destination harness and one binding per card. Each binding specifies its layout card ID, tested destination source, parameters, scope and display fields. The server checks all bindings and creates an on-demand personal draft. Credentials, snapshots and source arguments stay in the source workspace.
+
+Use **Definition history** to inspect previous definitions and restore one as a new draft revision. Archiving revokes the publication and pauses refreshes. Restoring an archive opens it as an unpublished draft. Up to 20 prior definitions are retained. An editor can opt into refreshing the draft on opening after one hour or one day. Concurrent opens share a refresh lease.
 
 ## Refresh and publish
 
@@ -29,7 +53,7 @@ Choose **On demand** or **Every week** under **Refresh draft**. Save and run the
 
 Definitions saved before the BETA that use an hourly or daily interval are not changed automatically and do not run on a schedule. The next save refuses those values and asks the builder to choose on demand or weekly.
 
-**Publish & share** releases the saved, refreshed snapshot and copies a `/dashboards/:id` team link. A viewer must sign in, select the dashboard's team and have `chatflows:view`. Builders need `chatflows:update` for drafts, source discovery, refresh and publication. Anonymous visitors cannot access private dashboard routes. New scoped keys can read published snapshots and refresh status, start refreshes/account reports, and read their own dashboard reports as described below; editing and publishing still require a signed-in session. The optional public audience creates a separate tokenized link and account-scoped report endpoints, described below.
+**Publish & share** releases the saved, refreshed snapshot and copies a `/dashboards/:id` team link. A viewer must sign in, select the dashboard’s team and hold a viewing grant. Designers can edit and refresh drafts, and publishers release them. Anonymous visitors cannot access private dashboard routes. New scoped keys can read published snapshots and refresh status, start refreshes/account reports, and read their own dashboard reports as described below; editing and publishing still require a signed-in session. The optional public audience creates a separate tokenized link and account-scoped report endpoints, described below.
 
 Published definitions and data are frozen together. Draft edits and scheduled draft refreshes do not change a published view: explicitly publish again to release new data. **Unpublish** revokes subsequent shared reads. A person who already loaded data can still retain their copy. Published reads execute neither queries nor models. Phone-sized published views stack the cards instead of requiring canvas panning.
 
@@ -45,7 +69,7 @@ Widget **Filters** opens the source parameter form: date/date-range inputs appea
 
 The first slice allows 12 cards, 1,000 complete rows and 512 KB of row JSON per card. A query whose returned row count reaches its literal LIMIT is refused because completeness is uncertain. The explicit exception is a single-row aggregate envelope with a configured source field whose value is boolean `true` for completeness. A bounded nested row-array path can select chart rows from that envelope; the original envelope remains available in evidence. A transport truncation or cursor is still refused. Narrow its scope or aggregate at the source. Schedule times are fixed intervals after completion, not calendar-aware cron. Parameters stay fixed; a moving reporting period must be defined explicitly in the tested query. Credentials stay in the harness; neither SQL nor credentials are copied into a dashboard.
 
-This BETA does not include dashboard deletion, card resizing, arbitrary computed fields, model-generated dashboards, public embeds, a full version-history UI, or automatic updates to published snapshots. The existing harness cron schedule is unchanged.
+This BETA does not include dashboard deletion, card resizing, arbitrary computed fields, model-generated dashboards, public embeds, or automatic updates to published snapshots. The existing harness cron schedule is unchanged.
 
 ## First harness acceptance test
 
@@ -100,3 +124,11 @@ The public UUID link below keeps its own transport and abuse/report limits. It d
 Publishing defaults to **Signed-in team only**. Choose **Anyone with the public link** to deliberately expose the frozen snapshot and all its stored evidence. The dialog explains that public visitors can request current full account health reports using the publishing team's harness and model usage. This is not an embed or an automatic release of draft edits.
 
 The public URL uses an opaque token. Unpublish, or republish for the team only, revokes it; republishing after revocation creates a new token. Anonymous viewers can explore stored account evidence and explicitly request a health report only for exact account IDs in that published snapshot. They can switch prepared periods and regions, but cannot change source parameters, refresh, edit, supply arbitrary report prompts, or read unrelated harness runs. Report access rechecks the publisher's current permission and the token on every start and poll. Starts are limited to three per caller per minute and ten per dashboard token per hour; per-caller limits are per server process. Public reads are marked no-store/noindex. Disabling Dashflows also disables these routes.
+
+### Team publications and ownership
+
+Readers can browse the team's published dashboards from Dashflows. The list uses the frozen publication title and applies its reader scope before returning a link. Designers can choose standard, wide or full-width cards. The mobile view fits the available screen.
+
+A user with the Dashflows manage grant can transfer a team dashboard to an active member of the same team. The new owner starts with its saved layout and revision history. Transfer revokes the existing publication, clears its stored data, and pauses scheduled refresh until the new owner reviews it. The team audit log records exports, changes to a draft's audience, publication and revocation, archive and restore, and ownership transfer.
+
+Newly tested PostgreSQL datasets can obtain the types of built-in fields directly from the database result metadata, including on an empty result. A dataset tested on an older release may need a fresh author test to populate its column types for the visual builder.

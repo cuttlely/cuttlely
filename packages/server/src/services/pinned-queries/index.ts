@@ -511,6 +511,7 @@ export async function testPinnedQuery(req: Request): Promise<Record<string, unkn
         statementTimeoutMs: guard.limits.timeoutMs
     }
     const started = Date.now()
+    let pageColumns: { name: string; type: string }[] = []
     let raw: unknown
     try {
         raw = await used.queryAnalystUrl(
@@ -518,6 +519,9 @@ export async function testPinnedQuery(req: Request): Promise<Record<string, unkn
             null,
             analystOptions({
                 ...runOptions,
+                capturePageColumns: (fields: typeof pageColumns) => {
+                    pageColumns = fields
+                },
                 pinned: { entry: pinnedEntry, args, tool: entry.name }
             })
         )
@@ -527,8 +531,14 @@ export async function testPinnedQuery(req: Request): Promise<Record<string, unkn
     const timeMs = Date.now() - started
     const shaped = rowsOf(raw)
     const names = shaped.rows[0] ? Object.keys(shaped.rows[0]) : []
-    let columns = names.map((name) => ({ name, type: '' }))
-    if (names.length) {
+    const driverColumns =
+        pageColumns.length &&
+        new Set(pageColumns.map((column) => column.name)).size === pageColumns.length &&
+        (!names.length || (pageColumns.length === names.length && pageColumns.every((column) => names.includes(column.name))))
+            ? pageColumns
+            : []
+    let columns = driverColumns.length ? driverColumns : names.map((name) => ({ name, type: '' }))
+    if (names.length && columns.some((column) => !column.type)) {
         try {
             // A second pinned entry, so the store compiles and binds this probe. NULL casts would
             // filter the sample rows away, and a caller checkText pair is refused.
@@ -549,9 +559,12 @@ export async function testPinnedQuery(req: Request): Promise<Record<string, unkn
                 )
             )
             const first = probed.rows[0] || {}
-            columns = names.map((name) => ({ name, type: typeof first[name] === 'string' ? first[name] : '' }))
+            columns = columns.map((column) => ({
+                ...column,
+                type: typeof first[column.name] === 'string' ? String(first[column.name]) : column.type
+            }))
         } catch {
-            columns = names.map((name) => ({ name, type: '' }))
+            // Preserve types already identified by PostgreSQL's RowDescription.
         }
     }
     const testedColumns = columns.filter((column) => column.name && column.type)
@@ -617,7 +630,12 @@ export async function testPinnedQuery(req: Request): Promise<Record<string, unkn
     })
     if (possiblyTruncated) words.push('The row count equals the statement LIMIT, so the result is possibly truncated.')
     else if (shaped.truncated) words.push('The row cap stopped the result before the statement LIMIT.')
-    if (!names.length) words.push('The test returned no rows, so column names and types were not stamped.')
+    if (!names.length)
+        words.push(
+            testedColumns.length
+                ? 'The test returned no rows. Column types came from the PostgreSQL result schema.'
+                : 'The test returned no rows, so column names and types were not stamped.'
+        )
     else if (!testedColumns.length) words.push('Column types could not be read, so they were not stamped.')
     return {
         ok: true,

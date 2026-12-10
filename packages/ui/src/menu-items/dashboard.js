@@ -82,7 +82,7 @@ const dashboard = {
                     url: '/dashflows',
                     icon: icons.IconChartBar,
                     breadcrumbs: true,
-                    permission: 'chatflows:update',
+                    permission: 'dashflows:view,chatflows:view,dashflows:design,dashflows:publish,dashflows:manage,chatflows:update',
                     configFlag: 'DASH_FLOWS',
                     isBeta: true
                 },

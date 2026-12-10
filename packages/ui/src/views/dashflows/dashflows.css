@@ -1194,3 +1194,33 @@
     height: 5px;
     border-radius: 6px;
 }
+
+.df-series-track {
+    display: flex;
+    height: 18px;
+    margin: 0.4rem 0 0.8rem;
+}
+.df-series-track button {
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+}
+.df-series-track button:focus-visible {
+    outline: 2px solid currentColor;
+}
+
+@media (min-width: 701px) {
+    .df-command-board .df-card[data-size='wide'] {
+        grid-column: span 2;
+    }
+    .df-command-board .df-action-grid .df-card[data-size='wide'],
+    .df-command-board .df-card[data-size='full'] {
+        grid-column: 1 / -1;
+    }
+    .df-canvas .react-flow__node .df-card[data-size='wide'] {
+        width: 580px;
+    }
+    .df-canvas .react-flow__node .df-card[data-size='full'] {
+        width: 860px;
+    }
+}

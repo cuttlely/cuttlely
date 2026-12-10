@@ -22,6 +22,7 @@ const DROPPED_KEYS = new Set(['credentials:share', 'templates:custom-share', 'wo
 
 /** Category name is the permission prefix. The role dialog compares it to `chatflows` and `workspace`. */
 const ALLOWED_PREFIXES = new Set([
+    'dashflows',
     'chatflows',
     'agentflows',
     'tools',
@@ -44,7 +45,7 @@ const ALLOWED_PREFIXES = new Set([
 ])
 
 /** The API-key service rejects workspace, admin, and server-log grants. Users and roles are the same class of grant. */
-const API_KEY_EXCLUDED_PREFIXES = new Set(['workspace', 'users', 'roles', 'admin', 'logs', 'audit', 'authentication'])
+const API_KEY_EXCLUDED_PREFIXES = new Set(['dashflows', 'workspace', 'users', 'roles', 'admin', 'logs', 'audit', 'authentication'])
 
 const ADMIN_KEYS = [
     'apikeys:grant-all',
@@ -133,7 +134,19 @@ export function permissionsAfterPlatformFilter(
 export function catalogKeys(): string[] {
     const stored = JSON.parse(PERSONAL_WORKSPACE_PERMISSIONS) as unknown
     const fromStore = Array.isArray(stored) ? stored.filter((item): item is string => typeof item === 'string') : []
-    const keys = [...fromStore, ...ADMIN_KEYS, ...LOG_KEYS, ...AUDIT_KEYS, ...AUTHENTICATION_KEYS].filter(kept)
+    const keys = [
+        ...fromStore,
+        'dashflows:view',
+        'dashflows:design',
+        'dashflows:export',
+        'dashflows:publish',
+        'dashflows:share-public',
+        'dashflows:manage',
+        ...ADMIN_KEYS,
+        ...LOG_KEYS,
+        ...AUDIT_KEYS,
+        ...AUTHENTICATION_KEYS
+    ].filter(kept)
     return [...new Set(keys)]
 }
 

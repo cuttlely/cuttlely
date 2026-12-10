@@ -1,6 +1,6 @@
 import { Tooltip } from '@mui/material'
 import PropTypes from 'prop-types'
-import { fieldLabel, formatValue, rowLabel } from './presentation'
+import { exactMoney, fieldLabel, formatValue, rowLabel } from './presentation'
 
 export default function ExecutiveTooltip({ card, row, snapshot, children }) {
     const details = [
@@ -35,7 +35,7 @@ export default function ExecutiveTooltip({ card, row, snapshot, children }) {
                     <span className='df-tooltip-kicker'>{card.title}</span>
                     {card.labelField && <strong>{rowLabel(row, card.labelField)}</strong>}
                     <div className='df-tooltip-value'>
-                        {formatValue(row[card.valueField], card.valueField)}
+                        {exactMoney(row[card.valueField], card.valueField) ?? formatValue(row[card.valueField], card.valueField)}
                         <small>{fieldLabel(card.valueField)}</small>
                     </div>
                     <p>{card.scope}</p>
@@ -44,7 +44,7 @@ export default function ExecutiveTooltip({ card, row, snapshot, children }) {
                             {details.map((key) => (
                                 <div key={key}>
                                     <dt>{fieldLabel(key)}</dt>
-                                    <dd>{formatValue(row[key], key)}</dd>
+                                    <dd>{exactMoney(row[key], key) ?? formatValue(row[key], key)}</dd>
                                 </div>
                             ))}
                         </dl>

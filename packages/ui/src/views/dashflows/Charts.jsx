@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types'
 import ExecutiveTooltip from './ExecutiveTooltip'
-import { formatValue, rowLabel } from './presentation'
+import { compactMoney, compareSourceValues, formatValue, rowLabel } from './presentation'
 
 export function sortedRows(rows, field, order) {
     const list = rows.map((row, index) => ({ row, index }))
@@ -8,7 +8,7 @@ export function sortedRows(rows, field, order) {
         list.sort((a, b) => {
             if (a.row[field] == null) return b.row[field] == null ? 0 : 1
             if (b.row[field] == null) return -1
-            return (Number(a.row[field]) - Number(b.row[field])) * (order === 'value-desc' ? -1 : 1)
+            return compareSourceValues(a.row[field], b.row[field]) * (order === 'value-desc' ? -1 : 1)
         })
     return list
 }
@@ -21,7 +21,7 @@ export default function Chart({ card, rows, snapshot, inspect }) {
     const numeric = ordered.filter(({ row }) => row[card.valueField] !== null)
     const values = numeric.map(({ row }) => Number(row[card.valueField]))
     const max = Math.max(1, ...values.map(Math.abs))
-    const text = (v) => formatValue(v, card.valueField)
+    const text = (v) => compactMoney(v, card.valueField) ?? formatValue(v, card.valueField)
     const label = (row) => rowLabel(row, card.labelField)
     if (card.kind === 'trend') {
         const low = Math.min(0, ...values),

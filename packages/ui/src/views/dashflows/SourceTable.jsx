@@ -1,17 +1,12 @@
 import { useState } from 'react'
 import PropTypes from 'prop-types'
 import { accountIdentity } from './AccountReport'
-import { fieldLabel, formatValue, humanColumns } from './presentation'
+import { compactMoney, compareSourceValues, fieldLabel, formatValue, humanColumns } from './presentation'
 
 export default function SourceTable({ rows, selectedColumns, onAccount, limit = 100 }) {
     const [sort, setSort] = useState(null)
     const ordered = rows.map((row, index) => ({ row, index }))
-    if (sort)
-        ordered.sort(
-            (a, b) =>
-                String(a.row[sort.field] ?? '').localeCompare(String(b.row[sort.field] ?? ''), undefined, { numeric: true }) *
-                sort.direction
-        )
+    if (sort) ordered.sort((a, b) => compareSourceValues(a.row[sort.field], b.row[sort.field]) * sort.direction)
     const columns = humanColumns(rows, selectedColumns)
     return (
         <div className='df-table-scroll nodrag nowheel'>
@@ -56,7 +51,7 @@ export default function SourceTable({ rows, selectedColumns, onAccount, limit = 
                                             {formatValue(row[key], key)}
                                         </span>
                                     ) : (
-                                        formatValue(row[key], key)
+                                        compactMoney(row[key], key) ?? formatValue(row[key], key)
                                     )}
                                 </td>
                             ))}

@@ -40,6 +40,16 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
             </div>
             <p>{card.scope}</p>
             <div className='df-evidence-freshness'>
+                {snapshot.source?.observation && (
+                    <>
+                        <span>Source data ({snapshot.source.observation.field})</span>
+                        <strong>
+                            {snapshot.source.observation.first === snapshot.source.observation.last
+                                ? snapshot.source.observation.last
+                                : snapshot.source.observation.first + ' – ' + snapshot.source.observation.last}
+                        </strong>
+                    </>
+                )}
                 <span>Stored snapshot</span>
                 <strong>{new Date(snapshot.fetchedAt).toLocaleString()}</strong>
                 <span>Exploring does not run a query</span>

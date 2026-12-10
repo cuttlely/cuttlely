@@ -28,6 +28,25 @@ const asClientError = (err: AppError): AppError => {
     return err
 }
 
+// Copy only the four binding-problem fields. Anything else on the error stays off the response.
+function clientProblems(error: AppError): Array<{ cardId: string; field: string; code: string; message: string }> | undefined {
+    const raw = error.problems
+    if (!Array.isArray(raw)) return undefined
+    const problems = raw.flatMap((item) => {
+        if (!item || typeof item !== 'object') return []
+        const row = item as { cardId?: unknown; field?: unknown; code?: unknown; message?: unknown }
+        if (
+            typeof row.cardId !== 'string' ||
+            typeof row.field !== 'string' ||
+            typeof row.code !== 'string' ||
+            typeof row.message !== 'string'
+        )
+            return []
+        return [{ cardId: row.cardId, field: row.field, code: row.code, message: row.message }]
+    })
+    return problems.length ? problems : undefined
+}
+
 // A request refused because the agent runtime is down never reaches the step that clears its multipart temp files.
 // Remove them here, whichever route refused it, so client retries during an outage do not fill the disk.
 export async function removeStoredUploads(req: Request): Promise<void> {
@@ -51,11 +70,13 @@ async function errorHandlerMiddleware(err: AppError, req: Request, res: Response
     if (error.code === 'RUNTIME_UNAVAILABLE') await removeStoredUploads(req)
     if (error.message.includes('401 Incorrect API key provided'))
         error.message = '401 Unauthorized – check your API key and ensure it has access to the requested model.'
+    const problems = clientProblems(error)
     let displayedError = {
         statusCode,
         success: false,
         message: error.message,
         ...(error.code === 'RUNTIME_UNAVAILABLE' ? { code: error.code } : {}),
+        ...(problems ? { problems } : {}),
         // Provide error stack trace only in development
         stack: process.env.NODE_ENV === 'development' ? error.stack : {}
     }

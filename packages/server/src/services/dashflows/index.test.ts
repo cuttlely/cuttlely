@@ -82,6 +82,13 @@ it('keeps last-good data on failure without exposing raw source errors', async (
     expect(store.settle.mock.calls[0][3]).toBeNull()
     expect(store.settle.mock.calls[0][4]).not.toContain('private source detail')
 })
+it('runs a scheduled refresh as the owner when the due row also names a last editor', async () => {
+    store.due.mockReturnValueOnce([{ id: 'dashboard', workspace: 'team-a', owner: 'creator-1', lastEditor: 'editor-2' }] as never[])
+    await tickDashflows()
+    expect(access).toHaveBeenCalledTimes(1)
+    expect(access).toHaveBeenCalledWith('creator-1', 'team-a')
+    expect(track).toHaveBeenCalledTimes(1)
+})
 it('rechecks the owner before a scheduled refresh and skips revoked update access', async () => {
     store.due.mockReturnValueOnce([{ id: 'dashboard', workspace: 'team-a', owner: 'owner' }] as never[])
     access.mockResolvedValueOnce({ owner: false, permissions: ['chatflows:view'] })

@@ -25,7 +25,7 @@ it('retains decimal source bytes and opens the evidence for the exact snapshot',
     const snapshot = { rows: [{ amount: '123456789.0123456789' }] }
     act(() => root.render(createElement(DashboardCard, { data: { card, snapshot, inspect } })))
     expect(container.querySelector('.df-value span').dataset.exactValue).toBe('123456789.0123456789')
-    expect(container.textContent).toContain('123.46M')
+    expect(container.textContent).toContain('$123.5m')
     act(() => container.querySelector('button.df-evidence').click())
     expect(inspect).toHaveBeenCalledWith(card, snapshot)
 })
@@ -47,7 +47,7 @@ it('bar hover labels show exact values and drill into the selected source row', 
     }
     act(() => root.render(createElement(DashboardCard, { data: { card: bar, snapshot, inspect } })))
     const buttons = container.querySelectorAll('button.df-bar-row')
-    expect(buttons[1].getAttribute('aria-label')).toContain('South: 7')
+    expect(buttons[1].getAttribute('aria-label')).toContain('South: $7')
     act(() => buttons[1].click())
     expect(inspect).toHaveBeenCalledWith(bar, snapshot, 1)
 })
@@ -123,6 +123,21 @@ it('shows ACV cents while retaining the exact source value for evidence', () => 
         root.render(createElement(DashboardCard, { data: { card: { ...card, valueField: 'renewal_acv' }, snapshot, inspect: jest.fn() } }))
     )
     const value = container.querySelector('.df-value span')
-    expect(value.textContent).toBe('12,345.68')
+    expect(value.textContent).toBe('$12.3k')
     expect(value.dataset.exactValue).toBe('12345.6789')
+})
+
+it('drills into the original pivot cell and distinguishes a missing combination from zero', () => {
+    const pivot = { ...card, kind: 'pivot', labelField: 'region', seriesField: 'year' }
+    const snapshot = {
+        rows: [
+            { region: 'East', year: '2025', amount: 0 },
+            { region: 'West', year: '2026', amount: 12000 }
+        ]
+    }
+    const inspect = jest.fn()
+    act(() => root.render(createElement(DashboardCard, { data: { card: pivot, snapshot, inspect } })))
+    expect(container.querySelector('tbody').textContent).toContain('East$0—')
+    act(() => container.querySelectorAll('tbody button')[1].click())
+    expect(inspect).toHaveBeenCalledWith(pivot, snapshot, 1)
 })

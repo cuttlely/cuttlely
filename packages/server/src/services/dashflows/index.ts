@@ -1,5 +1,6 @@
 import { Request } from 'express'
 import harnessesService, { contextFor, loadHarness } from '../harnesses'
+import { auditDashboard } from './audit'
 import { resolveTeamAccess } from '../../identity/rbac'
 import { isDraining, isShuttingDown, onDrainStart, trackBackgroundRun } from '../../settings/runs'
 import { AppError } from '../../errors/appError'
@@ -14,15 +15,61 @@ export async function sources(name: string, workspace: string) {
     return { harness: name, sources: mod.catalog(record) }
 }
 
-export async function saveDashboard(req: Request, workspace: string) {
+async function checkedDashboard(input: unknown, workspace: string) {
     const mod = await runtime()
-    const definition = mod.validateDefinition(req.body.definition)
+    const definition = mod.validateDefinition(input)
     const record = await harnessesService.getHarness(definition.harness, workspace)
+    // A missing or stale source keeps the existing 409 and never reaches the binding check.
+    // Reads, refresh and published snapshots do not call validateBindings, so a dashboard
+    // saved earlier still opens until someone saves it again.
+    const items = mod.catalog(record)
     for (const card of definition.cards) {
-        const { item } = mod.sourceFor(record, card.source)
+        const item = items.find((entry: { key?: string; hash?: string }) => entry.key === card.source)
+        if (!item) throw new AppError(409, 'This tested source is no longer available. Select and test the source again.')
         if (item.hash !== card.hash) throw new AppError(409, 'The tested source changed. Select it again.')
     }
-    return await mod.dashStore().save(req.params.id || null, workspace, req.user!.id, definition, req.body.revision)
+    const problems = mod.validateBindings(definition, items)
+    if (problems.length) {
+        const error = new AppError(422, problems.map((problem: { message: string }) => problem.message).join(' '))
+        error.problems = problems
+        throw error
+    }
+    return { mod, record, definition }
+}
+
+export async function saveDashboard(req: Request, workspace: string) {
+    const { mod, definition } = await checkedDashboard(req.body.definition, workspace)
+    const store = mod.dashStore()
+    const before = req.params.id ? (await store.get(req.params.id, workspace)).definition.audience : undefined
+    const saved = await store.save(req.params.id || null, workspace, req.user!.id, definition, req.body.revision)
+    if (JSON.stringify(before) !== JSON.stringify(definition.audience)) await auditDashboard(req, workspace, saved.id, 'change-audience')
+    return saved
+}
+
+// Preview uses the same pin, typed parameters and completeness checks as a refresh.
+export async function previewCard(harness: string, card: unknown, workspace: string) {
+    const { mod, record, definition } = await checkedDashboard({ title: 'Preview', harness, intervalSeconds: 0, cards: [card] }, workspace)
+    const context = await contextFor(record)
+    const bridge = await loadHarness('bridge.mjs')
+    try {
+        const snapshot = await mod.materialize(definition, record, (item: any, args: unknown) =>
+            bridge.executeSpecialistTool(record.name, item.specialist, item.name, args, {
+                ...context,
+                harness: record,
+                bindingIndex: item.bindingIndex
+            })
+        )
+        const result = snapshot.cards[0]
+        return {
+            source: result.source.pin,
+            observation: result.source.observation,
+            count: result.rows.length,
+            rows: result.rows.slice(0, 20)
+        }
+    } catch (error) {
+        if (error instanceof mod.DashFlowError) throw error
+        throw new AppError(422, 'Could not preview this source with the selected fields and parameters.')
+    }
 }
 
 type StartedRefresh = { mod: any; store: any; claim: any; harnessRecord?: any }
@@ -142,12 +189,14 @@ export async function startDashboardRefresh(
     workspace: string,
     preferCache = false,
     expectedRevision?: number,
-    expectedHarnessId?: string
+    expectedHarnessId?: string,
+    ifStale = false
 ) {
     if (isDraining() || isShuttingDown()) throw new AppError(503, 'Cuttlely is restarting. Try again in a minute.')
     const mod = await runtime()
     const store = mod.dashStore()
-    const claim = await store.claim(id, workspace)
+    const claim = ifStale ? await store.claim(id, workspace, true) : await store.claim(id, workspace)
+    if (!claim) return { id, ...(await store.status(id, workspace)) }
     if (expectedRevision !== undefined && claim.revision !== expectedRevision) {
         await store.cancel(id, workspace, claim.token)
         throw new AppError(409, 'Dashboard changed after authorization. Retry the refresh.')
@@ -179,9 +228,10 @@ export async function tickDashflows() {
         const mod = await runtime()
         for (const row of await mod.dashStore().due()) {
             if (isDraining() || isShuttingDown()) break
+            // row.owner is the creator. A later edit records last_editor and does not change who this refresh runs as.
             const access = await resolveTeamAccess(row.owner, row.workspace)
             if (isDraining() || isShuttingDown()) break
-            if (!access.owner && !access.permissions?.includes('chatflows:update')) {
+            if (!access.owner && !access.permissions?.some((grant) => ['chatflows:update', 'dashflows:design'].includes(grant))) {
                 const claim = await mod.dashStore().claim(row.id, row.workspace)
                 await mod
                     .dashStore()

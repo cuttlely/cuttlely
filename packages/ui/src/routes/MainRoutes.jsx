@@ -97,7 +97,15 @@ const MainRoutes = {
         ...['/dashflows', '/dashflows/:id', '/dashboards/:id'].map((path) => ({
             path,
             element: (
-                <RequireAuth permission={path.startsWith('/dashboards') ? 'chatflows:view' : 'chatflows:update'}>
+                <RequireAuth
+                    permission={
+                        path.startsWith('/dashboards')
+                            ? 'dashflows:view,chatflows:view'
+                            : path === '/dashflows'
+                            ? 'dashflows:view,chatflows:view,dashflows:design,dashflows:publish,dashflows:manage,chatflows:update'
+                            : 'dashflows:design,dashflows:publish,dashflows:manage,chatflows:update'
+                    }
+                >
                     <DashFlows published={path.startsWith('/dashboards')} />
                 </RequireAuth>
             )

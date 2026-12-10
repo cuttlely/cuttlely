@@ -37,7 +37,7 @@ it('trend SVG plots left-to-right in observation order despite saved value-desc'
     const root = createRoot(container)
     act(() => root.render(createElement(Chart, { card, rows, inspect })))
     const circles = [...container.querySelectorAll('circle')]
-    expect(circles.map((c) => c.getAttribute('aria-label'))).toEqual(['A: 10', 'B: 30', 'C: 20'])
+    expect(circles.map((c) => c.getAttribute('aria-label'))).toEqual(['A: $10', 'B: $30', 'C: $20'])
     const xs = circles.map((c) => Number(c.getAttribute('cx')))
     expect(xs[0]).toBeLessThan(xs[1])
     expect(xs[1]).toBeLessThan(xs[2])

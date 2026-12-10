@@ -14,3 +14,13 @@ export function selectPipelineView(snapshot, key) {
     )
     return { ...snapshot, cards: snapshot.cards.map((card) => replacements.get(card.cardId) || card) }
 }
+
+export function filterCardSnapshot(card, snapshot, value) {
+    if (!snapshot || !card.filterField || value === undefined || value === '') return snapshot
+    const matches = (row) => row[card.filterField] != null && String(row[card.filterField]) === value
+    return {
+        ...snapshot,
+        rows: snapshot.rows.filter(matches),
+        ...(snapshot.evidenceRows ? { evidenceRows: snapshot.evidenceRows.filter(matches) } : {})
+    }
+}

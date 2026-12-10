@@ -1,4 +1,4 @@
-import { fieldLabel, formatValue, humanColumns, rowLabel, sourceRecords } from './presentation'
+import { compactMoney, exactMoney, fieldLabel, formatValue, humanColumns, rowLabel, sourceRecords } from './presentation'
 
 it('uses account and opportunity names for ID-based chart bindings without guessing missing names', () => {
     expect(rowLabel({ account_id: '001000000000000AAA', account_name: 'Example company' }, 'account_id')).toBe('Example company')
@@ -53,4 +53,12 @@ it('rounds monetary ACV to cents without rounding counts or percentages', () => 
     }
     expect(formatValue('18', 'unknown_acv_count')).toBe('18')
     expect(formatValue('12.345', 'acv_change_pct')).toBe('12.345%')
+})
+
+it('formats compact currency with raw precision at unit boundaries', () => {
+    expect(compactMoney('999999.99', 'forecast_churn')).toBe('$1m')
+    expect(compactMoney('-0.004', 'arr')).toBe('$0')
+    expect(compactMoney(0, 'has_churn')).toBeNull()
+    expect(compactMoney(3, 'churn_count')).toBeNull()
+    expect(exactMoney('-12000.5', 'total_arr')).toBe('-$12,000.50')
 })
