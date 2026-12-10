@@ -6,7 +6,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
--   Editing a teammate's dashboard no longer takes ownership of it. The person who created the dashboard stays the owner, so a scheduled or manual refresh keeps using that person's access. Each save records who edited last. A dashboard saved before this column existed uses its owner as the last editor until the next save.
+-   Editing a teammate's dashboard no longer takes ownership of it. The person who created the dashboard stays the owner. A scheduled refresh checks the creator's (`owner`) access. A manual refresh runs under the clicking person's `chatflows:update` permission on the route. Each save records who edited last. A dashboard saved before this column existed uses its owner as the last editor until the next save.
 
 ## [2.0.4] - 2026-12-09
 
