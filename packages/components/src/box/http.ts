@@ -70,7 +70,8 @@ function parseItem(value: unknown): BoxItem {
     const record = asRecord(value)
     const id = typeof record?.id === 'string' ? record.id : ''
     if (!id) throw new BoxOperationError('scan_incomplete', BOX_MESSAGES.incomplete)
-    const type = record?.type === 'folder' ? 'folder' : record?.type === 'web_link' ? 'web_link' : 'file'
+    const rawType = typeof record?.type === 'string' ? record.type : ''
+    const type = rawType || 'other'
     const parent = asRecord(record?.parent)
     const path = asRecord(record?.path_collection)
     const entries = Array.isArray(path?.entries) ? path.entries : []

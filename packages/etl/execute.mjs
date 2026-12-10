@@ -130,7 +130,8 @@ class RunState {
     summary() {
         return summaryOf(this.ledger, {
             staleKept: this.counters.staleKept || 0,
-            possibleDuplicates: Boolean(this.counters.possibleDuplicates)
+            possibleDuplicates: Boolean(this.counters.possibleDuplicates),
+            ...(this.counters.box ? { box: this.counters.box } : {})
         })
     }
 
@@ -553,7 +554,17 @@ async function* produce({ spec, pipeline, run, state, ctx, embedFp, control }) {
             pendingSeed = []
         }
         state.step('load', { status: 'running' })
-        for await (const unit of sourceUnits(source, { ...ctx, pipelineId: pipeline.id, workspaceId: pipeline.workspaceId })) {
+        for await (const unit of sourceUnits(source, {
+            ...ctx,
+            pipelineId: pipeline.id,
+            workspaceId: pipeline.workspaceId,
+            recordBoxCounts: (counts) => {
+                state.counters.box = {
+                    processed: Number(counts?.processed) || 0,
+                    unchanged: Number(counts?.unchanged) || 0
+                }
+            }
+        })) {
             if (control.stopRequested) return
             let resumeAt = null
             if (checkpoint && si === checkpoint.sourceIndex) {
