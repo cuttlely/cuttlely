@@ -13,7 +13,6 @@ import request from 'supertest'
 import { MissingModelCredentialError, missingModelCredentialMessage } from '@cuttlely/components'
 import { fromQueueFailure, findMissingModelCredentialError, MISSING_CREDENTIAL_CAUSE_DEPTH } from '../../errors/utils'
 import errorHandlerMiddleware from './index'
-import { AppError } from '../../errors/appError'
 import { toPredictionError } from '../../utils/predictionErrors'
 
 jest.mock('@cuttlely/components', () => {
@@ -227,18 +226,16 @@ describe('cause-chain backup for a wrapped missing credential', () => {
 
 describe('structured field problems', () => {
     it('returns every problem and drops anything else attached to the error', async () => {
-        const error = new AppError(
-            422,
+        const message =
             'Card "Regional amount" value field "region" must be a numeric column (numeric, int2, int4, int8, float4 or float8).'
-        )
         const problem = {
             cardId: 'card-1',
             field: 'valueField',
             code: 'value_field_type',
-            message: error.message,
+            message,
             sql: 'SELECT secret FROM demo_totals'
         }
-        error.problems = [problem]
+        const error = Object.assign(new Error(message), { statusCode: 422, problems: [problem] })
         const app = express()
         app.post('/save', (_req, _res, next) => next(error))
         app.use(errorHandlerMiddleware)
