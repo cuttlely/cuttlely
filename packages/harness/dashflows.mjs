@@ -10,7 +10,7 @@ import path from 'node:path'
 import { dataRoot } from './paths.mjs'
 import { reviewedAggregate } from './dashflow-source-contracts.mjs'
 import { parsePinnedQueries, validPinnedQueryName } from './pinned-names.mjs'
-import { compilePinned, pinnedStatementLimit, validateArgs } from './runtime/pinned-query.mjs'
+import { collectParamProblems, compilePinned, pinnedStatementLimit, validateArgs } from './runtime/pinned-query.mjs'
 
 export class DashFlowError extends Error {
     constructor(message, status = 400) {
@@ -61,6 +61,31 @@ export function catalog(record) {
         })
     }
     return items
+}
+// Column types Postgres reports for a number. int2/int4/int8/float4/float8 are the internal names;
+// pg_typeof text uses smallint, integer, bigint, real and double precision for the same types.
+const NUMERIC_COLUMN_TYPES = new Set([
+    'numeric',
+    'int2',
+    'int4',
+    'int8',
+    'float4',
+    'float8',
+    'smallint',
+    'integer',
+    'bigint',
+    'real',
+    'double precision'
+])
+function namedColumns(item) {
+    return (Array.isArray(item?.columns) ? item.columns : []).filter((column) => column && typeof column.name === 'string' && column.name)
+}
+// Sources a new card can offer. catalog() already keeps a postgreSQLMCP pin with a valid name and
+// tested stamp, not marked needsRetest, with no secure parameters, that compiles. This also skips a
+// source whose tested columns were not recorded. The server still loads the harness only when the
+// person can edit it in this workspace.
+export function eligibleCardSources(record) {
+    return catalog(record).filter((item) => namedColumns(item).length > 0)
 }
 export function sourceFor(record, key) {
     const item = catalog(record).find((p) => p.key === key)
@@ -160,6 +185,144 @@ export function validateDefinition(value) {
         }
     })
     return { title: value.title.trim(), harness: value.harness, intervalSeconds: value.intervalSeconds, cards }
+}
+const PARAM_TYPE_WORDS = {
+    text: 'text',
+    int8: 'a whole number',
+    numeric: 'a number',
+    date: 'a date (YYYY-MM-DD)',
+    timestamp: 'a date and time',
+    timestamptz: 'a date and time with a time zone',
+    bool: 'yes or no'
+}
+function bindingProblem(card, field, code, message) {
+    return { cardId: card.id, field, code, message }
+}
+function paramProblem(card, param, problem) {
+    const lead = `Card "${card.title || card.id}"`
+    const name = problem.name
+    let message
+    if (problem.code === 'unknown_param') message = `${lead} parameter "${name}" is not declared on this source.`
+    else if (problem.code === 'missing_param') message = `${lead} is missing required parameter "${name}".`
+    else if (problem.code === 'param_not_allowed') message = `${lead} parameter "${name}" is not one of the allowed values.`
+    else if (problem.code === 'param_range') {
+        if (param?.min !== undefined && param?.max !== undefined)
+            message = `${lead} parameter "${name}" must be between ${param.min} and ${param.max}.`
+        else if (param?.min !== undefined) message = `${lead} parameter "${name}" must be at least ${param.min}.`
+        else message = `${lead} parameter "${name}" must be at most ${param.max}.`
+    } else if (name === '(arguments)') message = `${lead} parameters must be an object.`
+    else message = `${lead} parameter "${name}" must be ${PARAM_TYPE_WORDS[param?.type] || 'a valid value'}.`
+    return bindingProblem(card, name === '(arguments)' ? 'params' : `params.${name}`, problem.code, message)
+}
+function fieldProblems(card, columns) {
+    const problems = []
+    const lead = `Card "${card.title || card.id}"`
+    const byName = new Map(columns.map((column) => [column.name, column]))
+    // A nested path is only checked at its first tested column. The fields inside the nested
+    // rows are checked when the dashboard is refreshed, against the returned rows.
+    if (card.rowsPath) {
+        const first = String(card.rowsPath).split('.')[0]
+        if (!byName.has(first)) {
+            problems.push(
+                bindingProblem(
+                    card,
+                    'rowsPath',
+                    'rows_path',
+                    `${lead} source path "${card.rowsPath}" does not start with a tested column. Nested fields are checked when the dashboard is refreshed.`
+                )
+            )
+        }
+        return problems
+    }
+    if (card.kind !== 'table' || card.valueField) {
+        const column = byName.get(card.valueField)
+        if (!column)
+            problems.push(
+                bindingProblem(
+                    card,
+                    'valueField',
+                    'value_field_missing',
+                    `${lead} value field "${card.valueField || ''}" is not a tested column.`
+                )
+            )
+        else if (
+            !NUMERIC_COLUMN_TYPES.has(
+                String(column.type || '')
+                    .trim()
+                    .toLowerCase()
+            )
+        )
+            problems.push(
+                bindingProblem(
+                    card,
+                    'valueField',
+                    'value_field_type',
+                    `${lead} value field "${card.valueField}" must be a numeric column (numeric, int2, int4, int8, float4 or float8).`
+                )
+            )
+    }
+    if (['bar', 'trend', 'donut'].includes(card.kind) && !byName.has(card.labelField))
+        problems.push(
+            bindingProblem(
+                card,
+                'labelField',
+                'label_field_missing',
+                `${lead} label field "${card.labelField || ''}" is not a tested column.`
+            )
+        )
+    if (Array.isArray(card.columns)) {
+        for (const name of card.columns) {
+            if (!byName.has(name))
+                problems.push(bindingProblem(card, `columns.${name}`, 'column_missing', `${lead} column "${name}" is not a tested column.`))
+        }
+    }
+    return problems
+}
+// Pure check of a validated definition against catalog() items. It does not compile or run a source.
+// Opening, refreshing and published reads do not call this. A dashboard saved earlier fails here only
+// on its next save.
+export function validateBindings(definition, catalogItems) {
+    const problems = []
+    const items = Array.isArray(catalogItems) ? catalogItems : []
+    const cards = definition && Array.isArray(definition.cards) ? definition.cards : []
+    for (const card of cards) {
+        if (!card || typeof card !== 'object') continue
+        const item = items.find((entry) => entry && entry.key === card.source)
+        if (!item) {
+            problems.push(
+                bindingProblem(
+                    card,
+                    'source',
+                    'source_missing',
+                    `Card "${card.title || card.id}" does not use a tested source from this harness.`
+                )
+            )
+            continue
+        }
+        const params = Array.isArray(item.params) ? item.params : []
+        for (const problem of collectParamProblems(params, card.params).problems)
+            problems.push(
+                paramProblem(
+                    card,
+                    params.find((entry) => entry && entry.name === problem.name),
+                    problem
+                )
+            )
+        const columns = namedColumns(item)
+        if (!columns.length) {
+            problems.push(
+                bindingProblem(
+                    card,
+                    'source',
+                    'source_needs_retest',
+                    `Card "${card.title || card.id}" has no tested columns. Re-test this source.`
+                )
+            )
+            continue
+        }
+        problems.push(...fieldProblems(card, columns))
+    }
+    return problems
 }
 export function validateSnapshot(raw, pin, card) {
     const result = typeof raw === 'string' ? JSON.parse(raw) : raw

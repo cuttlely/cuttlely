@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+-   Saving a Dashflows dashboard checks each card against its tested source. Parameter names, types, allowed values, minimums, maximums and required values are checked, as are numeric value fields, label fields and table columns. A nested row path is checked at its first column; the fields inside it are checked on refresh. Save lists every problem and does not write the draft. A source that is missing or whose tested statement changed is still refused first. Opening, refreshing and published views of a dashboard saved earlier stay as they are until the next save.
+
 ## [2.0.4] - 2026-12-09
 
 ### Fixed
