@@ -266,15 +266,11 @@ describe('Box ingestion', () => {
         const same = item({ id: 'file-same', version: 'v1', name: 'same.txt' })
         const edited = item({ id: 'file-edited', version: 'v2', etag: '2', name: 'edited.txt' })
         const download = jest.fn(async () => Buffer.from('hello'))
-        const result = await ingestBox(
-            callOf(clientOf({ listFolder: async () => ({ items: [same, edited] }), download })),
-            {},
-            [
-                { fileId: 'file-same', version: 'v1' },
-                { fileId: 'file-edited', version: 'v1' },
-                { fileId: 'file-gone', version: 'v1' }
-            ]
-        )
+        const result = await ingestBox(callOf(clientOf({ listFolder: async () => ({ items: [same, edited] }), download })), {}, [
+            { fileId: 'file-same', version: 'v1' },
+            { fileId: 'file-edited', version: 'v1' },
+            { fileId: 'file-gone', version: 'v1' }
+        ])
         expect(result.deleteIndexed).toBe(true)
         expect(result.counts).toMatchObject({ processed: 1, unchanged: 1, removed: 1, failed: 0 })
         expect(result.removedIds).toEqual(['file-gone'])
