@@ -555,7 +555,6 @@ export async function* sourceUnits(source, ctx = {}) {
     }
     if (source.nodeName === 'box') {
         const plan = await initNode(source, { inputs: { textSplitter: undefined, boxMetadataOnly: true }, output: 'document', ctx })
-        if (plan?.boxCounts && typeof ctx.recordBoxCounts === 'function') ctx.recordBoxCounts(plan.boxCounts)
         const files = Array.isArray(plan?.boxFiles) ? plan.boxFiles : []
         for (const file of files) {
             if (!file?.fileId || !file.version) continue

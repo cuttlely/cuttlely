@@ -554,17 +554,7 @@ async function* produce({ spec, pipeline, run, state, ctx, embedFp, control }) {
             pendingSeed = []
         }
         state.step('load', { status: 'running' })
-        for await (const unit of sourceUnits(source, {
-            ...ctx,
-            pipelineId: pipeline.id,
-            workspaceId: pipeline.workspaceId,
-            recordBoxCounts: (counts) => {
-                state.counters.box = {
-                    processed: Number(counts?.processed) || 0,
-                    unchanged: Number(counts?.unchanged) || 0
-                }
-            }
-        })) {
+        for await (const unit of sourceUnits(source, { ...ctx, pipelineId: pipeline.id, workspaceId: pipeline.workspaceId })) {
             if (control.stopRequested) return
             let resumeAt = null
             if (checkpoint && si === checkpoint.sourceIndex) {
@@ -1066,6 +1056,16 @@ async function pump({ spec, pipeline, run, state, ctx, embedFp, control, embedde
     let fatal = null
     const newBatch = () => ({ chunks: [], markers: [], records: [], position: null, bytes: 0 })
     const ledger = state.ledger
+    const boxSources = new Set(
+        spec.sources.map((source, index) => (source.nodeName === 'box' ? index : -1)).filter((index) => index >= 0)
+    )
+    const countBoxUnit = (marker) => {
+        if (!boxSources.has(marker.position?.sourceIndex)) return
+        if (marker.kind !== 'unitEnd' && marker.kind !== 'skipped') return
+        const box = (state.counters.box ||= { processed: 0, unchanged: 0 })
+        if (marker.kind === 'unitEnd') box.processed += 1
+        else box.unchanged += 1
+    }
 
     // Applies one record's ledger entry. A chunk-bearing record is written unless the store rejected one of its chunks.
     const applyRecord = async (record) => {
@@ -1133,6 +1133,7 @@ async function pump({ spec, pipeline, run, state, ctx, embedFp, control, embedde
                     state.counters.unitsDone += 1
                     state.counters.unitsSkipped += 1
                 } else if (marker.kind === 'failed' || marker.kind === 'ignored') state.counters.unitsDone += 1
+                countBoxUnit(marker)
             }
             if (batch.position) state.checkpoint = batch.position
             state.counters.bytesRead += batch.bytes
