@@ -362,6 +362,10 @@ Set **Output** to **Tool** and connect the ETL Retriever to an agent's tools, or
 | The schedule did not run                                                                                                                                | Check **Last result** on the schedule card. A tick is skipped while a run is still going, and schedules do not fire while the server is stopped.                            |
 | Orange triangle on a card, **Sync Nodes** button                                                                                                        | The node was saved with an older node version. Select **Sync Nodes**, then save.                                                                                            |
 
+## Load files from Box
+
+Add the **Box** document loader when the source files are in Box. Choose the folders the pipeline may use, set the Clean & Transform key template to `{{boxFileId}}`, and run or schedule the pipeline as usual. A listing that does not finish does not remove documents already indexed. Uploading back to Box is a separate tool and stays off until you enable it. The steps, limits, and errors are in [Box](./box.md).
+
 ## Settings
 
 These are environment variables on the server.

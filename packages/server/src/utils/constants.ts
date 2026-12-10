@@ -165,6 +165,7 @@ export const DEFAULT_ALLOWED_OAUTH2_DOMAINS = [
     'api.notion.com',
     'api.dropboxapi.com',
     'api.box.com',
+    'account.box.com',
     'zoom.us',
     'auth.atlassian.com',
     'login.zoho.com',

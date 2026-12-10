@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+-   Box can be connected with user OAuth and used from a tool and a document loader. A flow can search, list, and read files inside the folders it is allowed to use. A document loader can ingest those files into an ETL pipeline, keep one copy of an unchanged file, and leave the indexed collection in place when a listing does not finish. Uploads and new versions stay off until the tool turns them on. [Box](docs/how-to/box.md). [#665](https://github.com/cuttlely/cuttlely/issues/665)
+
 ## [2.1.0] - 2026-12-11
 
 ### Added

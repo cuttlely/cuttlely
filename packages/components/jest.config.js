@@ -36,6 +36,8 @@ module.exports = {
         '^@cuttlely/components/etl-engine$': '<rootDir>/nodes/etl/engine.ts',
         '^@cuttlely/components/handler$': '<rootDir>/src/handler.ts',
         '^@cuttlely/components/google-utils$': '<rootDir>/src/google-utils.ts',
+        '^@cuttlely/components/box/extract$': '<rootDir>/src/box/extract.ts',
+        '^@cuttlely/components/box$': '<rootDir>/src/box/index.ts',
         '^@cuttlely/components/openApiSpec$': '<rootDir>/src/openApiSpec.ts',
         '^@cuttlely/components/httpSecurity$': '<rootDir>/src/httpSecurity.ts',
         '^@cuttlely/components/moderation$': '<rootDir>/nodes/moderation/Moderation.ts',

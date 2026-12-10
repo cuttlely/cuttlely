@@ -24,6 +24,7 @@ jest.mock('./constants', () => ({
         'api.notion.com',
         'api.dropboxapi.com',
         'api.box.com',
+        'account.box.com',
         'zoom.us',
         'auth.atlassian.com',
         'login.zoho.com',

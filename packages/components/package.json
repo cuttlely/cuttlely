@@ -64,6 +64,14 @@
             "types": "./dist/src/google-utils.d.ts",
             "default": "./dist/src/google-utils.js"
         },
+        "./box": {
+            "types": "./dist/src/box/index.d.ts",
+            "default": "./dist/src/box/index.js"
+        },
+        "./box/extract": {
+            "types": "./dist/src/box/extract.d.ts",
+            "default": "./dist/src/box/extract.js"
+        },
         "./openApiSpec": {
             "types": "./dist/src/openApiSpec.d.ts",
             "default": "./dist/src/openApiSpec.js"

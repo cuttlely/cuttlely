@@ -19,7 +19,9 @@
             "@cuttlely/components/storageUtils": ["../components/dist/src/storageUtils.d.ts"],
             "@cuttlely/components/nodes": ["../components/dist/nodes/index.d.ts"],
             "@cuttlely/components/modelLoader": ["../components/dist/src/modelLoader.d.ts"],
-            "@cuttlely/components/etl-engine": ["../components/dist/nodes/etl/engine.d.ts"]
+            "@cuttlely/components/etl-engine": ["../components/dist/nodes/etl/engine.d.ts"],
+            "@cuttlely/components/box": ["../components/src/box/index.ts"],
+            "@cuttlely/components/box/extract": ["../components/src/box/extract.ts"]
         },
         "module": "commonjs",
         "moduleResolution": "node",
