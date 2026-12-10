@@ -1,3 +1,7 @@
+## Box folder limits and incomplete listings
+
+A Box file id is not enough. The file's parent path has to include an allowed folder. An incomplete listing, a rate limit, or a file that cannot be read must leave indexed documents in place. The ETL loader is one unit: a finished run that returns a short document list removes the documents that were not returned, so the loader fails the run instead. The tool base class runs its own request path; a Box action implements that path rather than only supplying a callback. Tests use a fake client and do not call Box.
+
 ## Optional interpretation and run status
 
 An optional interpretation left out because the captured source has no evidence for it is not a missing trusted output. Keep that omission on the specialist recovery record (`interpretationOmitted` / `missing_source_evidence`) and record the run as succeeded when every trusted section was delivered. A missing or failed trusted output, and an interpretation withheld for another reason, still record `completed_with_errors`.

@@ -6,7 +6,9 @@ Qualify the explicit missing-sample approval on the final source, merge through 
 
 ## Current release work
 
-[Cuttlely 2.0.3](https://github.com/cuttlely/cuttlely/releases/tag/v2.0.3) is the current tagged stable release at `a24f1103`. Prepare 2.0.4 through the [protected-branch release process](../../docs/releases.md#prepare-on-a-fresh-ci-runner). Verify publication through the [release process](../../docs/releases.md#cutting-a-release).
+[Cuttlely 2.0.4](https://github.com/cuttlely/cuttlely/releases/tag/v2.0.4) is the current tagged stable release at `38e7e74f`. [Cuttlely 2.0.3](https://github.com/cuttlely/cuttlely/releases/tag/v2.0.3) remains the prior tagged release at `a24f1103`.
+
+The checkout includes a Box user-OAuth connection, read tools, ETL ingestion, and uploads that stay off until a tool turns them on. A service account is not included. [#665](https://github.com/cuttlely/cuttlely/issues/665). [Guide](../../docs/how-to/box.md).
 
 [Cuttlely 2.0.2](https://github.com/cuttlely/cuttlely/releases/tag/v2.0.2) is published at canonical main `bed83dd0`, including the normally merged file-completion and PNG/PDF follow-ups in [#640](https://github.com/cuttlely/cuttlely/pull/640). Canonical full verification passed all 30 stages; exact-tree required CI, actual security summary and physical image suites passed. The stable image and both npm packages are public and source-verified. The intended stable-image deployment reached healthy 2.0.2 startup. Evidence and its limits are recorded in [STATUS](./STATUS.md).
 
