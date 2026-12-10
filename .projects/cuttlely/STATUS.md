@@ -1,8 +1,16 @@
-Cuttlely 2.0.3 is the tagged stable release at `a24f1103`. The 2.0.2 publication and acceptance receipts below remain historical for that source.
+Cuttlely 2.0.4 is the tagged stable release at `38e7e74f`. The 2.0.2 publication and acceptance receipts below remain historical for that source.
 
-## 2.0.4 release preparation
+## 2.0.4 release
 
 The release includes the optional-interpretation status correction in [#654](https://github.com/cuttlely/cuttlely/pull/654), the Gmail MIME update in [#652](https://github.com/cuttlely/cuttlely/pull/652), and the dependency updates in the [changelog](../../CHANGELOG.md). The status correction is covered by the verified-report regression and the [candidate image checks](https://github.com/cuttlely/cuttlely/actions/runs/48395293600).
+
+## Unreleased workspace, harness and model catalog updates
+
+The new workspace navigation opens at the persistent sidebar breakpoint (900 px). Narrow screens start with the sidebar closed and use the toolbar toggle.
+
+Harness Prime has a saved [execution mode](../../docs/how-to/harness-agent-mode.md). Canvas chat and publish checks use the selected canvas. Named runs and Harness nodes use the published default, and named API requests can override it. Older canvases default to Router. Queue workers use the mode selected at admission. Existing Agent mode image validation still applies.
+
+The [bundled model list](../../docs/reference/model-list.md) includes GPT-6.2 Astra and Sol, GPT-6.1 Terra, Claude Fable 5.2 and Gemini 4 Neon, Hydrogen and Carbon on supported providers. Catalog tests cover model defaults and saved names.
 
 ## 2.0.2 published release and current acceptance
 
