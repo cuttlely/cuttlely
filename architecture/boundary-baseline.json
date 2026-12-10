@@ -2285,6 +2285,16 @@
             "to": "packages/ui/src/store/context/ConfigContext.jsx"
         },
         {
+            "from": "packages/ui/src/layout/MainLayout/drawer.test.js",
+            "to": "packages/ui/src/layout/MainLayout/index.jsx",
+            "reason": "Exercise the existing main layout and menu action in the workspace sidebar regression test."
+        },
+        {
+            "from": "packages/ui/src/layout/MainLayout/drawer.test.js",
+            "to": "packages/ui/src/store/actions.js",
+            "reason": "Exercise the existing main layout and menu action in the workspace sidebar regression test."
+        },
+        {
             "from": "packages/ui/src/layout/MainLayout/Sidebar/MenuList/activeRoute.test.js",
             "to": "packages/ui/src/menu-items/dashboard.js"
         },

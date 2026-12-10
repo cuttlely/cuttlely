@@ -1,6 +1,10 @@
 # Run a harness in agent mode
 
-Chromata runs Harness Prime, the chief, in Agent Mode. The chief reads the question, delegates to specialists through the roster's `run_specialist` tool, and writes the final answer. Router Mode remains the default for named harness runs. A model can select specialist tasks, then the runtime schedules them and handles dependent steps and result delivery. See [execution modes](../reference/chromata-architecture.md#execution-modes) for the Router Mode flow and its eligible shortcuts.
+Chromata runs Harness Prime, the chief, in Agent Mode. The chief reads the question, delegates to specialists through the roster's `run_specialist` tool, and writes the final answer. In Router Mode, a model can select specialist tasks, then the runtime schedules them and handles dependent steps and result delivery. See [execution modes](../reference/chromata-architecture.md#execution-modes) for the Router Mode flow and its eligible shortcuts.
+
+## Set the harness default on the canvas
+
+In **Harness Prime**, set **Execution Mode** to **Router** or **Agent**. If the field is missing on an older card, click **Sync Nodes** in the canvas toolbar. Save the draft to test the selected mode in canvas chat, then publish to use that mode for live runs. Harnesses without a saved selection default to Router.
 
 ## Call the existing runs API
 
@@ -20,7 +24,7 @@ Content-Type: application/json
 
 The bakery name, question and chat id are made-up examples. Keep the access key on your application's server. See [Run it from your app with an API key](./harnesses.md#run-it-from-your-app-with-an-api-key) for caller setup and the existing request and response fields.
 
-Omit `mode`, or send `"mode": "router"`, to use router mode. Any other value returns HTTP 400 with a message naming the two accepted values. Agent mode uses the same authentication, workspace and caller checks, Harness run permission, harness access grants, API-key admission and start rate limit as router runs. A refused caller starts no chief call and records no run.
+Omit `mode` to use the published default. Send `"mode": "router"` or `"mode": "agent"` to override it for one run. An invalid value returns HTTP 400 with a message naming the two accepted values. Agent mode uses the same authentication, workspace and caller checks, Harness run permission, harness access grants, API-key admission and start rate limit as router runs. A refused caller starts no chief call and records no run.
 
 Named Agent Mode requests accept text only. A non-empty `images` field returns HTTP 400 on synchronous, streaming and background runs: `mode "agent" does not accept images yet; use router mode`. The request starts no chief call and records no run. Use router mode for images.
 

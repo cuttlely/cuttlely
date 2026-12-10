@@ -27,6 +27,7 @@
             "packages/ui/src/views/harnesses/**",
             "packages/ui/turbo.json",
             "packages/ui/src/views/workspace-ui/**",
+            "packages/ui/src/layout/MainLayout/drawer.test.js",
             "packages/ui/src/layout/MinimalLayout/StudioLayout.jsx",
             "packages/ui/src/views/chatmessage/Harness*",
             "packages/ui/src/api/harnesses.js",
@@ -1174,6 +1175,7 @@
             "paths": [
                 "packages/ui/turbo.json",
                 "packages/ui/src/views/workspace-ui/**",
+                "packages/ui/src/layout/MainLayout/drawer.test.js",
                 "packages/ui/src/layout/MinimalLayout/StudioLayout.jsx"
             ],
             "entryPoints": [

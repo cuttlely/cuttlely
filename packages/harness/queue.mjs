@@ -2,6 +2,7 @@ import { assertJobsAllowed, jobsStopped, trackStorageJob } from './side-store-ma
 import { randomUUID } from 'node:crypto'
 import { assertHarnessCaller, serializableCaller, serializableNestedFlowCaller } from './caller.mjs'
 import { HarnessError } from './errors.mjs'
+import { validateRunMode } from './run-mode.mjs'
 import { database, immediate, lockTtlMs, turnBusyError } from './lock.mjs'
 import { promptImages } from './images.mjs'
 import { sessionKey } from './session.mjs'
@@ -49,9 +50,6 @@ export function workerConcurrency() {
 }
 
 export function jobPayload(args) {
-    if (args.mode !== undefined && !['router', 'agent'].includes(args.mode)) {
-        throw new HarnessError('bad_mode', 'mode must be "router" or "agent".')
-    }
     const flow = args.flowOptions || {}
     if (flow.harnessCaller?.harnessIds !== undefined)
         assertHarnessCaller(args.name, flow.harnessCaller, { requirePin: true, expectedChatflowId: flow.expectedHarnessChatflowId })
@@ -59,9 +57,11 @@ export function jobPayload(args) {
     const actor = serializableNestedFlowCaller(flow.nestedFlowCaller || flow.harnessCaller)
     const identity = actor?.via === 'session' ? actor.tryOwner : actor?.via === 'api_key' ? actor.apiKeyId : undefined
     const record =
-        engine === 'native' && flow.workspaceId && (onDemandNativeRoles(engine) || identity || isNativeFileRequest(args.input))
+        args.mode === undefined ||
+        (engine === 'native' && flow.workspaceId && (onDemandNativeRoles(engine) || identity || isNativeFileRequest(args.input)))
             ? getHarness(args.name)
             : null
+    const mode = validateRunMode(args.name, args.mode === undefined ? record?.chief?.mode : args.mode, args.images)
     const own = record && record.workspaceId === flow.workspaceId
     const rolePin = own ? nativeRolePinForRequest(record, engine, args.input) : null
     const cancelScope =
@@ -75,7 +75,7 @@ export function jobPayload(args) {
             : null
     return {
         name: args.name,
-        ...(args.mode === 'agent' ? { mode: 'agent' } : {}),
+        ...(mode === 'agent' ? { mode } : {}),
         engine,
         ...(rolePin ? { nativeRolePin: rolePin } : {}),
         ...(cancelScope ? { cancelScope } : {}),
@@ -611,7 +611,8 @@ async function executeClaimedJob(job, selected) {
     }
     const runArgs = {
         name: job.payload.name,
-        mode: job.payload.mode,
+        // Omission in an admitted job represents Router, even if a later publish changes the default.
+        mode: job.payload.mode ?? 'router',
         // Jobs admitted before engine selection was recorded use the released runtime.
         [admittedAgentEngine]: job.payload.engine ?? 'hermes',
         // Older native jobs and strict admissions keep strict checks even on an on-demand worker.

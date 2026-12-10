@@ -67,6 +67,32 @@ it.each([undefined, 'router', 'agent'])('passes validated mode %s to the harness
     })
 })
 
+it('uses the draft mode for Try, the published mode for named runs, and honors an explicit override', async () => {
+    const live = { ...harness, chatflowId: 'fixture-canvas', chief: { mode: 'agent' } }
+    const draft = { ...live, chief: {} }
+    setHarnessModuleLoader(async (file) => {
+        if (file === 'store.mjs') return { getHarness: () => live }
+        if (file === 'run.mjs') return { runHarness: dispatch }
+        if (file === 'sync-from-flow.mjs') return { rosterForCanvasRun: () => draft }
+        throw new Error(`Unexpected harness module: ${file}`)
+    })
+    const opts = { caller, runtime: { componentNodes: {}, appDataSource: {} } as any }
+    const body = { question: 'How many loaves?' }
+    await harnessesService.startCanvasRun({ id: live.chatflowId, name: live.name, workspaceId: live.workspaceId, flowData: '{}' }, body, {
+        ...opts,
+        selection: { flowData: '{}', published: false },
+        tryOwner: 'user:fixture'
+    })
+    expect(dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'router', record: draft }))
+    await harnessesService.startRun(live.name, body, { ...opts, workspaceId: live.workspaceId })
+    expect(dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'agent' }))
+    await harnessesService.startRun(live.name, { ...body, mode: 'router' }, { ...opts, workspaceId: live.workspaceId })
+    expect(dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'router' }))
+    await expect(
+        harnessesService.assertRunRequest(live.name, { ...body, images: ['https://example.com/fixture.png'] }, live.workspaceId, caller)
+    ).rejects.toMatchObject({ statusCode: 400 })
+})
+
 it.each(['other', '', null, 1, {}, ['agent']])('returns 400 for invalid mode %j before dispatch or recording', async (mode) => {
     const response = await request(app()).post('/api/v1/harnesses/bakery/runs').send({ question: 'How many loaves?', mode })
     expect(response.status).toBe(400)

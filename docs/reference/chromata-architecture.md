@@ -10,7 +10,7 @@ The Cuttlely server admits callers and resolves published harnesses. The harness
 
 **Let models reason. Let software orchestrate. Let evidence establish the facts.**
 
-Named harness runs use Router Mode by default. Set `"mode": "agent"` on `POST /api/v1/harnesses/:name/runs` or `POST /api/v1/harnesses/:name/runs/async` to let the chief agent choose its own next actions and delegate through the roster. [Agent Mode request examples and limits](../how-to/harness-agent-mode.md).
+Set the harness default on the Harness Prime card. Older harnesses without a saved selection default to Router Mode. Named runs can override the default with `"mode": "router"` or `"mode": "agent"` on `POST /api/v1/harnesses/:name/runs` and `POST /api/v1/harnesses/:name/runs/async`. [Agent Mode request examples and limits](../how-to/harness-agent-mode.md).
 
 | Mode        | Execution lifecycle                                                                                                                                                                           | Workloads                                                                                      |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |

@@ -50,9 +50,17 @@
                     "inference_profile_geos": ["us", "eu", "jp", "global"]
                 },
                 {
+                    "label": "anthropic.claude-fable-5-2",
+                    "name": "anthropic.claude-fable-5-2",
+                    "description": "Claude Fable 5.2 - Standard global rates",
+                    "input_cost": 8e-6,
+                    "output_cost": 4e-5,
+                    "inference_profile_geos": ["us", "global"]
+                },
+                {
                     "label": "anthropic.claude-fable-5-1",
                     "name": "anthropic.claude-fable-5-1",
-                    "description": "Claude Fable 5.1 - Most capable Claude, multimodal",
+                    "description": "Claude Fable 5.1 - Multimodal",
                     "input_cost": 1e-5,
                     "output_cost": 5e-5,
                     "inference_profile_geos": ["us", "global"]
@@ -112,6 +120,22 @@
                     "input_cost": 5e-6,
                     "output_cost": 2.5e-5,
                     "inference_profile_geos": ["us", "eu", "jp", "au", "global"]
+                },
+                {
+                    "label": "openai.gpt-6.2-astra",
+                    "name": "openai.gpt-6.2-astra",
+                    "description": "Standard global short-context rates",
+                    "input_cost": 8e-6,
+                    "output_cost": 4e-5,
+                    "inference_profile_geos": ["us", "global"]
+                },
+                {
+                    "label": "openai.gpt-6.2-sol",
+                    "name": "openai.gpt-6.2-sol",
+                    "description": "Standard global short-context rates",
+                    "input_cost": 2e-6,
+                    "output_cost": 1e-5,
+                    "inference_profile_geos": ["us", "global"]
                 },
                 {
                     "label": "openai.gpt-6-astra",
@@ -695,6 +719,18 @@
             "name": "azureChatOpenAI",
             "models": [
                 {
+                    "label": "gpt-6.2-astra",
+                    "name": "gpt-6.2-astra"
+                },
+                {
+                    "label": "gpt-6.2-sol",
+                    "name": "gpt-6.2-sol"
+                },
+                {
+                    "label": "gpt-6.1-terra",
+                    "name": "gpt-6.1-terra"
+                },
+                {
                     "label": "gpt-6-astra",
                     "name": "gpt-6-astra"
                 },
@@ -850,6 +886,13 @@
             "name": "chatAnthropic",
             "models": [
                 {
+                    "label": "claude-fable-5-2",
+                    "name": "claude-fable-5-2",
+                    "description": "Claude Fable 5.2",
+                    "input_cost": 8e-6,
+                    "output_cost": 4e-5
+                },
+                {
                     "label": "claude-fable-5-1",
                     "name": "claude-fable-5-1",
                     "description": "Claude Fable 5.1",
@@ -901,7 +944,7 @@
                 {
                     "label": "claude-opus-4-5",
                     "name": "claude-opus-4-5",
-                    "description": "Claude 4.5 Opus",
+                    "description": "Claude 4.5 Opus (deprecated, retires Jan 22, 2027)",
                     "input_cost": 5e-6,
                     "output_cost": 2.5e-5
                 },
@@ -927,13 +970,6 @@
                     "output_cost": 1.5e-5
                 },
                 {
-                    "label": "claude-sonnet-4-5",
-                    "name": "claude-sonnet-4-5",
-                    "description": "Claude 4.5 Sonnet (deprecated, retires Nov 30, 2026)",
-                    "input_cost": 3e-6,
-                    "output_cost": 1.5e-5
-                },
-                {
                     "label": "claude-haiku-5-5",
                     "name": "claude-haiku-5-5",
                     "description": "Claude Haiku 5.5, fast and low cost",
@@ -952,6 +988,24 @@
         {
             "name": "chatGoogleGenerativeAI",
             "models": [
+                {
+                    "label": "gemini-4-neon",
+                    "name": "gemini-4-neon",
+                    "input_cost": 3e-6,
+                    "output_cost": 1.5e-5
+                },
+                {
+                    "label": "gemini-4-hydrogen",
+                    "name": "gemini-4-hydrogen",
+                    "input_cost": 1.5e-6,
+                    "output_cost": 7.5e-6
+                },
+                {
+                    "label": "gemini-4-carbon",
+                    "name": "gemini-4-carbon",
+                    "input_cost": 4e-6,
+                    "output_cost": 2e-5
+                },
                 {
                     "label": "gemini-3.8-flash",
                     "name": "gemini-3.8-flash",
@@ -991,14 +1045,16 @@
                 {
                     "label": "gemini-2.5-pro",
                     "name": "gemini-2.5-pro",
-                    "input_cost": 1.25e-6,
-                    "output_cost": 1e-5
+                    "input_cost": 7.5e-7,
+                    "output_cost": 3.75e-6,
+                    "description": "Deprecated, routes to Gemini 3.8 Flash"
                 },
                 {
                     "label": "gemini-2.5-flash",
                     "name": "gemini-2.5-flash",
                     "input_cost": 3e-7,
-                    "output_cost": 2.5e-6
+                    "output_cost": 2.5e-6,
+                    "description": "Deprecated, routes to Gemini 3.5 Flash-Lite"
                 },
                 {
                     "label": "gemini-2.5-flash-lite",
@@ -1125,6 +1181,27 @@
             "name": "chatGoogleVertexAI",
             "models": [
                 {
+                    "label": "gemini-4-neon",
+                    "name": "gemini-4-neon",
+                    "description": "Standard global rates",
+                    "input_cost": 3e-6,
+                    "output_cost": 1.5e-5
+                },
+                {
+                    "label": "gemini-4-hydrogen",
+                    "name": "gemini-4-hydrogen",
+                    "description": "Standard global rates",
+                    "input_cost": 1.5e-6,
+                    "output_cost": 7.5e-6
+                },
+                {
+                    "label": "gemini-4-carbon",
+                    "name": "gemini-4-carbon",
+                    "description": "Standard global rates",
+                    "input_cost": 4e-6,
+                    "output_cost": 2e-5
+                },
+                {
                     "label": "gemini-3.8-flash",
                     "name": "gemini-3.8-flash",
                     "input_cost": 7.5e-7,
@@ -1140,7 +1217,7 @@
                 {
                     "label": "gemini-3.6-flash",
                     "name": "gemini-3.6-flash",
-                    "description": "Retires Nov 19, 2026",
+                    "description": "Retires Jan 28, 2027",
                     "input_cost": 7.5e-7,
                     "output_cost": 3.75e-6
                 },
@@ -1173,6 +1250,13 @@
                     "name": "gemini-3-flash-preview",
                     "input_cost": 5e-7,
                     "output_cost": 3e-6
+                },
+                {
+                    "label": "claude-fable-5-2",
+                    "name": "claude-fable-5-2",
+                    "description": "Standard global rates",
+                    "input_cost": 8e-6,
+                    "output_cost": 4e-5
                 },
                 {
                     "label": "claude-fable-5-1",
@@ -1467,22 +1551,24 @@
                 {
                     "label": "openai/gpt-oss-120b",
                     "name": "openai/gpt-oss-120b",
-                    "input_cost": 1.5e-7,
-                    "output_cost": 6e-7
+                    "input_cost": 3.3e-7,
+                    "output_cost": 7.1e-7
                 },
                 {
                     "label": "openai/gpt-oss-20b",
                     "name": "openai/gpt-oss-20b",
-                    "input_cost": 7.5e-8,
-                    "output_cost": 3e-7
+                    "input_cost": 1.7e-7,
+                    "output_cost": 3.6e-7
                 },
                 {
                     "label": "llama-3.3-70b-versatile",
-                    "name": "llama-3.3-70b-versatile"
+                    "name": "llama-3.3-70b-versatile",
+                    "description": "Retired on free and developer tiers Aug 16, 2026; eligible enterprise accounts only"
                 },
                 {
                     "label": "llama-3.1-8b-instant",
-                    "name": "llama-3.1-8b-instant"
+                    "name": "llama-3.1-8b-instant",
+                    "description": "Retired on free and developer tiers Aug 16, 2026; eligible enterprise accounts only"
                 },
                 {
                     "label": "qwen/qwen3.8-27b",
@@ -1638,9 +1724,30 @@
             "name": "chatOpenAI",
             "models": [
                 {
+                    "label": "gpt-6.2-astra",
+                    "name": "gpt-6.2-astra",
+                    "description": "Standard short-context rates",
+                    "input_cost": 8e-6,
+                    "output_cost": 4e-5
+                },
+                {
+                    "label": "gpt-6.2-sol",
+                    "name": "gpt-6.2-sol",
+                    "description": "Standard short-context rates",
+                    "input_cost": 2e-6,
+                    "output_cost": 1e-5
+                },
+                {
+                    "label": "gpt-6.1-terra",
+                    "name": "gpt-6.1-terra",
+                    "description": "Standard short-context rates",
+                    "input_cost": 1e-6,
+                    "output_cost": 5e-6
+                },
+                {
                     "label": "gpt-6-astra",
                     "name": "gpt-6-astra",
-                    "description": "GPT-6 Astra, most capable",
+                    "description": "GPT-6 Astra",
                     "input_cost": 1e-5,
                     "output_cost": 5e-5
                 },
@@ -1665,8 +1772,8 @@
                 {
                     "label": "gpt-5.6-sol",
                     "name": "gpt-5.6-sol",
-                    "input_cost": 4e-6,
-                    "output_cost": 2e-5
+                    "input_cost": 5e-6,
+                    "output_cost": 3e-5
                 },
                 {
                     "label": "gpt-5.6-terra",
@@ -1715,13 +1822,15 @@
                     "label": "gpt-5.4-nano",
                     "name": "gpt-5.4-nano",
                     "input_cost": 2e-7,
-                    "output_cost": 1.25e-6
+                    "output_cost": 1.25e-6,
+                    "description": "Deprecated, scheduled to retire Apr 1, 2027"
                 },
                 {
                     "label": "gpt-5.3-codex",
                     "name": "gpt-5.3-codex",
                     "input_cost": 1.75e-6,
-                    "output_cost": 1.4e-5
+                    "output_cost": 1.4e-5,
+                    "description": "Deprecated, scheduled to retire Apr 1, 2027"
                 },
                 {
                     "label": "gpt-5.2",
@@ -1739,7 +1848,8 @@
                     "label": "gpt-5.1",
                     "name": "gpt-5.1",
                     "input_cost": 1.25e-6,
-                    "output_cost": 1e-5
+                    "output_cost": 1e-5,
+                    "description": "Deprecated, scheduled to retire Apr 1, 2027"
                 },
                 {
                     "label": "gpt-5",
@@ -1775,25 +1885,29 @@
                     "label": "gpt-4.1",
                     "name": "gpt-4.1",
                     "input_cost": 2e-6,
-                    "output_cost": 8e-6
+                    "output_cost": 8e-6,
+                    "description": "Deprecated, scheduled to retire Jan 14, 2027"
                 },
                 {
                     "label": "gpt-4.1-mini",
                     "name": "gpt-4.1-mini",
                     "input_cost": 4e-7,
-                    "output_cost": 1.6e-6
+                    "output_cost": 1.6e-6,
+                    "description": "Deprecated, scheduled to retire Jan 14, 2027"
                 },
                 {
                     "label": "gpt-4o",
                     "name": "gpt-4o",
                     "input_cost": 2.5e-6,
-                    "output_cost": 1e-5
+                    "output_cost": 1e-5,
+                    "description": "Deprecated, scheduled to retire Jan 14, 2027"
                 },
                 {
                     "label": "gpt-4o-mini",
                     "name": "gpt-4o-mini",
                     "input_cost": 1.5e-7,
-                    "output_cost": 6e-7
+                    "output_cost": 6e-7,
+                    "description": "Deprecated, scheduled to retire Jan 14, 2027"
                 },
                 {
                     "label": "o3",
@@ -1837,19 +1951,19 @@
                     "label": "mistral-large-latest",
                     "name": "mistral-large-latest",
                     "description": "Points to Mistral Large 4",
-                    "input_cost": 6.8e-7,
-                    "output_cost": 2.09e-6
+                    "input_cost": 7e-7,
+                    "output_cost": 2.1e-6
                 },
                 {
                     "label": "mistral-large-4",
                     "name": "mistral-large-4",
-                    "input_cost": 6.8e-7,
-                    "output_cost": 2.09e-6
+                    "input_cost": 7e-7,
+                    "output_cost": 2.1e-6
                 },
                 {
                     "label": "mistral-medium-latest",
                     "name": "mistral-medium-latest",
-                    "description": "Points to Mistral Medium 3.5",
+                    "description": "Deprecated, retires Apr 30, 2027",
                     "input_cost": 1.5e-6,
                     "output_cost": 7.5e-6
                 },
@@ -1857,7 +1971,8 @@
                     "label": "mistral-medium-3-5",
                     "name": "mistral-medium-3-5",
                     "input_cost": 1.5e-6,
-                    "output_cost": 7.5e-6
+                    "output_cost": 7.5e-6,
+                    "description": "Deprecated, retires Apr 30, 2027"
                 },
                 {
                     "label": "mistral-small-latest",
@@ -1875,7 +1990,7 @@
                 {
                     "label": "mistral-large-2512",
                     "name": "mistral-large-2512",
-                    "description": "Mistral Large 3",
+                    "description": "Deprecated, retires Apr 30, 2027",
                     "input_cost": 5e-7,
                     "output_cost": 1.5e-6
                 },
@@ -1901,29 +2016,63 @@
                     "label": "codestral-latest",
                     "name": "codestral-latest",
                     "input_cost": 3e-7,
-                    "output_cost": 9e-7
+                    "output_cost": 9e-7,
+                    "description": "Deprecated, retires Dec 31, 2026"
                 },
                 {
                     "label": "codestral-2508",
                     "name": "codestral-2508",
                     "input_cost": 3e-7,
-                    "output_cost": 9e-7
-                },
-                {
-                    "label": "devstral-2512",
-                    "name": "devstral-2512",
-                    "description": "Deprecated"
-                },
-                {
-                    "label": "magistral-medium-2509",
-                    "name": "magistral-medium-2509",
-                    "description": "Deprecated, use mistral-medium-latest"
+                    "output_cost": 9e-7,
+                    "description": "Deprecated, retires Dec 31, 2026"
                 }
             ]
         },
         {
             "name": "chatOpenRouter",
             "models": [
+                {
+                    "label": "openai/gpt-6.2-astra",
+                    "name": "openai/gpt-6.2-astra",
+                    "input_cost": 8e-6,
+                    "output_cost": 4e-5
+                },
+                {
+                    "label": "openai/gpt-6.2-sol",
+                    "name": "openai/gpt-6.2-sol",
+                    "input_cost": 2e-6,
+                    "output_cost": 1e-5
+                },
+                {
+                    "label": "google/gemini-4-neon",
+                    "name": "google/gemini-4-neon",
+                    "input_cost": 3e-6,
+                    "output_cost": 1.5e-5
+                },
+                {
+                    "label": "google/gemini-4-hydrogen",
+                    "name": "google/gemini-4-hydrogen",
+                    "input_cost": 1.5e-6,
+                    "output_cost": 7.5e-6
+                },
+                {
+                    "label": "google/gemini-4-carbon",
+                    "name": "google/gemini-4-carbon",
+                    "input_cost": 4e-6,
+                    "output_cost": 2e-5
+                },
+                {
+                    "label": "anthropic/claude-fable-5.2",
+                    "name": "anthropic/claude-fable-5.2",
+                    "input_cost": 8e-6,
+                    "output_cost": 4e-5
+                },
+                {
+                    "label": "openai/gpt-6.1-terra",
+                    "name": "openai/gpt-6.1-terra",
+                    "input_cost": 1e-6,
+                    "output_cost": 5e-6
+                },
                 {
                     "label": "openai/gpt-6.1-sol",
                     "name": "openai/gpt-6.1-sol",
@@ -2005,8 +2154,8 @@
                 {
                     "label": "mistralai/mistral-large-4-0",
                     "name": "mistralai/mistral-large-4-0",
-                    "input_cost": 6.8e-7,
-                    "output_cost": 2.09e-6
+                    "input_cost": 7e-7,
+                    "output_cost": 2.1e-6
                 },
                 {
                     "label": "mistralai/mistral-medium-3-5",
@@ -2360,6 +2509,26 @@
             "name": "chatCometAPI",
             "models": [
                 {
+                    "label": "gpt-6.2-astra",
+                    "name": "gpt-6.2-astra",
+                    "description": "Standard short-context rates",
+                    "input_cost": 6.4e-6,
+                    "output_cost": 3.2e-5
+                },
+                {
+                    "label": "gpt-6.2-sol",
+                    "name": "gpt-6.2-sol",
+                    "description": "Standard short-context rates",
+                    "input_cost": 1.6e-6,
+                    "output_cost": 8e-6
+                },
+                {
+                    "label": "claude-fable-5-2",
+                    "name": "claude-fable-5-2",
+                    "input_cost": 6.4e-6,
+                    "output_cost": 3.2e-5
+                },
+                {
                     "label": "claude-haiku-5-5",
                     "name": "claude-haiku-5-5"
                 },
@@ -2563,6 +2732,27 @@
         {
             "name": "googlevertexai",
             "models": [
+                {
+                    "label": "gemini-4-neon",
+                    "name": "gemini-4-neon",
+                    "description": "Standard global rates",
+                    "input_cost": 3e-6,
+                    "output_cost": 1.5e-5
+                },
+                {
+                    "label": "gemini-4-hydrogen",
+                    "name": "gemini-4-hydrogen",
+                    "description": "Standard global rates",
+                    "input_cost": 1.5e-6,
+                    "output_cost": 7.5e-6
+                },
+                {
+                    "label": "gemini-4-carbon",
+                    "name": "gemini-4-carbon",
+                    "description": "Standard global rates",
+                    "input_cost": 4e-6,
+                    "output_cost": 2e-5
+                },
                 {
                     "label": "gemini-3.8-flash",
                     "name": "gemini-3.8-flash",

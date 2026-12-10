@@ -14,7 +14,7 @@ process.env.DATABASE_PATH = dir
 process.env.CUTTLELY_DATA_DIR = dir
 process.env.CUTTLELY_HERMES_HOME = path.join(dir, 'runtime')
 const { runHarness } = await import('./run.mjs')
-const { saveHarness } = await import('./store.mjs')
+const { getHarness, saveHarness } = await import('./store.mjs')
 const { listRuns } = await import('./history.mjs')
 const { chiefInstructions, readProfileEnv, tryProfileName, tryIdForFlow } = await import('./profile.mjs')
 const { estimateTokens } = await import('./context.mjs')
@@ -271,9 +271,14 @@ test('queued agent runs retain mode for inline and external worker payloads', as
     assert.equal(JSON.parse(JSON.stringify(jobPayload(args))).mode, 'agent')
     assert.equal(jobPayload({ ...args, mode: undefined }).mode, undefined)
     assert.throws(() => jobPayload({ ...args, mode: 'invalid' }), /mode must be/)
+    const saved = getHarness(args.name)
+    saveHarness({ ...saved, chief: { ...saved.chief, mode: 'agent' } }, { overwrite: true })
+    assert.equal(jobPayload({ ...args, mode: undefined }).mode, 'agent')
+    assert.equal(jobPayload({ ...args, mode: 'router' }).mode, undefined)
     const calls = []
     const result = await runQueuedHarness({
         ...args,
+        mode: undefined,
         fetchImpl: async (url) => {
             calls.push(url)
             return new Response(JSON.stringify({ status: 'completed', output: 'Queued chief answer.' }), { status: 200 })

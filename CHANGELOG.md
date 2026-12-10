@@ -4,6 +4,15 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+-   Set the harness execution mode to Router or Agent on the Harness Prime card. Try the saved draft, then publish to make the setting the live default.
+
+### Changed
+
+-   The new workspace UI opens its sidebar by default on screens 900 px and wider.
+-   Refresh the bundled model catalog with GPT-6.2 Astra and Sol, GPT-6.1 Terra, Claude Fable 5.2, and Gemini 4 Neon, Hydrogen, and Carbon on supported providers. Update published token rates and retirement notices, and remove retired entries from the affected dropdowns.
+
 ## [2.0.4] - 2026-12-09
 
 ### Fixed

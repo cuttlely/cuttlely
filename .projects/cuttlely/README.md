@@ -20,7 +20,7 @@ CUTTLELY is the Agentic Application Platform, open source under Apache-2.0. The 
 
 ## How to resume
 
-[2.0.3](https://github.com/cuttlely/cuttlely/releases/tag/v2.0.3) is the current stable native release, tagged at `a24f1103`. [2.0.2](https://github.com/cuttlely/cuttlely/releases/tag/v2.0.2) remains the prior native release, published from canonical source `bed83dd0`. Begin with the current publication, verification, deployment and remaining acceptance boundaries in [STATUS](./STATUS.md), then the remaining work in [PLAN](./PLAN.md). [1.8.0](https://github.com/cuttlely/cuttlely/releases/tag/v1.8.0) remains the Hermes-backed 1.x upgrade baseline. Match configuration and diagnostics to the runtime version; previous release receipts remain historical evidence. The direct chief path uses [agent mode](../../docs/how-to/harness-agent-mode.md).
+[2.0.4](https://github.com/cuttlely/cuttlely/releases/tag/v2.0.4) is the current stable native release, tagged at `38e7e74f`. Begin with the current publication, verification, deployment and remaining acceptance boundaries in [STATUS](./STATUS.md), then the remaining work in [PLAN](./PLAN.md). [1.8.0](https://github.com/cuttlely/cuttlely/releases/tag/v1.8.0) remains the Hermes-backed 1.x upgrade baseline. Match configuration and diagnostics to the runtime version. The direct chief path uses [agent mode](../../docs/how-to/harness-agent-mode.md).
 
 Historical 1.7.8 and 1.7.7 publication and hosted-upgrade receipts remain in STATUS. `docs/releases.md` and `scripts/release.mjs` describe the protected-main release procedure. User/team lifecycle landed in #501; its CI and deployed checks are also recorded in STATUS. Keep preparation, publication and deployment checks separate.
 

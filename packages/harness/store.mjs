@@ -7,6 +7,7 @@ import { specialistHandoffChars } from './context.mjs'
 import { validatePinFirstRules } from './pin-first.mjs'
 import { normalizePresetSpecialist } from './presets.mjs'
 import { specialistCapacityWaitSeconds } from './capacity-wait.mjs'
+import { validateRunMode } from './run-mode.mjs'
 
 // A specialist's routing summary: what Harness Prime reads to choose it, so the router does not carry every
 // specialist's full instructions.
@@ -211,6 +212,7 @@ export function saveHarness(record, { overwrite = false } = {}) {
     if (!record.chief || !Array.isArray(record.specialists) || record.specialists.length === 0) {
         throw new HarnessError('bad_roster', `Harness "${record.name}" needs a chief and at least one specialist.`)
     }
+    validateRunMode(record.name, record.chief.mode)
     const chiefModel = record.chief.model
     const modelObject = chiefModel && typeof chiefModel === 'object' && !Array.isArray(chiefModel)
     const currentModel = Boolean(modelObject && chiefModel.nodeName)
