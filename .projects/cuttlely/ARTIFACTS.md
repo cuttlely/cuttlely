@@ -385,7 +385,7 @@ Answer table sorting: `packages/chat-widget/src/tables.js` owns the shared row-i
 ## Dashflows BETA
 
 -   `docs/how-to/dashflows.md`: builder, source contracts, refresh, team publication and operating limits.
--   `packages/harness/dashflows.mjs` and its co-located tests: typed materialization and SQLite snapshot storage. The owner is the creator. `last_editor` is set on every save. The store tests cover an edit by another person, backfill of an old-schema row, and refresh identity on both backends.
+-   `packages/harness/dashflows.mjs` and its co-located tests: typed materialization and SQLite snapshot storage. The owner is the creator. `last_editor` is set on every save. The store tests cover an edit by another person, backfill of an old-schema row, and that `due()` and `claim()` still return the creator on both backends.
 -   `packages/harness/dashflows-postgres.mjs`, `dashflows-postgres.test.mjs` and `test/dashflows-pg.mjs`: the application-database backend, boot copy/verify, rollback and privilege refusal behind `CUTTLELY_APP_DATABASE_STORES`; `dashflows.test.mjs` runs its store suite on both backends. The copy keeps `last_editor`, including a row filled from an older schema and a fingerprint stored before that column existed.
 -   `packages/server/src/services/dashflows/` and `routes/dashflows/`: authenticated workspace API and schedule polling.
 -   `packages/ui/src/views/dashflows/`: canvas, source binding, evidence, team view and source-field preset.
