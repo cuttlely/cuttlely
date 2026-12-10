@@ -550,31 +550,30 @@ describe('Box writes', () => {
 })
 
 describe('Box HTTP errors', () => {
-    test('a web link is not a file', async () => {
-        const fetchImpl = jest.fn(async () => ({
-            ok: true,
-            status: 200,
-            headers: { get: () => null },
-            text: async () =>
-                JSON.stringify({
-                    entries: [
-                        {
-                            id: 'link-1',
-                            type: 'web_link',
-                            name: 'bookmark',
-                            etag: '1',
-                            parent: { id: 'folder-a' },
-                            path_collection: { entries: [{ id: '0' }, { id: 'folder-a' }] }
-                        }
-                    ]
-                }),
-            arrayBuffer: async () => Buffer.from('')
-        }))
-        const client = createBoxHttpClient({ accessToken: 'synthetic-access', fetch: fetchImpl })
-        const page = await client.search('notes', ['folder-a'])
-        expect(page.items).toHaveLength(1)
-        expect(page.items[0].type).toBe('web_link')
-        expect(page.items.filter((entry) => entry.type === 'file')).toEqual([])
+    test('list and search drop web links and other non-file types', async () => {
+        const entries = [
+            item({ id: 'file-1', type: 'file', name: 'notes.txt' }),
+            item({ id: 'folder-child', type: 'folder', name: 'Notes', parentId: 'folder-a', ancestorIds: ['0', 'folder-a'] }),
+            item({ id: 'link-1', type: 'web_link', name: 'bookmark' }),
+            item({ id: 'comment-1', type: 'comment', name: 'aside' })
+        ]
+        const call = callOf(
+            clientOf({
+                getFolder: async () => item({ id: 'folder-a', type: 'folder', name: 'Allowed', ancestorIds: ['0'] }),
+                listFolder: async () => ({ items: entries }),
+                search: async () => ({ items: entries })
+            })
+        )
+        const listed = await listBoxFolder(call, 'folder-a')
+        const found = await searchBox(call, 'notes')
+        expect(listed.items.map((entry) => entry.fileId)).toEqual(['file-1', 'folder-child'])
+        expect(found.items.map((entry) => entry.fileId)).toEqual(['file-1', 'folder-child'])
+        expect(listed.items.map((entry) => entry.link)).toEqual([
+            'https://app.box.com/file/file-1',
+            'https://app.box.com/folder/folder-child'
+        ])
+        expect(JSON.stringify({ listed, found })).not.toContain('link-1')
+        expect(JSON.stringify({ listed, found })).not.toContain('comment-1')
     })
 
     test('auth and rate-limit bodies do not leak into the error', async () => {

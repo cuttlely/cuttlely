@@ -21,6 +21,7 @@ await import('./check/purge.mjs')
 await import('./check/store.mjs')
 await import('./check/run-control.mjs')
 await import('./check/pipeline-lock.mjs')
+await import('./check/box-counts.mjs')
 
 console.log(`${tally.passed} etl checks passed${tally.pending.length ? `, ${tally.pending.length} pending` : ''}`)
 

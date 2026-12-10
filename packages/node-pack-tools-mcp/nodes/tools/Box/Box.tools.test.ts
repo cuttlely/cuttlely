@@ -83,4 +83,40 @@ describe('Box tool actions', () => {
         expect(raw).toContain('https://app.box.com/file/file-1')
         expect(raw).toContain('"version":"v1"')
     })
+
+    test('list and search results omit web links and other types', async () => {
+        const entries = [
+            item({ id: 'file-1', type: 'file', name: 'notes.txt' }),
+            item({ id: 'folder-child', type: 'folder', name: 'Notes', parentId: 'folder-a', ancestorIds: ['0', 'folder-a'] }),
+            item({ id: 'link-1', type: 'web_link', name: 'bookmark' }),
+            item({ id: 'comment-1', type: 'comment', name: 'aside' })
+        ]
+        const tools = createBoxTools(
+            callOf(
+                {
+                    currentUser: async () => ({ id: 'box-user-1' }),
+                    listFolder: async () => ({ items: entries }),
+                    search: async () => ({ items: entries }),
+                    getFile: async () => item(),
+                    getFolder: async () => item({ id: 'folder-a', type: 'folder', name: 'Allowed', ancestorIds: ['0'] }),
+                    download: async () => Buffer.from('hello'),
+                    findByName: async () => null,
+                    uploadNew: async () => item(),
+                    uploadVersion: async () => item()
+                },
+                false
+            ),
+            ['listFolder', 'search']
+        )
+        const listed = await tools.find((tool) => tool.name === 'list_box_folder')!.call({ folderId: 'folder-a' })
+        const found = await tools.find((tool) => tool.name === 'search_box')!.call({ query: 'notes' })
+        expect(listed).toContain('file-1')
+        expect(listed).toContain('folder-child')
+        expect(listed).not.toContain('link-1')
+        expect(listed).not.toContain('comment-1')
+        expect(found).toContain('file-1')
+        expect(found).not.toContain('link-1')
+        expect(found).not.toContain('comment-1')
+        expect(listed).not.toContain('/file/link-1')
+    })
 })

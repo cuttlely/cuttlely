@@ -190,7 +190,7 @@ export async function listBoxFolder(
     if (!withinFolders(folder, call.connection.folderIds)) throw new BoxOperationError('outside_boundary', BOX_MESSAGES.outside)
     const page = await retryRead(() => call.client.listFolder(folderId, marker), sleepOf(call))
     const items = page.items
-        .filter((item) => withinFolders(item, call.connection.folderIds))
+        .filter((item) => (item.type === 'file' || item.type === 'folder') && withinFolders(item, call.connection.folderIds))
         .map((item) => toBoxReference(item, call.connection))
     return { items, nextMarker: page.nextMarker }
 }
@@ -201,7 +201,7 @@ export async function searchBox(call: BoxCall, query: string, marker?: string): 
     if (!text) throw new BoxOperationError('bad_input', 'Enter words to search for.')
     const page = await retryRead(() => call.client.search(text, call.connection.folderIds, marker), sleepOf(call))
     const items = page.items
-        .filter((item) => item.type === 'file' && withinFolders(item, call.connection.folderIds))
+        .filter((item) => (item.type === 'file' || item.type === 'folder') && withinFolders(item, call.connection.folderIds))
         .map((item) => toBoxReference(item, call.connection))
     return { items, nextMarker: page.nextMarker }
 }

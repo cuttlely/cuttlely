@@ -2,7 +2,7 @@ import { BOX_APP_ORIGIN, BOX_MESSAGES } from './messages'
 
 export interface BoxItem {
     id: string
-    type: 'file' | 'folder' | 'web_link'
+    type: string
     name: string
     etag: string
     version: string
