@@ -421,7 +421,7 @@ export async function materializeCached(
 export const defaultDashFile = () => path.join(dataRoot(), 'dashflows.sqlite')
 export const SQLITE_DASH_SCHEMA = `PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
         CREATE TABLE IF NOT EXISTS dash_flow (
-            id TEXT PRIMARY KEY, workspace TEXT NOT NULL, owner TEXT NOT NULL, revision INTEGER NOT NULL,
+            id TEXT PRIMARY KEY, workspace TEXT NOT NULL, owner TEXT NOT NULL, last_editor TEXT, revision INTEGER NOT NULL,
             definition TEXT NOT NULL, snapshot TEXT, published TEXT, error TEXT,
             next_refresh INTEGER NOT NULL DEFAULT 0, lease TEXT, lease_until INTEGER NOT NULL DEFAULT 0
         );
@@ -437,11 +437,33 @@ export const SQLITE_DASH_SCHEMA = `PRAGMA journal_mode=WAL; PRAGMA busy_timeout=
             dashboard TEXT NOT NULL, workspace TEXT NOT NULL, token TEXT NOT NULL, progress TEXT NOT NULL,
             PRIMARY KEY(dashboard, workspace)
         );`
+// Adds last_editor on a database created before that column, then fills blanks from owner.
+// Safe to run on every open: a second run finds the column and no blank rows.
+export function ensureSqliteDashSchema(db) {
+    db.exec(SQLITE_DASH_SCHEMA)
+    const names = () =>
+        new Set(
+            db
+                .prepare('PRAGMA table_info(dash_flow)')
+                .all()
+                .map((column) => column.name)
+        )
+    if (!names().has('last_editor')) {
+        try {
+            db.exec('ALTER TABLE dash_flow ADD COLUMN last_editor TEXT')
+        } catch (error) {
+            if (!names().has('last_editor')) throw error
+        }
+    }
+    if (db.prepare('SELECT 1 FROM dash_flow WHERE last_editor IS NULL LIMIT 1').get()) {
+        db.exec('UPDATE dash_flow SET last_editor = owner WHERE last_editor IS NULL')
+    }
+}
 // The SQLite backend. Its SQL and transactions are unchanged; asyncStore() gives it the async interface.
 function sqliteDashStore(file) {
     fs.mkdirSync(path.dirname(file), { recursive: true })
     const db = new DatabaseSync(file)
-    db.exec(SQLITE_DASH_SCHEMA)
+    ensureSqliteDashSchema(db)
     const rowFor = (id, workspace) => {
         if (!workspace) fail('Workspace required.', 403)
         const row = db.prepare('SELECT * FROM dash_flow WHERE id=? AND workspace=?').get(id, workspace)
@@ -501,6 +523,7 @@ function sqliteDashStore(file) {
         error: row.error,
         nextRefresh: row.next_refresh || null,
         refreshing: row.lease_until > Date.now(),
+        lastEditor: row.last_editor ?? null,
         refreshProgress: progressFor(row)
     })
     return {
@@ -587,25 +610,28 @@ function sqliteDashStore(file) {
         hasPublicReport(token, runId) {
             return !!db.prepare('SELECT slot FROM dash_flow_public_report WHERE token=? AND run_id=?').get(token, runId)
         },
-        save(id, workspace, owner, input, revision) {
-            if (!workspace || !owner) fail('Sign in to save a dashboard.', 403)
+        save(id, workspace, editor, input, revision) {
+            if (!workspace || !editor) fail('Sign in to save a dashboard.', 403)
             const definition = validateDefinition(input)
             return writeTransaction(() => {
                 if (!id) {
                     id = randomUUID()
-                    db.prepare('INSERT INTO dash_flow(id,workspace,owner,revision,definition) VALUES(?,?,?,1,?)').run(
+                    // The creator is the owner. The same person is the last editor until someone else saves.
+                    db.prepare('INSERT INTO dash_flow(id,workspace,owner,last_editor,revision,definition) VALUES(?,?,?,?,1,?)').run(
                         id,
                         workspace,
-                        owner,
+                        editor,
+                        editor,
                         JSON.stringify(definition)
                     )
                 } else {
                     rowFor(id, workspace)
+                    // owner stays the creator. The person saving is recorded as last_editor.
                     const changed = db
                         .prepare(
-                            'UPDATE dash_flow SET definition=?,owner=?,revision=revision+1,snapshot=NULL,error=NULL,next_refresh=0 WHERE id=? AND workspace=? AND revision=? AND lease_until<=?'
+                            'UPDATE dash_flow SET definition=?,last_editor=?,revision=revision+1,snapshot=NULL,error=NULL,next_refresh=0 WHERE id=? AND workspace=? AND revision=? AND lease_until<=?'
                         )
-                        .run(JSON.stringify(definition), owner, id, workspace, revision, Date.now())
+                        .run(JSON.stringify(definition), editor, id, workspace, revision, Date.now())
                     if (!changed.changes) fail('The dashboard changed or is refreshing. Reload before saving.', 409)
                     db.prepare(
                         `DELETE FROM dash_flow_refresh_status WHERE dashboard=? AND workspace=?

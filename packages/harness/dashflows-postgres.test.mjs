@@ -11,7 +11,7 @@ import { spawn } from 'node:child_process'
 import { after, before, mock, test } from 'node:test'
 import { compilePinned } from './runtime/pinned-query.mjs'
 import { DASH_STORE_MID_MOVE, appDatabaseStoresOn, dashStore, openSqliteDashStore, setDashStore } from './dashflows.mjs'
-import { copyDashStoreToAppDb, initDashStore } from './dashflows-postgres.mjs'
+import { copyDashStoreToAppDb, dashCopyFingerprint, initDashStore } from './dashflows-postgres.mjs'
 import { adminConfig, adminQuery, freshDatabase, pgSkip, poolSource } from './test/dashflows-pg.mjs'
 
 const SNAPSHOT_TEXT = 'zz-snapshot-row-text'
@@ -391,7 +391,8 @@ pgTest('AC7 a failed verify switches nothing and every read is unchanged', async
                         tx.query(
                             sql,
                             sql.includes('INSERT INTO cuttlely_dashflows.dash_flow(')
-                                ? params.map((v, i) => (i === 7 ? 'altered' : v))
+                                ? // error is the 9th value. Changing it must fail the copy check.
+                                  params.map((v, i) => (i === 8 ? 'altered' : v))
                                 : params
                         )
                 })
@@ -835,6 +836,77 @@ pgTest('L2 the marker gets the content fingerprint on the first copy and on reus
     assert.ok(!lines.includes(REFRESH_ONLY))
 })
 
+pgTest('an older copy fingerprint still finishes the move and keeps the last editor', async () => {
+    const file = tempFile()
+    const store = openSqliteDashStore(file)
+    const created = await store.save(null, 'team-a', 'creator-1', onDemand('Owned'))
+    await store.save(created.id, 'team-a', 'editor-2', onDemand('Edited'), created.revision)
+    store.close()
+    const { log } = capture()
+    assert.equal((await init(file, log)).outcome, 'copied')
+    const saved = await marker()
+    fs.chmodSync(`${file}.migrated`, 0o644)
+    const db = new DatabaseSync(`${file}.migrated`, { readOnly: true })
+    const tables = {
+        dash_flow: db.prepare('SELECT * FROM dash_flow').all(),
+        dash_flow_refresh_status: db.prepare('SELECT * FROM dash_flow_refresh_status').all(),
+        dash_flow_public_report: db.prepare('SELECT * FROM dash_flow_public_report').all()
+    }
+    db.close()
+    const current = dashCopyFingerprint(tables)
+    assert.equal(current.all, saved.sourceDigest)
+    const legacy = dashCopyFingerprint(tables, true)
+    assert.notEqual(legacy.all, current.all)
+    await pg.source.query(`UPDATE cuttlely_dashflows.dash_flow_store_meta SET value=$1 WHERE key='copy'`, [
+        JSON.stringify({ ...saved, sourceDigest: legacy.all, contentDigest: legacy.content })
+    ])
+    fs.renameSync(`${file}.migrated`, file)
+    assert.equal((await init(file, log)).outcome, 'already-copied')
+    const [row] = await pgRows('dash_flow')
+    assert.equal(row.owner, 'creator-1')
+    assert.equal(row.last_editor, 'editor-2')
+    assert.equal((await dashStore().get(created.id, 'team-a')).lastEditor, 'editor-2')
+})
+pgTest('a storage move keeps the owner and the last editor, including a row filled in from an old schema', async () => {
+    const file = tempFile()
+    const raw = new DatabaseSync(file)
+    raw.exec(`CREATE TABLE dash_flow (
+        id TEXT PRIMARY KEY, workspace TEXT NOT NULL, owner TEXT NOT NULL, revision INTEGER NOT NULL,
+        definition TEXT NOT NULL, snapshot TEXT, published TEXT, error TEXT,
+        next_refresh INTEGER NOT NULL DEFAULT 0, lease TEXT, lease_until INTEGER NOT NULL DEFAULT 0
+    )`)
+    raw.prepare('INSERT INTO dash_flow(id,workspace,owner,revision,definition) VALUES(?,?,?,1,?)').run(
+        'old-board',
+        'team-a',
+        'creator-1',
+        JSON.stringify(weekly('Old weekly'))
+    )
+    raw.close()
+    const store = openSqliteDashStore(file)
+    assert.equal((await store.get('old-board', 'team-a')).lastEditor, 'creator-1')
+    await store.save('old-board', 'team-a', 'editor-2', weekly('Old edit'), 1)
+    const created = await store.save(null, 'team-a', 'creator-3', onDemand('New'))
+    await store.save(created.id, 'team-a', 'editor-4', onDemand('New edit'), created.revision)
+    store.close()
+    const db = new DatabaseSync(file)
+    db.prepare('UPDATE dash_flow SET next_refresh=? WHERE id=?').run(1, 'old-board')
+    db.close()
+    const { log } = capture()
+    assert.equal((await init(file, log)).outcome, 'copied')
+    const rows = Object.fromEntries((await pgRows('dash_flow')).map((row) => [row.id, row]))
+    assert.equal(rows['old-board'].owner, 'creator-1')
+    assert.equal(rows['old-board'].last_editor, 'editor-2')
+    assert.equal(rows[created.id].owner, 'creator-3')
+    assert.equal(rows[created.id].last_editor, 'editor-4')
+    const moved = dashStore()
+    assert.equal((await moved.get('old-board', 'team-a')).lastEditor, 'editor-2')
+    assert.equal((await moved.get(created.id, 'team-a')).lastEditor, 'editor-4')
+    assert.deepEqual(
+        (await moved.due(Date.now())).map((row) => ({ id: row.id, owner: row.owner })),
+        [{ id: 'old-board', owner: 'creator-1' }]
+    )
+    assert.equal((await moved.claim('old-board', 'team-a')).owner, 'creator-1')
+})
 pgTest('AC15 a login without CREATE gets the named refusal and stays on SQLite', async () => {
     const role = `zz_dash_nocreate_${randomBytes(4).toString('hex')}`
     const password = randomBytes(12).toString('hex')

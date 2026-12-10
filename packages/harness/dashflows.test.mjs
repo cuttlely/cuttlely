@@ -82,6 +82,8 @@ async function storeTest(backend, fn) {
             expire: (id) => set('lease_until=0 WHERE id=$1', [id]),
             leaseUntil: async (id) =>
                 Number((await pg.source.query('SELECT lease_until FROM cuttlely_dashflows.dash_flow WHERE id=$1', [id]))[0].lease_until),
+            identity: async (id) =>
+                (await pg.source.query('SELECT owner, last_editor FROM cuttlely_dashflows.dash_flow WHERE id=$1', [id]))[0],
             setInterval: (id, intervalSeconds) =>
                 set('definition=$1,next_refresh=1 WHERE id=$2', [JSON.stringify({ ...definition, intervalSeconds }), id])
         })
@@ -106,6 +108,14 @@ async function storeTest(backend, fn) {
                 const db = new DatabaseSync(file)
                 try {
                     return db.prepare('SELECT lease_until FROM dash_flow WHERE id=?').get(id).lease_until
+                } finally {
+                    db.close()
+                }
+            },
+            identity: (id) => {
+                const db = new DatabaseSync(file)
+                try {
+                    return db.prepare('SELECT owner, last_editor FROM dash_flow WHERE id=?').get(id)
                 } finally {
                     db.close()
                 }
@@ -227,6 +237,141 @@ backendTest('saved non-weekly intervals stay stored but are not returned as due 
     await ctx.setInterval(saved.id, 3600)
     assert.equal((await store.get(saved.id, 'team-a')).definition.intervalSeconds, 3600)
     assert.deepEqual(await store.due(Date.now()), [])
+})
+backendTest('an edit keeps the creator as owner, records the last editor, and refresh stays with the owner', async (store, ctx) => {
+    const created = await store.save(null, 'team-a', 'creator-1', definition)
+    assert.equal(created.lastEditor, 'creator-1')
+    const createdRow = await ctx.identity(created.id)
+    assert.equal(createdRow.owner, 'creator-1')
+    assert.equal(createdRow.last_editor, 'creator-1')
+    const edited = await store.save(created.id, 'team-a', 'editor-2', { ...definition, title: 'Edited draft' }, created.revision)
+    assert.equal(edited.lastEditor, 'editor-2')
+    assert.equal(edited.definition.title, 'Edited draft')
+    const editedRow = await ctx.identity(created.id)
+    assert.equal(editedRow.owner, 'creator-1')
+    assert.equal(editedRow.last_editor, 'editor-2')
+    const reopened = await ctx.open()
+    try {
+        assert.equal((await reopened.get(created.id, 'team-a')).lastEditor, 'editor-2')
+    } finally {
+        reopened.close()
+    }
+    const kept = await ctx.identity(created.id)
+    assert.equal(kept.owner, 'creator-1')
+    assert.equal(kept.last_editor, 'editor-2')
+    await ctx.setInterval(created.id, 604800)
+    const due = await store.due(Date.now())
+    assert.equal(due.length, 1)
+    assert.equal(due[0].id, created.id)
+    assert.equal(due[0].owner, 'creator-1')
+    assert.equal('last_editor' in due[0], false)
+    assert.equal('lastEditor' in due[0], false)
+    const claim = await store.claim(created.id, 'team-a')
+    assert.equal(claim.owner, 'creator-1')
+    assert.equal('lastEditor' in claim, false)
+    await store.settle(created.id, 'team-a', claim, { id: 'refreshed' }, null)
+    const published = await store.publish(created.id, 'team-a', claim.revision, true)
+    const view = await store.publicView(published.publicToken)
+    assert.equal(view.owner, 'creator-1')
+    assert.equal('lastEditor' in view, false)
+})
+test('sqlite backfill copies owner into last_editor on an old schema row', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dashflow-old-'))
+    const file = path.join(dir, 'dash.sqlite')
+    const created = new DatabaseSync(file)
+    created.exec(`CREATE TABLE dash_flow (
+        id TEXT PRIMARY KEY, workspace TEXT NOT NULL, owner TEXT NOT NULL, revision INTEGER NOT NULL,
+        definition TEXT NOT NULL, snapshot TEXT, published TEXT, error TEXT,
+        next_refresh INTEGER NOT NULL DEFAULT 0, lease TEXT, lease_until INTEGER NOT NULL DEFAULT 0
+    )`)
+    created
+        .prepare('INSERT INTO dash_flow(id,workspace,owner,revision,definition) VALUES(?,?,?,1,?)')
+        .run('old-board', 'team-a', 'creator-1', JSON.stringify(definition))
+    created.close()
+    const read = () => {
+        const db = new DatabaseSync(file)
+        try {
+            return {
+                columns: db
+                    .prepare('PRAGMA table_info(dash_flow)')
+                    .all()
+                    .filter((column) => column.name === 'last_editor').length,
+                values: db.prepare('SELECT owner, last_editor FROM dash_flow WHERE id=?').get('old-board')
+            }
+        } finally {
+            db.close()
+        }
+    }
+    const first = await openDashStore(file)
+    try {
+        const filled = read()
+        assert.equal(filled.columns, 1)
+        assert.equal(filled.values.owner, 'creator-1')
+        assert.equal(filled.values.last_editor, 'creator-1')
+        assert.equal((await first.get('old-board', 'team-a')).lastEditor, 'creator-1')
+    } finally {
+        first.close()
+    }
+    const again = await openDashStore(file)
+    try {
+        const still = read()
+        assert.equal(still.columns, 1)
+        assert.equal(still.values.owner, 'creator-1')
+        assert.equal(still.values.last_editor, 'creator-1')
+        const edited = await again.save('old-board', 'team-a', 'editor-2', definition, 1)
+        assert.equal(edited.lastEditor, 'editor-2')
+        const after = read()
+        assert.equal(after.values.owner, 'creator-1')
+        assert.equal(after.values.last_editor, 'editor-2')
+        assert.equal((await again.claim('old-board', 'team-a')).owner, 'creator-1')
+    } finally {
+        again.close()
+        fs.rmSync(dir, { recursive: true, force: true })
+    }
+})
+test('postgres backfill copies owner into last_editor on an old schema row', { skip: pgSkip }, async () => {
+    await pg.source.query('DROP SCHEMA IF EXISTS cuttlely_dashflows CASCADE')
+    await pg.source.query('CREATE SCHEMA cuttlely_dashflows')
+    await pg.source.query(`CREATE TABLE cuttlely_dashflows.dash_flow (
+        id TEXT PRIMARY KEY, workspace TEXT NOT NULL, owner TEXT NOT NULL, revision BIGINT NOT NULL,
+        definition TEXT NOT NULL, snapshot TEXT, published TEXT, error TEXT,
+        next_refresh BIGINT NOT NULL DEFAULT 0, lease TEXT, lease_until BIGINT NOT NULL DEFAULT 0,
+        seq BIGSERIAL UNIQUE
+    )`)
+    await pg.source.query('INSERT INTO cuttlely_dashflows.dash_flow(id,workspace,owner,revision,definition) VALUES($1,$2,$3,1,$4)', [
+        'old-board',
+        'team-a',
+        'creator-1',
+        JSON.stringify(definition)
+    ])
+    const read = async () =>
+        (
+            await pg.source.query(
+                `SELECT owner, last_editor,
+                    (SELECT count(*) FROM information_schema.columns
+                        WHERE table_schema='cuttlely_dashflows' AND table_name='dash_flow' AND column_name='last_editor') AS columns
+                FROM cuttlely_dashflows.dash_flow WHERE id=$1`,
+                ['old-board']
+            )
+        )[0]
+    const first = await openPostgresDashStore(pg.source)
+    const filled = await read()
+    assert.equal(filled.owner, 'creator-1')
+    assert.equal(filled.last_editor, 'creator-1')
+    assert.equal(Number(filled.columns), 1)
+    assert.equal((await first.get('old-board', 'team-a')).lastEditor, 'creator-1')
+    const again = await openPostgresDashStore(pg.source)
+    const still = await read()
+    assert.equal(still.owner, 'creator-1')
+    assert.equal(still.last_editor, 'creator-1')
+    assert.equal(Number(still.columns), 1)
+    const edited = await again.save('old-board', 'team-a', 'editor-2', definition, 1)
+    assert.equal(edited.lastEditor, 'editor-2')
+    const after = await read()
+    assert.equal(after.owner, 'creator-1')
+    assert.equal(after.last_editor, 'editor-2')
+    assert.equal((await again.claim('old-board', 'team-a')).owner, 'creator-1')
+    again.close()
 })
 backendTest('list keeps newest-first order', async (store) => {
     const ids = []

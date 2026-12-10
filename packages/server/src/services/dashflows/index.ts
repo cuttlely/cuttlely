@@ -179,6 +179,7 @@ export async function tickDashflows() {
         const mod = await runtime()
         for (const row of await mod.dashStore().due()) {
             if (isDraining() || isShuttingDown()) break
+            // row.owner is the creator. A later edit records last_editor and does not change who this refresh runs as.
             const access = await resolveTeamAccess(row.owner, row.workspace)
             if (isDraining() || isShuttingDown()) break
             if (!access.owner && !access.permissions?.includes('chatflows:update')) {

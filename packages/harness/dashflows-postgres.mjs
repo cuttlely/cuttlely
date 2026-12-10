@@ -4,7 +4,14 @@
 import { DatabaseSync } from 'node:sqlite'
 import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
-import { DashFlowError, SQLITE_DASH_SCHEMA, appDatabaseStoresOn, defaultDashFile, setDashStore, validateDefinition } from './dashflows.mjs'
+import {
+    DashFlowError,
+    appDatabaseStoresOn,
+    defaultDashFile,
+    ensureSqliteDashSchema,
+    setDashStore,
+    validateDefinition
+} from './dashflows.mjs'
 
 export const DASH_SCHEMA = 'cuttlely_dashflows'
 const S = DASH_SCHEMA
@@ -22,7 +29,7 @@ const normalize = (rows) =>
 
 const PG_SCHEMA = [
     `CREATE TABLE IF NOT EXISTS ${S}.dash_flow (
-        id TEXT PRIMARY KEY, workspace TEXT NOT NULL, owner TEXT NOT NULL, revision BIGINT NOT NULL,
+        id TEXT PRIMARY KEY, workspace TEXT NOT NULL, owner TEXT NOT NULL, last_editor TEXT, revision BIGINT NOT NULL,
         definition TEXT NOT NULL, snapshot TEXT, published TEXT, error TEXT,
         next_refresh BIGINT NOT NULL DEFAULT 0, lease TEXT, lease_until BIGINT NOT NULL DEFAULT 0,
         seq BIGSERIAL UNIQUE
@@ -53,6 +60,10 @@ async function ensureSchema(tx) {
     await q(`SELECT pg_advisory_xact_lock(hashtext('dashflows-schema'))`)
     if (!(await schemaExists(q))) await q(`CREATE SCHEMA ${S}`)
     for (const sql of PG_SCHEMA) await q(sql)
+    // Existing installations already have the table. ADD COLUMN IF NOT EXISTS is a no-op once the column is there,
+    // and the update fills only rows that never recorded an editor, using the creator stored in owner.
+    await q(`ALTER TABLE ${S}.dash_flow ADD COLUMN IF NOT EXISTS last_editor TEXT`)
+    await q(`UPDATE ${S}.dash_flow SET last_editor = owner WHERE last_editor IS NULL`)
 }
 
 // The application database user needs CREATE on the database for a new schema, or USAGE and CREATE on an existing one.
@@ -114,6 +125,7 @@ function postgresDashStore(source) {
         error: row.error,
         nextRefresh: row.next_refresh || null,
         refreshing: row.lease_until > Date.now(),
+        lastEditor: row.last_editor ?? null,
         refreshProgress: await progressFor(q, row)
     })
     const upsertStatus = (q, id, workspace, token, progress) =>
@@ -219,24 +231,27 @@ function postgresDashStore(source) {
         async hasPublicReport(token, runId) {
             return (await query(`SELECT slot FROM ${S}.dash_flow_public_report WHERE token=$1 AND run_id=$2`, [token, runId])).length > 0
         },
-        async save(id, workspace, owner, input, revision) {
-            if (!workspace || !owner) fail('Sign in to save a dashboard.', 403)
+        async save(id, workspace, editor, input, revision) {
+            if (!workspace || !editor) fail('Sign in to save a dashboard.', 403)
             const definition = validateDefinition(input)
             const target = id || randomUUID()
             return write(lockKey(target, workspace), async (q) => {
                 if (!id) {
-                    await q(`INSERT INTO ${S}.dash_flow(id,workspace,owner,revision,definition) VALUES($1,$2,$3,1,$4)`, [
+                    // The creator is the owner. The same person is the last editor until someone else saves.
+                    await q(`INSERT INTO ${S}.dash_flow(id,workspace,owner,last_editor,revision,definition) VALUES($1,$2,$3,$4,1,$5)`, [
                         target,
                         workspace,
-                        owner,
+                        editor,
+                        editor,
                         JSON.stringify(definition)
                     ])
                 } else {
                     await rowFor(q, id, workspace)
+                    // owner stays the creator. The person saving is recorded as last_editor.
                     const changed = await q(
-                        `UPDATE ${S}.dash_flow SET definition=$1,owner=$2,revision=revision+1,snapshot=NULL,error=NULL,next_refresh=0
+                        `UPDATE ${S}.dash_flow SET definition=$1,last_editor=$2,revision=revision+1,snapshot=NULL,error=NULL,next_refresh=0
                         WHERE id=$3 AND workspace=$4 AND revision=$5 AND lease_until<=$6 RETURNING id`,
-                        [JSON.stringify(definition), owner, id, workspace, revision ?? null, Date.now()]
+                        [JSON.stringify(definition), editor, id, workspace, revision ?? null, Date.now()]
                     )
                     if (!changed.length) fail('The dashboard changed or is refreshing. Reload before saving.', 409)
                     await q(
@@ -399,7 +414,7 @@ const COPIED = [
     {
         table: 'dash_flow',
         key: ['id'],
-        columns: ['id', 'workspace', 'owner', 'revision', 'definition', 'snapshot', 'published', 'error', 'next_refresh']
+        columns: ['id', 'workspace', 'owner', 'last_editor', 'revision', 'definition', 'snapshot', 'published', 'error', 'next_refresh']
     },
     { table: 'dash_flow_refresh_status', key: ['dashboard', 'workspace'], columns: ['dashboard', 'workspace', 'token', 'progress'] },
     { table: 'dash_flow_public_report', key: ['slot'], columns: ['slot', 'token', 'run_id', 'started'] }
@@ -415,17 +430,25 @@ function tableDigest({ key, columns }, rows) {
         .map((entry) => entry.line)
     return createHash('sha256').update(lines.join('\n')).digest('hex')
 }
-// What a person changes: create and delete change the rows, save bumps revision, publish and unpublish change
-// published. Refresh state (snapshot, error, next_refresh, refresh status, report slots) is left out. Used only to
-// judge "changed" on later starts; copy verification keeps using `all` (L2 ruling, design 4.10).
-const CONTENT = { key: ['id'], columns: ['id', 'workspace', 'owner', 'revision', 'definition', 'published'] }
-function digestOf(tables) {
+// What a person changes: create and delete change the rows, save bumps revision and last_editor, publish and
+// unpublish change published. Refresh state (snapshot, error, next_refresh, refresh status, report slots) is left
+// out. Used only to judge "changed" on later starts; copy verification keeps using `all` (L2 ruling, design 4.10).
+const CONTENT = { key: ['id'], columns: ['id', 'workspace', 'owner', 'last_editor', 'revision', 'definition', 'published'] }
+const withoutLastEditor = (spec) => ({ ...spec, columns: spec.columns.filter((column) => column !== 'last_editor') })
+// Fingerprints stored before last_editor existed. A file that matches one of these has not been edited since the
+// copy; the new column is filled from owner and must not look like a diverged database.
+const LEGACY_COPIED = COPIED.map((spec) => (spec.table === 'dash_flow' ? withoutLastEditor(spec) : spec))
+const LEGACY_CONTENT = withoutLastEditor(CONTENT)
+export function dashCopyFingerprint(tables, legacy = false) {
+    return legacy ? digestOf(tables, LEGACY_COPIED, LEGACY_CONTENT) : digestOf(tables)
+}
+function digestOf(tables, copied = COPIED, content = CONTENT) {
     const parts = {}
-    for (const spec of COPIED) parts[spec.table] = { rows: tables[spec.table].length, digest: tableDigest(spec, tables[spec.table]) }
+    for (const spec of copied) parts[spec.table] = { rows: tables[spec.table].length, digest: tableDigest(spec, tables[spec.table]) }
     const all = createHash('sha256')
-        .update(COPIED.map((spec) => `${spec.table}:${parts[spec.table].rows}:${parts[spec.table].digest}`).join('\n'))
+        .update(copied.map((spec) => `${spec.table}:${parts[spec.table].rows}:${parts[spec.table].digest}`).join('\n'))
         .digest('hex')
-    return { all, content: tableDigest(CONTENT, tables.dash_flow), parts }
+    return { all, content: tableDigest(content, tables.dash_flow), parts }
 }
 const counts = (digest) => Object.fromEntries(Object.entries(digest.parts).map(([table, part]) => [table, part.rows]))
 
@@ -501,7 +524,7 @@ function readSqlite(db) {
 // can start one while the copy runs. Returns the open database, or a refusal.
 async function preflight(file, { waitMs, pollMs }) {
     const db = new DatabaseSync(file)
-    db.exec(SQLITE_DASH_SCHEMA)
+    ensureSqliteDashSchema(db)
     const deadline = Date.now() + waitMs
     for (;;) {
         let live = null
@@ -572,18 +595,21 @@ export async function copyDashStoreToAppDb(file, source, { log = console, waitMs
     try {
         const tables = readSqlite(db)
         const digest = digestOf(tables)
+        const legacy = digestOf(tables, LEGACY_COPIED, LEGACY_CONTENT)
+        const remembered = (marker, field, current, previous) =>
+            marker && !marker.rolledBackAt && (marker[field] === current || marker[field] === previous)
         result = await source.transaction(async (tx) => {
             const q = async (sql, params = []) => normalize(await tx.query(sql, params))
             await ensureSchema(tx)
             await q(`SELECT pg_advisory_xact_lock(hashtext('dashflows-copy'))`)
             const marker = await readMarker(q)
-            if (marker && marker.sourceDigest === digest.all && !marker.rolledBackAt) {
+            if (remembered(marker, 'sourceDigest', digest.all, legacy.all)) {
                 if (keepSource) await verifyCopy(q, digest)
                 return { outcome: 'already-copied', digest }
             }
             // Changed only through refreshes since the copy: nothing a person made is lost, so finish the move. The
             // marker is not rewritten, so a move aside that fails again reaches the same result next start.
-            if (marker && marker.contentDigest && marker.contentDigest === digest.content && !marker.rolledBackAt)
+            if (remembered(marker, 'contentDigest', digest.content, legacy.content))
                 return { outcome: 'already-copied', digest, refreshOnly: true }
             // A difference with no recorded switch-off is not a rollback: refuse rather than drop either side.
             if (marker && !marker.rolledBackAt) return { outcome: 'diverged', digest }
@@ -607,12 +633,13 @@ export async function copyDashStoreToAppDb(file, source, { log = console, waitMs
             // rowid order, so seq keeps the list order. Leases are not live after the preflight.
             for (const row of tables.dash_flow)
                 await q(
-                    `INSERT INTO ${S}.dash_flow(id,workspace,owner,revision,definition,snapshot,published,error,next_refresh,lease,lease_until)
-                    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,NULL,0)`,
+                    `INSERT INTO ${S}.dash_flow(id,workspace,owner,last_editor,revision,definition,snapshot,published,error,next_refresh,lease,lease_until)
+                    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULL,0)`,
                     [
                         row.id,
                         row.workspace,
                         row.owner,
+                        row.last_editor ?? row.owner,
                         row.revision,
                         row.definition,
                         row.snapshot,
