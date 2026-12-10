@@ -52,7 +52,9 @@
                 {
                     "label": "anthropic.claude-fable-5-2",
                     "name": "anthropic.claude-fable-5-2",
-                    "description": "Claude Fable 5.2",
+                    "description": "Claude Fable 5.2 - Standard global rates",
+                    "input_cost": 8e-6,
+                    "output_cost": 4e-5,
                     "inference_profile_geos": ["us", "global"]
                 },
                 {
