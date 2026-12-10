@@ -32,7 +32,7 @@ export async function openBoxCall(args: {
     const maxBytes =
         args.maxBytes ?? (Number.isFinite(maxFileMb) && maxFileMb > 0 ? Math.floor(maxFileMb * 1024 * 1024) : BOX_DEFAULT_MAX_BYTES)
     return {
-        client: createBoxHttpClient({ accessToken }),
+        client: createBoxHttpClient({ accessToken, maxBytes }),
         connection: {
             workspaceId,
             connectionKind,

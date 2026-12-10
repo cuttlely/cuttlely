@@ -1,16 +1,22 @@
 import { BoxOperationError } from './errors'
-import { BOX_API_ORIGIN, BOX_MESSAGES, BOX_PAGE_LIMIT, BOX_UPLOAD_ORIGIN } from './messages'
+import { BOX_API_ORIGIN, BOX_MESSAGES, BOX_PAGE_LIMIT, BOX_REQUEST_TIMEOUT_MS, BOX_UPLOAD_ORIGIN } from './messages'
 import { BoxClient, BoxItem, BoxPage } from './types'
+
+type ByteReader = {
+    read: () => Promise<{ done: boolean; value?: Uint8Array }>
+    cancel: () => Promise<void>
+}
 
 type FetchImpl = (
     url: string,
-    init?: { method?: string; headers?: Record<string, string>; body?: Buffer }
+    init?: { method?: string; headers?: Record<string, string>; body?: Buffer; signal?: AbortSignal }
 ) => Promise<{
     ok: boolean
     status: number
     headers: { get(name: string): string | null }
     text(): Promise<string>
     arrayBuffer(): Promise<ArrayBuffer>
+    body?: { getReader?: () => ByteReader } | null
 }>
 
 const FIELDS = 'id,type,name,etag,size,sha1,modified_at,parent,path_collection,file_version'
@@ -64,7 +70,7 @@ function parseItem(value: unknown): BoxItem {
     const record = asRecord(value)
     const id = typeof record?.id === 'string' ? record.id : ''
     if (!id) throw new BoxOperationError('scan_incomplete', BOX_MESSAGES.incomplete)
-    const type = record?.type === 'folder' ? 'folder' : 'file'
+    const type = record?.type === 'folder' ? 'folder' : record?.type === 'web_link' ? 'web_link' : 'file'
     const parent = asRecord(record?.parent)
     const path = asRecord(record?.path_collection)
     const entries = Array.isArray(path?.entries) ? path.entries : []
@@ -108,23 +114,57 @@ function parseUploaded(payload: unknown): BoxItem {
     return parseItem(payload)
 }
 
-export function createBoxHttpClient(args: { accessToken: string; fetch?: FetchImpl }): BoxClient {
+export function createBoxHttpClient(args: { accessToken: string; fetch?: FetchImpl; maxBytes?: number; timeoutMs?: number }): BoxClient {
     const fetchImpl: FetchImpl = args.fetch ?? ((url, init) => fetch(url, init) as ReturnType<FetchImpl>)
+    const timeoutMs = args.timeoutMs && args.timeoutMs > 0 ? args.timeoutMs : BOX_REQUEST_TIMEOUT_MS
     const headers = (extra?: Record<string, string>): Record<string, string> => {
         if (!args.accessToken) throw new BoxOperationError('auth_failure', BOX_MESSAGES.auth)
         return { Authorization: `Bearer ${args.accessToken}`, Accept: 'application/json', ...extra }
     }
 
     async function send(method: string, url: string, extra?: { headers?: Record<string, string>; body?: Buffer }) {
+        const write = method !== 'GET' && method !== 'HEAD'
         let response: Awaited<ReturnType<FetchImpl>>
         try {
-            response = await fetchImpl(url, { method, headers: headers(extra?.headers), body: extra?.body })
-        } catch {
-            const write = method !== 'GET' && method !== 'HEAD'
-            throw new BoxOperationError('transient', BOX_MESSAGES.transient, { retryable: !write, uncertain: write })
+            response = await fetchImpl(url, {
+                method,
+                headers: headers(extra?.headers),
+                body: extra?.body,
+                signal: AbortSignal.timeout(timeoutMs)
+            })
+        } catch (error) {
+            const name = error instanceof Error ? error.name : ''
+            const timedOut = name === 'TimeoutError' || name === 'AbortError'
+            throw new BoxOperationError('transient', timedOut ? BOX_MESSAGES.timeout : BOX_MESSAGES.transient, {
+                retryable: !write,
+                uncertain: write
+            })
         }
         if (!response.ok) await throwForStatus(response, method)
         return response
+    }
+
+    async function readLimited(response: Awaited<ReturnType<FetchImpl>>, maxBytes?: number): Promise<Buffer> {
+        const reader = response.body?.getReader?.()
+        if (!reader) {
+            const buffered = Buffer.from(await response.arrayBuffer())
+            if (maxBytes && maxBytes > 0 && buffered.length > maxBytes) throw new BoxOperationError('too_large', BOX_MESSAGES.tooLarge)
+            return buffered
+        }
+        const chunks: Buffer[] = []
+        let total = 0
+        for (;;) {
+            const step = await reader.read()
+            if (step.done) break
+            const piece = Buffer.from(step.value ?? new Uint8Array())
+            total += piece.length
+            if (maxBytes && maxBytes > 0 && total > maxBytes) {
+                await reader.cancel().catch(() => undefined)
+                throw new BoxOperationError('too_large', BOX_MESSAGES.tooLarge)
+            }
+            chunks.push(piece)
+        }
+        return Buffer.concat(chunks)
     }
 
     async function getJson(url: string): Promise<unknown> {
@@ -175,9 +215,11 @@ export function createBoxHttpClient(args: { accessToken: string; fetch?: FetchIm
         async getFolder(folderId) {
             return parseItem(await getJson(itemUrl('folders', folderId)))
         },
-        async download(fileId) {
-            const response = await send('GET', `${BOX_API_ORIGIN}/2.0/files/${encodeURIComponent(fileId)}/content`)
-            return Buffer.from(await response.arrayBuffer())
+        async download(fileId, version) {
+            const url = new URL(`${BOX_API_ORIGIN}/2.0/files/${encodeURIComponent(fileId)}/content`)
+            if (version) url.searchParams.set('version', version)
+            const response = await send('GET', url.toString())
+            return readLimited(response, args.maxBytes)
         },
         async findByName(folderId, name) {
             let marker: string | undefined

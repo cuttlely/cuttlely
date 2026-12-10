@@ -553,6 +553,48 @@ export async function* sourceUnits(source, ctx = {}) {
         }
         return
     }
+    if (source.nodeName === 'box') {
+        const plan = await initNode(source, { inputs: { textSplitter: undefined, boxMetadataOnly: true }, output: 'document', ctx })
+        const files = Array.isArray(plan?.boxFiles) ? plan.boxFiles : []
+        for (const file of files) {
+            if (!file?.fileId || !file.version) continue
+            yield {
+                key: file.fileId,
+                sourceId: `${source.nodeId}:${file.fileId}`,
+                fingerprint: `${file.fileId}:${file.version}`,
+                bytes: 0,
+                docs: async function* docs() {
+                    const loaded = await initNode(source, {
+                        inputs: { textSplitter: undefined, selectedFiles: file.fileId, boxPinnedVersion: file.version },
+                        output: 'document',
+                        ctx
+                    })
+                    const list = Array.isArray(loaded) ? loaded : []
+                    for (let i = 0; i < list.length; i += 1) {
+                        const doc = list[i]
+                        const position = { offset: 0, next: 0, ordinal: i + 1, loader: true }
+                        if (!doc || typeof doc.pageContent !== 'string') {
+                            yield rejected(
+                                new RecordReject('non_string_content', null, 'the loader document has no string pageContent'),
+                                position
+                            )
+                            continue
+                        }
+                        const { metadata, flattened } = flattenLoaderMetadata(doc.metadata || {})
+                        yield {
+                            pageContent: doc.pageContent,
+                            metadata,
+                            docKey: file.fileId,
+                            coercions: flattened ? { flattened } : {},
+                            ...position,
+                            next: doc.pageContent.length
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     yield {
         key: 'loader',
         sourceId: `${source.nodeId}:loader`,

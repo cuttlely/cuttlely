@@ -207,22 +207,29 @@ class Box_DocumentLoaders implements INode {
                 extract: extractBoxText,
                 extensions
             })
-            const result = await ingestBox(
-                call,
-                {
-                    fileIds,
-                    recursive: nodeData.inputs?.includeSubfolders === true,
-                    maxFiles
-                },
-                previous
-            )
-            let docs: IDocument[] = documentsForIndex(result)
+            const selection = {
+                fileIds,
+                recursive: nodeData.inputs?.includeSubfolders === true,
+                maxFiles
+            }
+            const pinnedVersion = typeof nodeData.inputs?.boxPinnedVersion === 'string' ? nodeData.inputs.boxPinnedVersion : ''
+            if (nodeData.inputs?.boxMetadataOnly) {
+                const plan = await ingestBox(call, selection, previous, { metadataOnly: true })
+                const files = documentsForIndex(plan)
+                files.boxCounts = plan.counts
+                files.boxFiles = plan.outcomes
+                return files
+            }
+            const result = await ingestBox(call, selection, previous, pinnedVersion ? { pinnedVersion } : undefined)
+            let docs: IDocument[] & { boxCounts?: typeof result.counts; boxFiles?: typeof result.outcomes } = documentsForIndex(result)
             if (textSplitter && docs.length) docs = await textSplitter.splitDocuments(docs)
             const parsedMetadata = metadata ? (typeof metadata === 'object' ? metadata : JSON.parse(metadata)) : undefined
             docs = docs.map((doc) => ({
                 ...doc,
                 metadata: _omitMetadataKeys === '*' ? { ...parsedMetadata } : omit({ ...doc.metadata, ...parsedMetadata }, omitMetadataKeys)
             }))
+            docs.boxCounts = result.counts
+            docs.boxFiles = result.outcomes
             console.info(
                 `Box ingest: processed ${result.counts.processed}, unchanged ${result.counts.unchanged}, skipped ${result.counts.skipped}, failed ${result.counts.failed}, removed ${result.counts.removed}`
             )

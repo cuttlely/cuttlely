@@ -21,6 +21,7 @@ export const BOX_MESSAGES = {
     transient: 'Box could not be reached. Try again.',
     uncertain: 'The upload did not finish. It was checked once and was not sent again.',
     tooLarge: 'The file is larger than the size limit.',
+    timeout: 'Box did not answer in time. Try again.',
     shared: "This connection uses the Box access of the account that connected it. It does not check each person's own Box access.",
     connected: 'Connected. This checked the account only. It did not read file content.',
     emptyActions: 'Choose at least one Box action. Writes stay off until Allow writes is on.',
@@ -35,6 +36,7 @@ export const BOX_DEFAULT_MAX_BYTES = 10 * 1024 * 1024
 export const BOX_DEFAULT_MAX_FILES = 100
 export const BOX_DEFAULT_MAX_PAGES = 50
 export const BOX_PAGE_LIMIT = 100
+export const BOX_REQUEST_TIMEOUT_MS = 30_000
 export const BOX_MAX_ATTEMPTS = 3
 export const BOX_TEXT_EXTENSIONS = ['txt', 'md', 'csv', 'json']
 export const BOX_BINARY_EXTENSIONS = ['pdf', 'docx', 'pptx', 'xlsx']

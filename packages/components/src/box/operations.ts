@@ -219,12 +219,17 @@ export async function readBoxFile(call: BoxCall, fileId: string): Promise<{ text
     if (!withinFolders(item, call.connection.folderIds)) throw new BoxOperationError('outside_boundary', BOX_MESSAGES.outside)
     if (item.size > call.connection.maxBytes) throw new BoxOperationError('too_large', BOX_MESSAGES.tooLarge)
     if (!allowedExtensions(call).has(extensionOf(item.name))) throw new BoxOperationError('unsupported', BOX_MESSAGES.unsupported)
-    const bytes = await retryRead(() => call.client.download(fileId), sleepOf(call))
+    const version = item.version
+    const bytes = await retryRead(() => call.client.download(fileId, version), sleepOf(call))
     if (bytes.length > call.connection.maxBytes) throw new BoxOperationError('too_large', BOX_MESSAGES.tooLarge)
     const extract = call.extract ?? defaultTextExtractor
     const text = await extract(item, bytes)
     if (!text.trim()) throw new BoxOperationError('unreadable', BOX_MESSAGES.unreadable)
-    return { text, reference: toBoxReference(item, call.connection) }
+    return { text, reference: { ...toBoxReference(item, call.connection), version } }
+}
+
+export function boxUnitFingerprint(fileId: string, version: string): string {
+    return `${fileId}:${version}`
 }
 
 function toDocument(item: BoxItem, text: string, call: BoxCall): BoxDocument {
@@ -255,7 +260,12 @@ export interface IngestSelection {
     maxPages?: number
 }
 
-export async function ingestBox(call: BoxCall, selection: IngestSelection, previous: IndexedBoxFile[]): Promise<IngestResult> {
+export async function ingestBox(
+    call: BoxCall,
+    selection: IngestSelection,
+    previous: IndexedBoxFile[],
+    options?: { metadataOnly?: boolean; pinnedVersion?: string }
+): Promise<IngestResult> {
     assertCall(call)
     await actor(call)
     const maxFiles = selection.maxFiles && selection.maxFiles > 0 ? selection.maxFiles : BOX_DEFAULT_MAX_FILES
@@ -359,9 +369,13 @@ export async function ingestBox(call: BoxCall, selection: IngestSelection, previ
         }
     }
 
+    const previousById = new Map(previous.map((row) => [row.fileId, row.version]))
     const kept: { item: BoxItem; text: string }[] = []
+    const unchangedItems: BoxItem[] = []
+    const listed: BoxItem[] = []
     if (status === 'complete') {
         const allowed = allowedExtensions(call)
+        const pinned = options?.pinnedVersion || ''
         for (const item of candidates) {
             const ext = extensionOf(item.name)
             if (!allowed.has(ext)) {
@@ -372,12 +386,20 @@ export async function ingestBox(call: BoxCall, selection: IngestSelection, previ
                 skipped.push({ fileId: item.id, code: 'too_large' })
                 continue
             }
+            if (options?.metadataOnly) {
+                listed.push(item)
+                continue
+            }
+            if (!pinned && previousById.get(item.id) === item.version) {
+                unchangedItems.push(item)
+                continue
+            }
             if (item.size === 0) {
                 noteFailure(item.id, 'unreadable')
                 continue
             }
             try {
-                const bytes = await retryRead(() => call.client.download(item.id), sleepOf(call))
+                const bytes = await retryRead(() => call.client.download(item.id, pinned || item.version), sleepOf(call))
                 if (bytes.length > call.connection.maxBytes) {
                     skipped.push({ fileId: item.id, code: 'too_large' })
                     continue
@@ -401,15 +423,20 @@ export async function ingestBox(call: BoxCall, selection: IngestSelection, previ
         }
     }
 
-    const previousById = new Map(previous.map((row) => [row.fileId, row.version]))
     const documents: BoxDocument[] = []
     const outcomes: IngestResult['outcomes'] = []
+    for (const item of listed) outcomes.push({ fileId: item.id, version: item.version, outcome: 'processed' })
+    for (const item of unchangedItems) outcomes.push({ fileId: item.id, version: item.version, outcome: 'unchanged' })
     for (const row of kept) {
-        const prior = previousById.get(row.item.id)
-        outcomes.push({ fileId: row.item.id, outcome: prior && prior === row.item.version ? 'unchanged' : 'processed' })
-        documents.push(toDocument(row.item, row.text, call))
+        const version = options?.pinnedVersion || row.item.version
+        outcomes.push({ fileId: row.item.id, version, outcome: 'processed' })
+        documents.push(toDocument({ ...row.item, version }, row.text, call))
     }
-    const keepIds = new Set(kept.map((row) => row.item.id))
+    const keepIds = new Set<string>([
+        ...listed.map((item) => item.id),
+        ...unchangedItems.map((item) => item.id),
+        ...kept.map((row) => row.item.id)
+    ])
     const deleteIndexed = status === 'complete' && !block
     const removedIds = deleteIndexed ? previous.map((row) => row.fileId).filter((id) => !keepIds.has(id)) : []
     return {
@@ -429,14 +456,19 @@ export async function ingestBox(call: BoxCall, selection: IngestSelection, previ
     }
 }
 
-export function documentsForIndex(result: IngestResult): BoxDocument[] {
+export function documentsForIndex(
+    result: IngestResult
+): BoxDocument[] & { boxCounts: IngestResult['counts']; boxFiles: IngestResult['outcomes'] } {
     if (!result.deleteIndexed) {
         const encrypted = result.failures.some(
             (row) => row.code === 'encrypted' || row.code === 'unreadable' || row.code === 'access_denied'
         )
         throw new BoxOperationError('scan_incomplete', encrypted ? BOX_MESSAGES.blocked : BOX_MESSAGES.incomplete)
     }
-    return result.documents
+    const docs = result.documents as BoxDocument[] & { boxCounts: IngestResult['counts']; boxFiles: IngestResult['outcomes'] }
+    docs.boxCounts = result.counts
+    docs.boxFiles = result.outcomes
+    return docs
 }
 
 export async function createBoxFile(call: BoxCall, input: { folderId: string; name: string; bytes: Buffer }): Promise<BoxWriteResult> {
