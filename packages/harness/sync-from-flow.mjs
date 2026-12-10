@@ -15,6 +15,7 @@ import { toolCallingWarnings } from './tool-fallback.mjs'
 import { SPECIALIST_PRESETS, presetName } from './presets.mjs'
 import { assertPinnedQueryRoster } from './pinned-names.mjs'
 import { specialistCapacityWaitSeconds } from './capacity-wait.mjs'
+import { validateRunMode } from './run-mode.mjs'
 
 function boolInput(value) {
     return value === true || value === 'true'
@@ -199,6 +200,8 @@ export function rosterFromFlow({ name, chatflowId, flowData, componentNodes, wor
     }
     const byId = graph.byId
     const previous = inheritSavedFields ? getHarness(name) : null
+    const chiefInputs = chiefs[0].data?.inputs || {}
+    const mode = validateRunMode(name, chiefInputs.executionMode)
     const chiefModels = connectedChatModels(chiefs[0].id, graph, 'Harness Prime')
     if (!chiefModels.model) {
         throw new HarnessError('missing_model', CHIEF_MODEL_REQUIRED)
@@ -210,9 +213,10 @@ export function rosterFromFlow({ name, chatflowId, flowData, componentNodes, wor
         description: previous?.description || '',
         credentials: previous?.credentials,
         chief: {
-            instructions: chiefs[0].data?.inputs?.instructions || '',
-            ...(typeof chiefs[0].data?.inputs?.defaultSpecialist === 'string' && chiefs[0].data.inputs.defaultSpecialist.trim()
-                ? { defaultSpecialist: chiefs[0].data.inputs.defaultSpecialist.trim() }
+            instructions: chiefInputs.instructions || '',
+            ...(mode === 'agent' ? { mode } : {}),
+            ...(typeof chiefInputs.defaultSpecialist === 'string' && chiefInputs.defaultSpecialist.trim()
+                ? { defaultSpecialist: chiefInputs.defaultSpecialist.trim() }
                 : {}),
             model: chiefModels.model,
             ...(chiefModels.fallback ? { fallbackModel: chiefModels.fallback } : {})

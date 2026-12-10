@@ -60,6 +60,7 @@ jest.mock('@/api/workspace', () => ({
     default: { switchWorkspace: jest.fn() }
 }))
 jest.mock('../LogoSection', () => ({ __esModule: true, default: () => null }))
+jest.mock('@/views/workspace-ui/WorkspaceSearch', () => ({ __esModule: true, default: () => null }))
 jest.mock('./ProfileSection', () => ({ __esModule: true, default: () => null }))
 jest.mock('./OrgWorkspaceBreadcrumbs', () => ({ __esModule: true, default: () => null }))
 

@@ -65,7 +65,7 @@ const MainLayout = () => {
     const { enabled } = useWorkspaceUi()
     const { pathname } = useLocation()
     const accent = enabled ? activeArea(pathname)?.accent : undefined
-    const matchDownMd = useMediaQuery(theme.breakpoints.down('lg'))
+    const defaultDrawerOpen = useMediaQuery(theme.breakpoints.up(enabled ? 'md' : 'lg'))
 
     // Handle left drawer
     const leftDrawerOpened = useSelector((state) => state.customization.opened)
@@ -75,9 +75,8 @@ const MainLayout = () => {
     }
 
     useEffect(() => {
-        setTimeout(() => dispatch({ type: SET_MENU, opened: !matchDownMd }), 0)
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [matchDownMd])
+        dispatch({ type: SET_MENU, opened: defaultDrawerOpen })
+    }, [defaultDrawerOpen, dispatch, enabled])
 
     return (
         <Box sx={{ display: 'flex' }}>

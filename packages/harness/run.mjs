@@ -67,6 +67,7 @@ import {
 } from './bridge.mjs'
 import { emitHarnessEvent } from './events.mjs'
 import { CHIEF_MODEL_REQUIRED, HarnessError, STALE_RECORD } from './errors.mjs'
+import { validateRunMode } from './run-mode.mjs'
 import { matchPinFirst, renderPinResult, renderPinError } from './pin-first.mjs'
 import {
     renderTrustedOutputs,
@@ -258,6 +259,7 @@ export function assertHarnessWorkspace(name, flowOptions, record) {
     if (caller !== owner) {
         throw new HarnessError('wrong_workspace', `Harness "${harness.name || name}" belongs to another workspace.`)
     }
+    return harness
 }
 
 function ownerFlowOptions(record, callerOptions) {
@@ -382,21 +384,11 @@ async function runHarnessBody(args = {}, discardOwnedTry) {
 }
 
 async function executeHarnessBody(args, discardOwnedTry) {
-    if (args.mode !== undefined && !['router', 'agent'].includes(args.mode)) {
-        throw new HarnessError('bad_mode', 'mode must be "router" or "agent".')
-    }
-    if (args.mode === 'agent' && args.images != null && (!Array.isArray(args.images) || args.images.length > 0)) {
-        throw new HarnessError('bad_images', 'mode "agent" does not accept images yet; use router mode')
-    }
     const started = Date.now()
     // A wrong team must not open a run row. Inline and off both reach this function.
-    assertHarnessWorkspace(args.name, args.flowOptions, args.record)
-    if (args.mode === 'agent' && String(args.name).toLowerCase() === 'default') {
-        throw new HarnessError(
-            'bad_name',
-            `Harness "${args.name}" cannot run in agent mode: the runtime reserves the profile name "default". Rename the harness to use agent mode.`
-        )
-    }
+    const record = assertHarnessWorkspace(args.name, args.flowOptions, args.record)
+    const mode = validateRunMode(args.name, args.mode === undefined ? record?.chief?.mode : args.mode, args.images)
+    args = { ...args, mode }
     assertRuntimeAvailable(undefined, args[admittedAgentEngine] ?? selectAgentEngine(args.name))
     // A publish-check replay keeps no run history. Its runtime and bridges are still closed below.
     const replay = args.replay === true
@@ -434,6 +426,7 @@ async function executeHarnessBody(args, discardOwnedTry) {
         // The answer, the trace and every record of the turn leave without workspace paths, whichever path ran.
         const rawResult = await runHarnessTurn({
             ...args,
+            record,
             turnFolders,
             recordInterpretationDiagnostic,
             recordCanvas: (value) => {

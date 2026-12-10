@@ -14,7 +14,7 @@ class HarnessChief_Harness implements INode {
     constructor() {
         this.label = 'Harness Prime'
         this.name = 'harnessChief'
-        this.version = 1.8
+        this.version = 1.9
         this.type = 'HarnessChief'
         this.icon = 'harness.svg'
         this.category = 'Harness'
@@ -43,6 +43,17 @@ class HarnessChief_Harness implements INode {
                 list: true,
                 optional: true,
                 description: 'Connect every specialist on this roster.'
+            },
+            {
+                label: 'Execution Mode',
+                name: 'executionMode',
+                type: 'options',
+                default: 'router',
+                options: [
+                    { label: 'Router', name: 'router', description: 'Cuttlely schedules and runs the specialist tasks.' },
+                    { label: 'Agent', name: 'agent', description: 'Harness Prime decides when to call specialists and writes the answer.' }
+                ],
+                description: 'Default mode for this harness. Try uses the saved draft. Publish to apply the change to live runs.'
             },
             {
                 label: 'Instructions',

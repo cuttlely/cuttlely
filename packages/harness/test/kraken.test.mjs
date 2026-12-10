@@ -259,7 +259,7 @@ test('a native specialist can read a long saved playbook without a canvas tool w
     await assert.rejects(runNativeToolLoop({ ...options, budget: 4000 }), { code: 'context_limit' })
 })
 
-test('the unchanged 1.7.15 Calculator canvas runs directly and through native Prime with a simulated model', async (t) => {
+test('the Calculator canvas defaults to Router and can publish Agent mode for native Prime', async (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kraken-canvas-'))
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
     for (const key of ['HOME', 'DATABASE_PATH', 'CUTTLELY_DATA_DIR', 'CUTTLELY_HERMES_HOME']) {
@@ -310,6 +310,17 @@ test('the unchanged 1.7.15 Calculator canvas runs directly and through native Pr
         else process.env.CUTTLELY_NATIVE_PRIME_TEAMS = priorCanary
     })
     assert.throws(() => useNativePrime({ name, specialists: [{ name: 'extra', shell: true }] }, 'agent'), { code: 'native_unsupported' })
+    const flowData = JSON.parse(canvas.flowData)
+    const prime = flowData.nodes.find((node) => node.data.name === 'harnessChief')
+    const editedCanvas = { name, chatflowId: record.chatflowId, workspaceId, flowData }
+    prime.data.inputs.executionMode = 'unknown'
+    assert.throws(() => rosterFromFlow(editedCanvas), { code: 'bad_mode' })
+    prime.data.inputs.executionMode = 'agent'
+    const draft = rosterFromFlow(editedCanvas)
+    assert.equal(draft.chief.mode, 'agent')
+    assert.equal((await runHarness({ ...args, chatId: 'before-publish' })).text, '51')
+    saveHarness(draft, { overwrite: true })
+    assert.equal((await runHarness({ ...args, chatId: 'router-override', mode: 'router' })).text, '51')
     const answerEvents = []
     class FixtureModel {
         async init() {
@@ -338,7 +349,6 @@ test('the unchanged 1.7.15 Calculator canvas runs directly and through native Pr
     }
     const native = await runHarness({
         ...args,
-        mode: 'agent',
         onEvent: (event) => answerEvents.push(event),
         loadNode: async (node) => {
             if (node === 'chatXAI') return FixtureModel
@@ -347,6 +357,7 @@ test('the unchanged 1.7.15 Calculator canvas runs directly and through native Pr
         }
     })
     assert.equal(native.text, 'The answer is 51.')
+    assert.equal(native.trace.mode, 'agent')
     assert.equal(native.trace.chief.status, 'completed')
     const answerFrames = answerEvents.filter((event) => event.type === 'final' || (event.type === 'partial' && event.phase === 'answer'))
     assert.deepEqual(
@@ -401,6 +412,9 @@ test('the unchanged 1.7.15 Calculator canvas runs directly and through native Pr
     assert.equal(jsonOnly.agents[0].status, 'completed')
     assert.ok(jsonOnly.report.tokens.prompt >= 18)
     assert.equal(fs.existsSync(path.join(dir, 'runtime', 'profiles', name, 'config.yaml')), false)
+    prime.data.inputs.executionMode = 'router'
+    saveHarness(rosterFromFlow(editedCanvas), { overwrite: true })
+    assert.equal((await runHarness({ ...args, chatId: 'back-to-router' })).text, '51')
 })
 
 test('on-demand native runs keep saved role grants and refuse the selected blocked role before dispatch', async (t) => {

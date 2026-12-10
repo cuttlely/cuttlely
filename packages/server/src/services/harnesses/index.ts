@@ -1422,6 +1422,22 @@ function callerKeyId(caller: IHarnessCaller): string | null {
     return caller.via === 'api_key' ? caller.apiKeyId : null
 }
 
+function validateRunMode(name: string, mode: unknown, images: unknown): 'router' | 'agent' {
+    if (mode !== 'router' && mode !== 'agent') {
+        throw new AppError(StatusCodes.BAD_REQUEST, 'mode must be "router" or "agent".')
+    }
+    if (mode === 'agent' && images != null && (!Array.isArray(images) || images.length > 0)) {
+        throw new AppError(StatusCodes.BAD_REQUEST, 'mode "agent" does not accept images yet; use router mode')
+    }
+    if (mode === 'agent' && name.toLowerCase() === 'default') {
+        throw new AppError(
+            StatusCodes.BAD_REQUEST,
+            `Harness "${name}" cannot run in agent mode: the runtime reserves the profile name "default". Rename the harness to use agent mode.`
+        )
+    }
+    return mode
+}
+
 const assertRunRequest = async (
     name: string,
     body: Record<string, unknown>,
@@ -1431,19 +1447,7 @@ const assertRunRequest = async (
 ) => {
     // A canvas run may act for a flow that has no list of its own. Named harness routes still refuse that caller.
     if (!(access.allowFlow && caller?.via === 'flow')) assertRouteCaller(name, caller)
-    const mode = body?.mode === undefined ? 'router' : body.mode
-    if (mode !== 'router' && mode !== 'agent') {
-        throw new AppError(StatusCodes.BAD_REQUEST, 'mode must be "router" or "agent".')
-    }
-    if (mode === 'agent' && body.images != null && (!Array.isArray(body.images) || body.images.length > 0)) {
-        throw new AppError(StatusCodes.BAD_REQUEST, 'mode "agent" does not accept images yet; use router mode')
-    }
-    if (mode === 'agent' && name.toLowerCase() === 'default') {
-        throw new AppError(
-            StatusCodes.BAD_REQUEST,
-            `Harness "${name}" cannot run in agent mode: the runtime reserves the profile name "default". Rename the harness to use agent mode.`
-        )
-    }
+    const requestedMode = body?.mode === undefined ? undefined : validateRunMode(name, body.mode, body.images)
     if (
         caller?.via === 'api_key' &&
         caller.harnessIds !== undefined &&
@@ -1483,6 +1487,8 @@ const assertRunRequest = async (
     ) {
         throw new AppError(StatusCodes.CONFLICT, 'Harness changed after authorization. Retry the report.')
     }
+    const selected = candidate ?? harness
+    const mode = requestedMode ?? validateRunMode(name, selected.chief?.mode ?? 'router', body?.images)
     const question = questionOf(body || {})
     if (!question.trim()) {
         throw new AppError(StatusCodes.BAD_REQUEST, 'A harness run needs a question.')
@@ -1725,7 +1731,7 @@ const startBackgroundRun = async (
         runId = queued.id
         running = startRun(
             name,
-            { ...body, question: prepared.question, chatId },
+            { ...body, mode: prepared.mode, question: prepared.question, chatId },
             {
                 source,
                 workspaceId: opts.workspaceId,

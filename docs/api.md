@@ -300,7 +300,7 @@ The management body uses `resources: [{"resourceType":"HARNESS","resourceId":"<c
 
 ### Start a run
 
-`POST /api/v1/harnesses/<name>/runs/async` with `question`. `chatId` is optional: send the same one to continue a conversation, or leave it out for a fresh one each time. Omit `mode` or send `"mode": "router"` for runtime-managed orchestration. For model-directed delegation, send `"mode": "agent"` and follow the [Agent Mode request example and limits](./how-to/harness-agent-mode.md).
+`POST /api/v1/harnesses/<name>/runs/async` with `question`. `chatId` is optional: send the same one to continue a conversation, or leave it out for a fresh one each time. Omit `mode` to use the published harness default. Send `"mode": "router"` for runtime-managed orchestration or `"mode": "agent"` for model-directed delegation. See the [Agent Mode request example and limits](./how-to/harness-agent-mode.md).
 
 ```bash
 curl -s "$CUTTLELY_URL/api/v1/harnesses/bakery-team/runs/async" \
