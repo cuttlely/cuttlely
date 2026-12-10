@@ -36,6 +36,7 @@ _Specialized by design. United by Cuttlely._ CUTTLELY is the Native Agentic Appl
 -   [Pinned queries](./how-to/pinned-queries.md). Saved SQL with typed parameters on the Postgres (MCP) node, off unless `CUTTLELY_PINNED_QUERIES` is `1` or `true`. Tested is not an approval.
 -   [Import and verify](./how-to/import-verify.md). Retest an imported flow on this server without typing sample values, then publish when the checks pass.
 -   [ETL](./how-to/etl.md). Pipelines that load, clean, split, embed and store your data for search, on a schedule if you like.
+-   [Box](./how-to/box.md). Connect a Box account, search and read files inside chosen folders, ingest them into a pipeline, and upload only when writes are turned on.
 -   [A/B test a change with Compare](./how-to/ab-testing.md). Ask the same questions on Live and on your draft, see each Changed answer before you publish, and make Publish wait for a passing test set.
 -   [Evaluations](./how-to/evaluations.md). Create a dataset, add text, JSON, numeric, and model checks, run them, and refuse Publish until that test set passes. [Turn real answers into tests](./how-to/tests-from-answers.md) starts from a rated answer in the message viewer.
 -   [Canvas cards](./how-to/canvas.md). Chatflows and agentflows, compact or classic cards (`CANVAS_CARD_LOOK=classic` sets classic for everyone), Build with AI, and [older V1 agentflows](./how-to/canvas.md#older-v1-agentflows).

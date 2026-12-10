@@ -1,0 +1,102 @@
+# Box
+
+Use Box when the files a flow should read, or the place it should save a new file, already live in Box. You connect Box once with user OAuth, choose the folders that flow may use, and then search, read, or ingest those files. Uploading is off until you turn it on.
+
+Box administration, sharing, public links, deleting files, Box Sign, Box AI, and OCR are not part of this connection. A Box service account (JWT) is not this credential. Add that later if you need a connection that is not a person signing in.
+
+## Before you connect
+
+1. In the Box developer console, create a **Custom App** and choose **User Authentication (OAuth 2.0)**.
+2. Set the redirect URL to your server's `/api/v1/oauth2-credential/callback`. For a server at `https://example.com` that URL is `https://example.com/api/v1/oauth2-credential/callback`.
+3. Turn on **Read all files and folders**. Turn on **Read and write all files and folders** only if a flow will upload.
+4. If the Box enterprise asks an admin to approve the app, submit it and wait for approval. Connecting before approval fails with an authorization error.
+5. Copy the client id and the client secret. You will paste them into Cuttlely. Cuttlely stores them with the credential and does not show them in logs, exports, or tool results.
+
+## Add the credential
+
+1. Open **Credentials** and add **Box OAuth2**.
+2. Leave the authorization URL as `https://account.box.com/api/oauth2/authorize` and the token URL as `https://api.box.com/oauth2/token` unless Box gives you different URLs.
+3. Paste the client id and client secret.
+4. Choose **Connection kind**:
+    - **User** means the person who clicks connect. The flow sees the files that person can open in Box.
+    - **Shared team** means one connected account is used for everyone who runs the flow. It does **not** check each person's own Box permissions. Say that in the flow's description so people are not surprised.
+5. Connect and sign in to Box. Cuttlely stores the access token and the refresh token on that credential, in that workspace. A flow in another workspace cannot use it.
+
+### Test the connection
+
+On the Box document loader or the Box tool, open **Test connection**. The check calls Box only to confirm the account. It does not download file content. A success line says the connection is connected. A failure says whether authorization failed, access was refused, or Box asked you to slow down. The message does not include the token or the client secret.
+
+If the token expires, Cuttlely refreshes it when a flow runs. Two flows that refresh the same credential at the same time share one refresh. If the refresh fails, reconnect the credential.
+
+## Choose the folders
+
+Every Box card has **Allowed folders**. Paste one or more folder ids, separated by commas. The id is the number at the end of the folder's URL in Box.
+
+Search, list, read, ingest, and upload all stay inside those folders. Pasting a file id from somewhere else does not bypass the folders: the file's parent path has to include an allowed folder, or the action stops. The file's text is not returned.
+
+Leave **Allow writes** off unless this card should save files. A read-only card cannot upload, even if the Box app has write permission.
+
+## Search and read
+
+Add the **Box** tool on an agent or a chatflow.
+
+-   **Search** finds files inside the allowed folders and returns each file's id, name, version, and a Box link (`https://app.box.com/file/...`). That link opens in Box for someone who already has access. It is not a public link.
+-   **List folder** returns one page. When Box sends another page, the result includes a marker you can pass back.
+-   **Get file** returns the same reference without the file text.
+-   **Read text** downloads a supported file and returns the text plus the reference.
+
+Supported types are text, Markdown, CSV, JSON, PDF, Word (`.docx`), PowerPoint (`.pptx`), and Excel (`.xlsx`). The default size limit is 10 MB. An unsupported type, a password-protected file, or a file with no text returns an error. It does not return an empty document and call that a success.
+
+## Ingest into a pipeline
+
+Add the **Box** document loader as the source of an ETL pipeline. Set **Allowed folders**, and optionally a list of file ids. **Include subfolders** walks folders inside the ones you named. **File types** limits the extensions. **Max files** stops a very large folder. If the folder still has more files, the run does not delete anything already indexed.
+
+On the **Clean & Transform** card after the loader, set the key template to `{{boxFileId}}`. That key is the Box file id, so the next run updates the same document instead of adding a second copy. The document metadata also keeps the version, the etag, the file name, and the Box link for citations.
+
+What a finished run does:
+
+| Result    | Meaning                                                                                                                           |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Processed | New file, or a file whose version changed.                                                                                        |
+| Unchanged | Same file id and same version as the previous run. The text is still passed through so the pipeline can keep the existing chunks. |
+| Skipped   | Unsupported type or over the size limit.                                                                                          |
+| Failed    | The file could not be read (encrypted, empty, or access denied).                                                                  |
+| Removed   | The listing finished, and the file is gone or no longer in the allowed folders.                                                   |
+
+A run that does not finish does not remove indexed documents. That includes a page that fails, a rate limit, an authorization failure, a folder id that Box cannot find, and a file that cannot be read. Fix the cause and run again. A file that Box confirms is gone, after a listing that finishes, is removed.
+
+The loader does not upload. Use the tool, with **Allow writes** on, to save a generated file.
+
+Schedule the pipeline the same way as any other ETL pipeline. **Run** starts it now. **Schedule** uses the pipeline's existing schedule. See [ETL](./etl.md).
+
+Indexed text is readable by people who can search the destination store. Putting a file into the pipeline does not publish it to every workspace user, and it does not copy each person's Box permissions. When Box access is revoked, the indexed text stays until a later run finishes and confirms the file is gone or has left the allowed folders.
+
+You can paste **Previous versions** as a JSON list of `{ "fileId", "version" }` from the last finished run. Cuttlely then counts unchanged versions itself. You can leave that empty. The pipeline key still keeps one document per file id.
+
+## Upload and update
+
+On the Box tool, turn on **Allow writes** and choose **Upload new file** or **Upload new version**.
+
+-   **Upload new file** needs a destination folder inside the allowed folders and a file name. If that folder already has a file with the same name, Cuttlely does not replace it. You get a conflict instead.
+-   **Upload new version** adds a version to an existing file. If Box says the file changed since it was read, Cuttlely reports the conflict and does not add another version.
+
+Each successful upload returns the file id, the version, and the Box link. The result records the action, the target id, the outcome, and the Box user id. It does not record the file text or the token.
+
+If the upload's result is unclear (Box did not answer, or the answer was a server error), Cuttlely looks for the file once before trying again. If the file or the new version is already there, Cuttlely keeps that one and does not upload a duplicate. A second unclear answer stops. It is not sent a third time.
+
+## When something fails
+
+| What you see                                        | What to do                                                                  |
+| --------------------------------------------------- | --------------------------------------------------------------------------- |
+| Box authorization failed. Reconnect the credential. | Connect the credential again. The token was not shown.                      |
+| Box refused access to that item.                    | The connected account cannot open it, or the app's scopes are too small.    |
+| That item is outside the folders this flow can use. | Add the folder, or use a file that is inside the allowed folders.           |
+| Box is rate limiting requests.                      | Wait and run again. Indexed documents were not removed.                     |
+| The file is encrypted or password protected.        | The text was not read. Indexed documents were left in place.                |
+| A file with that name already exists.               | Pick another name, or upload a new version of the existing file on purpose. |
+| The file changed in Box.                            | Review the file, then upload the version again.                             |
+| Writes are off.                                     | Turn on **Allow writes** on that tool.                                      |
+
+## What this connection calls
+
+A flow that uses Box calls `api.box.com` to read metadata and content, and `upload.box.com` when a write is enabled. Sign-in uses `account.box.com`. Nothing is called until a flow runs or you test the connection. Remove the card, or disconnect the credential, to stop the calls.

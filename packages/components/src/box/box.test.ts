@@ -1,0 +1,623 @@
+import { createHash } from 'crypto'
+import { BoxOperationError, publicBoxError, redactSecrets } from './errors'
+import { createBoxHttpClient } from './http'
+import { BOX_MESSAGES } from './messages'
+import {
+    coordinateTokenRefresh,
+    createBoxFile,
+    documentsForIndex,
+    enabledBoxActions,
+    getBoxMetadata,
+    ingestBox,
+    listBoxFolder,
+    readBoxFile,
+    searchBox,
+    testBoxConnection,
+    updateBoxFile
+} from './operations'
+import { BoxCall, BoxClient, BoxConnection, BoxItem } from './types'
+
+function sha1(text: string): string {
+    return createHash('sha1').update(text).digest('hex')
+}
+
+function item(partial: Partial<BoxItem> = {}): BoxItem {
+    return {
+        id: 'file-1',
+        type: 'file',
+        name: 'notes.txt',
+        etag: '1',
+        version: 'v1',
+        size: 5,
+        sha1: '',
+        modifiedAt: '2026-01-01T00:00:00Z',
+        parentId: 'folder-a',
+        ancestorIds: ['0', 'folder-a'],
+        ...partial
+    }
+}
+
+function connection(partial: Partial<BoxConnection> = {}): BoxConnection {
+    return {
+        workspaceId: 'workspace-1',
+        connectionKind: 'user',
+        folderIds: ['folder-a'],
+        allowWrites: false,
+        maxBytes: 1000,
+        ...partial
+    }
+}
+
+function callOf(client: BoxClient, partial: Partial<BoxCall> = {}, connectionPartial: Partial<BoxConnection> = {}): BoxCall {
+    const conn = connection({ ...connectionPartial, ...partial.connection })
+    return {
+        client,
+        workspaceId: partial.workspaceId ?? conn.workspaceId,
+        sleep: async () => undefined,
+        ...partial,
+        connection: conn
+    }
+}
+
+function clientOf(partial: Partial<BoxClient> = {}): BoxClient {
+    return {
+        currentUser: async () => ({ id: 'box-user-1' }),
+        listFolder: async () => ({ items: [] }),
+        search: async () => ({ items: [] }),
+        getFile: async () => item(),
+        getFolder: async () => item({ id: 'folder-a', type: 'folder', name: 'Notes', parentId: '0', ancestorIds: ['0'] }),
+        download: async () => Buffer.from('hello'),
+        findByName: async () => null,
+        uploadNew: async () => {
+            throw new Error('upload should not run')
+        },
+        uploadVersion: async () => {
+            throw new Error('version should not run')
+        },
+        ...partial
+    }
+}
+
+describe('Box workspace and folder boundaries', () => {
+    test('a call for another workspace does not touch Box', async () => {
+        const currentUser = jest.fn()
+        const call = callOf(clientOf({ currentUser }), { workspaceId: 'workspace-2' })
+        await expect(testBoxConnection(call)).rejects.toMatchObject({ code: 'workspace_mismatch' })
+        expect(currentUser).not.toHaveBeenCalled()
+    })
+
+    test('a file id outside the allowed folders is refused before download', async () => {
+        const download = jest.fn()
+        const outside = item({ id: 'file-out', ancestorIds: ['0', 'folder-b'], parentId: 'folder-b' })
+        await expect(readBoxFile(callOf(clientOf({ getFile: async () => outside, download })), 'file-out')).rejects.toMatchObject({
+            code: 'outside_boundary'
+        })
+        expect(download).not.toHaveBeenCalled()
+        await expect(publicBoxError(new BoxOperationError('outside_boundary', BOX_MESSAGES.outside)).message).toContain(
+            'outside the folders'
+        )
+    })
+
+    test('search drops items that are outside the allowed folders', async () => {
+        const inside = item({ id: 'file-in', name: 'inside.txt' })
+        const outside = item({ id: 'file-out', ancestorIds: ['0', 'folder-b'], parentId: 'folder-b' })
+        const page = await searchBox(callOf(clientOf({ search: async () => ({ items: [inside, outside] }) })), 'notes')
+        expect(page.items.map((row) => row.fileId)).toEqual(['file-in'])
+        expect(page.items[0]).toMatchObject({
+            name: 'inside.txt',
+            version: 'v1',
+            link: 'https://app.box.com/file/file-in'
+        })
+    })
+
+    test('a shared connection says it does not check each person', async () => {
+        const status = await testBoxConnection(callOf(clientOf(), {}, { connectionKind: 'shared' }))
+        expect(status.detail).toContain('does not check each person')
+        expect(status.detail.toLowerCase()).not.toContain('enforces each')
+        expect(JSON.stringify(status)).not.toContain('synthetic-access')
+        const reference = await getBoxMetadata(callOf(clientOf(), {}, { connectionKind: 'shared' }), 'file-1')
+        expect(reference.permissionNote).toContain('does not check each person')
+    })
+})
+
+describe('Box read results', () => {
+    test('read returns text and a source reference', async () => {
+        const result = await readBoxFile(callOf(clientOf()), 'file-1')
+        expect(result.text).toBe('hello')
+        expect(result.reference).toMatchObject({
+            fileId: 'file-1',
+            name: 'notes.txt',
+            version: 'v1',
+            link: 'https://app.box.com/file/file-1'
+        })
+    })
+
+    test('an unsupported file is an error, not empty text', async () => {
+        await expect(
+            readBoxFile(callOf(clientOf({ getFile: async () => item({ name: 'picture.png', size: 4 }) })), 'file-1')
+        ).rejects.toMatchObject({
+            code: 'unsupported'
+        })
+    })
+
+    test('blank text is unreadable', async () => {
+        await expect(readBoxFile(callOf(clientOf({ download: async () => Buffer.from('   ') })), 'file-1')).rejects.toMatchObject({
+            code: 'unreadable'
+        })
+    })
+})
+
+describe('Box pagination, refresh, and rate limits', () => {
+    test('list follows the folder check and returns the next marker', async () => {
+        const page = await listBoxFolder(
+            callOf(
+                clientOf({
+                    listFolder: async (_id, marker) =>
+                        marker ? { items: [item({ id: 'file-2', name: 'second.txt' })] } : { items: [item()], nextMarker: 'page-2' }
+                })
+            ),
+            'folder-a'
+        )
+        expect(page.nextMarker).toBe('page-2')
+        expect(page.items).toHaveLength(1)
+        const next = await listBoxFolder(
+            callOf(clientOf({ listFolder: async () => ({ items: [item({ id: 'file-2', name: 'second.txt' })] }) })),
+            'folder-a',
+            'page-2'
+        )
+        expect(next.items[0].fileId).toBe('file-2')
+    })
+
+    test('a rate limit is retried and then reported without a secret', async () => {
+        let attempts = 0
+        const sleeps: number[] = []
+        const call = callOf(
+            clientOf({
+                listFolder: async () => {
+                    attempts += 1
+                    if (attempts < 3) throw new BoxOperationError('rate_limit', BOX_MESSAGES.rate, { retryable: true, retryAfterMs: 50 })
+                    return { items: [item()] }
+                }
+            }),
+            {
+                sleep: async (ms) => {
+                    sleeps.push(ms)
+                }
+            }
+        )
+        const page = await listBoxFolder(call, 'folder-a')
+        expect(page.items).toHaveLength(1)
+        expect(attempts).toBe(3)
+        expect(sleeps).toEqual([50, 50])
+        await expect(
+            listBoxFolder(
+                callOf(clientOf({ listFolder: async () => Promise.reject(new Error('Bearer synthetic-access')) }), {
+                    sleep: async () => undefined
+                }),
+                'folder-a'
+            )
+        ).rejects.toMatchObject({ code: 'transient' })
+    })
+
+    test('exhausted rate limits stay observable', async () => {
+        const call = callOf(
+            clientOf({
+                listFolder: async () => {
+                    throw new BoxOperationError('rate_limit', 'Box is rate limiting requests. Try again shortly. bearer synthetic-access')
+                }
+            })
+        )
+        await expect(listBoxFolder(call, 'folder-a')).rejects.toMatchObject({ code: 'rate_limit' })
+        try {
+            await listBoxFolder(call, 'folder-a')
+        } catch (error) {
+            expect(publicBoxError(error).message).not.toContain('synthetic-access')
+        }
+    })
+
+    test('token refresh for one credential is shared', async () => {
+        let calls = 0
+        let release: (value: string) => void = () => undefined
+        const gate = new Promise<string>((resolve) => {
+            release = resolve
+        })
+        const first = coordinateTokenRefresh('cred-1', async () => {
+            calls += 1
+            return gate
+        })
+        const second = coordinateTokenRefresh('cred-1', async () => {
+            calls += 1
+            return 'other-result'
+        })
+        release('shared-result')
+        await expect(first).resolves.toBe('shared-result')
+        await expect(second).resolves.toBe('shared-result')
+        expect(calls).toBe(1)
+    })
+})
+
+describe('Box ingestion', () => {
+    test('unchanged files are not processed again and a missing file is removed', async () => {
+        const same = item({ id: 'file-same', version: 'v1', name: 'same.txt' })
+        const edited = item({ id: 'file-edited', version: 'v2', etag: '2', name: 'edited.txt' })
+        const result = await ingestBox(
+            callOf(clientOf({ listFolder: async () => ({ items: [same, edited] }), download: async () => Buffer.from('hello') })),
+            {},
+            [
+                { fileId: 'file-same', version: 'v1' },
+                { fileId: 'file-edited', version: 'v1' },
+                { fileId: 'file-gone', version: 'v1' }
+            ]
+        )
+        expect(result.deleteIndexed).toBe(true)
+        expect(result.counts).toMatchObject({ processed: 1, unchanged: 1, removed: 1, failed: 0 })
+        expect(result.removedIds).toEqual(['file-gone'])
+        expect(result.outcomes).toEqual([
+            { fileId: 'file-same', outcome: 'unchanged' },
+            { fileId: 'file-edited', outcome: 'processed' }
+        ])
+        expect(result.documents.map((doc) => doc.metadata.boxFileId)).toEqual(['file-same', 'file-edited'])
+        expect(result.documents[0].metadata.boxVersion).toBe('v1')
+        expect(result.documents[0].metadata.boxAudience).toBe('destination')
+        expect(documentsForIndex(result)).toHaveLength(2)
+    })
+
+    test('a failed later page does not remove indexed files', async () => {
+        let calls = 0
+        const result = await ingestBox(
+            callOf(
+                clientOf({
+                    listFolder: async () => {
+                        calls += 1
+                        if (calls === 1) return { items: [item({ id: 'file-kept' })], nextMarker: 'page-2' }
+                        throw new BoxOperationError('access_denied', BOX_MESSAGES.access)
+                    }
+                })
+            ),
+            {},
+            [
+                { fileId: 'file-kept', version: 'v1' },
+                { fileId: 'file-gone', version: 'v1' }
+            ]
+        )
+        expect(result.deleteIndexed).toBe(false)
+        expect(result.removedIds).toEqual([])
+        expect(result.counts.removed).toBe(0)
+        expect(() => documentsForIndex(result)).toThrow(/left in place/)
+    })
+
+    test('an encrypted file does not remove a sibling that left the folder', async () => {
+        const secret = item({ id: 'file-secret', name: 'secret.txt' })
+        const kept = item({ id: 'file-kept', name: 'kept.txt' })
+        const result = await ingestBox(
+            callOf(
+                clientOf({
+                    listFolder: async () => ({ items: [kept, secret] }),
+                    download: async (id: string) => {
+                        if (id === 'file-secret') throw new BoxOperationError('encrypted', BOX_MESSAGES.encrypted)
+                        return Buffer.from('hello')
+                    }
+                })
+            ),
+            {},
+            [
+                { fileId: 'file-kept', version: 'v1' },
+                { fileId: 'file-secret', version: 'v1' },
+                { fileId: 'file-gone', version: 'v1' }
+            ]
+        )
+        expect(result.deleteIndexed).toBe(false)
+        expect(result.removedIds).toEqual([])
+        expect(result.counts.failed).toBe(1)
+        expect(result.failures[0]).toMatchObject({ fileId: 'file-secret', code: 'encrypted' })
+        expect(() => documentsForIndex(result)).toThrow(/left in place/)
+    })
+
+    test('hitting the file cap is an incomplete scan', async () => {
+        const result = await ingestBox(
+            callOf(
+                clientOf({
+                    listFolder: async () => ({
+                        items: [item({ id: 'file-1' }), item({ id: 'file-2', name: 'two.txt' })]
+                    })
+                })
+            ),
+            { maxFiles: 1 },
+            [{ fileId: 'file-2', version: 'v1' }]
+        )
+        expect(result.deleteIndexed).toBe(false)
+        expect(result.removedIds).toEqual([])
+    })
+
+    test('a complete empty folder removes files that were in scope', async () => {
+        const result = await ingestBox(callOf(clientOf()), {}, [{ fileId: 'file-1', version: 'v1' }])
+        expect(result.deleteIndexed).toBe(true)
+        expect(result.removedIds).toEqual(['file-1'])
+        expect(result.documents).toEqual([])
+    })
+
+    test('a missing folder does not look like an empty collection', async () => {
+        await expect(
+            ingestBox(
+                callOf(clientOf({ getFolder: async () => Promise.reject(new BoxOperationError('not_found', BOX_MESSAGES.missing)) })),
+                {},
+                [{ fileId: 'file-1', version: 'v1' }]
+            )
+        ).rejects.toMatchObject({ code: 'not_found' })
+    })
+
+    test('an unsupported file is skipped instead of returned as empty text', async () => {
+        const result = await ingestBox(
+            callOf(
+                clientOf({
+                    listFolder: async () => ({
+                        items: [item(), item({ id: 'file-pic', name: 'picture.png', size: 8 })]
+                    })
+                })
+            ),
+            {},
+            []
+        )
+        expect(result.deleteIndexed).toBe(true)
+        expect(result.counts.skipped).toBe(1)
+        expect(result.documents).toHaveLength(1)
+        expect(result.documents[0].pageContent).toBe('hello')
+    })
+})
+
+describe('Box writes', () => {
+    test('writes stay off until they are enabled', async () => {
+        const uploadNew = jest.fn()
+        await expect(
+            createBoxFile(callOf(clientOf({ uploadNew })), { folderId: 'folder-a', name: 'new.txt', bytes: Buffer.from('hello') })
+        ).rejects.toMatchObject({ code: 'write_disabled' })
+        expect(uploadNew).not.toHaveBeenCalled()
+        expect(enabledBoxActions(false, ['search', 'uploadNew', 'uploadVersion'])).toEqual(['search'])
+        expect(enabledBoxActions(true, ['uploadNew', 'readContent'])).toEqual(['uploadNew', 'readContent'])
+    })
+
+    test('a matching file name does not replace the existing file', async () => {
+        const uploadNew = jest.fn()
+        const existing = item({ id: 'file-existing', name: 'new.txt' })
+        await expect(
+            createBoxFile(callOf(clientOf({ uploadNew, findByName: async () => existing }), {}, { allowWrites: true }), {
+                folderId: 'folder-a',
+                name: 'new.txt',
+                bytes: Buffer.from('hello')
+            })
+        ).rejects.toMatchObject({
+            code: 'conflict',
+            audit: { action: 'upload', targetId: 'file-existing', outcome: 'conflict', identity: 'box-user-1' }
+        })
+        expect(uploadNew).not.toHaveBeenCalled()
+    })
+
+    test('an uncertain upload is reconciled once and is not sent again when the file is already there', async () => {
+        let uploads = 0
+        const bytes = Buffer.from('hello')
+        const created = item({ id: 'file-new', name: 'new.txt', sha1: sha1('hello'), size: bytes.length, version: 'v1' })
+        const result = await createBoxFile(
+            callOf(
+                clientOf({
+                    uploadNew: async () => {
+                        uploads += 1
+                        throw new BoxOperationError('transient', BOX_MESSAGES.transient, { uncertain: true })
+                    },
+                    findByName: async () => (uploads ? created : null)
+                }),
+                {},
+                { allowWrites: true }
+            ),
+            { folderId: 'folder-a', name: 'new.txt', bytes }
+        )
+        expect(uploads).toBe(1)
+        expect(result.audit.outcome).toBe('reconciled')
+        expect(result.reference).toMatchObject({ fileId: 'file-new', version: 'v1', link: 'https://app.box.com/file/file-new' })
+        expect(JSON.stringify(result)).not.toContain('hello')
+    })
+
+    test('an uncertain upload is tried once more when the file is still missing', async () => {
+        let uploads = 0
+        const created = item({ id: 'file-new', name: 'new.txt', version: 'v9' })
+        const result = await createBoxFile(
+            callOf(
+                clientOf({
+                    uploadNew: async () => {
+                        uploads += 1
+                        if (uploads === 1) throw new BoxOperationError('transient', BOX_MESSAGES.transient, { uncertain: true })
+                        return created
+                    }
+                }),
+                {},
+                { allowWrites: true }
+            ),
+            { folderId: 'folder-a', name: 'new.txt', bytes: Buffer.from('hello') }
+        )
+        expect(uploads).toBe(2)
+        expect(result.reference.version).toBe('v9')
+    })
+
+    test('a second uncertain upload is not sent a third time', async () => {
+        let uploads = 0
+        await expect(
+            createBoxFile(
+                callOf(
+                    clientOf({
+                        uploadNew: async () => {
+                            uploads += 1
+                            throw new BoxOperationError('transient', BOX_MESSAGES.transient, { uncertain: true })
+                        }
+                    }),
+                    {},
+                    { allowWrites: true }
+                ),
+                { folderId: 'folder-a', name: 'new.txt', bytes: Buffer.from('hello') }
+            )
+        ).rejects.toMatchObject({ code: 'uncertain' })
+        expect(uploads).toBe(2)
+    })
+
+    test('a version conflict is returned and no extra version is uploaded', async () => {
+        let uploads = 0
+        await expect(
+            updateBoxFile(
+                callOf(
+                    clientOf({
+                        uploadVersion: async () => {
+                            uploads += 1
+                            throw new BoxOperationError('conflict', BOX_MESSAGES.versionConflict)
+                        }
+                    }),
+                    {},
+                    { allowWrites: true }
+                ),
+                { fileId: 'file-1', bytes: Buffer.from('updated') }
+            )
+        ).rejects.toMatchObject({
+            code: 'conflict',
+            audit: { action: 'upload_version', outcome: 'conflict', identity: 'box-user-1', targetId: 'file-1' }
+        })
+        expect(uploads).toBe(1)
+    })
+
+    test('an uncertain version upload reuses the version that landed', async () => {
+        let uploads = 0
+        const bytes = Buffer.from('updated')
+        const landed = item({ etag: '2', version: 'v2', sha1: sha1('updated'), size: bytes.length })
+        const result = await updateBoxFile(
+            callOf(
+                clientOf({
+                    uploadVersion: async () => {
+                        uploads += 1
+                        throw new BoxOperationError('transient', BOX_MESSAGES.transient, { uncertain: true })
+                    },
+                    getFile: async () => (uploads ? landed : item())
+                }),
+                {},
+                { allowWrites: true }
+            ),
+            { fileId: 'file-1', bytes }
+        )
+        expect(uploads).toBe(1)
+        expect(result.reference.version).toBe('v2')
+        expect(result.audit.outcome).toBe('reconciled')
+        expect(JSON.stringify(result.audit)).not.toContain('updated')
+    })
+})
+
+describe('Box HTTP errors', () => {
+    test('auth and rate-limit bodies do not leak into the error', async () => {
+        const fetchImpl = jest.fn(async (url: string) => {
+            if (String(url).includes('/users/me')) {
+                return {
+                    ok: false,
+                    status: 401,
+                    headers: { get: () => null },
+                    text: async () => '{"access_token":"synthetic-access","code":"unauthorized"}',
+                    arrayBuffer: async () => Buffer.from('')
+                }
+            }
+            return {
+                ok: false,
+                status: 429,
+                headers: { get: (name: string) => (name.toLowerCase() === 'retry-after' ? '1' : null) },
+                text: async () => 'Bearer synthetic-access',
+                arrayBuffer: async () => Buffer.from('')
+            }
+        })
+        const client = createBoxHttpClient({ accessToken: 'synthetic-access', fetch: fetchImpl })
+        await expect(client.currentUser()).rejects.toMatchObject({ code: 'auth_failure' })
+        try {
+            await client.currentUser()
+        } catch (error) {
+            expect(publicBoxError(error).message).not.toContain('synthetic-access')
+            expect(JSON.stringify(publicBoxError(error))).not.toContain('synthetic-access')
+        }
+        expect(redactSecrets('bearer synthetic-access')).not.toContain('synthetic-access')
+    })
+
+    test('a new upload sends the file to the upload host and returns the reference fields', async () => {
+        const fetchImpl = jest.fn(async (url: string, init?: { method?: string; headers?: Record<string, string>; body?: Buffer }) => {
+            if (String(url).includes('/users/me')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    headers: { get: () => null },
+                    text: async () => '{"id":"box-user-1"}',
+                    arrayBuffer: async () => Buffer.from('')
+                }
+            }
+            if (String(url).includes('/folders/folder-a/items')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    headers: { get: () => null },
+                    text: async () => '{"entries":[]}',
+                    arrayBuffer: async () => Buffer.from('')
+                }
+            }
+            if (String(url).includes('/folders/folder-a')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    headers: { get: () => null },
+                    text: async () =>
+                        JSON.stringify({
+                            id: 'folder-a',
+                            type: 'folder',
+                            name: 'Notes',
+                            etag: '1',
+                            parent: { id: '0' },
+                            path_collection: { entries: [{ id: '0' }] }
+                        }),
+                    arrayBuffer: async () => Buffer.from('')
+                }
+            }
+            expect(String(url)).toContain('https://upload.box.com/api/2.0/files/content')
+            expect(init?.headers?.Authorization).toBe('Bearer synthetic-access')
+            expect(init?.body?.includes(Buffer.from('synthetic-access'))).toBe(false)
+            return {
+                ok: true,
+                status: 201,
+                headers: { get: () => null },
+                text: async () =>
+                    JSON.stringify({
+                        entries: [
+                            {
+                                id: 'file-new',
+                                type: 'file',
+                                name: 'new.txt',
+                                etag: '1',
+                                sha1: sha1('hello'),
+                                size: 5,
+                                file_version: { id: 'v1' },
+                                parent: { id: 'folder-a' },
+                                path_collection: { entries: [{ id: '0' }, { id: 'folder-a' }] }
+                            }
+                        ]
+                    }),
+                arrayBuffer: async () => Buffer.from('')
+            }
+        })
+        const client = createBoxHttpClient({ accessToken: 'synthetic-access', fetch: fetchImpl })
+        const created = await client.uploadNew({ folderId: 'folder-a', name: 'new.txt', bytes: Buffer.from('hello') })
+        expect(created).toMatchObject({ id: 'file-new', version: 'v1', parentId: 'folder-a' })
+        expect(created.ancestorIds).toContain('folder-a')
+    })
+})
+
+describe('Box credential', () => {
+    test('the credential is user OAuth and names the Box endpoints', () => {
+        const { credClass } = require('../../credentials/BoxOAuth2.credential') as { credClass: new () => Record<string, unknown> }
+        const credential = new credClass()
+        expect(credential.name).toBe('boxOAuth2')
+        expect(String(credential.description)).toContain('User OAuth')
+        expect(String(credential.description)).toContain('service account')
+        const inputs = credential.inputs as { name: string; type?: string; default?: string }[]
+        expect(inputs.find((input) => input.name === 'clientSecret')?.type).toBe('password')
+        expect(inputs.find((input) => input.name === 'authorizationUrl')?.default).toBe('https://account.box.com/api/oauth2/authorize')
+        expect(inputs.find((input) => input.name === 'accessTokenUrl')?.default).toBe('https://api.box.com/oauth2/token')
+        expect(inputs.find((input) => input.name === 'connectionKind')?.default).toBe('user')
+        expect(JSON.stringify(credential)).not.toContain('synthetic-access')
+    })
+})
