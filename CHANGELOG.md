@@ -13,6 +13,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 -   Clearing every choice in a multi-select saves an empty list. The evaluation wizard treats that empty list as no selection, so Next and Start Evaluation stay off. A failed fingerprint write while cancelling a paused Box run rolls the status back and leaves the run paused.
 -   Dashflows shows how to return from the canvas to the dashboard view and back to Dashflows. Leaving a draft through the return link asks before discarding unsaved edits.
 -   The closed mobile navigation drawer no longer blocks taps on the page.
+-   The file-matching libraries `glob` and `minimatch` used by the server command line and the database layer move to 14.0.9 and 11.0.12. This fixes a `minimatch.escape()` result that matched more or less than its literal input ([GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4)) and a `glob` walk that kept reading directories after its `AbortSignal` fired ([GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4)). Cuttlely never calls `escape()`.
 
 ## [2.1.0] - 2026-12-11
 
