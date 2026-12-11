@@ -88,6 +88,7 @@ class RunState {
         // Removed ids are not part of this restore: they are published only after a sweep finishes.
         this.boxHold = new Set(Array.isArray(run.counters?.boxHold) ? run.counters.boxHold : [])
         this.boxNodes = new Set(Array.isArray(run.counters?.boxNodes) ? run.counters.boxNodes : [])
+        this.boxDone = new Set(Array.isArray(run.counters?.boxDone) ? run.counters.boxDone : [])
         this.storeRejectedSources = new Set()
         this.rejectEvents = 0
         this.lastPersist = 0
@@ -197,6 +198,12 @@ function holdBoxNode(state, nodeId) {
     state.counters.boxHold = [...state.boxHold]
 }
 
+function noteBoxDone(state, sourceId) {
+    if (state.boxDone.has(sourceId)) return
+    state.boxDone.add(sourceId)
+    state.counters.boxDone = [...state.boxDone]
+}
+
 async function boxRemovedFileIds(pipelineId, runId, nodeIds) {
     if (!nodeIds.length) return []
     const rows = await etlStore.all(
@@ -221,6 +228,17 @@ async function keepBoxSources(pipelineId, runId, nodeIds) {
         ids.add(row.source_id)
     for (const sourceId of ids) {
         if ([...nodeIds].some((nodeId) => sourceId.startsWith(`${nodeId}:`))) await markSourceSeen(pipelineId, runId, sourceId)
+    }
+}
+
+// A held scan marked every chunk seen, including chunks a successful sibling replaced. Clear those
+// fingerprints so the next finished scan reads the siblings again and drops the older chunks.
+async function rewindHeldBoxFingerprints(pipelineId, state) {
+    if (!state.boxHold.size || !state.boxDone.size) return
+    for (const sourceId of state.boxDone) {
+        const nodeId = sourceId.slice(0, sourceId.indexOf(':'))
+        if (!state.boxHold.has(nodeId)) continue
+        await etlStore.run('UPDATE sources SET fingerprint = NULL WHERE pipeline_id = ? AND source_id = ?', [pipelineId, sourceId])
     }
 }
 
@@ -1070,7 +1088,10 @@ export async function executeRun(runId, { ctx = {}, control = { stopRequested: n
             throw new EtlError('store_count_unverified', unverifiedText(counted.unverified))
         }
         if (counted.warning) await state.event('warn', 'store', counted.warning)
-        if (state.boxHold.size) await keepBoxSources(pipeline.id, run.id, state.boxHold)
+        if (state.boxHold.size) {
+            await keepBoxSources(pipeline.id, run.id, state.boxHold)
+            await rewindHeldBoxFingerprints(pipeline.id, state)
+        }
         // Candidates stay local until the sweep returns. A pause or a crash while it runs must not
         // report files as removed while their records are still stored.
         const removedIds = state.boxNodes.size
@@ -1202,7 +1223,11 @@ async function pump({ spec, pipeline, run, state, ctx, embedFp, control, embedde
                     // A unit with a store-rejected record keeps its previous fingerprint, so the next run re-reads it,
                     // and keeps its old records, so the previous version of the rejected record keeps serving (E17).
                     if (state.storeRejectedSources.has(marker.sourceId)) await markSourceSeen(pipeline.id, run.id, marker.sourceId)
-                    else await saveSource(pipeline.id, run.id, marker)
+                    else {
+                        await saveSource(pipeline.id, run.id, marker)
+                        const source = spec.sources[marker.position?.sourceIndex]
+                        if (source?.nodeName === 'box' && marker.sourceId) noteBoxDone(state, marker.sourceId)
+                    }
                     state.counters.unitsDone += 1
                 } else if (marker.kind === 'skipped') {
                     state.counters.unitsDone += 1

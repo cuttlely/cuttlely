@@ -143,7 +143,9 @@ function contentSha1(bytes: Buffer): string {
 }
 
 function sameBytes(item: BoxItem, bytes: Buffer): boolean {
-    return Boolean(item.sha1) && item.sha1 === contentSha1(bytes)
+    const digest = typeof item.sha1 === 'string' ? item.sha1.trim().toLowerCase() : ''
+    if (!digest) return false
+    return digest === contentSha1(bytes)
 }
 
 function audit(action: string, targetId: string, outcome: string, identity: string, workspaceId: string): BoxAuditRecord {

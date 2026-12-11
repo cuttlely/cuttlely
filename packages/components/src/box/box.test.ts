@@ -1250,6 +1250,100 @@ describe('Box HTTP errors', () => {
         await expect(pending).rejects.toMatchObject({ code: 'conflict' })
         expect(posts).toBe(1)
     })
+
+    test.each([
+        ['new', 'upper'],
+        ['new', 'absent'],
+        ['new', 'different'],
+        ['version', 'upper'],
+        ['version', 'absent'],
+        ['version', 'different']
+    ] as const)('a %s upload with a %s digest is reconciled only on a match', async (kind, digest) => {
+        const hello = sha1('hello')
+        const presented = digest === 'upper' ? ` ${hello.toUpperCase()} ` : digest === 'absent' ? '' : sha1('other')
+        let posts = 0
+        let lists = 0
+        let fileReads = 0
+        const fetchImpl = jest.fn(async (url: string) => {
+            const target = String(url)
+            const ok = (body: string, status = 200) => ({
+                ok: status >= 200 && status < 300,
+                status,
+                headers: { get: () => null as string | null },
+                text: async () => body,
+                arrayBuffer: async () => Buffer.from('')
+            })
+            if (target.includes('/users/me')) return ok('{"id":"box-user-1"}')
+            if (target.includes('/folders/folder-a/items')) {
+                lists += 1
+                return ok(
+                    JSON.stringify({
+                        entries:
+                            lists > 1
+                                ? [
+                                      {
+                                          id: 'file-new',
+                                          type: 'file',
+                                          name: 'new.txt',
+                                          etag: '1',
+                                          size: 5,
+                                          sha1: presented,
+                                          file_version: { id: 'v1' },
+                                          parent: { id: 'folder-a' },
+                                          path_collection: { entries: [{ id: '0' }, { id: 'folder-a' }] }
+                                      }
+                                  ]
+                                : []
+                    })
+                )
+            }
+            if (target.includes('/folders/folder-a')) {
+                return ok(
+                    JSON.stringify({
+                        id: 'folder-a',
+                        type: 'folder',
+                        name: 'Notes',
+                        etag: '1',
+                        parent: { id: '0' },
+                        path_collection: { entries: [{ id: '0' }] }
+                    })
+                )
+            }
+            const parsed = new URL(target)
+            if (parsed.hostname === 'api.box.com' && parsed.pathname === '/2.0/files/file-1') {
+                fileReads += 1
+                const etag = fileReads < 3 ? '1' : '2'
+                return ok(
+                    JSON.stringify({
+                        id: 'file-1',
+                        type: 'file',
+                        name: 'notes.txt',
+                        etag,
+                        size: 5,
+                        sha1: etag === '1' ? hello : presented,
+                        file_version: { id: etag === '1' ? 'v1' : 'v2' },
+                        parent: { id: 'folder-a' },
+                        path_collection: { entries: [{ id: '0' }, { id: 'folder-a' }] }
+                    })
+                )
+            }
+            posts += 1
+            return ok('{', 201)
+        })
+        const call = callOf(createBoxHttpClient({ accessToken: 'synthetic-access', fetch: fetchImpl }), {}, { allowWrites: true })
+        const pending =
+            kind === 'new'
+                ? createBoxFile(call, { folderId: 'folder-a', name: 'new.txt', bytes: Buffer.from('hello') })
+                : updateBoxFile(call, { fileId: 'file-1', bytes: Buffer.from('hello') })
+        if (digest === 'upper') {
+            const result = await pending
+            expect(posts).toBe(1)
+            expect(result.audit.outcome).toBe('reconciled')
+            return
+        }
+        await expect(pending).rejects.toMatchObject({ code: 'conflict' })
+        expect(posts).toBe(1)
+    })
 })
 
 describe('Box credential', () => {

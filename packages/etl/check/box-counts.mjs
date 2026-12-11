@@ -50,6 +50,7 @@ let guardScan = 'first'
 let tallyPass = 'first'
 let boxInterrupt = ''
 let orderStop = false
+let convPass = 'base'
 const durable = {
     'box-pause': { pass: 'first', badReads: 0 },
     'box-restart': { pass: 'first', badReads: 0 },
@@ -59,6 +60,21 @@ const durable = {
 
 const box = {
     async init(nodeData) {
+        if (nodeData.id === 'box-conv') {
+            const selected = String(nodeData.inputs?.selectedFiles || '')
+            const version = convPass === 'base' ? 'v1' : 'v2'
+            if (nodeData.inputs?.boxMetadataOnly) {
+                const plan = []
+                plan.boxFiles = [
+                    { fileId: 'file-a', version },
+                    { fileId: 'file-b', version }
+                ]
+                plan.boxCounts = { processed: 99, unchanged: 0 }
+                return plan
+            }
+            if (convPass === 'held' && selected === 'file-b') throw new Error('unreadable')
+            return [{ pageContent: `text ${selected} ${version}`, metadata: { source: selected } }]
+        }
         if (nodeData.id === 'box-order' || nodeData.id === 'box-config') {
             if (nodeData.inputs?.boxMetadataOnly) {
                 const plan = []
@@ -600,6 +616,59 @@ function counted(detail, processed, unchanged) {
             'a pipeline config change processes the unchanged Box file again',
             counted(configAgain, 1, 0),
             JSON.stringify({ status: configAgain.status, error: configAgain.error, box: configAgain.counters?.box })
+        )
+
+        const convSaved = await api.recordVersion({
+            workspaceId: WS,
+            id: 'box-conv',
+            name: 'Box convergence',
+            flowData: flow(['box-conv'], 'box-conv')
+        })
+        check('a convergence pipeline compiles', convSaved.problems.length === 0, convSaved.problems.join('; '))
+        const convBase = await finish('box-conv')
+        check(
+            'the convergence pipeline indexes both files first',
+            convBase.status === 'succeeded' && convBase.counters?.box?.processed === 2,
+            JSON.stringify({ status: convBase.status, error: convBase.error, box: convBase.counters?.box })
+        )
+        convPass = 'held'
+        const convHeld = await finish('box-conv')
+        const heldChunks = await etlStore.all('SELECT chunk_id FROM records WHERE pipeline_id = ? AND source_id = ?', [
+            'box-conv',
+            'box-conv:file-a'
+        ])
+        const heldSource = await etlStore.get('SELECT fingerprint FROM sources WHERE pipeline_id = ? AND source_id = ?', [
+            'box-conv',
+            'box-conv:file-a'
+        ])
+        check(
+            'a held scan keeps the changed sibling and clears its fingerprint',
+            convHeld.status === 'partial' &&
+                convHeld.counters?.boxHold?.includes('box-conv') &&
+                heldChunks.length === 2 &&
+                heldSource?.fingerprint == null &&
+                (await sourceIds('box-conv')).includes('box-conv:file-b'),
+            JSON.stringify({
+                status: convHeld.status,
+                error: convHeld.error,
+                chunks: heldChunks.length,
+                fingerprint: heldSource?.fingerprint,
+                boxHold: convHeld.counters?.boxHold
+            })
+        )
+        convPass = 'recover'
+        const convDone = await finish('box-conv')
+        const doneChunks = await etlStore.all('SELECT chunk_id FROM records WHERE pipeline_id = ? AND source_id = ?', [
+            'box-conv',
+            'box-conv:file-a'
+        ])
+        check(
+            'the next finished scan drops the changed sibling older chunks',
+            convDone.status === 'succeeded' &&
+                doneChunks.length === 1 &&
+                (await sourceIds('box-conv')).includes('box-conv:file-a') &&
+                (await sourceIds('box-conv')).includes('box-conv:file-b'),
+            JSON.stringify({ status: convDone.status, error: convDone.error, chunks: doneChunks.length, box: convDone.counters?.box })
         )
     } finally {
         api.configureRunner({ contextFor: () => ({}) })

@@ -82,7 +82,7 @@ On the Box tool, turn on **Allow writes** and choose **Upload new file** or **Up
 
 Each successful upload returns the file id, the version, and the Box link. The result records the action, the target id, the outcome, and the Box user id. It does not record the file text or the token.
 
-If the upload's result is unclear (Box did not answer, or the answer was a server error), Cuttlely looks for the file once before trying again. If the file or the new version is already there, Cuttlely keeps that one and does not upload a duplicate. A second unclear answer stops. It is not sent a third time.
+If the upload's result is unclear (Box did not answer, or the answer was a server error), Cuttlely looks once for the file or the new version. It keeps that result only when the SHA-1 digest matches the bytes that were sent. Letter case does not matter. If the digest is missing or does not match, and a file or version is already there, Cuttlely reports a conflict and does not treat that item as the upload that landed. If nothing matching is there, the result stays uncertain. A second unclear answer stops. It is not sent a third time.
 
 ## When something fails
 
