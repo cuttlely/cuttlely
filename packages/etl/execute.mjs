@@ -538,8 +538,17 @@ async function checkStoreCount({ pipeline, spec, store, state, ctx }) {
     if (countError) {
         const failed = `the count call failed twice (${storeError(countError)})`
         const fetched = await findMissing(pipeline.id, store, state)
-        if (fetched.value?.length === 0) {
+        if (fetched.value?.length === 0 && !pending.length) {
             state.counters.storeCount = { status: 'verified', by: 'fetch', ...count, countError: failed }
+            return { verified: true }
+        }
+        if (pending.length && !fetched.error && !Array.isArray(fetched.value)) {
+            const flagged = await flagMissing(pipeline.id, store, null)
+            state.counters.storeCount = { status: 'mismatch', ...count, sourceIds: flagged.sourceIds }
+            return { verified: true, mismatch: { store: null, records, ...flagged } }
+        }
+        if (pending.length && Array.isArray(fetched.value) && fetched.value.length === 0) {
+            state.counters.storeCount = { status: 'verified', by: 'fetch', ...count, pendingDelete: 0, countError: failed }
             return { verified: true }
         }
         if (fetched.value?.length && pendingDeleteCovers(fetched.value, pending)) {
@@ -567,11 +576,13 @@ async function checkStoreCount({ pipeline, spec, store, state, ctx }) {
             warning: `store_unverified: ${failed} and ${fetchWhy}, so there is no evidence either way about the ${records} recorded vectors. The run is served, and the next run verifies the store at its start.`
         }
     }
-    if (actual >= records && actual <= records + stale) {
+    // A saved stale batch can already be gone. An extra vector can fill that gap and also hide a
+    // missing vector from this run, so the aggregate count is not evidence. Look up each id.
+    if (!pending.length && actual >= records && actual <= records + stale) {
         state.counters.storeCount = { status: 'verified', ...count }
         return { verified: true }
     }
-    if (actual > records + stale) {
+    if (!pending.length && actual > records + stale) {
         state.counters.storeCount = { status: 'excess', ...count }
         return {
             verified: true,
@@ -590,6 +601,36 @@ async function checkStoreCount({ pipeline, spec, store, state, ctx }) {
         return { verified: false, unverified: { store: actual, records, error: fetched.error } }
     }
     const missing = fetched.value
+    if (pending.length) {
+        if (!Array.isArray(missing)) {
+            const flagged = await flagMissing(pipeline.id, store, null)
+            state.counters.storeCount = { status: 'mismatch', ...count, sourceIds: flagged.sourceIds }
+            return { verified: true, mismatch: { store: actual, records, ...flagged } }
+        }
+        if (pendingDeleteCovers(missing, pending) || missing.length === 0) {
+            if (actual > records + stale) {
+                state.counters.storeCount = { status: 'excess', ...count, pendingDelete: missing.length }
+                return {
+                    verified: true,
+                    warning: `store_count_excess: the store holds ${actual} vectors for this pipeline's namespace but ETL records list ${records}; ${
+                        actual - records - stale
+                    } extra vectors are not ETL's (orphans or another writer). Nothing is missing, so the run is served.`
+                }
+            }
+            if (missing.length === 0 && actual < records) {
+                state.counters.storeCount = { status: 'lagging', ...count, missing: 0, pendingDelete: 0 }
+                return {
+                    verified: true,
+                    warning: `store_count_lagging: the store holds ${actual} vectors for this pipeline's namespace by its count but ETL records list ${records}; fetch-by-id finds all ${records} recorded chunk ids after ${polls} polls, so the count is still catching up and the run is served.`
+                }
+            }
+            state.counters.storeCount = { status: 'verified', ...count, pendingDelete: missing.length }
+            return { verified: true }
+        }
+        const flagged = await flagMissing(pipeline.id, store, unexpectedMissing(missing, pending))
+        state.counters.storeCount = { status: 'mismatch', ...count, sourceIds: flagged.sourceIds }
+        return { verified: true, mismatch: { store: actual, records, ...flagged } }
+    }
     if (missing && missing.length === 0) {
         state.counters.storeCount = { status: 'lagging', ...count, missing: 0 }
         return {

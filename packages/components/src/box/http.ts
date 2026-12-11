@@ -195,16 +195,19 @@ function parsePage(payload: unknown): BoxPage {
 }
 
 // Box search pages by offset, limit, and total_count. Folder listing keeps marker pages.
-function parseSearchPage(payload: unknown): BoxPage {
+// The response offset must be a whole number at or after the offset that was requested. A missing,
+// text, negative, fractional, or out-of-range offset stops the scan instead of repeating a page.
+function parseSearchPage(payload: unknown, requestedOffset: number): BoxPage {
     const record = asRecord(payload)
     if (!record || !Array.isArray(record.entries)) throw new BoxOperationError('scan_incomplete', BOX_MESSAGES.incomplete)
     const items = record.entries.map((entry) => parseListedItem(entry))
-    const offset = countField(record, 'offset') ?? 0
+    const offset = countField(record, 'offset')
+    const offsetOk = Number.isSafeInteger(offset) && (offset as number) >= requestedOffset && (offset as number) <= BOX_SEARCH_MAX_OFFSET
+    if (!offsetOk) throw new BoxOperationError('scan_incomplete', BOX_MESSAGES.incomplete)
     const total = countField(record, 'total_count')
     const limit = countField(record, 'limit')
     const limitOk = Number.isSafeInteger(limit) && (limit as number) >= 1 && (limit as number) <= BOX_SEARCH_MAX_LIMIT
-    const offsetOk = Number.isSafeInteger(offset) && offset >= 0 && offset <= BOX_SEARCH_MAX_OFFSET
-    const nextOffset = offsetOk && limitOk ? offset + (limit as number) : Number.NaN
+    const nextOffset = limitOk ? (offset as number) + (limit as number) : Number.NaN
     const more = Number.isSafeInteger(total) && Number.isSafeInteger(nextOffset) && nextOffset < (total as number)
     const inRange = Number.isSafeInteger(nextOffset) && nextOffset <= BOX_SEARCH_MAX_OFFSET
     const next = more && inRange ? String(nextOffset) : undefined
@@ -363,13 +366,14 @@ export function createBoxHttpClient(args: { accessToken: string; fetch?: FetchIm
         },
         listFolder,
         async search(query, ancestorFolderIds, marker) {
+            const requested = searchOffset(marker)
             const url = new URL(`${BOX_API_ORIGIN}/2.0/search`)
             url.searchParams.set('query', query)
             url.searchParams.set('ancestor_folder_ids', ancestorFolderIds.join(','))
             url.searchParams.set('limit', String(BOX_PAGE_LIMIT))
-            url.searchParams.set('offset', String(searchOffset(marker)))
+            url.searchParams.set('offset', String(requested))
             url.searchParams.set('fields', FIELDS)
-            return parseSearchPage(await getJson(url.toString()))
+            return parseSearchPage(await getJson(url.toString()), requested)
         },
         async getFile(fileId) {
             return parseFileItem(await getJson(itemUrl('files', fileId)))

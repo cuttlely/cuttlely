@@ -535,6 +535,29 @@ describe('Box ingestion', () => {
         expect(fetchImpl).toHaveBeenCalledTimes(2)
     })
 
+    test('search rejects a malformed response offset', async () => {
+        const page = (body: Record<string, unknown>) =>
+            createBoxHttpClient({
+                accessToken: 'synthetic-access',
+                fetch: async () => ({
+                    ok: true,
+                    status: 200,
+                    headers: { get: () => null },
+                    text: async () => JSON.stringify({ total_count: 301, limit: 100, entries: [], ...body }),
+                    arrayBuffer: async () => Buffer.from('')
+                })
+            })
+        await expect(page({}).search('notes', ['folder-a'])).rejects.toMatchObject({ code: 'scan_incomplete' })
+        await expect(page({ offset: '0' }).search('notes', ['folder-a'])).rejects.toMatchObject({ code: 'scan_incomplete' })
+        await expect(page({ offset: -1 }).search('notes', ['folder-a'])).rejects.toMatchObject({ code: 'scan_incomplete' })
+        await expect(page({ offset: 1.5 }).search('notes', ['folder-a'])).rejects.toMatchObject({ code: 'scan_incomplete' })
+        await expect(page({ offset: 10001 }).search('notes', ['folder-a'])).rejects.toMatchObject({ code: 'scan_incomplete' })
+        await expect(page({ offset: 0 }).search('notes', ['folder-a'], '100')).rejects.toMatchObject({ code: 'scan_incomplete' })
+        const advanced = await page({ offset: 100 }).search('notes', ['folder-a'], '100')
+        expect(advanced.nextMarker).toBe('200')
+        expect(advanced.truncated).toBeUndefined()
+    })
+
     test('a complete listing keeps a file, a folder, and a web link', async () => {
         const fetchImpl = jest.fn(async (url: string) => {
             const target = String(url)

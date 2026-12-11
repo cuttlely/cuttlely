@@ -30,6 +30,17 @@ function dropVectors(collection, ids) {
     }
 }
 
+function plantOrphans(collection, count) {
+    const db = new DatabaseSync(collectionFile(collection))
+    try {
+        const sample = db.prepare('SELECT norm, embedding FROM vectors LIMIT 1').get()
+        const insert = db.prepare('INSERT INTO vectors (id, source, content, metadata, norm, embedding) VALUES (?, ?, ?, ?, ?, ?)')
+        for (let i = 0; i < count; i += 1) insert.run(`orphan-${i}`, 'orphan', 'orphan', '{}', sample.norm, sample.embedding)
+    } finally {
+        db.close()
+    }
+}
+
 function flow(ids, collection, inputs = {}) {
     const sources = ids.map((id) => ({ id, data: { name: 'box', label: 'Box', category: 'Document Loaders', inputs } }))
     return {
@@ -87,7 +98,8 @@ const durable = {
     'box-cut-batch': { pass: 'first', badReads: 0 },
     'box-cut-crash-batch': { pass: 'first', badReads: 0 },
     'box-cut-ledger': { pass: 'first', badReads: 0 },
-    'box-cut-current': { pass: 'first', badReads: 0 }
+    'box-cut-current': { pass: 'first', badReads: 0 },
+    'box-cut-mask': { pass: 'first', badReads: 0 }
 }
 
 let storeCountClock = 0
@@ -859,6 +871,60 @@ function counted(detail, processed, unchanged) {
                 /box-cut-current:file-stay/.test(currentDone.error || '') &&
                 (await sourceIds('box-cut-current')).includes('box-cut-current:file-leave'),
             JSON.stringify({ status: currentDone.status, error: currentDone.error, box: currentDone.counters?.box })
+        )
+
+        const maskSaved = await api.recordVersion({
+            workspaceId: WS,
+            id: 'box-cut-mask',
+            name: 'Box cut mask',
+            flowData: flow(['box-cut-mask'], 'box-cut-mask')
+        })
+        check('an orphan-mask pipeline compiles', maskSaved.problems.length === 0, maskSaved.problems.join('; '))
+        const maskIndexed = await finish('box-cut-mask')
+        check(
+            'the orphan-mask pipeline indexes both files first',
+            maskIndexed.status === 'succeeded' && maskIndexed.counters?.box?.processed === 2,
+            JSON.stringify({ status: maskIndexed.status, error: maskIndexed.error, box: maskIndexed.counters?.box })
+        )
+        durable['box-cut-mask'].pass = 'second'
+        const maskLeave = (
+            await etlStore.all('SELECT chunk_id FROM records WHERE pipeline_id = ? AND source_id = ?', [
+                'box-cut-mask',
+                'box-cut-mask:file-leave'
+            ])
+        ).map((row) => row.chunk_id)
+        const maskStay = (
+            await etlStore.all('SELECT chunk_id FROM records WHERE pipeline_id = ? AND source_id = ?', [
+                'box-cut-mask',
+                'box-cut-mask:file-stay'
+            ])
+        ).map((row) => row.chunk_id)
+        boxInterrupt = 'crash-sweep-ledger'
+        const maskHeld = await finish('box-cut-mask')
+        check(
+            'the orphan-mask sweep saved the stale batch before the crash',
+            maskHeld.status === 'running' &&
+                maskLeave.length > 0 &&
+                maskStay.length > 0 &&
+                maskLeave.every((id) => (maskHeld.checkpoint?.pendingDeleteIds || []).includes(id)) &&
+                vectorsPresent('box-cut-mask', maskLeave) === 0 &&
+                vectorsPresent('box-cut-mask', maskStay) === maskStay.length,
+            JSON.stringify({ status: maskHeld.status, error: maskHeld.error, checkpoint: maskHeld.checkpoint })
+        )
+        plantOrphans('box-cut-mask', maskStay.length + maskLeave.length)
+        dropVectors('box-cut-mask', maskStay)
+        boxInterrupt = ''
+        const maskResumed = await api.resumeInterruptedRuns()
+        check('restart resumes the sweep after an orphan fills the count', maskResumed.includes(maskHeld.id), maskResumed.join())
+        await api.waitForIdle()
+        const maskDone = JSON.parse(JSON.stringify(await api.runDetail(maskHeld.id)))
+        check(
+            'an orphan vector cannot hide a missing vector from this run',
+            maskDone.status === 'failed' &&
+                /store_count_mismatch/.test(maskDone.error || '') &&
+                /box-cut-mask:file-stay/.test(maskDone.error || '') &&
+                (await sourceIds('box-cut-mask')).includes('box-cut-mask:file-leave'),
+            JSON.stringify({ status: maskDone.status, error: maskDone.error })
         )
 
         const orderSaved = await api.recordVersion({
