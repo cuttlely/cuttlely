@@ -1,4 +1,5 @@
 // Box processed and unchanged counts follow the fingerprint comparison, summed across every Box source.
+import { CrashSignal } from '../faults.mjs'
 import { api, check, WS } from './lib.mjs'
 import * as etlStore from '../store.mjs'
 
@@ -47,9 +48,44 @@ const catalogs = {
 
 let guardScan = 'first'
 let tallyPass = 'first'
+let boxInterrupt = ''
+const durable = {
+    'box-pause': { pass: 'first', badReads: 0 },
+    'box-restart': { pass: 'first', badReads: 0 },
+    'box-cut': { pass: 'first', badReads: 0 },
+    'box-cut-crash': { pass: 'first', badReads: 0 }
+}
 
 const box = {
     async init(nodeData) {
+        const scan = durable[nodeData.id]
+        if (scan) {
+            const selected = String(nodeData.inputs?.selectedFiles || '')
+            if (nodeData.inputs?.boxMetadataOnly) {
+                const plan = []
+                const first = scan.pass === 'first'
+                plan.boxFiles = nodeData.id.startsWith('box-cut')
+                    ? first
+                        ? [
+                              { fileId: 'file-stay', version: 'v1' },
+                              { fileId: 'file-leave', version: 'v1' }
+                          ]
+                        : [{ fileId: 'file-stay', version: 'v1' }]
+                    : first
+                    ? [
+                          { fileId: 'file-keep', version: 'v1' },
+                          { fileId: 'file-miss', version: 'v1' }
+                      ]
+                    : [{ fileId: 'file-bad', version: 'v2' }]
+                plan.boxCounts = { processed: 99, unchanged: 0 }
+                return plan
+            }
+            if (selected === 'file-bad') {
+                scan.badReads += 1
+                throw new Error('unreadable')
+            }
+            return [{ pageContent: `text ${selected}`, metadata: { source: selected } }]
+        }
         if (nodeData.id === 'box-tally') {
             if (nodeData.inputs?.boxMetadataOnly) {
                 const plan = []
@@ -113,7 +149,25 @@ function counted(detail, processed, unchanged) {
 }
 
 {
-    api.configureRunner({ contextFor: () => ({ componentNodes: { box }, workspaceId: WS }) })
+    api.configureRunner({
+        contextFor: () => ({
+            componentNodes: { box },
+            workspaceId: WS,
+            faults: {
+                batchCommitted(batch) {
+                    if (boxInterrupt !== 'pause-hold' && boxInterrupt !== 'crash-hold') return undefined
+                    if (!batch.markers?.some((marker) => marker.kind === 'failed')) return undefined
+                    if (boxInterrupt === 'crash-hold') throw new CrashSignal('batchCommitted')
+                    return 'pause'
+                },
+                sweep() {
+                    if (boxInterrupt === 'pause-sweep') return 'pause'
+                    if (boxInterrupt === 'crash-sweep') throw new CrashSignal('sweep')
+                    return undefined
+                }
+            }
+        })
+    })
     try {
         const repeat = await api.recordVersion({
             workspaceId: WS,
@@ -225,6 +279,209 @@ function counted(detail, processed, unchanged) {
                 dropped.summary?.box?.removedIds?.includes('file-new') &&
                 dropped.counters?.box?.removedIds?.includes('file-new'),
             JSON.stringify({ status: dropped.status, error: dropped.error, box: dropped.counters?.box, summary: dropped.summary?.box })
+        )
+
+        const sourceIds = async (pipelineId) =>
+            (await etlStore.all('SELECT source_id FROM records WHERE pipeline_id = ?', [pipelineId])).map((row) => row.source_id)
+
+        const pauseSaved = await api.recordVersion({
+            workspaceId: WS,
+            id: 'box-pause',
+            name: 'Box pause',
+            flowData: flow(['box-pause'], 'box-pause')
+        })
+        check('a pause pipeline compiles', pauseSaved.problems.length === 0, pauseSaved.problems.join('; '))
+        const pauseIndexed = await finish('box-pause')
+        check(
+            'the pause pipeline indexes both files first',
+            pauseIndexed.status === 'succeeded' && pauseIndexed.counters?.box?.processed === 2,
+            JSON.stringify({ status: pauseIndexed.status, error: pauseIndexed.error, box: pauseIndexed.counters?.box })
+        )
+        durable['box-pause'].pass = 'second'
+        boxInterrupt = 'pause-hold'
+        const pauseHeld = await finish('box-pause')
+        check(
+            'a paused Box scan keeps the failed loader on the run',
+            pauseHeld.status === 'paused' &&
+                pauseHeld.checkpoint?.done === true &&
+                pauseHeld.checkpoint?.unitKey === 'file-bad' &&
+                pauseHeld.counters?.boxHold?.includes('box-pause') &&
+                (await sourceIds('box-pause')).includes('box-pause:file-miss'),
+            JSON.stringify({
+                status: pauseHeld.status,
+                error: pauseHeld.error,
+                checkpoint: pauseHeld.checkpoint,
+                boxHold: pauseHeld.counters?.boxHold
+            })
+        )
+        boxInterrupt = ''
+        await api.resumeRun(pauseHeld.id)
+        await api.waitForIdle()
+        const pauseDone = JSON.parse(JSON.stringify(await api.runDetail(pauseHeld.id)))
+        const pauseSources = await sourceIds('box-pause')
+        check(
+            'resume skips the failed Box file and keeps the missing sibling',
+            pauseDone.status === 'partial' &&
+                durable['box-pause'].badReads === 1 &&
+                pauseDone.counters?.box?.failed === 1 &&
+                pauseDone.counters?.box?.removed === 0 &&
+                pauseSources.includes('box-pause:file-miss') &&
+                pauseSources.includes('box-pause:file-keep'),
+            JSON.stringify({
+                status: pauseDone.status,
+                error: pauseDone.error,
+                box: pauseDone.counters?.box,
+                badReads: durable['box-pause'].badReads,
+                pauseSources
+            })
+        )
+
+        const restartSaved = await api.recordVersion({
+            workspaceId: WS,
+            id: 'box-restart',
+            name: 'Box restart',
+            flowData: flow(['box-restart'], 'box-restart')
+        })
+        check('a restart pipeline compiles', restartSaved.problems.length === 0, restartSaved.problems.join('; '))
+        const restartIndexed = await finish('box-restart')
+        check(
+            'the restart pipeline indexes both files first',
+            restartIndexed.status === 'succeeded' && restartIndexed.counters?.box?.processed === 2,
+            JSON.stringify({ status: restartIndexed.status, error: restartIndexed.error, box: restartIndexed.counters?.box })
+        )
+        durable['box-restart'].pass = 'second'
+        boxInterrupt = 'crash-hold'
+        const restartHeld = await finish('box-restart')
+        check(
+            'a restarted Box scan still has the failed loader',
+            restartHeld.status === 'running' &&
+                restartHeld.checkpoint?.done === true &&
+                restartHeld.checkpoint?.unitKey === 'file-bad' &&
+                restartHeld.counters?.boxHold?.includes('box-restart') &&
+                (await sourceIds('box-restart')).includes('box-restart:file-miss'),
+            JSON.stringify({
+                status: restartHeld.status,
+                error: restartHeld.error,
+                checkpoint: restartHeld.checkpoint,
+                boxHold: restartHeld.counters?.boxHold
+            })
+        )
+        boxInterrupt = ''
+        const restarted = await api.resumeInterruptedRuns()
+        check('restart resumes the interrupted Box scan', restarted.includes(restartHeld.id), restarted.join())
+        await api.waitForIdle()
+        const restartDone = JSON.parse(JSON.stringify(await api.runDetail(restartHeld.id)))
+        const restartSources = await sourceIds('box-restart')
+        check(
+            'restart skips the failed Box file and keeps the missing sibling',
+            restartDone.status === 'partial' &&
+                durable['box-restart'].badReads === 1 &&
+                restartDone.counters?.box?.failed === 1 &&
+                restartDone.counters?.box?.removed === 0 &&
+                restartSources.includes('box-restart:file-miss') &&
+                restartSources.includes('box-restart:file-keep'),
+            JSON.stringify({
+                status: restartDone.status,
+                error: restartDone.error,
+                box: restartDone.counters?.box,
+                badReads: durable['box-restart'].badReads,
+                restartSources
+            })
+        )
+
+        const cutSaved = await api.recordVersion({
+            workspaceId: WS,
+            id: 'box-cut',
+            name: 'Box cut',
+            flowData: flow(['box-cut'], 'box-cut')
+        })
+        check('a sweep pipeline compiles', cutSaved.problems.length === 0, cutSaved.problems.join('; '))
+        const cutIndexed = await finish('box-cut')
+        check(
+            'the sweep pipeline indexes both files first',
+            cutIndexed.status === 'succeeded' && cutIndexed.counters?.box?.processed === 2,
+            JSON.stringify({ status: cutIndexed.status, error: cutIndexed.error, box: cutIndexed.counters?.box })
+        )
+        durable['box-cut'].pass = 'second'
+        boxInterrupt = 'pause-sweep'
+        const cutPaused = await finish('box-cut')
+        check(
+            'a paused sweep does not report the file as removed',
+            cutPaused.status === 'paused' &&
+                cutPaused.checkpoint?.phase === 'sweep' &&
+                cutPaused.counters?.box?.removed === 0 &&
+                !(cutPaused.counters?.box?.removedIds || []).includes('file-leave') &&
+                !(cutPaused.summary?.box?.removedIds || []).includes('file-leave') &&
+                (await sourceIds('box-cut')).includes('box-cut:file-leave'),
+            JSON.stringify({
+                status: cutPaused.status,
+                error: cutPaused.error,
+                checkpoint: cutPaused.checkpoint,
+                box: cutPaused.counters?.box,
+                summary: cutPaused.summary?.box
+            })
+        )
+        boxInterrupt = ''
+        await api.resumeRun(cutPaused.id)
+        await api.waitForIdle()
+        const cutDone = JSON.parse(JSON.stringify(await api.runDetail(cutPaused.id)))
+        check(
+            'a finished sweep reports the removed file',
+            cutDone.status === 'succeeded' &&
+                cutDone.counters?.box?.removed === 1 &&
+                cutDone.counters?.box?.removedIds?.includes('file-leave') &&
+                cutDone.summary?.box?.removedIds?.includes('file-leave') &&
+                !(await sourceIds('box-cut')).includes('box-cut:file-leave'),
+            JSON.stringify({ status: cutDone.status, error: cutDone.error, box: cutDone.counters?.box, summary: cutDone.summary?.box })
+        )
+
+        const crashSaved = await api.recordVersion({
+            workspaceId: WS,
+            id: 'box-cut-crash',
+            name: 'Box cut crash',
+            flowData: flow(['box-cut-crash'], 'box-cut-crash')
+        })
+        check('a sweep restart pipeline compiles', crashSaved.problems.length === 0, crashSaved.problems.join('; '))
+        const crashIndexed = await finish('box-cut-crash')
+        check(
+            'the sweep restart pipeline indexes both files first',
+            crashIndexed.status === 'succeeded' && crashIndexed.counters?.box?.processed === 2,
+            JSON.stringify({ status: crashIndexed.status, error: crashIndexed.error, box: crashIndexed.counters?.box })
+        )
+        durable['box-cut-crash'].pass = 'second'
+        boxInterrupt = 'crash-sweep'
+        const crashHeld = await finish('box-cut-crash')
+        check(
+            'a crashed sweep does not report the file as removed',
+            crashHeld.status === 'running' &&
+                crashHeld.checkpoint?.phase === 'sweep' &&
+                crashHeld.counters?.box?.removed === 0 &&
+                !(crashHeld.counters?.box?.removedIds || []).includes('file-leave') &&
+                (await sourceIds('box-cut-crash')).includes('box-cut-crash:file-leave'),
+            JSON.stringify({
+                status: crashHeld.status,
+                error: crashHeld.error,
+                checkpoint: crashHeld.checkpoint,
+                box: crashHeld.counters?.box
+            })
+        )
+        boxInterrupt = ''
+        const crashResumed = await api.resumeInterruptedRuns()
+        check('restart resumes the interrupted sweep', crashResumed.includes(crashHeld.id), crashResumed.join())
+        await api.waitForIdle()
+        const crashDone = JSON.parse(JSON.stringify(await api.runDetail(crashHeld.id)))
+        check(
+            'a sweep that finishes after a restart reports the removed file',
+            crashDone.status === 'succeeded' &&
+                crashDone.counters?.box?.removed === 1 &&
+                crashDone.summary?.box?.removedIds?.includes('file-leave') &&
+                !(await sourceIds('box-cut-crash')).includes('box-cut-crash:file-leave'),
+            JSON.stringify({
+                status: crashDone.status,
+                error: crashDone.error,
+                box: crashDone.counters?.box,
+                summary: crashDone.summary?.box
+            })
         )
     } finally {
         api.configureRunner({ contextFor: () => ({}) })

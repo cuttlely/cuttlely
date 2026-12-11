@@ -15,7 +15,7 @@ import {
     updateRun,
     updateRunIf
 } from './runs.mjs'
-import { fault, isCrash } from './faults.mjs'
+import { fault, faultsFor, isCrash } from './faults.mjs'
 import { classifyStoreError, storeErrorStatus } from './store-errors.mjs'
 import { Ledger, summaryOf } from './ledger.mjs'
 import { findServerPath, serverPrefixes, stripServerPaths } from './paths.mjs'
@@ -84,6 +84,10 @@ class RunState {
         this.checkpoint = run.checkpoint
         this.samples = []
         this.ledger = new Ledger(run.counters.ledger)
+        // Held Box loaders and the loaders already planned survive a pause or a process restart.
+        // Removed ids are not part of this restore: they are published only after a sweep finishes.
+        this.boxHold = new Set(Array.isArray(run.counters?.boxHold) ? run.counters.boxHold : [])
+        this.boxNodes = new Set(Array.isArray(run.counters?.boxNodes) ? run.counters.boxNodes : [])
         this.storeRejectedSources = new Set()
         this.rejectEvents = 0
         this.lastPersist = 0
@@ -178,6 +182,19 @@ async function markSourceSeen(pipelineId, runId, sourceId) {
 // loader stays, including one that was missing from this listing, until a later scan finishes.
 function boxTotals(state) {
     return (state.counters.box ||= { processed: 0, unchanged: 0, skipped: 0, failed: 0, removed: 0, removedIds: [] })
+}
+
+function rememberBoxNode(state, nodeId) {
+    if (state.boxNodes.has(nodeId)) return false
+    state.boxNodes.add(nodeId)
+    state.counters.boxNodes = [...state.boxNodes]
+    return true
+}
+
+function holdBoxNode(state, nodeId) {
+    if (state.boxHold.has(nodeId)) return
+    state.boxHold.add(nodeId)
+    state.counters.boxHold = [...state.boxHold]
 }
 
 async function boxRemovedFileIds(pipelineId, runId, nodeIds) {
@@ -592,9 +609,9 @@ async function* produce({ spec, pipeline, run, state, ctx, embedFp, control }) {
             pipelineId: pipeline.id,
             workspaceId: pipeline.workspaceId,
             noteBoxScan: ({ nodeId, skipped }) => {
+                if (!rememberBoxNode(state, nodeId)) return
                 const box = boxTotals(state)
                 box.skipped += Number(skipped) || 0
-                ;(state.boxNodes ||= new Set()).add(nodeId)
             }
         })) {
             if (control.stopRequested) return
@@ -772,7 +789,7 @@ async function* produce({ spec, pipeline, run, state, ctx, embedFp, control }) {
                 if (error?.fatal || isCrash(error)) throw error
                 // A unit that cannot be read keeps its old chunks: mark them seen so the sweep does not delete them.
                 await markSourceSeen(pipeline.id, run.id, unit.sourceId)
-                if (source.nodeName === 'box') (state.boxHold ||= new Set()).add(source.nodeId)
+                if (source.nodeName === 'box') holdBoxNode(state, source.nodeId)
                 state.counters.unitsFailed += 1
                 state.counters.errors += 1
                 state.counters.firstDocumentError ||= {
@@ -790,10 +807,12 @@ async function* produce({ spec, pipeline, run, state, ctx, embedFp, control }) {
     }
 }
 
-async function sweep({ pipeline, run, store, state, control, settings }) {
+async function sweep({ pipeline, run, store, state, control, settings, ctx }) {
     state.checkpoint = { phase: 'sweep' }
     state.step('sweep', { status: 'running' })
     await state.persist(true)
+    const sweepAction = fault(ctx, 'sweep')
+    if (sweepAction === 'pause' || sweepAction === 'cancel') control.stopRequested = sweepAction
     const select = 'SELECT chunk_id FROM records WHERE pipeline_id = ? AND (seen_run IS NULL OR seen_run != ?) LIMIT ?'
     for (;;) {
         if (control.stopRequested) return false
@@ -1051,20 +1070,27 @@ export async function executeRun(runId, { ctx = {}, control = { stopRequested: n
             throw new EtlError('store_count_unverified', unverifiedText(counted.unverified))
         }
         if (counted.warning) await state.event('warn', 'store', counted.warning)
-        if (state.boxHold?.size) await keepBoxSources(pipeline.id, run.id, state.boxHold)
-        if (state.boxNodes?.size) {
-            const open = [...state.boxNodes].filter((nodeId) => !state.boxHold?.has(nodeId))
-            const removedIds = await boxRemovedFileIds(pipeline.id, run.id, open)
-            const box = boxTotals(state)
-            box.removed = removedIds.length
-            box.removedIds = removedIds
-        }
-        const finished = await sweep({ pipeline, run, store, state, control, settings })
+        if (state.boxHold.size) await keepBoxSources(pipeline.id, run.id, state.boxHold)
+        // Candidates stay local until the sweep returns. A pause or a crash while it runs must not
+        // report files as removed while their records are still stored.
+        const removedIds = state.boxNodes.size
+            ? await boxRemovedFileIds(
+                  pipeline.id,
+                  run.id,
+                  [...state.boxNodes].filter((nodeId) => !state.boxHold.has(nodeId))
+              )
+            : null
+        const finished = await sweep({ pipeline, run, store, state, control, settings, ctx })
         if (!finished) {
             const status = control.stopRequested === 'cancel' ? 'cancelled' : 'paused'
             await state.persist(true)
             await updateRun(run.id, { status })
             return await getRun(run.id)
+        }
+        if (removedIds) {
+            const box = boxTotals(state)
+            box.removed = removedIds.length
+            box.removedIds = removedIds
         }
         fingerprint.storeCount = counted.verifyNext ? STORE_COUNT_VERIFY : STORE_COUNT_MARK
         await setServedVersion(pipeline.id, run.version, JSON.stringify(fingerprint))
@@ -1187,6 +1213,9 @@ async function pump({ spec, pipeline, run, state, ctx, embedFp, control, embedde
             if (batch.position) state.checkpoint = batch.position
             state.counters.bytesRead += batch.bytes
             state.counters.batches += 1
+            if (faultsFor(ctx)?.batchCommitted) await state.persist(true)
+            const batchAction = fault(ctx, 'batchCommitted', batch)
+            if (batchAction === 'pause' || batchAction === 'cancel') control.stopRequested = batchAction
             try {
                 ledger.assertBalanced(`batch ${batch.seq + 1}`)
             } catch (error) {
