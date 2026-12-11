@@ -174,6 +174,18 @@ async function markSourceSeen(pipelineId, runId, sourceId) {
     })
 }
 
+// A Box file that cannot be read makes the scan incomplete. Every previously indexed file for that
+// loader stays, including one that was missing from this listing, until a later scan finishes.
+async function keepBoxSources(pipelineId, runId, nodeIds) {
+    const ids = new Set()
+    for (const row of await etlStore.all('SELECT source_id FROM sources WHERE pipeline_id = ?', [pipelineId])) ids.add(row.source_id)
+    for (const row of await etlStore.all('SELECT DISTINCT source_id FROM records WHERE pipeline_id = ?', [pipelineId]))
+        ids.add(row.source_id)
+    for (const sourceId of ids) {
+        if ([...nodeIds].some((nodeId) => sourceId.startsWith(`${nodeId}:`))) await markSourceSeen(pipelineId, runId, sourceId)
+    }
+}
+
 const INSERT_RECORD =
     'INSERT INTO records (pipeline_id, chunk_id, source_id, seen_run, doc_key) VALUES (?, ?, ?, ?, ?) ON CONFLICT (pipeline_id, chunk_id) DO UPDATE SET source_id = excluded.source_id, seen_run = excluded.seen_run, doc_key = excluded.doc_key'
 
@@ -730,6 +742,7 @@ async function* produce({ spec, pipeline, run, state, ctx, embedFp, control }) {
                 if (error?.fatal || isCrash(error)) throw error
                 // A unit that cannot be read keeps its old chunks: mark them seen so the sweep does not delete them.
                 await markSourceSeen(pipeline.id, run.id, unit.sourceId)
+                if (source.nodeName === 'box') (state.boxHold ||= new Set()).add(source.nodeId)
                 state.counters.unitsFailed += 1
                 state.counters.errors += 1
                 state.counters.firstDocumentError ||= {
@@ -1008,6 +1021,7 @@ export async function executeRun(runId, { ctx = {}, control = { stopRequested: n
             throw new EtlError('store_count_unverified', unverifiedText(counted.unverified))
         }
         if (counted.warning) await state.event('warn', 'store', counted.warning)
+        if (state.boxHold?.size) await keepBoxSources(pipeline.id, run.id, state.boxHold)
         const finished = await sweep({ pipeline, run, store, state, control, settings })
         if (!finished) {
             const status = control.stopRequested === 'cancel' ? 'cancelled' : 'paused'
@@ -1056,9 +1070,7 @@ async function pump({ spec, pipeline, run, state, ctx, embedFp, control, embedde
     let fatal = null
     const newBatch = () => ({ chunks: [], markers: [], records: [], position: null, bytes: 0 })
     const ledger = state.ledger
-    const boxSources = new Set(
-        spec.sources.map((source, index) => (source.nodeName === 'box' ? index : -1)).filter((index) => index >= 0)
-    )
+    const boxSources = new Set(spec.sources.map((source, index) => (source.nodeName === 'box' ? index : -1)).filter((index) => index >= 0))
     const countBoxUnit = (marker) => {
         if (!boxSources.has(marker.position?.sourceIndex)) return
         if (marker.kind !== 'unitEnd' && marker.kind !== 'skipped') return

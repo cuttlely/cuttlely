@@ -43,7 +43,7 @@ Add the **Box** tool on an agent or a chatflow.
 -   **Search** finds files inside the allowed folders and returns each file's id, name, version, and a Box link (`https://app.box.com/file/...`). That link opens in Box for someone who already has access. It is not a public link.
 -   **List folder** returns one page. When Box sends another page, the result includes a marker you can pass back.
 -   **Get file** returns the same reference without the file text.
--   **Read text** downloads the version it just checked (`?version=` on the Box content call) and returns the text plus that same version in the reference.
+-   **Read text** downloads the version it just checked (`?version=` on the Box content call) and returns the text plus that same version in the reference. Before that text is returned, Cuttlely checks the file is still inside the allowed folders. A file that moved is not returned.
 
 Supported types are text, Markdown, CSV, JSON, PDF, Word (`.docx`), PowerPoint (`.pptx`), and Excel (`.xlsx`). A Box web link is not a file and is left out. The default size limit is 10 MB. A download stops once it passes that limit instead of saving the whole file first. Each Box request waits at most 30 seconds. An unsupported type, a password-protected file, or a file with no text returns an error. It does not return an empty document and call that a success.
 
@@ -60,7 +60,7 @@ What a finished run does:
 | Processed | New file, or a file whose version changed.                                                                                                                                                                       |
 | Unchanged | Same file id and same version as the previous run. The file is not downloaded again. The pipeline fingerprint for that file is `fileId:version`, and the run result includes the processed and unchanged counts. |
 | Skipped   | Unsupported type or over the size limit.                                                                                                                                                                         |
-| Failed    | The file could not be read (encrypted, empty, or access denied).                                                                                                                                                 |
+| Failed    | The file could not be read (encrypted, empty, or access denied). Other indexed files from that loader stay in place, including a file missing from this listing.                                                 |
 | Removed   | The listing finished, and the file is gone or no longer in the allowed folders.                                                                                                                                  |
 
 A run that does not finish does not remove indexed documents. That includes a page that fails, a rate limit, an authorization failure, a folder id that Box cannot find, and a file that cannot be read. Fix the cause and run again. A file that Box confirms is gone, after a listing that finishes, is removed.
@@ -78,7 +78,7 @@ You can paste **Previous versions** as a JSON list of `{ "fileId", "version" }` 
 On the Box tool, turn on **Allow writes** and choose **Upload new file** or **Upload new version**.
 
 -   **Upload new file** needs a destination folder inside the allowed folders and a file name. If that folder already has a file with the same name, Cuttlely does not replace it. You get a conflict instead.
--   **Upload new version** adds a version to an existing file. If Box says the file changed since it was read, Cuttlely reports the conflict and does not add another version.
+-   **Upload new version** adds a version to an existing file. Cuttlely checks the file is still in the allowed folders before each attempt and sends the etag from that check. If Box says the file changed, Cuttlely reports the conflict and does not add another version. A destination folder that moved is not used.
 
 Each successful upload returns the file id, the version, and the Box link. The result records the action, the target id, the outcome, and the Box user id. It does not record the file text or the token.
 

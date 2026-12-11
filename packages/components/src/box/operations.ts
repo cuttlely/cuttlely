@@ -213,15 +213,32 @@ export async function getBoxMetadata(call: BoxCall, fileId: string): Promise<Box
     return toBoxReference(item, call.connection)
 }
 
+function assertBoxItem(call: BoxCall, item: BoxItem, kind: 'file' | 'folder'): BoxItem {
+    if (item.type !== kind || !withinFolders(item, call.connection.folderIds)) {
+        throw new BoxOperationError('outside_boundary', BOX_MESSAGES.outside)
+    }
+    return item
+}
+
+async function loadBoxFile(call: BoxCall, fileId: string): Promise<BoxItem> {
+    const item = await retryRead(() => call.client.getFile(fileId), sleepOf(call))
+    return assertBoxItem(call, item, 'file')
+}
+
+async function loadBoxFolder(call: BoxCall, folderId: string): Promise<BoxItem> {
+    const folder = await retryRead(() => call.client.getFolder(folderId), sleepOf(call))
+    return assertBoxItem(call, folder, 'folder')
+}
+
 export async function readBoxFile(call: BoxCall, fileId: string): Promise<{ text: string; reference: BoxReference }> {
     assertCall(call)
-    const item = await retryRead(() => call.client.getFile(fileId), sleepOf(call))
-    if (!withinFolders(item, call.connection.folderIds)) throw new BoxOperationError('outside_boundary', BOX_MESSAGES.outside)
+    const item = await loadBoxFile(call, fileId)
     if (item.size > call.connection.maxBytes) throw new BoxOperationError('too_large', BOX_MESSAGES.tooLarge)
     if (!allowedExtensions(call).has(extensionOf(item.name))) throw new BoxOperationError('unsupported', BOX_MESSAGES.unsupported)
     const version = item.version
     const bytes = await retryRead(() => call.client.download(fileId, version), sleepOf(call))
     if (bytes.length > call.connection.maxBytes) throw new BoxOperationError('too_large', BOX_MESSAGES.tooLarge)
+    await loadBoxFile(call, fileId)
     const extract = call.extract ?? defaultTextExtractor
     const text = await extract(item, bytes)
     if (!text.trim()) throw new BoxOperationError('unreadable', BOX_MESSAGES.unreadable)
@@ -400,6 +417,7 @@ export async function ingestBox(
             }
             try {
                 const bytes = await retryRead(() => call.client.download(item.id, pinned || item.version), sleepOf(call))
+                await loadBoxFile(call, item.id)
                 if (bytes.length > call.connection.maxBytes) {
                     skipped.push({ fileId: item.id, code: 'too_large' })
                     continue
@@ -478,15 +496,18 @@ export async function createBoxFile(call: BoxCall, input: { folderId: string; na
     if (!input.bytes.length) throw new BoxOperationError('bad_input', BOX_MESSAGES.emptyFile)
     if (input.bytes.length > call.connection.maxBytes) throw new BoxOperationError('too_large', BOX_MESSAGES.tooLarge)
     const identity = await actor(call)
-    const folder = await retryRead(() => call.client.getFolder(input.folderId), sleepOf(call))
-    if (!withinFolders(folder, call.connection.folderIds)) throw new BoxOperationError('outside_boundary', BOX_MESSAGES.outside)
+    await loadBoxFolder(call, input.folderId)
     const existing = await retryRead(() => call.client.findByName(input.folderId, input.name), sleepOf(call))
     if (existing) {
         throw new BoxOperationError('conflict', BOX_MESSAGES.nameConflict, {
             audit: audit('upload', existing.id, 'conflict', identity, call.workspaceId)
         })
     }
-    const send = () => call.client.uploadNew({ folderId: input.folderId, name: input.name, bytes: input.bytes })
+    const send = async () => {
+        await loadBoxFolder(call, input.folderId)
+        const created = await call.client.uploadNew({ folderId: input.folderId, name: input.name, bytes: input.bytes })
+        return assertBoxItem(call, created, 'file')
+    }
     try {
         const created = await send()
         return {
@@ -503,6 +524,7 @@ export async function createBoxFile(call: BoxCall, input: { folderId: string; na
         if (!box.uncertain) throw box
         const found = await retryRead(() => call.client.findByName(input.folderId, input.name), sleepOf(call))
         if (found && sameBytes(found, input.bytes)) {
+            assertBoxItem(call, found, 'file')
             return {
                 reference: toBoxReference(found, call.connection),
                 audit: audit('upload', found.id, 'reconciled', identity, call.workspaceId)
@@ -538,13 +560,17 @@ export async function updateBoxFile(call: BoxCall, input: { fileId: string; byte
     if (!input.bytes.length) throw new BoxOperationError('bad_input', BOX_MESSAGES.emptyFile)
     if (input.bytes.length > call.connection.maxBytes) throw new BoxOperationError('too_large', BOX_MESSAGES.tooLarge)
     const identity = await actor(call)
-    const current = await retryRead(() => call.client.getFile(input.fileId), sleepOf(call))
-    if (!withinFolders(current, call.connection.folderIds)) throw new BoxOperationError('outside_boundary', BOX_MESSAGES.outside)
-    const send = () => call.client.uploadVersion({ fileId: input.fileId, bytes: input.bytes, etag: current.etag, name: input.name })
+    const current = await loadBoxFile(call, input.fileId)
     const conflict = (): never => {
         throw new BoxOperationError('conflict', BOX_MESSAGES.versionConflict, {
             audit: audit('upload_version', input.fileId, 'conflict', identity, call.workspaceId)
         })
+    }
+    const send = async () => {
+        const latest = await loadBoxFile(call, input.fileId)
+        if (latest.etag !== current.etag) conflict()
+        const updated = await call.client.uploadVersion({ fileId: input.fileId, bytes: input.bytes, etag: latest.etag, name: input.name })
+        return assertBoxItem(call, updated, 'file')
     }
     try {
         const updated = await send()
@@ -556,7 +582,7 @@ export async function updateBoxFile(call: BoxCall, input: { fileId: string; byte
         const box = asBoxError(error)
         if (box.code === 'conflict') conflict()
         if (!box.uncertain) throw box
-        const latest = await retryRead(() => call.client.getFile(input.fileId), sleepOf(call))
+        const latest = await loadBoxFile(call, input.fileId)
         if (sameBytes(latest, input.bytes) && latest.etag !== current.etag) {
             return {
                 reference: toBoxReference(latest, call.connection),

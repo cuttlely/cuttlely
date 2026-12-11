@@ -1,5 +1,6 @@
 // Box processed and unchanged counts follow the fingerprint comparison, summed across every Box source.
 import { api, check, WS } from './lib.mjs'
+import * as etlStore from '../store.mjs'
 
 const settings = { batchSize: 8, concurrency: 1, maxRetries: 0, maxErrors: 5 }
 
@@ -44,8 +45,27 @@ const catalogs = {
     'src-b': [{ fileId: 'b1', version: 'v1' }]
 }
 
+let guardScan = 'first'
+
 const box = {
     async init(nodeData) {
+        if (nodeData.id === 'box-guard') {
+            if (nodeData.inputs?.selectedFiles === 'file-bad') throw new Error('unreadable')
+            if (nodeData.inputs?.boxMetadataOnly) {
+                const plan = []
+                plan.boxFiles =
+                    guardScan === 'first'
+                        ? [
+                              { fileId: 'file-ok', version: 'v1' },
+                              { fileId: 'file-gone', version: 'v1' }
+                          ]
+                        : [{ fileId: 'file-bad', version: 'v2' }]
+                plan.boxCounts = { processed: 99, unchanged: 0 }
+                return plan
+            }
+            const fileId = String(nodeData.inputs?.selectedFiles || '')
+            return [{ pageContent: `text ${fileId}`, metadata: { source: fileId } }]
+        }
         const catalog = catalogs[nodeData.id] || catalogs.repeat
         if (nodeData.inputs?.boxMetadataOnly) {
             const plan = []
@@ -123,6 +143,30 @@ function counted(detail, processed, unchanged) {
             'two unchanged Box sources add their skips',
             counted(summedAgain, 0, 3),
             JSON.stringify({ status: summedAgain.status, error: summedAgain.error, box: summedAgain.counters?.box })
+        )
+
+        const guardSaved = await api.recordVersion({
+            workspaceId: WS,
+            id: 'box-guard',
+            name: 'Box guard',
+            flowData: flow(['box-guard'], 'box-guard')
+        })
+        check('a guarded Box pipeline compiles', guardSaved.problems.length === 0, guardSaved.problems.join('; '))
+        const indexed = await finish('box-guard')
+        check(
+            'the guarded pipeline indexes both files first',
+            indexed.status === 'succeeded' && indexed.counters?.box?.processed === 2,
+            JSON.stringify({ status: indexed.status, error: indexed.error, box: indexed.counters?.box })
+        )
+        guardScan = 'second'
+        const held = await finish('box-guard')
+        const heldSources = (await etlStore.all('SELECT source_id FROM records WHERE pipeline_id = ?', ['box-guard'])).map(
+            (row) => row.source_id
+        )
+        check(
+            'an unreadable file leaves a missing sibling indexed',
+            held.status === 'partial' && held.counters?.unitsFailed >= 1 && heldSources.includes('box-guard:file-gone'),
+            JSON.stringify({ status: held.status, error: held.error, failed: held.counters?.unitsFailed, heldSources })
         )
     } finally {
         api.configureRunner({ contextFor: () => ({}) })

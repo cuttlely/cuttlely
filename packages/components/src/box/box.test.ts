@@ -111,6 +111,33 @@ describe('Box workspace and folder boundaries', () => {
         expect(result.text).toBe('pinned text')
     })
 
+    test('a file that moves out of the folder is not returned', async () => {
+        const inside = item({ id: 'file-moved', version: 'version-checked', ancestorIds: ['0', 'folder-a'], parentId: 'folder-a' })
+        const outside = item({
+            id: 'file-moved',
+            version: 'version-checked',
+            ancestorIds: ['0', 'folder-b'],
+            parentId: 'folder-b'
+        })
+        let reads = 0
+        const download = jest.fn(async () => Buffer.from('pinned text'))
+        await expect(
+            readBoxFile(
+                callOf(
+                    clientOf({
+                        getFile: async () => {
+                            reads += 1
+                            return reads === 1 ? inside : outside
+                        },
+                        download
+                    })
+                ),
+                'file-moved'
+            )
+        ).rejects.toMatchObject({ code: 'outside_boundary' })
+        expect(download).toHaveBeenCalledWith('file-moved', 'version-checked')
+    })
+
     test('a file id outside the allowed folders is refused before download', async () => {
         const download = jest.fn()
         const outside = item({ id: 'file-out', ancestorIds: ['0', 'folder-b'], parentId: 'folder-b' })
@@ -546,6 +573,60 @@ describe('Box writes', () => {
         expect(result.reference.version).toBe('v2')
         expect(result.audit.outcome).toBe('reconciled')
         expect(JSON.stringify(result.audit)).not.toContain('updated')
+    })
+
+    test('a folder that moves is not uploaded into', async () => {
+        const inside = item({ id: 'folder-child', type: 'folder', name: 'Nested', parentId: 'folder-a', ancestorIds: ['0', 'folder-a'] })
+        const outside = item({
+            id: 'folder-child',
+            type: 'folder',
+            name: 'Nested',
+            parentId: 'folder-b',
+            ancestorIds: ['0', 'folder-b']
+        })
+        let reads = 0
+        const uploadNew = jest.fn()
+        await expect(
+            createBoxFile(
+                callOf(
+                    clientOf({
+                        getFolder: async () => {
+                            reads += 1
+                            return reads === 1 ? inside : outside
+                        },
+                        uploadNew
+                    }),
+                    {},
+                    { allowWrites: true }
+                ),
+                { folderId: 'folder-child', name: 'new.txt', bytes: Buffer.from('hello') }
+            )
+        ).rejects.toMatchObject({ code: 'outside_boundary' })
+        expect(uploadNew).not.toHaveBeenCalled()
+    })
+
+    test('a file that moves is not given another version', async () => {
+        const inside = item({ id: 'file-1', etag: '1', ancestorIds: ['0', 'folder-a'], parentId: 'folder-a' })
+        const outside = item({ id: 'file-1', etag: '1', ancestorIds: ['0', 'folder-b'], parentId: 'folder-b' })
+        let reads = 0
+        const uploadVersion = jest.fn()
+        await expect(
+            updateBoxFile(
+                callOf(
+                    clientOf({
+                        getFile: async () => {
+                            reads += 1
+                            return reads === 1 ? inside : outside
+                        },
+                        uploadVersion
+                    }),
+                    {},
+                    { allowWrites: true }
+                ),
+                { fileId: 'file-1', bytes: Buffer.from('updated') }
+            )
+        ).rejects.toMatchObject({ code: 'outside_boundary' })
+        expect(uploadVersion).not.toHaveBeenCalled()
     })
 })
 
