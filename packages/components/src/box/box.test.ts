@@ -605,6 +605,38 @@ describe('Box writes', () => {
         expect(uploadNew).not.toHaveBeenCalled()
     })
 
+    test('a subfolder that moves during the upload is reported afterwards', async () => {
+        const uploadNew = jest.fn(async () =>
+            item({
+                id: 'file-new',
+                name: 'new.txt',
+                parentId: 'folder-b',
+                ancestorIds: ['0', 'folder-b']
+            })
+        )
+        await expect(
+            createBoxFile(
+                callOf(
+                    clientOf({
+                        getFolder: async () =>
+                            item({
+                                id: 'folder-child',
+                                type: 'folder',
+                                name: 'Nested',
+                                parentId: 'folder-a',
+                                ancestorIds: ['0', 'folder-a']
+                            }),
+                        uploadNew
+                    }),
+                    {},
+                    { allowWrites: true }
+                ),
+                { folderId: 'folder-child', name: 'new.txt', bytes: Buffer.from('hello') }
+            )
+        ).rejects.toMatchObject({ code: 'outside_boundary' })
+        expect(uploadNew).toHaveBeenCalledTimes(1)
+    })
+
     test('a file that moves is not given another version', async () => {
         const inside = item({ id: 'file-1', etag: '1', ancestorIds: ['0', 'folder-a'], parentId: 'folder-a' })
         const outside = item({ id: 'file-1', etag: '1', ancestorIds: ['0', 'folder-b'], parentId: 'folder-b' })
@@ -627,6 +659,34 @@ describe('Box writes', () => {
             )
         ).rejects.toMatchObject({ code: 'outside_boundary' })
         expect(uploadVersion).not.toHaveBeenCalled()
+    })
+
+    test('a move during a version upload is rejected with the etag precondition', async () => {
+        const uploadVersion = jest.fn(async (input: { etag: string }) => {
+            expect(input.etag).toBe('1')
+            throw new BoxOperationError('conflict', BOX_MESSAGES.versionConflict)
+        })
+        await expect(
+            updateBoxFile(callOf(clientOf({ uploadVersion }), {}, { allowWrites: true }), {
+                fileId: 'file-1',
+                bytes: Buffer.from('updated')
+            })
+        ).rejects.toMatchObject({ code: 'conflict' })
+        expect(uploadVersion).toHaveBeenCalledTimes(1)
+    })
+
+    test('a version upload that returns a moved file is not accepted', async () => {
+        const uploadVersion = jest.fn(async (input: { etag: string }) => {
+            expect(input.etag).toBe('1')
+            return item({ id: 'file-1', etag: '1', parentId: 'folder-b', ancestorIds: ['0', 'folder-b'] })
+        })
+        await expect(
+            updateBoxFile(callOf(clientOf({ uploadVersion }), {}, { allowWrites: true }), {
+                fileId: 'file-1',
+                bytes: Buffer.from('updated')
+            })
+        ).rejects.toMatchObject({ code: 'outside_boundary' })
+        expect(uploadVersion).toHaveBeenCalledTimes(1)
     })
 })
 

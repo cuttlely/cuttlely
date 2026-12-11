@@ -46,9 +46,26 @@ const catalogs = {
 }
 
 let guardScan = 'first'
+let tallyPass = 'first'
 
 const box = {
     async init(nodeData) {
+        if (nodeData.id === 'box-tally') {
+            if (nodeData.inputs?.boxMetadataOnly) {
+                const plan = []
+                plan.boxFiles =
+                    tallyPass === 'first'
+                        ? [
+                              { fileId: 'file-new', version: 'v1' },
+                              { fileId: 'file-stay', version: 'v1' }
+                          ]
+                        : [{ fileId: 'file-stay', version: 'v1' }]
+                plan.boxCounts = { processed: 99, unchanged: 0, skipped: tallyPass === 'first' ? 1 : 0 }
+                return plan
+            }
+            const fileId = String(nodeData.inputs?.selectedFiles || '')
+            return [{ pageContent: `text ${fileId}`, metadata: { source: fileId } }]
+        }
         if (nodeData.id === 'box-guard') {
             if (nodeData.inputs?.selectedFiles === 'file-bad') throw new Error('unreadable')
             if (nodeData.inputs?.boxMetadataOnly) {
@@ -165,8 +182,49 @@ function counted(detail, processed, unchanged) {
         )
         check(
             'an unreadable file leaves a missing sibling indexed',
-            held.status === 'partial' && held.counters?.unitsFailed >= 1 && heldSources.includes('box-guard:file-gone'),
-            JSON.stringify({ status: held.status, error: held.error, failed: held.counters?.unitsFailed, heldSources })
+            held.status === 'partial' &&
+                held.counters?.box?.failed === 1 &&
+                held.counters?.box?.removed === 0 &&
+                held.summary?.box?.failed === 1 &&
+                heldSources.includes('box-guard:file-gone'),
+            JSON.stringify({ status: held.status, error: held.error, box: held.counters?.box, heldSources })
+        )
+
+        const tallySaved = await api.recordVersion({
+            workspaceId: WS,
+            id: 'box-tally',
+            name: 'Box tally',
+            flowData: flow(['box-tally'], 'box-tally')
+        })
+        check('a tally pipeline compiles', tallySaved.problems.length === 0, tallySaved.problems.join('; '))
+        const tallied = await finish('box-tally')
+        check(
+            'a Box run reports processed, unchanged, skipped, failed, and removed',
+            tallied.status === 'succeeded' &&
+                tallied.counters?.box?.processed === 2 &&
+                tallied.counters?.box?.unchanged === 0 &&
+                tallied.counters?.box?.skipped === 1 &&
+                tallied.counters?.box?.failed === 0 &&
+                tallied.counters?.box?.removed === 0 &&
+                tallied.summary?.box?.processed === 2 &&
+                tallied.summary?.box?.skipped === 1 &&
+                Array.isArray(tallied.summary?.box?.removedIds) &&
+                tallied.summary.box.removedIds.length === 0,
+            JSON.stringify({ status: tallied.status, error: tallied.error, box: tallied.counters?.box, summary: tallied.summary?.box })
+        )
+        tallyPass = 'second'
+        const dropped = await finish('box-tally')
+        check(
+            'a finished Box scan reports the removed file id',
+            dropped.status === 'succeeded' &&
+                dropped.counters?.box?.processed === 0 &&
+                dropped.counters?.box?.unchanged === 1 &&
+                dropped.counters?.box?.skipped === 0 &&
+                dropped.counters?.box?.failed === 0 &&
+                dropped.counters?.box?.removed === 1 &&
+                dropped.summary?.box?.removedIds?.includes('file-new') &&
+                dropped.counters?.box?.removedIds?.includes('file-new'),
+            JSON.stringify({ status: dropped.status, error: dropped.error, box: dropped.counters?.box, summary: dropped.summary?.box })
         )
     } finally {
         api.configureRunner({ contextFor: () => ({}) })

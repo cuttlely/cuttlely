@@ -178,4 +178,92 @@ describe('Box nested ETL', () => {
             api.configureRunner({ contextFor: () => ({}) })
         }
     })
+
+    it('does not index a file that moves during the download', async () => {
+        const inside = {
+            id: 'file-race',
+            type: 'file',
+            name: 'race.txt',
+            etag: '1',
+            version: 'v1',
+            size: 11,
+            sha1: '',
+            modifiedAt: '2026-01-01T00:00:00Z',
+            parentId: 'folder-a',
+            ancestorIds: ['0', 'folder-a']
+        }
+        const outside = { ...inside, parentId: 'folder-b', ancestorIds: ['0', 'folder-b'] }
+        let reads = 0
+        let downloads = 0
+        const raceCall = {
+            workspaceId: WS,
+            sleep: async () => undefined,
+            connection: call.connection,
+            client: {
+                ...call.client,
+                async listFolder(folderId) {
+                    if (folderId === 'folder-a') return { items: [inside] }
+                    return { items: [] }
+                },
+                async getFile() {
+                    reads += 1
+                    return reads === 1 ? inside : outside
+                },
+                async download() {
+                    downloads += 1
+                    return Buffer.from('moved text')
+                }
+            }
+        }
+        const raceInit = async (nodeData) => {
+            const pinned = typeof nodeData.inputs?.boxPinnedVersion === 'string' ? nodeData.inputs.boxPinnedVersion : ''
+            const selected = nodeData.inputs?.selectedFiles
+            const fileIds = typeof selected === 'string' && selected ? [selected] : undefined
+            const options = {}
+            if (nodeData.inputs?.boxMetadataOnly) options.metadataOnly = true
+            if (pinned) options.pinnedVersion = pinned
+            const result = await ingestBox(raceCall, { fileIds, recursive: false, maxFiles: 100 }, [], options)
+            return documentsForIndex(result)
+        }
+        const etlStore = await import('../packages/etl/store.mjs')
+        api.configureRunner({ contextFor: () => ({ componentNodes: { box: { init: raceInit } }, workspaceId: WS }) })
+        try {
+            const saved = await api.recordVersion({
+                workspaceId: WS,
+                id: 'box-move',
+                name: 'Box move',
+                flowData: {
+                    ...flow,
+                    nodes: flow.nodes.map((node) =>
+                        node.id === 'box-nested'
+                            ? { ...node, id: 'box-move', data: { ...node.data, inputs: { folderIds: 'folder-a' } } }
+                            : node.id === 'vs'
+                            ? { ...node, data: { ...node.data, inputs: { collection: 'box-move' } } }
+                            : node
+                    ),
+                    edges: flow.edges.map((edge) => ({
+                        ...edge,
+                        source: edge.source === 'box-nested' ? 'box-move' : edge.source
+                    }))
+                }
+            })
+            check('a download race pipeline compiles', saved.problems.length === 0, saved.problems.join('; '))
+            const started = await api.startRun('box-move', { mode: 'incremental', settings })
+            await api.waitForIdle()
+            const detail = JSON.parse(JSON.stringify(await api.runDetail(started.id)))
+            const sources = (await etlStore.all('SELECT source_id FROM records WHERE pipeline_id = ?', ['box-move'])).map(
+                (row) => row.source_id
+            )
+            check(
+                'a file that moves during download is not indexed',
+                downloads === 1 &&
+                    detail.counters?.box?.failed === 1 &&
+                    detail.counters?.box?.processed === 0 &&
+                    !sources.includes('box-move:file-race'),
+                JSON.stringify({ downloads, status: detail.status, error: detail.error, box: detail.counters?.box, sources })
+            )
+        } finally {
+            api.configureRunner({ contextFor: () => ({}) })
+        }
+    })
 })

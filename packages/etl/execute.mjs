@@ -176,6 +176,27 @@ async function markSourceSeen(pipelineId, runId, sourceId) {
 
 // A Box file that cannot be read makes the scan incomplete. Every previously indexed file for that
 // loader stays, including one that was missing from this listing, until a later scan finishes.
+function boxTotals(state) {
+    return (state.counters.box ||= { processed: 0, unchanged: 0, skipped: 0, failed: 0, removed: 0, removedIds: [] })
+}
+
+async function boxRemovedFileIds(pipelineId, runId, nodeIds) {
+    if (!nodeIds.length) return []
+    const rows = await etlStore.all(
+        'SELECT DISTINCT source_id FROM records WHERE pipeline_id = ? AND (seen_run IS NULL OR seen_run != ?)',
+        [pipelineId, runId]
+    )
+    const ids = []
+    for (const row of rows) {
+        const sourceId = String(row.source_id || '')
+        for (const nodeId of nodeIds) {
+            const prefix = `${nodeId}:`
+            if (sourceId.startsWith(prefix)) ids.push(sourceId.slice(prefix.length))
+        }
+    }
+    return [...new Set(ids)]
+}
+
 async function keepBoxSources(pipelineId, runId, nodeIds) {
     const ids = new Set()
     for (const row of await etlStore.all('SELECT source_id FROM sources WHERE pipeline_id = ?', [pipelineId])) ids.add(row.source_id)
@@ -566,7 +587,16 @@ async function* produce({ spec, pipeline, run, state, ctx, embedFp, control }) {
             pendingSeed = []
         }
         state.step('load', { status: 'running' })
-        for await (const unit of sourceUnits(source, { ...ctx, pipelineId: pipeline.id, workspaceId: pipeline.workspaceId })) {
+        for await (const unit of sourceUnits(source, {
+            ...ctx,
+            pipelineId: pipeline.id,
+            workspaceId: pipeline.workspaceId,
+            noteBoxScan: ({ nodeId, skipped }) => {
+                const box = boxTotals(state)
+                box.skipped += Number(skipped) || 0
+                ;(state.boxNodes ||= new Set()).add(nodeId)
+            }
+        })) {
             if (control.stopRequested) return
             let resumeAt = null
             if (checkpoint && si === checkpoint.sourceIndex) {
@@ -1022,6 +1052,13 @@ export async function executeRun(runId, { ctx = {}, control = { stopRequested: n
         }
         if (counted.warning) await state.event('warn', 'store', counted.warning)
         if (state.boxHold?.size) await keepBoxSources(pipeline.id, run.id, state.boxHold)
+        if (state.boxNodes?.size) {
+            const open = [...state.boxNodes].filter((nodeId) => !state.boxHold?.has(nodeId))
+            const removedIds = await boxRemovedFileIds(pipeline.id, run.id, open)
+            const box = boxTotals(state)
+            box.removed = removedIds.length
+            box.removedIds = removedIds
+        }
         const finished = await sweep({ pipeline, run, store, state, control, settings })
         if (!finished) {
             const status = control.stopRequested === 'cancel' ? 'cancelled' : 'paused'
@@ -1073,10 +1110,10 @@ async function pump({ spec, pipeline, run, state, ctx, embedFp, control, embedde
     const boxSources = new Set(spec.sources.map((source, index) => (source.nodeName === 'box' ? index : -1)).filter((index) => index >= 0))
     const countBoxUnit = (marker) => {
         if (!boxSources.has(marker.position?.sourceIndex)) return
-        if (marker.kind !== 'unitEnd' && marker.kind !== 'skipped') return
-        const box = (state.counters.box ||= { processed: 0, unchanged: 0 })
+        const box = boxTotals(state)
         if (marker.kind === 'unitEnd') box.processed += 1
-        else box.unchanged += 1
+        else if (marker.kind === 'skipped') box.unchanged += 1
+        else if (marker.kind === 'failed') box.failed += 1
     }
 
     // Applies one record's ledger entry. A chunk-bearing record is written unless the store rejected one of its chunks.

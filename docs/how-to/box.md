@@ -58,7 +58,7 @@ What a finished run does:
 | Result    | Meaning                                                                                                                                                                                                          |
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Processed | New file, or a file whose version changed.                                                                                                                                                                       |
-| Unchanged | Same file id and same version as the previous run. The file is not downloaded again. The pipeline fingerprint for that file is `fileId:version`, and the run result includes the processed and unchanged counts. |
+| Unchanged | Same file id and same version as the previous run. The file is not downloaded again. The pipeline fingerprint for that file is `fileId:version`. A finished run reports processed, unchanged, skipped, failed, and removed. |
 | Skipped   | Unsupported type or over the size limit.                                                                                                                                                                         |
 | Failed    | The file could not be read (encrypted, empty, or access denied). Other indexed files from that loader stay in place, including a file missing from this listing.                                                 |
 | Removed   | The listing finished, and the file is gone or no longer in the allowed folders.                                                                                                                                  |
@@ -77,8 +77,8 @@ You can paste **Previous versions** as a JSON list of `{ "fileId", "version" }` 
 
 On the Box tool, turn on **Allow writes** and choose **Upload new file** or **Upload new version**.
 
--   **Upload new file** needs a destination folder inside the allowed folders and a file name. If that folder already has a file with the same name, Cuttlely does not replace it. You get a conflict instead.
--   **Upload new version** adds a version to an existing file. Cuttlely checks the file is still in the allowed folders before each attempt and sends the etag from that check. If Box says the file changed, Cuttlely reports the conflict and does not add another version. A destination folder that moved is not used.
+-   **Upload new file** needs a destination folder inside the allowed folders, including a subfolder of one of those folders, and a file name. If that folder already has a file with the same name, Cuttlely does not replace it. You get a conflict instead. Cuttlely checks the folder before the upload and checks the created file afterwards. Box's new-file call has no way to require that the folder still sit inside the allowed folders for the whole upload. If a subfolder moves during that short window, the upload can finish and Cuttlely then reports that the file is outside the allowed folders.
+-   **Upload new version** adds a version to an existing file. Cuttlely checks the file is still in the allowed folders before the upload and again on the returned file. It sends `If-Match` with the etag from the check. Moving a file in Box changes that etag, so Box rejects the upload instead of writing it. If Box says the file changed, Cuttlely reports the conflict and does not add another version.
 
 Each successful upload returns the file id, the version, and the Box link. The result records the action, the target id, the outcome, and the Box user id. It does not record the file text or the token.
 
