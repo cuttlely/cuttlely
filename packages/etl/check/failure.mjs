@@ -681,5 +681,100 @@ import { api, check, root, WS } from './lib.mjs'
             JSON.stringify({ status: excess.status, error: excess.error, storeCount: excess.counters.storeCount })
         )
     }
+
+    // A resumed sweep that already deleted a stale batch must not continue without a per-id answer.
+    {
+        const { updateRun } = await import('../runs.mjs')
+        const resumePending = async (pipelineId) => {
+            const latest = stmt('SELECT id FROM runs WHERE pipeline_id = ? ORDER BY created_at DESC LIMIT 1').get(pipelineId)
+            await updateRun(latest.id, {
+                status: 'running',
+                error: null,
+                finishedAt: null,
+                checkpoint: { phase: 'sweep', pendingDeleteIds: [records(pipelineId)[0]] }
+            })
+            const started = await api.resumeInterruptedRuns()
+            if (!started.includes(latest.id)) throw new Error(`resume missed ${latest.id}`)
+            let detail = await api.runDetail(latest.id)
+            while (['queued', 'running', 'pausing', 'cancelling'].includes(detail.status)) {
+                await api.waitForIdle()
+                await new Promise((resolve) => setImmediate(resolve))
+                detail = await api.runDetail(latest.id)
+            }
+            return detail
+        }
+        const stopped = (detail) => detail.status === 'failed' && (detail.counters?.deleted || 0) === 0
+
+        const file = path.join(root, 'e9a-pending-nocount.csv')
+        csv(file, ledger().slice(0, 4))
+        const chroma = createFake(shapeFor('chroma'))
+        api.configureRunner({ contextFor: () => ({ embeddingsDouble: embedder, storeClients: { chroma } }) })
+        const chromaFlow = pineFlow(file, 'x')
+        chromaFlow.nodes[2] = {
+            id: 'vs',
+            data: { name: 'chroma', label: 'Chroma', category: 'Vector Stores', inputs: { collectionName: 'e9a-pending-nocount' } }
+        }
+        await api.recordVersion({ workspaceId: WS, id: 'e9a-pending-nocount', name: 'E9a pending nocount', flowData: chromaFlow })
+        const noCountFirst = await run('e9a-pending-nocount', 'incremental')
+        const noCountServed = served('e9a-pending-nocount').served_version
+        const noCountHeld = await resumePending('e9a-pending-nocount')
+
+        const sharedNs = 'e9a-pending-shared'
+        const sharedStore = countable(sharedNs)
+        api.configureRunner({
+            contextFor: () => ({ embeddingsDouble: embedder, storeClients: { pinecone: sharedStore.fake } })
+        })
+        const sharedFile = path.join(root, 'e9a-pending-shared.csv')
+        csv(sharedFile, ledger().slice(0, 4))
+        await api.recordVersion({
+            workspaceId: WS,
+            id: 'e9a-pending-shared-a',
+            name: 'E9a pending shared a',
+            flowData: pineFlow(sharedFile, sharedNs)
+        })
+        await api.recordVersion({
+            workspaceId: WS,
+            id: 'e9a-pending-shared-b',
+            name: 'E9a pending shared b',
+            flowData: pineFlow(sharedFile, sharedNs)
+        })
+        const sharedFirst = await run('e9a-pending-shared-a', 'incremental')
+        const sharedServed = served('e9a-pending-shared-a').served_version
+        const restoreSharedFetch = failing(sharedStore.fake, 'fetch', '5xx', 2)
+        const sharedHeld = await resumePending('e9a-pending-shared-a')
+        restoreSharedFetch()
+
+        const { t, id } = await setup('pending-both')
+        const bothFirst = await run(id, 'incremental')
+        const bothServed = served(id)
+        const restoreCount = failing(t.fake, 'describeIndexStats', '5xx', 2)
+        const restoreFetch = failing(t.fake, 'fetch', '429', 2)
+        const bothHeld = await resumePending(id)
+        restoreCount()
+        restoreFetch()
+        check(
+            'a resumed sweep with a saved stale batch fails closed without a per-id answer',
+            noCountFirst.status === 'succeeded' &&
+                stopped(noCountHeld) &&
+                /store_count_mismatch/.test(noCountHeld.error || '') &&
+                served('e9a-pending-nocount').served_version === noCountServed &&
+                sharedFirst.status === 'succeeded' &&
+                /shared/.test(sharedFirst.counters.storeCount?.reason || '') &&
+                stopped(sharedHeld) &&
+                /store_count_unverified/.test(sharedHeld.error || '') &&
+                served('e9a-pending-shared-a').served_version === sharedServed &&
+                bothFirst.status === 'succeeded' &&
+                stopped(bothHeld) &&
+                /store_count_unverified: the store count could not be read/.test(bothHeld.error || '') &&
+                /fetch-by-id failed twice/.test(bothHeld.error || '') &&
+                served(id).served_version === bothServed.served_version &&
+                served(id).updated_at === bothServed.updated_at,
+            JSON.stringify({
+                noCount: [noCountFirst.status, noCountHeld.status, noCountHeld.error],
+                shared: [sharedFirst.status, sharedFirst.counters?.storeCount, sharedHeld.status, sharedHeld.error],
+                both: [bothFirst.status, bothHeld.status, bothHeld.error, bothHeld.counters?.deleted]
+            })
+        )
+    }
     api.configureRunner({ contextFor: () => ({}) })
 }
