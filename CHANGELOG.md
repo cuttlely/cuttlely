@@ -8,6 +8,11 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 -   Box can be connected with user OAuth and used from a tool and a document loader. A flow can search, list, and read files inside the folders it is allowed to use. A read downloads the version it checked and returns that same version. A document loader can ingest those files into an ETL pipeline. A file whose id and version match the previous run is not downloaded again. Each file's pipeline fingerprint is `fileId:version`, and the run result includes the processed and unchanged counts. A listing that does not finish, or a file that cannot be read, leaves the indexed collection in place. The run result counts processed, unchanged, skipped, failed, and removed files. A pause or a restart keeps a failed file from dropping the rest of that loader, and removed files are reported only after the sweep finishes. A read or upload checks again that the item is still inside the allowed folders. A version upload sends the etag from that check. A new file can be uploaded into a subfolder; Box cannot lock that folder's place for the whole upload, so a move during that window is reported after the upload. Web links are not treated as files. Each Box request has a timeout, and a download stops once it passes the size limit. Uploads and new versions stay off until the tool turns them on. [Box](docs/how-to/box.md). [#665](https://github.com/cuttlely/cuttlely/issues/665)
 
+### Fixed
+
+-   Dashflows shows how to return from the canvas to the dashboard view and back to Dashflows. Leaving a draft through the return link asks before discarding unsaved edits.
+-   The closed mobile navigation drawer no longer blocks taps on the page.
+
 ## [2.1.0] - 2026-12-11
 
 ### Added
