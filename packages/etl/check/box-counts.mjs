@@ -679,7 +679,7 @@ function counted(detail, processed, unchanged) {
         boxInterrupt = 'crash-sweep-batch'
         const crashBatchHeld = await finish('box-cut-crash-batch')
         check(
-            'a crash after a committed cleanup batch keeps the removal ids',
+            'a crash after the cleanup write commits keeps the removal ids',
             crashBatchHeld.status === 'running' &&
                 crashBatchHeld.counters?.box?.removed === 0 &&
                 (crashBatchHeld.counters?.boxPendingRemoved || []).includes('file-leave') &&

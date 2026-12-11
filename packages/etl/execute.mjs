@@ -241,6 +241,22 @@ async function sweptBoxSourceIds(state, pipelineId, runId, sourceIds) {
     return unique.filter((id) => !kept.has(id))
 }
 
+function sweepBook(state) {
+    return {
+        deleted: state.counters.deleted,
+        pending: Array.isArray(state.counters.boxPendingRemoved) ? [...state.counters.boxPendingRemoved] : undefined,
+        sweep: state.steps.sweep ? { ...state.steps.sweep } : undefined
+    }
+}
+
+function restoreSweepBook(state, book) {
+    state.counters.deleted = book.deleted
+    if (book.pending === undefined) delete state.counters.boxPendingRemoved
+    else state.counters.boxPendingRemoved = book.pending
+    if (book.sweep === undefined) delete state.steps.sweep
+    else state.steps.sweep = book.sweep
+}
+
 function noteCommittedBoxRemovals(state, fileIds) {
     if (!fileIds.length) return
     const kept = new Set(Array.isArray(state.counters.boxPendingRemoved) ? state.counters.boxPendingRemoved : [])
@@ -884,15 +900,21 @@ async function sweep({ pipeline, run, store, state, control, settings, ctx }) {
                 sourceRows.map((row) => row.source_id)
             )
         )
-        await etlStore.tx(async (t) => {
-            await t.run(`DELETE FROM records WHERE pipeline_id = ? AND chunk_id IN (${inList(ids.length)})`, [pipeline.id, ...ids])
-            const ledgerStop = fault(ctx, 'sweepLedger')
-            if (ledgerStop === 'crash') throw new CrashSignal('sweepLedger')
-            noteCommittedBoxRemovals(state, committedFiles)
-            state.counters.deleted += ids.length
-            state.step('sweep', { deleted: state.counters.deleted })
-            await state.persist(true, t)
-        })
+        const book = sweepBook(state)
+        try {
+            await etlStore.tx(async (t) => {
+                await t.run(`DELETE FROM records WHERE pipeline_id = ? AND chunk_id IN (${inList(ids.length)})`, [pipeline.id, ...ids])
+                noteCommittedBoxRemovals(state, committedFiles)
+                state.counters.deleted += ids.length
+                state.step('sweep', { deleted: state.counters.deleted })
+                await state.persist(true, t)
+                const ledgerStop = fault(ctx, 'sweepLedger')
+                if (ledgerStop === 'crash') throw new CrashSignal('sweepLedger')
+            })
+        } catch (error) {
+            restoreSweepBook(state, book)
+            throw error
+        }
         await retrying(() => store.delete(ids), { maxRetries: settings.maxRetries, signal: control.signal })
         const batchStop = fault(ctx, 'sweepBatch')
         if (batchStop === 'pause' || batchStop === 'cancel') control.stopRequested = batchStop
