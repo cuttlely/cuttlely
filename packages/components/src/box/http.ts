@@ -173,12 +173,28 @@ function parseListedItem(value: unknown): BoxItem {
     }
 }
 
+function countField(record: Record<string, unknown> | null, key: string): number | undefined {
+    const value = record?.[key]
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
+}
+
 function parsePage(payload: unknown): BoxPage {
     const record = asRecord(payload)
     if (!record || !Array.isArray(record.entries)) throw new BoxOperationError('scan_incomplete', BOX_MESSAGES.incomplete)
     const items = record.entries.map((entry) => parseListedItem(entry))
     const marker = typeof record.next_marker === 'string' && record.next_marker ? record.next_marker : undefined
     return { items, nextMarker: marker }
+}
+
+// Box search pages by offset, limit, and total_count. Folder listing keeps marker pages.
+function parseSearchPage(payload: unknown): BoxPage {
+    const record = asRecord(payload)
+    if (!record || !Array.isArray(record.entries)) throw new BoxOperationError('scan_incomplete', BOX_MESSAGES.incomplete)
+    const items = record.entries.map((entry) => parseListedItem(entry))
+    const offset = countField(record, 'offset') ?? 0
+    const total = countField(record, 'total_count')
+    const next = total !== undefined && offset + items.length < total ? String(offset + items.length) : undefined
+    return { items, nextMarker: next }
 }
 
 function parseUploaded(payload: unknown): BoxItem {
@@ -324,11 +340,10 @@ export function createBoxHttpClient(args: { accessToken: string; fetch?: FetchIm
             const url = new URL(`${BOX_API_ORIGIN}/2.0/search`)
             url.searchParams.set('query', query)
             url.searchParams.set('ancestor_folder_ids', ancestorFolderIds.join(','))
-            url.searchParams.set('usemarker', 'true')
             url.searchParams.set('limit', String(BOX_PAGE_LIMIT))
+            url.searchParams.set('offset', marker && /^\d+$/.test(marker) ? marker : '0')
             url.searchParams.set('fields', FIELDS)
-            if (marker) url.searchParams.set('marker', marker)
-            return parsePage(await getJson(url.toString()))
+            return parseSearchPage(await getJson(url.toString()))
         },
         async getFile(fileId) {
             return parseFileItem(await getJson(itemUrl('files', fileId)))

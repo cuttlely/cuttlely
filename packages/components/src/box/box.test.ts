@@ -389,6 +389,50 @@ describe('Box ingestion', () => {
         await expect(client.listFolder('folder-a')).resolves.toEqual({ items: [], nextMarker: undefined })
     })
 
+    test('search follows offset and total count across two pages', async () => {
+        const file = (id: string) => ({
+            id,
+            type: 'file',
+            name: `${id}.txt`,
+            etag: '1',
+            file_version: { id: 'v1' },
+            parent: { id: 'folder-a' },
+            path_collection: { entries: [{ id: '0' }, { id: 'folder-a' }] }
+        })
+        const first = Array.from({ length: 100 }, (_, index) => file(`file-${index}`))
+        const urls: string[] = []
+        const fetchImpl = jest.fn(async (url: string) => {
+            const target = String(url)
+            urls.push(target)
+            const ok = (text: string) => ({
+                ok: true,
+                status: 200,
+                headers: { get: () => null as string | null },
+                text: async () => text,
+                arrayBuffer: async () => Buffer.from('')
+            })
+            const parsed = new URL(target)
+            if (parsed.pathname === '/2.0/search') {
+                const offset = Number(parsed.searchParams.get('offset') || '0')
+                const entries = offset === 0 ? first : [file('file-100')]
+                return ok(JSON.stringify({ total_count: 101, limit: 100, offset, entries }))
+            }
+            throw new Error('unexpected request')
+        })
+        const client = createBoxHttpClient({ accessToken: 'synthetic-access', fetch: fetchImpl })
+        const page = await client.search('notes', ['folder-a'])
+        expect(page.items).toHaveLength(100)
+        expect(page.nextMarker).toBe('100')
+        const rest = await client.search('notes', ['folder-a'], page.nextMarker)
+        expect(rest.items.map((item) => item.id)).toEqual(['file-100'])
+        expect(rest.nextMarker).toBeUndefined()
+        const offsets = urls.filter((url) => new URL(url).pathname === '/2.0/search').map((url) => new URL(url).searchParams.get('offset'))
+        expect(offsets).toEqual(['0', '100'])
+        expect(urls.some((url) => new URL(url).searchParams.get('usemarker') === 'true' && new URL(url).pathname === '/2.0/search')).toBe(
+            false
+        )
+    })
+
     test('a complete listing keeps a file, a folder, and a web link', async () => {
         const fetchImpl = jest.fn(async (url: string) => {
             const target = String(url)

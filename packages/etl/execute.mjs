@@ -858,6 +858,8 @@ async function sweep({ pipeline, run, store, state, control, settings, ctx }) {
         state.counters.deleted += ids.length
         state.step('sweep', { deleted: state.counters.deleted })
         await state.persist()
+        const batchStop = fault(ctx, 'sweepBatch')
+        if (batchStop === 'pause' || batchStop === 'cancel') control.stopRequested = batchStop
         await yieldToLoop()
     }
     await etlStore.run('DELETE FROM sources WHERE pipeline_id = ? AND (seen_run IS NULL OR seen_run != ?)', [pipeline.id, run.id])
@@ -1111,15 +1113,20 @@ export async function executeRun(runId, { ctx = {}, control = { stopRequested: n
         if (state.boxKept?.size) {
             for (const sourceId of state.boxKept) await markSourceSeen(pipeline.id, run.id, sourceId)
         }
-        // Candidates stay local until the sweep returns. A pause or a crash while it runs must not
-        // report files as removed while their records are still stored.
-        const removedIds = state.boxNodes.size
-            ? await boxRemovedFileIds(
-                  pipeline.id,
-                  run.id,
-                  [...state.boxNodes].filter((nodeId) => !state.boxHold.has(nodeId))
-              )
-            : null
+        // The candidate ids are saved before any batch is deleted. A pause after a batch commits
+        // must still report those ids when the sweep finishes. They stay off the published counts
+        // until then, because some of the records may still be stored.
+        const storedPending = Array.isArray(state.counters.boxPendingRemoved) ? state.counters.boxPendingRemoved : null
+        const removedIds =
+            storedPending ??
+            (state.boxNodes.size
+                ? await boxRemovedFileIds(
+                      pipeline.id,
+                      run.id,
+                      [...state.boxNodes].filter((nodeId) => !state.boxHold.has(nodeId))
+                  )
+                : null)
+        if (storedPending == null && removedIds?.length) state.counters.boxPendingRemoved = removedIds
         const finished = await sweep({ pipeline, run, store, state, control, settings, ctx })
         if (!finished) {
             const status = control.stopRequested === 'cancel' ? 'cancelled' : 'paused'
@@ -1128,11 +1135,12 @@ export async function executeRun(runId, { ctx = {}, control = { stopRequested: n
             await updateRun(run.id, { status })
             return await getRun(run.id)
         }
-        if (removedIds) {
+        if (removedIds?.length) {
             const box = boxTotals(state)
             box.removed = removedIds.length
             box.removedIds = removedIds
         }
+        delete state.counters.boxPendingRemoved
         fingerprint.storeCount = counted.verifyNext ? STORE_COUNT_VERIFY : STORE_COUNT_MARK
         await setServedVersion(pipeline.id, run.version, JSON.stringify(fingerprint))
         state.checkpoint = { phase: 'done' }

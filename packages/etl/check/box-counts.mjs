@@ -60,7 +60,8 @@ const durable = {
     'box-pause': { pass: 'first', badReads: 0 },
     'box-restart': { pass: 'first', badReads: 0 },
     'box-cut': { pass: 'first', badReads: 0 },
-    'box-cut-crash': { pass: 'first', badReads: 0 }
+    'box-cut-crash': { pass: 'first', badReads: 0 },
+    'box-cut-batch': { pass: 'first', badReads: 0 }
 }
 
 const box = {
@@ -268,6 +269,10 @@ function counted(detail, processed, unchanged) {
                 sweep() {
                     if (boxInterrupt === 'pause-sweep') return 'pause'
                     if (boxInterrupt === 'crash-sweep') throw new CrashSignal('sweep')
+                    return undefined
+                },
+                sweepBatch() {
+                    if (boxInterrupt === 'pause-sweep-batch') return 'pause'
                     return undefined
                 },
                 afterUnit(item) {
@@ -597,6 +602,55 @@ function counted(detail, processed, unchanged) {
                 error: crashDone.error,
                 box: crashDone.counters?.box,
                 summary: crashDone.summary?.box
+            })
+        )
+
+        const batchSaved = await api.recordVersion({
+            workspaceId: WS,
+            id: 'box-cut-batch',
+            name: 'Box cut batch',
+            flowData: flow(['box-cut-batch'], 'box-cut-batch')
+        })
+        check('a sweep batch pipeline compiles', batchSaved.problems.length === 0, batchSaved.problems.join('; '))
+        const batchIndexed = await finish('box-cut-batch')
+        check(
+            'the sweep batch pipeline indexes both files first',
+            batchIndexed.status === 'succeeded' && batchIndexed.counters?.box?.processed === 2,
+            JSON.stringify({ status: batchIndexed.status, error: batchIndexed.error, box: batchIndexed.counters?.box })
+        )
+        durable['box-cut-batch'].pass = 'second'
+        boxInterrupt = 'pause-sweep-batch'
+        const batchPaused = await finish('box-cut-batch')
+        check(
+            'a sweep that pauses after a batch commits keeps the removal ids and does not publish them yet',
+            batchPaused.status === 'paused' &&
+                batchPaused.counters?.box?.removed === 0 &&
+                !(batchPaused.counters?.box?.removedIds || []).includes('file-leave') &&
+                (batchPaused.counters?.boxPendingRemoved || []).includes('file-leave') &&
+                !(await sourceIds('box-cut-batch')).includes('box-cut-batch:file-leave'),
+            JSON.stringify({
+                status: batchPaused.status,
+                error: batchPaused.error,
+                box: batchPaused.counters?.box,
+                pending: batchPaused.counters?.boxPendingRemoved
+            })
+        )
+        boxInterrupt = ''
+        await api.resumeRun(batchPaused.id)
+        await api.waitForIdle()
+        const batchDone = JSON.parse(JSON.stringify(await api.runDetail(batchPaused.id)))
+        check(
+            'a sweep that finishes after a committed batch reports the removed file',
+            batchDone.status === 'succeeded' &&
+                batchDone.counters?.box?.removed === 1 &&
+                batchDone.counters?.box?.removedIds?.includes('file-leave') &&
+                batchDone.summary?.box?.removedIds?.includes('file-leave') &&
+                !batchDone.counters?.boxPendingRemoved,
+            JSON.stringify({
+                status: batchDone.status,
+                error: batchDone.error,
+                box: batchDone.counters?.box,
+                summary: batchDone.summary?.box
             })
         )
 

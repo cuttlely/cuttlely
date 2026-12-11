@@ -65,7 +65,7 @@ export function createBoxTools(call: BoxCall, actions: string[]): DynamicStructu
                     'Search files inside the folders this flow is allowed to use. Results include the file id, name, version, and link.',
                 schema: z.object({
                     query: z.string().describe('Words to search for'),
-                    pageToken: z.string().optional().describe('Marker from the previous page')
+                    pageToken: z.string().optional().describe('Offset token from the previous search page')
                 }),
                 run: async (input) => {
                     const args = input as { query: string; pageToken?: string }
