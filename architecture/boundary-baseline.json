@@ -1304,6 +1304,36 @@
             "to": "packages/components/src/index.ts"
         },
         {
+            "from": "packages/server/src/services/dashflows/audit.ts",
+            "to": "packages/server/src/utils/logger.ts",
+            "reason": "Grasp Dashflows integrates audited team routes, versioned SQL datasets, the existing harness model and the shared authenticated UI client."
+        },
+        {
+            "from": "packages/server/src/services/dashflows/datasets.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Grasp Dashflows integrates audited team routes, versioned SQL datasets, the existing harness model and the shared authenticated UI client."
+        },
+        {
+            "from": "packages/server/src/services/dashflows/datasets.ts",
+            "to": "packages/server/src/services/pinned-queries/index.ts",
+            "reason": "Grasp Dashflows integrates audited team routes, versioned SQL datasets, the existing harness model and the shared authenticated UI client."
+        },
+        {
+            "from": "packages/server/src/services/dashflows/datasets.ts",
+            "to": "packages/server/src/services/pinned-queries/sql.ts",
+            "reason": "Grasp Dashflows integrates audited team routes, versioned SQL datasets, the existing harness model and the shared authenticated UI client."
+        },
+        {
+            "from": "packages/server/src/services/dashflows/datasets.ts",
+            "to": "packages/server/src/utils/getRunningExpressApp.ts",
+            "reason": "Grasp Dashflows integrates audited team routes, versioned SQL datasets, the existing harness model and the shared authenticated UI client."
+        },
+        {
+            "from": "packages/server/src/services/dashflows/export.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Grasp Dashflows integrates audited team routes, versioned SQL datasets, the existing harness model and the shared authenticated UI client."
+        },
+        {
             "from": "packages/server/src/services/dashflows/index.ts",
             "to": "packages/server/src/errors/appError/index.ts",
             "reason": "Dashflows reuses the existing authenticated API client, report renderer, authorization hook, server errors and logger."
@@ -1312,6 +1342,16 @@
             "from": "packages/server/src/services/dashflows/index.ts",
             "to": "packages/server/src/utils/logger.ts",
             "reason": "Dashflows reuses the existing authenticated API client, report renderer, authorization hook, server errors and logger."
+        },
+        {
+            "from": "packages/server/src/services/dashflows/proposal.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Grasp Dashflows integrates audited team routes, versioned SQL datasets, the existing harness model and the shared authenticated UI client."
+        },
+        {
+            "from": "packages/server/src/services/dashflows/proposal.ts",
+            "to": "packages/server/src/services/credentials/index.ts",
+            "reason": "Grasp Dashflows integrates audited team routes, versioned SQL datasets, the existing harness model and the shared authenticated UI client."
         },
         {
             "from": "packages/server/src/services/dataset/index.test.ts",
@@ -2885,6 +2925,36 @@
             "reason": "Dashflows reuses the existing authenticated API client, report renderer, authorization hook, server errors and logger."
         },
         {
+            "from": "packages/ui/src/views/dashflows/AssistedDashboard.jsx",
+            "to": "packages/ui/src/api/client.js",
+            "reason": "Grasp Dashflows integrates audited team routes, versioned SQL datasets, the existing harness model and the shared authenticated UI client."
+        },
+        {
+            "from": "packages/ui/src/views/dashflows/AssistedDashboard.test.js",
+            "to": "packages/ui/src/api/client.js",
+            "reason": "Grasp Dashflows integrates audited team routes, versioned SQL datasets, the existing harness model and the shared authenticated UI client."
+        },
+        {
+            "from": "packages/ui/src/views/dashflows/DatasetEditor.jsx",
+            "to": "packages/ui/src/api/client.js",
+            "reason": "Grasp Dashflows integrates audited team routes, versioned SQL datasets, the existing harness model and the shared authenticated UI client."
+        },
+        {
+            "from": "packages/ui/src/views/dashflows/DatasetEditor.jsx",
+            "to": "packages/ui/src/store/context/ConfigContext.jsx",
+            "reason": "Grasp Dashflows integrates audited team routes, versioned SQL datasets, the existing harness model and the shared authenticated UI client."
+        },
+        {
+            "from": "packages/ui/src/views/dashflows/EditWithAI.jsx",
+            "to": "packages/ui/src/api/client.js",
+            "reason": "Grasp Dashflows integrates audited team routes, versioned SQL datasets, the existing harness model and the shared authenticated UI client."
+        },
+        {
+            "from": "packages/ui/src/views/dashflows/EditWithAI.test.js",
+            "to": "packages/ui/src/api/client.js",
+            "reason": "Grasp Dashflows integrates audited team routes, versioned SQL datasets, the existing harness model and the shared authenticated UI client."
+        },
+        {
             "from": "packages/ui/src/views/dashflows/index.jsx",
             "to": "packages/ui/src/api/client.js",
             "reason": "Dashflows reuses the existing authenticated API client, report renderer, authorization hook, server errors and logger."
@@ -2898,6 +2968,11 @@
             "from": "packages/ui/src/views/dashflows/index.jsx",
             "to": "packages/ui/src/store/context/ConfigContext.jsx",
             "reason": "Dashflows reads the public DASH_FLOWS config flag; public settings reuses dashFlowsEnabled."
+        },
+        {
+            "from": "packages/ui/src/views/dashflows/PublishedDashboards.jsx",
+            "to": "packages/ui/src/api/client.js",
+            "reason": "Grasp Dashflows integrates audited team routes, versioned SQL datasets, the existing harness model and the shared authenticated UI client."
         },
         {
             "from": "packages/ui/src/views/etl/index.jsx",

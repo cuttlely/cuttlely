@@ -620,6 +620,8 @@
                 "packages/ui/src/ui-component/extended/EnhancedStatusMessages.jsx",
                 "packages/server/src/routes/dashflows/**",
                 "packages/server/src/services/dashflows/**",
+                "packages/server/src/database/entities/DashDatasetVersion.ts",
+                "packages/server/src/database/migrations/AddDashDatasetVersion.ts",
                 "packages/ui/src/views/dashflows/**"
             ],
             "entryPoints": [
@@ -661,7 +663,10 @@
                 "packages/components/nodes/tools/WebBrowser/sourcePage.ts",
                 "packages/server/src/routes/dashflows/index.ts",
                 "packages/server/src/services/dashflows/index.ts",
-                "packages/ui/src/views/dashflows/index.jsx"
+                "packages/ui/src/views/dashflows/index.jsx",
+                "packages/ui/src/views/dashflows/DatasetEditor.jsx",
+                "packages/server/src/database/entities/DashDatasetVersion.ts",
+                "packages/server/src/database/migrations/AddDashDatasetVersion.ts"
             ]
         },
         {
