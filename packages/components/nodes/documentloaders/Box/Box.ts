@@ -221,13 +221,18 @@ class Box_DocumentLoaders implements INode {
                 return files
             }
             const result = await ingestBox(call, selection, previous, pinnedVersion ? { pinnedVersion } : undefined)
-            let docs: IDocument[] & { boxCounts?: typeof result.counts; boxFiles?: typeof result.outcomes } = documentsForIndex(result)
-            if (textSplitter && docs.length) docs = await textSplitter.splitDocuments(docs)
+            type BoxDocs = IDocument[] & {
+                boxCounts?: typeof result.counts
+                boxFiles?: typeof result.outcomes
+                boxFileOutcome?: string
+            }
+            let docs: BoxDocs = documentsForIndex(result)
+            if (textSplitter && docs.length) docs = (await textSplitter.splitDocuments(docs)) as BoxDocs
             const parsedMetadata = metadata ? (typeof metadata === 'object' ? metadata : JSON.parse(metadata)) : undefined
             docs = docs.map((doc) => ({
                 ...doc,
                 metadata: _omitMetadataKeys === '*' ? { ...parsedMetadata } : omit({ ...doc.metadata, ...parsedMetadata }, omitMetadataKeys)
-            }))
+            })) as BoxDocs
             docs.boxCounts = result.counts
             docs.boxFiles = result.outcomes
             const onlyFile = fileIds?.length === 1 ? fileIds[0] : ''
