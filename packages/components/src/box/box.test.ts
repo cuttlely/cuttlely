@@ -333,7 +333,12 @@ describe('Box ingestion', () => {
         expect(result.outcomes).toEqual([{ fileId: 'file-same', version: 'v1', outcome: 'unchanged' }])
     })
 
-    test.each(['{}', '{"entries":null}'])('a malformed listing page %s leaves indexed files in place', async (body) => {
+    test.each([
+        '{}',
+        '{"entries":null}',
+        '{"entries":[{"id":"file-1"}]}',
+        '{"entries":[{"id":"file-1","type":"file","name":"notes.txt"}]}'
+    ])('a malformed listing page %s leaves indexed files in place', async (body) => {
         const fetchImpl = jest.fn(async (url: string) => {
             const target = String(url)
             const ok = (text: string) => ({
@@ -381,6 +386,67 @@ describe('Box ingestion', () => {
             })
         })
         await expect(client.listFolder('folder-a')).resolves.toEqual({ items: [], nextMarker: undefined })
+    })
+
+    test('a complete listing keeps a file, a folder, and a web link', async () => {
+        const fetchImpl = jest.fn(async (url: string) => {
+            const target = String(url)
+            const ok = (text: string) => ({
+                ok: true,
+                status: 200,
+                headers: { get: () => null as string | null },
+                text: async () => text,
+                arrayBuffer: async () => Buffer.from('')
+            })
+            if (target.includes('/users/me')) return ok('{"id":"box-user-1"}')
+            if (target.includes('/folders/folder-a/items')) {
+                return ok(
+                    JSON.stringify({
+                        entries: [
+                            {
+                                id: 'file-1',
+                                type: 'file',
+                                name: 'notes.txt',
+                                etag: '1',
+                                file_version: { id: 'v1' },
+                                parent: { id: 'folder-a' },
+                                path_collection: { entries: [{ id: '0' }, { id: 'folder-a' }] }
+                            },
+                            {
+                                id: 'folder-child',
+                                type: 'folder',
+                                name: 'Notes',
+                                parent: { id: 'folder-a' },
+                                path_collection: { entries: [{ id: '0' }, { id: 'folder-a' }] }
+                            },
+                            {
+                                id: 'link-1',
+                                type: 'web_link',
+                                name: 'bookmark',
+                                parent: { id: 'folder-a' },
+                                path_collection: { entries: [{ id: '0' }, { id: 'folder-a' }] }
+                            }
+                        ]
+                    })
+                )
+            }
+            if (target.includes('/folders/folder-a')) {
+                return ok(
+                    JSON.stringify({
+                        id: 'folder-a',
+                        type: 'folder',
+                        name: 'Allowed',
+                        etag: '1',
+                        parent: { id: '0' },
+                        path_collection: { entries: [{ id: '0' }] }
+                    })
+                )
+            }
+            throw new Error('unexpected request')
+        })
+        const listed = await listBoxFolder(callOf(createBoxHttpClient({ accessToken: 'synthetic-access', fetch: fetchImpl })), 'folder-a')
+        expect(listed.items.map((entry) => entry.fileId)).toEqual(['file-1', 'folder-child'])
+        expect(JSON.stringify(listed)).not.toContain('link-1')
     })
 
     test('a failed later page does not remove indexed files', async () => {
@@ -871,10 +937,12 @@ describe('Box HTTP errors', () => {
         ['new', 'json'],
         ['new', 'empty-object'],
         ['new', 'empty-entries'],
+        ['new', 'id-only'],
         ['version', 'read'],
         ['version', 'json'],
         ['version', 'empty-object'],
-        ['version', 'empty-entries']
+        ['version', 'empty-entries'],
+        ['version', 'id-only']
     ] as const)('a %s upload with a %s failure is uncertain and reconciled', async (kind, failure) => {
         const bad = {
             ok: true,
@@ -884,6 +952,7 @@ describe('Box HTTP errors', () => {
                 if (failure === 'read') throw new Error('truncated')
                 if (failure === 'empty-object') return '{}'
                 if (failure === 'empty-entries') return '{"entries":[]}'
+                if (failure === 'id-only') return '{"entries":[{"id":"file-1"}]}'
                 return '{'
             },
             arrayBuffer: async () => Buffer.from('')

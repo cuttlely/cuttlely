@@ -100,10 +100,60 @@ function parseItem(value: unknown): BoxItem {
     }
 }
 
+function textField(record: Record<string, unknown> | null, key: string): string {
+    const value = record?.[key]
+    return typeof value === 'string' ? value : ''
+}
+
+function ancestorIdsOf(record: Record<string, unknown>): string[] | null {
+    const path = asRecord(record.path_collection)
+    if (!path || !Array.isArray(path.entries)) return null
+    const ids: string[] = []
+    for (const entry of path.entries) {
+        const row = asRecord(entry)
+        const id = textField(row, 'id')
+        if (!id) return null
+        ids.push(id)
+    }
+    return ids
+}
+
+function withParent(ancestorIds: string[], parentId: string): string[] {
+    if (parentId && !ancestorIds.includes(parentId)) ancestorIds.push(parentId)
+    return ancestorIds
+}
+
+function parseListedItem(value: unknown): BoxItem {
+    const record = asRecord(value)
+    const id = textField(record, 'id')
+    const type = textField(record, 'type')
+    const name = textField(record, 'name')
+    const ancestorIds = record ? ancestorIdsOf(record) : null
+    if (!id || !type || !name || !ancestorIds) throw new BoxOperationError('scan_incomplete', BOX_MESSAGES.incomplete)
+    const parentId = textField(asRecord(record?.parent), 'id')
+    const versionRecord = asRecord(record?.file_version)
+    const etag = textField(record, 'etag')
+    const versionId = textField(versionRecord, 'id')
+    if (type === 'file' && !etag && !versionId) throw new BoxOperationError('scan_incomplete', BOX_MESSAGES.incomplete)
+    const size = typeof record?.size === 'number' && Number.isFinite(record.size) ? record.size : 0
+    return {
+        id,
+        type,
+        name,
+        etag,
+        version: versionId || etag || '0',
+        size,
+        sha1: textField(record, 'sha1'),
+        modifiedAt: textField(record, 'modified_at'),
+        parentId,
+        ancestorIds: withParent(ancestorIds, parentId)
+    }
+}
+
 function parsePage(payload: unknown): BoxPage {
     const record = asRecord(payload)
     if (!record || !Array.isArray(record.entries)) throw new BoxOperationError('scan_incomplete', BOX_MESSAGES.incomplete)
-    const items = record.entries.map((entry) => parseItem(entry))
+    const items = record.entries.map((entry) => parseListedItem(entry))
     const marker = typeof record.next_marker === 'string' && record.next_marker ? record.next_marker : undefined
     return { items, nextMarker: marker }
 }
@@ -111,11 +161,29 @@ function parsePage(payload: unknown): BoxPage {
 function parseUploaded(payload: unknown): BoxItem {
     const record = asRecord(payload)
     const entries = record?.entries
-    if (!Array.isArray(entries) || !entries.length) throw new BoxOperationError('transient', BOX_MESSAGES.transient, { uncertain: true })
-    try {
-        return parseItem(entries[0])
-    } catch {
-        throw new BoxOperationError('transient', BOX_MESSAGES.transient, { uncertain: true })
+    if (!Array.isArray(entries) || !entries.length) throw uncertainUpload()
+    const entry = asRecord(entries[0])
+    const id = textField(entry, 'id')
+    const name = textField(entry, 'name')
+    const ancestorIds = entry ? ancestorIdsOf(entry) : null
+    const parentId = textField(asRecord(entry?.parent), 'id')
+    const etag = textField(entry, 'etag')
+    const versionId = textField(asRecord(entry?.file_version), 'id')
+    if (!entry || !id || textField(entry, 'type') !== 'file' || !name || !ancestorIds || !parentId || (!etag && !versionId)) {
+        throw uncertainUpload()
+    }
+    const size = typeof entry.size === 'number' && Number.isFinite(entry.size) ? entry.size : 0
+    return {
+        id,
+        type: 'file',
+        name,
+        etag,
+        version: versionId || etag,
+        size,
+        sha1: textField(entry, 'sha1'),
+        modifiedAt: textField(entry, 'modified_at'),
+        parentId,
+        ancestorIds: withParent(ancestorIds, parentId)
     }
 }
 
