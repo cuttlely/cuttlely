@@ -454,7 +454,8 @@ export async function ingestBox(
     const keepIds = new Set<string>([
         ...listed.map((item) => item.id),
         ...unchangedItems.map((item) => item.id),
-        ...kept.map((row) => row.item.id)
+        ...kept.map((row) => row.item.id),
+        ...skipped.map((row) => row.fileId)
     ])
     const deleteIndexed = status === 'complete' && !block
     const removedIds = deleteIndexed ? previous.map((row) => row.fileId).filter((id) => !keepIds.has(id)) : []
@@ -477,14 +478,18 @@ export async function ingestBox(
 
 export function documentsForIndex(
     result: IngestResult
-): BoxDocument[] & { boxCounts: IngestResult['counts']; boxFiles: IngestResult['outcomes'] } {
+): BoxDocument[] & { boxCounts: IngestResult['counts']; boxFiles: IngestResult['outcomes']; boxSkippedIds?: string[] } {
     if (!result.deleteIndexed) {
         const encrypted = result.failures.some(
             (row) => row.code === 'encrypted' || row.code === 'unreadable' || row.code === 'access_denied'
         )
         throw new BoxOperationError('scan_incomplete', encrypted ? BOX_MESSAGES.blocked : BOX_MESSAGES.incomplete)
     }
-    const docs = result.documents as BoxDocument[] & { boxCounts: IngestResult['counts']; boxFiles: IngestResult['outcomes'] }
+    const docs = result.documents as BoxDocument[] & {
+        boxCounts: IngestResult['counts']
+        boxFiles: IngestResult['outcomes']
+        boxSkippedIds?: string[]
+    }
     docs.boxCounts = result.counts
     docs.boxFiles = result.outcomes
     return docs

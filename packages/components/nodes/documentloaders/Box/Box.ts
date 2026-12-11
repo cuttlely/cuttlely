@@ -218,6 +218,7 @@ class Box_DocumentLoaders implements INode {
                 const files = documentsForIndex(plan)
                 files.boxCounts = plan.counts
                 files.boxFiles = plan.outcomes
+                files.boxSkippedIds = plan.skipped.map((row) => row.fileId)
                 return files
             }
             const result = await ingestBox(call, selection, previous, pinnedVersion ? { pinnedVersion } : undefined)

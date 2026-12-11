@@ -9,6 +9,7 @@ import {
     DEFAULT_SETTINGS,
     emptyCounters,
     emptySteps,
+    clearHeldBoxFingerprints,
     finishRunStop,
     getRun,
     MIN_READS_FOR_RATIO,
@@ -89,6 +90,7 @@ class RunState {
         this.boxHold = new Set(Array.isArray(run.counters?.boxHold) ? run.counters.boxHold : [])
         this.boxNodes = new Set(Array.isArray(run.counters?.boxNodes) ? run.counters.boxNodes : [])
         this.boxDone = new Set(Array.isArray(run.counters?.boxDone) ? run.counters.boxDone : [])
+        this.boxKept = new Set(Array.isArray(run.counters?.boxKept) ? run.counters.boxKept : [])
         this.storeRejectedSources = new Set()
         this.rejectEvents = 0
         this.lastPersist = 0
@@ -204,6 +206,13 @@ function noteBoxDone(state, sourceId) {
     state.counters.boxDone = [...state.boxDone]
 }
 
+function noteBoxKept(state, sourceId) {
+    const kept = (state.boxKept ||= new Set(Array.isArray(state.counters.boxKept) ? state.counters.boxKept : []))
+    if (kept.has(sourceId)) return
+    kept.add(sourceId)
+    state.counters.boxKept = [...kept]
+}
+
 async function boxRemovedFileIds(pipelineId, runId, nodeIds) {
     if (!nodeIds.length) return []
     const rows = await etlStore.all(
@@ -233,13 +242,8 @@ async function keepBoxSources(pipelineId, runId, nodeIds) {
 
 // A held scan marked every chunk seen, including chunks a successful sibling replaced. Clear those
 // fingerprints so the next finished scan reads the siblings again and drops the older chunks.
-async function rewindHeldBoxFingerprints(pipelineId, state) {
-    if (!state.boxHold.size || !state.boxDone.size) return
-    for (const sourceId of state.boxDone) {
-        const nodeId = sourceId.slice(0, sourceId.indexOf(':'))
-        if (!state.boxHold.has(nodeId)) continue
-        await etlStore.run('UPDATE sources SET fingerprint = NULL WHERE pipeline_id = ? AND source_id = ?', [pipelineId, sourceId])
-    }
+async function rewindHeldBoxFingerprints(pipelineId, state, q = etlStore) {
+    await clearHeldBoxFingerprints(pipelineId, state.counters, q)
 }
 
 const INSERT_RECORD =
@@ -626,10 +630,12 @@ async function* produce({ spec, pipeline, run, state, ctx, embedFp, control }) {
             ...ctx,
             pipelineId: pipeline.id,
             workspaceId: pipeline.workspaceId,
-            noteBoxScan: ({ nodeId, skipped }) => {
-                if (!rememberBoxNode(state, nodeId)) return
-                const box = boxTotals(state)
-                box.skipped += Number(skipped) || 0
+            noteBoxScan: ({ nodeId, skipped, skippedFileIds }) => {
+                if (rememberBoxNode(state, nodeId)) {
+                    const box = boxTotals(state)
+                    box.skipped += Number(skipped) || 0
+                }
+                for (const fileId of skippedFileIds || []) noteBoxKept(state, `${nodeId}:${fileId}`)
             }
         })) {
             if (control.stopRequested) return
@@ -887,13 +893,6 @@ async function claimQueued(runId, write, ctx) {
 }
 
 // The single execution seam. A later queue version calls this from a worker for a run id it dequeued.
-export async function rewindCancelledBoxRun(run) {
-    const boxHold = new Set(Array.isArray(run?.counters?.boxHold) ? run.counters.boxHold : [])
-    const boxDone = new Set(Array.isArray(run?.counters?.boxDone) ? run.counters.boxDone : [])
-    if (!run?.pipelineId) return
-    await rewindHeldBoxFingerprints(run.pipelineId, { boxHold, boxDone })
-}
-
 export async function executeRun(runId, { ctx = {}, control = { stopRequested: null } } = {}) {
     let run = await getRun(runId)
     if (!run) throw new EtlError('not_found', `Run ${runId} was not found.`, 404)
@@ -1109,6 +1108,9 @@ export async function executeRun(runId, { ctx = {}, control = { stopRequested: n
             await keepBoxSources(pipeline.id, run.id, state.boxHold)
             await rewindHeldBoxFingerprints(pipeline.id, state)
         }
+        if (state.boxKept?.size) {
+            for (const sourceId of state.boxKept) await markSourceSeen(pipeline.id, run.id, sourceId)
+        }
         // Candidates stay local until the sweep returns. A pause or a crash while it runs must not
         // report files as removed while their records are still stored.
         const removedIds = state.boxNodes.size
@@ -1253,7 +1255,13 @@ async function pump({ spec, pipeline, run, state, ctx, embedFp, control, embedde
                 } else if (marker.kind === 'skipped') {
                     state.counters.unitsDone += 1
                     state.counters.unitsSkipped += 1
-                } else if (marker.kind === 'failed' || marker.kind === 'ignored' || marker.kind === 'boxFile') state.counters.unitsDone += 1
+                } else if (marker.kind === 'boxFile') {
+                    state.counters.unitsDone += 1
+                    if (marker.boxOutcome === 'skipped' && marker.sourceId) {
+                        noteBoxKept(state, marker.sourceId)
+                        await markSourceSeen(pipeline.id, run.id, marker.sourceId)
+                    }
+                } else if (marker.kind === 'failed' || marker.kind === 'ignored') state.counters.unitsDone += 1
                 countBoxUnit(marker)
             }
             if (batch.position) state.checkpoint = batch.position

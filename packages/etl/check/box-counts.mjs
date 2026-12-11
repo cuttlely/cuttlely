@@ -1,5 +1,6 @@
 // Box processed and unchanged counts follow the fingerprint comparison, summed across every Box source.
 import { CrashSignal } from '../faults.mjs'
+import { updateRun } from '../runs.mjs'
 import { api, check, WS } from './lib.mjs'
 import * as etlStore from '../store.mjs'
 
@@ -62,7 +63,7 @@ const durable = {
 
 const box = {
     async init(nodeData) {
-        if (nodeData.id === 'box-gap-gone' || nodeData.id === 'box-gap-bad') {
+        if (nodeData.id === 'box-gap-gone' || nodeData.id === 'box-gap-bad' || nodeData.id === 'box-gap-size') {
             const changed = gapMode === nodeData.id
             if (nodeData.inputs?.boxMetadataOnly) {
                 const plan = []
@@ -77,7 +78,7 @@ const box = {
             }
             return [{ pageContent: 'text file-gap v1', metadata: { source: 'file-gap' } }]
         }
-        if (nodeData.id === 'box-cancel' || nodeData.id === 'box-pause-cancel') {
+        if (nodeData.id === 'box-cancel' || nodeData.id === 'box-pause-cancel' || nodeData.id === 'box-restart-cancel') {
             const selected = String(nodeData.inputs?.selectedFiles || '')
             const version = cancelPass === 'base' ? 'v1' : 'v2'
             if (nodeData.inputs?.boxMetadataOnly) {
@@ -713,7 +714,7 @@ function counted(detail, processed, unchanged) {
             (await etlStore.get('SELECT fingerprint FROM sources WHERE pipeline_id = ? AND source_id = ?', [pipelineId, sourceId]))
                 ?.fingerprint
 
-        for (const id of ['box-gap-gone', 'box-gap-bad']) {
+        for (const id of ['box-gap-gone', 'box-gap-bad', 'box-gap-size']) {
             const saved = await api.recordVersion({
                 workspaceId: WS,
                 id,
@@ -738,9 +739,24 @@ function counted(detail, processed, unchanged) {
         gapMode = 'box-gap-bad'
         const bad = await finish('box-gap-bad')
         check(
-            'a file that is no longer usable between plan and load is skipped',
-            bad.status === 'succeeded' && bad.counters?.box?.processed === 0 && bad.counters?.box?.skipped === 1,
+            'a file that is no longer a supported type between plan and load stays indexed',
+            bad.status === 'succeeded' &&
+                bad.counters?.box?.processed === 0 &&
+                bad.counters?.box?.skipped === 1 &&
+                bad.counters?.box?.removed === 0 &&
+                (await chunkCount('box-gap-bad', 'box-gap-bad:file-gap')) === 1,
             JSON.stringify({ status: bad.status, error: bad.error, box: bad.counters?.box })
+        )
+        gapMode = 'box-gap-size'
+        const oversized = await finish('box-gap-size')
+        check(
+            'a file that grows past the size limit between plan and load stays indexed',
+            oversized.status === 'succeeded' &&
+                oversized.counters?.box?.processed === 0 &&
+                oversized.counters?.box?.skipped === 1 &&
+                oversized.counters?.box?.removed === 0 &&
+                (await chunkCount('box-gap-size', 'box-gap-size:file-gap')) === 1,
+            JSON.stringify({ status: oversized.status, error: oversized.error, box: oversized.counters?.box })
         )
 
         const cancelSaved = await api.recordVersion({
@@ -826,6 +842,56 @@ function counted(detail, processed, unchanged) {
                 status: pauseCancelDone.status,
                 error: pauseCancelDone.error,
                 chunks: await chunkCount('box-pause-cancel', 'box-pause-cancel:file-a')
+            })
+        )
+
+        const recoverySaved = await api.recordVersion({
+            workspaceId: WS,
+            id: 'box-restart-cancel',
+            name: 'Box restart cancel',
+            flowData: flow(['box-restart-cancel'], 'box-restart-cancel')
+        })
+        check('a restart-cancel pipeline compiles', recoverySaved.problems.length === 0, recoverySaved.problems.join('; '))
+        cancelPass = 'base'
+        boxInterrupt = ''
+        const recoveryBase = await finish('box-restart-cancel')
+        check(
+            'the restart-cancel pipeline indexes both files first',
+            recoveryBase.status === 'succeeded' && recoveryBase.counters?.box?.processed === 2,
+            JSON.stringify({ status: recoveryBase.status, error: recoveryBase.error, box: recoveryBase.counters?.box })
+        )
+        cancelPass = 'drop'
+        boxInterrupt = 'pause-failed'
+        const restartPaused = await finish('box-restart-cancel')
+        check(
+            'the restart-cancel scan pauses with the new fingerprint still stored',
+            restartPaused.status === 'paused' && (await fingerprintOf('box-restart-cancel', 'box-restart-cancel:file-a')) != null,
+            JSON.stringify({
+                status: restartPaused.status,
+                fingerprint: await fingerprintOf('box-restart-cancel', 'box-restart-cancel:file-a')
+            })
+        )
+        await updateRun(restartPaused.id, { status: 'cancelling' })
+        boxInterrupt = ''
+        await api.resumeInterruptedRuns()
+        const restartCancelled = await api.runDetail(restartPaused.id)
+        check(
+            'restart recovery cancels the scan and clears the changed sibling fingerprint',
+            restartCancelled.status === 'cancelled' && (await fingerprintOf('box-restart-cancel', 'box-restart-cancel:file-a')) == null,
+            JSON.stringify({
+                status: restartCancelled.status,
+                fingerprint: await fingerprintOf('box-restart-cancel', 'box-restart-cancel:file-a')
+            })
+        )
+        cancelPass = 'recover'
+        const recoveryDone = await finish('box-restart-cancel')
+        check(
+            'the run after restart recovery drops the changed sibling older chunks',
+            recoveryDone.status === 'succeeded' && (await chunkCount('box-restart-cancel', 'box-restart-cancel:file-a')) === 1,
+            JSON.stringify({
+                status: recoveryDone.status,
+                error: recoveryDone.error,
+                chunks: await chunkCount('box-restart-cancel', 'box-restart-cancel:file-a')
             })
         )
     } finally {

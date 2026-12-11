@@ -600,7 +600,24 @@ describe('Box ingestion', () => {
         )
         expect(result.counts.processed).toBe(0)
         expect(result.counts.skipped).toBe(1)
+        expect(result.counts.removed).toBe(0)
         expect(result.documents).toEqual([])
+    })
+
+    test('a selected file that grows past the size limit is skipped and kept', async () => {
+        const result = await ingestBox(
+            callOf(
+                clientOf({
+                    getFile: async () => item({ id: 'file-gap', name: 'notes.txt', size: 5000, version: 'v2' })
+                })
+            ),
+            { fileIds: ['file-gap'] },
+            [{ fileId: 'file-gap', version: 'v1' }]
+        )
+        expect(result.counts.processed).toBe(0)
+        expect(result.counts.skipped).toBe(1)
+        expect(result.counts.removed).toBe(0)
+        expect(result.removedIds).toEqual([])
     })
 
     test('a failed later page does not remove indexed files', async () => {

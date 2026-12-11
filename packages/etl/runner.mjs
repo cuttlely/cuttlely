@@ -1,17 +1,17 @@
 import { jobsStopped } from '../harness/side-store-maintenance.mjs'
 import { EtlError, errorMessage } from './errors.mjs'
-import { executeRun, rewindCancelledBoxRun } from './execute.mjs'
+import { executeRun } from './execute.mjs'
 import { fault, isCrash } from './faults.mjs'
 import {
     ACTIVE_STATUSES,
     activeRunFor,
     addEvent,
+    clearHeldBoxFingerprints,
     finishRunStop,
     getRun,
     insertRun,
     normalizeSettings,
     runsWithStatus,
-    updateRun,
     updateRunIf
 } from './runs.mjs'
 import * as etlStore from './store.mjs'
@@ -206,7 +206,7 @@ export async function cancelRun(runId, { includeInterrupted = false } = {}) {
             return
         }
     })
-    if (rewindRun) await rewindCancelledBoxRun(rewindRun)
+    if (rewindRun) await clearHeldBoxFingerprints(rewindRun.pipelineId, rewindRun.counters)
     return getRun(runId)
 }
 
@@ -268,6 +268,7 @@ export async function resumeInterruptedRuns() {
                 } else if (current.status === 'cancelling') {
                     if (!(await updateRunIf(run.id, [current.status], { status: 'cancelled', finishedAt: new Date().toISOString() }, t)))
                         return
+                    await clearHeldBoxFingerprints(current.pipelineId, current.counters, t)
                 } else if (current.status === 'running') {
                     if (!(await updateRunIf(run.id, [current.status], { status: 'queued' }, t))) return
                     await addEvent(run.id, 'info', null, 'The server restarted during this run; resuming from the last checkpoint.', t)
