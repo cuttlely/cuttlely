@@ -82,7 +82,7 @@ function loadRoute() {
     harnesses.default.getHarness = async () => harnessRecord
     harnesses.contextFor = async () => ({})
     harnesses.setHarnessModuleLoader(async (file) => {
-        if (file === 'dashflows.mjs') return dashflows
+        if (file === './dashflows.mjs') return dashflows
         if (file === 'bridge.mjs') return { executeSpecialistTool: async () => bridgePayload }
         throw new Error(`Unexpected harness module ${file}`)
     })
