@@ -444,6 +444,68 @@ describe('Box ingestion', () => {
         await expect(blank.search('notes', ['folder-a'])).resolves.toMatchObject({ items: [], nextMarker: undefined })
     })
 
+    test('search accepts only a canonical offset inside the Box range', async () => {
+        const fetchImpl = jest.fn(async (url: string) => {
+            const offset = new URL(String(url)).searchParams.get('offset')
+            const entries =
+                offset === '9900'
+                    ? Array.from({ length: 100 }, (_, index) => ({
+                          id: `near-${index}`,
+                          type: 'file',
+                          name: `near-${index}.txt`,
+                          etag: '1',
+                          file_version: { id: 'v1' },
+                          parent: { id: 'folder-a' },
+                          path_collection: { entries: [{ id: '0' }, { id: 'folder-a' }] }
+                      }))
+                    : [
+                          {
+                              id: 'file-cap',
+                              type: 'file',
+                              name: 'cap.txt',
+                              etag: '1',
+                              file_version: { id: 'v1' },
+                              parent: { id: 'folder-a' },
+                              path_collection: { entries: [{ id: '0' }, { id: 'folder-a' }] }
+                          }
+                      ]
+            return {
+                ok: true,
+                status: 200,
+                headers: { get: () => null as string | null },
+                text: async () => JSON.stringify({ total_count: 20000, limit: 100, offset: Number(offset), entries }),
+                arrayBuffer: async () => Buffer.from('')
+            }
+        })
+        const client = createBoxHttpClient({ accessToken: 'synthetic-access', fetch: fetchImpl })
+        for (const token of [
+            '-1',
+            '01',
+            '1.5',
+            '1e2',
+            '+10',
+            ' 10',
+            '10 ',
+            '',
+            '10001',
+            '9007199254740993',
+            '9999999999999999999',
+            '0;drop',
+            '100&limit=1',
+            '0 OR 1'
+        ]) {
+            await expect(client.search('notes', ['folder-a'], token)).rejects.toMatchObject({ code: 'bad_input' })
+        }
+        expect(fetchImpl).not.toHaveBeenCalled()
+        const atCap = await client.search('notes', ['folder-a'], '10000')
+        expect(atCap.items.map((item) => item.id)).toEqual(['file-cap'])
+        expect(atCap.nextMarker).toBeUndefined()
+        const nearCap = await client.search('notes', ['folder-a'], '9900')
+        expect(nearCap.items).toHaveLength(100)
+        expect(nearCap.nextMarker).toBe('10000')
+        expect(fetchImpl).toHaveBeenCalledTimes(2)
+    })
+
     test('a complete listing keeps a file, a folder, and a web link', async () => {
         const fetchImpl = jest.fn(async (url: string) => {
             const target = String(url)

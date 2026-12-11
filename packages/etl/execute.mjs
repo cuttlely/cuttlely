@@ -871,7 +871,7 @@ async function sweep({ pipeline, run, store, state, control, settings, ctx }) {
         noteCommittedBoxRemovals(state, committedFiles)
         state.counters.deleted += ids.length
         state.step('sweep', { deleted: state.counters.deleted })
-        await state.persist()
+        await state.persist(true)
         const batchStop = fault(ctx, 'sweepBatch')
         if (batchStop === 'pause' || batchStop === 'cancel') control.stopRequested = batchStop
         await yieldToLoop()

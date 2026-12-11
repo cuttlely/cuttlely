@@ -27,6 +27,7 @@ export const BOX_MESSAGES = {
     emptyActions: 'Choose at least one Box action. Writes stay off until Allow writes is on.',
     badPrevious: 'Previous versions must be a JSON list of file id and version.',
     badName: 'The file name is empty or contains a character Box does not allow.',
+    badSearchPage: 'That search page is not valid.',
     emptyFile: 'There is no text to upload.',
     indexedAudience:
         "Indexed text is readable by people who can search the destination. It is not given to every workspace user, and it is not the same as each person's Box access."
@@ -36,6 +37,7 @@ export const BOX_DEFAULT_MAX_BYTES = 10 * 1024 * 1024
 export const BOX_DEFAULT_MAX_FILES = 100
 export const BOX_DEFAULT_MAX_PAGES = 50
 export const BOX_PAGE_LIMIT = 100
+export const BOX_SEARCH_MAX_OFFSET = 10_000
 export const BOX_REQUEST_TIMEOUT_MS = 30_000
 export const BOX_MAX_ATTEMPTS = 3
 export const BOX_TEXT_EXTENSIONS = ['txt', 'md', 'csv', 'json']

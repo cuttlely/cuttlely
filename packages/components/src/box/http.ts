@@ -1,5 +1,5 @@
 import { BoxOperationError } from './errors'
-import { BOX_API_ORIGIN, BOX_MESSAGES, BOX_PAGE_LIMIT, BOX_REQUEST_TIMEOUT_MS, BOX_UPLOAD_ORIGIN } from './messages'
+import { BOX_API_ORIGIN, BOX_MESSAGES, BOX_PAGE_LIMIT, BOX_REQUEST_TIMEOUT_MS, BOX_SEARCH_MAX_OFFSET, BOX_UPLOAD_ORIGIN } from './messages'
 import { BoxClient, BoxItem, BoxPage } from './types'
 
 type ByteReader = {
@@ -193,8 +193,30 @@ function parseSearchPage(payload: unknown): BoxPage {
     const items = record.entries.map((entry) => parseListedItem(entry))
     const offset = countField(record, 'offset') ?? 0
     const total = countField(record, 'total_count')
-    const next = total !== undefined && items.length > 0 && offset + items.length < total ? String(offset + items.length) : undefined
+    const nextOffset = offset + items.length
+    const next =
+        Number.isSafeInteger(offset) &&
+        offset >= 0 &&
+        offset <= BOX_SEARCH_MAX_OFFSET &&
+        items.length > 0 &&
+        Number.isSafeInteger(total) &&
+        Number.isSafeInteger(nextOffset) &&
+        nextOffset <= BOX_SEARCH_MAX_OFFSET &&
+        nextOffset < (total as number)
+            ? String(nextOffset)
+            : undefined
     return { items, nextMarker: next }
+}
+
+// A search offset is a canonical non-negative safe integer inside Box's search range.
+function searchOffset(token: string | undefined): number {
+    if (token === undefined) return 0
+    if (!/^(0|[1-9][0-9]*)$/.test(token)) throw new BoxOperationError('bad_input', BOX_MESSAGES.badSearchPage)
+    const value = Number(token)
+    if (!Number.isSafeInteger(value) || value < 0 || value > BOX_SEARCH_MAX_OFFSET) {
+        throw new BoxOperationError('bad_input', BOX_MESSAGES.badSearchPage)
+    }
+    return value
 }
 
 function parseUploaded(payload: unknown): BoxItem {
@@ -341,7 +363,7 @@ export function createBoxHttpClient(args: { accessToken: string; fetch?: FetchIm
             url.searchParams.set('query', query)
             url.searchParams.set('ancestor_folder_ids', ancestorFolderIds.join(','))
             url.searchParams.set('limit', String(BOX_PAGE_LIMIT))
-            url.searchParams.set('offset', marker && /^\d+$/.test(marker) ? marker : '0')
+            url.searchParams.set('offset', String(searchOffset(marker)))
             url.searchParams.set('fields', FIELDS)
             return parseSearchPage(await getJson(url.toString()))
         },
