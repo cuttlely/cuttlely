@@ -887,7 +887,8 @@ describe('Box HTTP errors', () => {
                     })
                 )
             }
-            if (target.includes('/files/file-1') && !target.includes('upload.box.com')) {
+            const parsed = new URL(target)
+            if (parsed.hostname === 'api.box.com' && parsed.pathname === '/2.0/files/file-1') {
                 fileReads += 1
                 const etag = fileReads < 3 ? '1' : '2'
                 return ok(
