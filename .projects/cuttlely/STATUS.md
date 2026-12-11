@@ -1,4 +1,8 @@
-Cuttlely 2.0.4 is the tagged stable release at `38e7e74f`. The 2.0.2 publication and acceptance receipts below remain historical for that source.
+Cuttlely 2.1.0 is the tagged stable release at `dbda1741`. The 2.0.4 and 2.0.2 publication receipts below remain historical for those sources.
+
+## Box connector
+
+This checkout adds a Box user OAuth credential (`boxOAuth2`), a document loader, and a tool. Search, list, and read stay inside the folders named on the card. **Include subfolders** uses the loader's existing breadth-first listing: it pages each folder, remembers folders it has already seen, stops at the file and page caps, checks each item's ancestors against the allowed folders, and leaves the indexed collection in place when a listing does not finish. An ETL pipeline treats each file as its own unit. The fingerprint is `fileId:version`. Processed and unchanged counts are the completed units and the unchanged-source skips, added across every Box source. Tests use a fake client. [Guide](../../docs/how-to/box.md). [#665](https://github.com/cuttlely/cuttlely/issues/665)
 
 ## Grasp in 2.1.0
 

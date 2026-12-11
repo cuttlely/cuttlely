@@ -1,3 +1,9 @@
+## Box connector
+
+-   [Box](../../docs/how-to/box.md) is the builder guide. The loader is `packages/components/nodes/documentloaders/Box/Box.ts`. Listing, search, read, and optional uploads are `packages/components/src/box/`.
+-   `packages/components/src/box/box.test.ts` and `packages/node-pack-tools-mcp/nodes/tools/Box/Box.tools.test.ts` use a fake client.
+-   `packages/etl/check/box-counts.mjs` runs pipelines through `packages/etl/check.mjs`, including a nested-folder listing that pages a child folder.
+
 ## 2.0.2 public release evidence
 
 -   [Published release](https://github.com/cuttlely/cuttlely/releases/tag/v2.0.2): annotated canonical source `bed83dd0`, including the normally merged [#640](https://github.com/cuttlely/cuttlely/pull/640) follow-up.

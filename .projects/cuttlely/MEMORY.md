@@ -367,6 +367,12 @@ Chunk rows can be written ahead of the saved record checkpoint. Seeding duplicat
 
 A rejection diagnostic staged only with a batch can disappear when the error limit aborts that batch. Retain a bounded first cause separately and include it in the failure without committing rejected work or changing the threshold.
 
+## Box listings and ETL counts
+
+**Include subfolders** calls the existing `ingestBox` walk. It pages each folder, skips a folder it has already seen, stops at the file and page caps, and checks ancestors against the allowed folders. A listing that stops early leaves the indexed collection in place. Do not add a second walk.
+
+ETL processed and unchanged counts are completed Box units and unchanged-source skips after the fingerprint comparison. Add them across every Box source. The metadata-only plan's own counts are not the run result.
+
 ## Pause and cancel skip the pipeline lock
 
 Pause and cancel do not take the pipeline lock. A resume that reads the run and later writes `queued` can overwrite a cancel that committed in between. Do the eligibility read, the checks, the `queued` write and the resume event inside one store transaction, and start `pump()` only after it commits.
