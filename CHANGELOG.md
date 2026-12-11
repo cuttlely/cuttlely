@@ -4,6 +4,11 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+-   Dashflows shows how to return from the canvas to the dashboard view and back to Dashflows. Leaving a draft through the return link asks before discarding unsaved edits.
+-   The closed mobile navigation drawer no longer blocks taps on the page.
+
 ## [2.1.0] - 2026-12-11
 
 ### Added
