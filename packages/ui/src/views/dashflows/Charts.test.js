@@ -37,7 +37,7 @@ it('trend SVG plots left-to-right in observation order despite saved value-desc'
     const root = createRoot(container)
     act(() => root.render(createElement(Chart, { card, rows, inspect })))
     const circles = [...container.querySelectorAll('circle')]
-    expect(circles.map((c) => c.getAttribute('aria-label'))).toEqual(['A: 10', 'B: 30', 'C: 20'])
+    expect(circles.map((c) => c.getAttribute('aria-label'))).toEqual(['A: $10', 'B: $30', 'C: $20'])
     const xs = circles.map((c) => Number(c.getAttribute('cx')))
     expect(xs[0]).toBeLessThan(xs[1])
     expect(xs[1]).toBeLessThan(xs[2])
@@ -46,4 +46,101 @@ it('trend SVG plots left-to-right in observation order despite saved value-desc'
     expect(inspect).toHaveBeenCalledWith(1)
     act(() => root.unmount())
     container.remove()
+})
+
+it('labels unobserved comparison periods separately from missing amounts and real zeros', () => {
+    const rootNode = document.createElement('div'),
+        root = createRoot(rootNode),
+        inspect = jest.fn()
+    const card = { kind: 'bar', comparison: {}, title: 'Periods', labelField: 'period', valueField: 'total_acv' }
+    const rows = [
+        { period: 'Prior', total_acv: null, source_rows: 0 },
+        { period: 'Later', total_acv: '0', source_rows: 1 }
+    ]
+    act(() => root.render(createElement(Chart, { card, rows, inspect })))
+    expect(rootNode.textContent).toContain('No source rows')
+    expect(rootNode.querySelectorAll('button')[1].textContent).toMatch(/\$0/)
+    act(() => rootNode.querySelector('button').click())
+    expect(inspect).toHaveBeenCalledWith(0)
+    act(() => root.render(createElement(Chart, { card, rows: [{ ...rows[0], source_rows: 1 }], inspect })))
+    expect(rootNode.textContent).toContain('Missing measure values')
+    act(() => root.unmount())
+})
+
+it('scatter keeps original evidence indices, skips unpaired rows and handles constant and negative axes', () => {
+    const el = document.createElement('div'),
+        root = createRoot(el),
+        inspect = jest.fn()
+    const card = { kind: 'scatter', labelField: 'effort', valueField: 'units', title: 'Effort vs units' }
+    const rows = [
+        { effort: 1, units: null },
+        { effort: -2, units: -1 },
+        { effort: -2, units: 0 }
+    ]
+    act(() => root.render(createElement(Chart, { card, rows, inspect })))
+    const dots = [...el.querySelectorAll('circle')]
+    expect(dots.length).toBe(2)
+    expect(dots[0].getAttribute('cx')).toBe(dots[1].getAttribute('cx'))
+    expect(Number(dots[0].getAttribute('cy'))).toBeGreaterThan(Number(dots[1].getAttribute('cy')))
+    act(() => dots[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    expect(inspect).toHaveBeenCalledWith(2)
+    act(() => root.unmount())
+})
+it('pipeline keeps stage order even with a saved value sort and median ISO periods sort chronologically', () => {
+    const rows = [
+        { p: '2026-05', v: '2' },
+        { p: '2026-03', v: '7' }
+    ]
+    const card = { labelField: 'p', valueField: 'v', sort: 'value-desc' }
+    expect(chartOrderedRows({ ...card, kind: 'pipeline' }, rows).map((r) => r.index)).toEqual([0, 1])
+    expect(
+        chartOrderedRows({ ...card, kind: 'trend', aggregateSql: 'SELECT p, MEDIAN(v) AS v FROM source GROUP BY p' }, rows).map(
+            (r) => r.index
+        )
+    ).toEqual([1, 0])
+})
+
+it('opens the source row for a pipeline stage and labels zero and missing stages distinctly', () => {
+    const el = document.createElement('div'),
+        root = createRoot(el),
+        inspect = jest.fn()
+    const card = { kind: 'pipeline', labelField: 'stage', valueField: 'count', title: 'Pipeline' }
+    act(() =>
+        root.render(
+            createElement(Chart, {
+                card,
+                rows: [
+                    { stage: 'Inbound', count: 0 },
+                    { stage: 'Won', count: null }
+                ],
+                inspect
+            })
+        )
+    )
+    const stages = el.querySelectorAll('button')
+    expect(stages[0].textContent).toBe('Inbound0')
+    expect(stages[1].textContent).toBe('WonNot provided')
+    act(() => stages[1].click())
+    expect(inspect).toHaveBeenCalledWith(1)
+    act(() => root.unmount())
+})
+
+it('positions signed bars around the same zero and leaves missing values unpainted', () => {
+    const el = document.createElement('div')
+    const root = createRoot(el)
+    const rows = [-10, 30, 0, null].map((value, i) => ({ value, name: String(i) }))
+    act(() =>
+        root.render(
+            createElement(Chart, {
+                card: { kind: 'bar', title: 'Change', valueField: 'value', labelField: 'name' },
+                rows,
+                inspect: jest.fn()
+            })
+        )
+    )
+    const rails = Array.from(el.querySelectorAll('.df-bar-rail'))
+    expect(rails.map((rail) => rail.querySelector('b').style.left)).toEqual(Array(4).fill('25%'))
+    expect(rails.map((rail) => rail.querySelector('i')?.style.width)).toEqual(['25%', '75%', '0%', undefined])
+    expect(rails.slice(0, 2).map((rail) => rail.querySelector('i').style.left)).toEqual(['0%', '25%'])
+    act(() => root.unmount())
 })

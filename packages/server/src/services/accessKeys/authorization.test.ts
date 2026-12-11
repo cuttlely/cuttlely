@@ -20,6 +20,7 @@ class MockDashFlowError extends Error {
     }
 }
 const mockDashStore = {
+    assertVisible: jest.fn(),
     status: jest.fn(() => ({ refreshing: false })),
     get: jest.fn(() => ({ revision: 1, definition: { harness: 'draft' } })),
     published: jest.fn(() => ({ definition: { harness: 'published' }, snapshot: { accounts: ['account'] } }))
@@ -1129,6 +1130,7 @@ it('lets an authorized key read refresh status with view permission alone', asyn
         expect(
             (await request(app).get('/api/v1/dashflows/dashboard/refresh-status').set('Authorization', 'Bearer fixture-token')).status
         ).toBe(200)
+        expect(mockDashStore.assertVisible).toHaveBeenCalledWith('dashboard', flow.workspaceId, null)
         expect(mockConsume).toHaveBeenCalledTimes(1)
     } finally {
         if (previous === undefined) delete process.env.CUTTLELY_DASH_FLOWS

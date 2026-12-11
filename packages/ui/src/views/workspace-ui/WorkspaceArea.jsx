@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Alert, Box, Button, Chip, List, ListItemButton, ListItemText, Stack, Typography } from '@mui/material'
+import { IconArrowUpRight, IconLayoutDashboard } from '@tabler/icons-react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { useSelector } from 'react-redux'
 import PropTypes from 'prop-types'
@@ -197,6 +198,8 @@ export default function WorkspaceArea() {
     if ((name || canvasId) && !canOpenTeams) return <Navigate to='/unauthorized' replace />
     const teams = ['chromata', 'grasp'].includes(slug) && canOpenTeams
     const tools = area.tools.filter((tool) => tool.url !== area.path)
+    const dashboardTool = slug === 'grasp' && tools.find((tool) => tool.id === 'dashflows')
+    const otherTools = tools.filter((tool) => tool !== dashboardTool)
     return (
         <Box sx={{ maxWidth: 1400, mx: 'auto', px: { xs: 0, sm: 1 }, py: 1 }}>
             <AreaHeading area={area}>{name || area.title}</AreaHeading>
@@ -204,11 +207,24 @@ export default function WorkspaceArea() {
                 <WorkspaceRun key={`${workspace}:${slug}:${name || canvasId}`} area={slug} name={name} canvasId={canvasId} runId={runId} />
             ) : (
                 <Stack spacing={2}>
+                    {dashboardTool && (
+                        <WorkspacePanel title='Dashflows'>
+                            <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ sm: 'center' }} gap={2}>
+                                <IconLayoutDashboard size={32} aria-hidden='true' />
+                                <Typography variant='body2' color='text.secondary' sx={{ flexGrow: 1 }}>
+                                    Explore team dashboards and inspect the records behind each chart.
+                                </Typography>
+                                <Button component={Link} to={dashboardTool.url} variant='outlined' endIcon={<IconArrowUpRight size={16} />}>
+                                    Open Dashflows
+                                </Button>
+                            </Stack>
+                        </WorkspacePanel>
+                    )}
                     {teams && <TeamList key={workspace} area={slug} />}
                     {slug === 'sqwd' && <Installation />}
-                    {tools.length > 0 && (
+                    {otherTools.length > 0 && (
                         <WorkspacePanel title='Tools'>
-                            <ToolLinks tools={tools} />
+                            <ToolLinks tools={otherTools} />
                         </WorkspacePanel>
                     )}
                     {slug === 'anchor' && canOpenTeams && (

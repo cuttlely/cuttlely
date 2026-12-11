@@ -135,3 +135,50 @@ export function sourceRecords(snapshot) {
         paged: false
     }
 }
+
+// A business amount carries the dashboard reporting symbol. Retain raw decimal strings for evidence and sorting.
+function monetaryField(field) {
+    return (
+        /(?:^|_)(?:arr|[nrt]?acv|tcv|amount|churn)(?:_|$)/i.test(field) &&
+        !/(?:^|_)(?:id|count|counts|pct|percent|percentage|ratio|rate|score|flag|date|reason|source|days|year|bucket|band|events|records|rows|tickets|accounts|opportunities|has|is)(?:_|$)/i.test(
+            field
+        )
+    )
+}
+
+export function exactMoney(value, field) {
+    if (!monetaryField(field) || !/^-?\d+(?:\.\d+)?$/.test(String(value))) return null
+    return formatAmount(String(value)).replace(/^(-?)/, '$1$$')
+}
+
+export function compactMoney(value, field) {
+    const exact = exactMoney(value, field)
+    if (exact === null) return null
+    const cents = BigInt(exact.replace(/[^0-9]/g, ''))
+    const prefix = exact.startsWith('-') ? '-$' : '$'
+    for (const [unit, suffix] of [
+        [10n ** 12n, 't'],
+        [10n ** 9n, 'b'],
+        [10n ** 6n, 'm'],
+        [1000n, 'k']
+    ]) {
+        const tenths = (cents + unit * 5n) / (unit * 10n)
+        if (cents >= unit * 100n || (unit > 1000n && cents >= unit * 100n - unit / 200n))
+            return prefix + tenths / 10n + (tenths % 10n ? '.' + (tenths % 10n) : '') + suffix
+    }
+    return exact.replace(/\.00$/, '')
+}
+
+export function compareSourceValues(a, b) {
+    const decimal = /^(-?)(\d+)(?:\.(\d+))?$/
+    const x = decimal.exec(String(a)),
+        y = decimal.exec(String(b))
+    if (x && y) {
+        const scale = Math.max((x[3] || '').length, (y[3] || '').length)
+        const integer = (parts) => BigInt(parts[1] + parts[2] + (parts[3] || '').padEnd(scale, '0'))
+        const left = integer(x),
+            right = integer(y)
+        return left > right ? 1 : left < right ? -1 : 0
+    }
+    return String(a ?? '').localeCompare(String(b ?? ''), undefined, { numeric: true })
+}

@@ -1,3 +1,4 @@
 export function dashFlowsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-    return env.CUTTLELY_DASH_FLOWS === '1' || env.CUTTLELY_DASH_FLOWS === 'true'
+    const value = env.CUTTLELY_DASH_FLOWS
+    return !value || value === '1' || value === 'true'
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, TextField, MenuItem } from '@mui/material'
 import PropTypes from 'prop-types'
+import { measureInputRows } from './cachedViews'
 import AccountReport, { accountIdentity } from './AccountReport'
 import SourceTable from './SourceTable'
 import { fieldLabel, formatValue, sourceRecords } from './presentation'
@@ -15,7 +16,23 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
     useEffect(() => {
         if (selected) selectedPanel.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
     }, [selected])
-    const records = sourceRecords(snapshot)
+    const summaryRows = initial ? [initial] : snapshot.rows
+    const pointSelected =
+        initial &&
+        ['scatter', 'pipeline', 'table'].includes(card.kind) &&
+        !card.aggregateSql &&
+        !snapshot.evidenceRows &&
+        !snapshot.source?.selection
+    const evidenceRows = card.aggregateSql
+        ? measureInputRows(snapshot, summaryRows)
+        : pointSelected
+        ? [initial]
+        : snapshot.evidenceRows || snapshot.rows
+    const missingGroup = initial != null && snapshot.source?.groupBy === undefined
+    const records =
+        card.aggregateSql || pointSelected
+            ? { rows: evidenceRows.slice(0, 100), available: evidenceRows.length, total: evidenceRows.length, paged: false }
+            : sourceRecords(snapshot)
     const risks = [...new Set(records.rows.map((r) => r.risk_radar || r.recorded_risk).filter(Boolean))]
     const visible = records.rows.filter(
         (r) =>
@@ -28,7 +45,6 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                         .includes(search.toLowerCase())
             )
     )
-    const summaryRows = initial ? [initial] : snapshot.rows
     return (
         <div className='df-drawer df-evidence-panel'>
             <div className='df-evidence-heading'>
@@ -40,6 +56,16 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
             </div>
             <p>{card.scope}</p>
             <div className='df-evidence-freshness'>
+                {snapshot.source?.observation && (
+                    <>
+                        <span>Source data ({snapshot.source.observation.field})</span>
+                        <strong>
+                            {snapshot.source.observation.first === snapshot.source.observation.last
+                                ? snapshot.source.observation.last
+                                : snapshot.source.observation.first + ' – ' + snapshot.source.observation.last}
+                        </strong>
+                    </>
+                )}
                 <span>Stored snapshot</span>
                 <strong>{new Date(snapshot.fetchedAt).toLocaleString()}</strong>
                 <span>Exploring does not run a query</span>
@@ -66,6 +92,7 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                                 : [
                                       card.labelField,
                                       card.valueField,
+                                      ...(card.comparison ? ['source_rows', 'known_values', 'period_coverage'] : []),
                                       'risk_signal_scope',
                                       'percent_of_risk_accounts',
                                       'known_deal_acv',
@@ -77,7 +104,13 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
             )}
             <section className='df-evidence-section'>
                 <div className='df-evidence-section-heading'>
-                    <h3>Accounts & opportunities</h3>
+                    <h3>
+                        {card.aggregateSql
+                            ? 'Rows behind this measure'
+                            : pointSelected
+                            ? 'Selected source record'
+                            : 'Accounts & opportunities'}
+                    </h3>
                     <span>{records.rows.length} available here · up to 100</span>
                 </div>
                 {records.rows.length ? (
@@ -111,6 +144,12 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                         <SourceTable rows={visible} onAccount={(row) => setSelected(row)} />
                         {!visible.length && <p>No records match these filters.</p>}
                     </>
+                ) : card.aggregateSql ? (
+                    <Alert severity='info'>
+                        {missingGroup
+                            ? 'This snapshot predates grouped drilldowns. Refresh the draft to inspect this group.'
+                            : 'No source rows in this group.'}
+                    </Alert>
                 ) : (
                     <Alert severity='info'>
                         This source provides summary measures, not individual account records. Its available source rows are shown above; no
@@ -184,8 +223,8 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                     </dd>
                 </dl>
                 <details>
-                    <summary>Original typed source data</summary>
-                    <pre>{JSON.stringify(snapshot.evidenceRows || snapshot.rows, null, 2)}</pre>
+                    <summary>{card.aggregateSql ? 'Measure input rows' : 'Original typed source data'}</summary>
+                    <pre>{JSON.stringify(evidenceRows, null, 2)}</pre>
                 </details>
             </details>
         </div>

@@ -61,7 +61,8 @@ import {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const require = createRequire(path.join(ROOT, 'packages/components/package.json'))
 const CryptoJS = require('crypto-js')
-const { Client } = require('pg')
+const { Client, types: pgTypes } = require('pg')
+const pgBuiltinNames = new Map(Object.entries(pgTypes.builtins).map(([name, oid]) => [oid, name.toLowerCase()]))
 const { prepareValue } = require('pg/lib/utils.js')
 let pgClientFactory = (config) => new Client(config)
 
@@ -1515,7 +1516,9 @@ async function readSelectPage(runner, plan, paging, { countIfPaged = false } = {
     } else {
         query = offsetSql(plan.statement, limit, offset)
     }
-    const raw = await timeStep(runner, 'page', () => runner.all(query.sql, query.params, plan.binds), { run: true })
+    const raw = await timeStep(runner, 'page', () => runner.all(query.sql, query.params, plan.binds, runner.capturePageColumns), {
+        run: true
+    })
     if (!raw.length && paging.page > 1) throw cursorError(ANALYST_CURSOR_ERRORS.past)
     let total = paging.total
     if (countIfPaged) {
@@ -1664,6 +1667,13 @@ function inlineParams(client, sql, params = []) {
     return out + sql.slice(from)
 }
 
+// PostgreSQL returns RowDescription for the page itself, including when no row matches.
+function pageColumns(fields) {
+    return (fields || [])
+        .filter((field) => field.name !== 'analyst_rowid' && !field.name.startsWith('analyst_key_'))
+        .map((field) => ({ name: field.name, type: pgBuiltinNames.get(field.dataTypeID) || '' }))
+}
+
 export function postgresRunner(client, { transaction = false } = {}) {
     // Call-local and transaction-local. Duplicate keys form a queue; each result is consumed once.
     const prefetched = new Map()
@@ -1719,7 +1729,7 @@ export function postgresRunner(client, { transaction = false } = {}) {
                 }
             })
         },
-        async all(sql, params = [], binds = []) {
+        async all(sql, params = [], binds = [], captureColumns) {
             this.logicalRead(sql, params)
             // A bound read is the pinned statement's own page, count, type probe or length pass, never a guard
             // catalog read: it skips the prefetch queue and the batched fallback so its binds always reach Postgres.
@@ -1747,12 +1757,14 @@ export function postgresRunner(client, { transaction = false } = {}) {
             // Page errors leave the call immediately. Counts and optional probes need recovery.
             if (!transaction || (this.statementReads && !this.swallowedStep && !this.legacyRoundTrips)) {
                 const result = await client.query(bound.sql, bound.params)
+                if (captureColumns) captureColumns(pageColumns(result.fields))
                 return result.rows || []
             }
             await client.query('SAVEPOINT analyst_step')
             try {
                 const result = await client.query(bound.sql, bound.params)
                 await client.query('RELEASE SAVEPOINT analyst_step')
+                if (captureColumns) captureColumns(pageColumns(result.fields))
                 return result.rows || []
             } catch (error) {
                 await client.query('ROLLBACK TO SAVEPOINT analyst_step').catch(() => {})
@@ -2328,6 +2340,7 @@ async function runUrlPostgres(
     client.query = meteredQuery(client, timer)
     const runner = postgresRunner(client, { transaction: true })
     const legacy = guardLegacyRoundTrips
+    if (readOnlySql && pinned && typeof options.capturePageColumns === 'function') runner.capturePageColumns = options.capturePageColumns
     const guard = legacy ? runner : postgresRunner(client)
     // Catalog predictions and page reads have separate runners and error boundaries.
     if (!legacy) guard.batchedGuard = true
@@ -2762,7 +2775,8 @@ export async function queryAnalystUrl(postgresUrl, sqlOrInput, options = {}) {
             ...(options.binds != null ? { binds: options.binds } : {}),
             checkText: options.checkText,
             pinned: options.pinned,
-            suggestTypesSql: options.suggestTypesSql
+            suggestTypesSql: options.suggestTypesSql,
+            capturePageColumns: options.capturePageColumns
         }
     )
 }

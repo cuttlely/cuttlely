@@ -17,7 +17,7 @@ test('the launch presentation uses Anchor and Grasp and retains the 2.0 feature 
         ['STUDIO', 'CHROMATA', 'ANCHOR', 'GRASP', 'SQWD']
     )
     assert.ok(towers.filter(({ slug }) => slug !== 'sqwd').every(({ status }) => status === 'Included'))
-    assert.match(towers.find(({ slug }) => slug === 'grasp').availability, /Experimental, default-off BETA/)
+    assert.match(towers.find(({ slug }) => slug === 'grasp').availability, /available by default/i)
     for (const route of ['/', '/platform/', '/learn/', '/introducing-2-0/', '/enterprise/', anchor.docs, ...towers.map(({ url }) => url)]) {
         const file = path.join(site, `dist${route}index.html`)
         if (!fs.existsSync(file)) return t.skip('build the website to check rendered launch copy')

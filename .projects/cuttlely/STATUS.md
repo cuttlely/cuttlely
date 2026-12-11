@@ -1,5 +1,9 @@
 Cuttlely 2.0.4 is the tagged stable release at `38e7e74f`. The 2.0.2 publication and acceptance receipts below remain historical for that source.
 
+## Grasp in 2.1.0
+
+Dashflows provides a visual card wizard, versioned read-only PostgreSQL datasets, period comparisons and AI-assisted draft creation and editing. Grasp lists team dashboards and SQL datasets for users with the corresponding permissions. Readers can inspect stored evidence through charts and tables. Publishing freezes the selected revision and its reader scope. Dashflows defaults to enabled. Existing explicit off settings still apply through Server Settings → Advanced. See the [author and reader tutorials](../../docs/how-to/dashflows-tutorials.md).
+
 ## 2.0.4 release
 
 The release includes the optional-interpretation status correction in [#654](https://github.com/cuttlely/cuttlely/pull/654), the Gmail MIME update in [#652](https://github.com/cuttlely/cuttlely/pull/652), and the dependency updates in the [changelog](../../CHANGELOG.md). The status correction is covered by the verified-report regression and the [candidate image checks](https://github.com/cuttlely/cuttlely/actions/runs/48395293600).

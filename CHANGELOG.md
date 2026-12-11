@@ -4,12 +4,19 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-11
+
 ### Added
+
+-   Build team dashboards in Grasp with a visual card wizard, versioned read-only PostgreSQL datasets, or a plain-language AI designer. Review AI-proposed edits before applying them to a draft.
+-   Explore bar, donut, scatter, trend and pipeline charts, compare periods, and trace figures to saved source evidence. Choose a dashboard theme and publish a frozen, team-scoped snapshot with optional reader filters.
+-   Follow the [Grasp Dashflows tutorials](./docs/how-to/dashflows-tutorials.md) to build, edit and inspect a sample dashboard.
 
 -   Set the harness execution mode to Router or Agent on the Harness Prime card. Try the saved draft, then publish to make the setting the live default.
 
 ### Changed
 
+-   Dashflows is available by default in Grasp. Its instance switch moves to Advanced server settings. Existing explicit off settings are honored.
 -   The new workspace UI opens its sidebar by default on screens 900 px and wider.
 -   Refresh the bundled model catalog with GPT-6.2 Astra and Sol, GPT-6.1 Terra, Claude Fable 5.2, and Gemini 4 Neon, Hydrogen, and Carbon on supported providers. Update published token rates and retirement notices, and remove retired entries from the affected dropdowns.
 
@@ -1355,7 +1362,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.0.4...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/cuttlely/cuttlely/compare/v2.0.4...v2.1.0
 [2.0.4]: https://github.com/cuttlely/cuttlely/compare/v2.0.3...v2.0.4
 [2.0.3]: https://github.com/cuttlely/cuttlely/compare/v2.0.2...v2.0.3
 [2.0.2]: https://github.com/cuttlely/cuttlely/compare/v2.0.1...v2.0.2

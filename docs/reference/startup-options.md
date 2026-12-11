@@ -29,7 +29,7 @@ The trace content limit is `CUTTLELY_OTEL_TRACES_CONTENT_MAX`, the characters ea
 | Key                                          | Default                                                                         | Range             | Unit          | Where it can be set            | Restart |
 | -------------------------------------------- | ------------------------------------------------------------------------------- | ----------------- | ------------- | ------------------------------ | ------- |
 | `INBOUND_ACCESS_V2`                          | off                                                                             | —                 | —             | Host, then Server settings     | No      |
-| `CUTTLELY_DASH_FLOWS`                        | Off                                                                             | —                 | —             | Host, then Server settings     | Yes     |
+| `CUTTLELY_DASH_FLOWS`                        | true                                                                            | —                 | —             | Host, then Server settings     | Yes     |
 | `CUTTLELY_LOCAL_ADMIN`                       | On from source and in Docker, off on Render                                     | —                 | —             | Host, then Server settings     | Yes     |
 | `CUTTLELY_LOCAL_USERS`                       | false                                                                           | —                 | —             | Host, then Server settings     | Yes     |
 | `INVITE_TOKEN_EXPIRY_IN_HOURS`               | 72                                                                              | 1 to 168          | hours         | Server settings, then the host | No      |

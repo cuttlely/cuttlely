@@ -1,18 +1,21 @@
 import { Tooltip } from '@mui/material'
 import PropTypes from 'prop-types'
-import { fieldLabel, formatValue, rowLabel } from './presentation'
+import { exactMoney, fieldLabel, formatValue, rowLabel } from './presentation'
 
 export default function ExecutiveTooltip({ card, row, snapshot, children }) {
     const details = [
-        'account_name',
-        'opportunity_name',
-        'renewal_date',
-        'close_date',
-        'renewal_acv',
-        'risk_radar',
-        'recorded_risk',
-        'risk_signal_scope'
-    ].filter((key) => row[key] != null && key !== card.valueField && key !== card.labelField)
+        ...new Set([
+            card.seriesField,
+            'account_name',
+            'opportunity_name',
+            'renewal_date',
+            'close_date',
+            'renewal_acv',
+            'risk_radar',
+            'recorded_risk',
+            'risk_signal_scope'
+        ])
+    ].filter((key) => key && row[key] != null && key !== card.valueField && key !== card.labelField)
     return (
         <Tooltip
             arrow
@@ -35,7 +38,7 @@ export default function ExecutiveTooltip({ card, row, snapshot, children }) {
                     <span className='df-tooltip-kicker'>{card.title}</span>
                     {card.labelField && <strong>{rowLabel(row, card.labelField)}</strong>}
                     <div className='df-tooltip-value'>
-                        {formatValue(row[card.valueField], card.valueField)}
+                        {exactMoney(row[card.valueField], card.valueField) ?? formatValue(row[card.valueField], card.valueField)}
                         <small>{fieldLabel(card.valueField)}</small>
                     </div>
                     <p>{card.scope}</p>
@@ -44,11 +47,13 @@ export default function ExecutiveTooltip({ card, row, snapshot, children }) {
                             {details.map((key) => (
                                 <div key={key}>
                                     <dt>{fieldLabel(key)}</dt>
-                                    <dd>{formatValue(row[key], key)}</dd>
+                                    <dd>{exactMoney(row[key], key) ?? formatValue(row[key], key)}</dd>
                                 </div>
                             ))}
                         </dl>
                     )}
+                    {snapshot?.source?.pin && <small>Source · {snapshot.source.pin}</small>}
+                    {snapshot?.source?.observation?.last && <small>Data through {String(snapshot.source.observation.last)}</small>}
                     {snapshot?.fetchedAt && <small>Snapshot refreshed {new Date(snapshot.fetchedAt).toLocaleString()}</small>}
                     <span className='df-tooltip-action'>Click to explore evidence →</span>
                 </div>

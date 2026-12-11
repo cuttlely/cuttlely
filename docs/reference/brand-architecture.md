@@ -81,7 +81,7 @@ Grounded, dependable, precise. Anchor establishes trust through controlled data 
 
 Where intelligence becomes insight.
 
-Insightful, actionable. GRASP is the business intelligence domain for agentic analysis and understandable insight. Related current guides cover the [Analyst](../how-to/analyst.md) and [answer tables](../how-to/answer-tables.md). [Dashflows](../how-to/dashflows.md) remains Experimental, default-off BETA; the brand architecture does not change that availability.
+Insightful, actionable. GRASP is the business intelligence domain for agentic analysis and understandable insight. Related current guides cover the [Analyst](../how-to/analyst.md) and [answer tables](../how-to/answer-tables.md). [Dashflows](../how-to/dashflows.md) provides dashboards for authorized teams.
 
 ### SQWD
 

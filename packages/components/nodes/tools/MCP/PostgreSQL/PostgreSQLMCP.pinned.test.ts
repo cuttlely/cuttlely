@@ -224,6 +224,19 @@ describe('PostgreSQL MCP pinned queries', () => {
         }
     })
 
+    it('requires the saved credential for a Dashflow dataset even when a server connection exists', async () => {
+        const sink = await listenSink()
+        try {
+            process.env.CUTTLELY_POSTGRES_URL = sink.url
+            await expect(node().connection(data({ datasetCredentialRequired: true }), {})).rejects.toThrow(
+                'The approved dataset credential is unavailable.'
+            )
+            expect(sink.hits.n).toBe(0)
+        } finally {
+            await sink.close()
+        }
+    })
+
     it('stamp verified without a DB round trip', async () => {
         const sink = await listenSink()
         try {

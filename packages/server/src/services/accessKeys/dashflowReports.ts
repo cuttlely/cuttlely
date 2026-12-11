@@ -22,6 +22,7 @@ export const bearerDashboardReport: RequestHandler = action(async (req, res, nex
     try {
         const ws = req.user!.activeWorkspaceId!
         const view = await (await runtime()).dashStore().published(req.params.id, ws)
+        if (view.definition.audience) throw new AppError(403, 'This publication requires a named reader.')
         if (!hasPublishedAccount(view.snapshot, req.params.accountId)) throw new AppError(404, 'Account not published.')
         const expectedHarnessId = res.locals.accessKeyDashboardHarnessId as string | undefined
         let expectedChatflowId: string | undefined
@@ -70,6 +71,7 @@ export const bearerDashboardResult: RequestHandler = action(async (req, res, nex
         })
         if (!receipt || receipt.createdAt.getTime() <= Date.now() - 7 * 86400000) throw new AppError(404, 'Report not found.')
         const view = await (await runtime()).dashStore().published(req.params.id, req.user!.activeWorkspaceId!)
+        if (view.definition.audience) throw new AppError(403, 'This publication requires a named reader.')
         const result = await harnessesService.getRunResult(view.definition.harness, req.params.runId, req.user!.activeWorkspaceId!, {
             apiKeyId: req.user!.apiKeyId!
         })

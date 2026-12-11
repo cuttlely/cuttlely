@@ -382,7 +382,9 @@ Answer table sorting: `packages/chat-widget/src/tables.js` owns the shared row-i
 
 -   `packages/harness/run-budget.test.mjs`: dependency-aware timeout replies, independent successes, and completed deliverables surviving handoff timeout.
 
-## Dashflows BETA
+## Dashflows
+
+-   `docs/how-to/dashflows-tutorials.md` walks through a synthetic sales dashboard, AI edits, dataset preparation and evidence drilldown.
 
 -   `docs/how-to/dashflows.md`: builder, source contracts, refresh, team publication and operating limits.
 -   `packages/harness/dashflows.mjs` and its co-located tests: typed materialization and SQLite snapshot storage.

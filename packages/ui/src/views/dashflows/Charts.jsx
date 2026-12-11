@@ -1,6 +1,7 @@
 import PropTypes from 'prop-types'
+import ScatterPlot from './ScatterPlot'
 import ExecutiveTooltip from './ExecutiveTooltip'
-import { formatValue, rowLabel } from './presentation'
+import { compactMoney, compareSourceValues, formatValue, rowLabel } from './presentation'
 
 export function sortedRows(rows, field, order) {
     const list = rows.map((row, index) => ({ row, index }))
@@ -8,20 +9,24 @@ export function sortedRows(rows, field, order) {
         list.sort((a, b) => {
             if (a.row[field] == null) return b.row[field] == null ? 0 : 1
             if (b.row[field] == null) return -1
-            return (Number(a.row[field]) - Number(b.row[field])) * (order === 'value-desc' ? -1 : 1)
+            return compareSourceValues(a.row[field], b.row[field]) * (order === 'value-desc' ? -1 : 1)
         })
     return list
 }
 /** Trends always keep returned observation order, including legacy saved value-sort configs. */
 export function chartOrderedRows(card, rows) {
-    return sortedRows(rows, card.valueField, card.kind === 'trend' ? 'source' : card.sort)
+    const ordered = sortedRows(rows, card.valueField, ['pipeline', 'trend'].includes(card.kind) ? 'source' : card.sort)
+    if (card.kind === 'trend' && /\bMEDIAN\s*\(/i.test(card.aggregateSql || '')) {
+        ordered.sort((a, b) => compareSourceValues(a.row[card.labelField], b.row[card.labelField]))
+    }
+    return ordered
 }
 export default function Chart({ card, rows, snapshot, inspect }) {
+    if (card.kind === 'scatter') return <ScatterPlot card={card} rows={rows} snapshot={snapshot} inspect={inspect} />
     const ordered = chartOrderedRows(card, rows)
-    const numeric = ordered.filter(({ row }) => row[card.valueField] !== null)
+    const numeric = ordered.filter(({ row }) => row[card.valueField] != null)
     const values = numeric.map(({ row }) => Number(row[card.valueField]))
-    const max = Math.max(1, ...values.map(Math.abs))
-    const text = (v) => formatValue(v, card.valueField)
+    const text = (v) => compactMoney(v, card.valueField) ?? formatValue(v, card.valueField)
     const label = (row) => rowLabel(row, card.labelField)
     if (card.kind === 'trend') {
         const low = Math.min(0, ...values),
@@ -30,7 +35,7 @@ export default function Chart({ card, rows, snapshot, inspect }) {
             `${20 + (i / Math.max(1, ordered.length - 1)) * 280},${130 - ((Number(item.row[card.valueField]) - low) / (high - low)) * 105}`
         return (
             <div className='nodrag df-trend'>
-                <svg viewBox='0 0 320 155' role='img' aria-label={card.title}>
+                <svg viewBox='0 0 320 155' role='group' aria-label={card.title}>
                     {[25, 77, 130].map((y) => (
                         <line key={y} x1='20' x2='300' y1={y} y2={y} stroke='#d8e1d3' strokeDasharray='4 5' />
                     ))}
@@ -42,7 +47,7 @@ export default function Chart({ card, rows, snapshot, inspect }) {
                                     key={item.index}
                                     points={`${point(ordered[i], i)} ${point(item, i + 1)}`}
                                     fill='none'
-                                    stroke='#9b7aff'
+                                    stroke='var(--df-accent, #9b7aff)'
                                     strokeWidth='3'
                                 />
                             ) : null
@@ -54,13 +59,16 @@ export default function Chart({ card, rows, snapshot, inspect }) {
                                     cx={point(item, i).split(',')[0]}
                                     cy={point(item, i).split(',')[1]}
                                     r='5'
-                                    fill='#b596ff'
+                                    fill='var(--df-accent, #b596ff)'
                                     tabIndex={0}
                                     role='button'
                                     aria-label={`${label(item.row)}: ${text(item.row[card.valueField])}`}
                                     onClick={() => inspect(item.index)}
                                     onKeyDown={(e) => {
-                                        if (e.key === 'Enter') inspect(item.index)
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                            e.preventDefault()
+                                            inspect(item.index)
+                                        }
                                     }}
                                 ></circle>
                             </ExecutiveTooltip>
@@ -80,9 +88,10 @@ export default function Chart({ card, rows, snapshot, inspect }) {
         let offset = 0
         return (
             <div className='df-composition nodrag nowheel'>
-                <svg viewBox='0 0 180 180' role='img' aria-label={card.title}>
+                <svg viewBox='0 0 180 180' role='group' aria-label={card.title}>
                     <circle cx='90' cy='90' r='65' fill='none' stroke='#dce4d6' strokeWidth='24' />
-                    {numeric.map((item, i) => {
+                    {ordered.map((item, i) => {
+                        if (item.row[card.valueField] == null) return null
                         const length = total > 0 ? (Number(item.row[card.valueField]) / total) * 408.407 : 0
                         const start = offset
                         offset += length
@@ -103,17 +112,20 @@ export default function Chart({ card, rows, snapshot, inspect }) {
                                     aria-label={`${label(item.row)}: ${text(item.row[card.valueField])}`}
                                     onClick={() => inspect(item.index)}
                                     onKeyDown={(e) => {
-                                        if (e.key === 'Enter') inspect(item.index)
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                            e.preventDefault()
+                                            inspect(item.index)
+                                        }
                                     }}
                                 ></circle>
                             </ExecutiveTooltip>
                         )
                     })}
-                    <text x='90' y='87' textAnchor='middle' fontSize='11' fill='#41644c'>
-                        SOURCE
+                    <text x='90' y='87' textAnchor='middle' fontSize='28' fontWeight='600' fill='currentColor'>
+                        {numeric.length}
                     </text>
-                    <text x='90' y='104' textAnchor='middle' fontSize='11' fill='#41644c'>
-                        COMPOSITION
+                    <text x='90' y='104' textAnchor='middle' fontSize='11' fill='currentColor'>
+                        {numeric.length === 1 ? 'value' : 'values'}
                     </text>
                 </svg>
                 <div className='df-chart-legend'>
@@ -130,18 +142,55 @@ export default function Chart({ card, rows, snapshot, inspect }) {
             </div>
         )
     }
+    if (card.kind === 'pipeline') {
+        const largest = Math.max(0, ...values)
+        return (
+            <div className='df-pipeline nodrag nowheel'>
+                {ordered.map(({ row, index }) => (
+                    <ExecutiveTooltip key={index} card={card} row={row} snapshot={snapshot}>
+                        <button onClick={() => inspect(index)}>
+                            <span>{label(row)}</span>
+                            <strong>{text(row[card.valueField])}</strong>
+                            <i style={{ width: (largest ? (Number(row[card.valueField]) / largest) * 100 : 0) + '%' }} />
+                        </button>
+                    </ExecutiveTooltip>
+                ))}
+            </div>
+        )
+    }
+    const min = Math.min(0, ...values)
+    const span = Math.max(0, ...values) - min || 1
+    const origin = (-min / span) * 100
+    const barValue = (row) =>
+        card.comparison && row[card.valueField] == null
+            ? row.period_coverage === 'Snapshot precedes period end'
+                ? 'Incomplete period'
+                : row.source_rows === 0
+                ? 'No source rows'
+                : 'Missing measure values'
+            : text(row[card.valueField])
     return (
         <div className='df-bars nodrag nowheel'>
             {ordered.map(({ row, index }) => (
                 <ExecutiveTooltip key={index} card={card} row={row} snapshot={snapshot}>
                     <button
                         className='df-bar-row'
-                        aria-label={`${label(row)}: ${text(row[card.valueField])} · View evidence`}
+                        aria-label={`${label(row)}: ${barValue(row)} · View evidence`}
                         onClick={() => inspect(index)}
                     >
                         <span>{label(row)}</span>
-                        <strong>{text(row[card.valueField])}</strong>
-                        <i style={{ width: `${(Math.abs(Number(row[card.valueField]) || 0) / max) * 100}%` }} />
+                        <strong>{barValue(row)}</strong>
+                        <span className='df-bar-rail' aria-hidden='true'>
+                            {min < 0 && <b style={{ left: `${origin}%` }} />}
+                            {row[card.valueField] != null && (
+                                <i
+                                    style={{
+                                        left: `${origin + (Math.min(0, Number(row[card.valueField])) / span) * 100}%`,
+                                        width: `${(Math.abs(Number(row[card.valueField])) / span) * 100}%`
+                                    }}
+                                />
+                            )}
+                        </span>
                     </button>
                 </ExecutiveTooltip>
             ))}

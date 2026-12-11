@@ -104,7 +104,7 @@ Deleting a flow retires its exact flow grants in the same transaction, scoped to
 
 ### Dashflows reports
 
-Dashflows remains Experimental and off by default. With it enabled, use the dashboard ID with a server-side bearer:
+With Dashflows enabled, use the dashboard ID with a server-side bearer:
 
 -   `GET /api/v1/dashflows/:id/published` reads the published snapshot.
 -   `POST /api/v1/dashflows/:id/accounts/:accountId/report` starts a report only for an account in that published snapshot and returns `202` with `runId`. The authorized Harness canvas ID and workspace accompany runtime and queue execution; a same-name replacement is refused before tools or model calls. A report already admitted still counts once if execution later refuses the replacement.

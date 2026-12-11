@@ -76,13 +76,13 @@ describe('server settings registry', () => {
         for (const section of SECTIONS) expect(SETTINGS.some((setting) => setting.section === section.id)).toBe(true)
     })
 
-    it('keeps Dashflows in the default-off Experimental section', () => {
+    it('includes Dashflows as a default-on Advanced setting', () => {
         expect(settingFor('CUTTLELY_DASH_FLOWS')).toMatchObject({
-            section: 'experimental',
+            section: 'advanced',
             type: 'switch',
             onValues: ['1', 'true'],
-            defaultValue: '',
-            defaultLabel: 'Off'
+            defaultValue: 'true',
+            defaultLabel: 'On'
         })
     })
 

@@ -381,50 +381,61 @@ function sameAllowedValue(type, allowed, value) {
         return false
     }
 }
-export function validateArgs(entry, args) {
-    const params = specs(entry),
-        { order } = compilePinned(entry)
-    const bad = (name) => {
-        throw new PinnedParamError(`Invalid parameter ${name}. Expected parameters: ${params.map((p) => p.name).join(', ') || '(none)'}.`)
-    }
-    if (!args || typeof args !== 'object' || Array.isArray(args)) bad('(arguments)')
-    for (const k of Object.keys(args)) if (!params.some((p) => p.name === k)) bad(k)
+function outsideBound(type, value, bound, direction) {
+    if (type === 'numeric') return direction * decimalCompare(value, valueString('numeric', bound)) > 0
+    if (type === 'int8') return direction * (BigInt(value) < BigInt(bound) ? -1 : BigInt(value) > BigInt(bound) ? 1 : 0) > 0
+    const rendered = valueString(type, bound)
+    return direction < 0 ? value < rendered : value > rendered
+}
+// Shared parameter rules for a compiled pin and for a dashboard card. This reads the
+// declared specs and the supplied values only: it does not compile SQL or run a query.
+export function collectParamProblems(params, args) {
+    const problems = []
     const values = new Map()
-    for (const p of params) {
-        let v = Object.hasOwn(args, p.name) ? args[p.name] : p.default
-        if (v === undefined || v === null) {
-            if (p.required) bad(p.name)
-            values.set(p.name, null)
+    if (!args || typeof args !== 'object' || Array.isArray(args)) {
+        problems.push({ name: '(arguments)', code: 'param_type' })
+        return { problems, values }
+    }
+    for (const key of Object.keys(args)) {
+        if (!params.some((param) => param.name === key)) problems.push({ name: key, code: 'unknown_param' })
+    }
+    for (const param of params) {
+        let value = Object.hasOwn(args, param.name) ? args[param.name] : param.default
+        if (value === undefined || value === null) {
+            if (param.required) problems.push({ name: param.name, code: 'missing_param' })
+            else values.set(param.name, null)
             continue
         }
         try {
-            v = valueString(p.type, v)
-            // Compare canonical forms, so 1 and '1' match the same int8 or numeric choice.
-            if (p.allowedValues && !p.allowedValues.some((a) => sameAllowedValue(p.type, a, v))) bad(p.name)
-            if (
-                p.min !== undefined &&
-                (p.type === 'numeric'
-                    ? decimalCompare(v, valueString('numeric', p.min)) < 0
-                    : p.type === 'int8'
-                    ? BigInt(v) < BigInt(p.min)
-                    : v < valueString(p.type, p.min))
-            )
-                bad(p.name)
-            if (
-                p.max !== undefined &&
-                (p.type === 'numeric'
-                    ? decimalCompare(v, valueString('numeric', p.max)) > 0
-                    : p.type === 'int8'
-                    ? BigInt(v) > BigInt(p.max)
-                    : v > valueString(p.type, p.max))
-            )
-                bad(p.name)
+            value = valueString(param.type, value)
         } catch {
-            bad(p.name)
+            problems.push({ name: param.name, code: 'param_type' })
+            continue
         }
-        values.set(p.name, v)
+        // Compare canonical forms, so 1 and '1' match the same int8 or numeric choice.
+        if (param.allowedValues && !param.allowedValues.some((allowed) => sameAllowedValue(param.type, allowed, value))) {
+            problems.push({ name: param.name, code: 'param_not_allowed' })
+        }
+        try {
+            const tooLow = param.min !== undefined && outsideBound(param.type, value, param.min, -1)
+            const tooHigh = param.max !== undefined && outsideBound(param.type, value, param.max, 1)
+            if (tooLow || tooHigh) problems.push({ name: param.name, code: 'param_range' })
+            else if (!problems.some((problem) => problem.name === param.name)) values.set(param.name, value)
+        } catch {
+            problems.push({ name: param.name, code: 'param_type' })
+        }
     }
-    return order.map((name) => values.get(name))
+    return { problems, values }
+}
+export function validateArgs(entry, args) {
+    const params = specs(entry),
+        { order } = compilePinned(entry)
+    const checked = collectParamProblems(params, args)
+    if (checked.problems.length) {
+        const name = checked.problems[0].name
+        throw new PinnedParamError(`Invalid parameter ${name}. Expected parameters: ${params.map((p) => p.name).join(', ') || '(none)'}.`)
+    }
+    return order.map((name) => checked.values.get(name))
 }
 export function pinnedToolDefinition(entry) {
     if (!/^pq_[a-z0-9_]+$/.test(entry.name) || entry.name.length > 64) fail('Invalid pinned tool name.', 'tool_name')

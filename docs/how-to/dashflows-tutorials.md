@@ -1,0 +1,95 @@
+# Grasp Dashflows tutorials
+
+Build a regional sales dashboard, change its layout in plain language, and follow a chart back to individual deals. The exercises use five synthetic closed-won opportunities totaling **$49.50**. They work in the Grasp release with **Edit with AI**.
+
+| If you are…                          | Start here                                                            | What you need                                                                 |
+| ------------------------------------ | --------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| A first-time author                  | [Build a chart with the wizard](#build-a-chart-with-the-wizard)       | Dashboard design access and the tested **Sales reporting rows** dataset       |
+| An author using AI                   | [Design or edit in plain language](#design-or-edit-in-plain-language) | Design access and a configured chat model on the team's harness               |
+| A dashboard reader                   | [Inspect a published number](#inspect-a-published-number)             | View access, the team link, and inclusion in its audience                     |
+| A SQL analyst preparing the exercise | [Prepare the practice dataset](#prepare-the-practice-dataset)         | SQL dataset author permission and an approved read-only PostgreSQL connection |
+
+## Build a chart with the wizard
+
+1. Open **Grasp → Open Dashflows**. In the classic sidebar choose **Dashflows**. Start a new dashboard, select the harness containing **Sales reporting rows**, and give the dashboard a title such as **Regional sales**. Keep team ownership if you intend to publish to your team.
+2. Choose **Add card with wizard**, select **Sales reporting rows · v1**, and choose **Next**. Enter **Guided regional totals** as the card title, **Won new ACV from January through September 2026** as the business scope, and **Bar chart** as the display. The dataset below supplies the date and stage filters. The scope label describes them.
+3. Choose **Configure fields and filters**. Under **Calculate a measure**, select **SUM** for Calculation, **new_acv** for Measure column, and **region** for Group by. Choose **Apply calculation**, then **Add to canvas**.
+4. Choose **Save draft**, then **Refresh**. When the refresh finishes, choose **View dashboard** if the canvas is open. Check the four values below. The bars can appear in a different order.
+
+| Region     | Won new ACV | Deals contributing |
+| ---------- | ----------: | -----------------: |
+| AMER       |      $32.75 |                  2 |
+| EMEA       |      $15.00 |                  1 |
+| APJ        |       $0.00 |                  1 |
+| Unassigned |       $1.75 |                  1 |
+
+![A synthetic regional ACV card with four bars and an Inspect evidence action](../images/dashflows-regional-totals.png)
+
+To add a headline total, repeat the wizard with **Key metric**, **SUM**, and **new_acv**. Leave **Group by** empty. The result should be **$49.50**.
+
+## Design or edit in plain language
+
+**Starting from an empty dashboard.** Choose the harness, then **Build with AI**. Select the tested dataset and try “Show total won new ACV and a bar chart of won new ACV by region. Use the Office theme.” Choose **Suggest dashboard**. Review the proposed source, calculation and grouping for each card. Choose **Use editable draft**, then save and refresh. The model may ask you to clarify a measure.
+
+**Changing the chart you built above.** Choose **Edit with AI** and enter “Make Guided regional totals full width, rename it Sales by region, and switch to the dark theme.” Choose **Preview edits**. The preview should name the original card, show its new title and width, and show the dashboard theme change.
+
+![AI edit preview showing a card resize, rename and theme change before application](../images/dashflows-edit-preview.png)
+
+Choose **Cancel** to discard the proposal, or **Apply to draft** to see it in your editor. **Save draft** keeps the changes after reload. For a new calculation, use the card editor or **Add cards with AI**. For layout edits, the model receives your request, titles and display settings.
+
+## Inspect a published number
+
+1. A publisher saves and refreshes the team dashboard, opens **Publish & share**, and publishes with **Signed-in team only**. Send the team link to a reader who is in the dashboard audience.
+2. As the reader, open the link or find the dashboard under **Team dashboards**. Select the **AMER** bar with the mouse, or focus its button and press Enter. In the evidence panel, look for records **d01** and **d02**. Their amounts, **20.25** and **12.50**, explain the displayed **32.75**.
+3. Close the panel and select **APJ**. Record **d04** has an observed zero. An empty result has no contributing record. Edit and refresh the draft to try another layout. Readers see that revision after the publisher publishes again.
+
+## Prepare the practice dataset
+
+The fixture below is for a separate training database. Have its owner create the table once. Configure the harness's PostgreSQL connection for SQL dataset authoring, allow this specific relation, and give the connection read access. The dashboard wizard only needs the resulting tested dataset. See [Reusable SQL datasets](./dashflows.md#reusable-sql-datasets).
+
+```sql
+CREATE TABLE public.grasp_tutorial_deals (
+    id text PRIMARY KEY,
+    region text,
+    new_acv numeric(12, 2),
+    stage text,
+    close_date date
+);
+
+INSERT INTO public.grasp_tutorial_deals VALUES
+    ('d01', 'AMER', 20.25, 'Won',  '2026-02-02'),
+    ('d02', 'AMER', 12.50, 'Won',  '2026-03-03'),
+    ('d03', 'EMEA', 15.00, 'Won',  '2026-04-01'),
+    ('d04', 'APJ',   0.00, 'Won',  '2026-06-06'),
+    ('d05', NULL,    1.75, 'Won',  '2026-06-09'),
+    ('d06', 'AMER', 99.00, 'Open', '2026-08-08'),
+    ('d07', 'APJ',  90.00, 'Won',  '2025-12-31'),
+    ('d08', 'EMEA', 80.00, 'Won',  '2026-10-01');
+```
+
+In **Grasp → SQL datasets**, choose the harness and start a new dataset. Enter **Sales reporting rows**, select the approved connection, and paste this query into **Read-only SQL**.
+
+```sql
+SELECT id AS opportunity_name,
+       COALESCE(region, 'Unassigned') AS region,
+       new_acv, stage, close_date
+FROM public.grasp_tutorial_deals
+WHERE stage = 'Won'
+  AND close_date >= DATE '2026-01-01'
+  AND close_date < DATE '2026-10-01'
+ORDER BY id
+LIMIT 100
+```
+
+Choose **Preview SQL**. Expect five rows, **d01** through **d05**. The last three fixture records exercise the stage filter and both date boundaries. Choose **Test and save version**. The visual wizard and AI designer can now select version 1. Future dataset revisions have their own versions, so you can test a new definition before switching existing cards.
+
+## If a step looks different
+
+| What you see                          | What to check                                                                                                                 |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Only published dashboards are visible | Ask the team owner about design access. A reader can inspect published evidence.                                              |
+| The dataset picker is empty           | Confirm the current team and harness, then check that the SQL author tested and saved the dataset on its approved connection. |
+| A card is waiting for data            | Save and refresh the draft. If refresh fails, open its status before interpreting an older snapshot.                          |
+| Your teammate sees the old layout     | Open the draft as a publisher, confirm its refreshed contents, then publish the revision.                                     |
+
+[Dashflows reference and operating limits](./dashflows.md)

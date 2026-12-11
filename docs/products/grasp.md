@@ -6,11 +6,11 @@ GRASP is part of CUTTLELY, the Native Agentic Application Platform. Its visual p
 
 ## Cuttlely 2.0
 
-Analyze business data with specialists, tables, charts and exports. Dashflows remains Experimental, default-off BETA.
+Analyze business data with specialists, tables, charts and exports. Dashflows is available by default.
 
 ## What this domain brings
 
-Bring an analyst, scoped database access and clear presentation together. Explore results as tables, generate supported charts and exports, and use the Experimental dashboard tools when their limits fit your application.
+Bring an analyst, scoped database access and clear presentation together. Explore results as tables, generate supported charts and exports, and use Dashflows to build team dashboards.
 
 ## Capability highlights
 
@@ -46,13 +46,13 @@ Bring an analyst, scoped database access and clear presentation together. Explor
 
 ### Explore evidence-backed dashboards
 
-**Experimental · default-off BETA.** Dashflows can materialize tested query results into metrics, bars, trends, composition charts and evidence tables. Refresh a draft and publish a deliberate snapshot.
+**Available by default.** Dashflows can materialize tested query results into metrics, bars, trends, composition charts and evidence tables. Refresh a draft and publish a deliberate snapshot.
 
-[Implementation guide](../how-to/dashflows.md).
+[Dashflows guide](../how-to/dashflows.md) · [Step-by-step tutorials](../how-to/dashflows-tutorials.md).
 
 ## Watch demonstrations
 
-Watch a database analyst answer a question and a shared application present the result as a table. Explore the illustrated dashboard guide for the Experimental, default-off Dashflows BETA.
+Watch a database analyst answer a question and a shared application present the result as a table. Explore the illustrated dashboard guide for Dashflows.
 
 -   [Watch an agent team answer from data](https://cuttlely.com/learn/#watch-harnesses) — Harness Prime routes a bakery question to an analyst using the selected database tables.
 
@@ -78,7 +78,7 @@ You need: An agent team, a configured analyst connection and permission to use t
 
 -   [Define recurring business queries](../how-to/pinned-queries.md) — Save parameterized SQL and test it on the actual connection.
 
--   [Build a dashboard in the BETA](../how-to/dashflows.md) — Create metrics and charts from tested queries; review operating limits.
+-   [Build a dashboard](../how-to/dashflows.md) — Create metrics and charts from tested queries; review operating limits.
 
 -   [Tune reports and answers](../how-to/tune-agent-team.md) — Choose when to preserve a source report or produce an interpretation.
 

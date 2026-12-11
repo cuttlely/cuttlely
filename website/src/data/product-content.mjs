@@ -288,7 +288,7 @@ export const productContent = {
     grasp: {
         headline: 'Ask business questions, inspect the numbers and share understandable insight.',
         overview:
-            'Bring an analyst, scoped database access and clear presentation together. Grasp uses Dashflows for interactive dashboards with typed persisted results, evidence and published snapshots. Dashflows remains Experimental and off by default.',
+            'Bring an analyst, scoped database access and clear presentation together. Grasp uses Dashflows for interactive dashboards with typed persisted results, evidence and published snapshots.',
         cta: 'Connect an analyst',
         start: '/docs/how-to/analyst/',
         highlights: ['Analysis over your data', 'Tables, charts and exports', 'Evidence behind the insight'],
@@ -322,12 +322,12 @@ export const productContent = {
                 'Explore evidence-backed dashboards',
                 'Dashflows can materialize tested query results into metrics, bars, trends, composition charts and evidence tables. Refresh a draft and publish a deliberate snapshot.',
                 '/docs/how-to/dashflows/',
-                'Experimental · default-off BETA'
+                'Available by default'
             )
         ],
         demos: ['harnesses', 'share-and-embed'],
         demoContext:
-            'Watch a database analyst answer a question and a shared application present the result as a table. Explore the illustrated dashboard guide for the Experimental, default-off Dashflows BETA.',
+            'Watch a database analyst answer a question and a shared application present the result as a table. Explore the illustrated dashboard guide for Dashflows.',
         walkthrough: {
             title: 'Answer a question from selected business tables',
             needs: 'An agent team, a configured analyst connection and permission to use the intended data.',
@@ -342,14 +342,15 @@ export const productContent = {
             guide('Connect and configure an analyst', 'analyst', 'Choose storage, relations, rules and query limits.'),
             guide('Explore answer tables', 'answer-tables', 'Sort values in application and embedded chat tables.'),
             guide('Define recurring business queries', 'pinned-queries', 'Save parameterized SQL and test it on the actual connection.'),
-            guide('Build a dashboard in the BETA', 'dashflows', 'Create metrics and charts from tested queries; review operating limits.'),
+            guide('Try the Dashflows tutorials', 'dashflows-tutorials', 'Build and edit a sales dashboard, then trace each figure to the source records.'),
+            guide('Build a dashboard', 'dashflows', 'Create metrics and charts from tested queries; review operating limits.'),
             guide('Tune reports and answers', 'tune-agent-team', 'Choose when to preserve a source report or produce an interpretation.'),
             guide('Share analytical conversations', 'share-and-embed', 'Publish the supported chat experience on your own site.')
         ],
         screenshots: ['analysis', 'dashboard'],
         example: {
             title: 'A business dashboard with inspectable evidence',
-            text: 'In the Experimental Dashflows BETA, build a metric, trend and evidence table from tested queries. Refresh the draft, inspect scope and freshness, then publish a snapshot. The showcase uses synthetic demonstration values.',
+            text: 'In Dashflows, build a metric, trend and evidence table from tested queries. Refresh the draft, inspect scope and freshness, then publish a snapshot. The showcase uses synthetic demonstration values.',
             href: '/docs/how-to/dashflows/'
         }
     },

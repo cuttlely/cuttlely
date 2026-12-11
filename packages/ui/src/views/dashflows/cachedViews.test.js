@@ -1,4 +1,4 @@
-import { selectPipelineView } from './cachedViews'
+import { measureInputRows, selectPipelineView } from './cachedViews'
 it('swaps only prepared pipeline cards and hydrates shared evidence without mutating the frozen snapshot', () => {
     const rows = [{ account_name: 'Synthetic account', amount: 42 }]
     const other = { cardId: 'ytd', rows: [{ amount: 900 }] }
@@ -22,4 +22,18 @@ it('swaps only prepared pipeline cards and hydrates shared evidence without muta
     expect(selected.cards[1]).toBe(other)
     expect(original.cards[0].rows[0].amount).toBe(1)
     expect(selectPipelineView(original, 'missing')).toBe(original)
+})
+
+it('matches null groups before the display cap and keeps legacy snapshots readable', () => {
+    const inputs = [...Array.from({ length: 101 }, () => ({ region: 'East' })), { region: null }, {}]
+    const summaries = [
+        { region: 'East', volume: 101 },
+        { region: null, volume: 1 }
+    ]
+    const snapshot = { source: { groupBy: 'region' }, rows: summaries, evidenceRows: inputs }
+    expect(measureInputRows(snapshot, [summaries[1]])).toEqual([{ region: null }])
+    const legacy = { ...snapshot, source: {} }
+    expect(measureInputRows(legacy, [summaries[0]])).toEqual([])
+    expect(measureInputRows(legacy, summaries)).toEqual(inputs)
+    expect(measureInputRows({ ...snapshot, source: { groupBy: null } }, [])).toEqual([])
 })

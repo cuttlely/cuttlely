@@ -76,15 +76,23 @@ const dashboard = {
                     permission: 'chatflows:view'
                 },
                 {
+                    id: 'dashflows-sql',
+                    title: 'SQL datasets',
+                    type: 'item',
+                    url: '/dashflows-sql',
+                    icon: icons.IconChartBar,
+                    permission: 'dashflows:author-sql',
+                    configFlag: 'DASH_FLOWS'
+                },
+                {
                     id: 'dashflows',
                     title: 'Dashflows',
                     type: 'item',
                     url: '/dashflows',
                     icon: icons.IconChartBar,
                     breadcrumbs: true,
-                    permission: 'chatflows:update',
-                    configFlag: 'DASH_FLOWS',
-                    isBeta: true
+                    permission: 'dashflows:view,chatflows:view,dashflows:design,dashflows:publish,dashflows:manage,chatflows:update',
+                    configFlag: 'DASH_FLOWS'
                 },
                 {
                     id: 'chatflows',

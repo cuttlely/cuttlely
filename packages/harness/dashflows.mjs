@@ -1,3 +1,11 @@
+import { lookupRows, lookupColumns } from './dashflow-lookup.mjs'
+import { validAudience, scopeReady } from './dashflow-audience.mjs'
+export { readerPublication } from './dashflow-audience.mjs'
+export { layoutTemplate, bindLayoutTemplate } from './dashflow-template.mjs'
+import { sourceObservation } from './dashflow-observation.mjs'
+import { currentDefinition, revisionHistory, saveRevision, needsOpenRefresh } from './dashflow-revisions.mjs'
+import { checkedPeriods, comparisonColumns, comparePeriods, periodLabel } from './dashflow-periods.mjs'
+import { describeAggregate, aggregateRows } from './dashflow-aggregate.mjs'
 import { assertStorageReady } from './side-store-maintenance.mjs'
 // Dashflows store typed source rows, never generated prose. Like the harness queue,
 // this BETA uses a local SQLite database shared by processes on the same data volume.
@@ -10,7 +18,7 @@ import path from 'node:path'
 import { dataRoot } from './paths.mjs'
 import { reviewedAggregate } from './dashflow-source-contracts.mjs'
 import { parsePinnedQueries, validPinnedQueryName } from './pinned-names.mjs'
-import { compilePinned, pinnedStatementLimit, validateArgs } from './runtime/pinned-query.mjs'
+import { collectParamProblems, compilePinned, pinnedStatementLimit, validateArgs } from './runtime/pinned-query.mjs'
 
 export class DashFlowError extends Error {
     constructor(message, status = 400) {
@@ -39,6 +47,9 @@ export function catalog(record) {
                         specialist: specialist.name,
                         bindingIndex,
                         name: pin.name,
+                        ...(specialist.dashboardDataset === true
+                            ? { displayName: pin.purpose + ' · v' + pin.version, datasetMetadata: pin.datasetMetadata }
+                            : {}),
                         purpose: pin.purpose || pin.description || pin.name,
                         version: pin.version,
                         hash: compiled.statementHash,
@@ -61,6 +72,31 @@ export function catalog(record) {
         })
     }
     return items
+}
+// Column types Postgres reports for a number. int2/int4/int8/float4/float8 are the internal names;
+// pg_typeof text uses smallint, integer, bigint, real and double precision for the same types.
+const NUMERIC_COLUMN_TYPES = new Set([
+    'numeric',
+    'int2',
+    'int4',
+    'int8',
+    'float4',
+    'float8',
+    'smallint',
+    'integer',
+    'bigint',
+    'real',
+    'double precision'
+])
+function namedColumns(item) {
+    return (Array.isArray(item?.columns) ? item.columns : []).filter((column) => column && typeof column.name === 'string' && column.name)
+}
+// Sources a new card can offer. catalog() already keeps a postgreSQLMCP pin with a valid name and
+// tested stamp, not marked needsRetest, with no secure parameters, that compiles. This also skips a
+// source whose tested columns were not recorded. The server still loads the harness only when the
+// person can edit it in this workspace.
+export function eligibleCardSources(record) {
+    return catalog(record).filter((item) => namedColumns(item).length > 0)
 }
 export function sourceFor(record, key) {
     const item = catalog(record).find((p) => p.key === key)
@@ -94,6 +130,8 @@ export function validateDefinition(value) {
     if (!object(value) || !text(value.title) || !text(value.harness) || !Array.isArray(value.cards) || value.cards.length > 12)
         fail('Choose a title, harness and up to 12 cards.')
     if (![0, 604800].includes(value.intervalSeconds)) fail('Choose on-demand or weekly refresh.')
+    if (value.theme !== undefined && !['light', 'dark', 'high-visibility', 'office'].includes(value.theme))
+        fail('Choose a supported dashboard theme.')
     const ids = new Set()
     const cards = value.cards.map((c) => {
         if (
@@ -103,7 +141,7 @@ export function validateDefinition(value) {
             !text(c.title) ||
             !text(c.source, 300) ||
             !text(c.scope, 500) ||
-            !['metric', 'bar', 'trend', 'donut', 'table'].includes(c.kind) ||
+            !['metric', 'bar', 'trend', 'donut', 'table', 'scatter', 'pipeline', 'pivot', 'stacked'].includes(c.kind) ||
             !object(c.params) ||
             Object.keys(c.params).length > 32 ||
             !/^[a-f0-9]{64}$/.test(c.hash || '') ||
@@ -116,7 +154,8 @@ export function validateDefinition(value) {
         )
             fail('Each card needs a tested source, scope and valid canvas position.')
         if (c.kind !== 'table' && !safeField(c.valueField)) fail('Select a numeric value field.')
-        if (['bar', 'trend', 'donut'].includes(c.kind) && !safeField(c.labelField)) fail('Select a label field.')
+        if (['bar', 'trend', 'donut', 'scatter', 'pipeline', 'pivot', 'stacked'].includes(c.kind) && !safeField(c.labelField))
+            fail('Select a label field.')
         if (
             (c.rowsPath && !safePath(c.rowsPath)) ||
             (c.completePath && !safePath(c.completePath)) ||
@@ -138,14 +177,62 @@ export function validateDefinition(value) {
         }
         if (c.columns && (!Array.isArray(c.columns) || c.columns.length > 12 || c.columns.some((field) => !safeField(field))))
             fail('Invalid table columns.')
+        if (c.size !== undefined && !['wide', 'full'].includes(c.size)) fail('Choose standard, wide or full card width.')
         if (c.sort && !['source', 'value-desc', 'value-asc'].includes(c.sort)) fail('Invalid display sort.')
+        if (c.aggregateSql !== undefined && (!text(c.aggregateSql, 2000) || c.rowsPath || c.selectionCountPath || c.completePath))
+            fail('Calculated cards require a complete flat dataset and a bounded SQL expression.')
+        if (['pivot', 'stacked'].includes(c.kind) && (!safeField(c.seriesField) || c.seriesField === c.labelField))
+            fail('Choose two different dimensions for the row and series.')
+        if (c.filterField && !safeField(c.filterField)) fail('Select a valid filter field.')
+        if (c.lookup) {
+            const l = c.lookup
+            if (
+                !object(l) ||
+                !text(l.source, 300) ||
+                !/^[a-f0-9]{64}$/.test(l.hash) ||
+                !object(l.params) ||
+                Object.keys(l.params).length > 32 ||
+                ![l.leftKey, l.rightKey, l.field, l.alias].every(safeField) ||
+                Object.entries(l.params).some(
+                    ([k, v]) =>
+                        !safeField(k) || !(v === null || ['string', 'number', 'boolean'].includes(typeof v)) || String(v).length > 2000
+                ) ||
+                c.rowsPath ||
+                c.completePath ||
+                c.selectionCountPath ||
+                c.source.endsWith(':pq_pipeline_window')
+            )
+                fail('Choose two complete flat sources and declare the lookup keys and output field.')
+        }
+        let comparison
+        if (c.comparison !== undefined) {
+            if (!c.aggregateSql || c.kind !== 'bar' || c.labelField !== periodLabel)
+                fail('A period comparison requires a bar card with a calculated measure and period labels.')
+            try {
+                comparison = checkedPeriods(c.comparison)
+            } catch (error) {
+                fail(error.message)
+            }
+        }
         ids.add(c.id)
         return {
             id: c.id,
+            ...(comparison ? { comparison } : {}),
+            ...(c.lookup
+                ? {
+                      lookup: Object.fromEntries(
+                          ['source', 'hash', 'params', 'leftKey', 'rightKey', 'field', 'alias'].map((k) => [k, c.lookup[k]])
+                      )
+                  }
+                : {}),
             title: c.title.trim(),
+            ...(c.size ? { size: c.size } : {}),
             source: c.source,
             hash: c.hash,
             scope: c.scope.trim(),
+            ...(['pivot', 'stacked'].includes(c.kind) ? { seriesField: c.seriesField } : {}),
+            ...(c.filterField ? { filterField: c.filterField } : {}),
+            ...(c.aggregateSql ? { aggregateSql: c.aggregateSql.trim() } : {}),
             params: c.params,
             ...(c.rowsPath ? { rowsPath: c.rowsPath } : {}),
             ...(c.completePath ? { completePath: c.completePath } : {}),
@@ -159,9 +246,197 @@ export function validateDefinition(value) {
             y: c.y
         }
     })
-    return { title: value.title.trim(), harness: value.harness, intervalSeconds: value.intervalSeconds, cards }
+    if (value.audience !== undefined && (!validAudience(value.audience) || cards.some((c) => c.kind === 'table' && !c.columns?.length)))
+        fail('Restricted audiences require named readers, allowed values and explicit columns for tables.')
+    if (value.refreshOnOpenSeconds !== undefined && ![0, 3600, 86400].includes(value.refreshOnOpenSeconds))
+        fail('Choose a supported refresh-on-open interval.')
+    if (value.visibility !== undefined && !['team', 'personal'].includes(value.visibility)) fail('Invalid dashboard visibility.')
+    return {
+        title: value.title.trim(),
+        ...(value.theme ? { theme: value.theme } : {}),
+        harness: value.harness,
+        intervalSeconds: value.intervalSeconds,
+        cards,
+        ...(value.audience
+            ? {
+                  audience: {
+                      field: value.audience.field,
+                      readers: value.audience.readers.map(({ userId, values }) => ({ userId, values }))
+                  }
+              }
+            : {}),
+        ...(value.refreshOnOpenSeconds ? { refreshOnOpenSeconds: value.refreshOnOpenSeconds } : {}),
+        ...(value.visibility === 'personal' ? { visibility: 'personal' } : {})
+    }
 }
-export function validateSnapshot(raw, pin, card) {
+const PARAM_TYPE_WORDS = {
+    text: 'text',
+    int8: 'a whole number',
+    numeric: 'a number',
+    date: 'a date (YYYY-MM-DD)',
+    timestamp: 'a date and time',
+    timestamptz: 'a date and time with a time zone',
+    bool: 'yes or no'
+}
+function bindingProblem(card, field, code, message) {
+    return { cardId: card.id, field, code, message }
+}
+function paramProblem(card, param, problem) {
+    const lead = `Card "${card.title || card.id}"`
+    const name = problem.name
+    let message
+    if (problem.code === 'unknown_param') message = `${lead} parameter "${name}" is not declared on this source.`
+    else if (problem.code === 'missing_param') message = `${lead} is missing required parameter "${name}".`
+    else if (problem.code === 'param_not_allowed') message = `${lead} parameter "${name}" is not one of the allowed values.`
+    else if (problem.code === 'param_range') {
+        if (param?.min !== undefined && param?.max !== undefined)
+            message = `${lead} parameter "${name}" must be between ${param.min} and ${param.max}.`
+        else if (param?.min !== undefined) message = `${lead} parameter "${name}" must be at least ${param.min}.`
+        else message = `${lead} parameter "${name}" must be at most ${param.max}.`
+    } else if (name === '(arguments)') message = `${lead} parameters must be an object.`
+    else message = `${lead} parameter "${name}" must be ${PARAM_TYPE_WORDS[param?.type] || 'a valid value'}.`
+    return bindingProblem(card, name === '(arguments)' ? 'params' : `params.${name}`, problem.code, message)
+}
+function fieldProblems(card, columns) {
+    const problems = []
+    const lead = `Card "${card.title || card.id}"`
+    const byName = new Map(columns.map((column) => [column.name, column]))
+    // A nested path is only checked at its first tested column. The fields inside the nested
+    // rows are checked when the dashboard is refreshed, against the returned rows.
+    if (card.rowsPath) {
+        const first = String(card.rowsPath).split('.')[0]
+        if (!byName.has(first)) {
+            problems.push(
+                bindingProblem(
+                    card,
+                    'rowsPath',
+                    'rows_path',
+                    `${lead} source path "${card.rowsPath}" does not start with a tested column. Nested fields are checked when the dashboard is refreshed.`
+                )
+            )
+        }
+        return problems
+    }
+    if (card.kind !== 'table' || card.valueField) {
+        const column = byName.get(card.valueField)
+        if (!column)
+            problems.push(
+                bindingProblem(
+                    card,
+                    'valueField',
+                    'value_field_missing',
+                    `${lead} value field "${card.valueField || ''}" is not a tested column.`
+                )
+            )
+        else if (
+            !NUMERIC_COLUMN_TYPES.has(
+                String(column.type || '')
+                    .trim()
+                    .toLowerCase()
+            )
+        )
+            problems.push(
+                bindingProblem(
+                    card,
+                    'valueField',
+                    'value_field_type',
+                    `${lead} value field "${card.valueField}" must be a numeric column (numeric, int2, int4, int8, float4 or float8).`
+                )
+            )
+    }
+    if (['bar', 'trend', 'donut', 'scatter', 'pipeline', 'pivot', 'stacked'].includes(card.kind) && !byName.has(card.labelField))
+        problems.push(
+            bindingProblem(
+                card,
+                'labelField',
+                'label_field_missing',
+                `${lead} label field "${card.labelField || ''}" is not a tested column.`
+            )
+        )
+    if (card.kind === 'scatter' && !NUMERIC_COLUMN_TYPES.has(String(byName.get(card.labelField)?.type || '').toLowerCase()))
+        problems.push(bindingProblem(card, 'labelField', 'axis_type', 'Choose a numeric horizontal axis for the scatter plot.'))
+    if (['pivot', 'stacked'].includes(card.kind) && !byName.has(card.seriesField))
+        problems.push(bindingProblem(card, 'seriesField', 'series_missing', 'Choose a tested series column.'))
+    if (Array.isArray(card.columns)) {
+        for (const name of card.columns) {
+            if (!byName.has(name))
+                problems.push(bindingProblem(card, `columns.${name}`, 'column_missing', `${lead} column "${name}" is not a tested column.`))
+        }
+    }
+    return problems
+}
+// Pure check of a validated definition against catalog() items. It does not compile or run a source.
+// Opening, refreshing and published reads do not call this. A dashboard saved earlier fails here only
+// on its next save.
+export function validateBindings(definition, catalogItems) {
+    const problems = []
+    const items = Array.isArray(catalogItems) ? catalogItems : []
+    const cards = definition && Array.isArray(definition.cards) ? definition.cards : []
+    for (const card of cards) {
+        if (!card || typeof card !== 'object') continue
+        const item = items.find((entry) => entry && entry.key === card.source)
+        if (!item) {
+            problems.push(
+                bindingProblem(
+                    card,
+                    'source',
+                    'source_missing',
+                    `Card "${card.title || card.id}" does not use a tested source from this harness.`
+                )
+            )
+            continue
+        }
+        const params = Array.isArray(item.params) ? item.params : []
+        for (const problem of collectParamProblems(params, card.params).problems)
+            problems.push(
+                paramProblem(
+                    card,
+                    params.find((entry) => entry && entry.name === problem.name),
+                    problem
+                )
+            )
+        const columns = namedColumns(item)
+        if (!columns.length) {
+            problems.push(
+                bindingProblem(
+                    card,
+                    'source',
+                    'source_needs_retest',
+                    `Card "${card.title || card.id}" has no tested columns. Re-test this source.`
+                )
+            )
+            continue
+        }
+        try {
+            if (definition.audience && !columns.some((column) => column.name === definition.audience.field))
+                problems.push(
+                    bindingProblem(card, 'source', 'audience_scope_missing', 'All audience-restricted cards need the tested scope column.')
+                )
+            let fields = columns
+            if (card.lookup) {
+                const other = items.find((entry) => entry.key === card.lookup.source && entry.hash === card.lookup.hash)
+                if (!other || collectParamProblems(other.params || [], card.lookup.params).problems.length)
+                    throw new Error('Choose a current tested lookup source with valid parameters.')
+                fields = lookupColumns(columns, namedColumns(other), card.lookup)
+            }
+            const measure = card.aggregateSql && describeAggregate(card.aggregateSql, fields)
+            const output = card.comparison
+                ? comparisonColumns(card.comparison, measure, fields, card.valueField)
+                : measure
+                ? measure.columns
+                : fields
+            problems.push(...fieldProblems(card, output))
+            if (card.filterField && (card.rowsPath || !output.some((column) => column.name === card.filterField)))
+                problems.push(
+                    bindingProblem(card, 'filterField', 'filter_missing', 'Choose a tested flat output field for the dashboard filter.')
+                )
+        } catch (error) {
+            problems.push(bindingProblem(card, 'aggregateSql', 'invalid_measure', error.message))
+        }
+    }
+    return problems
+}
+export function validateSnapshot(raw, pin, card, lookup = null) {
     const result = typeof raw === 'string' ? JSON.parse(raw) : raw
     if (
         !object(result) ||
@@ -227,7 +502,37 @@ export function validateSnapshot(raw, pin, card) {
         if (!Array.isArray(rows) || rows.length > 1000 || rows.some((row) => !object(row)))
             fail('The selected source rows must be a bounded array.', 422)
     }
+    let fields = pin.testedColumns || []
+    if (card.lookup) {
+        try {
+            if (!lookup || lookup.snapshot.source.hash !== card.lookup.hash) throw new Error('Re-test the lookup source.')
+            fields = lookupColumns(fields, lookup.columns, card.lookup)
+            rows = lookupRows(rows, lookup.snapshot.rows, card.lookup)
+            if (Buffer.byteLength(JSON.stringify(rows)) > 512000) throw new Error('Narrow the joined result before displaying it.')
+        } catch (error) {
+            fail(error.message, 422)
+        }
+    }
+    let measureInputs, groupBy, periodChange
+    if (card.aggregateSql) {
+        try {
+            const measure = describeAggregate(card.aggregateSql, fields)
+            measureInputs = rows
+            groupBy = measure.dimension ?? null
+            if (card.comparison) {
+                comparisonColumns(card.comparison, measure, fields, card.valueField)
+                const compared = comparePeriods(rows, checkedPeriods(card.comparison), measure)
+                periodChange = compared.change
+                rows = compared.rows
+                measureInputs = compared.evidence
+                groupBy = periodLabel
+            } else rows = aggregateRows(measureInputs, measure)
+        } catch (error) {
+            fail(error.message, 422)
+        }
+    }
     if (card.kind === 'metric' && rows.length > 1) fail('A metric needs one source row. Choose a table or aggregate at the source.', 422)
+    const cells = new Set()
     if (card.kind !== 'table') {
         for (const row of rows) {
             const value = row[card.valueField]
@@ -238,18 +543,39 @@ export function validateSnapshot(raw, pin, card) {
                 !(typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value) && Number.isFinite(Number(value)))
             )
                 fail('The selected value field is not numeric.', 422)
-            if (card.kind === 'donut' && value !== null && Number(value) < 0) fail('Composition values cannot be negative.', 422)
-            if (['bar', 'trend', 'donut'].includes(card.kind) && !Object.hasOwn(row, card.labelField))
+            if (['pivot', 'stacked'].includes(card.kind)) {
+                const dimensions = [row[card.labelField], row[card.seriesField]]
+                if (dimensions.some((value) => value !== null && !['string', 'number', 'boolean'].includes(typeof value)))
+                    fail('Both breakdown dimensions must be scalar source fields.', 422)
+                const key = JSON.stringify(dimensions)
+                if (cells.has(key)) fail('Return one source row per pair of breakdown dimensions.', 422)
+                cells.add(key)
+            }
+            if (card.kind === 'scatter' && row[card.labelField] !== null) {
+                const x = row[card.labelField]
+                if (!(typeof x === 'number' || (typeof x === 'string' && /^-?\d+(\.\d+)?$/.test(x))) || !Number.isFinite(Number(x)))
+                    fail('The horizontal axis must contain numeric values.', 422)
+            }
+            if (['donut', 'pipeline', 'stacked'].includes(card.kind) && value !== null && Number(value) < 0)
+                fail('Composition values cannot be negative.', 422)
+            if (
+                ['bar', 'trend', 'donut', 'scatter', 'pipeline', 'pivot', 'stacked'].includes(card.kind) &&
+                !Object.hasOwn(row, card.labelField)
+            )
                 fail('The label field is missing.', 422)
         }
     }
     return {
         cardId: card.id,
         rows,
-        ...(card.rowsPath ? { evidenceRows: result.rows } : {}),
+        ...(card.aggregateSql ? { evidenceRows: measureInputs } : card.rowsPath ? { evidenceRows: result.rows } : {}),
         source: {
             harness: null,
             pin: receipt.name,
+            observation: sourceObservation(result.rows),
+            ...(card.aggregateSql ? { groupBy } : {}),
+            ...(card.comparison ? { periodChange } : {}),
+            ...(lookup ? { lookup: lookup.snapshot.source } : {}),
             id: receipt.id,
             version: receipt.version,
             hash: receipt.hash,
@@ -275,7 +601,25 @@ export async function materialize(definition, record, execute, sourceTime = () =
         const cacheKey = JSON.stringify([card.source, Object.entries(card.params).sort(([a], [b]) => a.localeCompare(b))])
         if (!executed.has(cacheKey)) executed.set(cacheKey, await execute(item, card.params))
         const raw = executed.get(cacheKey)
-        const snapshot = validateSnapshot(raw, pin, card)
+        let lookup = null
+        if (card.lookup) {
+            const ref = card.lookup
+            const rhs = sourceFor(record, ref.source)
+            if (rhs.item.hash !== ref.hash) fail('The lookup source changed. Select it again.', 409)
+            validateArgs(rhs.pin, ref.params)
+            const key = JSON.stringify([ref.source, Object.entries(ref.params).sort(([a], [b]) => a.localeCompare(b))])
+            if (!executed.has(key)) executed.set(key, await execute(rhs.item, ref.params))
+            const checked = validateSnapshot(executed.get(key), rhs.pin, {
+                id: card.id,
+                kind: 'table',
+                hash: ref.hash,
+                params: ref.params,
+                scope: card.scope
+            })
+            checked.source.harness = definition.harness
+            lookup = { snapshot: checked, columns: rhs.pin.testedColumns || [] }
+        }
+        const snapshot = validateSnapshot(raw, pin, card, lookup)
         snapshot.fetchedAt = sourceTime(item, card.params) || snapshot.fetchedAt
         snapshot.source.harness = definition.harness
         snapshots.push(snapshot)
@@ -340,7 +684,7 @@ export async function materializeCached(
             await cache.put(key, pending.get(key))
         }
     }
-    await persist(definition.cards)
+    await persist(definition.cards.flatMap((card) => (card.lookup ? [card, card.lookup] : [card])))
     const pipeline = definition.cards.filter((card) => card.source.endsWith(':pq_pipeline_window'))
     const group = (card) =>
         JSON.stringify([
@@ -421,7 +765,7 @@ export async function materializeCached(
 export const defaultDashFile = () => path.join(dataRoot(), 'dashflows.sqlite')
 export const SQLITE_DASH_SCHEMA = `PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
         CREATE TABLE IF NOT EXISTS dash_flow (
-            id TEXT PRIMARY KEY, workspace TEXT NOT NULL, owner TEXT NOT NULL, revision INTEGER NOT NULL,
+            id TEXT PRIMARY KEY, workspace TEXT NOT NULL, owner TEXT NOT NULL, last_editor TEXT, revision INTEGER NOT NULL,
             definition TEXT NOT NULL, snapshot TEXT, published TEXT, error TEXT,
             next_refresh INTEGER NOT NULL DEFAULT 0, lease TEXT, lease_until INTEGER NOT NULL DEFAULT 0
         );
@@ -437,11 +781,33 @@ export const SQLITE_DASH_SCHEMA = `PRAGMA journal_mode=WAL; PRAGMA busy_timeout=
             dashboard TEXT NOT NULL, workspace TEXT NOT NULL, token TEXT NOT NULL, progress TEXT NOT NULL,
             PRIMARY KEY(dashboard, workspace)
         );`
+// Adds last_editor on a database created before that column, then fills blanks from owner.
+// Safe to run on every open: a second run finds the column and no blank rows.
+export function ensureSqliteDashSchema(db) {
+    db.exec(SQLITE_DASH_SCHEMA)
+    const names = () =>
+        new Set(
+            db
+                .prepare('PRAGMA table_info(dash_flow)')
+                .all()
+                .map((column) => column.name)
+        )
+    if (!names().has('last_editor')) {
+        try {
+            db.exec('ALTER TABLE dash_flow ADD COLUMN last_editor TEXT')
+        } catch (error) {
+            if (!names().has('last_editor')) throw error
+        }
+    }
+    if (db.prepare('SELECT 1 FROM dash_flow WHERE last_editor IS NULL LIMIT 1').get()) {
+        db.exec('UPDATE dash_flow SET last_editor = owner WHERE last_editor IS NULL')
+    }
+}
 // The SQLite backend. Its SQL and transactions are unchanged; asyncStore() gives it the async interface.
 function sqliteDashStore(file) {
     fs.mkdirSync(path.dirname(file), { recursive: true })
     const db = new DatabaseSync(file)
-    db.exec(SQLITE_DASH_SCHEMA)
+    ensureSqliteDashSchema(db)
     const rowFor = (id, workspace) => {
         if (!workspace) fail('Workspace required.', 403)
         const row = db.prepare('SELECT * FROM dash_flow WHERE id=? AND workspace=?').get(id, workspace)
@@ -494,13 +860,14 @@ function sqliteDashStore(file) {
     const decode = (row) => ({
         id: row.id,
         revision: row.revision,
-        definition: JSON.parse(row.definition),
+        definition: currentDefinition(row),
         snapshot: row.snapshot ? JSON.parse(row.snapshot) : null,
         published: Boolean(row.published),
         publicToken: row.published ? JSON.parse(row.published).publicToken || null : null,
         error: row.error,
         nextRefresh: row.next_refresh || null,
         refreshing: row.lease_until > Date.now(),
+        lastEditor: row.last_editor ?? null,
         refreshProgress: progressFor(row)
     })
     return {
@@ -535,19 +902,72 @@ function sqliteDashStore(file) {
                 }
             }
         },
-        list(workspace) {
+        assertVisible(id, workspace, actor) {
+            const row = db
+                .prepare("SELECT owner, json_extract(definition, '$.visibility') AS visibility FROM dash_flow WHERE id=? AND workspace=?")
+                .get(id, workspace)
+            if (!row || (row.visibility === 'personal' && row.owner !== actor)) fail('Dashboard not found.', 404)
+        },
+        history(id, workspace) {
+            return revisionHistory(rowFor(id, workspace))
+        },
+        transferOwner(id, workspace, revision, owner) {
+            return writeTransaction(() => {
+                const row = rowFor(id, workspace)
+                const definition = currentDefinition(row)
+                if (definition.visibility === 'personal') fail('Only team dashboards support ownership transfer.', 403)
+                if (row.revision !== revision || row.lease_until > Date.now())
+                    fail('Reload the dashboard before transferring ownership.', 409)
+                if (row.owner === owner) return decode(row)
+                db.prepare(
+                    'UPDATE dash_flow SET owner=?,definition=?,revision=revision+1,snapshot=NULL,published=NULL,error=NULL,next_refresh=0 WHERE id=? AND workspace=?'
+                ).run(owner, saveRevision(row, { ...definition, intervalSeconds: 0 }), id, workspace)
+                db.prepare('DELETE FROM dash_flow_query_cache WHERE dashboard=? AND workspace=?').run(id, workspace)
+                return decode(rowFor(id, workspace))
+            })
+        },
+        archive(id, workspace, revision, archived) {
+            return writeTransaction(() => {
+                const row = rowFor(id, workspace)
+                if (row.revision !== revision || row.lease_until > Date.now())
+                    fail('Reload this dashboard before changing its archive state.', 409)
+                const definition = currentDefinition(row)
+                if (!!definition.archived === archived) return decode(row)
+                if (archived) definition.archived = true
+                else delete definition.archived
+                db.prepare(
+                    'UPDATE dash_flow SET definition=?, revision=revision+1, published=NULL,snapshot=NULL,next_refresh=0,error=NULL WHERE id=? AND workspace=?'
+                ).run(saveRevision(row, definition), id, workspace)
+                return decode(rowFor(id, workspace))
+            })
+        },
+        listPublications(workspace, actor) {
+            return db
+                .prepare(
+                    `SELECT id,json_extract(published,'$.definition.title') AS title,json_extract(published,'$.publishedAt') AS publishedAt
+                FROM dash_flow WHERE workspace=? AND published IS NOT NULL AND (
+                json_type(published,'$.definition.audience') IS NULL OR EXISTS (SELECT 1 FROM json_each(published,'$.definition.audience.readers') r
+                WHERE json_extract(r.value,'$.userId')=?)) ORDER BY rowid DESC`
+                )
+                .all(workspace, actor)
+        },
+        list(workspace, actor = null) {
             if (!workspace) fail('Workspace required.', 403)
             return db
                 .prepare(
-                    'SELECT id, revision, definition, published IS NOT NULL AS shared FROM dash_flow WHERE workspace=? ORDER BY rowid DESC LIMIT 100'
+                    "SELECT id, revision, definition, published IS NOT NULL AS shared FROM dash_flow WHERE workspace=? AND (COALESCE(json_extract(definition, '$.visibility'),'team')='team' OR owner=?) ORDER BY rowid DESC LIMIT 100"
                 )
-                .all(workspace)
+                .all(workspace, actor)
                 .map((row) => {
-                    const definition = JSON.parse(row.definition)
+                    const definition = currentDefinition(row)
                     return {
                         id: row.id,
                         revision: row.revision,
-                        definition: { title: definition.title, harness: definition.harness },
+                        definition: {
+                            title: definition.title,
+                            harness: definition.harness,
+                            ...(definition.archived ? { archived: true } : {})
+                        },
                         published: Boolean(row.shared)
                     }
                 })
@@ -587,25 +1007,31 @@ function sqliteDashStore(file) {
         hasPublicReport(token, runId) {
             return !!db.prepare('SELECT slot FROM dash_flow_public_report WHERE token=? AND run_id=?').get(token, runId)
         },
-        save(id, workspace, owner, input, revision) {
-            if (!workspace || !owner) fail('Sign in to save a dashboard.', 403)
+        save(id, workspace, editor, input, revision) {
+            if (!workspace || !editor) fail('Sign in to save a dashboard.', 403)
             const definition = validateDefinition(input)
             return writeTransaction(() => {
                 if (!id) {
                     id = randomUUID()
-                    db.prepare('INSERT INTO dash_flow(id,workspace,owner,revision,definition) VALUES(?,?,?,1,?)').run(
+                    // The creator is the owner. The same person is the last editor until someone else saves.
+                    db.prepare('INSERT INTO dash_flow(id,workspace,owner,last_editor,revision,definition) VALUES(?,?,?,?,1,?)').run(
                         id,
                         workspace,
-                        owner,
+                        editor,
+                        editor,
                         JSON.stringify(definition)
                     )
                 } else {
-                    rowFor(id, workspace)
+                    const old = rowFor(id, workspace)
+                    if (currentDefinition(old).archived) fail('Restore this dashboard before editing.', 409)
+                    if (JSON.parse(old.definition).visibility !== definition.visibility) fail('Create a copy to change visibility.', 409)
+                    if (definition.visibility === 'personal' && old.owner !== editor) fail('Dashboard not found.', 404)
+                    // owner stays the creator. The person saving is recorded as last_editor.
                     const changed = db
                         .prepare(
-                            'UPDATE dash_flow SET definition=?,owner=?,revision=revision+1,snapshot=NULL,error=NULL,next_refresh=0 WHERE id=? AND workspace=? AND revision=? AND lease_until<=?'
+                            'UPDATE dash_flow SET definition=?,last_editor=?,revision=revision+1,snapshot=NULL,error=NULL,next_refresh=0 WHERE id=? AND workspace=? AND revision=? AND lease_until<=?'
                         )
-                        .run(JSON.stringify(definition), owner, id, workspace, revision, Date.now())
+                        .run(saveRevision(old, definition), editor, id, workspace, revision, Date.now())
                     if (!changed.changes) fail('The dashboard changed or is refreshing. Reload before saving.', 409)
                     db.prepare(
                         `DELETE FROM dash_flow_refresh_status WHERE dashboard=? AND workspace=?
@@ -619,8 +1045,11 @@ function sqliteDashStore(file) {
             return writeTransaction(() => {
                 const row = rowFor(id, workspace)
                 if (!row.snapshot || row.revision !== revision) fail('Refresh the saved draft before publishing.', 409)
-                const definition = JSON.parse(row.definition)
+                const definition = currentDefinition(row)
+                if (definition.visibility === 'personal') fail('Only team dashboards can be published.', 403)
                 const snapshot = JSON.parse(row.snapshot)
+                if (definition.audience && (makePublic || !scopeReady(definition, snapshot)))
+                    fail('This audience requires a signed-in publication with a verified scope on every flat result row.', 403)
                 if (
                     definition.cards.some((card) => card.source.endsWith(':pq_pipeline_window')) &&
                     (!snapshot.pipelineViews || Object.keys(snapshot.pipelineViews.views || {}).length !== 20)
@@ -668,9 +1097,11 @@ function sqliteDashStore(file) {
                 AND EXISTS (SELECT 1 FROM dash_flow WHERE id=? AND workspace=? AND lease=? AND revision=?)`
             ).run(JSON.stringify(progress), id, workspace, claim.token, id, workspace, claim.token, claim.revision)
         },
-        claim(id, workspace) {
+        claim(id, workspace, ifStale = false) {
             return writeTransaction(() => {
                 const row = rowFor(id, workspace)
+                if (ifStale && !needsOpenRefresh(row)) return null
+                if (currentDefinition(row).archived) fail('Restore this dashboard before refreshing.', 409)
                 const previous = db
                     .prepare('SELECT progress FROM dash_flow_refresh_status WHERE dashboard=? AND workspace=?')
                     .get(id, workspace)
@@ -699,7 +1130,7 @@ function sqliteDashStore(file) {
                         updatedAt: startedAt
                     })
                 )
-                return { token, revision: row.revision, definition: JSON.parse(row.definition), owner: row.owner, startedAt, resumeSince }
+                return { token, revision: row.revision, definition: currentDefinition(row), owner: row.owner, startedAt, resumeSince }
             })
         },
         settle(id, workspace, claim, snapshot, error) {

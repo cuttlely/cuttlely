@@ -1,9 +1,13 @@
 import express, { Request } from 'express'
 import request from 'supertest'
 import { setTeamPermissionLookup } from '../../identity/rbac'
+import * as scope from '../../identity/workspaceScope'
+import { auditDashboard } from '../../services/dashflows/audit'
 import { AppError } from '../../errors/appError'
 
 jest.mock('../../utils/logger', () => ({ __esModule: true, default: { warn: jest.fn(), info: jest.fn(), error: jest.fn() } }))
+
+jest.mock('../../services/dashflows/audit', () => ({ auditDashboard: jest.fn() }))
 
 const published = jest.fn((_id: string, workspace: string) => {
     if (workspace !== 'team-a') throw new AppError(404, 'Dashboard not found.')
@@ -16,6 +20,9 @@ class mockDashFlowError extends Error {
     }
 }
 const store = {
+    assertVisible: jest.fn(),
+    transferOwner: jest.fn(),
+    listPublications: jest.fn(() => []),
     status: jest.fn(() => ({ refreshing: true, refreshProgress: { phase: 'views', completed: 12, total: 20 } })),
     cancel: jest.fn(() => ({ refreshing: false, refreshProgress: { status: 'cancelled' } })),
     published,
@@ -64,7 +71,7 @@ afterAll(() => {
     if (previousDashFlows === undefined) delete process.env.CUTTLELY_DASH_FLOWS
     else process.env.CUTTLELY_DASH_FLOWS = previousDashFlows
 })
-it('refuses every Dashflows route while the Experimental setting is off', async () => {
+it('refuses every Dashflows route when explicitly disabled', async () => {
     process.env.CUTTLELY_DASH_FLOWS = 'false'
     for (const response of [
         await request(app(editor)).get('/dashflows'),
@@ -72,7 +79,7 @@ it('refuses every Dashflows route while the Experimental setting is off', async 
         await request(app(editor)).post('/dashflows/demo/refresh')
     ]) {
         expect(response.status).toBe(403)
-        expect(response.body.message).toContain('Experimental')
+        expect(response.body.message).toContain('Advanced')
     }
     expect(store.list).not.toHaveBeenCalled()
     expect(startRefresh).not.toHaveBeenCalled()
@@ -161,4 +168,96 @@ it('answers 503 while Dash Flows storage is mid-move, instead of creating an emp
     const listed = await request(app(editor)).get('/dashflows')
     expect(listed.status).toBe(503)
     expect(listed.body.message).toBe('Dash Flows storage is mid-move; check the start log.')
+})
+
+it('separates dashboard design, team publication and public sharing', async () => {
+    const as = (permission: string) => setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: [permission] }) })
+    as('dashflows:design')
+    expect((await request(app(editor)).get('/dashflows')).status).toBe(200)
+    expect((await request(app(editor)).post('/dashflows/demo/publish').send({ revision: 1 })).status).toBe(403)
+    as('dashflows:publish')
+    expect((await request(app(editor)).post('/dashflows/demo/publish').send({ revision: 1 })).status).toBe(200)
+    expect((await request(app(editor)).post('/dashflows/demo/publish').send({ revision: 1, public: true })).status).toBe(403)
+    expect((await request(app(editor)).post('/dashflows').send({})).status).toBe(403)
+})
+
+it('separates design, publication and export grants for native roles', async () => {
+    const grants: Record<string, string[]> = {
+        design: ['dashflows:design'],
+        view: ['dashflows:view'],
+        release: ['dashflows:publish']
+    }
+    setTeamPermissionLookup({ accessFor: async (userId) => ({ owner: false, permissions: grants[userId] || [] }) })
+    expect((await request(app({ ...viewer, id: 'view' })).get('/dashflows/demo/published')).status).toBe(200)
+    expect((await request(app({ ...viewer, id: 'view' })).get('/dashflows/demo/cards/a/export')).status).toBe(403)
+    expect(
+        (
+            await request(app({ ...viewer, id: 'design' }))
+                .post('/dashflows/demo/publish')
+                .send({ revision: 1 })
+        ).status
+    ).toBe(403)
+    expect(
+        (
+            await request(app({ ...viewer, id: 'release' }))
+                .post('/dashflows/demo/publish')
+                .send({ revision: 1, public: true })
+        ).status
+    ).toBe(403)
+    expect(
+        (
+            await request(app({ ...viewer, id: 'release' }))
+                .post('/dashflows/demo/publish')
+                .send({ revision: 1 })
+        ).status
+    ).toBe(200)
+})
+
+it('lets viewers discover frozen publications under their authenticated team and identity', async () => {
+    const res = await request(app(viewer)).get('/dashflows/publications')
+    expect(res.status).toBe(200)
+    expect(store.listPublications).toHaveBeenCalledWith('team-a', 'viewer')
+    expect(store.list).not.toHaveBeenCalled()
+})
+it('requires the manage grant and an active member of this exact team to transfer a dashboard', async () => {
+    const owner = '00000000-0000-4000-8000-000000000002'
+    const transfer = () => request(app(editor)).post('/dashflows/demo/owner').send({ owner, revision: 4 })
+    expect((await transfer()).status).toBe(403)
+    setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: ['dashflows:manage'] }) })
+    const lookup = jest.spyOn(scope, 'readWorkspaceUserByUserId').mockResolvedValue([{ workspaceId: 'team-b', status: 'active' }] as never)
+    try {
+        expect((await transfer()).status).toBe(400)
+        lookup.mockResolvedValue([{ workspaceId: 'team-a', status: 'disable' }] as never)
+        expect((await transfer()).status).toBe(400)
+        expect(store.transferOwner).not.toHaveBeenCalled()
+        lookup.mockResolvedValue([{ workspaceId: 'team-a', status: 'active' }] as never)
+        store.transferOwner.mockResolvedValue({ id: 'demo', revision: 5 })
+        expect((await transfer()).status).toBe(200)
+        expect(store.transferOwner).toHaveBeenCalledWith('demo', 'team-a', 4, owner)
+        expect(auditDashboard).toHaveBeenCalledWith(expect.anything(), 'team-a', 'demo', 'transfer-owner')
+    } finally {
+        lookup.mockRestore()
+    }
+})
+
+it('requires the separate SQL-author grant and an interactive session to author datasets', async () => {
+    for (const route of ['/dashflows/datasets', '/dashflows/datasets/example', '/dashflows/datasets/example/schema']) {
+        expect((await request(app(editor)).get(route)).status).toBe(403)
+    }
+    expect((await request(app(editor)).post('/dashflows/datasets/example/save').send({})).status).toBe(403)
+    setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: ['dashflows:author-sql'] }) })
+    expect(
+        (
+            await request(app({ ...editor, apiKeyId: 'key' }))
+                .post('/dashflows/datasets/example/save')
+                .send({})
+        ).status
+    ).toBe(403)
+})
+
+it('requires design access to request an assisted dashboard proposal', async () => {
+    const denied = await request(app(viewer)).post('/dashflows/proposal').send({})
+    expect(denied.status).toBe(403)
+    const designer = await request(app(editor)).post('/dashflows/proposal').send({})
+    expect(designer.status).toBe(400)
 })

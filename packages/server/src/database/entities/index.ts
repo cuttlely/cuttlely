@@ -1,3 +1,4 @@
+import { DashDatasetVersion } from './DashDatasetVersion'
 import { ApiKeyReport } from './ApiKeyReport'
 import { ApiKeyCredential } from './ApiKeyCredential'
 import { ApiKeyResource } from './ApiKeyResource'
@@ -76,6 +77,7 @@ export const entities = {
     ScheduleRecord,
     ScheduleTriggerLog,
     FlowVersionState,
+    DashDatasetVersion,
     TokenUsageDay,
     ModelPriceOverride
 }

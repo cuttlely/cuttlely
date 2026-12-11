@@ -145,14 +145,14 @@ export const towers = [
         release: '2.0',
         status: 'Included',
         availability:
-            'Analyze business data with specialists, tables, charts and exports. Dashflows remains Experimental, default-off BETA.',
+            'Analyze business data with specialists, tables, charts and exports. Dashflows is available by default.',
         description:
             'Turn questions and business data into understandable insight. Bring agentic analysis and clear presentation together around the decisions people need to make.',
         connections: 'Use CHROMATA agents and ANCHOR evidence in analytical experiences designed in STUDIO, on supported infrastructure.',
         guides: [
             { label: 'Analyze data with a specialist', href: '/docs/how-to/analyst/' },
             { label: 'Explore answer tables', href: '/docs/how-to/answer-tables/' },
-            { label: 'Dashflows Experimental BETA', href: '/docs/how-to/dashflows/' }
+            { label: 'Dashflows', href: '/docs/how-to/dashflows/' }
         ]
     },
     {
