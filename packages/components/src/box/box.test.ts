@@ -333,6 +333,56 @@ describe('Box ingestion', () => {
         expect(result.outcomes).toEqual([{ fileId: 'file-same', version: 'v1', outcome: 'unchanged' }])
     })
 
+    test.each(['{}', '{"entries":null}'])('a malformed listing page %s leaves indexed files in place', async (body) => {
+        const fetchImpl = jest.fn(async (url: string) => {
+            const target = String(url)
+            const ok = (text: string) => ({
+                ok: true,
+                status: 200,
+                headers: { get: () => null as string | null },
+                text: async () => text,
+                arrayBuffer: async () => Buffer.from('')
+            })
+            if (target.includes('/users/me')) return ok('{"id":"box-user-1"}')
+            if (target.includes('/folders/folder-a/items')) return ok(body)
+            if (target.includes('/folders/folder-a')) {
+                return ok(
+                    JSON.stringify({
+                        id: 'folder-a',
+                        type: 'folder',
+                        name: 'Notes',
+                        etag: '1',
+                        parent: { id: '0' },
+                        path_collection: { entries: [{ id: '0' }] }
+                    })
+                )
+            }
+            throw new Error('unexpected request')
+        })
+        const result = await ingestBox(callOf(createBoxHttpClient({ accessToken: 'synthetic-access', fetch: fetchImpl })), {}, [
+            { fileId: 'file-kept', version: 'v1' },
+            { fileId: 'file-gone', version: 'v1' }
+        ])
+        expect(result.deleteIndexed).toBe(false)
+        expect(result.removedIds).toEqual([])
+        expect(result.counts.removed).toBe(0)
+        expect(() => documentsForIndex(result)).toThrow(/left in place/)
+    })
+
+    test('an explicit empty listing is a finished page', async () => {
+        const client = createBoxHttpClient({
+            accessToken: 'synthetic-access',
+            fetch: async () => ({
+                ok: true,
+                status: 200,
+                headers: { get: () => null },
+                text: async () => '{"entries":[]}',
+                arrayBuffer: async () => Buffer.from('')
+            })
+        })
+        await expect(client.listFolder('folder-a')).resolves.toEqual({ items: [], nextMarker: undefined })
+    })
+
     test('a failed later page does not remove indexed files', async () => {
         let calls = 0
         const result = await ingestBox(
@@ -819,8 +869,12 @@ describe('Box HTTP errors', () => {
     test.each([
         ['new', 'read'],
         ['new', 'json'],
+        ['new', 'empty-object'],
+        ['new', 'empty-entries'],
         ['version', 'read'],
-        ['version', 'json']
+        ['version', 'json'],
+        ['version', 'empty-object'],
+        ['version', 'empty-entries']
     ] as const)('a %s upload with a %s failure is uncertain and reconciled', async (kind, failure) => {
         const bad = {
             ok: true,
@@ -828,6 +882,8 @@ describe('Box HTTP errors', () => {
             headers: { get: () => null as string | null },
             text: async () => {
                 if (failure === 'read') throw new Error('truncated')
+                if (failure === 'empty-object') return '{}'
+                if (failure === 'empty-entries') return '{"entries":[]}'
                 return '{'
             },
             arrayBuffer: async () => Buffer.from('')
@@ -838,6 +894,14 @@ describe('Box HTTP errors', () => {
                 ? direct.uploadNew({ folderId: 'folder-a', name: 'new.txt', bytes: Buffer.from('hello') })
                 : direct.uploadVersion({ fileId: 'file-1', bytes: Buffer.from('hello'), etag: '1' })
         await expect(directCall).rejects.toMatchObject({ code: 'transient', uncertain: true })
+        try {
+            await (kind === 'new'
+                ? direct.uploadNew({ folderId: 'folder-a', name: 'new.txt', bytes: Buffer.from('hello') })
+                : direct.uploadVersion({ fileId: 'file-1', bytes: Buffer.from('hello'), etag: '1' }))
+        } catch (error) {
+            expect(JSON.stringify(publicBoxError(error))).not.toContain('entries')
+            expect(JSON.stringify(publicBoxError(error))).not.toContain('truncated')
+        }
 
         let posts = 0
         let lists = 0

@@ -102,17 +102,25 @@ function parseItem(value: unknown): BoxItem {
 
 function parsePage(payload: unknown): BoxPage {
     const record = asRecord(payload)
-    const entries = Array.isArray(record?.entries) ? record.entries : []
-    const items = entries.map((entry) => parseItem(entry))
-    const marker = typeof record?.next_marker === 'string' && record.next_marker ? record.next_marker : undefined
+    if (!record || !Array.isArray(record.entries)) throw new BoxOperationError('scan_incomplete', BOX_MESSAGES.incomplete)
+    const items = record.entries.map((entry) => parseItem(entry))
+    const marker = typeof record.next_marker === 'string' && record.next_marker ? record.next_marker : undefined
     return { items, nextMarker: marker }
 }
 
 function parseUploaded(payload: unknown): BoxItem {
     const record = asRecord(payload)
-    const entries = Array.isArray(record?.entries) ? record.entries : []
-    if (entries.length) return parseItem(entries[0])
-    return parseItem(payload)
+    const entries = record?.entries
+    if (!Array.isArray(entries) || !entries.length) throw new BoxOperationError('transient', BOX_MESSAGES.transient, { uncertain: true })
+    try {
+        return parseItem(entries[0])
+    } catch {
+        throw new BoxOperationError('transient', BOX_MESSAGES.transient, { uncertain: true })
+    }
+}
+
+function uncertainUpload(): BoxOperationError {
+    return new BoxOperationError('transient', BOX_MESSAGES.transient, { uncertain: true })
 }
 
 async function readUploaded(response: { text(): Promise<string> }): Promise<BoxItem> {
@@ -120,15 +128,20 @@ async function readUploaded(response: { text(): Promise<string> }): Promise<BoxI
     try {
         text = await response.text()
     } catch {
-        throw new BoxOperationError('transient', BOX_MESSAGES.transient, { uncertain: true })
+        throw uncertainUpload()
     }
     let payload: unknown
     try {
         payload = JSON.parse(text) as unknown
     } catch {
-        throw new BoxOperationError('transient', BOX_MESSAGES.transient, { uncertain: true })
+        throw uncertainUpload()
     }
-    return parseUploaded(payload)
+    try {
+        return parseUploaded(payload)
+    } catch (error) {
+        if (error instanceof BoxOperationError && error.uncertain) throw error
+        throw uncertainUpload()
+    }
 }
 
 export function createBoxHttpClient(args: { accessToken: string; fetch?: FetchImpl; maxBytes?: number; timeoutMs?: number }): BoxClient {
