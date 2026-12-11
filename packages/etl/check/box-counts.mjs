@@ -1,11 +1,23 @@
 // Box processed and unchanged counts follow the fingerprint comparison, summed across every Box source.
+import { DatabaseSync } from 'node:sqlite'
 import { stmt } from '../db.mjs'
 import { CrashSignal } from '../faults.mjs'
 import { updateRun } from '../runs.mjs'
+import { collectionFile } from '../stores.mjs'
 import { api, check, WS } from './lib.mjs'
 import * as etlStore from '../store.mjs'
 
 const settings = { batchSize: 8, concurrency: 1, maxRetries: 0, maxErrors: 5 }
+
+function vectorsPresent(collection, ids) {
+    if (!ids.length) return 0
+    const db = new DatabaseSync(collectionFile(collection))
+    try {
+        return Number(db.prepare(`SELECT COUNT(*) AS n FROM vectors WHERE id IN (${ids.map(() => '?').join(',')})`).get(...ids).n)
+    } finally {
+        db.close()
+    }
+}
 
 function flow(ids, collection, inputs = {}) {
     const sources = ids.map((id) => ({ id, data: { name: 'box', label: 'Box', category: 'Document Loaders', inputs } }))
@@ -276,7 +288,10 @@ function counted(detail, processed, unchanged) {
                 },
                 sweepBatch() {
                     if (boxInterrupt === 'pause-sweep-batch') return 'pause'
-                    if (boxInterrupt === 'crash-sweep-batch') throw new CrashSignal('sweepBatch')
+                    return undefined
+                },
+                sweepCommitted() {
+                    if (boxInterrupt === 'crash-sweep-batch') throw new CrashSignal('sweepCommitted')
                     return undefined
                 },
                 sweepLedger() {
@@ -676,14 +691,21 @@ function counted(detail, processed, unchanged) {
             JSON.stringify({ status: crashBatchIndexed.status, error: crashBatchIndexed.error, box: crashBatchIndexed.counters?.box })
         )
         durable['box-cut-crash-batch'].pass = 'second'
+        const leaveVectors = (
+            await etlStore.all('SELECT chunk_id FROM records WHERE pipeline_id = ? AND source_id = ?', [
+                'box-cut-crash-batch',
+                'box-cut-crash-batch:file-leave'
+            ])
+        ).map((row) => row.chunk_id)
         boxInterrupt = 'crash-sweep-batch'
         const crashBatchHeld = await finish('box-cut-crash-batch')
         check(
-            'a crash after the cleanup write commits keeps the removal ids',
+            'a crash after the cleanup write commits keeps the removal ids and the vectors are gone',
             crashBatchHeld.status === 'running' &&
                 crashBatchHeld.counters?.box?.removed === 0 &&
                 (crashBatchHeld.counters?.boxPendingRemoved || []).includes('file-leave') &&
-                !(await sourceIds('box-cut-crash-batch')).includes('box-cut-crash-batch:file-leave'),
+                !(await sourceIds('box-cut-crash-batch')).includes('box-cut-crash-batch:file-leave') &&
+                vectorsPresent('box-cut-crash-batch', leaveVectors) === 0,
             JSON.stringify({
                 status: crashBatchHeld.status,
                 error: crashBatchHeld.error,
@@ -730,7 +752,7 @@ function counted(detail, processed, unchanged) {
         boxInterrupt = 'crash-sweep-ledger'
         const ledgerHeld = await finish('box-cut-ledger')
         check(
-            'a crash before the cleanup checkpoint commits leaves the file indexed',
+            'a crash inside the cleanup write restores the ledger and the in-memory counts',
             ledgerHeld.status === 'running' &&
                 !(ledgerHeld.counters?.boxPendingRemoved || []).includes('file-leave') &&
                 (await sourceIds('box-cut-ledger')).includes('box-cut-ledger:file-leave'),

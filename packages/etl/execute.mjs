@@ -900,6 +900,7 @@ async function sweep({ pipeline, run, store, state, control, settings, ctx }) {
                 sourceRows.map((row) => row.source_id)
             )
         )
+        await retrying(() => store.delete(ids), { maxRetries: settings.maxRetries, signal: control.signal })
         const book = sweepBook(state)
         try {
             await etlStore.tx(async (t) => {
@@ -915,7 +916,8 @@ async function sweep({ pipeline, run, store, state, control, settings, ctx }) {
             restoreSweepBook(state, book)
             throw error
         }
-        await retrying(() => store.delete(ids), { maxRetries: settings.maxRetries, signal: control.signal })
+        const committedStop = fault(ctx, 'sweepCommitted')
+        if (committedStop === 'crash') throw new CrashSignal('sweepCommitted')
         const batchStop = fault(ctx, 'sweepBatch')
         if (batchStop === 'pause' || batchStop === 'cancel') control.stopRequested = batchStop
         await yieldToLoop()
@@ -1156,14 +1158,16 @@ export async function executeRun(runId, { ctx = {}, control = { stopRequested: n
             }
         }
 
-        // The count check runs before the sweep, so a run that fails it deletes nothing.
-        const counted = await checkStoreCount({ pipeline, spec, store, state, ctx })
-        if (counted.mismatch) throw new EtlError('store_count_mismatch', mismatchText(counted.mismatch))
-        if (counted.unverified) {
+        // The count check runs before the sweep, so a run that fails it deletes nothing. A sweep
+        // already in progress has removed vectors ahead of the ledger; checking again would treat
+        // that gap as a shortfall and stop the cleanup from finishing.
+        const counted = sweeping ? { verified: true } : await checkStoreCount({ pipeline, spec, store, state, ctx })
+        if (!sweeping && counted.mismatch) throw new EtlError('store_count_mismatch', mismatchText(counted.mismatch))
+        if (!sweeping && counted.unverified) {
             await restoreFingerprints(pipeline.id, run.id, fingerprintsBefore)
             throw new EtlError('store_count_unverified', unverifiedText(counted.unverified))
         }
-        if (counted.warning) await state.event('warn', 'store', counted.warning)
+        if (!sweeping && counted.warning) await state.event('warn', 'store', counted.warning)
         if (state.boxHold.size) {
             await keepBoxSources(pipeline.id, run.id, state.boxHold)
             await rewindHeldBoxFingerprints(pipeline.id, state)
