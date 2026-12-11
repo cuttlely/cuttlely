@@ -2,7 +2,7 @@
 
 -   [Box](../../docs/how-to/box.md) is the builder guide. The loader is `packages/components/nodes/documentloaders/Box/Box.ts`. Listing, search, read, and optional uploads are `packages/components/src/box/`.
 -   `packages/components/src/box/box.test.ts` and `packages/node-pack-tools-mcp/nodes/tools/Box/Box.tools.test.ts` use a fake client.
--   `packages/etl/check/box-counts.mjs` runs pipelines through `packages/etl/check.mjs`, including a nested-folder listing that pages a child folder.
+-   `packages/etl/check/box-counts.mjs` runs count pipelines through `packages/etl/check.mjs`. `scripts/box-nested-etl.test.mjs` runs a pipeline whose **Include subfolders** listing pages a child folder.
 
 ## 2.0.2 public release evidence
 
