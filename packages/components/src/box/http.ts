@@ -66,40 +66,6 @@ async function throwForStatus(
     throw mapStatus(response.status, code, method, retryAfterMs)
 }
 
-function parseItem(value: unknown): BoxItem {
-    const record = asRecord(value)
-    const id = typeof record?.id === 'string' ? record.id : ''
-    if (!id) throw new BoxOperationError('scan_incomplete', BOX_MESSAGES.incomplete)
-    const rawType = typeof record?.type === 'string' ? record.type : ''
-    const type = rawType || 'other'
-    const parent = asRecord(record?.parent)
-    const path = asRecord(record?.path_collection)
-    const entries = Array.isArray(path?.entries) ? path.entries : []
-    const ancestorIds: string[] = []
-    for (const entry of entries) {
-        const row = asRecord(entry)
-        if (typeof row?.id === 'string' && row.id) ancestorIds.push(row.id)
-    }
-    const parentId = typeof parent?.id === 'string' ? parent.id : ''
-    if (parentId && !ancestorIds.includes(parentId)) ancestorIds.push(parentId)
-    const versionRecord = asRecord(record?.file_version)
-    const etag = typeof record?.etag === 'string' ? record.etag : ''
-    const version = typeof versionRecord?.id === 'string' && versionRecord.id ? versionRecord.id : etag || '0'
-    const size = typeof record?.size === 'number' && Number.isFinite(record.size) ? record.size : 0
-    return {
-        id,
-        type,
-        name: typeof record?.name === 'string' ? record.name : id,
-        etag,
-        version,
-        size,
-        sha1: typeof record?.sha1 === 'string' ? record.sha1 : '',
-        modifiedAt: typeof record?.modified_at === 'string' ? record.modified_at : '',
-        parentId,
-        ancestorIds
-    }
-}
-
 function textField(record: Record<string, unknown> | null, key: string): string {
     const value = record?.[key]
     return typeof value === 'string' ? value : ''
@@ -121,6 +87,63 @@ function ancestorIdsOf(record: Record<string, unknown>): string[] | null {
 function withParent(ancestorIds: string[], parentId: string): string[] {
     if (parentId && !ancestorIds.includes(parentId)) ancestorIds.push(parentId)
     return ancestorIds
+}
+
+function incompleteItem(): never {
+    throw new BoxOperationError('scan_incomplete', BOX_MESSAGES.incomplete)
+}
+
+function itemSize(record: Record<string, unknown>): number {
+    return typeof record.size === 'number' && Number.isFinite(record.size) ? record.size : 0
+}
+
+function parseFileItem(value: unknown): BoxItem {
+    const record = asRecord(value)
+    const id = textField(record, 'id')
+    const name = textField(record, 'name')
+    const ancestorIds = record ? ancestorIdsOf(record) : null
+    const parentId = textField(asRecord(record?.parent), 'id')
+    const etag = textField(record, 'etag')
+    const versionId = textField(asRecord(record?.file_version), 'id')
+    if (!record || textField(record, 'type') !== 'file' || !id || !name || !ancestorIds || !parentId || (!etag && !versionId))
+        incompleteItem()
+    return {
+        id,
+        type: 'file',
+        name,
+        etag,
+        version: versionId || etag,
+        size: itemSize(record),
+        sha1: textField(record, 'sha1'),
+        modifiedAt: textField(record, 'modified_at'),
+        parentId,
+        ancestorIds: withParent(ancestorIds, parentId)
+    }
+}
+
+function parseFolderItem(value: unknown): BoxItem {
+    const record = asRecord(value)
+    const id = textField(record, 'id')
+    const name = textField(record, 'name')
+    if (!record || textField(record, 'type') !== 'folder' || !id || !name) incompleteItem()
+    const root = id === '0'
+    const path = asRecord(record.path_collection)
+    let ancestorIds = ancestorIdsOf(record)
+    if (ancestorIds === null && root && !path) ancestorIds = []
+    const parentId = textField(asRecord(record.parent), 'id')
+    if (!ancestorIds || (!root && !parentId)) incompleteItem()
+    return {
+        id,
+        type: 'folder',
+        name,
+        etag: textField(record, 'etag'),
+        version: textField(record, 'etag') || '0',
+        size: itemSize(record),
+        sha1: '',
+        modifiedAt: textField(record, 'modified_at'),
+        parentId,
+        ancestorIds: withParent(ancestorIds, parentId)
+    }
 }
 
 function parseListedItem(value: unknown): BoxItem {
@@ -308,10 +331,10 @@ export function createBoxHttpClient(args: { accessToken: string; fetch?: FetchIm
             return parsePage(await getJson(url.toString()))
         },
         async getFile(fileId) {
-            return parseItem(await getJson(itemUrl('files', fileId)))
+            return parseFileItem(await getJson(itemUrl('files', fileId)))
         },
         async getFolder(folderId) {
-            return parseItem(await getJson(itemUrl('folders', folderId)))
+            return parseFolderItem(await getJson(itemUrl('folders', folderId)))
         },
         async download(fileId, version) {
             const url = new URL(`${BOX_API_ORIGIN}/2.0/files/${encodeURIComponent(fileId)}/content`)

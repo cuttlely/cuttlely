@@ -449,6 +449,128 @@ describe('Box ingestion', () => {
         expect(JSON.stringify(listed)).not.toContain('link-1')
     })
 
+    test('a deficient selected file leaves indexed files in place', async () => {
+        const fetchImpl = jest.fn(async (url: string) => {
+            const target = String(url)
+            const ok = (text: string) => ({
+                ok: true,
+                status: 200,
+                headers: { get: () => null as string | null },
+                text: async () => text,
+                arrayBuffer: async () => Buffer.from('')
+            })
+            if (target.includes('/users/me')) return ok('{"id":"box-user-1"}')
+            if (target.includes('/files/file-kept')) return ok('{"id":"file-kept"}')
+            throw new Error('unexpected request')
+        })
+        const result = await ingestBox(
+            callOf(createBoxHttpClient({ accessToken: 'synthetic-access', fetch: fetchImpl })),
+            { fileIds: ['file-kept'] },
+            [
+                { fileId: 'file-kept', version: 'v1' },
+                { fileId: 'file-gone', version: 'v1' }
+            ]
+        )
+        expect(result.deleteIndexed).toBe(false)
+        expect(result.removedIds).toEqual([])
+        expect(() => documentsForIndex(result)).toThrow(/left in place/)
+    })
+
+    test('a deficient root folder leaves indexed files in place', async () => {
+        const fetchImpl = jest.fn(async (url: string) => {
+            const target = String(url)
+            const ok = (text: string) => ({
+                ok: true,
+                status: 200,
+                headers: { get: () => null as string | null },
+                text: async () => text,
+                arrayBuffer: async () => Buffer.from('')
+            })
+            if (target.includes('/users/me')) return ok('{"id":"box-user-1"}')
+            if (new URL(target).pathname === '/2.0/folders/0') return ok('{"id":"0"}')
+            throw new Error('unexpected request')
+        })
+        const result = await ingestBox(
+            callOf(createBoxHttpClient({ accessToken: 'synthetic-access', fetch: fetchImpl }), {}, { folderIds: ['0'] }),
+            {},
+            [{ fileId: 'file-kept', version: 'v1' }]
+        )
+        expect(result.deleteIndexed).toBe(false)
+        expect(result.removedIds).toEqual([])
+        expect(() => documentsForIndex(result)).toThrow(/left in place/)
+    })
+
+    test('a valid root folder can be ingested', async () => {
+        const fetchImpl = jest.fn(async (url: string) => {
+            const target = String(url)
+            const ok = (text: string) => ({
+                ok: true,
+                status: 200,
+                headers: { get: () => null as string | null },
+                text: async () => text,
+                arrayBuffer: async () => Buffer.from('')
+            })
+            if (target.includes('/users/me')) return ok('{"id":"box-user-1"}')
+            if (target.includes('/files/file-root/content')) {
+                const bytes = Buffer.from('hello')
+                return {
+                    ok: true,
+                    status: 200,
+                    headers: { get: () => null as string | null },
+                    text: async () => 'hello',
+                    arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+                }
+            }
+            if (target.includes('/files/file-root')) {
+                return ok(
+                    JSON.stringify({
+                        id: 'file-root',
+                        type: 'file',
+                        name: 'notes.txt',
+                        etag: '1',
+                        size: 5,
+                        sha1: sha1('hello'),
+                        file_version: { id: 'v1' },
+                        parent: { id: '0' },
+                        path_collection: { entries: [{ id: '0' }] }
+                    })
+                )
+            }
+            if (target.includes('/folders/0/items')) {
+                return ok(
+                    JSON.stringify({
+                        entries: [
+                            {
+                                id: 'file-root',
+                                type: 'file',
+                                name: 'notes.txt',
+                                etag: '1',
+                                size: 5,
+                                sha1: sha1('hello'),
+                                file_version: { id: 'v1' },
+                                parent: { id: '0' },
+                                path_collection: { entries: [{ id: '0' }] }
+                            }
+                        ]
+                    })
+                )
+            }
+            if (new URL(target).pathname === '/2.0/folders/0') {
+                return ok(JSON.stringify({ id: '0', type: 'folder', name: 'All Files', path_collection: { entries: [] } }))
+            }
+            if (target.includes('/files/file-root/content')) return ok('')
+            throw new Error(`unexpected request ${target}`)
+        })
+        const result = await ingestBox(
+            callOf(createBoxHttpClient({ accessToken: 'synthetic-access', fetch: fetchImpl }), {}, { folderIds: ['0'] }),
+            {},
+            [{ fileId: 'file-old', version: 'v1' }]
+        )
+        expect(result.deleteIndexed).toBe(true)
+        expect(result.outcomes.map((row) => row.fileId)).toEqual(['file-root'])
+        expect(result.removedIds).toEqual(['file-old'])
+    })
+
     test('a failed later page does not remove indexed files', async () => {
         let calls = 0
         const result = await ingestBox(
@@ -1049,6 +1171,84 @@ describe('Box HTTP errors', () => {
                 : await updateBoxFile(call, { fileId: 'file-1', bytes: Buffer.from('hello') })
         expect(posts).toBe(1)
         expect(result.audit.outcome).toBe('reconciled')
+    })
+
+    test.each(['new', 'version'] as const)('a same-size %s upload without a digest is not treated as landed', async (kind) => {
+        let posts = 0
+        let lists = 0
+        let fileReads = 0
+        const fetchImpl = jest.fn(async (url: string) => {
+            const target = String(url)
+            const ok = (body: string, status = 200) => ({
+                ok: status >= 200 && status < 300,
+                status,
+                headers: { get: () => null as string | null },
+                text: async () => body,
+                arrayBuffer: async () => Buffer.from('')
+            })
+            if (target.includes('/users/me')) return ok('{"id":"box-user-1"}')
+            if (target.includes('/folders/folder-a/items')) {
+                lists += 1
+                return ok(
+                    JSON.stringify({
+                        entries:
+                            lists > 1
+                                ? [
+                                      {
+                                          id: 'file-new',
+                                          type: 'file',
+                                          name: 'new.txt',
+                                          etag: '1',
+                                          size: 5,
+                                          sha1: '',
+                                          file_version: { id: 'v1' },
+                                          parent: { id: 'folder-a' },
+                                          path_collection: { entries: [{ id: '0' }, { id: 'folder-a' }] }
+                                      }
+                                  ]
+                                : []
+                    })
+                )
+            }
+            if (target.includes('/folders/folder-a')) {
+                return ok(
+                    JSON.stringify({
+                        id: 'folder-a',
+                        type: 'folder',
+                        name: 'Notes',
+                        etag: '1',
+                        parent: { id: '0' },
+                        path_collection: { entries: [{ id: '0' }] }
+                    })
+                )
+            }
+            if (new URL(target).hostname === 'api.box.com' && new URL(target).pathname === '/2.0/files/file-1') {
+                fileReads += 1
+                const etag = fileReads < 3 ? '1' : '2'
+                return ok(
+                    JSON.stringify({
+                        id: 'file-1',
+                        type: 'file',
+                        name: 'notes.txt',
+                        etag,
+                        size: 5,
+                        sha1: etag === '1' ? sha1('hello') : '',
+                        file_version: { id: etag === '1' ? 'v1' : 'v2' },
+                        parent: { id: 'folder-a' },
+                        path_collection: { entries: [{ id: '0' }, { id: 'folder-a' }] }
+                    })
+                )
+            }
+            posts += 1
+            return ok('{', 201)
+        })
+        const call = callOf(createBoxHttpClient({ accessToken: 'synthetic-access', fetch: fetchImpl }), {}, { allowWrites: true })
+        const pending =
+            kind === 'new'
+                ? createBoxFile(call, { folderId: 'folder-a', name: 'new.txt', bytes: Buffer.from('hello') })
+                : updateBoxFile(call, { fileId: 'file-1', bytes: Buffer.from('hello') })
+        await expect(pending).rejects.toMatchObject({ code: 'conflict' })
+        expect(posts).toBe(1)
     })
 })
 

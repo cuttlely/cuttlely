@@ -143,8 +143,7 @@ function contentSha1(bytes: Buffer): string {
 }
 
 function sameBytes(item: BoxItem, bytes: Buffer): boolean {
-    if (item.sha1) return item.sha1 === contentSha1(bytes)
-    return item.size === bytes.length
+    return Boolean(item.sha1) && item.sha1 === contentSha1(bytes)
 }
 
 function audit(action: string, targetId: string, outcome: string, identity: string, workspaceId: string): BoxAuditRecord {
