@@ -30,11 +30,7 @@ function flow(ids, collection) {
                 }
             }
         ],
-        edges: [
-            ...ids.map((id) => ({ source: id, target: 'tx' })),
-            { source: 'tx', target: 'vs' },
-            { source: 'emb', target: 'vs' }
-        ]
+        edges: [...ids.map((id) => ({ source: id, target: 'tx' })), { source: 'tx', target: 'vs' }, { source: 'emb', target: 'vs' }]
     }
 }
 
@@ -188,7 +184,9 @@ async function finish(id) {
 
 function counted(detail, processed, unchanged) {
     return (
-        detail.status === 'succeeded' && detail.counters?.box?.processed === processed && detail.counters?.box?.unchanged === unchanged &&
+        detail.status === 'succeeded' &&
+        detail.counters?.box?.processed === processed &&
+        detail.counters?.box?.unchanged === unchanged &&
         detail.summary?.box?.processed === processed &&
         detail.summary?.box?.unchanged === unchanged
     )
@@ -254,9 +252,9 @@ function counted(detail, processed, unchanged) {
         })
         check('a nested Box pipeline compiles', nestedSaved.problems.length === 0, nestedSaved.problems.join('; '))
         const nestedRun = await finish('box-nested')
-        const nestedSources = (
-            await etlStore.all('SELECT source_id FROM records WHERE pipeline_id = ?', ['box-nested'])
-        ).map((row) => row.source_id)
+        const nestedSources = (await etlStore.all('SELECT source_id FROM records WHERE pipeline_id = ?', ['box-nested'])).map(
+            (row) => row.source_id
+        )
         check(
             'an ETL pipeline reads files in nested Box folders across pages',
             counted(nestedRun, 3, 0) &&
