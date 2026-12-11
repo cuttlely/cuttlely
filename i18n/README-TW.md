@@ -35,6 +35,8 @@ Node 20+ 和 Docker
 
 **1.7.10 在 agent runtime 復原期間仍可使用 UI。** 映像檔、Compose 和 Render 的健康檢查改為探測 `/api/v1/ping/live`；請一併更新自訂閘道與負載平衡器的探測路徑。[健康檢查](../docs/how-to/reverse-proxy.md#health-checks) · [升級指南](../docs/upgrading.md#upgrading-to-1710)。
 
+**即將發布** · **2.1.0 為 Grasp 加入視覺化儀表板、經測試的 SQL 資料集和 AI 輔助設計。** 建立、編輯及發布可檢視來源證據的團隊儀表板。[Dashflows 教學](../docs/how-to/dashflows-tutorials.md)。
+
 **2.0.4 修正了已交付驗證報告、選用解讀缺乏證據時的執行狀態。** 此版本也更新了相依套件和 Gmail MIME 編碼。[變更記錄](../CHANGELOG.md)。
 
 最新穩定版是 **2.0.4**。請鎖定映像檔 `2.0.4`，或安裝 `cuttlely@2.0.4`。[2.0.4 發行說明](https://github.com/cuttlely/cuttlely/releases/tag/v2.0.4) · [變更記錄](../CHANGELOG.md)。

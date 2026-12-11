@@ -10,6 +10,10 @@ git clone https://github.com/cuttlely/cuttlely && cd cuttlely && docker compose 
 
 Or, with Node 20+ and Docker: `npx cuttlely start`. Open http://localhost:43117, add one model key, and pick **Try the demo** (all the data is made up). If it's useful, a star on [GitHub](https://github.com/cuttlely/cuttlely) helps other builders find it.
 
+## What can I build with Grasp Dashflows?
+
+Use tested sources for charts, tables and key metrics. Create a dashboard with a visual wizard or ask the AI designer for a draft and review its changes. Publish a snapshot for the team and let readers inspect the records behind each figure. [Dashflows tutorials](./docs/how-to/dashflows-tutorials.md).
+
 ## Can Cuttlely survive losing its application disk?
 
 If bundled skills block the PostgreSQL storage upgrade in 1.7.15, keep the original disk and refresh the inventory after installing 1.7.16. The updated inventory identifies unchanged bundled files. [Storage upgrade steps](./docs/upgrading.md#upgrading-to-1716).

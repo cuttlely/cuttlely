@@ -52,6 +52,8 @@ Node 20+ と Docker
 
 [10 分で始める](https://cuttlely.com/quickstart/) · [GitHub でスターを付ける](https://github.com/cuttlely/cuttlely) · [フローをお持ちですか？持ち込めます](https://cuttlely.com/flowise/)
 
+**次回** · **2.1.0 では、ビジュアルダッシュボード、テスト済み SQL データセット、AI によるデザイン支援が Grasp に加わります。** 根拠を確認できるチームダッシュボードを作成、編集、公開できます。 [Dashflows チュートリアル](./docs/how-to/dashflows-tutorials.md)。
+
 **2.0.4 では、検証済みのレポートが返され、補足の解釈に必要な根拠がない場合の実行ステータスを修正します。** 依存関係と Gmail の MIME エンコードも更新します。 [変更履歴](./CHANGELOG.md)。
 
 **2.0.3 では、切り替え可能なワークスペースレイアウトと、サンプルがない場合の手動インポート検証を追加します。** アカウントメニューまたは外観設定からレイアウトを切り替えられます。 [インポートと検証](./docs/how-to/import-verify.md#approve-queries-without-samples)。

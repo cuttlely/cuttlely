@@ -35,6 +35,8 @@ Node 20+ 和 Docker
 
 **1.7.10 在 agent runtime 恢复期间仍可使用 UI。** 镜像、Compose 和 Render 的健康检查改为探测 `/api/v1/ping/live`；请一并更新自定义网关与负载均衡器的探测路径。[健康检查](../docs/how-to/reverse-proxy.md#health-checks) · [升级指南](../docs/upgrading.md#upgrading-to-1710)。
 
+**即将发布** · **2.1.0 为 Grasp 加入可视化仪表板、经过测试的 SQL 数据集和 AI 辅助设计。** 创建、编辑和发布可查看来源证据的团队仪表板。[Dashflows 教程](../docs/how-to/dashflows-tutorials.md)。
+
 **2.0.4 修正了验证报告已交付、可选解读缺乏证据时的运行状态。** 此版本还更新了依赖项和 Gmail MIME 编码。[更新日志](../CHANGELOG.md)。
 
 最新稳定版是 **2.0.4**。请固定镜像 `2.0.4`，或安装 `cuttlely@2.0.4`。[2.0.4 发行说明](https://github.com/cuttlely/cuttlely/releases/tag/v2.0.4) · [更新日志](../CHANGELOG.md)。
