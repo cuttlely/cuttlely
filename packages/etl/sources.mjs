@@ -558,13 +558,14 @@ export async function* sourceUnits(source, ctx = {}) {
         if (typeof ctx.noteBoxScan === 'function') {
             ctx.noteBoxScan({ nodeId: source.nodeId, skipped: Number(plan?.boxCounts?.skipped) || 0 })
         }
-        const files = Array.isArray(plan?.boxFiles) ? plan.boxFiles : []
+        const files = (Array.isArray(plan?.boxFiles) ? plan.boxFiles : [])
+            .filter((file) => file?.fileId && file.version)
+            .sort((left, right) => compareSegments(String(left.fileId), String(right.fileId)))
         for (const file of files) {
-            if (!file?.fileId || !file.version) continue
             yield {
                 key: file.fileId,
                 sourceId: `${source.nodeId}:${file.fileId}`,
-                fingerprint: `${file.fileId}:${file.version}`,
+                fingerprint: `${file.fileId}:${file.version}:${config}`,
                 bytes: 0,
                 docs: async function* docs() {
                     const loaded = await initNode(source, {

@@ -1403,6 +1403,16 @@ async function pump({ spec, pipeline, run, state, ctx, embedFp, control, embedde
                 )
                 break
             }
+            const unitSettled = item.type !== 'chunk' && (item.kind === 'unitEnd' || item.kind === 'skipped' || item.kind === 'failed')
+            if (unitSettled && faultsFor(ctx)?.afterUnit) {
+                await dispatch(batch)
+                batch = newBatch()
+                await Promise.all(inflight)
+                await commitReady()
+                const action = fault(ctx, 'afterUnit', item)
+                if (action === 'pause' || action === 'cancel') control.stopRequested = action
+                if (control.stopRequested || fatal) break
+            }
             if (batch.chunks.length >= settings.batchSize || batch.markers.length >= flushLimit) {
                 await dispatch(batch)
                 batch = newBatch()

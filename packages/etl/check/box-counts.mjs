@@ -5,8 +5,8 @@ import * as etlStore from '../store.mjs'
 
 const settings = { batchSize: 8, concurrency: 1, maxRetries: 0, maxErrors: 5 }
 
-function flow(ids, collection) {
-    const sources = ids.map((id) => ({ id, data: { name: 'box', label: 'Box', category: 'Document Loaders', inputs: {} } }))
+function flow(ids, collection, inputs = {}) {
+    const sources = ids.map((id) => ({ id, data: { name: 'box', label: 'Box', category: 'Document Loaders', inputs } }))
     return {
         nodes: [
             ...sources,
@@ -49,6 +49,7 @@ const catalogs = {
 let guardScan = 'first'
 let tallyPass = 'first'
 let boxInterrupt = ''
+let orderStop = false
 const durable = {
     'box-pause': { pass: 'first', badReads: 0 },
     'box-restart': { pass: 'first', badReads: 0 },
@@ -58,6 +59,22 @@ const durable = {
 
 const box = {
     async init(nodeData) {
+        if (nodeData.id === 'box-order' || nodeData.id === 'box-config') {
+            if (nodeData.inputs?.boxMetadataOnly) {
+                const plan = []
+                plan.boxFiles =
+                    nodeData.id === 'box-order'
+                        ? [
+                              { fileId: 'file-z', version: 'v1' },
+                              { fileId: 'file-a', version: 'v1' }
+                          ]
+                        : [{ fileId: 'file-same', version: 'v1' }]
+                plan.boxCounts = { processed: 99, unchanged: 0 }
+                return plan
+            }
+            const fileId = String(nodeData.inputs?.selectedFiles || '')
+            return [{ pageContent: `text ${fileId}`, metadata: { source: fileId } }]
+        }
         const scan = durable[nodeData.id]
         if (scan) {
             const selected = String(nodeData.inputs?.selectedFiles || '')
@@ -164,6 +181,13 @@ function counted(detail, processed, unchanged) {
                     if (boxInterrupt === 'pause-sweep') return 'pause'
                     if (boxInterrupt === 'crash-sweep') throw new CrashSignal('sweep')
                     return undefined
+                },
+                afterUnit() {
+                    if (boxInterrupt !== 'pause-order' && boxInterrupt !== 'crash-order') return undefined
+                    if (orderStop) return undefined
+                    orderStop = true
+                    if (boxInterrupt === 'crash-order') throw new CrashSignal('afterUnit')
+                    return 'pause'
                 }
             }
         })
@@ -482,6 +506,100 @@ function counted(detail, processed, unchanged) {
                 box: crashDone.counters?.box,
                 summary: crashDone.summary?.box
             })
+        )
+
+        const orderSaved = await api.recordVersion({
+            workspaceId: WS,
+            id: 'box-order',
+            name: 'Box order',
+            flowData: flow(['box-order'], 'box-order')
+        })
+        check('an out-of-order Box pipeline compiles', orderSaved.problems.length === 0, orderSaved.problems.join('; '))
+        const orderIndexed = await finish('box-order')
+        check(
+            'the out-of-order pipeline indexes both files first',
+            orderIndexed.status === 'succeeded' && orderIndexed.counters?.box?.processed === 2,
+            JSON.stringify({ status: orderIndexed.status, error: orderIndexed.error, box: orderIndexed.counters?.box })
+        )
+        orderStop = false
+        boxInterrupt = 'pause-order'
+        const orderPaused = await finish('box-order')
+        check(
+            'a pause commits the lexically first Box file',
+            orderPaused.status === 'paused' && orderPaused.checkpoint?.unitKey === 'file-a' && orderPaused.checkpoint?.done === true,
+            JSON.stringify({ status: orderPaused.status, error: orderPaused.error, checkpoint: orderPaused.checkpoint })
+        )
+        boxInterrupt = ''
+        await api.resumeRun(orderPaused.id)
+        await api.waitForIdle()
+        const orderDone = JSON.parse(JSON.stringify(await api.runDetail(orderPaused.id)))
+        const orderSources = await sourceIds('box-order')
+        check(
+            'resume keeps a later Box file whose id sorts first',
+            orderDone.status === 'succeeded' &&
+                orderDone.counters?.box?.unchanged === 2 &&
+                orderSources.includes('box-order:file-a') &&
+                orderSources.includes('box-order:file-z'),
+            JSON.stringify({ status: orderDone.status, error: orderDone.error, box: orderDone.counters?.box, orderSources })
+        )
+        orderStop = false
+        boxInterrupt = 'crash-order'
+        const orderCrashed = await finish('box-order')
+        check(
+            'a restart commits the lexically first Box file',
+            orderCrashed.status === 'running' && orderCrashed.checkpoint?.unitKey === 'file-a' && orderCrashed.checkpoint?.done === true,
+            JSON.stringify({ status: orderCrashed.status, error: orderCrashed.error, checkpoint: orderCrashed.checkpoint })
+        )
+        boxInterrupt = ''
+        const orderRestarted = await api.resumeInterruptedRuns()
+        check('restart resumes the out-of-order Box scan', orderRestarted.includes(orderCrashed.id), orderRestarted.join())
+        await api.waitForIdle()
+        const orderRestartDone = JSON.parse(JSON.stringify(await api.runDetail(orderCrashed.id)))
+        const orderRestartSources = await sourceIds('box-order')
+        check(
+            'restart keeps a later Box file whose id sorts first',
+            orderRestartDone.status === 'succeeded' &&
+                orderRestartSources.includes('box-order:file-a') &&
+                orderRestartSources.includes('box-order:file-z'),
+            JSON.stringify({
+                status: orderRestartDone.status,
+                error: orderRestartDone.error,
+                box: orderRestartDone.counters?.box,
+                orderRestartSources
+            })
+        )
+
+        const configSaved = await api.recordVersion({
+            workspaceId: WS,
+            id: 'box-config',
+            name: 'Box config',
+            flowData: flow(['box-config'], 'box-config')
+        })
+        check('a config pipeline compiles', configSaved.problems.length === 0, configSaved.problems.join('; '))
+        const configFirst = await finish('box-config')
+        check(
+            'the config pipeline indexes the file',
+            counted(configFirst, 1, 0),
+            JSON.stringify({ status: configFirst.status, error: configFirst.error, box: configFirst.counters?.box })
+        )
+        const configSame = await finish('box-config')
+        check(
+            'the same Box config leaves the file unchanged',
+            counted(configSame, 0, 1),
+            JSON.stringify({ status: configSame.status, error: configSame.error, box: configSame.counters?.box })
+        )
+        const configEdited = await api.recordVersion({
+            workspaceId: WS,
+            id: 'box-config',
+            name: 'Box config',
+            flowData: flow(['box-config'], 'box-config', { metadata: 'citation' })
+        })
+        check('a metadata change compiles', configEdited.problems.length === 0, configEdited.problems.join('; '))
+        const configAgain = await finish('box-config')
+        check(
+            'a pipeline config change processes the unchanged Box file again',
+            counted(configAgain, 1, 0),
+            JSON.stringify({ status: configAgain.status, error: configAgain.error, box: configAgain.counters?.box })
         )
     } finally {
         api.configureRunner({ contextFor: () => ({}) })
