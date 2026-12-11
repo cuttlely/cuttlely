@@ -89,9 +89,10 @@ describe('Sidebar active item', () => {
         expect(isItemActive({ url: '' }, '/agentflows')).toBe(false)
     })
 
-    it('shows the Dashflows BETA item only when its public setting is on', () => {
+    it('shows the Dashflows item only when its public setting is on', () => {
         const item = allItems.find((entry) => entry.id === 'dashflows')
-        expect(item).toMatchObject({ configFlag: 'DASH_FLOWS', isBeta: true })
+        expect(item.configFlag).toBe('DASH_FLOWS')
+        expect(item.isBeta).toBeFalsy()
         expect(menuConfigAllowed(item, {})).toBe(false)
         expect(menuConfigAllowed(item, { DASH_FLOWS: false })).toBe(false)
         expect(menuConfigAllowed(item, { DASH_FLOWS: true })).toBe(true)

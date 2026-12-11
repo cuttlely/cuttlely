@@ -5,7 +5,7 @@ const areaTools = {
     studio: ['harnesses', 'chatflows', 'agentflows', 'etl', 'marketplaces', 'versionHistory', 'assistants', 'tools', 'variables'],
     chromata: ['teamRuns', 'executions'],
     anchor: ['evaluations', 'datasets', 'evaluators', 'document-stores', 'evidence'],
-    grasp: ['analyst', 'dashflows'],
+    grasp: ['analyst', 'dashflows', 'dashflows-sql'],
     sqwd: ['usage', 'serverSettings', 'serverLogs', 'auditLog', 'promote']
 }
 

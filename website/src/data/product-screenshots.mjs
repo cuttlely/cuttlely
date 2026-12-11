@@ -5,7 +5,7 @@ import trace from '../../../docs/images/harnesses/harness-run-trace.png'
 import compare from '../../../docs/images/versioning/publish-check-results.png'
 import gate from '../../../docs/images/evaluations/publish-gate-settings.png'
 import analysis from '../../../docs/images/analyst/canvas-chat-sales.png'
-import dashboard from '../../../docs/images/dashflows/supreme-showcase.png'
+import dashboard from '../../../docs/images/dashflows-regional-overview.png'
 import storage from '../../../docs/images/server-settings/storage-upgrade.png'
 import settings from '../../../docs/images/server-settings/server-settings-all.png'
 
@@ -62,8 +62,8 @@ export const productScreenshots = {
     dashboard: {
         image: dashboard,
         title: 'Explore a dashboard with evidence',
-        alt: 'A demonstration dashboard with metrics, composition, trajectory, risk and account evidence.',
-        caption: 'Experimental, default-off Dashflows BETA. This showcase uses synthetic values and names, not customer results.',
+        alt: 'A regional sales dashboard with KPI cards, a regional ACV breakdown and a median deal-size trend.',
+        caption: 'Dashflows dashboard. This showcase uses synthetic values and names, not customer results.',
         href: '/docs/how-to/dashflows/'
     },
     storage: {

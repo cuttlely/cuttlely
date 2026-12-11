@@ -20,7 +20,19 @@ export default function MeasureBuilder({ source, editor, onChange }) {
             alias +
             ' FROM source' +
             (dimension ? ' GROUP BY ' + dimension : '')
-        onChange({ ...editor, aggregateSql, kind: dimension ? 'bar' : 'metric', valueField: alias, labelField: dimension })
+        onChange({
+            ...editor,
+            aggregateSql,
+            kind: dimension
+                ? ['trend', 'donut', 'pipeline'].includes(editor.kind)
+                    ? editor.kind
+                    : operation === 'MEDIAN'
+                    ? 'trend'
+                    : 'bar'
+                : 'metric',
+            valueField: alias,
+            labelField: dimension
+        })
     }
     return (
         <fieldset className='df-form'>
@@ -34,7 +46,7 @@ export default function MeasureBuilder({ source, editor, onChange }) {
                     if (e.target.value !== 'COUNT' && measure === '*') setMeasure('')
                 }}
             >
-                {['COUNT', 'SUM', 'MIN', 'MAX'].map((name) => (
+                {['COUNT', 'SUM', 'MIN', 'MAX', 'MEDIAN'].map((name) => (
                     <MenuItem key={name} value={name}>
                         {name}
                     </MenuItem>
@@ -73,7 +85,7 @@ export default function MeasureBuilder({ source, editor, onChange }) {
                     minRows={2}
                     value={editor.aggregateSql || ''}
                     onChange={(e) => onChange({ ...editor, aggregateSql: e.target.value || undefined })}
-                    helperText='Use SELECT with SUM, COUNT, MIN or MAX over source. Match the output alias to the value field below.'
+                    helperText='Use SELECT with SUM, COUNT, MIN, MAX or MEDIAN over source. Match the output alias to the value field below.'
                 />
             )}
             {editor.aggregateSql && (

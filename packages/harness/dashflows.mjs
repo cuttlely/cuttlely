@@ -4,6 +4,7 @@ export { readerPublication } from './dashflow-audience.mjs'
 export { layoutTemplate, bindLayoutTemplate } from './dashflow-template.mjs'
 import { sourceObservation } from './dashflow-observation.mjs'
 import { currentDefinition, revisionHistory, saveRevision, needsOpenRefresh } from './dashflow-revisions.mjs'
+import { checkedPeriods, comparisonColumns, comparePeriods, periodLabel } from './dashflow-periods.mjs'
 import { describeAggregate, aggregateRows } from './dashflow-aggregate.mjs'
 import { assertStorageReady } from './side-store-maintenance.mjs'
 // Dashflows store typed source rows, never generated prose. Like the harness queue,
@@ -46,6 +47,9 @@ export function catalog(record) {
                         specialist: specialist.name,
                         bindingIndex,
                         name: pin.name,
+                        ...(specialist.dashboardDataset === true
+                            ? { displayName: pin.purpose + ' · v' + pin.version, datasetMetadata: pin.datasetMetadata }
+                            : {}),
                         purpose: pin.purpose || pin.description || pin.name,
                         version: pin.version,
                         hash: compiled.statementHash,
@@ -126,6 +130,8 @@ export function validateDefinition(value) {
     if (!object(value) || !text(value.title) || !text(value.harness) || !Array.isArray(value.cards) || value.cards.length > 12)
         fail('Choose a title, harness and up to 12 cards.')
     if (![0, 604800].includes(value.intervalSeconds)) fail('Choose on-demand or weekly refresh.')
+    if (value.theme !== undefined && !['light', 'dark', 'high-visibility', 'office'].includes(value.theme))
+        fail('Choose a supported dashboard theme.')
     const ids = new Set()
     const cards = value.cards.map((c) => {
         if (
@@ -135,7 +141,7 @@ export function validateDefinition(value) {
             !text(c.title) ||
             !text(c.source, 300) ||
             !text(c.scope, 500) ||
-            !['metric', 'bar', 'trend', 'donut', 'table', 'pivot', 'stacked'].includes(c.kind) ||
+            !['metric', 'bar', 'trend', 'donut', 'table', 'scatter', 'pipeline', 'pivot', 'stacked'].includes(c.kind) ||
             !object(c.params) ||
             Object.keys(c.params).length > 32 ||
             !/^[a-f0-9]{64}$/.test(c.hash || '') ||
@@ -148,7 +154,8 @@ export function validateDefinition(value) {
         )
             fail('Each card needs a tested source, scope and valid canvas position.')
         if (c.kind !== 'table' && !safeField(c.valueField)) fail('Select a numeric value field.')
-        if (['bar', 'trend', 'donut', 'pivot', 'stacked'].includes(c.kind) && !safeField(c.labelField)) fail('Select a label field.')
+        if (['bar', 'trend', 'donut', 'scatter', 'pipeline', 'pivot', 'stacked'].includes(c.kind) && !safeField(c.labelField))
+            fail('Select a label field.')
         if (
             (c.rowsPath && !safePath(c.rowsPath)) ||
             (c.completePath && !safePath(c.completePath)) ||
@@ -197,9 +204,20 @@ export function validateDefinition(value) {
             )
                 fail('Choose two complete flat sources and declare the lookup keys and output field.')
         }
+        let comparison
+        if (c.comparison !== undefined) {
+            if (!c.aggregateSql || c.kind !== 'bar' || c.labelField !== periodLabel)
+                fail('A period comparison requires a bar card with a calculated measure and period labels.')
+            try {
+                comparison = checkedPeriods(c.comparison)
+            } catch (error) {
+                fail(error.message)
+            }
+        }
         ids.add(c.id)
         return {
             id: c.id,
+            ...(comparison ? { comparison } : {}),
             ...(c.lookup
                 ? {
                       lookup: Object.fromEntries(
@@ -235,6 +253,7 @@ export function validateDefinition(value) {
     if (value.visibility !== undefined && !['team', 'personal'].includes(value.visibility)) fail('Invalid dashboard visibility.')
     return {
         title: value.title.trim(),
+        ...(value.theme ? { theme: value.theme } : {}),
         harness: value.harness,
         intervalSeconds: value.intervalSeconds,
         cards,
@@ -325,7 +344,7 @@ function fieldProblems(card, columns) {
                 )
             )
     }
-    if (['bar', 'trend', 'donut', 'pivot', 'stacked'].includes(card.kind) && !byName.has(card.labelField))
+    if (['bar', 'trend', 'donut', 'scatter', 'pipeline', 'pivot', 'stacked'].includes(card.kind) && !byName.has(card.labelField))
         problems.push(
             bindingProblem(
                 card,
@@ -334,6 +353,8 @@ function fieldProblems(card, columns) {
                 `${lead} label field "${card.labelField || ''}" is not a tested column.`
             )
         )
+    if (card.kind === 'scatter' && !NUMERIC_COLUMN_TYPES.has(String(byName.get(card.labelField)?.type || '').toLowerCase()))
+        problems.push(bindingProblem(card, 'labelField', 'axis_type', 'Choose a numeric horizontal axis for the scatter plot.'))
     if (['pivot', 'stacked'].includes(card.kind) && !byName.has(card.seriesField))
         problems.push(bindingProblem(card, 'seriesField', 'series_missing', 'Choose a tested series column.'))
     if (Array.isArray(card.columns)) {
@@ -398,7 +419,12 @@ export function validateBindings(definition, catalogItems) {
                     throw new Error('Choose a current tested lookup source with valid parameters.')
                 fields = lookupColumns(columns, namedColumns(other), card.lookup)
             }
-            const output = card.aggregateSql ? describeAggregate(card.aggregateSql, fields).columns : fields
+            const measure = card.aggregateSql && describeAggregate(card.aggregateSql, fields)
+            const output = card.comparison
+                ? comparisonColumns(card.comparison, measure, fields, card.valueField)
+                : measure
+                ? measure.columns
+                : fields
             problems.push(...fieldProblems(card, output))
             if (card.filterField && (card.rowsPath || !output.some((column) => column.name === card.filterField)))
                 problems.push(
@@ -487,9 +513,20 @@ export function validateSnapshot(raw, pin, card, lookup = null) {
             fail(error.message, 422)
         }
     }
+    let measureInputs, groupBy, periodChange
     if (card.aggregateSql) {
         try {
-            rows = aggregateRows(rows, describeAggregate(card.aggregateSql, fields))
+            const measure = describeAggregate(card.aggregateSql, fields)
+            measureInputs = rows
+            groupBy = measure.dimension ?? null
+            if (card.comparison) {
+                comparisonColumns(card.comparison, measure, fields, card.valueField)
+                const compared = comparePeriods(rows, checkedPeriods(card.comparison), measure)
+                periodChange = compared.change
+                rows = compared.rows
+                measureInputs = compared.evidence
+                groupBy = periodLabel
+            } else rows = aggregateRows(measureInputs, measure)
         } catch (error) {
             fail(error.message, 422)
         }
@@ -514,20 +551,30 @@ export function validateSnapshot(raw, pin, card, lookup = null) {
                 if (cells.has(key)) fail('Return one source row per pair of breakdown dimensions.', 422)
                 cells.add(key)
             }
-            if (['donut', 'stacked'].includes(card.kind) && value !== null && Number(value) < 0)
+            if (card.kind === 'scatter' && row[card.labelField] !== null) {
+                const x = row[card.labelField]
+                if (!(typeof x === 'number' || (typeof x === 'string' && /^-?\d+(\.\d+)?$/.test(x))) || !Number.isFinite(Number(x)))
+                    fail('The horizontal axis must contain numeric values.', 422)
+            }
+            if (['donut', 'pipeline', 'stacked'].includes(card.kind) && value !== null && Number(value) < 0)
                 fail('Composition values cannot be negative.', 422)
-            if (['bar', 'trend', 'donut', 'pivot', 'stacked'].includes(card.kind) && !Object.hasOwn(row, card.labelField))
+            if (
+                ['bar', 'trend', 'donut', 'scatter', 'pipeline', 'pivot', 'stacked'].includes(card.kind) &&
+                !Object.hasOwn(row, card.labelField)
+            )
                 fail('The label field is missing.', 422)
         }
     }
     return {
         cardId: card.id,
         rows,
-        ...(card.rowsPath || card.aggregateSql ? { evidenceRows: result.rows } : {}),
+        ...(card.aggregateSql ? { evidenceRows: measureInputs } : card.rowsPath ? { evidenceRows: result.rows } : {}),
         source: {
             harness: null,
             pin: receipt.name,
             observation: sourceObservation(result.rows),
+            ...(card.aggregateSql ? { groupBy } : {}),
+            ...(card.comparison ? { periodChange } : {}),
             ...(lookup ? { lookup: lookup.snapshot.source } : {}),
             id: receipt.id,
             version: receipt.version,

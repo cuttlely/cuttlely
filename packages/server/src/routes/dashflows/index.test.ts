@@ -71,7 +71,7 @@ afterAll(() => {
     if (previousDashFlows === undefined) delete process.env.CUTTLELY_DASH_FLOWS
     else process.env.CUTTLELY_DASH_FLOWS = previousDashFlows
 })
-it('refuses every Dashflows route while the Experimental setting is off', async () => {
+it('refuses every Dashflows route when explicitly disabled', async () => {
     process.env.CUTTLELY_DASH_FLOWS = 'false'
     for (const response of [
         await request(app(editor)).get('/dashflows'),
@@ -79,7 +79,7 @@ it('refuses every Dashflows route while the Experimental setting is off', async 
         await request(app(editor)).post('/dashflows/demo/refresh')
     ]) {
         expect(response.status).toBe(403)
-        expect(response.body.message).toContain('Experimental')
+        expect(response.body.message).toContain('Advanced')
     }
     expect(store.list).not.toHaveBeenCalled()
     expect(startRefresh).not.toHaveBeenCalled()
@@ -238,4 +238,26 @@ it('requires the manage grant and an active member of this exact team to transfe
     } finally {
         lookup.mockRestore()
     }
+})
+
+it('requires the separate SQL-author grant and an interactive session to author datasets', async () => {
+    for (const route of ['/dashflows/datasets', '/dashflows/datasets/example', '/dashflows/datasets/example/schema']) {
+        expect((await request(app(editor)).get(route)).status).toBe(403)
+    }
+    expect((await request(app(editor)).post('/dashflows/datasets/example/save').send({})).status).toBe(403)
+    setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: ['dashflows:author-sql'] }) })
+    expect(
+        (
+            await request(app({ ...editor, apiKeyId: 'key' }))
+                .post('/dashflows/datasets/example/save')
+                .send({})
+        ).status
+    ).toBe(403)
+})
+
+it('requires design access to request an assisted dashboard proposal', async () => {
+    const denied = await request(app(viewer)).post('/dashflows/proposal').send({})
+    expect(denied.status).toBe(403)
+    const designer = await request(app(editor)).post('/dashflows/proposal').send({})
+    expect(designer.status).toBe(400)
 })

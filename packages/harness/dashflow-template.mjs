@@ -1,10 +1,11 @@
 // Templates carry layout only. Each destination chooses its own tested bindings and reporting scope.
-const kinds = new Set(['table', 'bar', 'trend', 'metric', 'donut', 'pivot', 'stacked'])
+const kinds = new Set(['table', 'bar', 'trend', 'metric', 'donut', 'scatter', 'pipeline', 'pivot', 'stacked'])
 const coordinate = (value) => Number.isFinite(value) && value >= 0 && value <= 5000
 export function layoutTemplate(definition) {
     return {
         format: 'cuttlely.dashflow-layout.v1',
         title: definition.title,
+        ...(definition.theme ? { theme: definition.theme } : {}),
         cards: definition.cards.map(({ id, kind, title, x, y, size }) => ({ id, kind, title, x, y, ...(size ? { size } : {}) }))
     }
 }
@@ -44,5 +45,12 @@ export function bindLayoutTemplate(layout, harness, bindings, sources) {
             seriesField: binding.seriesField
         }
     })
-    return { title: layout.title, visibility: 'personal', intervalSeconds: 0, harness, cards }
+    return {
+        title: layout.title,
+        ...(layout.theme ? { theme: layout.theme } : {}),
+        visibility: 'personal',
+        intervalSeconds: 0,
+        harness,
+        cards
+    }
 }

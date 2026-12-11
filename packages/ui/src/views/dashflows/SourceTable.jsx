@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import PropTypes from 'prop-types'
+import ExecutiveTooltip from './ExecutiveTooltip'
 import { accountIdentity } from './AccountReport'
 import { compactMoney, compareSourceValues, fieldLabel, formatValue, humanColumns } from './presentation'
 
-export default function SourceTable({ rows, selectedColumns, onAccount, limit = 100 }) {
+export default function SourceTable({ rows, selectedColumns, onAccount, card, snapshot, limit = 100 }) {
     const [sort, setSort] = useState(null)
     const ordered = rows.map((row, index) => ({ row, index }))
     if (sort) ordered.sort((a, b) => compareSourceValues(a.row[sort.field], b.row[sort.field]) * sort.direction)
@@ -34,7 +35,17 @@ export default function SourceTable({ rows, selectedColumns, onAccount, limit = 
                                     title={typeof row[key] === 'object' ? '' : formatValue(row[key], key)}
                                     className={key.endsWith('_id') ? 'df-secondary-id' : undefined}
                                 >
-                                    {onAccount && key === 'account_name' && accountIdentity(row) ? (
+                                    {card && onAccount && key === columns[0] ? (
+                                        <ExecutiveTooltip card={{ ...card, valueField: key }} row={row} snapshot={snapshot}>
+                                            <button
+                                                className='df-account-link'
+                                                onClick={() => onAccount(row, index)}
+                                                aria-label={'Inspect ' + fieldLabel(key) + ' ' + formatValue(row[key], key)}
+                                            >
+                                                {compactMoney(row[key], key) ?? formatValue(row[key], key)} ↗
+                                            </button>
+                                        </ExecutiveTooltip>
+                                    ) : onAccount && key === 'account_name' && accountIdentity(row) ? (
                                         <button className='df-account-link' onClick={() => onAccount(row, index)}>
                                             {formatValue(row[key], key)} ↗
                                         </button>
@@ -66,5 +77,7 @@ SourceTable.propTypes = {
     rows: PropTypes.array.isRequired,
     selectedColumns: PropTypes.array,
     onAccount: PropTypes.func,
+    card: PropTypes.object,
+    snapshot: PropTypes.object,
     limit: PropTypes.number
 }

@@ -2,6 +2,18 @@ import { useState } from 'react'
 import PropTypes from 'prop-types'
 import { Autocomplete, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField } from '@mui/material'
 
+export const chartLabels = {
+    table: 'Evidence table',
+    metric: 'Key metric',
+    trend: 'Time series',
+    bar: 'Bar chart',
+    donut: 'Donut chart',
+    scatter: 'Scatter plot',
+    pipeline: 'Pipeline stages',
+    pivot: 'Pivot table',
+    stacked: 'Stacked bars'
+}
+
 export default function GuidedCard({ sources, onClose, onChoose }) {
     const [source, select] = useState(null)
     const [kind, setKind] = useState('table')
@@ -18,7 +30,7 @@ export default function GuidedCard({ sources, onClose, onChoose }) {
                             options={sources}
                             value={source}
                             onChange={(_, choice) => select(choice)}
-                            getOptionLabel={(s) => s.name + ' · ' + s.specialist}
+                            getOptionLabel={(s) => s.displayName || s.name + ' · ' + s.specialist}
                             renderInput={(props) => <TextField {...props} label='Search tested datasets' />}
                         />
                         {source && <p>{source.purpose}</p>}
@@ -28,15 +40,7 @@ export default function GuidedCard({ sources, onClose, onChoose }) {
                         <TextField label='Card title' value={title} onChange={(e) => setTitle(e.target.value)} />
                         <TextField label='Business scope or period' value={scope} onChange={(e) => setScope(e.target.value)} />
                         <TextField label='Display' select value={kind} onChange={(e) => setKind(e.target.value)}>
-                            {Object.entries({
-                                table: 'Evidence table',
-                                metric: 'Key metric',
-                                trend: 'Time series',
-                                bar: 'Bar chart',
-                                donut: 'Composition',
-                                pivot: 'Pivot table',
-                                stacked: 'Stacked bars'
-                            }).map(([key, label]) => (
+                            {Object.entries(chartLabels).map(([key, label]) => (
                                 <MenuItem key={key} value={key}>
                                     {label}
                                 </MenuItem>

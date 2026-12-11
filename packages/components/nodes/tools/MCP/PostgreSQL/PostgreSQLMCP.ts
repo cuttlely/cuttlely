@@ -394,6 +394,15 @@ class PostgreSQL_MCP implements INode {
                 refresh: true
             },
             {
+                label: 'Allow team SQL datasets in Dashflows',
+                name: 'allowDashflowDatasets',
+                type: 'boolean',
+                optional: true,
+                default: false,
+                description:
+                    'Allow team SQL authors to create versioned datasets using the selected tables and this saved credential. Takes effect on harness publication.'
+            },
+            {
                 label: 'Tables and views',
                 name: 'analystRelations',
                 type: 'asyncMultiOptions',
@@ -594,7 +603,11 @@ class PostgreSQL_MCP implements INode {
 
     async connection(nodeData: INodeData, options: ICommonObject): Promise<AnalystConnection> {
         const credentialData = await getCredentialData(nodeData.credential ?? '', options)
-        const configured = getCredentialParam('postgresUrl', credentialData, nodeData)
+        const configured = nodeData.inputs?.datasetCredentialRequired
+            ? credentialData.postgresUrl
+            : getCredentialParam('postgresUrl', credentialData, nodeData)
+        if (nodeData.inputs?.datasetCredentialRequired && (typeof configured !== 'string' || !configured.trim()))
+            throw expectedFailure('The approved dataset credential is unavailable.')
         // A selected PostgresUrl credential wins, then CUTTLELY_POSTGRES_URL.
         // Both refuse the application database. CUTTLELY_ANALYST=auto is the remaining path.
         const { resolveAnalystConnection } = await loadAnalystPostgres()

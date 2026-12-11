@@ -271,8 +271,7 @@ try {
     await page.getByRole('heading', { name: 'Supreme · GTM command center' }).waitFor()
     await page.locator('.df-value').filter({ hasText: '48.62M' }).waitFor()
     await page.evaluate(() => {
-        const badge = document.querySelector('.df-beta')
-        if (badge) badge.textContent = 'SYNTHETIC DEMO DATA / BETA'
+        document.querySelector('.df-eyebrow')?.append(' · SYNTHETIC DEMO DATA')
     })
     await page.screenshot({ path: path.join(output, 'supreme-builder.png'), fullPage: true })
     await page.getByRole('button', { name: 'View evidence for Open pipeline' }).hover()

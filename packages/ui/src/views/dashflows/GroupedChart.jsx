@@ -1,7 +1,8 @@
+import ExecutiveTooltip from './ExecutiveTooltip'
 import PropTypes from 'prop-types'
 import { compactMoney, formatValue, fieldLabel } from './presentation'
 
-export default function GroupedChart({ card, rows, inspect }) {
+export default function GroupedChart({ card, rows, snapshot, inspect }) {
     const groups = new Map()
     const series = new Set()
     rows.forEach((row, index) => {
@@ -32,7 +33,15 @@ export default function GroupedChart({ card, rows, inspect }) {
                                 {labels.map((k, j) => {
                                     const item = group.get(k)
                                     return (
-                                        <td key={j}>{item ? <button onClick={() => inspect(item.index)}>{amount(item)}</button> : '—'}</td>
+                                        <td key={j}>
+                                            {item ? (
+                                                <ExecutiveTooltip card={card} row={item.row} snapshot={snapshot}>
+                                                    <button onClick={() => inspect(item.index)}>{amount(item)}</button>
+                                                </ExecutiveTooltip>
+                                            ) : (
+                                                '—'
+                                            )}
+                                        </td>
                                     )
                                 })}
                             </tr>
@@ -55,16 +64,16 @@ export default function GroupedChart({ card, rows, inspect }) {
                             if (!item || item.row[card.valueField] == null) return null
                             const caption = String(k ?? 'Unassigned') + ' · ' + amount(item)
                             return (
-                                <button
-                                    key={j}
-                                    aria-label={caption}
-                                    title={caption}
-                                    onClick={() => inspect(item.index)}
-                                    style={{
-                                        width: (Number(item.row[card.valueField]) / max) * 100 + '%',
-                                        backgroundColor: colors[j % colors.length]
-                                    }}
-                                />
+                                <ExecutiveTooltip key={j} card={card} row={item.row} snapshot={snapshot}>
+                                    <button
+                                        aria-label={caption}
+                                        onClick={() => inspect(item.index)}
+                                        style={{
+                                            width: (Number(item.row[card.valueField]) / max) * 100 + '%',
+                                            backgroundColor: colors[j % colors.length]
+                                        }}
+                                    />
+                                </ExecutiveTooltip>
                             )
                         })}
                     </div>
@@ -81,4 +90,9 @@ export default function GroupedChart({ card, rows, inspect }) {
         </div>
     )
 }
-GroupedChart.propTypes = { card: PropTypes.object.isRequired, rows: PropTypes.array.isRequired, inspect: PropTypes.func.isRequired }
+GroupedChart.propTypes = {
+    card: PropTypes.object.isRequired,
+    rows: PropTypes.array.isRequired,
+    snapshot: PropTypes.object,
+    inspect: PropTypes.func.isRequired
+}

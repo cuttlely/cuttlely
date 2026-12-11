@@ -293,6 +293,8 @@ async function connectionFor(node: any, workspaceId: string, used: PinnedDeps): 
             throw new PinnedRequestError(400, plainGuard(error) || 'The saved credential could not be read.')
         }
     }
+    if (node.data?.inputs?.datasetCredentialRequired && !credentialUrl?.trim())
+        throw new PinnedRequestError(403, 'The approved dataset credential is unavailable in this team.')
     let decision: { kind: string; postgresUrl?: string }
     try {
         decision = used.resolveAnalystConnection({
@@ -482,13 +484,65 @@ export async function testPinnedQuery(req: Request): Promise<Record<string, unkn
     const used = deps()
     await ensureRuntime(used)
     refuseIfOff(process.env, used.pinnedQueriesEnabled)
-    const body = req.body || {}
-    assertExactKeys(body, BODY_KEYS, CALLER_URL_MESSAGE)
+    assertExactKeys(req.body || {}, BODY_KEYS, CALLER_URL_MESSAGE)
+    const input = pinnedTestInput(req.body)
+    return executePinnedTest(used, await savedNode(req, used), input, req.user)
+}
+
+// Only called with a server-resolved, opted-in published binding. No client canvas overrides.
+export async function datasetCredentialReadable(credentialId: string, workspaceId: string) {
+    try {
+        return !!(await deps().loadCredentialUrl(credentialId, workspaceId))?.trim()
+    } catch {
+        return false
+    }
+}
+
+export async function describeDatasetRelation(workspaceId: string, node: any, relation: string) {
+    const used = deps()
+    await ensureRuntime(used)
+    refuseIfOff(process.env, used.pinnedQueriesEnabled)
+    const guard = guardOptions(node, null, used)
+    if (!guard.relations.includes(relation)) throw new PinnedRequestError(403, 'Choose a table from this connection.')
+    const { postgresUrl } = await connectionFor(node, workspaceId, used)
+    const { store } = await loadRuntime()
+    try {
+        const schema = await store.describeAnalystUrlRelation(postgresUrl, { name: relation }, guard.relations, {
+            timeoutMs: guard.limits.timeoutMs,
+            readOnlySql: true,
+            allowedFunctions: guard.allowedFunctions
+        })
+        return { name: relation, columns: schema.columns, primaryKey: schema.primaryKey || [] }
+    } catch {
+        throw new PinnedRequestError(422, 'Could not describe the selected table.')
+    }
+}
+
+export async function testDatasetPin(
+    target: { flow: { id: string }; node: any; workspaceId: string },
+    body: { entry: unknown; sampleValues?: unknown },
+    user: Request['user']
+) {
+    const used = deps()
+    await ensureRuntime(used)
+    refuseIfOff(process.env, used.pinnedQueriesEnabled)
+    return executePinnedTest(used, target, pinnedTestInput(body), user)
+}
+
+function pinnedTestInput(body: Record<string, any>) {
     const entry = normalizeEntry(body.entry)
-    const originalParams = structuredClone(((body.entry as Record<string, unknown>)?.params as unknown[]) || [])
+    const originalParams = structuredClone(body.entry.params || [])
     const testedEntry = { ...entry, params: originalParams as NormalizedEntry['params'] }
     const args = sampleArgs(body.sampleValues)
-    const { flow, node, workspaceId } = await savedNode(req, used)
+    return { entry, testedEntry, args }
+}
+
+async function executePinnedTest(
+    used: PinnedDeps,
+    { flow, node, workspaceId }: { flow: any; node: any; workspaceId: string },
+    { entry, testedEntry, args }: ReturnType<typeof pinnedTestInput>,
+    user: Request['user']
+) {
     const inputs = (node?.data?.inputs || {}) as Record<string, unknown>
     const clash = savedPins(inputs).find((pin) => pin && pin.name === entry.name && pin.id !== entry.id)
     if (clash) throw new PinnedRequestError(400, `Another pinned query on this node is already named ${entry.name}.`)
@@ -581,7 +635,7 @@ export async function testPinnedQuery(req: Request): Promise<Record<string, unkn
     const limit = statementLimit(compiled!.runText)
     const possiblyTruncated = limit != null && shaped.rows.length === limit
     const testedAt = new Date().toISOString()
-    const testedBy = typeof req.user?.id === 'string' ? req.user.id : ''
+    const testedBy = typeof user?.id === 'string' ? user.id : ''
     const stored: Record<string, unknown> = {
         id: entry.id,
         name: entry.name,
@@ -608,7 +662,7 @@ export async function testPinnedQuery(req: Request): Promise<Record<string, unkn
         // The stamp is the part the agent run checks. The preview can fall back to the purpose.
     }
     try {
-        const organizationId = typeof req.user?.activeOrganizationId === 'string' ? req.user.activeOrganizationId : ''
+        const organizationId = typeof user?.activeOrganizationId === 'string' ? user.activeOrganizationId : ''
         await used.recordTest({
             organizationId,
             workspaceId,

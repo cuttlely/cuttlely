@@ -1,18 +1,20 @@
-# Dashflows BETA
+# Dashflows
 
-Dashflows BETA turns a harness's tested PostgreSQL queries into a draggable dashboard. It calls the existing PostgreSQL MCP pinned-tool execution path, stores complete typed rows in a table, and renders later reads without a model or database-source call. It does not parse numbers from an agent answer. The BETA is experimental and off by default.
+Dashflows turns a harness's tested PostgreSQL queries into a draggable dashboard. It calls the existing PostgreSQL MCP pinned-tool execution path, stores complete typed rows in a table, and renders later reads without a model or database-source call. It does not parse numbers from an agent answer.
 
 In **1.6.1**, evidence inspection leads with account names and executive hover summaries, pipeline date/region presets reuse a six-hour durable cache, and **Publish & share** can create an optional public tokenized link for frozen snapshots and account-scoped health reports. Team-only publication remains the default.
 
-## Turn on the BETA
+## Getting started
 
-Open **Admin** > **Server Settings** > **Experimental**, turn on **Dashflows BETA**, and save. Dashflows is not a runtime setting, so restart the server with the Experimental card on that section. The card asks for confirmation, then restarts in place when Cuttlely is supervised or shows the manual steps when it is not. The underlying setting is `CUTTLELY_DASH_FLOWS`. Only the exact values `1` and `true` turn it on; an unset or empty value and every other value leave it off.
+[Follow the Dashflows tutorials](./dashflows-tutorials.md) to build a sales dashboard, edit it with AI, and inspect its underlying records. SQL authors can prepare the same practice dataset.
 
-While it is off, the sidebar item is hidden, private dashboard API requests return 403 and public links return 404, scheduled refreshes do not run, and both builder and published dashboard links show an Experimental-setting message. Published snapshots remain stored but cannot be viewed until the BETA is turned on again.
+Dashflows is available by default in this build. Open **Grasp → Open Dashflows** or **Dashflows** in the classic sidebar. Your team role determines which dashboards and authoring tools you can use.
+
+Administrators can disable the feature under **Admin → Server Settings → Advanced → Dashflows**, then save and restart. The existing startup setting `CUTTLELY_DASH_FLOWS` still applies. Unset, empty, `1`, and `true` enable it. Other explicit values disable it. A disabled instance hides the sidebar entry, refuses dashboard API requests, suspends scheduled refreshes and hides public links while retaining stored dashboards.
 
 ## Build a dashboard
 
-1. Turn on Dashflows BETA and [pinned queries](./pinned-queries.md), connect the harness's PostgreSQL MCP node, test its queries and publish the harness. Pins with secure parameters are excluded from the BETA.
+1. Enable [pinned queries](./pinned-queries.md), connect the harness's PostgreSQL MCP node, test its queries and publish the harness. Pins with secure parameters are excluded from the card catalog.
 2. Open **Dashflows**. The default reading view is a full-width command center; **Edit canvas** opens the drag/drop builder. Choose the harness and give the dashboard a title.
 3. Drag **Key metric**, **Bar chart**, **Trend line**, **Composition**, or **Evidence table** onto the canvas. Clicking a card type also works.
 4. Select a tested query. Enter its exact parameter object and an explicit business scope/period label. Choose a numeric field for a metric or chart, and a label field for a chart. A metric displays one row. You can aggregate in the tested source or use **Calculate a measure** on a complete flat result.
@@ -25,13 +27,23 @@ The fingerprint identifies the executed statement, not the business meaning of a
 
 Choose **Add card with wizard**, find a tested dataset by name or specialist, name the card, and select its scope and display. **Preview data** returns up to 20 rows and the total returned row count after validation. An editor with harness editing access can open the source SQL editor to test and publish a parameterized PostgreSQL query through the existing harness workflow.
 
+### Reusable SQL datasets
+
+A harness owner can enable **Allow team SQL datasets in Dashflows** on a PostgreSQL MCP node, select its credential and approved relations, and publish the harness. SQL authoring requires the team's **dashflows:author-sql** grant and the existing pinned-query feature.
+
+In **SQL datasets**, choose the harness and connection. Browse an approved table to see its columns, write a parameterized SELECT with a literal LIMIT, and preview it with sample inputs. Review the typed columns, up to 20 rows, and the source observation date when available. **Test and save version** runs the query again and saves the verified SQL and parameter definitions. Sample input values and preview rows are transient. You can describe what one row represents, identify key columns, and declare numeric measures with units. The editor checks those declarations against the output columns.
+
+Designers can select the dataset by title and version in the visual editor or guided card wizard. Each revision is immutable. Saving v2 keeps v1 available for existing cards. Removing the connection grant or changing its credential or query guard makes affected versions unavailable for future runs. Existing frozen publications retain their snapshot lifecycle and audience rules.
+
 For a measure over a complete dataset, choose **Calculate a measure**, select a function and an optional grouping column, and choose **Apply calculation**. **Show SQL** exposes the same bounded expression used by the visual builder. For example:
 
 ```sql
 SELECT region, SUM(net_acv) AS total_acv FROM source GROUP BY region
 ```
 
-The supported functions are SUM, COUNT, MIN and MAX. The calculation preserves decimal precision and SQL null semantics. A lookup adds one field from a second tested source in the same harness. It requires matching key types and a unique key on the lookup side. Duplicate keys reject the refresh. A missing match keeps the original row and leaves the added field null. Pivot tables and stacked bars require two dimensions and one value per dimension pair.
+After refreshing a grouped measure, select a chart segment to inspect the input rows for that group. The evidence panel shows the group size and up to 100 records, including lookup-derived dimensions. Opening evidence for the entire card shows all groups in the active filter.
+
+The supported functions are SUM, COUNT, MIN, MAX and MEDIAN. The calculation preserves decimal precision and SQL null semantics. A lookup adds one field from a second tested source in the same harness. It requires matching key types and a unique key on the lookup side. Duplicate keys reject the refresh. A missing match keeps the original row and leaves the added field null. Pivot tables and stacked bars require two dimensions and one value per dimension pair.
 
 A card can nominate a flat output field for a dashboard-wide filter. Cards using that field respond to the selection. Scope filters on published dashboards operate on the stored rows. The refresh time and any source-supplied observation dates appear separately. The evidence view preserves precise amounts, and cards use compact currency.
 
@@ -51,7 +63,7 @@ The refresh status panel shows the current stage, validated-card or prepared-vie
 
 Choose **On demand** or **Every week** under **Refresh draft**. Save and run the first refresh to arm a weekly interval. The server polls once a minute, rechecks the saving author's current team update permission, and claims a durable lease before execution. Missed times produce one refresh, not a backlog. A restart retains the schedule and snapshots. Each dashboard is refreshed atomically; a partial failure never replaces some cards while leaving others from another run.
 
-Definitions saved before the BETA that use an hourly or daily interval are not changed automatically and do not run on a schedule. The next save refuses those values and asks the builder to choose on demand or weekly.
+Older definitions that use an hourly or daily interval are not changed automatically and do not run on a schedule. The next save refuses those values and asks the builder to choose on demand or weekly.
 
 **Publish & share** releases the saved, refreshed snapshot and copies a `/dashboards/:id` team link. A viewer must sign in, select the dashboard’s team and hold a viewing grant. Designers can edit and refresh drafts, and publishers release them. Anonymous visitors cannot access private dashboard routes. New scoped keys can read published snapshots and refresh status, start refreshes/account reports, and read their own dashboard reports as described below; editing and publishing still require a signed-in session. The optional public audience creates a separate tokenized link and account-scoped report endpoints, described below.
 
@@ -69,7 +81,7 @@ Widget **Filters** opens the source parameter form: date/date-range inputs appea
 
 The first slice allows 12 cards, 1,000 complete rows and 512 KB of row JSON per card. A query whose returned row count reaches its literal LIMIT is refused because completeness is uncertain. The explicit exception is a single-row aggregate envelope with a configured source field whose value is boolean `true` for completeness. A bounded nested row-array path can select chart rows from that envelope; the original envelope remains available in evidence. A transport truncation or cursor is still refused. Narrow its scope or aggregate at the source. Schedule times are fixed intervals after completion, not calendar-aware cron. Parameters stay fixed; a moving reporting period must be defined explicitly in the tested query. Credentials stay in the harness; neither SQL nor credentials are copied into a dashboard.
 
-This BETA does not include dashboard deletion, card resizing, arbitrary computed fields, model-generated dashboards, public embeds, or automatic updates to published snapshots. The existing harness cron schedule is unchanged.
+Use **Archive dashboard** to retire a dashboard. Publishing freezes a reviewed snapshot. To release later changes, save, refresh and publish the draft again.
 
 ## First harness acceptance test
 
@@ -107,13 +119,13 @@ The committed fixtures are synthetic contract tests; the separate live query acc
 
 ## Visual showcase
 
-![Supreme GTM command center with synthetic KPIs, composition, trajectory, risk and clickable accounts](../images/dashflows/supreme-showcase.png)
+![Regional sales dashboard with synthetic KPIs, a regional ACV breakdown and a median deal-size trend](../images/dashflows-regional-overview.png)
 
 The screenshot uses synthetic demonstration values and account names. It illustrates the implemented UI, not customer results.
 
 ## Server-side access keys
 
-Dashflows remains Experimental and off by default. With Dashflows enabled and `INBOUND_ACCESS_V2=on`, grant a key the dashboard resource in **Access Keys**. `dashflow:read` plus `chatflows:view` covers `GET /api/v1/dashflows/:id/published`, `/refresh-status` and `/reports/:runId`. `dashflow:report` plus `chatflows:update` covers `POST /api/v1/dashflows/:id/refresh` and `/accounts/:accountId/report`; these also require the referenced stable Harness grant and `harness:run` with its workspace permission.
+With Dashflows enabled and `INBOUND_ACCESS_V2=on`, grant a key the dashboard resource in **Access Keys**. `dashflow:read` plus `chatflows:view` covers `GET /api/v1/dashflows/:id/published`, `/refresh-status` and `/reports/:runId`. `dashflow:report` plus `chatflows:update` covers `POST /api/v1/dashflows/:id/refresh` and `/accounts/:accountId/report`; these also require the referenced stable Harness grant and `harness:run` with its workspace permission.
 
 Report starts accept only exact accounts in the published snapshot. A report can be polled only by the principal that started it for that dashboard; ownership receipts expire after seven days. Keys cannot edit or publish dashboards. New keys start with no grants/scopes. Keep secrets on your server; expiry, caller allowlists, RPM and UTC quotas apply. [Access-key rollout and route matrix](../reference/access-keys.md).
 
@@ -132,3 +144,19 @@ Readers can browse the team's published dashboards from Dashflows. The list uses
 A user with the Dashflows manage grant can transfer a team dashboard to an active member of the same team. The new owner starts with its saved layout and revision history. Transfer revokes the existing publication, clears its stored data, and pauses scheduled refresh until the new owner reviews it. The team audit log records exports, changes to a draft's audience, publication and revocation, archive and restore, and ownership transfer.
 
 Newly tested PostgreSQL datasets can obtain the types of built-in fields directly from the database result metadata, including on an empty result. A dataset tested on an older release may need a fresh author test to populate its column types for the visual builder.
+
+### Compare two periods
+
+Apply an ungrouped measure to a complete flat dataset, select **Compare two periods**, and choose the date column and both UTC windows. Each start is inclusive and each end is exclusive. Choose equal numbers of days or equal numbers of complete calendar months. Both periods use the same dataset revision, parameters, and calculation.
+
+The card shows the exact difference when both measures are available. Select either bar to see its contributing rows. No source rows, missing measure values, and a recorded zero have distinct displays. A sum, minimum, maximum or median is withheld when any contributing amount is missing. When a supplied dataset snapshot precedes a period's end, the card shows **Incomplete period** and retains the observed evidence. Without a snapshot cutoff, the evidence panel labels coverage unknown.
+
+### Propose a dashboard with GRASP
+
+Choose **Build with AI**, describe the dashboard, and select up to six tested datasets from the current harness. Supply any required parameters. For example, ask for a donut of sales by region, a median sales trend by month, a scatter plot of deal size against cycle length, and an Office theme. The datasets need to supply the requested measures, stages and period columns. The harness model receives the request and selected schemas. Review the proposed cards and calculations or answer a clarification. **Use editable draft** adds the cards to your canvas. Change the visualization, measure or parameters in the card editor. Save and refresh to populate it.
+
+For a dashboard with cards, choose **Edit with AI**. Describe the change, for example “Make Sales by region full width and switch to the Office theme.” You can rename the dashboard or cards, resize or remove a card, and switch compatible charts to a bar chart or trend line. **Preview edits** shows each affected card and its proposed change. **Apply to draft** updates the open editor. Use **Save draft** to keep the edits. To propose additional cards from tested datasets, choose **Add cards with AI** inside the same dialog.
+
+For manual design, choose **Scatter plot** and bind two numeric axes, or **Pipeline stages** with a stage label and a nonnegative measure in the desired source order. A pipeline displays observed values at each stage. For a median trend, choose a trend line, select **MEDIAN**, and group by a period column such as an ISO month. Each point uses the median of the non-null observations in its period. Hover or focus a chart mark for details and select it to open the evidence flyout.
+
+**Dashboard theme** in the canvas offers Light, Dark, High visibility and Office. Classic retains the original appearance. The dashboard saves the theme with its definition and includes it in its published snapshot.

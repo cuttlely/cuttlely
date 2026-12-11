@@ -21,7 +21,7 @@ import AuthKitCard from './AuthKitCard'
 import AuthKitWizard from './AuthKitWizard'
 import StorageUpgradeCard from './StorageUpgradeCard'
 import DatabaseCard from './DatabaseCard'
-import ExperimentalRestartCard from './ExperimentalRestartCard'
+import AdvancedRestartCard from './AdvancedRestartCard'
 import GetStarted from './GetStarted'
 import SwitchDatabase from './SwitchDatabase'
 import HistoryPanel from './HistoryPanel'
@@ -104,7 +104,7 @@ const ServerSettings = () => {
     useEffect(() => {
         const params = new URLSearchParams(window.location.search)
         const section = params.get('section')
-        if (section) setActive(section)
+        if (section) setActive(section === 'experimental' ? 'advanced' : section)
         if (params.get('authkit')) {
             setActive('signin')
             setAuthKitResume(true)
@@ -186,7 +186,7 @@ const ServerSettings = () => {
             setReviewOpen(false)
             const first = Object.keys(errors)[0]
             const section = settings.find((setting) => setting.key === first)?.section
-            if (section) setActive(section)
+            if (section) setActive(section === 'experimental' ? 'advanced' : section)
             notify(error?.response?.data?.message ?? 'The settings could not be saved.', 'error')
         } finally {
             setSaving(false)
@@ -456,8 +456,8 @@ const ServerSettings = () => {
                     />
                 )}
                 {!searching && section.id === 'database' && <StorageUpgradeCard />}
-                {!searching && section.id === 'experimental' && (
-                    <ExperimentalRestartCard inPlace={Boolean(data?.restart?.inPlace)} onRestart={restart} />
+                {!searching && section.id === 'advanced' && (
+                    <AdvancedRestartCard inPlace={Boolean(data?.restart?.inPlace)} onRestart={restart} />
                 )}
                 <Stack gap={2.5}>
                     {groupSettings(visible).map((group) => (

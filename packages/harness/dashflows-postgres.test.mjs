@@ -254,7 +254,7 @@ pgTest('AC1 switch off on a Postgres host creates no schema', async () => {
 
 pgTest('AC3 AC11 the copy keeps every dashboard, list order, publication, public link, due time and last status', async () => {
     const saved = process.env.CUTTLELY_DASH_FLOWS
-    delete process.env.CUTTLELY_DASH_FLOWS // The copy runs whether or not the BETA is on.
+    delete process.env.CUTTLELY_DASH_FLOWS // The copy runs regardless of the Dashflows availability setting.
     try {
         const file = tempFile()
         const seeded = await seed(file)

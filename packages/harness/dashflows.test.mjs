@@ -1236,6 +1236,32 @@ test('a validated lookup preserves unmatched deals and refuses duplicate right k
         snapshot.cards[0].rows.map((row) => row.risk_label),
         ['High', null]
     )
+    const grouped = await materialize(
+        {
+            ...definition,
+            cards: [
+                {
+                    ...joined,
+                    kind: 'bar',
+                    labelField: 'risk_label',
+                    valueField: 'deal_count',
+                    columns: undefined,
+                    aggregateSql: 'SELECT risk_label, COUNT(*) AS deal_count FROM source GROUP BY risk_label'
+                }
+            ]
+        },
+        record,
+        execute
+    )
+    assert.equal(grouped.cards[0].source.groupBy, 'risk_label')
+    assert.deepEqual(grouped.cards[0].evidenceRows, [
+        { ...result().rows[0], risk_label: 'High' },
+        { ...result().rows[1], risk_label: null }
+    ])
+    assert.deepEqual(grouped.cards[0].rows, [
+        { risk_label: 'High', deal_count: 1 },
+        { risk_label: null, deal_count: 1 }
+    ])
     rows.push({ region: 'North', risk: 'Low' })
     await assert.rejects(materialize(d, record, execute), /occurs more than once/)
 })
@@ -1259,4 +1285,109 @@ backendTest('team transfer revokes the old snapshot and schedule and requires a 
     assert.equal((await store.claim(made.id, 'team-a')).owner, 'second')
     const personal = await store.save(null, 'team-a', 'first', { ...definition, visibility: 'personal' })
     await assert.rejects(async () => store.transferOwner(personal.id, 'team-a', personal.revision, 'second'), /Only team/)
+})
+
+test('period comparisons use comparable explicit UTC windows and keep evidence for each period', () => {
+    const comparison = {
+        dateField: 'closed_on',
+        priorStart: '2024-02-01',
+        priorEnd: '2024-03-01',
+        currentStart: '2024-03-01',
+        currentEnd: '2024-04-01'
+    }
+    const compared = {
+        ...card,
+        comparison,
+        labelField: 'comparison_period',
+        valueField: 'sum_acv',
+        aggregateSql: 'SELECT SUM(amount) AS sum_acv FROM source'
+    }
+    const typed = { ...pin, testedColumns: [...pin.testedColumns, { name: 'closed_on', type: 'timestamptz' }] }
+    const snap = (rows) => validateSnapshot({ ...result(), rows }, typed, compared)
+    assert.deepEqual(validateDefinition({ ...definition, cards: [compared] }).cards[0].comparison, comparison)
+    assert.throws(
+        () => validateDefinition({ ...definition, cards: [{ ...compared, comparison: { ...comparison, currentStart: '2024-02-29' } }] }),
+        /non-overlapping/
+    )
+    assert.throws(
+        () => validateDefinition({ ...definition, cards: [{ ...compared, comparison: { ...comparison, priorStart: '2024-02-02' } }] }),
+        /same number/
+    )
+    assert.throws(() =>
+        validateDefinition({ ...definition, cards: [{ ...compared, comparison: { ...comparison, priorEnd: '2024-02-30' } }] })
+    )
+    const fixture = [
+        { closed_on: '2024-02-29T23:59:59Z', amount: '0.00' },
+        { closed_on: '2024-04-01', amount: '400' }
+    ]
+    assert.throws(
+        () => validateSnapshot({ ...result(), rows: fixture }, typed, { ...compared, valueField: 'known_values' }),
+        /calculated measure/
+    )
+    const empty = snap(fixture)
+    assert.deepEqual(
+        empty.rows.map((r) => [r.sum_acv, r.source_rows]),
+        [
+            ['0.00', 1],
+            [null, 0]
+        ]
+    )
+    assert.equal(empty.evidenceRows.length, 1)
+    assert.equal(empty.source.periodChange, null)
+    const change = snap([
+        { closed_on: '2024-02-02', amount: '-9007199254740993.01' },
+        { closed_on: '2024-03-03', amount: '-9007199254740992.99' }
+    ])
+    assert.equal(change.source.periodChange, '0.02')
+    const later = snap([...fixture, { closed_on: '2024-02-29T23:30:00-02:00', amount: '1.50' }, { closed_on: '2024-03-01', amount: null }])
+    assert.deepEqual(later.rows[1], {
+        comparison_period: '2024-03-01 – 2024-03-31',
+        sum_acv: null,
+        source_rows: 2,
+        known_values: 1,
+        period_coverage: 'Snapshot cutoff unknown'
+    })
+    const partial = snap([{ closed_on: '2024-03-15', amount: '12.55', source_as_of: '2024-03-20', _fivetran_synced: '2024-05-01' }])
+    assert.equal(partial.rows[1].period_coverage, 'Snapshot precedes period end')
+    assert.equal(partial.rows[1].sum_acv, null)
+    assert.equal(partial.evidenceRows[0].amount, '12.55')
+    assert.equal(later.evidenceRows.filter((r) => r.comparison_period === later.rows[1].comparison_period).length, 2)
+    assert.throws(() => snap([{ closed_on: null, amount: '2' }]), /usable comparison date/)
+    assert.throws(() => validateSnapshot({ ...result(), truncated: true }, typed, compared), /complete/)
+})
+
+test('median trend retains exact midpoints, zeros, missing groups and their source rows', async () => {
+    const median = {
+        ...card,
+        kind: 'trend',
+        valueField: 'median_amount',
+        aggregateSql: 'SELECT region, MEDIAN(amount) AS median_amount FROM source GROUP BY region'
+    }
+    const layout = validateDefinition({ ...definition, theme: 'office', cards: [median] })
+    const data = result()
+    data.rows = [
+        { region: 'January', amount: '9007199254740993.01' },
+        { region: 'January', amount: '9007199254740993.02' },
+        { region: 'February', amount: null },
+        { region: 'March', amount: '-5' },
+        { region: 'March', amount: '0' },
+        { region: 'March', amount: '8' }
+    ]
+    const snapshot = await materialize(layout, harness, async () => data)
+    assert.deepEqual(
+        snapshot.cards[0].rows.map((r) => r.median_amount),
+        ['9007199254740993.015', null, '0']
+    )
+    assert.deepEqual(snapshot.cards[0].evidenceRows, data.rows)
+    assert.equal(layout.theme, 'office')
+    assert.throws(() => validateDefinition({ ...layout, theme: 'custom-css' }), /theme/)
+})
+test('scatter rejects a text axis and pipeline rejects negative stage amounts', async () => {
+    const scatter = { ...card, kind: 'scatter' }
+    assert(validateBindings({ ...definition, cards: [scatter] }, catalog(harness)).some((p) => p.code === 'axis_type'))
+    const stage = { ...card, kind: 'pipeline' }
+    await assert.rejects(
+        materialize({ ...definition, cards: [stage] }, harness, async () => ({ ...result(), rows: [{ region: 'Lead', amount: '-1' }] })),
+        /negative/
+    )
 })

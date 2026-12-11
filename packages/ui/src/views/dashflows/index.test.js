@@ -1,8 +1,10 @@
 /** @jest-environment <rootDir>/src/__mocks__/jsdomCanvasEnvironment.js */
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
+import EvidencePanel from './EvidencePanel'
+import { filterCardSnapshot } from './cachedViews'
 import { act } from 'react-dom/test-utils'
-import { assignParamValue, DASH_FLOWS_BADGE, DashboardCard, DashFlowsOff, pollDashboard, REFRESH_OPTIONS } from './index'
+import { assignParamValue, DashboardCard, DashFlowsOff, pollDashboard, REFRESH_OPTIONS } from './index'
 
 jest.mock('@/ui-component/markdown/MemoizedReactMarkdown', () => ({ MemoizedReactMarkdown: ({ children }) => children }))
 
@@ -75,19 +77,18 @@ it('clicking an account in a sorted source table retains the original evidence r
     expect(inspect).toHaveBeenCalledWith(table, snapshot, 1)
 })
 
-it('labels the UI as BETA and offers only on-demand or weekly refresh', () => {
-    expect(DASH_FLOWS_BADGE).toBe('BETA')
+it('offers only on-demand or weekly refresh', () => {
     expect(REFRESH_OPTIONS).toEqual([
         { value: 0, label: 'On demand' },
         { value: 604800, label: 'Every week' }
     ])
 })
 
-it('shows how to turn on the BETA when a deep link is off', () => {
+it('shows how to turn on Dashflows when a deep link is off', () => {
     act(() => root.render(createElement(DashFlowsOff)))
-    expect(container.textContent).toContain('Dashflows BETA is off')
-    expect(container.textContent).toContain('Server Settings > Experimental')
-    expect(container.textContent).toContain('BETA')
+    expect(container.textContent).toContain('Dashflows is off')
+    expect(container.textContent).toContain('Server Settings > Advanced')
+    expect(container.textContent).not.toContain('BETA')
 })
 
 it('polls an accepted refresh until the stored result is ready', async () => {
@@ -140,4 +141,43 @@ it('drills into the original pivot cell and distinguishes a missing combination 
     expect(container.querySelector('tbody').textContent).toContain('East$0—')
     act(() => container.querySelectorAll('tbody button')[1].click())
     expect(inspect).toHaveBeenCalledWith(pivot, snapshot, 1)
+})
+
+it('drills from a ranked regional bar to the matching input deals and exact evidence', () => {
+    const bar = {
+        ...card,
+        kind: 'bar',
+        labelField: 'region',
+        sort: 'value-desc',
+        filterField: 'amount',
+        aggregateSql: 'SELECT region, SUM(net_acv) AS amount FROM source GROUP BY region'
+    }
+    const snapshot = {
+        rows: [
+            { region: 'North', amount: '4.00' },
+            { region: 'South', amount: '9.25' }
+        ],
+        evidenceRows: [
+            { region: 'North', opportunity_name: 'Outside group', net_acv: '4.00' },
+            { region: 'South', opportunity_name: 'First contributor', net_acv: '5' },
+            { region: 'South', opportunity_name: 'Second contributor', net_acv: '4.25' }
+        ],
+        source: { groupBy: 'region', params: {} },
+        fetchedAt: '2026-11-06T00:00:00Z'
+    }
+    const inspect = (card, snapshot, row) =>
+        root.render(
+            createElement(EvidencePanel, {
+                evidence: { card, snapshot, row },
+                harness: 'example',
+                onClose: () => {}
+            })
+        )
+    act(() => root.render(createElement(DashboardCard, { data: { card: bar, snapshot, inspect } })))
+    act(() => container.querySelector('.df-bar-row').click())
+    expect(container.textContent).toContain('2 of 2 source records')
+    expect(container.textContent).toContain('First contributor')
+    expect(container.textContent).toContain('Second contributor')
+    expect(container.textContent).not.toContain('Outside group')
+    expect(filterCardSnapshot(bar, snapshot, '9.25').evidenceRows).toEqual(snapshot.evidenceRows.slice(1))
 })

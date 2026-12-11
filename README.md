@@ -52,6 +52,8 @@ Node 20+ and Docker
 
 [Get started in 10 minutes](https://cuttlely.com/quickstart/) · [Star on GitHub](https://github.com/cuttlely/cuttlely) · [Already have flows? Bring them over](https://cuttlely.com/flowise/)
 
+**Upcoming** · **2.1.0 expands Grasp with visual dashboards, tested SQL datasets and AI-assisted design.** Build, edit and publish team dashboards with inspectable evidence. [Dashflows tutorials](./docs/how-to/dashflows-tutorials.md).
+
 **2.0.4 corrects harness run status when a verified report is delivered and its optional interpretation has no supporting evidence.** It also updates dependencies and Gmail MIME encoding. [Changelog](./CHANGELOG.md).
 
 **2.0.3 adds an opt-in workspace layout and manual import verification for missing samples.** Switch layouts from the account menu or Appearance. [Import and verify](./docs/how-to/import-verify.md#approve-queries-without-samples).

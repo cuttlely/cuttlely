@@ -3,17 +3,48 @@ import * as Router from 'react-router-dom'
 import { useSelector } from 'react-redux'
 import ReactFlow, { Background, Controls } from 'reactflow'
 import 'reactflow/dist/style.css'
-import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Drawer, MenuItem, TextField, useMediaQuery } from '@mui/material'
-import { IconArrowUpRight, IconChartBar, IconLayoutDashboard, IconPlus, IconRefresh, IconShieldCheck } from '@tabler/icons-react'
+import {
+    Alert,
+    Button,
+    Dialog,
+    DialogActions,
+    DialogContent,
+    DialogTitle,
+    Drawer,
+    Menu,
+    MenuItem,
+    TextField,
+    useMediaQuery
+} from '@mui/material'
+import {
+    IconArrowUpRight,
+    IconChartBar,
+    IconChartDots,
+    IconChartDonut,
+    IconChartLine,
+    IconChartFunnel,
+    IconDots,
+    IconHash,
+    IconLayoutDashboard,
+    IconPlus,
+    IconRefresh,
+    IconSettings,
+    IconShieldCheck,
+    IconSparkles,
+    IconTable
+} from '@tabler/icons-react'
 import PropTypes from 'prop-types'
 import client from '@/api/client'
 import { useAuth } from '@/hooks/useAuth'
 import { useConfig } from '@/store/context/ConfigContext'
 import './dashflows.css'
 import { dashSourceName, supremeCommandTemplate } from './supreme'
-import GuidedCard from './GuidedCard'
+import EditWithAI from './EditWithAI'
+import AssistedDashboard from './AssistedDashboard'
+import GuidedCard, { chartLabels } from './GuidedCard'
 import PublishedDashboards from './PublishedDashboards'
 import ReaderScopes from './ReaderScopes'
+import PeriodComparison from './PeriodComparison'
 import MeasureBuilder from './MeasureBuilder'
 import LookupBuilder from './LookupBuilder'
 import SourceTable from './SourceTable'
@@ -32,7 +63,6 @@ const cell = (v) => (v === null || v === undefined ? '—' : typeof v === 'objec
 const date = (v) => (v ? new Date(v).toLocaleString() : 'Not refreshed')
 const path = (id) => `/dashflows/${encodeURIComponent(id)}`
 const useRouteChange = Router['use' + 'Nav' + 'igate']
-export const DASH_FLOWS_BADGE = 'BETA'
 
 /** Keep int8/numeric parameter edits as exact digit strings (no JS Number rounding). */
 export function assignParamValue(params, name, value, type) {
@@ -64,29 +94,31 @@ export async function pollDashboard(
     }
 }
 
+const cardTypes = {
+    metric: [IconHash, 'Key metric'],
+    bar: [IconChartBar, 'Bar chart'],
+    trend: [IconChartLine, 'Trend line'],
+    donut: [IconChartDonut, 'Composition'],
+    table: [IconTable, 'Evidence table'],
+    pivot: [IconTable, 'Pivot table'],
+    stacked: [IconChartBar, 'Stacked bars'],
+    scatter: [IconChartDots, 'Scatter plot'],
+    pipeline: [IconChartFunnel, 'Pipeline']
+}
+
 export function DashboardCard({ data }) {
     const { card, snapshot, inspect, remove, edit } = data
     const rows = snapshot?.rows || []
+    const [Glyph, kindLabel] = cardTypes[card.kind] || [IconLayoutDashboard, card.kind]
     return (
         <article className={`df-card df-card-${card.kind}`} data-size={card.size}>
             <div className='df-card-top'>
                 <span>
-                    <IconChartBar size={16} />{' '}
-                    {
-                        {
-                            metric: 'KEY METRIC',
-                            pivot: 'PIVOT TABLE',
-                            stacked: 'STACKED BAR',
-                            bar: 'BREAKDOWN',
-                            trend: 'TRAJECTORY',
-                            donut: 'COMPOSITION',
-                            table: 'ACCOUNT INTELLIGENCE'
-                        }[card.kind]
-                    }
+                    <Glyph size={16} aria-hidden='true' /> {kindLabel}
                 </span>
                 {edit && (
                     <button className='nodrag df-edit' aria-label={`Filters and settings for ${card.title}`} onClick={() => edit(card)}>
-                        Filters ↗
+                        <IconSettings size={15} aria-hidden='true' />
                     </button>
                 )}
                 {remove && (
@@ -96,8 +128,14 @@ export function DashboardCard({ data }) {
                 )}
             </div>
             <h3>{card.title}</h3>
-            <p className='df-scope'>{card.scope}</p>
-            {snapshot?.source?.observation && <small>Source data through {date(snapshot.source.observation.last)}</small>}
+            {card.scope && <p className='df-scope'>{card.scope}</p>}
+            {card.comparison && rows.length === 2 && snapshot?.source?.periodChange != null && (
+                <p>
+                    Change from earlier period ·{' '}
+                    {compactMoney(snapshot.source.periodChange, card.valueField) ??
+                        formatValue(snapshot.source.periodChange, card.valueField)}
+                </p>
+            )}
             {snapshot?.source?.selection && (
                 <p className='df-selection'>
                     Previewing {Math.min(10, snapshot.source.selection.shown)} of {snapshot.source.selection.shown} stored opportunities ·{' '}
@@ -122,16 +160,25 @@ export function DashboardCard({ data }) {
                     </button>
                 </ExecutiveTooltip>
             ) : card.kind === 'table' ? (
-                <SourceTable limit={10} rows={rows} selectedColumns={card.columns} onAccount={(_row, i) => inspect(card, snapshot, i)} />
+                <SourceTable
+                    card={card}
+                    snapshot={snapshot}
+                    limit={10}
+                    rows={rows}
+                    selectedColumns={card.columns}
+                    onAccount={(_row, i) => inspect(card, snapshot, i)}
+                />
             ) : ['pivot', 'stacked'].includes(card.kind) ? (
-                <GroupedChart card={card} rows={rows} inspect={(index) => inspect(card, snapshot, index)} />
+                <GroupedChart card={card} rows={rows} snapshot={snapshot} inspect={(index) => inspect(card, snapshot, index)} />
             ) : (
                 <Chart card={card} rows={rows} snapshot={snapshot} inspect={(index) => inspect(card, snapshot, index)} />
             )}
+            {snapshot?.source?.observation?.last && (
+                <small className='df-observed'>Source data through {date(snapshot.source.observation.last)}</small>
+            )}
             {data.exportRows && snapshot && <Button onClick={data.exportRows}>Export card CSV</Button>}
             <button className='df-evidence nodrag' disabled={!snapshot} onClick={() => inspect(card, snapshot)}>
-                <IconShieldCheck size={16} /> {snapshot ? 'Pinned source · inspect evidence' : 'Source not yet checked'}{' '}
-                <IconArrowUpRight size={15} />
+                <IconShieldCheck size={16} /> {snapshot ? 'Inspect evidence' : 'Source not yet checked'} <IconArrowUpRight size={15} />
             </button>
         </article>
     )
@@ -143,12 +190,12 @@ export function DashFlowsOff() {
     return (
         <main className='df-root df-command'>
             <div className='df-eyebrow'>
-                <span className='df-dot' /> DASHFLOWS <span className='df-beta'>{DASH_FLOWS_BADGE}</span>
+                <span className='df-dot' /> DASHFLOWS
             </div>
             <header className='df-header'>
                 <div>
-                    <h1>Dashflows BETA is off</h1>
-                    <p>Turn it on in Admin &gt; Server Settings &gt; Experimental, then restart the server.</p>
+                    <h1>Dashflows is off</h1>
+                    <p>Turn it on in Admin &gt; Server Settings &gt; Advanced, then restart the server.</p>
                 </div>
             </header>
             <Alert severity='info'>An administrator must turn on CUTTLELY_DASH_FLOWS before dashboards can be built or viewed.</Alert>
@@ -201,6 +248,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
         },
         [id, workspaceId]
     )
+    const [actionsAnchor, setActionsAnchor] = useState(null)
     const [building, setBuilding] = useState(false)
     const [pipelineFilters, setPipelineFilters] = useState({
         region: 'ALL',
@@ -218,6 +266,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
     const [scoping, setScoping] = useState(false)
     const [transferTo, setTransferTo] = useState(null)
     const [wizard, setWizard] = useState(false)
+    const [assisted, setAssisted] = useState(false)
     const [history, setHistory] = useState(null)
     const [evidence, setEvidence] = useState(null)
     const [flow, setFlow] = useState(null)
@@ -273,6 +322,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
         setSources([])
         setHarnesses([])
         setDefinition(blank)
+        setAssisted(false)
         setDirty(false)
         setError('')
         setEvidence(null)
@@ -412,7 +462,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             if (!source || !editor.title.trim() || !editor.scope.trim() || !params || Array.isArray(params) || typeof params !== 'object')
                 throw new Error('Choose a source, title, scope and parameter object.')
             if (editor.kind !== 'table' && !editor.valueField) throw new Error('Choose a numeric value field.')
-            if (['bar', 'trend', 'donut', 'pivot', 'stacked'].includes(editor.kind) && !editor.labelField)
+            if (['bar', 'trend', 'donut', 'scatter', 'pipeline', 'pivot', 'stacked'].includes(editor.kind) && !editor.labelField)
                 throw new Error('Choose a label field.')
             const { paramsText: _paramsText, ...card } = editor
             const nextCard = { ...card, params, hash: source.hash, id: card.id || crypto.randomUUID() }
@@ -541,26 +591,37 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
     }
     const shareUrl = id ? `${window.location.origin}/dashboards/${id}` : ''
     return (
-        <main className={`df-root ${!building ? 'df-command' : ''}`}>
+        <main data-df-theme={definition.theme} className={`df-root ${!building ? 'df-command' : ''}`}>
             <div className='df-eyebrow'>
-                <span className='df-dot' /> {definition.harness === 'honeybadger-supreme' ? 'SUPREME / DASHFLOWS' : 'DASHFLOWS'}{' '}
-                <span className='df-beta'>{DASH_FLOWS_BADGE}</span>
+                <IconLayoutDashboard size={19} aria-hidden='true' /> GRASP / DASHFLOWS
             </div>
             <header className='df-header'>
                 <div>
-                    <h1>{id || publicToken ? definition.title : 'Your business. In focus.'}</h1>
+                    <h1>{definition.title}</h1>
                     <p>
                         {published
-                            ? 'A published snapshot. Every number has a source.'
-                            : definition.harness === 'honeybadger-supreme'
-                            ? 'See the business. Find the risk. Make the next move.'
-                            : 'Pin the truth. Shape the story. Share the view.'}
+                            ? 'Published snapshot'
+                            : definition.archived
+                            ? 'Archived dashboard'
+                            : dirty
+                            ? 'Unsaved draft'
+                            : 'Dashboard draft'}
+                        {definition.harness && !publicLink && <> · {definition.harness}</>}
                     </p>
                 </div>
                 <div className='df-actions'>
                     {editable && (
                         <Button disabled={busy || !sources.length || definition.cards.length >= 12} onClick={() => setWizard(true)}>
                             Add card with wizard
+                        </Button>
+                    )}
+                    {editable && (
+                        <Button
+                            startIcon={<IconSparkles size={17} />}
+                            disabled={busy || !definition.harness || (!definition.cards.length && !sources.length)}
+                            onClick={() => setAssisted(definition.cards.length ? 'edit' : 'create')}
+                        >
+                            {definition.cards.length ? 'Edit with AI' : 'Build with AI'}
                         </Button>
                     )}
                     {editable && <Button onClick={() => setBuilding(!building)}>{building ? 'View dashboard' : 'Edit canvas'}</Button>}
@@ -587,61 +648,78 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                             Publish &amp; share <IconArrowUpRight size={17} />
                         </Button>
                     )}
-                    {!published && id && (
+                    {((!published && id) || (editable && canPublish && definition.visibility !== 'personal')) && (
                         <Button
-                            disabled={busy || dirty}
-                            onClick={() => run(async () => setHistory((await client.get(path(id) + '/history')).data))}
+                            aria-label='More dashboard actions'
+                            aria-haspopup='menu'
+                            aria-expanded={Boolean(actionsAnchor)}
+                            onClick={(event) => setActionsAnchor(event.currentTarget)}
                         >
-                            Version history
+                            <IconDots size={20} />
                         </Button>
                     )}
-                    {!published && id && definition.visibility !== 'personal' && hasPermission('dashflows:manage') && (
-                        <Button disabled={busy || dirty || record?.refreshing} onClick={() => setTransferTo('')}>
-                            Transfer ownership
-                        </Button>
-                    )}
-                    {canPublish && id && (
-                        <Button
-                            disabled={busy || dirty || record?.refreshing}
-                            onClick={() =>
-                                run(async () => {
-                                    const { data } = await client.post(path(id) + '/archive', {
-                                        revision: record.revision,
-                                        archived: !definition.archived
+                    <Menu
+                        anchorEl={actionsAnchor}
+                        open={Boolean(actionsAnchor)}
+                        onClose={() => setActionsAnchor(null)}
+                        MenuListProps={{ 'aria-label': 'Dashboard actions', onClick: () => setActionsAnchor(null) }}
+                    >
+                        {!published && id && (
+                            <MenuItem
+                                disabled={busy || dirty}
+                                onClick={() => run(async () => setHistory((await client.get(path(id) + '/history')).data))}
+                            >
+                                Version history
+                            </MenuItem>
+                        )}
+                        {!published && id && definition.visibility !== 'personal' && hasPermission('dashflows:manage') && (
+                            <MenuItem disabled={busy || dirty || record?.refreshing} onClick={() => setTransferTo('')}>
+                                Transfer ownership
+                            </MenuItem>
+                        )}
+                        {canPublish && id && (
+                            <MenuItem
+                                disabled={busy || dirty || record?.refreshing}
+                                onClick={() =>
+                                    run(async () => {
+                                        const { data } = await client.post(path(id) + '/archive', {
+                                            revision: record.revision,
+                                            archived: !definition.archived
+                                        })
+                                        adopt(data)
+                                        setDashboards((items) => items.map((item) => (item.id === id ? data : item)))
                                     })
-                                    adopt(data)
-                                    setDashboards((items) => items.map((item) => (item.id === id ? data : item)))
-                                })
-                            }
-                        >
-                            {definition.archived ? 'Restore dashboard' : 'Archive dashboard'}
-                        </Button>
-                    )}
-                    {editable && canPublish && definition.visibility !== 'personal' && (
-                        <Button disabled={busy} onClick={() => setScoping(true)}>
-                            Publication audience
-                        </Button>
-                    )}
-                    {editable && id && (
-                        <Button
-                            disabled={busy || dirty}
-                            onClick={() =>
-                                run(async () => {
-                                    const { data } = await client.post('/dashflows', {
-                                        definition: {
-                                            ...definition,
-                                            title: definition.title.slice(0, 153) + ' (copy)',
-                                            visibility: 'personal',
-                                            intervalSeconds: 0
-                                        }
+                                }
+                            >
+                                {definition.archived ? 'Restore dashboard' : 'Archive dashboard'}
+                            </MenuItem>
+                        )}
+                        {editable && canPublish && definition.visibility !== 'personal' && (
+                            <MenuItem disabled={busy} onClick={() => setScoping(true)}>
+                                Publication audience
+                            </MenuItem>
+                        )}
+                        {editable && id && (
+                            <MenuItem
+                                disabled={busy || dirty}
+                                onClick={() =>
+                                    run(async () => {
+                                        const { data } = await client.post('/dashflows', {
+                                            definition: {
+                                                ...definition,
+                                                title: definition.title.slice(0, 153) + ' (copy)',
+                                                visibility: 'personal',
+                                                intervalSeconds: 0
+                                            }
+                                        })
+                                        changeRoute('/dashflows/' + data.id)
                                     })
-                                    changeRoute('/dashflows/' + data.id)
-                                })
-                            }
-                        >
-                            Make personal copy
-                        </Button>
-                    )}
+                                }
+                            >
+                                Make personal copy
+                            </MenuItem>
+                        )}
+                    </Menu>
                 </div>
             </header>
             {error && (
@@ -728,6 +806,22 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                         </TextField>
                         <TextField
                             size='small'
+                            select
+                            label='Dashboard theme'
+                            disabled={!editable || busy}
+                            value={definition.theme || ''}
+                            SelectProps={{ displayEmpty: true }}
+                            InputLabelProps={{ shrink: true }}
+                            onChange={(e) => change({ theme: e.target.value || undefined })}
+                        >
+                            <MenuItem value=''>Classic</MenuItem>
+                            <MenuItem value='light'>Light</MenuItem>
+                            <MenuItem value='dark'>Dark</MenuItem>
+                            <MenuItem value='high-visibility'>High visibility</MenuItem>
+                            <MenuItem value='office'>Office</MenuItem>
+                        </TextField>
+                        <TextField
+                            size='small'
                             label='Title'
                             value={definition.title}
                             disabled={!editable || busy}
@@ -761,6 +855,9 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                                     Open source SQL editor
                                 </Button>
                             )}
+                        {hasPermission('dashflows:author-sql') && (
+                            <Button href={'/dashflows-sql?harness=' + encodeURIComponent(definition.harness || '')}>SQL datasets</Button>
+                        )}
                         <TextField
                             size='small'
                             select
@@ -905,56 +1002,33 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             )}
             {!building && nodes.length > 0 && (
                 <section className='df-command-board'>
-                    <div className='df-section-heading'>
-                        <h2>Executive snapshot</h2>
-                        <span>Stored results · {date(record?.snapshot?.refreshedAt || record?.snapshot?.cards[0]?.fetchedAt)}</span>
-                    </div>
-                    <div className='df-kpi-grid'>
-                        {nodes
-                            .filter((n) => n.data.card.kind === 'metric')
-                            .map((n) => (
-                                <DashboardCard key={n.id} data={n.data} />
-                            ))}
-                    </div>
-                    <div className='df-section-heading'>
-                        <h2>Business pulse</h2>
-                        <span>Hover to explore · click for evidence</span>
-                    </div>
-                    <div className='df-chart-grid'>
-                        {nodes
-                            .filter((n) => !['metric', 'table'].includes(n.data.card.kind))
-                            .map((n) => (
-                                <DashboardCard key={n.id} data={n.data} />
-                            ))}
-                    </div>
-                    <div className='df-section-heading'>
-                        <h2>Where to act</h2>
-                        <span>Click an account → inspect evidence → run full health</span>
-                    </div>
-                    <div className='df-action-grid'>
-                        {nodes
-                            .filter((n) => n.data.card.kind === 'table')
-                            .map((n) => (
-                                <DashboardCard key={n.id} data={n.data} />
-                            ))}
-                    </div>
+                    {[
+                        ['Key metrics', 'df-kpi-grid', nodes.filter(({ data }) => data.card.kind === 'metric')],
+                        ['Charts', 'df-chart-grid', nodes.filter(({ data }) => !['metric', 'table'].includes(data.card.kind))],
+                        ['Records', 'df-action-grid', nodes.filter(({ data }) => data.card.kind === 'table')]
+                    ]
+                        .filter(([, , group]) => group.length)
+                        .map(([title, layout, group]) => (
+                            <section key={layout} aria-label={title}>
+                                <div className='df-section-heading'>
+                                    <h2>{title}</h2>
+                                </div>
+                                <div className={layout}>
+                                    {group.map((node) => (
+                                        <DashboardCard key={node.id} data={node.data} />
+                                    ))}
+                                </div>
+                            </section>
+                        ))}
                 </section>
             )}
             {(building || !nodes.length) && (
                 <div className='df-workspace'>
                     {editable && (
                         <aside className='df-palette'>
-                            <h2>BUILD YOUR VIEW</h2>
-                            <p>Drag a card onto the canvas, or click to add.</p>
-                            {[
-                                ['metric', '01', 'Key metric', 'One exact source value'],
-                                ['bar', '02', 'Bar chart', 'Compare returned values'],
-                                ['trend', '03', 'Trend line', 'Follow source observations'],
-                                ['donut', '04', 'Composition', 'Disjoint source categories'],
-                                ['table', '05', 'Evidence table', 'Sort and explore accounts'],
-                                ['pivot', '06', 'Pivot table', 'Compare two source dimensions'],
-                                ['stacked', '07', 'Stacked bars', 'Compare additive categories']
-                            ].map(([kind, num, title, caption]) => (
+                            <h2>Card library</h2>
+                            <p>Choose a card or drag it onto the canvas.</p>
+                            {Object.entries(cardTypes).map(([kind, [Glyph, title]]) => (
                                 <button
                                     key={kind}
                                     draggable={!!sources.length && !busy}
@@ -962,19 +1036,11 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                                     onDragStart={(e) => e.dataTransfer.setData('application/dashflow', kind)}
                                     onClick={() => add(kind)}
                                 >
-                                    <span>
-                                        {num}
-                                        <IconPlus size={15} />
-                                    </span>
+                                    <Glyph size={19} aria-hidden='true' />
                                     <strong>{title}</strong>
-                                    <small>{caption}</small>
+                                    <IconPlus size={13} aria-hidden='true' />
                                 </button>
                             ))}
-                            <div className='df-source-note'>
-                                <IconShieldCheck size={20} />
-                                <strong>Grounded by design</strong>
-                                <p>Only saved, tested PostgreSQL pins. Exact inputs. No model-made numbers.</p>
-                            </div>
                             {definition.harness && !sources.length && (
                                 <p className='df-help'>
                                     No eligible pins found. Test and publish a PostgreSQL query in this harness first. Secure parameters are
@@ -992,7 +1058,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                         onDrop={(e) => {
                             e.preventDefault()
                             const kind = e.dataTransfer.getData('application/dashflow')
-                            if (['metric', 'bar', 'trend', 'donut', 'table', 'pivot', 'stacked'].includes(kind))
+                            if (['metric', 'bar', 'trend', 'donut', 'table', 'scatter', 'pipeline', 'pivot', 'stacked'].includes(kind))
                                 add(kind, flow?.screenToFlowPosition({ x: e.clientX, y: e.clientY }))
                         }}
                     >
@@ -1030,13 +1096,16 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                         {!nodes.length && (
                             <div className='df-empty'>
                                 <IconLayoutDashboard size={42} stroke={1.2} />
-                                <h2>A clear view starts here.</h2>
-                                <p>
-                                    {definition.harness
-                                        ? 'Add a card. Bind a tested source. Bring your data into focus.'
-                                        : 'Select a harness to discover its tested data sources.'}
-                                </p>
-                                <span>METRICS · BREAKDOWNS · EVIDENCE</span>
+                                <h2>{editable ? 'Add your first card' : 'No cards on this dashboard'}</h2>
+                                {editable && (
+                                    <p>
+                                        {definition.harness
+                                            ? sources.length
+                                                ? 'Choose a visualization from the card library or start with the wizard.'
+                                                : 'Select a harness with a tested data source.'
+                                            : 'Select a harness to see its available data sources.'}
+                                    </p>
+                                )}
                             </div>
                         )}
                     </div>
@@ -1138,6 +1207,43 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     <Button onClick={() => setHistory(null)}>Close</Button>
                 </DialogActions>
             </Dialog>
+            {assisted === 'edit' && editable && (
+                <EditWithAI
+                    key={id || definition.harness}
+                    definition={definition}
+                    onClose={() => setAssisted(false)}
+                    onAdd={definition.cards.length < 12 && sources.length ? () => setAssisted('create') : undefined}
+                    onUse={(patch) => {
+                        change(patch)
+                        setAssisted(false)
+                    }}
+                />
+            )}
+            {assisted === 'create' && editable && (
+                <AssistedDashboard
+                    key={definition.harness}
+                    harness={definition.harness}
+                    sources={sources}
+                    maxCards={12 - definition.cards.length}
+                    onClose={() => setAssisted(false)}
+                    onUse={(proposal) => {
+                        if (proposal.harness !== definition.harness || proposal.cards.length + definition.cards.length > 12) return
+                        const cards = proposal.cards.map((c, i) => ({
+                            ...c,
+                            id: crypto.randomUUID(),
+                            x: ((definition.cards.length + i) % 2) * 400,
+                            y: Math.floor((definition.cards.length + i) / 2) * 370
+                        }))
+                        change({
+                            cards: [...definition.cards, ...cards],
+                            ...(proposal.theme ? { theme: proposal.theme } : {}),
+                            ...(definition.title === blank.title ? { title: proposal.title } : {})
+                        })
+                        setAssisted(false)
+                        setBuilding(true)
+                    }}
+                />
+            )}
             {wizard && (
                 <GuidedCard
                     sources={sources}
@@ -1160,12 +1266,26 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                             />
                             <TextField
                                 select
+                                label='Visualization'
+                                value={editor.kind}
+                                disabled={Boolean(editor.comparison)}
+                                onChange={(e) => setEditor({ ...editor, kind: e.target.value })}
+                            >
+                                {Object.entries(chartLabels).map(([kind, title]) => (
+                                    <MenuItem key={kind} value={kind}>
+                                        {title}
+                                    </MenuItem>
+                                ))}
+                            </TextField>
+                            <TextField
+                                select
                                 label='Tested query'
                                 value={editor.source}
                                 onChange={(e) =>
                                     setEditor({
                                         ...editor,
                                         source: e.target.value,
+                                        comparison: undefined,
                                         lookup: undefined,
                                         paramsText: '{}',
                                         filterField: '',
@@ -1182,7 +1302,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                             >
                                 {sources.map((s) => (
                                     <MenuItem key={s.key} value={s.key}>
-                                        {s.specialist} / {s.name}
+                                        {s.displayName || s.specialist + ' / ' + s.name}
                                     </MenuItem>
                                 ))}
                             </TextField>
@@ -1309,12 +1429,18 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                                 </TextField>
                             )}
                             {source && !editor.rowsPath && !editor.completePath && (
-                                <MeasureBuilder key={source.key} source={outputSource} editor={editor} onChange={setEditor} />
+                                <>
+                                    {!editor.comparison && (
+                                        <MeasureBuilder key={source.key} source={outputSource} editor={editor} onChange={setEditor} />
+                                    )}
+                                    <PeriodComparison source={outputSource} editor={editor} onChange={setEditor} />
+                                </>
                             )}
                             {editor.kind !== 'table' && (
                                 <TextField
-                                    label='Value field'
+                                    label={editor.kind === 'scatter' ? 'Vertical axis (Y)' : 'Value field'}
                                     select={Boolean(source?.columns.length) && !editor.rowsPath && !editor.aggregateSql}
+                                    disabled={Boolean(editor.comparison)}
                                     value={editor.valueField}
                                     onChange={(e) => setEditor({ ...editor, valueField: e.target.value })}
                                 >
@@ -1325,10 +1451,11 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                                     ))}
                                 </TextField>
                             )}
-                            {['bar', 'trend', 'donut', 'pivot', 'stacked'].includes(editor.kind) && (
+                            {['bar', 'trend', 'donut', 'scatter', 'pipeline', 'pivot', 'stacked'].includes(editor.kind) && (
                                 <TextField
-                                    label='Label field'
+                                    label={editor.kind === 'scatter' ? 'Horizontal axis (X)' : 'Label field'}
                                     select={Boolean(source?.columns.length) && !editor.rowsPath && !editor.aggregateSql}
+                                    disabled={Boolean(editor.comparison)}
                                     value={editor.labelField}
                                     onChange={(e) => setEditor({ ...editor, labelField: e.target.value })}
                                 >
@@ -1379,7 +1506,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     </Button>
                 </DialogActions>
             </Dialog>
-            <Drawer anchor='right' open={!!evidence} onClose={() => setEvidence(null)}>
+            <Drawer anchor='right' PaperProps={{ 'data-df-theme': definition.theme }} open={!!evidence} onClose={() => setEvidence(null)}>
                 {evidence && (
                     <EvidencePanel
                         key={`${evidence.card.id}:${evidence.row ?? 'all'}`}

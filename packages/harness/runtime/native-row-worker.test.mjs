@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -24,20 +24,22 @@ test('the row worker requires its private pipe and keeps replies out of stdout a
 
 function children() {
     // Only processes parented by this test's Node process and running the fixed row worker.
-    return readFileSync('/proc/self/task/' + process.pid + '/children', 'utf8')
-        .trim()
-        .split(/\s+/)
-        .filter(Boolean)
-        .map(Number)
-        .filter((pid) => {
-            try {
-                return readFileSync('/proc/' + pid + '/cmdline', 'utf8')
-                    .split('\0')
-                    .some((s) => s.endsWith('/managed-files/row_worker.py'))
-            } catch {
-                return false
-            }
-        })
+    // The per-thread "children" file is optional even when procfs is mounted.
+    const parent = /^PPid:\s+(\d+)$/m
+    const workers = []
+    for (const entry of readdirSync('/proc')) {
+        if (!/^\d+$/.test(entry)) continue
+        try {
+            const status = readFileSync('/proc/' + entry + '/status', 'utf8')
+            if (Number(parent.exec(status)?.[1]) !== process.pid) continue
+            const argv = readFileSync('/proc/' + entry + '/cmdline', 'utf8').split('\0')
+            if (argv.some((arg) => arg.endsWith('/managed-files/row_worker.py'))) workers.push(Number(entry))
+        } catch (error) {
+            // Unrelated processes can exit during enumeration or have private proc entries.
+            if (!['ENOENT', 'ESRCH', 'EACCES', 'EPERM'].includes(error.code)) throw error
+        }
+    }
+    return workers
 }
 async function until(predicate) {
     for (let i = 0; i < 150; i++) {

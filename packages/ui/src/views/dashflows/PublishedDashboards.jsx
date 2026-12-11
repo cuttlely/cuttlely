@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { Alert } from '@mui/material'
+import { IconLayoutDashboard, IconArrowUpRight } from '@tabler/icons-react'
 import client from '@/api/client'
 
 export default function PublishedDashboards() {
@@ -19,17 +20,37 @@ export default function PublishedDashboards() {
         return () => controller.abort()
     }, [])
     return (
-        <main className='df-root df-command'>
-            <h1>Team dashboards</h1>
+        <main className='df-root df-command df-library'>
+            <div className='df-eyebrow'>
+                <IconLayoutDashboard size={19} aria-hidden='true' />
+                GRASP / DASHFLOWS
+            </div>
+            <header className='df-header'>
+                <h1>Team dashboards</h1>
+            </header>
             {error ? (
                 <Alert severity='error'>{error}</Alert>
             ) : !items ? (
-                <p>Loading dashboards…</p>
+                <p role='status'>Loading dashboards…</p>
             ) : items.length ? (
-                <ul>
+                <ul className='df-publications'>
                     {items.map((item) => (
                         <li key={item.id}>
-                            <Link to={'/dashboards/' + encodeURIComponent(item.id)}>{item.title}</Link>
+                            <Link to={'/dashboards/' + encodeURIComponent(item.id)}>
+                                <IconLayoutDashboard size={24} aria-hidden='true' />
+                                <strong>{item.title}</strong>
+                                {item.publishedAt && (
+                                    <time dateTime={item.publishedAt}>
+                                        Published{' '}
+                                        {new Date(item.publishedAt).toLocaleDateString(undefined, {
+                                            year: 'numeric',
+                                            month: 'short',
+                                            day: 'numeric'
+                                        })}
+                                    </time>
+                                )}
+                                <IconArrowUpRight size={17} aria-hidden='true' />
+                            </Link>
                         </li>
                     ))}
                 </ul>

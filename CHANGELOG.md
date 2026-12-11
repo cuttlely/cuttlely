@@ -2,14 +2,19 @@
 
 This file records every notable change to Cuttlely. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Cuttlely uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). [Releases and support](./docs/releases.md) explains what counts as a breaking change and which versions get fixes.
 
-## [Unreleased]
+## [2.1.0] - Unreleased
 
 ### Added
+
+-   Build team dashboards in Grasp with a visual card wizard, versioned read-only PostgreSQL datasets, or a plain-language AI designer. Review AI-proposed edits before applying them to a draft.
+-   Explore bar, donut, scatter, trend and pipeline charts, compare periods, and trace figures to saved source evidence. Choose a dashboard theme and publish a frozen, team-scoped snapshot with optional reader filters.
+-   Follow the [Grasp Dashflows tutorials](./docs/how-to/dashflows-tutorials.md) to build, edit and inspect a sample dashboard.
 
 -   Set the harness execution mode to Router or Agent on the Harness Prime card. Try the saved draft, then publish to make the setting the live default.
 
 ### Changed
 
+-   Dashflows is available by default in Grasp. Its instance switch moves to Advanced server settings. Existing explicit off settings are honored.
 -   The new workspace UI opens its sidebar by default on screens 900 px and wider.
 -   Refresh the bundled model catalog with GPT-6.2 Astra and Sol, GPT-6.1 Terra, Claude Fable 5.2, and Gemini 4 Neon, Hydrogen, and Carbon on supported providers. Update published token rates and retirement notices, and remove retired entries from the affected dropdowns.
 

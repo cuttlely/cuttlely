@@ -12,13 +12,15 @@ import { dashFlowsEnabled } from '../../services/dashflows/enabled'
 import harnessesService from '../../services/harnesses'
 import { AppError } from '../../errors/appError'
 import { publishedCardCsv } from '../../services/dashflows/export'
+import { proposeDashboard } from '../../services/dashflows/proposal'
+import { datasetEditor, testDataset, datasetSchema } from '../../services/dashflows/datasets'
 import { dashFlowsBusy } from '../../services/dashflows/busy'
 
 const router = express.Router()
 // Team links require an interactive session; a harness API key cannot enumerate snapshots.
 router.use((req, res, next) => {
     res.setHeader('Cache-Control', 'no-store')
-    if (!dashFlowsEnabled()) return next(new AppError(403, 'Dashflows BETA is off. Turn it on in Admin > Server Settings > Experimental.'))
+    if (!dashFlowsEnabled()) return next(new AppError(403, 'Dashflows is off. Turn it on in Admin > Server Settings > Advanced.'))
     if (req.user?.apiKeyId ? accessRollout() !== 'on' || !accessContext(req) : !req.user?.id)
         return next(new AppError(403, 'Sign in to your team to use Dashflows.'))
     next()
@@ -56,6 +58,47 @@ router.get(
         return res.json(await (await runtime()).dashStore().listPublications(ws, req.user!.id))
     })
 )
+const sqlAuthor = requireAnyPermission('dashflows:author-sql')
+router.use(
+    '/datasets',
+    (req, res, next) => (req.user?.apiKeyId ? next(new AppError(403, 'Sign in to author SQL datasets.')) : next()),
+    sqlAuthor
+)
+router.get(
+    '/datasets',
+    action(async (_req, res, ws) => {
+        const records = await harnessesService.listHarnesses(ws)
+        return res.json(records.filter((r) => !r.orphaned).map((r) => r.name))
+    })
+)
+router.get(
+    '/datasets/:name',
+    action(async (req, res, ws) => res.json(await datasetEditor(await harnessesService.getHarness(req.params.name, ws), ws)))
+)
+router.get(
+    '/datasets/:name/schema',
+    harnessRunRateLimit('read'),
+    action(async (req, res, ws) =>
+        res.json(
+            await datasetSchema(
+                await harnessesService.getHarness(req.params.name, ws),
+                ws,
+                String(req.query.nodeId || ''),
+                String(req.query.relation || '')
+            )
+        )
+    )
+)
+for (const operation of ['preview', 'save']) {
+    router.post(
+        '/datasets/:name/' + operation,
+        harnessRunRateLimit('start', 3),
+        action(async (req, res, ws) => {
+            const record = await harnessesService.getHarness(req.params.name, ws)
+            return res.json(await testDataset(record, ws, req.user, req.body, operation === 'save'))
+        })
+    )
+}
 router.get(
     '/sources',
     edit,
@@ -73,6 +116,15 @@ router.post(
     '/',
     edit,
     action(async (req, res, ws) => res.json(await saveDashboard(req, ws)))
+)
+router.post(
+    '/proposal',
+    edit,
+    harnessRunRateLimit('start', 3),
+    action(async (req, res, ws) => {
+        if (req.user?.apiKeyId) throw new AppError(403, 'Sign in to propose a dashboard card.')
+        return res.json(await proposeDashboard(req.body, ws))
+    })
 )
 router.post(
     '/preview',

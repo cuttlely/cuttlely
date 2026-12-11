@@ -18,7 +18,7 @@ Chromata is the native execution foundation for agent workloads in the 2.0 relea
 -   [STUDIO — Design](./products/studio.md): design, develop and govern applications with canvases, drafts and version history.
 -   [CHROMATA — Execute](./products/chromata.md): run and orchestrate agents, inspect runs and plan a native runtime cutover.
 -   [ANCHOR — Verify](./products/anchor.md): verify evidence and analytical outputs with source-bound results, import checks and evaluations.
--   [GRASP — Understand](./products/grasp.md): understand business data with analysts, tables, reports and Experimental dashboards.
+-   [GRASP — Understand](./products/grasp.md): understand business data with analysts, tables, reports and dashboards.
 -   [SQWD — Scale](./products/sqwd.md): plan deployment, operations and recovery. SQWD is optional for self-hosted installations.
 
 _Specialized by design. United by Cuttlely._ CUTTLELY is the Native Agentic Application Platform that unites STUDIO — Design, CHROMATA — Execute, ANCHOR — Verify, GRASP — Understand and SQWD — Scale. The Cuttlely Agentic Application Lifecycle (AALC) lets teams compose the capabilities they need and feed production results, evaluations, evidence and insights into future Studio work.
@@ -32,6 +32,8 @@ _Specialized by design. United by Cuttlely._ CUTTLELY is the Native Agentic Appl
 -   [Harnesses](./how-to/harnesses.md). A team of specialists that Harness Prime sends work to. Build one from a description, try it, call it from a chatflow, and [read web pages as source text](./how-to/harnesses.md#read-web-pages-as-source-text) with the Web Browser card.
 -   [How the customer care demo works](./how-to/customer-care-demo.md). Specialists that each own one system, a step that waits for another's finding, and amounts that come from code, so you can build the same kind of team on your own data.
 -   [Context and tokens](./how-to/context-and-tokens.md). How a team keeps each prompt to the job in front of it, where a run shows the tokens it used, and [usage over time](./how-to/context-and-tokens.md#usage-over-time).
+-   [Build a Grasp dashboard](./how-to/dashflows-tutorials.md). Practice with a tested sales dataset, edit the dashboard with AI, and inspect the evidence behind a chart.
+-   [Dashflows reference](./how-to/dashflows.md). Configure data sources, refreshes, access and publication.
 -   [Analyst mode](./how-to/analyst.md). A specialist with its own database that creates tables and answers from them. Analyst storage is Auto when `CUTTLELY_ANALYST` is unset; on Render, see [Analyst database](./how-to/render.md#analyst-database).
 -   [Pinned queries](./how-to/pinned-queries.md). Saved SQL with typed parameters on the Postgres (MCP) node, off unless `CUTTLELY_PINNED_QUERIES` is `1` or `true`. Tested is not an approval.
 -   [Import and verify](./how-to/import-verify.md). Retest an imported flow on this server without typing sample values, then publish when the checks pass.

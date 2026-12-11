@@ -7,9 +7,9 @@ import { IconRefresh } from '@tabler/icons-react'
 
 import { SENTENCE_CASE_BUTTONS } from './layout'
 
-// Experimental settings are startup settings. This card reuses the page restart path so run draining,
+// Some Advanced settings require a restart. This card reuses the page restart path so run draining,
 // supervised restart progress and manual restart steps stay in one place.
-const ExperimentalRestartCard = ({ inPlace, onRestart }) => {
+const AdvancedRestartCard = ({ inPlace, onRestart }) => {
     const theme = useTheme()
     const [confirmOpen, setConfirmOpen] = useState(false)
 
@@ -22,7 +22,7 @@ const ExperimentalRestartCard = ({ inPlace, onRestart }) => {
         <>
             <Paper
                 variant='outlined'
-                data-testid='experimental-restart-card'
+                data-testid='advanced-restart-card'
                 sx={{
                     borderRadius: 3,
                     p: 2.5,
@@ -51,10 +51,10 @@ const ExperimentalRestartCard = ({ inPlace, onRestart }) => {
                         <IconRefresh size={24} stroke={1.7} />
                     </Box>
                     <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                        <Typography sx={{ fontWeight: 650, fontSize: '1.02rem' }}>Apply Experimental settings</Typography>
+                        <Typography sx={{ fontWeight: 650, fontSize: '1.02rem' }}>Apply Advanced settings</Typography>
                         <Typography variant='body2' color='text.secondary' sx={{ mt: 0.5, maxWidth: 650 }}>
-                            Dashflows BETA is a startup setting, not a runtime flag. Restarting applies it, interrupts the service, and
-                            stops in-flight chats and agent runs unless you choose to let them finish.
+                            Restarting applies saved startup settings, interrupts the service, and stops in-flight chats and agent runs
+                            unless you choose to let them finish.
                         </Typography>
                     </Box>
                     <Button
@@ -64,7 +64,7 @@ const ExperimentalRestartCard = ({ inPlace, onRestart }) => {
                         startIcon={<IconRefresh size={17} />}
                         onClick={() => setConfirmOpen(true)}
                         sx={{ borderRadius: 2.5, px: 2.5, flexShrink: 0, whiteSpace: 'nowrap' }}
-                        data-testid='experimental-restart-action'
+                        data-testid='advanced-restart-action'
                     >
                         {inPlace ? 'Restart server' : 'How to restart'}
                     </Button>
@@ -77,7 +77,7 @@ const ExperimentalRestartCard = ({ inPlace, onRestart }) => {
                 maxWidth='xs'
                 fullWidth
                 PaperProps={{ sx: { borderRadius: 3, ...SENTENCE_CASE_BUTTONS } }}
-                data-testid='experimental-restart-confirmation'
+                data-testid='advanced-restart-confirmation'
             >
                 <DialogTitle sx={{ fontSize: '1.15rem', fontWeight: 600, pb: 0.5 }}>
                     {inPlace ? 'Restart the server?' : 'Show restart steps?'}
@@ -90,7 +90,7 @@ const ExperimentalRestartCard = ({ inPlace, onRestart }) => {
                     </Typography>
                 </DialogContent>
                 <DialogActions sx={{ px: 3, pb: 2, gap: 1 }}>
-                    <Button onClick={() => setConfirmOpen(false)} data-testid='experimental-restart-cancel'>
+                    <Button onClick={() => setConfirmOpen(false)} data-testid='advanced-restart-cancel'>
                         Cancel
                     </Button>
                     <Button
@@ -98,7 +98,7 @@ const ExperimentalRestartCard = ({ inPlace, onRestart }) => {
                         color={inPlace ? 'warning' : 'primary'}
                         disableElevation
                         onClick={confirm}
-                        data-testid='experimental-restart-confirm'
+                        data-testid='advanced-restart-confirm'
                     >
                         {inPlace ? 'Continue' : 'Show steps'}
                     </Button>
@@ -108,9 +108,9 @@ const ExperimentalRestartCard = ({ inPlace, onRestart }) => {
     )
 }
 
-ExperimentalRestartCard.propTypes = {
+AdvancedRestartCard.propTypes = {
     inPlace: PropTypes.bool,
     onRestart: PropTypes.func.isRequired
 }
 
-export default ExperimentalRestartCard
+export default AdvancedRestartCard

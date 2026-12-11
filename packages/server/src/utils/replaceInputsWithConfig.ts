@@ -81,6 +81,7 @@ export const HARD_DENIED_OVERRIDE_KEYS: ReadonlySet<string> = new Set([
     // PostgreSQL MCP Allowed functions: which database functions the node lets run is set only by the flow author.
     'analystAllowedFunctions',
     'allowPinDefinitions',
+    'allowDashflowDatasets',
     'trustedOutputPolicy',
     'trustedInterpretation',
     'trustedInterpretationPaths'

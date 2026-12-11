@@ -14,7 +14,7 @@ export default function LookupBuilder({ sources, primary, lookup, onChange }) {
             <Autocomplete
                 options={sources.filter((s) => s.columns?.length)}
                 value={secondary || null}
-                getOptionLabel={(s) => s.name + ' · ' + s.specialist}
+                getOptionLabel={(s) => s.displayName || s.name + ' · ' + s.specialist}
                 onChange={(_, choice) => {
                     setParameters('{}')
                     setError('')

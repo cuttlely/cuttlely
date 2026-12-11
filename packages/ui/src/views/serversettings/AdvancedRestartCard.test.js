@@ -41,10 +41,10 @@ import ServerSettings from './index'
 const view = (inPlace) => ({
     sections: [
         {
-            id: 'experimental',
-            label: 'Experimental',
+            id: 'advanced',
+            label: 'Advanced',
             summary: 'Features that are still being tested.',
-            afterRestart: 'Experimental settings apply after a restart.'
+            afterRestart: 'Advanced settings apply after a restart.'
         }
     ],
     settings: [],
@@ -66,12 +66,12 @@ async function click(testId) {
     })
 }
 
-describe('Experimental restart card', () => {
+describe('Advanced restart card', () => {
     let root
 
     async function renderPage(data) {
         globalThis.localStorage?.setItem('cuttlely.serverSettings.getStartedDismissed', '1')
-        window.history.replaceState(null, '', '/?section=experimental')
+        window.history.replaceState(null, '', '/?section=experimental') // Existing settings bookmarks open Advanced.
         serverSettingsApi.getSettings.mockResolvedValue({ data })
         const container = document.createElement('div')
         document.body.appendChild(container)
@@ -82,7 +82,7 @@ describe('Experimental restart card', () => {
             )
         })
         await act(async () => Promise.resolve())
-        expect(document.querySelector('[data-testid="experimental-restart-card"]')).toBeTruthy()
+        expect(document.querySelector('[data-testid="advanced-restart-card"]')).toBeTruthy()
     }
 
     afterEach(async () => {
@@ -103,14 +103,14 @@ describe('Experimental restart card', () => {
         serverSettingsApi.restart.mockResolvedValue({ data: { restarting: false, steps: [] } })
         await renderPage(data)
 
-        expect(document.querySelector('[data-testid="experimental-restart-action"]').textContent).toContain('Restart server')
-        await click('experimental-restart-action')
+        expect(document.querySelector('[data-testid="advanced-restart-action"]').textContent).toContain('Restart server')
+        await click('advanced-restart-action')
         expect(serverSettingsApi.restart).not.toHaveBeenCalled()
-        await click('experimental-restart-cancel')
+        await click('advanced-restart-cancel')
         expect(serverSettingsApi.restart).not.toHaveBeenCalled()
 
-        await click('experimental-restart-action')
-        await click('experimental-restart-confirm')
+        await click('advanced-restart-action')
+        await click('advanced-restart-confirm')
         expect(serverSettingsApi.restart).toHaveBeenCalledWith(true)
     })
 
@@ -119,10 +119,10 @@ describe('Experimental restart card', () => {
         serverSettingsApi.restart.mockResolvedValue({ data: { restarting: false, steps: data.restart.steps } })
         await renderPage(data)
 
-        expect(document.querySelector('[data-testid="experimental-restart-action"]').textContent).toContain('How to restart')
-        await click('experimental-restart-action')
+        expect(document.querySelector('[data-testid="advanced-restart-action"]').textContent).toContain('How to restart')
+        await click('advanced-restart-action')
         expect(document.body.textContent).toContain('this does not stop the server')
-        await click('experimental-restart-confirm')
+        await click('advanced-restart-confirm')
 
         expect(serverSettingsApi.restart).toHaveBeenCalledWith(true)
         expect(document.body.textContent).toContain('Restart Cuttlely to apply')

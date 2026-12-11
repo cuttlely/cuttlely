@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import test from 'node:test'
 import { openReportSizeCode, reportSizeReader } from './native-report-size.mjs'
 
@@ -144,7 +145,7 @@ test('the reporting role can inspect dimensions and verify its own generated PNG
     await assert.rejects(() => call(verify, true), { code: 'native_unsupported' })
 })
 
-test('report validation helpers check only named outputs and keep Python state local to one delegation', async () => {
+test('report validation helpers check only named outputs and keep Python state local to one delegation', async (t) => {
     const { items, open } = fixture()
     const file = 'report-1234567890abcdef.csv'
     items[0].name = file
@@ -157,7 +158,19 @@ test('report validation helpers check only named outputs and keep Python state l
     ].join('\n')
     const call = 'inspect_files(["' + file + '"])'
     const handler = open()
-    const first = JSON.parse(await handler.execute({ code: body + '\n' + call }))
+    const firstCall = handler.execute({ code: body + '\n' + call })
+    // Run the real worker first. A missing decoder or optional report assets do not
+    // prevent this helper from working. Only a known unsupported host qualifies.
+    let first
+    try {
+        first = JSON.parse(await firstCall)
+    } catch (error) {
+        if (error.code !== 'workspace_unavailable' || process.env.CUTTLELY_TEST_NATIVE_FILES_REQUIRED === '1' || !lacksLandlock())
+            throw error
+        await assert.rejects(handler.execute({ code: call }), { code: 'native_unsupported' })
+        t.skip('Host lacks Landlock ABI 3. Worker refused execution and retained no helper.')
+        return
+    }
     assert.equal(first.output, file + ' 2\n')
     assert.equal(first.kernel.reused, false)
     const size = JSON.parse(await handler.execute({ code: 'import os\nprint(os.path.getsize("' + file + '"))' }))
@@ -178,3 +191,25 @@ test('report validation helpers check only named outputs and keep Python state l
     items[0].specialist = 'neighbor'
     await assert.rejects(handler.execute({ code: call }), { code: 'native_unsupported' })
 })
+
+// Check the kernel prerequisite independently so application and Python worker
+// errors still fail this integration test on supported hosts.
+function lacksLandlock() {
+    if (process.platform !== 'linux' || !['x64', 'arm64'].includes(process.arch)) return true
+    const probe = spawnSync(
+        '/usr/bin/python3',
+        [
+            '-ISB',
+            '-c',
+            [
+                'import ctypes, errno, sys',
+                'libc = ctypes.CDLL(None, use_errno=True)',
+                'abi = libc.syscall(444, 0, 0, 1)', // landlock_create_ruleset, VERSION
+                'unavailable = 0 <= abi < 3 or (abi < 0 and ctypes.get_errno() in (errno.ENOSYS, errno.EOPNOTSUPP, errno.EPERM))',
+                'sys.exit(77 if unavailable else 0)'
+            ].join('\n')
+        ],
+        { timeout: 3000 }
+    )
+    return probe.status === 77
+}

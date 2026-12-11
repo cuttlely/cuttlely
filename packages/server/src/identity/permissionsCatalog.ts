@@ -138,6 +138,7 @@ export function catalogKeys(): string[] {
         ...fromStore,
         'dashflows:view',
         'dashflows:design',
+        'dashflows:author-sql',
         'dashflows:export',
         'dashflows:publish',
         'dashflows:share-public',

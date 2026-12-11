@@ -2897,7 +2897,7 @@
         {
             "from": "packages/ui/src/views/dashflows/index.jsx",
             "to": "packages/ui/src/store/context/ConfigContext.jsx",
-            "reason": "Dashflows BETA reads the public DASH_FLOWS config flag; public settings reuses dashFlowsEnabled."
+            "reason": "Dashflows reads the public DASH_FLOWS config flag; public settings reuses dashFlowsEnabled."
         },
         {
             "from": "packages/ui/src/views/etl/index.jsx",
@@ -3441,7 +3441,7 @@
         {
             "from": "packages/server/src/services/settings/index.ts",
             "to": "packages/server/src/services/dashflows/enabled.ts",
-            "reason": "Dashflows BETA reads the public DASH_FLOWS config flag; public settings reuses dashFlowsEnabled."
+            "reason": "Dashflows reads the public DASH_FLOWS config flag; public settings reuses dashFlowsEnabled."
         },
         {
             "from": "packages/ui/src/routes/DefaultRedirect.jsx",

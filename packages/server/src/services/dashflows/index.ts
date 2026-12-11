@@ -5,12 +5,13 @@ import { resolveTeamAccess } from '../../identity/rbac'
 import { isDraining, isShuttingDown, onDrainStart, trackBackgroundRun } from '../../settings/runs'
 import { AppError } from '../../errors/appError'
 import logger from '../../utils/logger'
+import { withDatasetVersions } from './datasets'
 import { dashFlowsEnabled } from './enabled'
 
 export const runtime = () => loadHarness('dashflows.mjs')
 
 export async function sources(name: string, workspace: string) {
-    const record = await harnessesService.getHarness(name, workspace)
+    const record = await withDatasetVersions(await harnessesService.getHarness(name, workspace), workspace)
     const mod = await runtime()
     return { harness: name, sources: mod.catalog(record) }
 }
@@ -18,7 +19,7 @@ export async function sources(name: string, workspace: string) {
 async function checkedDashboard(input: unknown, workspace: string) {
     const mod = await runtime()
     const definition = mod.validateDefinition(input)
-    const record = await harnessesService.getHarness(definition.harness, workspace)
+    const record = await withDatasetVersions(await harnessesService.getHarness(definition.harness, workspace), workspace, definition.cards)
     // A missing or stale source keeps the existing 409 and never reaches the binding check.
     // Reads, refresh and published snapshots do not call validateBindings, so a dashboard
     // saved earlier still opens until someone saves it again.
@@ -138,7 +139,11 @@ export async function refreshDashboard(id: string, workspace: string, started?: 
         await assertActive()
         // Access-key admission may pin the authorized canvas. Prefer that record so a same-name
         // recreation between the pin check and materialization cannot substitute an ungranted id.
-        const record = started?.harnessRecord ?? (await harnessesService.getHarness(claim.definition.harness, workspace))
+        const record = await withDatasetVersions(
+            started?.harnessRecord ?? (await harnessesService.getHarness(claim.definition.harness, workspace)),
+            workspace,
+            claim.definition.cards
+        )
         const bridge = await loadHarness('bridge.mjs')
         const context = await contextFor(record)
         const snapshot = await mod.materializeCached(
