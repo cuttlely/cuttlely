@@ -1988,6 +1988,7 @@ packages/ui/src/views/evaluations/ChartLatency.jsx
 packages/ui/src/views/evaluations/ChartPassPrnt.jsx
 packages/ui/src/views/evaluations/ChartTokens.jsx
 packages/ui/src/views/evaluations/CreateEvaluationDialog.jsx
+packages/ui/src/views/evaluations/CreateEvaluationDialog.test.js
 packages/ui/src/views/evaluations/EvalsResultDialog.jsx
 packages/ui/src/views/evaluations/EvaluationResult.jsx
 packages/ui/src/views/evaluations/EvaluationResultSideDrawer.jsx

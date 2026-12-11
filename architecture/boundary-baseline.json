@@ -5004,6 +5004,10 @@
         {
             "path": "packages/ui/src/views/datasets/datasetRowLabel.test.js",
             "reason": "Dataset row rating migrations and the dialog that adds rated answers to a dataset."
+        },
+        {
+            "path": "packages/ui/src/views/evaluations/CreateEvaluationDialog.test.js",
+            "reason": "focused evaluation clear-selection regression test"
         }
     ]
 }
