@@ -57,7 +57,7 @@ def connect():
             tls.verify_mode = ssl.CERT_NONE
     return Connection(user=os.environ["DATABASE_USER"], host=os.environ["DATABASE_HOST"],
                       port=int(os.environ.get("DATABASE_PORT") or 5432), database=os.environ["DATABASE_NAME"],
-                      password=os.environ.get("DATABASE_PASSWORD"), ssl_context=tls or None, timeout=30)
+                      password=os.environ.get("DATABASE_PASSWORD"), ssl_context=tls, timeout=30)
 
 
 @contextmanager
