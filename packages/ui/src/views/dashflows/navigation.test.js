@@ -5,16 +5,24 @@ import { Provider } from 'react-redux'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { createStore } from 'redux'
 
-import client from '@/api/client'
 import { DashFlowsEnabled } from './index'
 
-jest.mock('@/api/client', () => ({ __esModule: true, default: { get: jest.fn() } }))
+jest.mock('@/api/client', () => ({
+    __esModule: true,
+    default: {
+        get: async (url) => {
+            if (url === '/dashflows') return { data: [mockDashboard] }
+            if (url === '/dashflows/sources') return { data: [] }
+            return { data: mockDashboard }
+        }
+    }
+}))
 jest.mock('@/api/harnesses', () => ({ __esModule: true, default: {} }))
 jest.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ hasPermission: () => true }) }))
 jest.mock('@/ui-component/markdown/MemoizedReactMarkdown', () => ({ MemoizedReactMarkdown: ({ children }) => children }))
 jest.mock('reactflow', () => ({ __esModule: true, default: () => null, Background: () => null, Controls: () => null }))
 
-const dashboard = {
+const mockDashboard = {
     id: 'renewals',
     definition: {
         title: 'Renewal dashboard',
@@ -52,11 +60,6 @@ function openDashboard(path) {
 
 beforeEach(() => {
     window.localStorage.setItem('cuttlely.workspace-ui.designer', 'new')
-    client.get.mockImplementation(async (url) => {
-        if (url === '/dashflows') return { data: [dashboard] }
-        if (url === '/dashflows/sources') return { data: [] }
-        return { data: dashboard }
-    })
 })
 
 afterEach(() => {
