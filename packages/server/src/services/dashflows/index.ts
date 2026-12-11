@@ -8,7 +8,7 @@ import logger from '../../utils/logger'
 import { withDatasetVersions } from './datasets'
 import { dashFlowsEnabled } from './enabled'
 
-export const runtime = () => loadHarness('dashflows.mjs')
+export const runtime = () => loadHarness('./dashflows.mjs')
 
 export async function sources(name: string, workspace: string) {
     const record = await withDatasetVersions(await harnessesService.getHarness(name, workspace), workspace)

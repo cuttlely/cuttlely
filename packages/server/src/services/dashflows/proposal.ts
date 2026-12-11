@@ -207,7 +207,7 @@ export async function proposeDashboard(body: any, workspace: string) {
     )
         throw new AppError(400, 'Choose up to six tested datasets, enter their parameters, and describe the dashboard.')
     const record = await teamHarness(body.harness, workspace)
-    const mod = await loadHarness('dashflows.mjs')
+    const mod = await loadHarness('./dashflows.mjs')
     const items = mod.eligibleCardSources(await withDatasetVersions(record, workspace, body.sources))
     const selections = body.sources.map((s: any) => {
         const item = items.find((candidate: any) => candidate.key === s.source && candidate.hash === s.hash)

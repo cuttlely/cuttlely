@@ -68,6 +68,16 @@ const AUDIT_KEYS = ['audit:view']
 /** Auth / SSO settings. Not offered on an API key. */
 const AUTHENTICATION_KEYS = ['authentication:manage']
 
+const DASHFLOW_KEYS = [
+    'dashflows:view',
+    'dashflows:design',
+    'dashflows:author-sql',
+    'dashflows:export',
+    'dashflows:publish',
+    'dashflows:share-public',
+    'dashflows:manage'
+]
+
 export interface PermissionChoice {
     key: string
     value: string
@@ -134,20 +144,7 @@ export function permissionsAfterPlatformFilter(
 export function catalogKeys(): string[] {
     const stored = JSON.parse(PERSONAL_WORKSPACE_PERMISSIONS) as unknown
     const fromStore = Array.isArray(stored) ? stored.filter((item): item is string => typeof item === 'string') : []
-    const keys = [
-        ...fromStore,
-        'dashflows:view',
-        'dashflows:design',
-        'dashflows:author-sql',
-        'dashflows:export',
-        'dashflows:publish',
-        'dashflows:share-public',
-        'dashflows:manage',
-        ...ADMIN_KEYS,
-        ...LOG_KEYS,
-        ...AUDIT_KEYS,
-        ...AUTHENTICATION_KEYS
-    ].filter(kept)
+    const keys = [...fromStore, ...DASHFLOW_KEYS, ...ADMIN_KEYS, ...LOG_KEYS, ...AUDIT_KEYS, ...AUTHENTICATION_KEYS].filter(kept)
     return [...new Set(keys)]
 }
 

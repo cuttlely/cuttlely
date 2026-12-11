@@ -31,7 +31,7 @@ jest.mock('../harnesses', () => ({
     default: { getHarness: jest.fn(async () => ({ name: 'synthetic-contract', workspaceId: 'team-a', chatflowId: 'harness-canvas-1' })) },
     contextFor: jest.fn(async () => ({ flowOptions: { workspaceId: 'team-a' } })),
     loadHarness: async (name: string) =>
-        name === 'dashflows.mjs'
+        name === './dashflows.mjs'
             ? { dashStore: () => store, materializeCached: materialize, DashFlowError }
             : { executeSpecialistTool: execute }
 }))
