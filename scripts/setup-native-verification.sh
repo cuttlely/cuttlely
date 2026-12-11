@@ -5,8 +5,13 @@ set -euo pipefail
 assets="${1:?Pass a temporary directory for the verification assets}"
 mkdir -m 700 -- "$assets"
 assets="$(cd "$assets" && pwd -P)"
-sudo apt-get update -q
-sudo apt-get install -qy --no-install-recommends python3-pip python3-pg8000 python3-cryptography \
+# GitHub's Ubuntu runners add vendor feeds. These packages only need Ubuntu's signed sources.
+apt_sources=()
+if [[ -r /etc/apt/sources.list.d/ubuntu.sources ]]; then
+    apt_sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+fi
+sudo apt-get "${apt_sources[@]}" update -q
+sudo apt-get "${apt_sources[@]}" install -qy --no-install-recommends python3-pip python3-pg8000 python3-cryptography \
     libseccomp2 ripgrep poppler-utils fonts-dejavu-core fonts-inter fonts-noto-core
 /usr/bin/python3 -I -c 'import pg8000.native, sqlite3; from cryptography.hazmat.primitives.ciphers.aead import AESGCM; assert hasattr(sqlite3.Connection, "serialize")'
 /usr/bin/python3 scripts/install-native-file-decoder.py "$assets/files"
