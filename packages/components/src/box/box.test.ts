@@ -815,6 +815,107 @@ describe('Box HTTP errors', () => {
         expect(created).toMatchObject({ id: 'file-new', version: 'v1', parentId: 'folder-a' })
         expect(created.ancestorIds).toContain('folder-a')
     })
+
+    test.each([
+        ['new', 'read'],
+        ['new', 'json'],
+        ['version', 'read'],
+        ['version', 'json']
+    ] as const)('a %s upload with a %s failure is uncertain and reconciled', async (kind, failure) => {
+        const bad = {
+            ok: true,
+            status: 201,
+            headers: { get: () => null as string | null },
+            text: async () => {
+                if (failure === 'read') throw new Error('truncated')
+                return '{'
+            },
+            arrayBuffer: async () => Buffer.from('')
+        }
+        const direct = createBoxHttpClient({ accessToken: 'synthetic-access', fetch: async () => bad })
+        const directCall =
+            kind === 'new'
+                ? direct.uploadNew({ folderId: 'folder-a', name: 'new.txt', bytes: Buffer.from('hello') })
+                : direct.uploadVersion({ fileId: 'file-1', bytes: Buffer.from('hello'), etag: '1' })
+        await expect(directCall).rejects.toMatchObject({ code: 'transient', uncertain: true })
+
+        let posts = 0
+        let lists = 0
+        let fileReads = 0
+        const fetchImpl = jest.fn(async (url: string) => {
+            const target = String(url)
+            const ok = (body: string) => ({
+                ok: true,
+                status: 200,
+                headers: { get: () => null as string | null },
+                text: async () => body,
+                arrayBuffer: async () => Buffer.from('')
+            })
+            if (target.includes('/users/me')) return ok('{"id":"box-user-1"}')
+            if (target.includes('/folders/folder-a/items')) {
+                lists += 1
+                const landed = lists > 1
+                return ok(
+                    JSON.stringify({
+                        entries: landed
+                            ? [
+                                  {
+                                      id: 'file-new',
+                                      type: 'file',
+                                      name: 'new.txt',
+                                      etag: '1',
+                                      size: 5,
+                                      sha1: sha1('hello'),
+                                      file_version: { id: 'v1' },
+                                      parent: { id: 'folder-a' },
+                                      path_collection: { entries: [{ id: '0' }, { id: 'folder-a' }] }
+                                  }
+                              ]
+                            : []
+                    })
+                )
+            }
+            if (target.includes('/folders/folder-a')) {
+                return ok(
+                    JSON.stringify({
+                        id: 'folder-a',
+                        type: 'folder',
+                        name: 'Notes',
+                        etag: '1',
+                        parent: { id: '0' },
+                        path_collection: { entries: [{ id: '0' }] }
+                    })
+                )
+            }
+            if (target.includes('/files/file-1') && !target.includes('upload.box.com')) {
+                fileReads += 1
+                const etag = fileReads < 3 ? '1' : '2'
+                return ok(
+                    JSON.stringify({
+                        id: 'file-1',
+                        type: 'file',
+                        name: 'notes.txt',
+                        etag,
+                        size: 5,
+                        sha1: sha1('hello'),
+                        file_version: { id: etag === '1' ? 'v1' : 'v2' },
+                        parent: { id: 'folder-a' },
+                        path_collection: { entries: [{ id: '0' }, { id: 'folder-a' }] }
+                    })
+                )
+            }
+            posts += 1
+            return bad
+        })
+        const client = createBoxHttpClient({ accessToken: 'synthetic-access', fetch: fetchImpl })
+        const call = callOf(client, {}, { allowWrites: true })
+        const result =
+            kind === 'new'
+                ? await createBoxFile(call, { folderId: 'folder-a', name: 'new.txt', bytes: Buffer.from('hello') })
+                : await updateBoxFile(call, { fileId: 'file-1', bytes: Buffer.from('hello') })
+        expect(posts).toBe(1)
+        expect(result.audit.outcome).toBe('reconciled')
+    })
 })
 
 describe('Box credential', () => {

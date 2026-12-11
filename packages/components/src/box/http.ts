@@ -115,6 +115,22 @@ function parseUploaded(payload: unknown): BoxItem {
     return parseItem(payload)
 }
 
+async function readUploaded(response: { text(): Promise<string> }): Promise<BoxItem> {
+    let text = ''
+    try {
+        text = await response.text()
+    } catch {
+        throw new BoxOperationError('transient', BOX_MESSAGES.transient, { uncertain: true })
+    }
+    let payload: unknown
+    try {
+        payload = JSON.parse(text) as unknown
+    } catch {
+        throw new BoxOperationError('transient', BOX_MESSAGES.transient, { uncertain: true })
+    }
+    return parseUploaded(payload)
+}
+
 export function createBoxHttpClient(args: { accessToken: string; fetch?: FetchImpl; maxBytes?: number; timeoutMs?: number }): BoxClient {
     const fetchImpl: FetchImpl = args.fetch ?? ((url, init) => fetch(url, init) as ReturnType<FetchImpl>)
     const timeoutMs = args.timeoutMs && args.timeoutMs > 0 ? args.timeoutMs : BOX_REQUEST_TIMEOUT_MS
@@ -239,7 +255,7 @@ export function createBoxHttpClient(args: { accessToken: string; fetch?: FetchIm
                 headers: { 'Content-Type': built.contentType },
                 body: built.body
             })
-            return parseUploaded(JSON.parse(await response.text()) as unknown)
+            return readUploaded(response)
         },
         async uploadVersion(input) {
             const built = multipart(input.name || 'upload.txt', input.bytes, input.name ? { name: input.name } : {})
@@ -247,7 +263,7 @@ export function createBoxHttpClient(args: { accessToken: string; fetch?: FetchIm
                 headers: { 'Content-Type': built.contentType, 'If-Match': quotedEtag(input.etag) },
                 body: built.body
             })
-            return parseUploaded(JSON.parse(await response.text()) as unknown)
+            return readUploaded(response)
         }
     }
 }
