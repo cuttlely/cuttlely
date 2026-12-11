@@ -62,7 +62,8 @@ const durable = {
     'box-cut': { pass: 'first', badReads: 0 },
     'box-cut-crash': { pass: 'first', badReads: 0 },
     'box-cut-batch': { pass: 'first', badReads: 0 },
-    'box-cut-crash-batch': { pass: 'first', badReads: 0 }
+    'box-cut-crash-batch': { pass: 'first', badReads: 0 },
+    'box-cut-ledger': { pass: 'first', badReads: 0 }
 }
 
 const box = {
@@ -276,6 +277,10 @@ function counted(detail, processed, unchanged) {
                 sweepBatch() {
                     if (boxInterrupt === 'pause-sweep-batch') return 'pause'
                     if (boxInterrupt === 'crash-sweep-batch') throw new CrashSignal('sweepBatch')
+                    return undefined
+                },
+                sweepLedger() {
+                    if (boxInterrupt === 'crash-sweep-ledger') return 'crash'
                     return undefined
                 },
                 afterUnit(item) {
@@ -705,6 +710,56 @@ function counted(detail, processed, unchanged) {
                 error: crashBatchDone.error,
                 box: crashBatchDone.counters?.box,
                 summary: crashBatchDone.summary?.box
+            })
+        )
+
+        const ledgerSaved = await api.recordVersion({
+            workspaceId: WS,
+            id: 'box-cut-ledger',
+            name: 'Box cut ledger',
+            flowData: flow(['box-cut-ledger'], 'box-cut-ledger')
+        })
+        check('a sweep ledger pipeline compiles', ledgerSaved.problems.length === 0, ledgerSaved.problems.join('; '))
+        const ledgerIndexed = await finish('box-cut-ledger')
+        check(
+            'the sweep ledger pipeline indexes both files first',
+            ledgerIndexed.status === 'succeeded' && ledgerIndexed.counters?.box?.processed === 2,
+            JSON.stringify({ status: ledgerIndexed.status, error: ledgerIndexed.error, box: ledgerIndexed.counters?.box })
+        )
+        durable['box-cut-ledger'].pass = 'second'
+        boxInterrupt = 'crash-sweep-ledger'
+        const ledgerHeld = await finish('box-cut-ledger')
+        check(
+            'a crash before the cleanup checkpoint commits leaves the file indexed',
+            ledgerHeld.status === 'running' &&
+                !(ledgerHeld.counters?.boxPendingRemoved || []).includes('file-leave') &&
+                (await sourceIds('box-cut-ledger')).includes('box-cut-ledger:file-leave'),
+            JSON.stringify({
+                status: ledgerHeld.status,
+                error: ledgerHeld.error,
+                pending: ledgerHeld.counters?.boxPendingRemoved
+            })
+        )
+        boxInterrupt = ''
+        const ledgerResumed = await api.resumeInterruptedRuns()
+        check(
+            'restart resumes the sweep that crashed inside the cleanup write',
+            ledgerResumed.includes(ledgerHeld.id),
+            ledgerResumed.join()
+        )
+        await api.waitForIdle()
+        const ledgerDone = JSON.parse(JSON.stringify(await api.runDetail(ledgerHeld.id)))
+        check(
+            'a sweep that finishes after that crash still reports the removed file',
+            ledgerDone.status === 'succeeded' &&
+                ledgerDone.counters?.box?.removed === 1 &&
+                ledgerDone.summary?.box?.removedIds?.includes('file-leave') &&
+                !(await sourceIds('box-cut-ledger')).includes('box-cut-ledger:file-leave'),
+            JSON.stringify({
+                status: ledgerDone.status,
+                error: ledgerDone.error,
+                box: ledgerDone.counters?.box,
+                summary: ledgerDone.summary?.box
             })
         )
 

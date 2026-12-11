@@ -441,7 +441,35 @@ describe('Box ingestion', () => {
                 arrayBuffer: async () => Buffer.from('')
             })
         })
-        await expect(blank.search('notes', ['folder-a'])).resolves.toMatchObject({ items: [], nextMarker: undefined })
+        await expect(blank.search('notes', ['folder-a'])).resolves.toMatchObject({ items: [], nextMarker: '100' })
+    })
+
+    test('search advances by the page limit on a short page and an empty page', async () => {
+        const file = {
+            id: 'file-short',
+            type: 'file',
+            name: 'short.txt',
+            etag: '1',
+            file_version: { id: 'v1' },
+            parent: { id: 'folder-a' },
+            path_collection: { entries: [{ id: '0' }, { id: 'folder-a' }] }
+        }
+        for (const entries of [[file], []]) {
+            const client = createBoxHttpClient({
+                accessToken: 'synthetic-access',
+                fetch: async () => ({
+                    ok: true,
+                    status: 200,
+                    headers: { get: () => null },
+                    text: async () => JSON.stringify({ total_count: 201, limit: 100, offset: 0, entries }),
+                    arrayBuffer: async () => Buffer.from('')
+                })
+            })
+            const page = await client.search('notes', ['folder-a'])
+            expect(page.nextMarker).toBe('100')
+            expect(page.truncated).toBeUndefined()
+            expect(page.items).toHaveLength(entries.length)
+        }
     })
 
     test('search accepts only a canonical offset inside the Box range', async () => {

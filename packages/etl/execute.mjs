@@ -16,7 +16,7 @@ import {
     updateRun,
     updateRunIf
 } from './runs.mjs'
-import { fault, faultsFor, isCrash } from './faults.mjs'
+import { CrashSignal, fault, faultsFor, isCrash } from './faults.mjs'
 import { classifyStoreError, storeErrorStatus } from './store-errors.mjs'
 import { Ledger, summaryOf } from './ledger.mjs'
 import { findServerPath, serverPrefixes, stripServerPaths } from './paths.mjs'
@@ -884,14 +884,16 @@ async function sweep({ pipeline, run, store, state, control, settings, ctx }) {
                 sourceRows.map((row) => row.source_id)
             )
         )
-        await retrying(() => store.delete(ids), { maxRetries: settings.maxRetries, signal: control.signal })
         await etlStore.tx(async (t) => {
             await t.run(`DELETE FROM records WHERE pipeline_id = ? AND chunk_id IN (${inList(ids.length)})`, [pipeline.id, ...ids])
+            const ledgerStop = fault(ctx, 'sweepLedger')
+            if (ledgerStop === 'crash') throw new CrashSignal('sweepLedger')
+            noteCommittedBoxRemovals(state, committedFiles)
+            state.counters.deleted += ids.length
+            state.step('sweep', { deleted: state.counters.deleted })
+            await state.persist(true, t)
         })
-        noteCommittedBoxRemovals(state, committedFiles)
-        state.counters.deleted += ids.length
-        state.step('sweep', { deleted: state.counters.deleted })
-        await state.persist(true)
+        await retrying(() => store.delete(ids), { maxRetries: settings.maxRetries, signal: control.signal })
         const batchStop = fault(ctx, 'sweepBatch')
         if (batchStop === 'pause' || batchStop === 'cancel') control.stopRequested = batchStop
         await yieldToLoop()

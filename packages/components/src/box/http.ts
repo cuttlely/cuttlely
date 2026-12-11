@@ -1,5 +1,13 @@
 import { BoxOperationError } from './errors'
-import { BOX_API_ORIGIN, BOX_MESSAGES, BOX_PAGE_LIMIT, BOX_REQUEST_TIMEOUT_MS, BOX_SEARCH_MAX_OFFSET, BOX_UPLOAD_ORIGIN } from './messages'
+import {
+    BOX_API_ORIGIN,
+    BOX_MESSAGES,
+    BOX_PAGE_LIMIT,
+    BOX_REQUEST_TIMEOUT_MS,
+    BOX_SEARCH_MAX_LIMIT,
+    BOX_SEARCH_MAX_OFFSET,
+    BOX_UPLOAD_ORIGIN
+} from './messages'
 import { BoxClient, BoxItem, BoxPage } from './types'
 
 type ByteReader = {
@@ -193,14 +201,12 @@ function parseSearchPage(payload: unknown): BoxPage {
     const items = record.entries.map((entry) => parseListedItem(entry))
     const offset = countField(record, 'offset') ?? 0
     const total = countField(record, 'total_count')
-    const nextOffset = offset + items.length
-    const more = items.length > 0 && Number.isSafeInteger(total) && Number.isSafeInteger(nextOffset) && nextOffset < (total as number)
-    const inRange =
-        Number.isSafeInteger(offset) &&
-        offset >= 0 &&
-        offset <= BOX_SEARCH_MAX_OFFSET &&
-        Number.isSafeInteger(nextOffset) &&
-        nextOffset <= BOX_SEARCH_MAX_OFFSET
+    const limit = countField(record, 'limit')
+    const limitOk = Number.isSafeInteger(limit) && (limit as number) >= 1 && (limit as number) <= BOX_SEARCH_MAX_LIMIT
+    const offsetOk = Number.isSafeInteger(offset) && offset >= 0 && offset <= BOX_SEARCH_MAX_OFFSET
+    const nextOffset = offsetOk && limitOk ? offset + (limit as number) : Number.NaN
+    const more = Number.isSafeInteger(total) && Number.isSafeInteger(nextOffset) && nextOffset < (total as number)
+    const inRange = Number.isSafeInteger(nextOffset) && nextOffset <= BOX_SEARCH_MAX_OFFSET
     const next = more && inRange ? String(nextOffset) : undefined
     const truncated = Boolean(more && !inRange)
     return { items, nextMarker: next, ...(truncated ? { truncated: true } : {}) }

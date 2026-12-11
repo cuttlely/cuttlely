@@ -38,6 +38,7 @@ export const BOX_DEFAULT_MAX_FILES = 100
 export const BOX_DEFAULT_MAX_PAGES = 50
 export const BOX_PAGE_LIMIT = 100
 export const BOX_SEARCH_MAX_OFFSET = 10_000
+export const BOX_SEARCH_MAX_LIMIT = 200
 export const BOX_REQUEST_TIMEOUT_MS = 30_000
 export const BOX_MAX_ATTEMPTS = 3
 export const BOX_TEXT_EXTENSIONS = ['txt', 'md', 'csv', 'json']
