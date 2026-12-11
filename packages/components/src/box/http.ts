@@ -193,7 +193,7 @@ function parseSearchPage(payload: unknown): BoxPage {
     const items = record.entries.map((entry) => parseListedItem(entry))
     const offset = countField(record, 'offset') ?? 0
     const total = countField(record, 'total_count')
-    const next = total !== undefined && offset + items.length < total ? String(offset + items.length) : undefined
+    const next = total !== undefined && items.length > 0 && offset + items.length < total ? String(offset + items.length) : undefined
     return { items, nextMarker: next }
 }
 

@@ -501,6 +501,7 @@ export async function createBoxFile(call: BoxCall, input: { folderId: string; na
     assertName(input.name)
     if (!input.bytes.length) throw new BoxOperationError('bad_input', BOX_MESSAGES.emptyFile)
     if (input.bytes.length > call.connection.maxBytes) throw new BoxOperationError('too_large', BOX_MESSAGES.tooLarge)
+    if (!call.connection.folderIds.includes(input.folderId)) throw new BoxOperationError('outside_boundary', BOX_MESSAGES.outside)
     const identity = await actor(call)
     await loadBoxFolder(call, input.folderId)
     const existing = await retryRead(() => call.client.findByName(input.folderId, input.name), sleepOf(call))

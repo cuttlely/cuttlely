@@ -143,9 +143,9 @@ export function createBoxTools(call: BoxCall, actions: string[]): DynamicStructu
             new BoxActionTool({
                 name: 'upload_box_file',
                 description:
-                    'Upload a new text file into an allowed folder. A matching file name does not replace the existing file. This tool exists only when Allow writes is on.',
+                    'Upload a new text file into a folder id listed in Allowed folders. A subfolder id is refused. Search, list, and read still include subfolders. A matching file name does not replace the existing file. This tool exists only when Allow writes is on.',
                 schema: z.object({
-                    folderId: z.string().describe('Destination folder id'),
+                    folderId: z.string().describe('Folder id listed in Allowed folders. A subfolder id is refused.'),
                     name: z.string().describe('File name, including the extension'),
                     content: z.string().describe('Text to save')
                 }),

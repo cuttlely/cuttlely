@@ -431,6 +431,17 @@ describe('Box ingestion', () => {
         expect(urls.some((url) => new URL(url).searchParams.get('usemarker') === 'true' && new URL(url).pathname === '/2.0/search')).toBe(
             false
         )
+        const blank = createBoxHttpClient({
+            accessToken: 'synthetic-access',
+            fetch: async () => ({
+                ok: true,
+                status: 200,
+                headers: { get: () => null },
+                text: async () => JSON.stringify({ total_count: 101, limit: 100, offset: 0, entries: [] }),
+                arrayBuffer: async () => Buffer.from('')
+            })
+        })
+        await expect(blank.search('notes', ['folder-a'])).resolves.toMatchObject({ items: [], nextMarker: undefined })
     })
 
     test('a complete listing keeps a file, a folder, and a web link', async () => {
@@ -974,36 +985,18 @@ describe('Box writes', () => {
         expect(uploadNew).not.toHaveBeenCalled()
     })
 
-    test('a subfolder that moves during the upload is reported afterwards', async () => {
-        const uploadNew = jest.fn(async () =>
-            item({
-                id: 'file-new',
-                name: 'new.txt',
-                parentId: 'folder-b',
-                ancestorIds: ['0', 'folder-b']
-            })
-        )
+    test('a subfolder id is refused before the upload', async () => {
+        const uploadNew = jest.fn()
+        const getFolder = jest.fn()
         await expect(
-            createBoxFile(
-                callOf(
-                    clientOf({
-                        getFolder: async () =>
-                            item({
-                                id: 'folder-child',
-                                type: 'folder',
-                                name: 'Nested',
-                                parentId: 'folder-a',
-                                ancestorIds: ['0', 'folder-a']
-                            }),
-                        uploadNew
-                    }),
-                    {},
-                    { allowWrites: true }
-                ),
-                { folderId: 'folder-child', name: 'new.txt', bytes: Buffer.from('hello') }
-            )
+            createBoxFile(callOf(clientOf({ uploadNew, getFolder }), {}, { allowWrites: true, folderIds: ['folder-a'] }), {
+                folderId: 'folder-child',
+                name: 'new.txt',
+                bytes: Buffer.from('hello')
+            })
         ).rejects.toMatchObject({ code: 'outside_boundary' })
-        expect(uploadNew).toHaveBeenCalledTimes(1)
+        expect(uploadNew).not.toHaveBeenCalled()
+        expect(getFolder).not.toHaveBeenCalled()
     })
 
     test('a file that moves is not given another version', async () => {

@@ -213,21 +213,24 @@ function noteBoxKept(state, sourceId) {
     state.counters.boxKept = [...kept]
 }
 
-async function boxRemovedFileIds(pipelineId, runId, nodeIds) {
-    if (!nodeIds.length) return []
-    const rows = await etlStore.all(
-        'SELECT DISTINCT source_id FROM records WHERE pipeline_id = ? AND (seen_run IS NULL OR seen_run != ?)',
-        [pipelineId, runId]
-    )
+function boxFileIdsForSources(state, sourceIds) {
     const ids = []
-    for (const row of rows) {
-        const sourceId = String(row.source_id || '')
-        for (const nodeId of nodeIds) {
+    for (const sourceId of sourceIds) {
+        const id = String(sourceId || '')
+        for (const nodeId of state.boxNodes) {
+            if (state.boxHold.has(nodeId)) continue
             const prefix = `${nodeId}:`
-            if (sourceId.startsWith(prefix)) ids.push(sourceId.slice(prefix.length))
+            if (id.startsWith(prefix)) ids.push(id.slice(prefix.length))
         }
     }
     return [...new Set(ids)]
+}
+
+function noteCommittedBoxRemovals(state, fileIds) {
+    if (!fileIds.length) return
+    const kept = new Set(Array.isArray(state.counters.boxPendingRemoved) ? state.counters.boxPendingRemoved : [])
+    for (const fileId of fileIds) kept.add(fileId)
+    state.counters.boxPendingRemoved = [...kept]
 }
 
 async function keepBoxSources(pipelineId, runId, nodeIds) {
@@ -851,10 +854,21 @@ async function sweep({ pipeline, run, store, state, control, settings, ctx }) {
         if (control.stopRequested) return false
         const ids = (await etlStore.all(select, [pipeline.id, run.id, SWEEP_BATCH])).map((row) => row.chunk_id)
         if (!ids.length) break
+        const sourceRows = state.boxNodes.size
+            ? await etlStore.all(`SELECT DISTINCT source_id FROM records WHERE pipeline_id = ? AND chunk_id IN (${inList(ids.length)})`, [
+                  pipeline.id,
+                  ...ids
+              ])
+            : []
+        const committedFiles = boxFileIdsForSources(
+            state,
+            sourceRows.map((row) => row.source_id)
+        )
         await retrying(() => store.delete(ids), { maxRetries: settings.maxRetries, signal: control.signal })
         await etlStore.tx(async (t) => {
             await t.run(`DELETE FROM records WHERE pipeline_id = ? AND chunk_id IN (${inList(ids.length)})`, [pipeline.id, ...ids])
         })
+        noteCommittedBoxRemovals(state, committedFiles)
         state.counters.deleted += ids.length
         state.step('sweep', { deleted: state.counters.deleted })
         await state.persist()
@@ -1113,20 +1127,8 @@ export async function executeRun(runId, { ctx = {}, control = { stopRequested: n
         if (state.boxKept?.size) {
             for (const sourceId of state.boxKept) await markSourceSeen(pipeline.id, run.id, sourceId)
         }
-        // The candidate ids are saved before any batch is deleted. A pause after a batch commits
-        // must still report those ids when the sweep finishes. They stay off the published counts
-        // until then, because some of the records may still be stored.
-        const storedPending = Array.isArray(state.counters.boxPendingRemoved) ? state.counters.boxPendingRemoved : null
-        const removedIds =
-            storedPending ??
-            (state.boxNodes.size
-                ? await boxRemovedFileIds(
-                      pipeline.id,
-                      run.id,
-                      [...state.boxNodes].filter((nodeId) => !state.boxHold.has(nodeId))
-                  )
-                : null)
-        if (storedPending == null && removedIds?.length) state.counters.boxPendingRemoved = removedIds
+        // File ids are added only after the batch that deleted them commits. A pause leaves
+        // uncommitted batches off that list. The published counts wait until the sweep finishes.
         const finished = await sweep({ pipeline, run, store, state, control, settings, ctx })
         if (!finished) {
             const status = control.stopRequested === 'cancel' ? 'cancelled' : 'paused'
@@ -1135,7 +1137,8 @@ export async function executeRun(runId, { ctx = {}, control = { stopRequested: n
             await updateRun(run.id, { status })
             return await getRun(run.id)
         }
-        if (removedIds?.length) {
+        const removedIds = Array.isArray(state.counters.boxPendingRemoved) ? state.counters.boxPendingRemoved : []
+        if (removedIds.length) {
             const box = boxTotals(state)
             box.removed = removedIds.length
             box.removedIds = removedIds

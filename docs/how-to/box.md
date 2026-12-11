@@ -77,7 +77,7 @@ You can paste **Previous versions** as a JSON list of `{ "fileId", "version" }` 
 
 On the Box tool, turn on **Allow writes** and choose **Upload new file** or **Upload new version**.
 
--   **Upload new file** needs a destination folder inside the allowed folders, including a subfolder of one of those folders, and a file name. If that folder already has a file with the same name, Cuttlely does not replace it. You get a conflict instead. Cuttlely checks the folder before the upload and checks the created file afterwards. Box's new-file call has no way to require that the folder still sit inside the allowed folders for the whole upload. If a subfolder moves during that short window, the upload can finish and Cuttlely then reports that the file is outside the allowed folders.
+-   **Upload new file** needs a destination folder id that is listed in **Allowed folders**, and a file name. A subfolder of one of those folders is not a destination: its id is refused before any upload. Search, list, read, and ingest still include those subfolders. If the destination already has a file with the same name, Cuttlely does not replace it. You get a conflict instead.
 -   **Upload new version** adds a version to an existing file. Cuttlely checks the file is still in the allowed folders before the upload and again on the returned file. It sends `If-Match` with the etag from the check. Moving a file in Box changes that etag, so Box rejects the upload instead of writing it. If Box says the file changed, Cuttlely reports the conflict and does not add another version.
 
 Each successful upload returns the file id, the version, and the Box link. The result records the action, the target id, the outcome, and the Box user id. It does not record the file text or the token.
