@@ -10,6 +10,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
+-   Clearing every choice in a multi-select saves an empty list. The evaluation wizard treats that empty list as no selection, so Next and Start Evaluation stay off. A failed fingerprint write while cancelling a paused Box run rolls the status back and leaves the run paused.
 -   Dashflows shows how to return from the canvas to the dashboard view and back to Dashflows. Leaving a draft through the return link asks before discarding unsaved edits.
 -   The closed mobile navigation drawer no longer blocks taps on the page.
 

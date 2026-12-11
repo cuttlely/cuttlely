@@ -1,4 +1,5 @@
 // Box processed and unchanged counts follow the fingerprint comparison, summed across every Box source.
+import { stmt } from '../db.mjs'
 import { CrashSignal } from '../faults.mjs'
 import { updateRun } from '../runs.mjs'
 import { api, check, WS } from './lib.mjs'
@@ -211,6 +212,27 @@ const box = {
         }
         const fileId = String(nodeData.inputs?.selectedFiles || '')
         return [{ pageContent: `text ${nodeData.id} ${fileId}`, metadata: { source: `${nodeData.id}:${fileId}` } }]
+    }
+}
+
+const FINGERPRINT_CLEAR = 'UPDATE sources SET fingerprint = NULL WHERE pipeline_id = ? AND source_id = ?'
+
+// Fail the next fingerprint clear inside the open cancel transaction, then restore the statement.
+async function failNextFingerprintClear(fn) {
+    const prepared = stmt(FINGERPRINT_CLEAR)
+    const original = prepared.run
+    let failed = false
+    prepared.run = function (...args) {
+        if (!failed) {
+            failed = true
+            throw new Error('fingerprint update failed')
+        }
+        return original.apply(this, args)
+    }
+    try {
+        return await fn()
+    } finally {
+        prepared.run = original
     }
 }
 
@@ -879,9 +901,28 @@ function counted(detail, processed, unchanged) {
             })
         )
         boxInterrupt = ''
+        const fingerprintBeforeCancel = await fingerprintOf('box-pause-cancel', 'box-pause-cancel:file-a')
+        let rewindRejected = false
+        try {
+            await failNextFingerprintClear(() => api.cancelRun(paused.id))
+        } catch (error) {
+            rewindRejected = /fingerprint update failed/.test(error?.message || '')
+        }
+        const stillPaused = await api.runDetail(paused.id)
+        check(
+            'a failed fingerprint rewind leaves the paused run unchanged',
+            rewindRejected &&
+                stillPaused.status === 'paused' &&
+                (await fingerprintOf('box-pause-cancel', 'box-pause-cancel:file-a')) === fingerprintBeforeCancel,
+            JSON.stringify({
+                rewindRejected,
+                status: stillPaused.status,
+                fingerprint: await fingerprintOf('box-pause-cancel', 'box-pause-cancel:file-a')
+            })
+        )
         const stopped = await api.cancelRun(paused.id)
         check(
-            'cancelling the paused scan clears the changed sibling fingerprint',
+            'a retry cancels the paused scan and clears the changed sibling fingerprint',
             stopped.status === 'cancelled' && (await fingerprintOf('box-pause-cancel', 'box-pause-cancel:file-a')) == null,
             JSON.stringify({ status: stopped.status, fingerprint: await fingerprintOf('box-pause-cancel', 'box-pause-cancel:file-a') })
         )
