@@ -51,7 +51,7 @@ class Box_Tools implements INode {
                 label: 'Actions',
                 name: 'boxActions',
                 type: 'multiOptions',
-                description: 'What this tool may do.',
+                description: 'What this tool may do. Leave this unset for search, list, get, and read. An empty list allows none.',
                 options: [
                     { label: 'Search', name: 'search' },
                     { label: 'List folder', name: 'listFolder' },

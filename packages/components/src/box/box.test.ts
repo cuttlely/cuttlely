@@ -7,6 +7,7 @@ import {
     createBoxFile,
     documentsForIndex,
     enabledBoxActions,
+    selectedActions,
     getBoxMetadata,
     ingestBox,
     listBoxFolder,
@@ -732,6 +733,43 @@ describe('Box writes', () => {
         expect(uploadNew).not.toHaveBeenCalled()
         expect(enabledBoxActions(false, ['search', 'uploadNew', 'uploadVersion'])).toEqual(['search'])
         expect(enabledBoxActions(true, ['uploadNew', 'readContent'])).toEqual(['uploadNew', 'readContent'])
+        expect(enabledBoxActions(false, [])).toEqual([])
+        expect(enabledBoxActions(true, [])).toEqual([])
+        expect(enabledBoxActions(false, undefined)).toEqual(['search', 'listFolder', 'getMetadata', 'readContent'])
+        expect(enabledBoxActions(true, undefined)).toEqual(['search', 'listFolder', 'getMetadata', 'readContent'])
+        expect(selectedActions([])).toEqual([])
+        expect(selectedActions('[]')).toEqual([])
+        expect(selectedActions(undefined)).toBeUndefined()
+    })
+
+    test('an explicit empty file type list skips every file and keeps indexed files', async () => {
+        const listed = item({ id: 'file-1', name: 'notes.txt', version: 'v1' })
+        const empty = await ingestBox(
+            callOf(
+                clientOf({
+                    listFolder: async () => ({ items: [listed] })
+                }),
+                { extensions: [] }
+            ),
+            {},
+            [{ fileId: 'file-1', version: 'v1' }]
+        )
+        expect(empty.counts.processed).toBe(0)
+        expect(empty.counts.skipped).toBe(1)
+        expect(empty.counts.removed).toBe(0)
+        expect(empty.removedIds).toEqual([])
+        const defaults = await ingestBox(
+            callOf(
+                clientOf({
+                    listFolder: async () => ({ items: [listed] })
+                })
+            ),
+            {},
+            []
+        )
+        expect(defaults.counts.processed).toBe(1)
+        expect(defaults.counts.skipped).toBe(0)
+        expect(defaults.counts.removed).toBe(0)
     })
 
     test('a matching file name does not replace the existing file', async () => {

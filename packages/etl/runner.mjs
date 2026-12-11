@@ -173,7 +173,6 @@ export async function stopEtlJobs() {
 }
 
 export async function cancelRun(runId, { includeInterrupted = false } = {}) {
-    let rewindRun = null
     await refusableTx(async (t) => {
         for (;;) {
             const decision = await decide(async () => {
@@ -200,13 +199,12 @@ export async function cancelRun(runId, { includeInterrupted = false } = {}) {
                 await addEvent(runId, 'info', null, 'Cancelling after the batches in flight finish.', t)
             } else {
                 if (!(await updateRunIf(runId, [run.status], { status: 'cancelled', finishedAt: new Date().toISOString() }, t))) continue
-                rewindRun = run
+                await clearHeldBoxFingerprints(run.pipelineId, run.counters, t)
                 await addEvent(runId, 'info', null, 'Cancelled. Nothing was deleted.', t)
             }
             return
         }
     })
-    if (rewindRun) await clearHeldBoxFingerprints(rewindRun.pipelineId, rewindRun.counters)
     return getRun(runId)
 }
 

@@ -1,5 +1,5 @@
 import { createBoxTools } from './core'
-import { enabledBoxActions } from '@cuttlely/components/box'
+import { BOX_MESSAGES, enabledBoxActions } from '@cuttlely/components/box'
 import type { BoxCall, BoxClient, BoxItem } from '@cuttlely/components/box'
 
 function item(partial: Partial<BoxItem> = {}): BoxItem {
@@ -34,6 +34,13 @@ function callOf(client: BoxClient, allowWrites: boolean): BoxCall {
 }
 
 describe('Box tool actions', () => {
+    test('an explicit empty action list is refused', async () => {
+        const { nodeClass: BoxTools } = require('./Box') as { nodeClass: new () => { init: (...args: unknown[]) => Promise<unknown> } }
+        const node = new BoxTools()
+        await expect(node.init({ inputs: { boxActions: [] } } as never, '', {})).rejects.toThrow(BOX_MESSAGES.emptyActions)
+        await expect(node.init({ inputs: { boxActions: '[]' } } as never, '', {})).rejects.toThrow(BOX_MESSAGES.emptyActions)
+    })
+
     test('a read-only tool does not offer upload', () => {
         const actions = enabledBoxActions(false, ['search', 'readContent', 'uploadNew', 'uploadVersion'])
         const tools = createBoxTools(

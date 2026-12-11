@@ -49,6 +49,7 @@ const catalogs = {
 
 let guardScan = 'first'
 let tallyPass = 'first'
+let planSkipPass = 'first'
 let boxInterrupt = ''
 let orderStop = false
 let convPass = 'base'
@@ -151,6 +152,22 @@ const box = {
                 throw new Error('unreadable')
             }
             return [{ pageContent: `text ${selected}`, metadata: { source: selected } }]
+        }
+        if (nodeData.id === 'box-plan-skip') {
+            if (nodeData.inputs?.boxMetadataOnly) {
+                const plan = []
+                if (planSkipPass === 'first') {
+                    plan.boxFiles = [{ fileId: 'file-kept', version: 'v1' }]
+                    plan.boxCounts = { processed: 0, unchanged: 0, skipped: 0 }
+                } else {
+                    plan.boxFiles = []
+                    plan.boxSkippedIds = ['file-kept']
+                    plan.boxCounts = { processed: 0, unchanged: 0, skipped: 1 }
+                }
+                return plan
+            }
+            const fileId = String(nodeData.inputs?.selectedFiles || '')
+            return [{ pageContent: `text ${fileId}`, metadata: { source: fileId } }]
         }
         if (nodeData.id === 'box-tally') {
             if (nodeData.inputs?.boxMetadataOnly) {
@@ -713,6 +730,41 @@ function counted(detail, processed, unchanged) {
         const fingerprintOf = async (pipelineId, sourceId) =>
             (await etlStore.get('SELECT fingerprint FROM sources WHERE pipeline_id = ? AND source_id = ?', [pipelineId, sourceId]))
                 ?.fingerprint
+
+        const planSkipSaved = await api.recordVersion({
+            workspaceId: WS,
+            id: 'box-plan-skip',
+            name: 'Box plan skip',
+            flowData: flow(['box-plan-skip'], 'box-plan-skip')
+        })
+        check('a plan-skip pipeline compiles', planSkipSaved.problems.length === 0, planSkipSaved.problems.join('; '))
+        planSkipPass = 'first'
+        const planSkipBase = await finish('box-plan-skip')
+        const planSkipFingerprint = await fingerprintOf('box-plan-skip', 'box-plan-skip:file-kept')
+        check(
+            'the plan-skip pipeline indexes the file',
+            planSkipBase.status === 'succeeded' &&
+                planSkipBase.counters?.box?.processed === 1 &&
+                planSkipFingerprint != null &&
+                (await chunkCount('box-plan-skip', 'box-plan-skip:file-kept')) === 1,
+            JSON.stringify({ status: planSkipBase.status, error: planSkipBase.error, box: planSkipBase.counters?.box })
+        )
+        planSkipPass = 'second'
+        const planSkipKept = await finish('box-plan-skip')
+        check(
+            'a plan-time skip keeps the indexed chunks and the old fingerprint',
+            planSkipKept.status === 'succeeded' &&
+                planSkipKept.counters?.box?.removed === 0 &&
+                planSkipKept.counters?.box?.skipped === 1 &&
+                (await chunkCount('box-plan-skip', 'box-plan-skip:file-kept')) === 1 &&
+                (await fingerprintOf('box-plan-skip', 'box-plan-skip:file-kept')) === planSkipFingerprint,
+            JSON.stringify({
+                status: planSkipKept.status,
+                error: planSkipKept.error,
+                box: planSkipKept.counters?.box,
+                fingerprint: await fingerprintOf('box-plan-skip', 'box-plan-skip:file-kept')
+            })
+        )
 
         for (const id of ['box-gap-gone', 'box-gap-bad', 'box-gap-size']) {
             const saved = await api.recordVersion({

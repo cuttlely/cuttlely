@@ -90,7 +90,7 @@ const READ_ACTIONS = ['search', 'listFolder', 'getMetadata', 'readContent']
 const WRITE_ACTIONS = ['uploadNew', 'uploadVersion']
 
 export function enabledBoxActions(allowWrites: boolean, requested: string[] | undefined): string[] {
-    const list = requested && requested.length ? requested : READ_ACTIONS
+    const list = requested === undefined ? READ_ACTIONS : requested
     const allowed = new Set<string>(READ_ACTIONS)
     if (allowWrites) for (const name of WRITE_ACTIONS) allowed.add(name)
     const out: string[] = []
@@ -163,7 +163,7 @@ async function actor(call: BoxCall): Promise<string> {
 }
 
 function allowedExtensions(call: BoxCall): Set<string> {
-    const list = call.extensions && call.extensions.length ? call.extensions : BOX_SUPPORTED_EXTENSIONS
+    const list = call.extensions === undefined ? BOX_SUPPORTED_EXTENSIONS : call.extensions
     return new Set(list.map((ext) => ext.toLowerCase().replace(/^\./, '')))
 }
 

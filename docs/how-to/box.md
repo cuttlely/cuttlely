@@ -34,7 +34,7 @@ Every Box card has **Allowed folders**. Paste one or more folder ids, separated 
 
 Search, list, read, ingest, and upload all stay inside those folders. Pasting a file id from somewhere else does not bypass the folders: the file's parent path has to include an allowed folder, or the action stops. The file's text is not returned.
 
-Leave **Allow writes** off unless this card should save files. A read-only card cannot upload, even if the Box app has write permission.
+Leave **Allow writes** off unless this card should save files. A read-only card cannot upload, even if the Box app has write permission. Leave **Actions** unset to use search, list, get, and read. An empty action list allows none.
 
 ## Search and read
 
@@ -49,7 +49,7 @@ Supported types are text, Markdown, CSV, JSON, PDF, Word (`.docx`), PowerPoint (
 
 ## Ingest into a pipeline
 
-Add the **Box** document loader as the source of an ETL pipeline. Set **Allowed folders**, and optionally a list of file ids. **Include subfolders** walks folders inside the ones you named. **File types** limits the extensions. **Max files** stops a very large folder. If the folder still has more files, the run does not delete anything already indexed.
+Add the **Box** document loader as the source of an ETL pipeline. Set **Allowed folders**, and optionally a list of file ids. **Include subfolders** walks folders inside the ones you named. **File types** limits the extensions. Leave it unset to use the supported types. An empty list skips every file, and a file already indexed stays in the index. **Max files** stops a very large folder. If the folder still has more files, the run does not delete anything already indexed.
 
 On the **Clean & Transform** card after the loader, set the key template to `{{boxFileId}}`. That key is the Box file id, so the next run updates the same document instead of adding a second copy. The document metadata also keeps the version, the etag, the file name, and the Box link for citations.
 

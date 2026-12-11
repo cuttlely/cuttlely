@@ -92,7 +92,8 @@ class Box_DocumentLoaders implements INode {
                 label: 'File types',
                 name: 'fileTypes',
                 type: 'multiOptions',
-                description: 'Extensions to read. Other types are skipped and are not reported as empty documents.',
+                description:
+                    'Extensions to read. Leave this unset for the supported types. An empty list skips every file and keeps files already indexed.',
                 options: FILE_TYPES,
                 default: BOX_SUPPORTED_EXTENSIONS,
                 optional: true

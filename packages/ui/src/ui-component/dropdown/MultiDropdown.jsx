@@ -46,14 +46,9 @@ export const MultiDropdown = ({ name, value, options, onSelect, formControlSx = 
                 options={options || []}
                 value={findMatchingOptions(options, internalValue) || getDefaultOptionValue()}
                 onChange={(e, selections) => {
-                    let value = ''
-                    if (selections.length) {
-                        const selectionNames = []
-                        for (let i = 0; i < selections.length; i += 1) {
-                            selectionNames.push(selections[i].name)
-                        }
-                        value = JSON.stringify(selectionNames)
-                    }
+                    const selectionNames = []
+                    for (let i = 0; i < selections.length; i += 1) selectionNames.push(selections[i].name)
+                    const value = JSON.stringify(selectionNames)
                     setInternalValue(value)
                     onSelect(value)
                 }}
