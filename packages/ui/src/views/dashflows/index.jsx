@@ -5,6 +5,7 @@ import ReactFlow, { Background, Controls } from 'reactflow'
 import 'reactflow/dist/style.css'
 import {
     Alert,
+    Box,
     Button,
     Dialog,
     DialogActions,
@@ -17,6 +18,7 @@ import {
     useMediaQuery
 } from '@mui/material'
 import {
+    IconArrowLeft,
     IconArrowUpRight,
     IconChartBar,
     IconChartDots,
@@ -37,6 +39,7 @@ import PropTypes from 'prop-types'
 import client from '@/api/client'
 import { useAuth } from '@/hooks/useAuth'
 import { useConfig } from '@/store/context/ConfigContext'
+import { useWorkspaceUi } from '@/views/workspace-ui/preference'
 import './dashflows.css'
 import { dashSourceName, supremeCommandTemplate } from './supreme'
 import EditWithAI from './EditWithAI'
@@ -225,6 +228,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
     const { id, token } = Router.useParams()
     const publicToken = publicLink ? token : null
     const workspaceId = useSelector((state) => state.auth.user?.activeWorkspaceId)
+    const { enabled: workspaceUi } = useWorkspaceUi()
     const compact = useMediaQuery('(max-width:650px)')
     const changeRoute = useRouteChange()
     const { hasPermission } = useAuth()
@@ -590,11 +594,32 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
         }
     }
     const shareUrl = id ? `${window.location.origin}/dashboards/${id}` : ''
+    const backPath = id ? '/dashflows' : workspaceUi ? '/workspace/grasp' : null
     return (
         <main data-df-theme={definition.theme} className={`df-root ${!building ? 'df-command' : ''}`}>
             <div className='df-eyebrow'>
                 <IconLayoutDashboard size={19} aria-hidden='true' /> GRASP / DASHFLOWS
             </div>
+            {!publicLink && (backPath || editable) && (
+                <Box component='nav' aria-label='Dashboard navigation' sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
+                    {backPath && (
+                        <Button
+                            component={Router.Link}
+                            to={backPath}
+                            disabled={busy}
+                            startIcon={<IconArrowLeft size={17} aria-hidden='true' />}
+                            onClick={(event) => {
+                                if (dirty && !window.confirm('Discard unsaved dashboard changes?')) event.preventDefault()
+                            }}
+                        >
+                            {id ? 'Back to Dashflows' : 'Back to GRASP'}
+                        </Button>
+                    )}
+                    {editable && (
+                        <Button onClick={() => setBuilding((editing) => !editing)}>{building ? 'View dashboard' : 'Edit canvas'}</Button>
+                    )}
+                </Box>
+            )}
             <header className='df-header'>
                 <div>
                     <h1>{definition.title}</h1>
@@ -624,7 +649,6 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                             {definition.cards.length ? 'Edit with AI' : 'Build with AI'}
                         </Button>
                     )}
-                    {editable && <Button onClick={() => setBuilding(!building)}>{building ? 'View dashboard' : 'Edit canvas'}</Button>}
                     {editable && (
                         <Button
                             disabled={!id || dirty || busy || record?.refreshing || !definition.cards.length}

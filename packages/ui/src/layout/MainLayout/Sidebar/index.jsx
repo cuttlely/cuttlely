@@ -89,6 +89,8 @@ const Sidebar = ({ drawerOpen, drawerToggle, window }) => {
                     open={drawerOpen}
                     onClose={drawerToggle}
                     sx={{
+                        // A closed, mounted mobile drawer must not intercept taps on the page.
+                        pointerEvents: !matchUpMd && !drawerOpen ? 'none' : undefined,
                         '& .MuiDrawer-paper': {
                             width: drawerWidth,
                             background: theme.palette.background.default,

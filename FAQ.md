@@ -12,6 +12,8 @@ Or, with Node 20+ and Docker: `npx cuttlely start`. Open http://localhost:43117,
 
 ## What can I build with Grasp Dashflows?
 
+Dashflows is available by default starting in Cuttlely 2.1. Administrators can manage it under **Server Settings → Advanced**. [Dashflows settings](./docs/how-to/dashflows.md#getting-started).
+
 Use tested sources for charts, tables and key metrics. Create a dashboard with a visual wizard or ask the AI designer for a draft and review its changes. Publish a snapshot for the team and let readers inspect the records behind each figure. [Dashflows tutorials](./docs/how-to/dashflows-tutorials.md).
 
 ## Can Cuttlely survive losing its application disk?
@@ -135,14 +137,14 @@ Scoped access keys and host-backed service administration. This security-excepti
 
 ### What changed in 1.6.1?
 
--   **Dashflows BETA** evidence inspection now leads with account names, executive hover summaries, and searchable risk-filtered source lists (up to 100 records). Pipeline period and region changes automatically save and refresh, with a six-hour workspace-scoped durable cache for date-range presets. Optional public snapshot links expose frozen published data and account-scoped health reports; team-only remains the default. Still Experimental and off by default. See [Dashflows BETA](./docs/how-to/dashflows.md).
+-   **Dashflows in 1.6.1** was an opt-in beta. Evidence inspection added account names, executive hover summaries, and searchable risk-filtered source lists (up to 100 records). Pipeline period and region changes automatically saved and refreshed, with a six-hour workspace-scoped durable cache for date-range presets. Optional public snapshot links exposed frozen published data and account-scoped health reports. Team-only sharing was the default. [Current Dashflows guide](./docs/how-to/dashflows.md).
 -   No breaking changes; read the [1.6.1 changelog](./CHANGELOG.md#161---2026-11-06). That release used image `ghcr.io/cuttlely/cuttlely:1.6.1` and package `cuttlely@1.6.1`.
 
 Full notes: [v1.6.1 release](https://github.com/cuttlely/cuttlely/releases/tag/v1.6.1).
 
 ### What's new in 1.6.0?
 
--   **Dashflows BETA** is an Experimental, default-off dashboard builder backed by tested PostgreSQL queries and saved typed snapshots. Draft refreshes run weekly or on demand. See [Dashflows BETA](./docs/how-to/dashflows.md).
+-   **Dashflows in 1.6.0** debuted as an opt-in dashboard beta backed by tested PostgreSQL queries and saved typed snapshots. Drafts refreshed weekly or on demand. [Current Dashflows guide](./docs/how-to/dashflows.md).
 -   **Experimental restart** confirms and applies startup-setting changes through the existing in-place restart or manual steps path. Agent runtime warm-up now offers Off, Probe periodically (the default), and Timed full warmup. See [Runtime warm-up](./docs/how-to/harnesses.md#runtime-warm-up).
 -   **Version History** connects to a GitHub Enterprise host. **Back** from an open version returns to history or the page that opened it. See [Keep a copy in GitHub](./docs/how-to/versioning.md#keep-a-copy-in-github).
 -   Shared and embedded chats show the paperclip when File Upload is on. Public PDF downloads work in a signed-in browser session that also holds the public chat token. See [Share and embed](./docs/how-to/share-and-embed.md).

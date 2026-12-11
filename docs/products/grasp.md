@@ -6,7 +6,7 @@ GRASP is part of CUTTLELY, the Native Agentic Application Platform. Its visual p
 
 ## Cuttlely 2.0
 
-Analyze business data with specialists, tables, charts and exports. Dashflows is available by default.
+Analyze business data with specialists, tables, charts and exports. Dashflows is available by default starting in Cuttlely 2.1.
 
 ## What this domain brings
 

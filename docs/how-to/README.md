@@ -4,7 +4,7 @@ Step-by-step guides for building, installing, signing in and running Cuttlely. E
 
 ## New in 2.1.0
 
-Build a dashboard with a visual wizard or a tested SQL dataset, edit it with AI, and publish a team snapshot. [Grasp Dashflows tutorials](./dashflows-tutorials.md) · [Dashflows guide](./dashflows.md).
+Dashflows is available by default starting in Cuttlely 2.1. Build a dashboard with a visual wizard or a tested SQL dataset, edit it with AI, and publish a team snapshot. [Grasp Dashflows tutorials](./dashflows-tutorials.md) · [Dashflows guide](./dashflows.md).
 
 ## New in 2.0.4
 
@@ -135,11 +135,11 @@ Use **Server Settings → Database → Upgrade storage** to move supported runti
 
 ## New in 1.6.1
 
--   **Updated:** [Dashflows BETA](./dashflows.md). Evidence inspection with searchable account lists and executive hover summaries, a six-hour durable cache for pipeline date-range presets, and optional public snapshot links with account-scoped health reports. Still Experimental and off by default.
+-   **Dashflows in 1.6.1** was an opt-in beta with searchable account lists, executive hover summaries, a six-hour cache for pipeline date-range presets, and optional public snapshot links with account-scoped health reports. [Current Dashflows guide](./dashflows.md).
 
 ## New in 1.6.0
 
--   **New:** [Dashflows BETA](./dashflows.md). Turn on the Experimental, default-off BETA to build dashboards from tested PostgreSQL queries, with weekly or on-demand draft refreshes.
+-   **Dashflows in 1.6.0** debuted as an opt-in beta for building dashboards from tested PostgreSQL queries, with weekly or on-demand draft refreshes. [Current Dashflows guide](./dashflows.md).
 -   **Updated:** [Runtime warm-up](./harnesses.md#runtime-warm-up). Choose Off, Probe periodically (the default), or Timed full warmup, then save and restart.
 -   **Updated:** [Version history](./versioning.md#keep-a-copy-in-github). Connect a GitHub Enterprise host, and use **Back** from an open version without returning to it again.
 -   **Updated:** [Share and embed](./share-and-embed.md). Public chat and embedded chat show the paperclip for File Upload, and public PDF downloads work in a signed-in browser session.
