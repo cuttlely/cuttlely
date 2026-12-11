@@ -8,6 +8,12 @@ The [scheduled Node CI failure](https://github.com/cuttlely/cuttlely/actions/run
 
 Dashflows provides a visual card wizard, versioned read-only PostgreSQL datasets, period comparisons and AI-assisted draft creation and editing. Grasp lists team dashboards and SQL datasets for users with the corresponding permissions. Readers can inspect stored evidence through charts and tables. Publishing freezes the selected revision and its reader scope. Dashflows defaults to enabled. Existing explicit off settings still apply through Server Settings → Advanced. See the [author and reader tutorials](../../docs/how-to/dashflows-tutorials.md).
 
+## Unreleased Grasp fixes
+
+Dashflows puts canvas and dashboard return controls above the title. Authors can switch to the dashboard view while keeping draft edits. Leaving through the return link prompts before discarding changes. The closed mobile sidebar lets page controls receive taps.
+
+The Grasp product page, FAQ and guide index identify 2.1 as the release that made Dashflows available by default. Historical FAQ and guide entries include their version in the text.
+
 ## 2.0.4 release
 
 The release includes the optional-interpretation status correction in [#654](https://github.com/cuttlely/cuttlely/pull/654), the Gmail MIME update in [#652](https://github.com/cuttlely/cuttlely/pull/652), and the dependency updates in the [changelog](../../CHANGELOG.md). The status correction is covered by the verified-report regression and the [candidate image checks](https://github.com/cuttlely/cuttlely/actions/runs/48395293600).
