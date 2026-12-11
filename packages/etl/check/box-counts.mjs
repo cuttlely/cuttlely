@@ -19,6 +19,17 @@ function vectorsPresent(collection, ids) {
     }
 }
 
+function dropVectors(collection, ids) {
+    if (!ids.length) return
+    const db = new DatabaseSync(collectionFile(collection))
+    try {
+        const remove = db.prepare('DELETE FROM vectors WHERE id = ?')
+        for (const id of ids) remove.run(id)
+    } finally {
+        db.close()
+    }
+}
+
 function flow(ids, collection, inputs = {}) {
     const sources = ids.map((id) => ({ id, data: { name: 'box', label: 'Box', category: 'Document Loaders', inputs } }))
     return {
@@ -75,8 +86,11 @@ const durable = {
     'box-cut-crash': { pass: 'first', badReads: 0 },
     'box-cut-batch': { pass: 'first', badReads: 0 },
     'box-cut-crash-batch': { pass: 'first', badReads: 0 },
-    'box-cut-ledger': { pass: 'first', badReads: 0 }
+    'box-cut-ledger': { pass: 'first', badReads: 0 },
+    'box-cut-current': { pass: 'first', badReads: 0 }
 }
+
+let storeCountClock = 0
 
 const box = {
     async init(nodeData) {
@@ -274,6 +288,12 @@ function counted(detail, processed, unchanged) {
         contextFor: () => ({
             componentNodes: { box },
             workspaceId: WS,
+            storeCountSettle: {
+                now: () => storeCountClock,
+                sleep: async (ms) => {
+                    storeCountClock += ms
+                }
+            },
             faults: {
                 batchCommitted(batch) {
                     if (boxInterrupt !== 'pause-hold' && boxInterrupt !== 'crash-hold') return undefined
@@ -749,17 +769,27 @@ function counted(detail, processed, unchanged) {
             JSON.stringify({ status: ledgerIndexed.status, error: ledgerIndexed.error, box: ledgerIndexed.counters?.box })
         )
         durable['box-cut-ledger'].pass = 'second'
+        const ledgerVectors = (
+            await etlStore.all('SELECT chunk_id FROM records WHERE pipeline_id = ? AND source_id = ?', [
+                'box-cut-ledger',
+                'box-cut-ledger:file-leave'
+            ])
+        ).map((row) => row.chunk_id)
         boxInterrupt = 'crash-sweep-ledger'
         const ledgerHeld = await finish('box-cut-ledger')
         check(
-            'a crash inside the cleanup write restores the ledger and the in-memory counts',
+            'a crash inside the cleanup write keeps the ledger rows after the vectors are gone',
             ledgerHeld.status === 'running' &&
                 !(ledgerHeld.counters?.boxPendingRemoved || []).includes('file-leave') &&
-                (await sourceIds('box-cut-ledger')).includes('box-cut-ledger:file-leave'),
+                (await sourceIds('box-cut-ledger')).includes('box-cut-ledger:file-leave') &&
+                ledgerVectors.length > 0 &&
+                ledgerVectors.every((id) => (ledgerHeld.checkpoint?.pendingDeleteIds || []).includes(id)) &&
+                vectorsPresent('box-cut-ledger', ledgerVectors) === 0,
             JSON.stringify({
                 status: ledgerHeld.status,
                 error: ledgerHeld.error,
-                pending: ledgerHeld.counters?.boxPendingRemoved
+                pending: ledgerHeld.counters?.boxPendingRemoved,
+                checkpoint: ledgerHeld.checkpoint
             })
         )
         boxInterrupt = ''
@@ -783,6 +813,52 @@ function counted(detail, processed, unchanged) {
                 box: ledgerDone.counters?.box,
                 summary: ledgerDone.summary?.box
             })
+        )
+
+        const currentSaved = await api.recordVersion({
+            workspaceId: WS,
+            id: 'box-cut-current',
+            name: 'Box cut current',
+            flowData: flow(['box-cut-current'], 'box-cut-current')
+        })
+        check('a current-vector sweep pipeline compiles', currentSaved.problems.length === 0, currentSaved.problems.join('; '))
+        const currentIndexed = await finish('box-cut-current')
+        check(
+            'the current-vector pipeline indexes both files first',
+            currentIndexed.status === 'succeeded' && currentIndexed.counters?.box?.processed === 2,
+            JSON.stringify({ status: currentIndexed.status, error: currentIndexed.error, box: currentIndexed.counters?.box })
+        )
+        durable['box-cut-current'].pass = 'second'
+        boxInterrupt = 'crash-sweep'
+        const currentHeld = await finish('box-cut-current')
+        const stayVectors = (
+            await etlStore.all('SELECT chunk_id FROM records WHERE pipeline_id = ? AND source_id = ?', [
+                'box-cut-current',
+                'box-cut-current:file-stay'
+            ])
+        ).map((row) => row.chunk_id)
+        check(
+            'the resumed sweep is waiting with no stale batch delete in flight',
+            currentHeld.status === 'running' &&
+                currentHeld.checkpoint?.phase === 'sweep' &&
+                !currentHeld.checkpoint?.pendingDeleteIds &&
+                stayVectors.length > 0 &&
+                (await sourceIds('box-cut-current')).includes('box-cut-current:file-stay'),
+            JSON.stringify({ status: currentHeld.status, error: currentHeld.error, checkpoint: currentHeld.checkpoint })
+        )
+        dropVectors('box-cut-current', stayVectors)
+        boxInterrupt = ''
+        const currentResumed = await api.resumeInterruptedRuns()
+        check('restart resumes the sweep after a current vector is removed', currentResumed.includes(currentHeld.id), currentResumed.join())
+        await api.waitForIdle()
+        const currentDone = JSON.parse(JSON.stringify(await api.runDetail(currentHeld.id)))
+        check(
+            'a resumed sweep rejects a missing vector from this run',
+            currentDone.status === 'failed' &&
+                /store_count_mismatch/.test(currentDone.error || '') &&
+                /box-cut-current:file-stay/.test(currentDone.error || '') &&
+                (await sourceIds('box-cut-current')).includes('box-cut-current:file-leave'),
+            JSON.stringify({ status: currentDone.status, error: currentDone.error, box: currentDone.counters?.box })
         )
 
         const orderSaved = await api.recordVersion({
