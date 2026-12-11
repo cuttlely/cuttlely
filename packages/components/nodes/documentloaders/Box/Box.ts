@@ -230,6 +230,13 @@ class Box_DocumentLoaders implements INode {
             }))
             docs.boxCounts = result.counts
             docs.boxFiles = result.outcomes
+            const onlyFile = fileIds?.length === 1 ? fileIds[0] : ''
+            if (onlyFile) {
+                if (result.failures.some((row) => row.fileId === onlyFile)) docs.boxFileOutcome = 'failed'
+                else if (result.skipped.some((row) => row.fileId === onlyFile)) docs.boxFileOutcome = 'skipped'
+                else if (result.removedIds.includes(onlyFile)) docs.boxFileOutcome = 'removed'
+                else if (!result.outcomes.some((row) => row.fileId === onlyFile)) docs.boxFileOutcome = 'missing'
+            }
             console.info(
                 `Box ingest: processed ${result.counts.processed}, unchanged ${result.counts.unchanged}, skipped ${result.counts.skipped}, failed ${result.counts.failed}, removed ${result.counts.removed}`
             )

@@ -652,9 +652,14 @@ async function* produce({ spec, pipeline, run, state, ctx, embedFp, control }) {
             }
             let chunks = 0
             let bytes = 0
+            let boxFileOutcome = ''
             try {
                 for await (const doc of unit.docs(resumeAt || {})) {
                     if (control.stopRequested) return
+                    if (typeof doc.boxOutcome === 'string' && doc.boxOutcome) {
+                        boxFileOutcome = doc.boxOutcome
+                        continue
+                    }
                     const ordinal = doc.ordinal || 1
                     if (resumeAt && ordinal <= resumeAt.ordinal) continue
                     const docBytes = Math.max(0, (doc.next || 0) - (doc.offset || 0))
@@ -819,6 +824,10 @@ async function* produce({ spec, pipeline, run, state, ctx, embedFp, control }) {
                 yield { ...done, kind: 'failed', bytes: Math.max(0, (unit.bytes || 0) - bytes) }
                 continue
             }
+            if (boxFileOutcome) {
+                yield { ...done, kind: 'boxFile', boxOutcome: boxFileOutcome, sourceId: unit.sourceId, bytes: 0 }
+                continue
+            }
             const rest = resumeAt ? 0 : Math.max(0, (unit.bytes || 0) - bytes)
             yield { ...done, kind: 'unitEnd', sourceId: unit.sourceId, fingerprint: unit.fingerprint, chunks, bytes: rest }
         }
@@ -878,6 +887,13 @@ async function claimQueued(runId, write, ctx) {
 }
 
 // The single execution seam. A later queue version calls this from a worker for a run id it dequeued.
+export async function rewindCancelledBoxRun(run) {
+    const boxHold = new Set(Array.isArray(run?.counters?.boxHold) ? run.counters.boxHold : [])
+    const boxDone = new Set(Array.isArray(run?.counters?.boxDone) ? run.counters.boxDone : [])
+    if (!run?.pipelineId) return
+    await rewindHeldBoxFingerprints(run.pipelineId, { boxHold, boxDone })
+}
+
 export async function executeRun(runId, { ctx = {}, control = { stopRequested: null } } = {}) {
     let run = await getRun(runId)
     if (!run) throw new EtlError('not_found', `Run ${runId} was not found.`, 404)
@@ -1050,6 +1066,7 @@ export async function executeRun(runId, { ctx = {}, control = { stopRequested: n
             await pump({ spec, pipeline, run, state, ctx, embedFp, control, embedder, store, settings })
             if (control.stopRequested) {
                 const status = control.stopRequested === 'cancel' ? 'cancelled' : 'paused'
+                if (status === 'cancelled') await rewindHeldBoxFingerprints(pipeline.id, state)
                 await state.persist(true)
                 await updateRun(run.id, { status, ...(status === 'cancelled' ? { finishedAt: new Date().toISOString() } : {}) })
                 await state.event(
@@ -1104,6 +1121,7 @@ export async function executeRun(runId, { ctx = {}, control = { stopRequested: n
         const finished = await sweep({ pipeline, run, store, state, control, settings, ctx })
         if (!finished) {
             const status = control.stopRequested === 'cancel' ? 'cancelled' : 'paused'
+            if (status === 'cancelled') await rewindHeldBoxFingerprints(pipeline.id, state)
             await state.persist(true)
             await updateRun(run.id, { status })
             return await getRun(run.id)
@@ -1138,6 +1156,7 @@ export async function executeRun(runId, { ctx = {}, control = { stopRequested: n
         // A simulated kill (etl:check) leaves the run as a real one would: running, with its last checkpoint.
         if (isCrash(error)) throw error
         if (control.stopRequested && error?.code === 'aborted') {
+            if (control.stopRequested === 'cancel') await rewindHeldBoxFingerprints(pipeline.id, state)
             await state.persist(true)
             await updateRun(run.id, { status: control.stopRequested === 'cancel' ? 'cancelled' : 'paused' })
         } else await fail(error)
@@ -1161,6 +1180,8 @@ async function pump({ spec, pipeline, run, state, ctx, embedFp, control, embedde
         if (marker.kind === 'unitEnd') box.processed += 1
         else if (marker.kind === 'skipped') box.unchanged += 1
         else if (marker.kind === 'failed') box.failed += 1
+        else if (marker.kind === 'boxFile' && marker.boxOutcome === 'skipped') box.skipped += 1
+        else if (marker.kind === 'boxFile' && marker.boxOutcome === 'failed') box.failed += 1
     }
 
     // Applies one record's ledger entry. A chunk-bearing record is written unless the store rejected one of its chunks.
@@ -1232,7 +1253,7 @@ async function pump({ spec, pipeline, run, state, ctx, embedFp, control, embedde
                 } else if (marker.kind === 'skipped') {
                     state.counters.unitsDone += 1
                     state.counters.unitsSkipped += 1
-                } else if (marker.kind === 'failed' || marker.kind === 'ignored') state.counters.unitsDone += 1
+                } else if (marker.kind === 'failed' || marker.kind === 'ignored' || marker.kind === 'boxFile') state.counters.unitsDone += 1
                 countBoxUnit(marker)
             }
             if (batch.position) state.checkpoint = batch.position

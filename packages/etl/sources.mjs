@@ -573,6 +573,11 @@ export async function* sourceUnits(source, ctx = {}) {
                         output: 'document',
                         ctx
                     })
+                    const outcome = typeof loaded?.boxFileOutcome === 'string' ? loaded.boxFileOutcome : ''
+                    if (outcome === 'skipped' || outcome === 'removed' || outcome === 'missing' || outcome === 'failed') {
+                        yield { boxOutcome: outcome, ordinal: 1, offset: 0, next: 0 }
+                        return
+                    }
                     const list = Array.isArray(loaded) ? loaded : []
                     for (let i = 0; i < list.length; i += 1) {
                         const doc = list[i]

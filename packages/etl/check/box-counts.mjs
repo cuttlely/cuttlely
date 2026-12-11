@@ -51,6 +51,8 @@ let tallyPass = 'first'
 let boxInterrupt = ''
 let orderStop = false
 let convPass = 'base'
+let cancelPass = 'base'
+let gapMode = ''
 const durable = {
     'box-pause': { pass: 'first', badReads: 0 },
     'box-restart': { pass: 'first', badReads: 0 },
@@ -60,6 +62,36 @@ const durable = {
 
 const box = {
     async init(nodeData) {
+        if (nodeData.id === 'box-gap-gone' || nodeData.id === 'box-gap-bad') {
+            const changed = gapMode === nodeData.id
+            if (nodeData.inputs?.boxMetadataOnly) {
+                const plan = []
+                plan.boxFiles = [{ fileId: 'file-gap', version: changed ? 'v2' : 'v1' }]
+                plan.boxCounts = { processed: 99, unchanged: 0, skipped: 0 }
+                return plan
+            }
+            if (gapMode === nodeData.id) {
+                const docs = []
+                docs.boxFileOutcome = nodeData.id === 'box-gap-gone' ? 'removed' : 'skipped'
+                return docs
+            }
+            return [{ pageContent: 'text file-gap v1', metadata: { source: 'file-gap' } }]
+        }
+        if (nodeData.id === 'box-cancel' || nodeData.id === 'box-pause-cancel') {
+            const selected = String(nodeData.inputs?.selectedFiles || '')
+            const version = cancelPass === 'base' ? 'v1' : 'v2'
+            if (nodeData.inputs?.boxMetadataOnly) {
+                const plan = []
+                plan.boxFiles = [
+                    { fileId: 'file-a', version },
+                    { fileId: 'file-b', version }
+                ]
+                plan.boxCounts = { processed: 99, unchanged: 0 }
+                return plan
+            }
+            if (cancelPass === 'drop' && selected === 'file-b') throw new Error('unreadable')
+            return [{ pageContent: `text ${selected} ${version}`, metadata: { source: selected } }]
+        }
         if (nodeData.id === 'box-conv') {
             const selected = String(nodeData.inputs?.selectedFiles || '')
             const version = convPass === 'base' ? 'v1' : 'v2'
@@ -198,7 +230,11 @@ function counted(detail, processed, unchanged) {
                     if (boxInterrupt === 'crash-sweep') throw new CrashSignal('sweep')
                     return undefined
                 },
-                afterUnit() {
+                afterUnit(item) {
+                    if (boxInterrupt === 'cancel-hold' || boxInterrupt === 'pause-failed') {
+                        if (item?.kind !== 'failed') return undefined
+                        return boxInterrupt === 'cancel-hold' ? 'cancel' : 'pause'
+                    }
                     if (boxInterrupt !== 'pause-order' && boxInterrupt !== 'crash-order') return undefined
                     if (orderStop) return undefined
                     orderStop = true
@@ -669,6 +705,128 @@ function counted(detail, processed, unchanged) {
                 (await sourceIds('box-conv')).includes('box-conv:file-a') &&
                 (await sourceIds('box-conv')).includes('box-conv:file-b'),
             JSON.stringify({ status: convDone.status, error: convDone.error, chunks: doneChunks.length, box: convDone.counters?.box })
+        )
+
+        const chunkCount = async (pipelineId, sourceId) =>
+            (await etlStore.all('SELECT chunk_id FROM records WHERE pipeline_id = ? AND source_id = ?', [pipelineId, sourceId])).length
+        const fingerprintOf = async (pipelineId, sourceId) =>
+            (await etlStore.get('SELECT fingerprint FROM sources WHERE pipeline_id = ? AND source_id = ?', [pipelineId, sourceId]))
+                ?.fingerprint
+
+        for (const id of ['box-gap-gone', 'box-gap-bad']) {
+            const saved = await api.recordVersion({
+                workspaceId: WS,
+                id,
+                name: id,
+                flowData: flow([id], id)
+            })
+            check(`${id} compiles`, saved.problems.length === 0, saved.problems.join('; '))
+            const indexed = await finish(id)
+            check(
+                `${id} indexes the file`,
+                indexed.status === 'succeeded' && indexed.counters?.box?.processed === 1,
+                JSON.stringify({ status: indexed.status, error: indexed.error, box: indexed.counters?.box })
+            )
+        }
+        gapMode = 'box-gap-gone'
+        const gone = await finish('box-gap-gone')
+        check(
+            'a file that disappears between plan and load is not processed',
+            gone.status === 'succeeded' && gone.counters?.box?.processed === 0 && gone.counters?.box?.removed === 1,
+            JSON.stringify({ status: gone.status, error: gone.error, box: gone.counters?.box })
+        )
+        gapMode = 'box-gap-bad'
+        const bad = await finish('box-gap-bad')
+        check(
+            'a file that is no longer usable between plan and load is skipped',
+            bad.status === 'succeeded' && bad.counters?.box?.processed === 0 && bad.counters?.box?.skipped === 1,
+            JSON.stringify({ status: bad.status, error: bad.error, box: bad.counters?.box })
+        )
+
+        const cancelSaved = await api.recordVersion({
+            workspaceId: WS,
+            id: 'box-cancel',
+            name: 'Box cancel',
+            flowData: flow(['box-cancel'], 'box-cancel')
+        })
+        check('a cancel pipeline compiles', cancelSaved.problems.length === 0, cancelSaved.problems.join('; '))
+        const cancelBase = await finish('box-cancel')
+        check(
+            'the cancel pipeline indexes both files first',
+            cancelBase.status === 'succeeded' && cancelBase.counters?.box?.processed === 2,
+            JSON.stringify({ status: cancelBase.status, error: cancelBase.error, box: cancelBase.counters?.box })
+        )
+        cancelPass = 'drop'
+        boxInterrupt = 'cancel-hold'
+        const cancelled = await finish('box-cancel')
+        check(
+            'cancelling a held scan clears the changed sibling fingerprint',
+            cancelled.status === 'cancelled' &&
+                (await chunkCount('box-cancel', 'box-cancel:file-a')) === 2 &&
+                (await fingerprintOf('box-cancel', 'box-cancel:file-a')) == null,
+            JSON.stringify({
+                status: cancelled.status,
+                error: cancelled.error,
+                chunks: await chunkCount('box-cancel', 'box-cancel:file-a'),
+                fingerprint: await fingerprintOf('box-cancel', 'box-cancel:file-a')
+            })
+        )
+        boxInterrupt = ''
+        cancelPass = 'recover'
+        const cancelDone = await finish('box-cancel')
+        check(
+            'the run after a cancel drops the changed sibling older chunks',
+            cancelDone.status === 'succeeded' && (await chunkCount('box-cancel', 'box-cancel:file-a')) === 1,
+            JSON.stringify({
+                status: cancelDone.status,
+                error: cancelDone.error,
+                chunks: await chunkCount('box-cancel', 'box-cancel:file-a')
+            })
+        )
+
+        const pauseCancelSaved = await api.recordVersion({
+            workspaceId: WS,
+            id: 'box-pause-cancel',
+            name: 'Box pause cancel',
+            flowData: flow(['box-pause-cancel'], 'box-pause-cancel')
+        })
+        check('a paused cancel pipeline compiles', pauseCancelSaved.problems.length === 0, pauseCancelSaved.problems.join('; '))
+        cancelPass = 'base'
+        const pauseCancelBase = await finish('box-pause-cancel')
+        check(
+            'the paused cancel pipeline indexes both files first',
+            pauseCancelBase.status === 'succeeded' && pauseCancelBase.counters?.box?.processed === 2,
+            JSON.stringify({ status: pauseCancelBase.status, error: pauseCancelBase.error, box: pauseCancelBase.counters?.box })
+        )
+        cancelPass = 'drop'
+        boxInterrupt = 'pause-failed'
+        const paused = await finish('box-pause-cancel')
+        check(
+            'the held scan can pause before it is cancelled',
+            paused.status === 'paused' && (await fingerprintOf('box-pause-cancel', 'box-pause-cancel:file-a')) != null,
+            JSON.stringify({
+                status: paused.status,
+                error: paused.error,
+                fingerprint: await fingerprintOf('box-pause-cancel', 'box-pause-cancel:file-a')
+            })
+        )
+        boxInterrupt = ''
+        const stopped = await api.cancelRun(paused.id)
+        check(
+            'cancelling the paused scan clears the changed sibling fingerprint',
+            stopped.status === 'cancelled' && (await fingerprintOf('box-pause-cancel', 'box-pause-cancel:file-a')) == null,
+            JSON.stringify({ status: stopped.status, fingerprint: await fingerprintOf('box-pause-cancel', 'box-pause-cancel:file-a') })
+        )
+        cancelPass = 'recover'
+        const pauseCancelDone = await finish('box-pause-cancel')
+        check(
+            'the run after cancelling a pause drops the changed sibling older chunks',
+            pauseCancelDone.status === 'succeeded' && (await chunkCount('box-pause-cancel', 'box-pause-cancel:file-a')) === 1,
+            JSON.stringify({
+                status: pauseCancelDone.status,
+                error: pauseCancelDone.error,
+                chunks: await chunkCount('box-pause-cancel', 'box-pause-cancel:file-a')
+            })
         )
     } finally {
         api.configureRunner({ contextFor: () => ({}) })

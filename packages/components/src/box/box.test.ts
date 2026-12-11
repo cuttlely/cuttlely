@@ -571,6 +571,38 @@ describe('Box ingestion', () => {
         expect(result.removedIds).toEqual(['file-old'])
     })
 
+    test('a selected file that is gone is not counted as processed', async () => {
+        const result = await ingestBox(
+            callOf(
+                clientOf({
+                    getFile: async () => {
+                        throw new BoxOperationError('not_found', BOX_MESSAGES.missing)
+                    }
+                })
+            ),
+            { fileIds: ['file-gap'] },
+            [{ fileId: 'file-gap', version: 'v1' }]
+        )
+        expect(result.counts.processed).toBe(0)
+        expect(result.documents).toEqual([])
+        expect(result.removedIds).toContain('file-gap')
+    })
+
+    test('a selected file that is no longer a supported type is skipped', async () => {
+        const result = await ingestBox(
+            callOf(
+                clientOf({
+                    getFile: async () => item({ id: 'file-gap', name: 'notes.bin', size: 4, version: 'v2' })
+                })
+            ),
+            { fileIds: ['file-gap'] },
+            [{ fileId: 'file-gap', version: 'v1' }]
+        )
+        expect(result.counts.processed).toBe(0)
+        expect(result.counts.skipped).toBe(1)
+        expect(result.documents).toEqual([])
+    })
+
     test('a failed later page does not remove indexed files', async () => {
         let calls = 0
         const result = await ingestBox(
