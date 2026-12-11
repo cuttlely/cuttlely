@@ -2,7 +2,7 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
-## Upcoming · New in 2.1.0
+## New in 2.1.0
 
 Build a dashboard with a visual wizard or a tested SQL dataset, edit it with AI, and publish a team snapshot. [Grasp Dashflows tutorials](./dashflows-tutorials.md) · [Dashflows guide](./dashflows.md).
 

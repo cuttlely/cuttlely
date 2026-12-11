@@ -52,7 +52,7 @@ Node 20+ and Docker
 
 [Get started in 10 minutes](https://cuttlely.com/quickstart/) · [Star on GitHub](https://github.com/cuttlely/cuttlely) · [Already have flows? Bring them over](https://cuttlely.com/flowise/)
 
-**Upcoming** · **2.1.0 expands Grasp with visual dashboards, tested SQL datasets and AI-assisted design.** Build, edit and publish team dashboards with inspectable evidence. [Dashflows tutorials](./docs/how-to/dashflows-tutorials.md).
+**2.1.0 expands Grasp with visual dashboards, tested SQL datasets and AI-assisted design.** Build, edit and publish team dashboards with inspectable evidence. [Dashflows tutorials](./docs/how-to/dashflows-tutorials.md).
 
 **2.0.4 corrects harness run status when a verified report is delivered and its optional interpretation has no supporting evidence.** It also updates dependencies and Gmail MIME encoding. [Changelog](./CHANGELOG.md).
 
@@ -88,7 +88,7 @@ Node 20+ and Docker
 
 **1.7.6 improves imported agent teams and local user administration.** **Import & verify** chooses safe date, calendar and numeric samples for saved queries, and you can test an unpublished harness before its first Publish. **User Management** adds password reset links, Disable/Reactivate controls and **View team access**. Pending invitations show their real status and their team role can be changed without inviting the person again. [Import and verify](./docs/how-to/import-verify.md) · [Manage users and teams](./docs/how-to/users-without-authkit.md). [Model cost estimates](./docs/reference/model-list.md) include the current Together AI Kimi K3 standard rates.
 
-Latest stable is **2.0.4**. Pin image `2.0.4` or install `cuttlely@2.0.4`. [2.0.4 release notes](https://github.com/cuttlely/cuttlely/releases/tag/v2.0.4) · [Changelog](./CHANGELOG.md).
+Latest stable is **2.1.0**. Pin image `2.1.0` or install `cuttlely@2.1.0`. [2.1.0 release notes](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.0) · [Changelog](./CHANGELOG.md).
 
 **1.7.0 is a security-exception release. If you're upgrading from an earlier version, it needs action.** Back up the database, encryption key and settings, then read [operator onboarding and recovery](./docs/how-to/instance-operator.md) before you deploy, so you don't lock yourself out of browser administration. The full checklist, including the host-log claim, `CUTTLELY_INSTANCE_OPERATOR`, and access-key enforcement staying off by default, is in [Upgrade warnings](./docs/upgrading.md) (section "1.7.0 security-exception upgrade") and the [changelog](./CHANGELOG.md). The setup code creates only the first account, and only when local sign-in is already on at the host (Docker and `npx cuttlely start` turn this on by default). It cannot configure the service, and it does not designate the instance operator. [Sign in](./docs/how-to/sign-in.md) · [Your first 10 minutes](#your-first-10-minutes).
 

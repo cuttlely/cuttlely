@@ -2,7 +2,9 @@
 
 This file records every notable change to Cuttlely. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Cuttlely uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). [Releases and support](./docs/releases.md) explains what counts as a breaking change and which versions get fixes.
 
-## [2.1.0] - Unreleased
+## [Unreleased]
+
+## [2.1.0] - 2026-12-11
 
 ### Added
 
@@ -1360,7 +1362,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.0.4...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/cuttlely/cuttlely/compare/v2.0.4...v2.1.0
 [2.0.4]: https://github.com/cuttlely/cuttlely/compare/v2.0.3...v2.0.4
 [2.0.3]: https://github.com/cuttlely/cuttlely/compare/v2.0.2...v2.0.3
 [2.0.2]: https://github.com/cuttlely/cuttlely/compare/v2.0.1...v2.0.2
