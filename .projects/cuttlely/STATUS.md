@@ -1,4 +1,8 @@
-Cuttlely 2.0.4 is the tagged stable release at `38e7e74f`. The 2.0.2 publication and acceptance receipts below remain historical for that source.
+[Cuttlely 2.1.0](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.0) is the tagged stable release at `dbda1741`. The 2.0.4 and 2.0.2 receipts below remain historical for those releases.
+
+## Native verification dependencies
+
+The [scheduled Node CI failure](https://github.com/cuttlely/cuttlely/actions/runs/48699665730) stopped before the tests because a runner-provided Microsoft APT feed returned HTTP 403. Native verification installs its dependencies from Ubuntu's signed sources when the runner provides `ubuntu.sources`. Both Node CI and release preparation use the same installer.
 
 ## Grasp in 2.1.0
 
