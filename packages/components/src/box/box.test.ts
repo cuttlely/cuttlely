@@ -500,6 +500,7 @@ describe('Box ingestion', () => {
         const atCap = await client.search('notes', ['folder-a'], '10000')
         expect(atCap.items.map((item) => item.id)).toEqual(['file-cap'])
         expect(atCap.nextMarker).toBeUndefined()
+        expect(atCap.truncated).toBe(true)
         const nearCap = await client.search('notes', ['folder-a'], '9900')
         expect(nearCap.items).toHaveLength(100)
         expect(nearCap.nextMarker).toBe('10000')

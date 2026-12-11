@@ -62,7 +62,7 @@ export function createBoxTools(call: BoxCall, actions: string[]): DynamicStructu
             new BoxActionTool({
                 name: 'search_box',
                 description:
-                    'Search files inside the folders this flow is allowed to use. Results include the file id, name, version, and link.',
+                    'Search files inside the folders this flow is allowed to use. Results include the file id, name, version, and link. truncated means more matches exist past the search offset limit.',
                 schema: z.object({
                     query: z.string().describe('Words to search for'),
                     pageToken: z.string().optional().describe('Offset token from the previous search page')

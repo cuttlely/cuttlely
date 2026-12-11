@@ -226,6 +226,21 @@ function boxFileIdsForSources(state, sourceIds) {
     return [...new Set(ids)]
 }
 
+// A changed or kept file can still own stale chunks. Those chunks are deleted, but the file stays in the index.
+async function sweptBoxSourceIds(state, pipelineId, runId, sourceIds) {
+    const unique = [...new Set(sourceIds.map((id) => String(id || '')).filter(Boolean))]
+    const kept = new Set(state.boxDone ? [...state.boxDone] : [])
+    if (state.boxKept) for (const id of state.boxKept) kept.add(id)
+    if (unique.length) {
+        const rows = await etlStore.all(
+            `SELECT source_id FROM sources WHERE pipeline_id = ? AND seen_run = ? AND source_id IN (${inList(unique.length)})`,
+            [pipelineId, runId, ...unique]
+        )
+        for (const row of rows) kept.add(String(row.source_id))
+    }
+    return unique.filter((id) => !kept.has(id))
+}
+
 function noteCommittedBoxRemovals(state, fileIds) {
     if (!fileIds.length) return
     const kept = new Set(Array.isArray(state.counters.boxPendingRemoved) ? state.counters.boxPendingRemoved : [])
@@ -862,7 +877,12 @@ async function sweep({ pipeline, run, store, state, control, settings, ctx }) {
             : []
         const committedFiles = boxFileIdsForSources(
             state,
-            sourceRows.map((row) => row.source_id)
+            await sweptBoxSourceIds(
+                state,
+                pipeline.id,
+                run.id,
+                sourceRows.map((row) => row.source_id)
+            )
         )
         await retrying(() => store.delete(ids), { maxRetries: settings.maxRetries, signal: control.signal })
         await etlStore.tx(async (t) => {

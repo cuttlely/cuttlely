@@ -196,7 +196,11 @@ export async function listBoxFolder(
     return { items, nextMarker: page.nextMarker }
 }
 
-export async function searchBox(call: BoxCall, query: string, marker?: string): Promise<{ items: BoxReference[]; nextMarker?: string }> {
+export async function searchBox(
+    call: BoxCall,
+    query: string,
+    marker?: string
+): Promise<{ items: BoxReference[]; nextMarker?: string; truncated?: boolean }> {
     assertCall(call)
     const text = query.trim()
     if (!text) throw new BoxOperationError('bad_input', 'Enter words to search for.')
@@ -204,7 +208,7 @@ export async function searchBox(call: BoxCall, query: string, marker?: string): 
     const items = page.items
         .filter((item) => (item.type === 'file' || item.type === 'folder') && withinFolders(item, call.connection.folderIds))
         .map((item) => toBoxReference(item, call.connection))
-    return { items, nextMarker: page.nextMarker }
+    return { items, nextMarker: page.nextMarker, ...(page.truncated ? { truncated: true } : {}) }
 }
 
 export async function getBoxMetadata(call: BoxCall, fileId: string): Promise<BoxReference> {

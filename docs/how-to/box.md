@@ -40,7 +40,7 @@ Leave **Allow writes** off unless this card should save files. A read-only card 
 
 Add the **Box** tool on an agent or a chatflow.
 
--   **Search** finds files inside the allowed folders and returns each file's id, name, version, and a Box link (`https://app.box.com/file/...`). That link opens in Box for someone who already has access. It is not a public link. Search pages by offset. When more matches remain and the next offset is still within Box's search range, through offset 10000, the result includes that offset. A page token that is not a canonical non-negative integer in that range is refused.
+-   **Search** finds files inside the allowed folders and returns each file's id, name, version, and a Box link (`https://app.box.com/file/...`). That link opens in Box for someone who already has access. It is not a public link. Search pages by offset. When more matches remain and the next offset is still within Box's search range, through offset 10000, the result includes that offset. If more matches exist past that limit, the result sets `truncated` and does not include another page token. A page token that is not a canonical non-negative integer in that range is refused.
 -   **List folder** returns one page. When Box sends another page, the result includes a marker you can pass back.
 -   **Get file** returns the same reference without the file text.
 -   **Read text** downloads the version it just checked (`?version=` on the Box content call) and returns the text plus that same version in the reference. Before that text is returned, Cuttlely checks the file is still inside the allowed folders. A file that moved is not returned.

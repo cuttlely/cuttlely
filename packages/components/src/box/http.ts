@@ -194,18 +194,16 @@ function parseSearchPage(payload: unknown): BoxPage {
     const offset = countField(record, 'offset') ?? 0
     const total = countField(record, 'total_count')
     const nextOffset = offset + items.length
-    const next =
+    const more = items.length > 0 && Number.isSafeInteger(total) && Number.isSafeInteger(nextOffset) && nextOffset < (total as number)
+    const inRange =
         Number.isSafeInteger(offset) &&
         offset >= 0 &&
         offset <= BOX_SEARCH_MAX_OFFSET &&
-        items.length > 0 &&
-        Number.isSafeInteger(total) &&
         Number.isSafeInteger(nextOffset) &&
-        nextOffset <= BOX_SEARCH_MAX_OFFSET &&
-        nextOffset < (total as number)
-            ? String(nextOffset)
-            : undefined
-    return { items, nextMarker: next }
+        nextOffset <= BOX_SEARCH_MAX_OFFSET
+    const next = more && inRange ? String(nextOffset) : undefined
+    const truncated = Boolean(more && !inRange)
+    return { items, nextMarker: next, ...(truncated ? { truncated: true } : {}) }
 }
 
 // A search offset is a canonical non-negative safe integer inside Box's search range.

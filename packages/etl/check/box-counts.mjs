@@ -213,7 +213,8 @@ const box = {
             return plan
         }
         const fileId = String(nodeData.inputs?.selectedFiles || '')
-        return [{ pageContent: `text ${nodeData.id} ${fileId}`, metadata: { source: `${nodeData.id}:${fileId}` } }]
+        const version = String(nodeData.inputs?.boxPinnedVersion || '')
+        return [{ pageContent: `text ${nodeData.id} ${fileId} ${version}`, metadata: { source: `${nodeData.id}:${fileId}` } }]
     }
 }
 
@@ -315,7 +316,7 @@ function counted(detail, processed, unchanged) {
         const edited = await finish('box-repeat')
         check(
             'a run where one file changed reports 1 processed and N-1 unchanged',
-            counted(edited, 1, 2),
+            counted(edited, 1, 2) && edited.counters?.box?.removed === 0,
             JSON.stringify({ status: edited.status, error: edited.error, box: edited.counters?.box, summary: edited.summary?.box })
         )
 

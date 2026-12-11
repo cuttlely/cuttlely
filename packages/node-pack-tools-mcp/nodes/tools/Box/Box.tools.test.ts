@@ -91,6 +91,29 @@ describe('Box tool actions', () => {
         expect(raw).toContain('"version":"v1"')
     })
 
+    test('search says when more matches sit past the offset limit', async () => {
+        const tools = createBoxTools(
+            callOf(
+                {
+                    currentUser: async () => ({ id: 'box-user-1' }),
+                    listFolder: async () => ({ items: [] }),
+                    search: async () => ({ items: [item()], truncated: true }),
+                    getFile: async () => item(),
+                    getFolder: async () => item({ id: 'folder-a', type: 'folder', ancestorIds: ['0'] }),
+                    download: async () => Buffer.from('hello'),
+                    findByName: async () => null,
+                    uploadNew: async () => item(),
+                    uploadVersion: async () => item()
+                },
+                false
+            ),
+            ['search']
+        )
+        const raw = await tools[0].call({ query: 'notes' })
+        expect(raw).toContain('"truncated":true')
+        expect(raw).toContain('"version":"v1"')
+    })
+
     test('list and search results omit web links and other types', async () => {
         const entries = [
             item({ id: 'file-1', type: 'file', name: 'notes.txt' }),

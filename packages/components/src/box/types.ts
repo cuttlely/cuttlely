@@ -16,6 +16,8 @@ export interface BoxItem {
 export interface BoxPage {
     items: BoxItem[]
     nextMarker?: string
+    /** More matches exist past Box's search offset limit. */
+    truncated?: boolean
 }
 
 export interface BoxClient {
