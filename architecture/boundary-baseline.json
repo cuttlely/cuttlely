@@ -3292,6 +3292,11 @@
             "reason": "The workspace shell reuses the established navigation, role checks and feature API clients."
         },
         {
+            "from": "scripts/box-nested-etl.test.mjs",
+            "to": "packages/components/dist/src/box/index.js",
+            "reason": "The nested Box ETL test calls the existing listing through the built component module."
+        },
+        {
             "from": "scripts/components-package-alias.test.mjs",
             "to": "packages/components/src/index.ts",
             "reason": "compatibility test for the earlier components package specifier"
