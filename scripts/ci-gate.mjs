@@ -1,0 +1,49 @@
+// Shared by Node CI, Docker and release preparation. A partial verification is never merge evidence.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { appendFileSync, readFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
+import { STEPS } from './verify.mjs'
+
+export function docsOnly(files) {
+    return files.length > 0 && files.every((file) => /\.(md|markdown)$/i.test(file) && !/[\r\n\\]/.test(file))
+}
+
+export function gateMode(event, git = execFileSync) {
+    if (event !== 'pull_request') return 'full'
+    // Both sides of a rename count. NUL separators preserve unusual filenames. Check both the
+    // merge diff and the actual PR head, so a conflict resolution cannot hide a code change.
+    for (const target of ['HEAD', 'HEAD^2']) {
+        const diff = git('git', ['diff', '--no-renames', '--name-only', '-z', 'HEAD^1', target, '--'], { encoding: 'utf8' })
+        if (!diff.endsWith('\0') || !docsOnly(diff.slice(0, -1).split('\0'))) return 'full'
+    }
+    return 'fast'
+}
+
+export function validateReport(report, sha, mode) {
+    assert.match(sha, /^[a-f0-9]{40}$/)
+    assert.ok(['fast', 'full'].includes(mode), 'Invalid verification mode')
+    assert.equal(report.head, sha, 'Verification is for a different commit')
+    assert.match(report.node, /^v24\./)
+    assert.equal(report.mode, mode)
+    assert.equal(report.ok, true)
+    assert.ok(!report.error)
+    assert.deepEqual(
+        report.steps.map(({ name, status }) => [name, status]),
+        STEPS.map(({ name, fast }) => [name, mode === 'full' || fast ? 'pass' : 'skip']),
+        'Missing, skipped, reordered or unsuccessful verification steps'
+    )
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+    if (process.argv[2] === 'classify') {
+        const mode = gateMode(process.env.GITHUB_EVENT_NAME)
+        console.log('Verification mode', mode)
+        appendFileSync(process.env.GITHUB_OUTPUT, `code=${mode === 'full'}\nmode=${mode}\n`)
+    } else if (process.argv[2] === 'validate') {
+        const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+        assert.equal(head, process.env.SOURCE_SHA)
+        validateReport(JSON.parse(readFileSync('.verify/verify-report.json', 'utf8')), head, process.env.GATE_MODE)
+        console.log('Verified', head, process.env.GATE_MODE)
+    } else throw new Error('Expected classify or validate')
+}

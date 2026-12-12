@@ -1,11 +1,16 @@
-## Verify
+## Change and risk
 
-Run this on Node 24 and record the result. Docs-only pull requests can use `pnpm verify --fast`. Everything else uses the full `pnpm verify`.
+What changed, who is affected, and what could fail? Include a linked issue or reproducer when available.
 
--   Head SHA:
--   Command:
--   Result:
+## Evidence
 
-## Summary
+-   Verified head SHA and base
+-   Command, result and CI run or report
+-   Regression covered and behavior on the base
+-   Skips, failures, retries and remaining risk
 
-## Test plan
+Use Node 24 and `pnpm verify`. Only Markdown changes qualify for `pnpm build && pnpm verify --fast`. Refresh affected project notes and recheck the latest commit after edits.
+
+## Rollout
+
+Describe compatibility, migration, rollback and any separate acceptance needed. Omit sensitive data.

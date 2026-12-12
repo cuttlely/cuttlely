@@ -1,10 +1,6 @@
 name: Release preparation
 
 on:
-    pull_request:
-        paths:
-            - '.github/workflows/release-prepare.yml'
-            - 'scripts/release.mjs'
     workflow_dispatch:
         inputs:
             version:
@@ -28,11 +24,11 @@ concurrency:
 env:
     PUPPETEER_SKIP_DOWNLOAD: true
     GIT_TERMINAL_PROMPT: '0'
-    SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    SOURCE_SHA: ${{ github.sha }}
 
 jobs:
     verify:
-        if: github.event_name == 'pull_request' || !inputs.prepare
+        if: ${{ !inputs.prepare }}
         runs-on: ubuntu-latest
         timeout-minutes: 60
         services:
@@ -66,7 +62,7 @@ jobs:
             - name: Install the native verification assets
               run: bash scripts/setup-native-verification.sh "$RUNNER_TEMP/native-verification-assets"
             - name: Run the complete verification gate
-              run: pnpm verify
+              run: pnpm verify && GATE_MODE=full node scripts/ci-gate.mjs validate
               env:
                   PGPASSWORD: postgres
             - name: Keep the exact-head verification report
@@ -156,9 +152,8 @@ jobs:
                   const version = process.env.RELEASE_VERSION
                   const tag = `v${version}`
                   const report = JSON.parse(readFileSync('.verify/verify-report.json', 'utf8'))
-                  assert.equal(report.head, source)
-                  assert.equal(report.mode, 'full')
-                  assert.equal(report.ok, true)
+                  const { validateReport } = await import('./scripts/ci-gate.mjs')
+                  validateReport(report, source, 'full')
                   assert.equal(git('cat-file', '-t', tag), 'tag')
                   const release = git('rev-parse', `${tag}^{commit}`)
                   assert.equal(git('rev-parse', 'HEAD'), release)
