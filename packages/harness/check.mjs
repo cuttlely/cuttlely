@@ -9608,7 +9608,16 @@ check(
 const abortEvents = []
 const abortController = new AbortController()
 let abortError
-const abortStarted = performance.now()
+// Abort an admitted run. A fixed delay can expire before the runtime even assigns an ID.
+// The caller can see cancellation while the separate stop request is still in flight.
+let abortedRun
+contract.options.onStreamOpen = (runId) => {
+    if (abortedRun) return
+    abortedRun = runId
+    abortController.abort()
+}
+const abortDeadline = performance.now() + 1000
+const abortTimer = setTimeout(() => abortController.abort(), 1000)
 const aborting = runHarness({
     name: 'team',
     chatId: 'team-abort',
@@ -9622,19 +9631,24 @@ const aborting = runHarness({
         abortEvents.push(event.type)
     }
 })
-setTimeout(() => abortController.abort(), 80)
 try {
     await aborting
 } catch (error) {
     abortError = error
+} finally {
+    clearTimeout(abortTimer)
+    delete contract.options.onStreamOpen
 }
+const sawStop = () => contract.seen.some((entry) => entry.kind === 'stop' && entry.runId === abortedRun)
+while (abortedRun && !sawStop() && performance.now() < abortDeadline) await new Promise((resolve) => setTimeout(resolve, 5))
 check(
     'a client abort cancels the harness and stops Hermes',
     abortError?.code === 'aborted' &&
-        performance.now() - abortStarted < 1000 &&
+        performance.now() < abortDeadline &&
         !abortEvents.includes('final') &&
-        contract.seen.some((entry) => entry.kind === 'stop'),
-    `${abortError?.code} events=${abortEvents.join(',')} stop=${contract.seen.filter((entry) => entry.kind === 'stop').length}`
+        Boolean(abortedRun) &&
+        sawStop(),
+    `${abortError?.code} events=${abortEvents.join(',')} run=${abortedRun} stop=${sawStop()}`
 )
 const { AsyncLocalStorage } = await import('node:async_hooks')
 const { AsyncLocalStorageProviderSingleton } = await import('@langchain/core/singletons')
@@ -19709,7 +19723,7 @@ function startContractServer() {
         const stop = url.pathname.match(/\/v1\/runs\/([^/]+)\/stop$/)
         if (req.method === 'POST' && stop) {
             const run = runs.get(decodeURIComponent(stop[1]))
-            seen.push({ kind: 'stop', at: Date.now() })
+            seen.push({ kind: 'stop', runId: decodeURIComponent(stop[1]), at: Date.now() })
             run?.close?.()
             if (run) run.status = { status: 'cancelled', output: '' }
             return writeJson(res, 200, { run_id: stop[1], status: 'stopping' })
@@ -19730,6 +19744,7 @@ function startContractServer() {
                     }
                 }
             }
+            if (run) options.onStreamOpen?.(decodeURIComponent(events[1]))
             if (run?.frames) {
                 for (const frame of run.frames) res.write(`data: ${JSON.stringify(frame)}\n\n`)
             }
