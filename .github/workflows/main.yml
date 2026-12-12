@@ -90,14 +90,61 @@ jobs:
             - name: Build the website and check links
               run: cd website && npm ci && npm run build
 
-    # PR source proof and merge-tree integration run independently. A fresh runner needs a build even for fast.
-    verify:
+    # Build the PR commit once. Integration builds the proposed merge separately.
+    compile:
         needs: changes
+        if: needs.changes.outputs.mode == 'full'
         runs-on: ubuntu-latest
-        timeout-minutes: 75
+        timeout-minutes: 20
+        outputs:
+            compiled: ${{ steps.compiled.outputs.artifact-id }}
         env:
             SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-            GATE_MODE: ${{ needs.changes.outputs.mode }}
+            PUPPETEER_SKIP_DOWNLOAD: true
+            CYPRESS_INSTALL_BINARY: '0'
+            GIT_TERMINAL_PROMPT: '0'
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  ref: ${{ env.SOURCE_SHA }}
+                  fetch-depth: 0
+            - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version: 24.15.0
+                  cache: pnpm
+            - run: pnpm install --frozen-lockfile
+            - run: |
+                  test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+                  pnpm verify --shard compile
+                  tar --zstd -cf "$RUNNER_TEMP/head.tar.zst" packages/*/dist packages/ui/build
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              id: compiled
+              with:
+                  name: head-${{ env.SOURCE_SHA }}-${{ github.run_attempt }}
+                  path: ${{ runner.temp }}/head.tar.zst
+                  compression-level: 0
+                  retention-days: 1
+                  if-no-files-found: error
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: proof-${{ github.run_id }}-compile
+                  path: .verify/verify-report.json
+                  retention-days: 7
+                  overwrite: true
+                  if-no-files-found: error
+
+    shard:
+        needs: compile
+        runs-on: ubuntu-latest
+        timeout-minutes: 35
+        strategy:
+            fail-fast: false
+            matrix:
+                lane: [analyst, runtime, scripts, unit, recovery]
+        env:
+            SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
             PUPPETEER_SKIP_DOWNLOAD: true
             CYPRESS_INSTALL_BINARY: '0'
             GIT_TERMINAL_PROMPT: '0'
@@ -125,35 +172,92 @@ jobs:
                   node-version: 24.15.0
                   cache: pnpm
             - run: pnpm install --frozen-lockfile
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  artifact-ids: ${{ needs.compile.outputs.compiled }}
+                  path: ${{ runner.temp }}/compiled
+                  merge-multiple: true
+            - run: tar --zstd -xf "$RUNNER_TEMP/compiled/head.tar.zst"
             - name: Install the pinned 1.8.0 writer for upgrade tests
-              if: env.GATE_MODE == 'full'
               run: |
                   pipx install uv==0.12.3
                   bash scripts/setup-recovery-fixture.sh "$RUNNER_TEMP/legacy-release-writer"
             - name: Install the native verification assets
-              if: env.GATE_MODE == 'full'
               run: bash scripts/setup-native-verification.sh "$RUNNER_TEMP/native-verification-assets"
-            - name: Verify the exact commit
+            - name: Run assigned checks
               env:
                   PGPASSWORD: postgres
+                  LANE: ${{ matrix.lane }}
               run: |
                   test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-                  case "$GATE_MODE" in
-                    full) pnpm verify ;;
-                    fast) pnpm build && pnpm verify --fast ;;
-                    *) exit 1 ;;
-                  esac
-                  node scripts/ci-gate.mjs validate
+                  pnpm verify --shard "$LANE"
             - name: Summarize timings
               if: always()
               run: |
                   if test -f .verify/verify-summary.md; then cat .verify/verify-summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: proof-${{ github.run_id }}-${{ matrix.lane }}
+                  path: .verify/verify-report.json
+                  retention-days: 7
+                  overwrite: true
+                  if-no-files-found: error
+
+    verify:
+        needs: [changes, compile, shard]
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        env:
+            SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+            GATE_MODE: ${{ needs.changes.outputs.mode }}
+            PUPPETEER_SKIP_DOWNLOAD: true
+            CYPRESS_INSTALL_BINARY: '0'
+            GIT_TERMINAL_PROMPT: '0'
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  ref: ${{ env.SOURCE_SHA }}
+                  fetch-depth: 0
+            - name: Require the expected verification jobs
+              env:
+                  CHANGES: ${{ needs.changes.result }}
+                  COMPILE: ${{ needs.compile.result }}
+                  SHARD: ${{ needs.shard.result }}
+              run: |
+                  case "$GATE_MODE:$CHANGES:$COMPILE:$SHARD" in
+                    full:success:success:success|quick:success:skipped:skipped) exit 0 ;;
+                    *) exit 1 ;;
+                  esac
+            - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+              if: env.GATE_MODE == 'quick'
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version: 24.15.0
+                  package-manager-cache: false
+            - run: pnpm install --frozen-lockfile
+              if: env.GATE_MODE == 'quick'
+            - name: Verify documentation on the exact commit
+              if: env.GATE_MODE == 'quick'
+              run: |
+                  pnpm verify --quick
+                  node scripts/ci-gate.mjs validate
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              if: env.GATE_MODE == 'full'
+              with:
+                  pattern: proof-${{ github.run_id }}-*
+                  path: ${{ runner.temp }}/evidence
+            - name: Validate and assemble the complete report
+              if: env.GATE_MODE == 'full'
+              run: node scripts/ci-gate.mjs validate --combine
+            - name: Summarize timings
+              run: cat .verify/*-summary.md >> "$GITHUB_STEP_SUMMARY"
             - name: Keep verification evidence
-              if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: verification-${{ env.SOURCE_SHA }}-${{ github.run_attempt }}
-                  path: .verify/verify-report.json
+                  path: .verify/${{ env.GATE_MODE == 'quick' && 'quick' || 'verify' }}-report.json
                   retention-days: 7
                   if-no-files-found: error
 
@@ -178,7 +282,7 @@ jobs:
                   echo "mode=$MODE changes=$CHANGES lint=$LINT site=$SITE verify=$VERIFY integration=$INTEGRATION cli=$CLI"
                   test "$CHANGES:$LINT:$SITE:$VERIFY" = success:success:success:success
                   case "$MODE:$INTEGRATION:$CLI" in
-                    full:success:success|fast:skipped:skipped) exit 0 ;;
+                    full:success:success|quick:skipped:skipped) exit 0 ;;
                     *) exit 1 ;;
                   esac
 

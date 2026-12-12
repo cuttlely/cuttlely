@@ -217,30 +217,29 @@ Cuttlely maintains the agent execution engine in `packages/harness`. See the [ru
 
 ## Verify before a pull request
 
-From a clean Node 24 install:
+Install with Node 24 and the pinned pnpm version. The pre-push hook checks the project notes and runs the quick profile, including the secret scan. It needs no workspace build.
 
 ```bash
 pnpm install --frozen-lockfile
-node scripts/ci-gate.mjs preflight
-pnpm verify
+pnpm verify --quick
 ```
 
-Use Linux, Node 24 and the pinned pnpm version. Before a full run, the preflight checks the PostgreSQL client and exercises the file sandbox in a disposable Python process. A missing prerequisite calls for a compatible runner. Keep the sandbox and recovery tests enabled. Start with the smallest reproducer, then commit the change with its tests and affected project notes. Verify the clean commit you intend to push. See [Native runtime prerequisites](./docs/reference/kraken-native-runtime.md#native-distribution-and-workers) for file and upgrade tests.
+| Change                                                                                  | Local checks                                                             | Ready pull request                                                                             |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| Documentation Markdown only at the root or in `docs/`, `i18n/` or `.projects/cuttlely/` | Quick profile                                                            | Quick profile on the head, merge lint, secret scan, website and link checks                    |
+| Code, runtime Markdown, tests, workflows, configuration, mixed or uncertain changes     | Quick profile and focused tests                                          | Full head verification plus merge integration with PostgreSQL, ETL recovery and the CLI matrix |
+| CI or release logic                                                                     | Also run `node --test scripts/ci-gate.test.mjs scripts/release.test.mjs` | Review success and failure cases. Test publication only with explicit authorization            |
 
-| Change                                                            | Local gate                                                                     | Ready pull request                                                                             |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| Only `.md` or `.markdown`                                         | `pnpm build && pnpm verify --fast`                                             | Head verification, lint, secret scan, website and link checks                                  |
-| Code, tests, workflows, configuration, mixed or uncertain changes | `pnpm verify`                                                                  | Full head verification plus merge integration with PostgreSQL, ETL recovery and the CLI matrix |
-| CI or release logic                                               | Full gate plus `node --test scripts/ci-gate.test.mjs scripts/release.test.mjs` | Inspect both positive and failure cases. Test publication only with explicit authorization     |
+Node CI builds the PR head once and distributes that build across five isolated runners. The final report requires all stages and tested files for the same commit and workflow run. The `verify-test` duration sums time across runners. Use job timestamps to measure elapsed time. The proposed merge has a separate build. Review the stable `build (ubuntu-latest, 24.15.0)` result, `lint` and all checks in `gh pr checks NUMBER --required`. Inspect broader PostgreSQL, Cypress and queue failures. A confirmed correctness defect still blocks a merge.
 
-Node CI checks the PR head and tests the proposed merge separately. The stable `build (ubuntu-latest, 24.15.0)` result summarizes the required Node jobs. Review `lint` and all other checks listed by `gh pr checks NUMBER --required`. The broader PostgreSQL matrix, Cypress and queue tests provide additional signals. Inspect failures and document their disposition. A confirmed correctness defect still blocks a merge.
+To reproduce the complete check locally, run `node scripts/ci-gate.mjs preflight` and `pnpm verify` on a compatible Linux runner. Keep the [Native sandbox and recovery tests](./docs/reference/kraken-native-runtime.md#native-distribution-and-workers) enabled. The optional `pnpm verify --fast` still uses a previous build. Only the full profile qualifies code changes for merge.
 
 1. Add a focused test for the behavior or failure window. For compound requests, check successful output and refusals. For storage, interrupt before and after the external write and verify recovery, counters and isolation. Keep credentials and customer data out of fixtures.
 2. Update the affected public notes in `.projects/cuttlely/` alongside code. Run the handoff refresh before pushing. Keep the hooks enabled. A tests-only change still needs full verification.
-3. Check `git rev-parse HEAD` against the PR head and `.verify/verify-report.json`. The Node CI summary lists timings. Its seven-day artifact identifies the checked commit and attempt. Inspect the first failing job. Reproduce locally and compare against the base before classifying a failure as environmental. A retry needs a reason.
+3. Check `git rev-parse HEAD` against the PR head and `.verify/verify-report.json` (or `.verify/quick-report.json` for documentation). The Node CI summary lists timings. Its seven-day artifact identifies the checked commit and attempt. Inspect the first failing job. Reproduce locally and compare against the base before classifying a failure as environmental. A retry needs a reason.
 4. Refresh a stale base and reverify after any commit change. When approved to merge, use `gh pr merge NUMBER --squash --match-head-commit SHA`. Plan releases separately with the [release guide](./docs/releases.md).
 
-The run ends with a timing table of the steps that ran, slowest first, and `.verify/verify-summary.md` keeps each step's time.
+The run ends with a timing table of the steps that ran, slowest first, and `.verify/verify-summary.md` or `.verify/quick-summary.md` keeps each step's time.
 
 Verification gives its subprocesses a private temporary directory and removes only that run's files after completion or failure. On Linux, Python 3 supervises the run's descendants so detached test servers stop before cleanup. Jest files and the standalone CLI, startup and harness fixtures also clean their own temporary scopes. Existing temporary folders and concurrent runs are preserved; `.verify/` reports remain in the checkout.
 

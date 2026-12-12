@@ -571,3 +571,9 @@ Supplements D120 without trusting imported stamps. A signed-in author with flow-
 Extends D27 and D30 for Native. Keep the local Node 24 gate. A ready PR also proves the exact head in Node CI. Only an exclusively Markdown diff qualifies for fast verification. Run the proposed merge separately so a correct branch cannot hide an integration failure. Keep the existing build context stable and reject missing, cancelled or partial results. Reuse build outputs only within the same workflow run. The pinned 1.x writer stays an isolated upgrade fixture.
 
 Stage the image by digest with provenance and an SBOM. Exercise that digest before assigning release tags, verify the version before updating `latest` and reject older stable promotions. Keep application evaluations, human approval, deployment, and post-deployment checks separate from public CI. This avoids a rebuild between testing and promotion and keeps private data outside public logs.
+
+## D138. Parallel verification and local feedback
+
+Extends D137. The pre-push hook checks the handoff and runs `pnpm verify --quick`, including the secret scan. This avoids repeating slow runtime checks before every push. Only documentation Markdown at the root or under `docs/`, `i18n/` or `.projects/cuttlely/` qualifies for quick CI on both diffs. Code and uncertain changes need the full gate.
+
+Build the exact head once. Split the slow script tests across disposable runners with serial execution inside each group. Validate every stage and file assignment against the same commit, Node version and workflow run before accepting the combined report. Keep the merge build independent and release preparation serial. Local full verification remains available with `pnpm verify`.

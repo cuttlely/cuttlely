@@ -13,7 +13,7 @@ The project notes in `.projects/cuttlely/` ship with the repository. Bring them 
 
 If `.projects/cuttlely/` is missing from this checkout (for example a stripped source export), stop and say so. Do not recreate the notes from memory.
 
-Work from the Cuttlely repo root. Check the Native 2.x source version against the project README and use D137 for verification. Keep release receipts and deployment evidence independent of this checkout. A new person resumes with `/take-over`, not this skill.
+Work from the Cuttlely repo root. Check the Native 2.x source version against the project README and use D137 and D138 for verification. Keep release receipts and deployment evidence independent of this checkout. A new person resumes with `/take-over`, not this skill.
 
 ## Files
 

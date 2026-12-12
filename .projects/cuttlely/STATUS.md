@@ -1,6 +1,6 @@
 ## Native CI and release checks in this checkout
 
-[Node CI](../../.github/workflows/main.yml) runs the verification plan on the PR head and integrates the proposed merge separately. The existing build check combines their results with lint, CLI compatibility and the website build. Draft PRs keep early checks. [D137](./DECISIONS.md#d137-verify-each-ready-pr-and-promote-the-tested-image) records the contract. Confirm active rules with GitHub before relying on enforcement.
+[Node CI](../../.github/workflows/main.yml) builds the head once for five isolated test jobs on ready code PRs and integrates the proposed merge separately. The existing build check combines their results with lint, CLI compatibility and the website build. Draft PRs keep early checks. [D137](./DECISIONS.md#d137-verify-each-ready-pr-and-promote-the-tested-image) and [D138](./DECISIONS.md#d138-parallel-verification-and-local-feedback) record the verification contract. Confirm active rules with GitHub before relying on enforcement.
 
 The [image workflow](../../.github/workflows/release-image.yml) stages one digest, runs startup and recovery checks, then promotes and verifies it. These workflow definitions establish no live deployment, new tag or registry receipt.
 
