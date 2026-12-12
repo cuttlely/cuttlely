@@ -292,8 +292,8 @@ export function checkSite(dist, { csp = null } = {}) {
     if (!home.includes('href="/flowise/"')) {
         problems.push('index.html: missing href="/flowise/"')
     }
-    if (!home.includes('Already have flows? Bring them over')) {
-        problems.push('index.html: missing Already have flows? Bring them over home link')
+    if (!home.includes('Import existing flows')) {
+        problems.push('index.html: missing Import existing flows home link')
     }
     const tourFile = path.join(dist, 'platform-tour/index.html')
     const tour = fs.existsSync(tourFile) ? fs.readFileSync(tourFile, 'utf8') : ''
@@ -333,7 +333,7 @@ export function checkSite(dist, { csp = null } = {}) {
         if (/opens a draft/i.test(flowiseText)) problems.push('flowise/index.html: says the import opens a draft')
     }
     // The import format is named on /flowise/, but not in its opening (the title, the meta description, and the hero
-    // eyebrow, H1 and lead before the proof line). Elsewhere it appears only once, as the home hero href to /flowise/:
+    // eyebrow, H1 and lead before the proof line). Elsewhere it appears only once, as the next steps href to /flowise/:
     // the home page is read whole, so a header or footer link there counts too.
     if (fs.existsSync(flowiseFile)) {
         const flowise = fs.readFileSync(flowiseFile, 'utf8')
@@ -347,9 +347,9 @@ export function checkSite(dist, { csp = null } = {}) {
     }
     const mainOf = (html) => (html.match(/<main[\s\S]*<\/main>/) || [html])[0]
     const homeHits = home.match(/flowise/gi) || []
-    const heroHrefs = home.match(/href="\/flowise\/"/g) || []
-    if (homeHits.length > 1) problems.push(`index.html: names the import format ${homeHits.length} times; only the hero link may`)
-    else if (homeHits.length === 1 && heroHrefs.length !== 1) problems.push('index.html: names the import format outside the hero link')
+    const importHrefs = home.match(/href="\/flowise\/"/g) || []
+    if (homeHits.length > 1) problems.push(`index.html: names the import format ${homeHits.length} times; only the import link may`)
+    else if (homeHits.length === 1 && importHrefs.length !== 1) problems.push('index.html: names the import format outside the import link')
     const faqFile = path.join(dist, 'faq/index.html')
     if (fs.existsSync(faqFile) && /flowise/i.test(mainOf(fs.readFileSync(faqFile, 'utf8')))) {
         problems.push('faq/index.html: names the import format; that belongs on /flowise/')

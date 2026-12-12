@@ -787,30 +787,6 @@
     color: var(--sl-color-white);
     margin: 0 0 1.25rem;
 }
-.cl-home-hero {
-    padding-block: clamp(2rem, 4vw, 4rem) 2.5rem;
-}
-.cl-home-hero .cl-hero-title {
-    font-size: clamp(2.6rem, 1.5rem + 4.1vw, 4.25rem);
-    margin-block-end: 1rem;
-}
-.cl-home-hero .cl-hero-lead {
-    margin: 0.5rem 0 1.25rem;
-}
-.cl-home-hero .cl-actions {
-    align-items: center;
-    margin-block-end: 1.25rem;
-}
-.cl-home-hero .cl-hero-copy > .cl-note {
-    margin-block: 0 1rem;
-}
-.cl-home-hero .cl-hero-start {
-    margin: 0 0 1rem;
-}
-.cl-home-hero .cl-hero-from {
-    margin: 0.5rem 0 0;
-    font-size: var(--sl-text-sm);
-}
 .cl-hero-title .cl-gradient-text {
     display: inline-block;
     padding-bottom: 0.08em;
@@ -942,48 +918,6 @@
 .cl-copy:hover {
     border-color: #a78bfa;
 }
-.cl-hero-art {
-    position: relative;
-    display: none;
-    justify-content: center;
-    align-items: center;
-    min-height: 22rem;
-}
-@media (min-width: 64rem) {
-    .cl-hero-art {
-        display: flex;
-    }
-}
-.cl-orb {
-    position: absolute;
-    width: 22rem;
-    height: 22rem;
-    border-radius: 50%;
-    background: radial-gradient(circle at 35% 35%, rgba(95, 179, 253, 0.35), rgba(106, 61, 242, 0.28) 45%, transparent 70%);
-    filter: blur(8px);
-}
-.cl-mascot {
-    position: relative;
-    width: 320px;
-    height: auto;
-    filter: drop-shadow(0 30px 40px rgba(76, 38, 206, 0.35));
-    animation: cl-float 6s ease-in-out infinite;
-}
-@keyframes cl-float {
-    0%,
-    100% {
-        transform: translateY(0);
-    }
-    50% {
-        transform: translateY(-12px);
-    }
-}
-@media (prefers-reduced-motion: reduce) {
-    .cl-mascot {
-        animation: none;
-    }
-}
-
 /* ---------- home: three pillars ---------- */
 .cl-pillars {
     list-style: none;
@@ -1824,9 +1758,6 @@
 }
 :root[data-theme='light'] .cl-hero-title .cl-gradient-text {
     background-image: var(--cuttlely-gradient-headline);
-}
-:root[data-theme='light'] .cl-orb {
-    background: radial-gradient(circle at 35% 35%, rgba(95, 179, 253, 0.5), rgba(106, 61, 242, 0.38) 45%, transparent 70%);
 }
 :root[data-theme='light'] .cl-eyebrow {
     background: var(--cuttlely-chip);

@@ -1,0 +1,67 @@
+---
+// The five qualifying deals from docs/how-to/dashflows-tutorials.md, in cents.
+const sales = [
+    { region: 'AMER', deals: [{ id: 'd01', cents: 2025 }, { id: 'd02', cents: 1250 }] },
+    { region: 'EMEA', deals: [{ id: 'd03', cents: 1500 }] },
+    { region: 'APJ', deals: [{ id: 'd04', cents: 0 }] },
+    { region: 'Unassigned', deals: [{ id: 'd05', cents: 175 }] }
+].map(group => ({ ...group, total: group.deals.reduce((sum, deal) => sum + deal.cents, 0) }))
+const money = (cents: number) => '$' + (cents / 100).toFixed(2)
+const max = Math.max(...sales.map(group => group.total))
+---
+
+<figure aria-labelledby="sales-example">
+    <figcaption id="sales-example">
+        <strong>Won new ACV by region</strong>
+        <span>Jan–Sep 2026 · Sample data</span>
+    </figcaption>
+    {sales.map(({ region, total, deals }, index) => (
+        <details name="sales-region" open={index === 0}>
+            <summary>
+                <span>{region}</span>
+                <span class="bar" aria-hidden="true"><i style={`width: ${100 * total / max}%`}></i></span>
+                <strong>{money(total)}</strong>
+            </summary>
+            <ul aria-label={`Deals in ${region}`}>
+                {deals.map(deal => <li>Deal {deal.id} <span>{money(deal.cents)}</span></li>)}
+            </ul>
+        </details>
+    ))}
+</figure>
+
+<style>
+    figure {
+        margin: 0;
+        padding: clamp(1rem, 3.2vw, 2.75rem);
+        border: 1px solid var(--home-rule);
+        border-radius: .6rem;
+        font-variant-numeric: tabular-nums;
+    }
+    figcaption { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .3rem; margin-bottom: 1.2rem; }
+    figcaption strong { font-size: 1.2rem; color: var(--sl-color-white); }
+    figcaption span, ul { font-size: .86rem; color: var(--sl-color-gray-3); }
+    details { margin: 0; border-top: 1px solid var(--home-rule); }
+    summary {
+        list-style: none;
+        cursor: pointer;
+        display: grid;
+        align-items: center;
+        grid-template-columns: .8rem 6rem 1fr 4rem;
+        column-gap: .7rem;
+        font-size: .95rem;
+        padding: .88rem 0;
+        color: var(--sl-color-white);
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::before { content: ''; width: .48rem; height: .48rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+    details[open] summary::before { transform: rotate(45deg); }
+    summary:hover, details[open] summary { color: var(--sl-color-text-accent); }
+    summary strong { text-align: right; }
+    .bar, i { display: block; background: var(--home-paper); height: .9rem; }
+    i { background: var(--sl-color-text-accent); }
+    ul { list-style: none; padding: .55rem .9rem; margin: 0 0 .8rem; background: var(--home-paper); }
+    li { display: flex; justify-content: space-between; padding-block: .2rem; }
+    @media (max-width: 30rem) {
+        summary { font-size: .82rem; grid-template-columns: .6rem 5.1rem 1fr 3.35rem; column-gap: .35rem; }
+    }
+</style>

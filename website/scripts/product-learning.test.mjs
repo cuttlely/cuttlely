@@ -109,3 +109,37 @@ test('each built product page retains capabilities, assigned demos and actionabl
         assert.ok(html.includes(`href="${content.walkthrough.href}"`), `${tower.name}: starting tutorial`)
     }
 })
+
+test('the built homepage has four labeled previews, one eager screenshot and a full-size fallback per view', (t) => {
+    const file = path.join(site, 'dist/index.html')
+    if (!fs.existsSync(file)) return t.skip('build the website to check the product previews')
+    const html = fs.readFileSync(file, 'utf8')
+    const gallery = html.match(/<fieldset class="preview[^"]*"[^>]*>([\s\S]*?)<\/fieldset>/)?.[1]
+    assert.ok(gallery)
+    const views = [...gallery.matchAll(/<input\b[^>]*id="screen-([^"]+)"[^>]*>([\s\S]*?)<\/figure>/g)]
+    assert.deepEqual(
+        views.map(([, name]) => name),
+        ['team', 'canvas', 'scores', 'dashboard']
+    )
+    for (const [index, [markup, name, figure]] of views.entries()) {
+        assert.ok(figure.includes(`for="screen-${name}"`))
+        assert.equal(/<input[^>]*\bchecked\b/.test(markup), index === 0)
+        assert.match(figure, /<a[^>]+href="\/_astro\/[^"]+"[^>]*>\s*<img/)
+        assert.ok(figure.includes(`loading="${index === 0 ? 'eager' : 'lazy'}"`))
+        assert.match(figure, /href="\/docs\/how-to\//)
+    }
+    assert.doesNotMatch(visibleText(html), /flowise/i)
+})
+
+test('the regional example reconciles to the tutorial and retains the zero-value deal', (t) => {
+    const file = path.join(site, 'dist/index.html')
+    if (!fs.existsSync(file)) return t.skip('build the website to check the sales example')
+    const demo = fs.readFileSync(file, 'utf8').match(/<section id="business-intelligence"[\s\S]*?<\/section>/)?.[0]
+    assert.ok(demo)
+    const totals = [...demo.matchAll(/<summary\b[^>]*>([\s\S]*?)<\/summary>/g)].map(([, value]) =>
+        visibleText(value).trim().replace(/\s+/g, ' ')
+    )
+    assert.deepEqual(totals, ['AMER $32.75', 'EMEA $15.00', 'APJ $0.00', 'Unassigned $1.75'])
+    assert.match(visibleText(demo), /Deal d04\s+\$0\.00/)
+    assert.equal((demo.match(/<li\b/g) || []).length, 5)
+})

@@ -1,12 +1,27 @@
 ---
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
-import ChromataOverview from '../components/ChromataOverview.astro'
+import { Image } from 'astro:assets'
+import { Icon } from '@astrojs/starlight/components'
+import RegionalSalesExample from '../components/RegionalSalesExample.astro'
+import BrandIcon from '../components/BrandIcon.astro'
+import CopyButton from '../components/CopyButton.astro'
 import FlowIntegrations from '../components/FlowIntegrations.astro'
-import PlatformMap from '../components/PlatformMap.astro'
-import TowerCards from '../components/TowerCards.astro'
-import { lifecycleActions, platform, siteTitle } from '../data/brands.mjs'
+import { lifecycleActions, platform, siteTitle, towers, chromata } from '../data/brands.mjs'
+import { brandArtwork } from '../data/brand-artwork.mjs'
+import { curl, answer } from '../data/bakery-run.mjs'
+import '../styles/home.css'
 
 const tour = '/platform-tour/'
+const example = [{label: 'Request', code: curl}, {label: 'Response', code: answer}]
+// Retain incoming links to sections now covered by the full product guides.
+const runtimeAnchors = ['agent-teams-that-power-your-apps', 'use-a-team-from-your-app', 'meet-chromata', 'execution-modes', 'router-mode', 'small-context-big-answers', 'execution-evidence', 'chromata-evidence', 'chromata-integration', 'chromata-architecture']
+const guides = [
+    { name: 'Developer guide', href: '/developers/', ids: ['run-it-your-way','infrastructure','migration'] },
+    { name: 'Engineering manifesto', href: '/chromata/#engineering-manifesto', ids: ['engineering-manifesto'] },
+    { name: 'Enterprise controls', href: '/enterprise/', ids: ['made-for-real-teams', 'single-sign-on-and-scim', 'auth-sso-scim'] },
+    { name: 'Videos and tutorials', href: platform.learn, ids: ['how-to-guides'] },
+    { name: 'Platform walkthrough', href: tour, ids: ['watch-a-team-resolve-a-complaint', 'chat-with-a-team-in-minutes', 'one-complaint-three-specialists'] }
+]
 ---
 
 <StarlightPage
@@ -14,53 +29,122 @@ const tour = '/platform-tour/'
         title: siteTitle,
         description: platform.summary,
         template: 'splash',
-        hero: { tagline: `Introducing ${platform.edition}`, actions: [] },
+        hero: { tagline: platform.positioning, actions: [] },
         head: [{ tag: 'title', content: siteTitle }],
         pagefind: false,
         tableOfContents: false
     }}
     hasSidebar={false}
 >
-    <div class="cl-home not-content">
-        <section id="anatomy-of-intelligence" class="cl-section" aria-labelledby="anatomy-title">
-            <span id="five-towers" class="cl-anchor" aria-hidden="true"></span>
-            <p class="cl-kicker">{platform.name} unites.</p>
-            <h2 id="anatomy-title" class="cl-display">{platform.headline}</h2>
-            <p class="cl-platform-lead">{platform.lifecycleJourney.map((line) => <span class="cl-lifecycle-line">{line}</span>)}</p>
-            <p class="cl-platform-actions">{lifecycleActions}</p>
-            <PlatformMap />
-            <span id="tools-your-teams-use" class="cl-anchor" aria-hidden="true"></span>
-            <TowerCards />
-            <p><strong>{platform.lifecycleSignoff}</strong></p>
-            <p><a href={platform.url}>Explore the full platform</a></p>
+    <div class="cl-home home-sections not-content">
+        <section id="bakery-run" class="home-pair home-example" aria-labelledby="example-title">
+            <div>
+                {runtimeAnchors.map(id => <span id={id} class="cl-anchor" aria-hidden="true"></span>)}
+                <p class="home-label">Powered by Chromata</p>
+                <h2 id="example-title">How two agents answer a customer.</h2>
+                <p>“How much are two croissants and a sourdough loaf, and can I pick them up on Monday?”</p>
+                <p>The baker prices the order at <strong>$14</strong>. The orders specialist checks the hours and catches the Monday closure. One API call returns the answer and each specialist’s task.</p>
+                <div class="home-links">
+                    <a href={`${tour}#use-a-team-from-your-app`}>Set up the API call</a>
+                    <a href={chromata.url}>Discover Chromata</a>
+                </div>
+            </div>
+            <div>
+                <fieldset class="home-code">
+                    <legend class="sr-only">Bakery API example</legend>
+                    {example.map(({label, code}, index) => (
+                        <>
+                            <input class="sr-only" type="radio" id={`show-${label}`} name="example" checked={index === 0} />
+                            <label for={`show-${label}`}>{label}</label>
+                            <div class="home-sample">
+                                <CopyButton target={`code-${label}`} label={`Copy example ${label.toLowerCase()}`} />
+                                <pre><code id={`code-${label}`}>{code}</code></pre>
+                            </div>
+                        </>
+                    ))}
+                </fieldset>
+                <small>Recorded example · Set the flow ID and API key for your published chatflow. Requires jq.</small>
+            </div>
         </section>
 
-        <ChromataOverview />
-
-        <FlowIntegrations />
-
-        <section id="start-in-minutes" class="cl-section" aria-labelledby="next-steps-title">
-            <span id="run-it-your-way" class="cl-anchor" aria-hidden="true"></span>
-            <h2 id="next-steps-title" class="cl-display">Build your first application</h2>
-            <div class="cl-feature-grid">
-                <article class="cl-feature-card">
-                    <span id="agent-teams-that-power-your-apps" class="cl-anchor" aria-hidden="true"></span>
-                    <span id="use-a-team-from-your-app" class="cl-anchor" aria-hidden="true"></span>
-                    <h3><a href="/developers/">Develop with Chromata</a></h3>
-                    <p>Connect a published agent team to your app through the API.</p>
-                </article>
-                <article class="cl-feature-card">
-                    {['ab-test-every-change-before-it-goes-live', 'test-every-change-before-it-goes-live', 'ship-changes-safely-draft-compare-publish-roll-back', 'made-for-real-teams', 'single-sign-on-and-scim', 'auth-sso-scim', 'infrastructure', 'migration'].map((id) => <span id={id} class="cl-anchor" aria-hidden="true"></span>)}
-                    <h3><a href="/enterprise/">Operate with control</a></h3>
-                    <p>Review identity, release gates, evidence and deployment options.</p>
-                </article>
-                <article class="cl-feature-card">
-                    {['how-to-guides', 'business-intelligence', 'ask-your-database-in-plain-english'].map((id) => <span id={id} class="cl-anchor" aria-hidden="true"></span>)}
-                    <h3><a href={platform.learn}>Learn by doing</a></h3>
-                    <p>Choose a walkthrough, watch a demo or follow an illustrated guide.</p>
-                </article>
+        <section id="test-every-change-before-it-goes-live" class="home-pair home-check" aria-labelledby="check-title">
+            <div>
+                <span id="ab-test-every-change-before-it-goes-live" class="cl-anchor" aria-hidden="true"></span>
+                <span id="ship-changes-safely-draft-compare-publish-roll-back" class="cl-anchor" aria-hidden="true"></span>
+                <p class="home-label">Anchor · Release checks</p>
+                <h2 id="check-title">Catch the answer that changed.</h2>
+                <p>Replay recent questions against your live flow and a draft. In this example, the draft tells customers to arrive an hour before the bakery opens.</p>
+                <p>Turn customer questions into a test set and require a passing score before publishing a draft.</p>
+                <div class="home-links">
+                    <a href="/docs/how-to/versioning/#check-recent-questions-before-you-publish">Compare versions</a>
+                    <a href="/docs/how-to/evaluations/">Set a passing score</a>
+                </div>
             </div>
-            <p class="cl-actions"><a class="cl-button cl-button-primary" href="/quickstart/?ref=home-final">Get started in 10 minutes</a>{['watch-a-team-resolve-a-complaint', 'chat-with-a-team-in-minutes', 'one-complaint-three-specialists'].map((id) => <span id={id} class="cl-anchor" aria-hidden="true"></span>)}<a href={tour}>Explore the platform walkthrough</a></p>
+            <figure class="home-compare">
+                <figcaption>What time do you open on Saturday?</figcaption>
+                <div><span>Live</span> <p>We open at <mark>8 AM</mark> on Saturdays.</p></div>
+                <div><span>Draft</span> <p>We open at <mark>7 AM</mark> on Saturdays.</p></div>
+                <small>Bakery helper · 1 of 4 answers changed</small>
+            </figure>
+        </section>
+
+        <section id="business-intelligence" class="home-pair home-data" aria-labelledby="data-title">
+            <div>
+                <span id="ask-your-database-in-plain-english" class="cl-anchor" aria-hidden="true"></span>
+                <p class="home-label">Grasp · Dashflows</p>
+                <h2 id="data-title">Trace a sales total back to the deals.</h2>
+                <p>Save a tested, read-only PostgreSQL query. Teammates can use it to build charts with a wizard or ask AI to draft a dashboard.</p>
+                <p>Expand a region to see the deals behind its total. Try APJ to see why a recorded zero matters.</p>
+                <div class="home-links">
+                    <a href="/docs/how-to/dashflows-tutorials/">Build the sales dashboard</a>
+                    <a href="/docs/how-to/dashflows/#reusable-sql-datasets">Write the SQL</a>
+                </div>
+            </div>
+            <RegionalSalesExample />
+        </section>
+
+        <section id="anatomy-of-intelligence" class="home-pair home-directory" aria-labelledby="anatomy-title">
+            <div>
+                <span id="five-towers" class="cl-anchor" aria-hidden="true"></span>
+                <span id="tools-your-teams-use" class="cl-anchor" aria-hidden="true"></span>
+                <Image src={brandArtwork.primary.image} width={168} height={168} alt="" loading="lazy" />
+                <p class="home-label">{lifecycleActions}</p>
+                <h2 id="anatomy-title">{platform.headline}</h2>
+                <p>{platform.positioning} Start with a single chatflow in Studio. Add a team in Chromata when the work calls for specialists, or use Grasp to build a dashboard directly from SQL.</p>
+                <p>You can self-host with Docker. Managed hosting through SQWD is not yet available.</p>
+                <div class="home-links"><a href={platform.url}>Explore the platform</a><a href="/introducing-2-0/">Introducing {platform.edition}</a></div>
+            </div>
+            <ul>
+                {towers.map((tower) => (
+                    <li>
+                        <a href={tower.url} style={`--tower-accent: ${tower.accent}`}>
+                            <BrandIcon icon={tower.icon} />
+                            <span><strong>{tower.name}</strong><small>{tower.action}{tower.slug === 'sqwd' && ' · Optional'}</small></span>
+                            <span>{tower.identity}<small>{tower.tagline}</small></span>
+                            <Icon name="right-arrow" />
+                        </a>
+                    </li>
+                ))}
+            </ul>
+        </section>
+
+        <FlowIntegrations compact />
+
+        <section id="start-in-minutes" class="home-pair home-next" aria-labelledby="next-steps-title">
+            <div>
+                <p class="home-label">{platform.lifecycleSignoff}</p>
+                <h2 id="next-steps-title">{platform.promise}</h2>
+                <a class="cl-button cl-button-primary" href="/quickstart/?ref=home-final">Build your first application <Icon name="right-arrow" /></a>
+            </div>
+            <nav aria-label="Next steps">
+                {guides.map(({name, href, ids}) => (
+                    <div>
+                        {ids.map(id => <span id={id} class="cl-anchor" aria-hidden="true"></span>)}
+                        <a href={href}>{name}<Icon name="right-arrow" /></a>
+                    </div>
+                ))}
+                <a class="home-migration" id="bring-your-existing-flows" href="/flowise/">Import existing flows</a>
+            </nav>
         </section>
     </div>
 </StarlightPage>

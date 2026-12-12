@@ -1,0 +1,440 @@
+/* Shared only by the homepage's Starlight hero and its content slot. */
+:root:has(.home-intro) {
+    --sl-content-width: 79rem;
+    --home-rule: #383a45;
+    --sl-color-black: #111216;
+    --sl-color-bg-nav: #111216;
+    --sl-color-gray-2: #d0d0d7;
+    --sl-color-gray-3: #a6a7b1;
+    --sl-color-hairline: var(--home-rule);
+    --cuttlely-border: var(--home-rule);
+    --home-paper: #191a20;
+    --home-mono: ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+}
+:root[data-theme='light']:has(.home-intro) {
+    --home-rule: #dcdde1;
+    --sl-color-black: #fcfcfa;
+    --sl-color-bg-nav: #fcfcfa;
+    --sl-color-gray-2: #393b46;
+    --sl-color-gray-3: #5c5e6b;
+    --home-paper: #f2f2f0;
+}
+.home-intro,
+.home-pair {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    column-gap: clamp(2rem, 5vw, 5rem);
+    row-gap: 2rem;
+}
+.home-intro {
+    padding-block-start: clamp(2rem, 3.5vw, 3.5rem);
+    row-gap: clamp(2rem, 3.8vw, 4rem);
+}
+.home-intro a,
+.home-sections a {
+    text-underline-offset: 0.22em;
+}
+.home-intro .home-label,
+.home-sections .home-label {
+    font: 600 0.74rem/1.5 var(--home-mono);
+    color: var(--sl-color-gray-3);
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    margin: 0 0 1.25rem;
+}
+.home-intro .source-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    text-decoration: none;
+}
+.source-link span {
+    color: var(--sl-color-text-accent);
+}
+.home-intro h1#_top {
+    font-size: clamp(3.2rem, 4.8vw, 4.35rem);
+    line-height: 1.01;
+    letter-spacing: -0.05em;
+    font-weight: 760;
+    margin: 0;
+    text-wrap: pretty;
+}
+.home-pitch p {
+    max-width: 43ch;
+    color: var(--sl-color-gray-2);
+    margin: 1.4rem 0 1.8rem;
+    font-size: clamp(1.05rem, 1.34vw, 1.17rem);
+    line-height: 1.55;
+}
+.home-actions,
+.home-links {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1.1rem 1.65rem;
+}
+.home-actions {
+    margin-bottom: 1.6rem;
+}
+.home-intro .cl-button,
+.home-next .cl-button {
+    border-radius: 0.375rem;
+    padding: 0.9rem 1.2rem;
+    box-shadow: none;
+    font-weight: 650;
+    font-size: 0.96rem;
+}
+.home-tour {
+    display: inline-flex;
+    gap: 0.5rem;
+    align-items: center;
+    text-decoration: none;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--sl-color-white);
+}
+.home-tour:hover,
+.source-link:hover,
+.home-migration:hover,
+.home-links a:hover,
+.home-news a:hover {
+    text-decoration: underline;
+}
+.home-install {
+    display: flex;
+    align-items: center;
+    gap: 1.2rem;
+    width: fit-content;
+    max-width: 100%;
+    background: var(--home-paper);
+    border: 1px solid var(--home-rule);
+    border-radius: 0.375rem;
+    padding: 0.35rem 0.45rem 0.35rem 0.9rem;
+    min-height: 2.85rem;
+}
+.home-install code {
+    font: 0.9rem var(--home-mono);
+    color: var(--sl-color-white);
+    background: transparent;
+    padding: 0;
+}
+.home-install code span {
+    color: var(--sl-color-text-accent);
+    user-select: none;
+}
+.home-install .cl-copy {
+    background: transparent;
+    border-color: transparent;
+    color: var(--sl-color-gray-3);
+}
+.home-install .cl-copy:hover {
+    color: var(--sl-color-text-accent);
+}
+.home-pitch small,
+.home-example small {
+    display: block;
+    margin-block-start: 0.6rem;
+    font-size: 0.82rem;
+    color: var(--sl-color-gray-3);
+}
+.home-pitch small a {
+    color: inherit;
+}
+
+.home-news {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem 1.15rem;
+    padding-block: 1.25rem;
+    border-block: 1px solid var(--home-rule);
+    color: var(--sl-color-gray-2);
+    font-size: 0.9rem;
+}
+.home-news strong {
+    font-family: var(--home-mono);
+    color: var(--sl-color-text-accent);
+}
+.home-news span {
+    flex: 1 1 30rem;
+}
+.home-news a,
+.home-links a {
+    color: var(--sl-color-white);
+    text-decoration: underline;
+    text-decoration-color: var(--home-rule);
+    font-weight: 600;
+}
+.home-pair {
+    padding-block: clamp(2.8rem, 4.3vw, 4.5rem);
+    border-bottom: 1px solid var(--home-rule);
+}
+.home-sections h2 {
+    font-size: clamp(2.1rem, 3.6vw, 3.5rem);
+    letter-spacing: -0.04em;
+    line-height: 1.05;
+    margin-bottom: 1.3rem;
+}
+.home-pair p {
+    margin: 0 0 1rem;
+    max-width: 52ch;
+}
+.home-links {
+    font-size: 0.95rem;
+    margin-top: 1.6rem;
+}
+.home-code {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    position: relative;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--home-rule);
+    border-radius: 0.6rem;
+    background: #1a1c22;
+    color: #f2f2f7;
+    overflow: hidden;
+}
+.home-code label {
+    order: 1;
+    cursor: pointer;
+    color: #c2c1ce;
+    padding: 1rem 1.2rem;
+    font-size: 0.9rem;
+}
+.home-code input:focus-visible + label {
+    outline: 2px solid #bbacff;
+    outline-offset: -3px;
+}
+.home-code input:checked + label {
+    color: #fff;
+    box-shadow: inset 0 -2px #b79fff;
+}
+.home-code input:checked + label + .home-sample {
+    display: block;
+}
+.home-sample {
+    display: none;
+    order: 2;
+    width: 100%;
+    border-top: 1px solid #393c46;
+}
+.home-sample .cl-copy {
+    position: absolute;
+    right: 0.7rem;
+    top: 0.75rem;
+    background: transparent;
+    border-color: #515563;
+    border-radius: 0.3rem;
+}
+.home-sample pre {
+    margin: 0;
+    padding: 1.5rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: transparent;
+}
+.home-sample pre code {
+    color: #e5e3f8;
+    background: none;
+    font: 0.875rem/1.7 var(--home-mono);
+    padding: 0;
+}
+.home-directory img {
+    width: 8.5rem;
+    margin: 0 0 1rem;
+}
+.home-directory ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.home-directory li a,
+.home-next nav a {
+    display: grid;
+    grid-template-columns: auto minmax(7.3rem, 0.5fr) 1.5fr auto;
+    gap: 1rem;
+    align-items: center;
+    padding: 1.35rem 0.25rem;
+    border-top: 1px solid var(--home-rule);
+    text-decoration: none;
+    color: var(--sl-color-white);
+    font-weight: 600;
+}
+.home-directory li:last-child a,
+.home-next nav div:last-of-type a {
+    border-bottom: 1px solid var(--home-rule);
+}
+.home-directory li a:hover,
+.home-next nav a:hover {
+    background-color: var(--home-paper);
+}
+.home-directory li a svg:first-child {
+    color: color-mix(in srgb, var(--tower-accent), var(--sl-color-white) 20%);
+}
+.home-directory small {
+    display: block;
+    font-size: 0.84rem;
+    margin-top: 0.2rem;
+    color: var(--sl-color-gray-3);
+    font-weight: 400;
+}
+.home-integration .cl-demo-window {
+    border-radius: 0.65rem;
+    box-shadow: none;
+    background: transparent;
+}
+.home-next nav a {
+    grid-template-columns: 1fr auto;
+    padding: 1rem 0.25rem;
+}
+.home-next {
+    border: 0;
+}
+@media (max-width: 63.99rem) {
+    .home-intro,
+    .home-pair {
+        grid-template-columns: minmax(0, 1fr);
+        max-width: 45rem;
+        margin-inline: auto;
+        width: 100%;
+    }
+    .home-intro h1#_top {
+        font-size: clamp(2.6rem, 8.1vw, 4rem);
+    }
+    .home-pitch p,
+    .home-pair p {
+        max-width: 60ch;
+    }
+    .home-news span {
+        flex-basis: 100%;
+    }
+}
+@media (max-width: 36rem) {
+    .home-intro {
+        padding-top: 1.25rem;
+        row-gap: 1.4rem;
+    }
+    .home-pitch p {
+        margin: 1rem 0 1.2rem;
+    }
+    .home-actions {
+        gap: 0.8rem;
+        margin-bottom: 1rem;
+    }
+    .home-actions .cl-button {
+        padding: 0.85rem;
+    }
+    .home-tour,
+    .home-actions .cl-button {
+        font-size: 0.89rem;
+    }
+    .home-install {
+        gap: 0.25rem;
+    }
+    .home-install code {
+        font-size: 0.825rem;
+    }
+    .home-directory li a {
+        grid-template-columns: auto 1fr auto;
+        gap: 0.35rem 0.9rem;
+    }
+    .home-directory li a > span:first-of-type {
+        display: flex;
+        gap: 0.6rem;
+        align-items: baseline;
+        flex-wrap: wrap;
+    }
+    .home-directory li a > span:last-of-type {
+        grid-row: 2;
+        grid-column: 2 / -1;
+        font-size: 0.91rem;
+    }
+    .home-directory li a > span:first-of-type small {
+        margin: 0;
+    }
+    .home-code label {
+        padding: 0.9rem 0.65rem;
+        font-size: 0.8rem;
+    }
+    .home-sample .cl-copy {
+        top: 0.55rem;
+    }
+    .home-sample pre {
+        padding: 1rem;
+    }
+    .home-sample pre code {
+        font-size: 0.78rem;
+    }
+}
+
+.home-intro h1 span {
+    color: var(--sl-color-text-accent);
+}
+.home-next nav a.home-migration {
+    display: inline-flex;
+    border: none;
+    padding: 0.5rem 0.25rem;
+    color: var(--sl-color-gray-3);
+    text-decoration: underline;
+    font-size: 0.875rem;
+    font-weight: 400;
+}
+
+.home-compare {
+    margin: 0;
+    border-block: 1px solid var(--home-rule);
+    padding: clamp(1.15rem, 3.2vw, 3rem);
+    background: var(--home-paper);
+}
+.home-compare figcaption {
+    font: 680 clamp(1.25rem, 2vw, 1.65rem) / 1.2 var(--cuttlely-font-display);
+    margin-bottom: 1.6rem;
+    color: var(--sl-color-white);
+}
+.home-compare div {
+    display: grid;
+    grid-template-columns: 20% 1fr;
+    align-items: baseline;
+    border-top: 1px solid var(--home-rule);
+    padding: 1.2rem 0;
+}
+.home-compare div span {
+    font: 600 0.87rem var(--home-mono);
+}
+.home-compare div p {
+    margin: 0;
+}
+.home-compare mark {
+    background: #ffe3c0;
+    color: #833000;
+    padding: 0.15em 0.25em;
+    font-weight: 680;
+    white-space: nowrap;
+}
+.home-compare div + div mark {
+    background: #c8efdf;
+    color: #015741;
+}
+.home-compare small {
+    font-size: 0.865rem;
+    color: var(--sl-color-gray-3);
+}
+
+.home-news a:hover,
+.home-links a:hover {
+    text-decoration-color: currentColor;
+}
+@media (max-width: 22rem) {
+    .home-actions .cl-button {
+        padding: 0.75rem 0.6rem;
+    }
+    .home-tour,
+    .home-actions .cl-button {
+        font-size: 0.82rem;
+    }
+}
