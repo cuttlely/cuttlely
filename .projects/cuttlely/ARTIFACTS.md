@@ -1,3 +1,9 @@
+## Native delivery evidence
+
+-   [Node CI](../../.github/workflows/main.yml) retains `verification-<head>-<attempt>` for seven days. The local equivalents are `.verify/verify-report.json` and `.verify/verify-summary.md`. A merge-build archive is a one-day input to browser and queue tests.
+-   [Gate rules](../../scripts/ci-gate.mjs), [failure fixtures](../../scripts/ci-gate.test.mjs), [provider recovery](../../packages/etl/check/sweep-recovery.mjs) and [setup journey](../../packages/server/cypress/e2e/setup/first-run.cy.js) define the regression cases.
+-   [Image promotion](../../scripts/promote-image.mjs) compares each tag against the digest tested in the release run. The [release guide](../../docs/releases.md) covers manual preparation, publication and operator acceptance.
+
 ## 2.0.2 public release evidence
 
 -   [Published release](https://github.com/cuttlely/cuttlely/releases/tag/v2.0.2): annotated canonical source `bed83dd0`, including the normally merged [#640](https://github.com/cuttlely/cuttlely/pull/640) follow-up.

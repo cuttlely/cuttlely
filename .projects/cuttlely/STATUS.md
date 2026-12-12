@@ -1,3 +1,9 @@
+## Native CI and release checks in this checkout
+
+[Node CI](../../.github/workflows/main.yml) runs the verification plan on the PR head and integrates the proposed merge separately. The existing build check combines their results with lint, CLI compatibility and the website build. Draft PRs keep early checks. [D137](./DECISIONS.md#d137-verify-each-ready-pr-and-promote-the-tested-image) records the contract. Confirm active rules with GitHub before relying on enforcement.
+
+The [image workflow](../../.github/workflows/release-image.yml) stages one digest, runs startup and recovery checks, then promotes and verifies it. These workflow definitions establish no live deployment, new tag or registry receipt.
+
 [Cuttlely 2.1.0](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.0) is the tagged stable release at `dbda1741`. The 2.0.4 and 2.0.2 receipts below remain historical for those releases.
 
 ## Native verification dependencies

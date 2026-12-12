@@ -1,5 +1,13 @@
 # Cuttlely project notes
 
+Source version for this checkout is 2.1.0.
+
+## First five minutes
+
+Confirm `git status -sb` and `git log -1 --oneline`. Use `node -p "require('./package.json').version"` to check the source version. Check the remote base, open issues and related PRs. This checkout targets 2.x Native. Keep 1.x maintenance work in its own repository. Start with [agent instructions](../../AGENTS.md), the [verification matrix](../../CONTRIBUTING.md#verify-before-a-pull-request) and [runbook](./RUNBOOK.md#working-on-a-change).
+
+Use [STATUS](./STATUS.md) for published and deployed evidence. The source version above follows release preparation and can be ahead of publication. For CI changes read [D137](./DECISIONS.md#d137-verify-each-ready-pr-and-promote-the-tested-image).
+
 For Kraken's Cuttlely 2.0 docs, website and messaging, start with the [canonical brand architecture and rollout checklist](../../docs/reference/brand-architecture.md). `website/src/data/brands.mjs` is the shared brand registry; `brand-artwork.mjs` connects existing repository mascots to product splashes and cards. The five towers are composable domains united by CUTTLELY. The website uses the approved 2.0 launch presentation; artifact publication still follows the protected release process.
 
 These notes let a new contributor, or an AI agent running the `take-over` skill, pick up Cuttlely where the work stands instead of starting from zero. They describe the code on `main`, the decisions behind it, the work that is open, and how to check and ship a change.
@@ -27,7 +35,7 @@ Historical 1.7.8 and 1.7.7 publication and hosted-upgrade receipts remain in STA
 1. Read [STATUS.md](./STATUS.md), then [OPEN.md](./OPEN.md), then the open issues: `gh issue list -R cuttlely/cuttlely`. Also check open pull requests (`gh pr list -R cuttlely/cuttlely`) so you do not redo work that is already in review.
 2. Read [DECISIONS.md](./DECISIONS.md) before changing architecture. Those decisions are settled. To change one, add a new entry with the reason; do not quietly redo it.
 3. Pick the next task from [PLAN.md](./PLAN.md) or an open issue that is not blocked on a maintainer decision.
-4. Work on a branch, one change per pull request, as [RUNBOOK.md](./RUNBOOK.md) describes. Before a pull request, run `pnpm verify` on Node 24 on the exact head (`pnpm verify --fast` for a docs-only change).
+4. Work on a branch, one change per pull request, as [RUNBOOK.md](./RUNBOOK.md) describes. Before a pull request, run `pnpm verify` on Node 24 on the exact head (`pnpm build && pnpm verify --fast` for a Markdown-only change).
 5. Follow [MEMORY.md](./MEMORY.md) for conventions and lessons.
 6. When project state changes, update these files in the same pull request. The `refresh-project-handoff` skill checks them against git once before a push or a pull request.
 
