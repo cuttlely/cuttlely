@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
+import { answer } from '../src/data/bakery-run.mjs'
 import { anchor, towers } from '../src/data/brands.mjs'
 import { demoLibrary, productContent } from '../src/data/product-content.mjs'
 import { visibleText } from './check-site.mjs'
@@ -142,4 +143,25 @@ test('the regional example reconciles to the tutorial and retains the zero-value
     assert.deepEqual(totals, ['AMER $32.75', 'EMEA $15.00', 'APJ $0.00', 'Unassigned $1.75'])
     assert.match(visibleText(demo), /Deal d04\s+\$0\.00/)
     assert.equal((demo.match(/<li\b/g) || []).length, 5)
+})
+
+test('the product preview comes before installation on mobile, and example code retains its copy targets', (t) => {
+    const file = path.join(site, 'dist/index.html')
+    if (!fs.existsSync(file)) return t.skip('build the website to check the homepage')
+    const html = fs.readFileSync(file, 'utf8')
+    const preview = html.indexOf('name="product-screen"')
+    assert.ok(preview > 0 && preview < html.indexOf('id="cl-hero-npx"'))
+    for (const label of ['Request', 'Response']) {
+        assert.ok(html.includes(`data-copy-target="code-${label}"`))
+        assert.ok(html.includes(`id="code-${label}"`))
+    }
+})
+
+test('the live example agrees with the pickup hours in the recorded API response', (t) => {
+    const file = path.join(site, 'dist/index.html')
+    if (!fs.existsSync(file)) return t.skip('build the website to check the homepage')
+    const html = fs.readFileSync(file, 'utf8')
+    assert.match(JSON.parse(answer).text, /Tuesday to Sunday from 7:00/)
+    const comparison = html.match(/<figure class="home-compare">([\s\S]*?)<\/figure>/)?.[1]
+    assert.match(comparison, /Live[\s\S]+<mark>7 AM<\/mark>[\s\S]+Draft[\s\S]+<mark>8 AM<\/mark>/)
 })

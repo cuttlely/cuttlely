@@ -11,8 +11,16 @@ const version = releaseVersion()
 <section class="home-intro not-content" aria-labelledby="_top">
     <div class="home-pitch">
         <a class="home-label source-link" href={`${REPO_URL}?ref=home-hero`}><Icon name="github" size="1.45em" /> Open source <span>/</span> Apache 2.0</a>
-        <h1 id="_top" class="cl-display cl-hero-title">Build AI agents that work <span>together.</span></h1>
-        <p>Describe the job and Cuttlely drafts an agent team on a visual canvas. Choose each agent’s model and tools, test the team on real questions, then deploy it on your own infrastructure.</p>
+        <h1 id="_top" class="cl-display cl-hero-title">Build AI agents that work <span>together.<svg class="home-wires" viewBox="0 0 240 100" preserveAspectRatio="none" aria-hidden="true" fill="none" stroke-width="2">
+            <path stroke="currentColor" d="M0 50H46C133 50 94 9 179 9H240"/>
+            <path stroke="#8670ed" d="M0 50H240"/>
+            <path stroke="#3685d9" d="M0 50H46C133 50 94 91 179 91H240"/>
+            <circle cx="6" cy="50" r="5" stroke="currentColor"/>
+            <circle cx="235" cy="9" r="4" stroke="currentColor"/>
+            <circle cx="235" cy="50" r="4" stroke="#8670ed"/>
+            <circle cx="235" cy="91" r="4" stroke="#3685d9"/>
+        </svg></span></h1>
+        <p>Describe the job. Cuttlely drafts a team you can edit on the canvas, test with real questions and run as an API on your servers.</p>
         <div class="home-actions">
             <a class="cl-button cl-button-primary" href="/quickstart/?ref=home-hero">Get Started <Icon name="right-arrow" size="1.1em" /></a>
             <a class="home-tour" href="/platform-tour/#watch-a-team-resolve-a-complaint">
@@ -20,6 +28,9 @@ const version = releaseVersion()
                 Watch the demo
             </a>
         </div>
+    </div>
+    <ProductPreview />
+    <div class="home-setup">
         <div class="home-install" role="group" aria-label="Start Cuttlely with one command">
             <code id="cl-hero-npx"><span aria-hidden="true">$ </span>npx cuttlely start</code>
             <CopyButton target="cl-hero-npx" label="Copy the command npx cuttlely start" />
@@ -27,7 +38,6 @@ const version = releaseVersion()
         <small>Node 20+ and Docker · <a href="/quickstart/?ref=home-hero#docker-not-running">Docker not running?</a></small>
         {Number(version.split('.')[0]) < 2 && <p>The command installs the published release.</p>}
     </div>
-    <ProductPreview />
     <div class="home-news">
         <strong data-release-version={version}>New in {version}:</strong>
         <span>{releaseHeadline(version)}</span>

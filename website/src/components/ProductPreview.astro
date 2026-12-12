@@ -3,21 +3,24 @@ import ZoomableImage from './ZoomableImage.astro'
 import { productScreenshots } from '../data/product-screenshots.mjs'
 
 const views = [
-    { id: 'team', name: 'Agent teams', caption: 'The researcher checks a news API. The analyst queries PostgreSQL.' },
-    { id: 'canvas', name: 'Workflows', caption: 'Ask a person to approve a reply or send it back for revision.' },
-    { id: 'scores', name: 'Evaluations', caption: 'Check failed answers, response times and token usage.' },
-    { id: 'dashboard', name: 'Dashflows', caption: 'Explore a sample sales pipeline and quarterly bookings.' }
+    { id: 'team', icon: 'M3 9h6v6H3zM15 3h6v6h-6zM15 15h6v6h-6zM9 12h3V6h3m-3 6v6h3', name: 'Agent teams', caption: 'The researcher checks a news API. The analyst queries PostgreSQL.' },
+    { id: 'canvas', icon: 'M3 3h6v6H3zM15 15h6v6h-6zM9 6h6a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h6', name: 'Workflows', caption: 'Ask a person to approve a reply or send it back for revision.' },
+    { id: 'scores', icon: 'm3 6 2 2 4-4M12 6h9M3 16l2 2 4-4M12 16h9', name: 'Evaluations', caption: 'Check failed answers, response times and token usage.' },
+    { id: 'dashboard', icon: 'M3 3v18h18M8 16v-5m5 5V4m5 12V8', name: 'Dashflows', caption: 'Explore a sample sales pipeline and quarterly bookings.' }
 ] as const
 ---
 
 <fieldset class="preview">
     <legend class="sr-only">Explore Cuttlely screenshots with sample data</legend>
-    {views.map(({ id, name, caption }, index) => {
+    {views.map(({ id, icon, name, caption }, index) => {
         const { image: src, alt, href } = productScreenshots[id]
         return (
             <>
                 <input class="sr-only" type="radio" name="product-screen" id={`screen-${id}`} checked={index === 0} />
-                <label for={`screen-${id}`}>{name}</label>
+                <label for={`screen-${id}`}>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icon}/></svg>
+                    {name}
+                </label>
                 <figure>
                     <ZoomableImage src={src} alt={alt} widths={[480, 768, 1080, src.width]} sizes="(min-width: 64rem) min(50vw, 696px), 100vw" loading={index === 0 ? 'eager' : 'lazy'} />
                     <figcaption>
@@ -42,6 +45,11 @@ const views = [
     }
     label {
         grid-row: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: .45em;
+        min-height: 44px;
         cursor: pointer;
         font-size: clamp(.75rem, 1.27vw, .94rem);
         font-weight: 600;
@@ -54,7 +62,7 @@ const views = [
     input:checked + label {
         color: var(--sl-color-text-accent);
         border-color: currentColor;
-        box-shadow: 0 1px currentColor;
+        box-shadow: inset 0 -1px currentColor;
     }
     input:focus-visible + label { outline: 2px solid var(--sl-color-text-accent); outline-offset: 2px; }
     figure { display: none; grid-column: 1 / -1; margin: 0; min-width: 0; }
@@ -79,7 +87,9 @@ const views = [
         color: var(--sl-color-gray-3);
     }
     figcaption a { white-space: nowrap; color: var(--sl-color-white); font-weight: 600; text-underline-offset: .2em; }
-    @media (max-width: 30rem) {
+    @media (max-width: 34rem) {
+        label svg { display: none; }
+        .preview { row-gap: .75rem; }
         label { font-size: clamp(.65rem, 3vw, .76rem); }
         figcaption { font-size: .8rem; }
     }

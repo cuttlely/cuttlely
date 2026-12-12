@@ -74,8 +74,85 @@
     flex-wrap: wrap;
     gap: 1.1rem 1.65rem;
 }
-.home-actions {
-    margin-bottom: 1.6rem;
+.home-wires {
+    display: none;
+}
+@media (min-width: 64rem) {
+    .home-intro {
+        --intro-gap: clamp(2rem, 4vw, 4rem);
+        gap: 0 var(--intro-gap);
+        grid-template-rows: auto auto auto;
+    }
+    .home-pitch {
+        align-self: end;
+        padding-bottom: 1.6rem;
+    }
+    .home-intro h1 span {
+        display: flex;
+        align-items: center;
+        gap: 0.3em;
+        margin-right: calc(-1 * var(--intro-gap) + 0.15em);
+    }
+    .home-wires {
+        display: block;
+        flex: 1;
+        min-width: 0;
+        height: 1em;
+        fill: var(--sl-color-black);
+        overflow: visible;
+    }
+    .home-wires circle {
+        /* Keep the connection points round as the gap beside the headline stretches. */
+        transform-box: fill-box;
+        transform-origin: center;
+        transform: scaleY(1.55);
+    }
+    .home-wires path {
+        vector-effect: non-scaling-stroke;
+        fill: none;
+    }
+    .home-intro .preview {
+        grid-column: 2;
+        grid-row: 1 / 3;
+    }
+    .home-setup {
+        align-self: start;
+    }
+    .home-news {
+        margin-top: clamp(2rem, 3.8vw, 4rem);
+    }
+    .home-proof {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: clamp(2rem, 5vw, 5rem);
+        border-bottom: 1px solid var(--home-rule);
+    }
+    .home-proof .home-pair {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: subgrid;
+        grid-row: span 2;
+        border: 0;
+        align-items: start;
+    }
+    .home-proof h2 {
+        max-width: 16ch;
+        text-wrap: balance;
+    }
+    .home-proof .home-pair > div {
+        display: flex;
+        flex-direction: column;
+        align-self: stretch;
+    }
+    .home-proof .home-links {
+        margin-top: auto;
+        padding-top: 0.6rem;
+    }
+    .home-proof .home-compare {
+        align-self: stretch;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+    }
 }
 .home-intro .cl-button,
 .home-next .cl-button {
@@ -131,14 +208,14 @@
 .home-install .cl-copy:hover {
     color: var(--sl-color-text-accent);
 }
-.home-pitch small,
+.home-setup small,
 .home-example small {
     display: block;
     margin-block-start: 0.6rem;
     font-size: 0.82rem;
     color: var(--sl-color-gray-3);
 }
-.home-pitch small a {
+.home-setup small a {
     color: inherit;
 }
 
@@ -236,7 +313,7 @@
     padding: 1.5rem;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    background: transparent;
+    background: transparent !important;
 }
 .home-sample pre code {
     color: #e5e3f8;
@@ -293,7 +370,28 @@
     padding: 1rem 0.25rem;
 }
 .home-next {
+    --sl-color-white: #f8f8fc;
+    --sl-color-gray-3: #bbbfcf;
+    --home-rule: #3e4054;
+    --home-paper: #212331;
+    --cuttlely-fill: #b6a1ff;
+    --cuttlely-fill-hover: #cbbdff;
+    --cuttlely-fill-label: #11121b;
+    position: relative;
+    isolation: isolate;
     border: 0;
+}
+.home-next::before {
+    content: '';
+    position: absolute;
+    inset: 0 -50vw;
+    z-index: -1;
+    background: #141523;
+    pointer-events: none;
+}
+.home-next a:focus-visible {
+    outline: 2px solid #cbbdff;
+    outline-offset: 3px;
 }
 @media (max-width: 63.99rem) {
     .home-intro,
@@ -305,6 +403,15 @@
     }
     .home-intro h1#_top {
         font-size: clamp(2.6rem, 8.1vw, 4rem);
+    }
+    .home-setup {
+        display: flex;
+        gap: 0.45rem 1.2rem;
+        flex-wrap: wrap;
+        align-items: center;
+    }
+    .home-setup small {
+        margin: 0;
     }
     .home-pitch p,
     .home-pair p {
@@ -324,7 +431,6 @@
     }
     .home-actions {
         gap: 0.8rem;
-        margin-bottom: 1rem;
     }
     .home-actions .cl-button {
         padding: 0.85rem;
@@ -410,15 +516,15 @@
     margin: 0;
 }
 .home-compare mark {
-    background: #ffe3c0;
-    color: #833000;
+    background: #c8efdf;
+    color: #015741;
     padding: 0.15em 0.25em;
     font-weight: 680;
     white-space: nowrap;
 }
 .home-compare div + div mark {
-    background: #c8efdf;
-    color: #015741;
+    background: #ffe3c0;
+    color: #833000;
 }
 .home-compare small {
     font-size: 0.865rem;

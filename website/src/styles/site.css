@@ -1772,12 +1772,12 @@
 }
 
 /* Alternating sections sit on a full-width lavender-to-sky wash with two soft glows. */
-:root[data-theme='light'] :is(#agent-teams-that-power-your-apps, #small-context-big-answers, #start-in-minutes) {
+:root[data-theme='light'] :is(#agent-teams-that-power-your-apps, #small-context-big-answers) {
     position: relative;
     isolation: isolate;
     border-top-color: transparent;
 }
-:root[data-theme='light'] :is(#agent-teams-that-power-your-apps, #small-context-big-answers, #start-in-minutes)::before {
+:root[data-theme='light'] :is(#agent-teams-that-power-your-apps, #small-context-big-answers)::before {
     content: '';
     position: absolute;
     inset: 0 -50vw;
@@ -1786,7 +1786,7 @@
         radial-gradient(36rem 18rem at 88% 100%, var(--cuttlely-wash-sky), transparent 70%), var(--cuttlely-wash);
     pointer-events: none;
 }
-:root[data-theme='light'] :is(#agent-teams-that-power-your-apps, #small-context-big-answers, #start-in-minutes) + .cl-section {
+:root[data-theme='light'] :is(#agent-teams-that-power-your-apps, #small-context-big-answers) + .cl-section {
     border-top-color: transparent;
 }
 
