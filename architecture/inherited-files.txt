@@ -65,6 +65,7 @@ packages/components/credentials/AzureCognitiveServices.credential.ts
 packages/components/credentials/AzureOpenAIApi.credential.ts
 packages/components/credentials/AzureRerankerApi.credential.ts
 packages/components/credentials/BaiduApi.credential.ts
+packages/components/credentials/BoxOAuth2.credential.ts
 packages/components/credentials/BraveSearchApi.credential.ts
 packages/components/credentials/CerebrasApi.credential.ts
 packages/components/credentials/ChatflowApi.credential.ts
@@ -268,6 +269,8 @@ packages/components/nodes/documentloaders/Airtable/Airtable.ts
 packages/components/nodes/documentloaders/Airtable/airtable.svg
 packages/components/nodes/documentloaders/ApifyWebsiteContentCrawler/ApifyWebsiteContentCrawler.ts
 packages/components/nodes/documentloaders/ApifyWebsiteContentCrawler/apify-symbol-transparent.svg
+packages/components/nodes/documentloaders/Box/Box.ts
+packages/components/nodes/documentloaders/Box/box.svg
 packages/components/nodes/documentloaders/BraveSearchAPI/BraveSearchAPI.ts
 packages/components/nodes/documentloaders/BraveSearchAPI/brave.svg
 packages/components/nodes/documentloaders/Cheerio/Cheerio.ts
@@ -592,6 +595,15 @@ packages/components/src/agentflowv2Generator.ts
 packages/components/src/agents.ts
 packages/components/src/anthropicUtils.ts
 packages/components/src/awsToolsUtils.ts
+packages/components/src/box/box.test.ts
+packages/components/src/box/errors.ts
+packages/components/src/box/extract.ts
+packages/components/src/box/http.ts
+packages/components/src/box/index.ts
+packages/components/src/box/messages.ts
+packages/components/src/box/nodeCall.ts
+packages/components/src/box/operations.ts
+packages/components/src/box/types.ts
 packages/components/src/error.ts
 packages/components/src/flow-regression.windows-placeholder.test.ts
 packages/components/src/followUpPrompts.test.ts
@@ -740,6 +752,10 @@ packages/node-pack-tools-mcp/nodes/tools/AWSSNS/awssns.svg
 packages/node-pack-tools-mcp/nodes/tools/Arxiv/Arxiv.ts
 packages/node-pack-tools-mcp/nodes/tools/Arxiv/arxiv.png
 packages/node-pack-tools-mcp/nodes/tools/Arxiv/core.ts
+packages/node-pack-tools-mcp/nodes/tools/Box/Box.tools.test.ts
+packages/node-pack-tools-mcp/nodes/tools/Box/Box.ts
+packages/node-pack-tools-mcp/nodes/tools/Box/box.svg
+packages/node-pack-tools-mcp/nodes/tools/Box/core.ts
 packages/node-pack-tools-mcp/nodes/tools/BraveSearchAPI/BraveSearchAPI.ts
 packages/node-pack-tools-mcp/nodes/tools/BraveSearchAPI/brave.svg
 packages/node-pack-tools-mcp/nodes/tools/CodeInterpreterE2B/CodeInterpreterE2B.ts
@@ -1972,6 +1988,7 @@ packages/ui/src/views/evaluations/ChartLatency.jsx
 packages/ui/src/views/evaluations/ChartPassPrnt.jsx
 packages/ui/src/views/evaluations/ChartTokens.jsx
 packages/ui/src/views/evaluations/CreateEvaluationDialog.jsx
+packages/ui/src/views/evaluations/CreateEvaluationDialog.test.js
 packages/ui/src/views/evaluations/EvalsResultDialog.jsx
 packages/ui/src/views/evaluations/EvaluationResult.jsx
 packages/ui/src/views/evaluations/EvaluationResultSideDrawer.jsx
