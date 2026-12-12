@@ -125,9 +125,9 @@ main:has(.home-intro) .content-panel:has(.home-intro) {
 }
 .home-stage em {
     display: block;
-    font: italic 400 1.26em/0.96 var(--home-serif);
+    font: 810 1.11em/1.08 var(--cuttlely-font-display);
     color: var(--home-blue);
-    letter-spacing: -0.035em;
+    letter-spacing: -0.05em;
 }
 .home-pitch p {
     max-width: min(44vw, 34rem);
