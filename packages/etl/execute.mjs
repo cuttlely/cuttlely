@@ -531,7 +531,10 @@ async function checkStoreCount({ pipeline, spec, store, state, ctx }) {
     else if (!scope.key) reason = scope.reason
     else if (await sharesScope(pipeline.id, scope.key)) reason = 'the namespace is shared with another pipeline'
     if (reason) {
-        if (!pending.length) {
+        // A store with no per-id lookup cannot prove a saved batch. Resume still finishes the cleanup,
+        // which is what those adapters did before the checkpoint existed. A store that can look ids up
+        // must do so before the sweep continues.
+        if (!pending.length || typeof store.missing !== 'function') {
             state.counters.storeCount = { status: 'not verified', reason }
             return { verified: false }
         }
@@ -998,6 +1001,8 @@ async function sweep({ pipeline, run, store, state, control, settings, ctx }) {
         )
         state.checkpoint = { phase: 'sweep', pendingDeleteIds: ids }
         await state.persist(true)
+        const beforeDelete = fault(ctx, 'sweepBeforeDelete')
+        if (beforeDelete === 'crash') throw new CrashSignal('sweepBeforeDelete')
         await retrying(() => store.delete(ids), { maxRetries: settings.maxRetries, signal: control.signal })
         const book = sweepBook(state)
         const checkpointHeld = state.checkpoint
@@ -1261,18 +1266,13 @@ export async function executeRun(runId, { ctx = {}, control = { stopRequested: n
 
         // The count check runs before the sweep, so a run that fails it deletes nothing. A resumed
         // sweep runs it too. Only the stale batch saved before its vector delete may be missing.
-        // A saved batch with no per-id answer does not continue.
-        const pendingResume = pendingSweepDeletes(state)
+        // A store with no per-id lookup still continues: that answer is not available, and the
+        // checkpoint may have been saved before any vector was deleted.
         const counted = await checkStoreCount({ pipeline, spec, store, state, ctx })
         if (counted.mismatch) throw new EtlError('store_count_mismatch', mismatchText(counted.mismatch))
-        if (counted.unverified || (pendingResume.length && !counted.verified)) {
+        if (counted.unverified) {
             await restoreFingerprints(pipeline.id, run.id, fingerprintsBefore)
-            throw new EtlError(
-                'store_count_unverified',
-                counted.unverified
-                    ? unverifiedText(counted.unverified)
-                    : 'store_count_unverified: a resumed sweep already deleted a stale batch, and the store could not show which recorded vectors are still present. Previous fingerprints are kept, no stale vectors were deleted, and the served version is unchanged.'
-            )
+            throw new EtlError('store_count_unverified', unverifiedText(counted.unverified))
         }
         if (counted.warning) await state.event('warn', 'store', counted.warning)
         if (state.boxHold.size) {
