@@ -25,5 +25,8 @@
         "@expressive-code/core": {
             "postcss-nested": "^7.0.2"
         }
+    },
+    "devDependencies": {
+        "ultrahtml": "1.7.0"
     }
 }

@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
+import { parse, TEXT_NODE, walkSync } from 'ultrahtml'
 import { answer } from '../src/data/bakery-run.mjs'
 import { anchor, towers } from '../src/data/brands.mjs'
 import { demoLibrary, productContent } from '../src/data/product-content.mjs'
@@ -186,9 +187,12 @@ test('the first interactive example connects the Grasp chart, illustrative agent
     const sql = tutorial.match(/SELECT id AS opportunity_name[\s\S]*?LIMIT 100/)[0]
     const code = demo.match(/<pre[^>]*id="sales-query"[^>]*>([\s\S]*?)<\/pre>/)?.[1]
     assert.ok(code)
+    let queryText = ''
+    walkSync(parse(code), (node) => {
+        if (node.type === TEXT_NODE) queryText += node.value
+    })
     assert.equal(
-        code
-            .replace(/<[^>]+>/g, '')
+        queryText
             .replaceAll('&gt;', '>')
             .replaceAll(/&(?:lt|#x3C);/gi, '<')
             .replaceAll('&#39;', "'"),
