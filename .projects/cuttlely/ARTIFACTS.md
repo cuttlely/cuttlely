@@ -1,3 +1,9 @@
+## Native delivery evidence
+
+-   [Node CI](../../.github/workflows/main.yml) retains `verification-<head>-<attempt>` for seven days. The local equivalents are `.verify/verify-report.json` and `.verify/verify-summary.md`. A merge-build archive is a one-day input to browser and queue tests.
+-   [Gate rules](../../scripts/ci-gate.mjs), [failure fixtures](../../scripts/ci-gate.test.mjs), [provider recovery](../../packages/etl/check/sweep-recovery.mjs) and [setup journey](../../packages/server/cypress/e2e/setup/first-run.cy.js) define the regression cases.
+-   [Image promotion](../../scripts/promote-image.mjs) compares each tag against the digest tested in the release run. The [release guide](../../docs/releases.md) covers manual preparation, publication and operator acceptance.
+
 ## Box connector
 
 -   [Box](../../docs/how-to/box.md) is the builder guide. The loader is `packages/components/nodes/documentloaders/Box/Box.ts`. Listing, search, read, and optional uploads are `packages/components/src/box/`.

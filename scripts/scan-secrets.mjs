@@ -14,24 +14,18 @@ const PATTERNS = [
     { name: 'xai', re: /(?:^|[^A-Za-z0-9])xai-[A-Za-z0-9_-]{8,}/g },
     { name: 'ghp', re: /ghp_[A-Za-z0-9]{16,}/g },
     { name: 'github_pat', re: /github_pat_[A-Za-z0-9_]{16,}/g },
+    { name: 'npm', re: /npm_[A-Za-z0-9]{36,}/g },
     { name: 'akia', re: /AKIA[0-9A-Z]{16}/g },
     { name: 'postgres-url', re: /postgres(?:ql)?:\/\/[^:\s/]+:[^@\s]+@/gi },
     { name: 'private-key', re: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/g }
 ]
 
-function gitLines(args) {
-    const result = spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' })
-    if (result.status !== 0) return []
-    return result.stdout
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean)
-}
-
 export function trackedAndStagedFiles() {
-    const tracked = gitLines(['ls-files'])
-    const staged = gitLines(['diff', '--name-only', '--cached'])
-    return [...new Set([...tracked, ...staged])]
+    // The index includes staged additions. A broken Git command must never look like an empty scan.
+    const result = spawnSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })
+    if (result.error) throw result.error
+    if (result.status !== 0 || !result.stdout) throw new Error('Could not enumerate the Git index for secret scanning.')
+    return result.stdout.split('\0').filter(Boolean)
 }
 
 export function loadAllowlist(text) {
@@ -91,9 +85,10 @@ function main() {
         const full = path.join(ROOT, file)
         let stat
         try {
-            stat = fs.statSync(full)
-        } catch {
-            continue
+            stat = fs.lstatSync(full)
+        } catch (error) {
+            if (error.code === 'ENOENT') continue
+            throw error
         }
         if (!stat.isFile()) continue
         if (stat.size > MAX_BYTES) {

@@ -82,7 +82,9 @@ const COMPANION_PINS = {
     'docs/how-to/share-and-embed.md': /for a [^ ]+ server/g,
     'docker-compose.yml': /pin the [^ ]+ release image/g
 }
-export const RELEASE_DOC_FILES = [...new Set([...RELEASE_SPOTS.map((spot) => spot.file), ...Object.keys(COMPANION_PINS)])]
+export const RELEASE_DOC_FILES = [
+    ...new Set([...RELEASE_SPOTS.map((spot) => spot.file), ...Object.keys(COMPANION_PINS), '.projects/cuttlely/README.md'])
+]
 
 export function latestStableVersion(changelog) {
     const match = /^## \[(\d+\.\d+\.\d+)\][ \t]+-[ \t]+\d{4}-\d{2}-\d{2}(?:[ \t]|$)/m.exec(changelog)
@@ -95,6 +97,13 @@ export function latestStableVersion(changelog) {
 // Draft headlines sit above the current one with a visible "Upcoming" label. Promote
 // only the requested version; earlier release descriptions and their links retain their dates.
 export function releaseDocText(file, source, previous, version, previousStable = previous) {
+    // Generated release PRs change manifests. Carry a handoff through the normal code gate.
+    if (file === '.projects/cuttlely/README.md') {
+        const marker = 'Source version for this checkout is ' + previous + '.'
+        if (!source.split('\n').includes(marker)) throw new Error('Refresh the project handoff source version before preparing a release.')
+        return source.replace(marker, 'Source version for this checkout is ' + version + '.')
+    }
+
     const cli = file === 'packages/cli/README.md'
     const widget = file === 'packages/chat-widget/README.md'
     const prerelease = version.split('+', 1)[0].includes('-')

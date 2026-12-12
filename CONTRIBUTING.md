@@ -4,7 +4,7 @@
 
 English | [中文](./i18n/CONTRIBUTING-ZH.md)
 
-We appreciate any form of contributions.
+Start with `git status -sb`, check existing pull requests and branch from a freshly fetched `origin/main`. This repository uses the 2.x Native runtime. The [1.x maintenance repository](https://github.com/cuttlely/cuttlely-hermes) has its own release and runtime checks. Agents should start with [AGENTS.md](./AGENTS.md).
 
 Looking for a first change? Start with issues labeled [good first issue](https://github.com/cuttlely/cuttlely/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or [help wanted](https://github.com/cuttlely/cuttlely/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
 
@@ -209,7 +209,7 @@ npx cuttlely-server start --PORT=3000 --DEBUG=true
 
 ## Docs
 
-If your change alters what users see or run, update the matching page under `docs/` and the README section in the same pull request. Docs-only pull requests can run `pnpm verify --fast`.
+If your change alters what users see or run, update the matching page under `docs/` and the README section in the same pull request. Markdown-only pull requests can use the fast path below.
 
 ## Native runtime
 
@@ -220,11 +220,25 @@ Cuttlely maintains the agent execution engine in `packages/harness`. See the [ru
 From a clean Node 24 install:
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
+node scripts/ci-gate.mjs preflight
 pnpm verify
 ```
 
-`pnpm verify` is the check to run before a pull request. A pull request that only changes docs or markdown can use `pnpm verify --fast`. Anything that changes server code, tests, `scripts/verify.mjs`, hooks, package manifests, or `render.yaml` needs the full run. The README section [Contributing](./README.md#contributing) is the same rule. Workflows in `.github/workflows/` are the CI definition.
+Use Linux, Node 24 and the pinned pnpm version. Before a full run, the preflight checks the PostgreSQL client and exercises the file sandbox in a disposable Python process. A missing prerequisite calls for a compatible runner. Keep the sandbox and recovery tests enabled. Start with the smallest reproducer, then commit the change with its tests and affected project notes. Verify the clean commit you intend to push. See [Native runtime prerequisites](./docs/reference/kraken-native-runtime.md#native-distribution-and-workers) for file and upgrade tests.
+
+| Change                                                            | Local gate                                                                     | Ready pull request                                                                             |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| Only `.md` or `.markdown`                                         | `pnpm build && pnpm verify --fast`                                             | Head verification, lint, secret scan, website and link checks                                  |
+| Code, tests, workflows, configuration, mixed or uncertain changes | `pnpm verify`                                                                  | Full head verification plus merge integration with PostgreSQL, ETL recovery and the CLI matrix |
+| CI or release logic                                               | Full gate plus `node --test scripts/ci-gate.test.mjs scripts/release.test.mjs` | Inspect both positive and failure cases. Test publication only with explicit authorization     |
+
+Node CI checks the PR head and tests the proposed merge separately. The stable `build (ubuntu-latest, 24.15.0)` result summarizes the required Node jobs. Review `lint` and all other checks listed by `gh pr checks NUMBER --required`. The broader PostgreSQL matrix, Cypress and queue tests provide additional signals. Inspect failures and document their disposition. A confirmed correctness defect still blocks a merge.
+
+1. Add a focused test for the behavior or failure window. For compound requests, check successful output and refusals. For storage, interrupt before and after the external write and verify recovery, counters and isolation. Keep credentials and customer data out of fixtures.
+2. Update the affected public notes in `.projects/cuttlely/` alongside code. Run the handoff refresh before pushing. Keep the hooks enabled. A tests-only change still needs full verification.
+3. Check `git rev-parse HEAD` against the PR head and `.verify/verify-report.json`. The Node CI summary lists timings. Its seven-day artifact identifies the checked commit and attempt. Inspect the first failing job. Reproduce locally and compare against the base before classifying a failure as environmental. A retry needs a reason.
+4. Refresh a stale base and reverify after any commit change. When approved to merge, use `gh pr merge NUMBER --squash --match-head-commit SHA`. Plan releases separately with the [release guide](./docs/releases.md).
 
 The run ends with a timing table of the steps that ran, slowest first, and `.verify/verify-summary.md` keeps each step's time.
 

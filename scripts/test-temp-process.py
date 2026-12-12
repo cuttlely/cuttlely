@@ -1,7 +1,7 @@
 """Test-only Linux child supervision, including detached server descendants.
 
-The private subreaper adopts only this command's orphaned descendants. No host
-process scan, environment reads, privileges or service settings are involved.
+The private subreaper adopts only this command's orphaned descendants. On
+kernels without the children file, only waitable children can be signalled.
 """
 
 import ctypes
@@ -13,14 +13,28 @@ import sys
 import time
 
 
+def is_child(pid):
+    try:
+        os.waitid(os.P_PID, pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+        return True
+    except (ChildProcessError, ProcessLookupError):
+        return False
+
+
 def children():
     path = Path('/proc/self/task') / str(os.getpid()) / 'children'
-    return [int(value) for value in path.read_text().split()]
+    try:
+        return [int(value) for value in path.read_text().split()]
+    except FileNotFoundError:
+        # Some Linux kernels omit CONFIG_CHECKPOINT_RESTORE. Ask the kernel for
+        # proof of parentage, without reading other processes' command lines.
+        # WNOWAIT keeps exited children reserved until the next reap pass.
+        return [int(entry) for entry in os.listdir('/proc') if entry.isdecimal() and is_child(int(entry))]
 
 
 def identity(pid):
     try:
-        return Path('/proc', str(pid), 'stat').read_text().split(') ', 1)[1].split()[19]
+        return Path('/proc', str(pid), 'stat').read_text().rsplit(') ', 1)[1].split()[19]
     except (OSError, IndexError):
         return None
 
@@ -35,16 +49,15 @@ def retire():
                 if os.waitpid(-1, os.WNOHANG)[0] == 0:
                     break
             except ChildProcessError:
-                break
+                # Only ECHILD proves that no detached descendants remain.
+                return
         owned = children()
-        if not owned:
-            return
         now = time.monotonic()
         if now > deadline:
             raise RuntimeError('Test descendants did not stop; preserving their temporary root.')
         for pid in owned:
             start = identity(pid)
-            if start is None or pid not in children() or identity(pid) != start:
+            if start is None or not is_child(pid) or identity(pid) != start:
                 continue
             token = (pid, start)
             if now >= graceful or token not in sent:
@@ -69,7 +82,7 @@ def main():
         nonlocal interrupted
         interrupted = interrupted or signum
         if (process is not None and leader_start is not None and process.poll() is None
-                and process.pid in children() and identity(process.pid) == leader_start):
+                and is_child(process.pid) and identity(process.pid) == leader_start):
             try:
                 os.kill(process.pid, signum)
             except ProcessLookupError:

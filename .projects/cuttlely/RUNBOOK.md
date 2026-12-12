@@ -53,7 +53,7 @@ pnpm build   # a fresh checkout needs it before `pnpm verify --fast` and the pre
 ```
 
 -   One concern per pull request, against `main`. Commit messages are one plain sentence describing the user-visible change, then a short body.
--   **Gate (D27).** A docs-only change runs `pnpm build && pnpm verify --fast`. Anything else runs the full `pnpm verify` on the exact head you will merge. If the head moves, run it again.
+-   **Gate (D27).** A Markdown-only change runs `pnpm build && pnpm verify --fast`. Anything else runs the full `pnpm verify` on the exact head you will merge. If the head moves, run it again.
 -   **Keep up with `main`.** If `main` moved while your pull request was open, merge `origin/main` into your branch and re-run the gate. Do not rewrite a pushed branch and do not force-push.
 -   **Merge.** Squash-merge, pinned to the head you verified: `gh pr merge <n> --squash --match-head-commit <sha>`.
 -   **Hooks stay on.** Do not use `git push --no-verify`. `CUTTLELY_SKIP_VERIFY=1` and `CUTTLELY_SKIP_HANDOFF_CHECK=1` exist for emergencies and never replace the gate.
@@ -85,6 +85,14 @@ node packages/etl/check.mjs --stress   # adds a generated 1,000,000-row CSV and 
 ```
 
 `node harness/check.mjs` and `node etl/check.mjs` still run those checks for one release. `packages/harness/check.mjs` loads `crypto-js` through `packages/server`, so it needs `pnpm install`. It uses mocked agent runtime and model calls and a temporary `CUTTLELY_DATA_DIR`. The model-error masking case requires the built components credential reader, whose imports also require the versioning build. A Calculator case prints `skip` when its built node is absent.
+
+## Inspect CI evidence
+
+Run `node scripts/ci-gate.mjs preflight` before a full verification. It checks `psql` and loads the same Landlock and seccomp policy as the CSV and workbook sampler in a disposable process. If the kernel cannot support that policy, use a compatible Linux runner. Keep the tests enabled. A focused rerun can confirm the cause. It cannot be combined with earlier partial results to claim the full gate passed.
+
+Run `gh pr view NUMBER --json headRefOid,baseRefName,isDraft` followed by `gh pr checks NUMBER --required` and `gh pr checks NUMBER`. Check the current head after reviewing any rerun. In Node CI, `verify` uses the exact head and `integration` uses the proposed merge. The build context rejects failed jobs and unexpected skips. Check the first failed dependency and the timing summary. A cancelled older attempt has no bearing on a later successful run of the same required checks.
+
+For a local report from a clean verified commit, run `SOURCE_SHA=$(git rev-parse HEAD) GATE_MODE=full node scripts/ci-gate.mjs validate`. Use `fast` only for Markdown. A skipped step makes a custom run partial. Run `node --test scripts/ci-gate.test.mjs scripts/release.test.mjs` for gate changes and `node packages/etl/check/sweep-recovery.mjs` for the isolated provider crash cases. Review unresolved failures before a merge. Follow [release checks](../../docs/releases.md#qualify-a-deployment) for a separately authorized rollout.
 
 ## Local verify
 

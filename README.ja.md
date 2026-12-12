@@ -363,7 +363,7 @@ Harness Prime が質問を分けました。`baker` が注文の値段を出し�
 
 <a id="contributing"></a>
 
-[CONTRIBUTING.md](./CONTRIBUTING.md) と [ソースからビルドして開発サーバーを動かす](./docs/how-to/from-source.md) を参照してください。プルリクエストの前に、Node 24 で `pnpm verify` を実行してください。セキュリティの報告は [SECURITY.md](./SECURITY.md) へ。モジュールの境界マップは [ARCHITECTURE.md](./ARCHITECTURE.md) にあります。
+[CONTRIBUTING.md](./CONTRIBUTING.md) と [ソースからビルドして開発サーバーを動かす](./docs/how-to/from-source.md) を参照してください。プルリクエストの前に、Node 24 で `pnpm verify` を実行してください。[マージ時のチェックと Markdown のみの変更の簡易検証](./CONTRIBUTING.md#verify-before-a-pull-request)も参照してください。セキュリティの報告は [SECURITY.md](./SECURITY.md) へ。モジュールの境界マップは [ARCHITECTURE.md](./ARCHITECTURE.md) にあります。
 
 ## 概要とクレジット
 

@@ -66,6 +66,7 @@ export const STEPS = [
             // Keep those files serial so they do not compete for a small runner's CPU.
             '--test-concurrency=1',
             path.join(ROOT, 'scripts', 'verify.test.mjs'),
+            path.join(ROOT, 'scripts', 'ci-gate.test.mjs'),
             path.join(ROOT, 'scripts', 'test-temp.test.mjs'),
             path.join(ROOT, 'scripts', 'build-node-manifests.test.mjs'),
             path.join(ROOT, 'scripts', 'native-executor-provisioning.test.mjs'),
@@ -724,7 +725,7 @@ function main() {
     const report = {
         head,
         node: process.version,
-        mode: parsed.fast ? 'fast' : 'full',
+        mode: parsed.skip.size ? 'partial' : parsed.fast ? 'fast' : 'full',
         ok: !problem,
         error: problem,
         steps: []

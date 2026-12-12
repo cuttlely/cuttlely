@@ -12,7 +12,8 @@ if [[ -r /etc/apt/sources.list.d/ubuntu.sources ]]; then
 fi
 sudo apt-get "${apt_sources[@]}" update -q
 sudo apt-get "${apt_sources[@]}" install -qy --no-install-recommends python3-pip python3-pg8000 python3-cryptography \
-    libseccomp2 ripgrep poppler-utils fonts-dejavu-core fonts-inter fonts-noto-core
+    postgresql-client libseccomp2 ripgrep poppler-utils fonts-dejavu-core fonts-inter fonts-noto-core
+node scripts/ci-gate.mjs preflight
 /usr/bin/python3 -I -c 'import pg8000.native, sqlite3; from cryptography.hazmat.primitives.ciphers.aead import AESGCM; assert hasattr(sqlite3.Connection, "serialize")'
 /usr/bin/python3 scripts/install-native-file-decoder.py "$assets/files"
 /usr/bin/python3 scripts/install-native-report-assets.py "$assets/reports"

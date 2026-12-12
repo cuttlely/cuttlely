@@ -10,6 +10,7 @@ import { tally } from './check/lib.mjs'
 
 await import('./check/correctness.mjs')
 await import('./check/failure.mjs')
+await import('./check/sweep-recovery.mjs')
 await import('./check/hardening.mjs')
 await import('./check/migration.mjs')
 await import('./check/workspace.mjs')

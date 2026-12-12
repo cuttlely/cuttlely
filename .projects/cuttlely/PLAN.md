@@ -1,3 +1,9 @@
+## Native pipeline acceptance
+
+1. Review the exact-head artifact and merge integration on a ready code PR. Compare a Markdown-only PR, a mixed change and a cancelled run against the [verification matrix](../../CONTRIBUTING.md#verify-before-a-pull-request).
+2. Confirm that the required status names still match branch rules. Compare time to feedback, full wall time and retries by job before tightening further. Keep larger browser and compatibility suites advisory until their reliability and failure ownership are established.
+3. With release authorization, use a manual `ci-` image to rehearse digest promotion, registry pulls and rollback. Confirm stable tags remain unchanged. Qualify customer workloads separately in their authorized environments.
+
 ## Import verification acceptance
 
 Qualify the explicit missing-sample approval on the final source, merge through normal checks, and verify an isolated full export import on the deployed candidate. Check wrong-credential refusal, connection repair, manual approval, exact-draft publication and unchanged runtime guard enforcement. Source comparison confirms the missing action is shared by the native and 1.x import implementations; a maintenance backport requires its own validation and is not yet applied.
@@ -166,7 +172,7 @@ The [disk storage inventory](../../docs/reference/disk-storage-inventory.md) map
 
 1. **Auth / SSO SCIM review.** Phase A ([#352](https://github.com/cuttlely/cuttlely/pull/352)), generic OIDC ([#359](https://github.com/cuttlely/cuttlely/pull/359)) and database-session convergence with always-available owner recovery ([#360](https://github.com/cuttlely/cuttlely/pull/360)) are on `main` and shipped in 1.4.9. Phase C SCIM v2 provisioning is on `main` ([#361](https://github.com/cuttlely/cuttlely/pull/361)) and ships in 1.5.0. Phase D remains.
 2. **Orchestrate live test.** The `external_chat` route is built (D101). The live tenant check in the architect's section 2.12 is a separate run: no tunnel or tenant from the PR1 builder.
-3. **After v1.0.1.** Check whether GitHub Actions runs on pull requests, and if it does, decide whether it joins the merge gate (OPEN). Repository settings for the release are still to turn on (OPEN).
+3. See the Native pipeline acceptance checklist above for current merge and release checks.
 4. **Live checks that need real credentials.** A live credentialed run on `CUTTLELY_HARNESS_QUEUE=external` before switching its default; a live ETL run against a hosted vector store; a live upload-harness turn on a large file. Use a maintainer's test credentials.
 5. **Later.** The canvas card look: both compact and classic cards are offered (`CANVAS_CARD_LOOK`); decide after the first release whether classic stays. The dedicated analyst node. A builder UI for harness credentials and MCP servers.
 6. **Hand-picked questions for the other stores.** Chat question history and `questionIds` are on the drafts check API, and the Publish dialog can choose from that list. Recorded form, webhook, and schedule inputs, and harness turns, are not listed yet. The execution table and the harness session table do not yet have the keyset index those lists would use.
