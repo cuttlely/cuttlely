@@ -6,7 +6,7 @@ Source version for this checkout is 2.1.0.
 
 Confirm `git status -sb` and `git log -1 --oneline`. Use `node -p "require('./package.json').version"` to check the source version. Check the remote base, open issues and related PRs. This checkout targets 2.x Native. Keep 1.x maintenance work in its own repository. Start with [agent instructions](../../AGENTS.md), the [verification matrix](../../CONTRIBUTING.md#verify-before-a-pull-request) and [runbook](./RUNBOOK.md#working-on-a-change).
 
-Use [STATUS](./STATUS.md) for published and deployed evidence. The source version above follows release preparation and can be ahead of publication. For CI changes read [D137](./DECISIONS.md#d137-verify-each-ready-pr-and-promote-the-tested-image).
+Use [STATUS](./STATUS.md) for published and deployed evidence. The source version above follows release preparation and can be ahead of publication. For CI changes read [D138](./DECISIONS.md#d138-parallel-verification-and-local-feedback) and [D137](./DECISIONS.md#d137-verify-each-ready-pr-and-promote-the-tested-image).
 
 For Kraken's Cuttlely 2.0 docs, website and messaging, start with the [canonical brand architecture and rollout checklist](../../docs/reference/brand-architecture.md). `website/src/data/brands.mjs` is the shared brand registry; `brand-artwork.mjs` connects existing repository mascots to product splashes and cards. The five towers are composable domains united by CUTTLELY. The website uses the approved 2.0 launch presentation; artifact publication still follows the protected release process.
 

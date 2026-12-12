@@ -1,6 +1,6 @@
 ## Reading a green check
 
-A PR head and its synthetic merge are separate revisions. Record both where relevant. A skipped child can otherwise turn a downstream check green. Keep the aggregate condition and its failure tests together. Cypress once collected only commented suites. Check executed tests, especially after edits to discovery or authentication. On Linux the temporary-root supervisor requires proof that all descendants have exited, including when the kernel omits the optional children listing.
+Compare elapsed time using the Actions timestamps. The parallel report adds the durations of the three groups within `verify-test`. Counting that sum as elapsed time inflates the wait. A PR head and its synthetic merge are separate revisions. Record both where relevant. A skipped child can otherwise turn a downstream check green. Keep the aggregate condition and its failure tests together. Cypress once collected only commented suites. Check executed tests, especially after edits to discovery or authentication. On Linux the temporary-root supervisor requires proof that all descendants have exited, including when the kernel omits the optional children listing.
 
 ## Optional interpretation and run status
 
