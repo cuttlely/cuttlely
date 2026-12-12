@@ -195,3 +195,22 @@ test('the first interactive example connects the Grasp chart, illustrative agent
         sql
     )
 })
+
+test('the cover leads to the working examples and every chapter has a unique destination', (t) => {
+    const file = path.join(site, 'dist/index.html')
+    if (!fs.existsSync(file)) return t.skip('build the website to check chapter navigation')
+    const html = fs.readFileSync(file, 'utf8')
+    const chapters = html.match(/<nav aria-label="Explore Cuttlely"[^>]*>([\s\S]*?)<\/nav>/)?.[1]
+    assert.ok(chapters)
+    const ids = [...chapters.matchAll(/href="#([^"]+)"/g)].map(([, id]) => id)
+    assert.deepEqual(ids, ['business-intelligence', 'workspace', 'bakery-run', 'anatomy-of-intelligence', 'integrations'])
+    for (const id of ids) assert.equal(html.split(`id="${id}"`).length, 2, id)
+    const hero = html.match(/<div class="home-stage"[^>]*>([\s\S]*?)<\/h1>/)?.[1]
+    // Astro serializes the empty decorative alt attribute as a bare HTML attribute.
+    assert.match(hero, /<img[^>]*\salt(?:="")?(?=\s|>)[^>]*>/)
+    assert.match(hero, /fetchpriority="high"/)
+    assert.match(hero, /srcset=/)
+    const cover = html.match(/<div class="home-stage"[^>]*>([\s\S]*?)<nav aria-label="Explore Cuttlely"/)?.[1]
+    assert.match(cover, /<img[^>]*cuttlefish-engraving[^>]*>/)
+    assert.match(cover, /<img[^>]*cuttlely-grasp-analytics[^>]*>/)
+})

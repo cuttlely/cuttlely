@@ -1,8 +1,6 @@
 ---
 import { Code } from 'astro:components'
 import CopyButton from './CopyButton.astro'
-import { towers } from '../data/brands.mjs'
-import BrandIcon from './BrandIcon.astro'
 
 // Match the tested dataset and the five qualifying deals in dashflows-tutorials.md.
 const query = `SELECT id AS opportunity_name,
@@ -15,10 +13,10 @@ WHERE stage = 'Won'
 ORDER BY id
 LIMIT 100`
 const sales = [
-    { region: 'AMER', color: '#7955f6', deals: [{ id: 'd01', cents: 2025 }, { id: 'd02', cents: 1250 }] },
-    { region: 'EMEA', color: '#0cbab1', deals: [{ id: 'd03', cents: 1500 }] },
+    { region: 'AMER', color: '#244bd5', deals: [{ id: 'd01', cents: 2025 }, { id: 'd02', cents: 1250 }] },
+    { region: 'EMEA', color: '#24a798', deals: [{ id: 'd03', cents: 1500 }] },
     { region: 'APJ', color: '#5195fd', deals: [{ id: 'd04', cents: 0 }] },
-    { region: 'Unassigned', color: '#ffb64c', deals: [{ id: 'd05', cents: 175 }] }
+    { region: 'Unassigned', color: '#ee8c50', deals: [{ id: 'd05', cents: 175 }] }
 ].map(group => ({ ...group, total: group.deals.reduce((sum, deal) => sum + deal.cents, 0) }))
 const money = (cents: number) => '$' + (cents / 100).toFixed(2)
 const sum = (groups: typeof sales) => groups.reduce((acc, group) => acc + group.total, 0)
@@ -31,9 +29,9 @@ const tutorial = '/docs/how-to/dashflows-tutorials/'
 
 <section id="business-intelligence" aria-labelledby="data-title">
     <div class="context" id="ask-your-database-in-plain-english">
-        <div class="eyebrow"><BrandIcon icon={towers.find(tower => tower.slug === 'grasp')!.icon} /> Grasp Dashflows</div>
-        <h2 id="data-title">Which region won the most new business?</h2>
-        <p>Describe the dashboard you want. Grasp drafts it from tested SQL. Review the calculation before sharing it with your team.</p>
+        <div class="eyebrow">01 &nbsp; / &nbsp; Grasp Dashflows</div>
+        <h2 id="data-title">Which region <em>won the most?</em></h2>
+        <p>Start with a sales question. See how the agents divide the work, check the SQL and open a region to inspect the deals.</p>
         <a href={tutorial}>Build this dashboard <span aria-hidden="true">→</span></a>
     </div>
     <fieldset>
@@ -95,19 +93,13 @@ const tutorial = '/docs/how-to/dashflows-tutorials/'
 
 <style>
     section {
-        background: var(--sl-color-black);
-        box-shadow: 0 20px 56px -25px #09133730;
-        border: 1px solid var(--home-rule);
-        border-radius: 1.1rem;
-        padding: clamp(1.25rem, 3vw, 3rem);
+        padding-block: var(--chapter-space);
         display: grid;
         grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
         column-gap: 5%;
         position: relative;
-        margin-top: calc(-1 * var(--overlap));
-        scroll-margin-top: calc(var(--sl-nav-height) + 1rem);
     }
-    .context { align-self: center; scroll-margin-top: calc(var(--sl-nav-height) + 1rem); }
+    .context { align-self: start; }
     .eyebrow {
         display: flex;
         gap: .6rem;
@@ -117,11 +109,11 @@ const tutorial = '/docs/how-to/dashflows-tutorials/'
         color: var(--sl-color-text-accent);
         letter-spacing: .08em;
     }
-    .eyebrow :global(svg) { width: 1.65rem; height: 1.65rem; }
+    em { color: var(--home-blue); }
     h2 {
-        font-size: clamp(2rem,3vw,2.85rem);
+        font: 400 clamp(3.4rem,5.3vw,5.25rem)/.98 var(--home-serif);
         letter-spacing: -.035em;
-        line-height: 1.06;
+        max-width: 12ch;
         text-wrap: balance;
         margin-block: 1.1rem;
     }
@@ -180,14 +172,14 @@ const tutorial = '/docs/how-to/dashflows-tutorials/'
     details[open] summary::before { transform: rotate(45deg); }
     summary:hover, details[open] summary { color: var(--sl-color-text-accent); }
     summary strong { text-align: right; }
-    .bar, i { display: block; background: var(--home-paper); height: .9rem; }
+    .bar, i { display: block; background: var(--home-paper); height: .78rem; }
     i { background: var(--sl-color-text-accent); }
     ul { list-style: none; padding: .55rem .9rem; margin: 0 0 .8rem; background: var(--home-paper); }
     .share { margin: -.35rem 0 .7rem; font-size: .8rem; color: var(--sl-color-gray-3); text-align: right; }
     li { display: flex; justify-content: space-between; padding-block: .2rem; }
-    @media (max-width: 60rem) { section { grid-template-columns: minmax(0, 1fr); gap: 1.7rem; } .donut strong { font-size: 1.8rem; } }
+    @media (max-width: 60rem) { section { grid-template-columns: minmax(0, 1fr); gap: 1.7rem; } h2 {max-width: none;} .donut strong { font-size: 1.8rem; } }
     @media (max-width: 38rem) {
-        section { padding: 1rem; }
+        h2 {font-size: 3rem;}
         label { font-size: .83rem; padding-inline: .6rem; }
         .split { grid-template-columns: 1fr; gap: 1rem; }
         .donut { width: 9rem; margin: .4rem auto; }
