@@ -1,4 +1,8 @@
 ---
+import { Image } from 'astro:assets'
+import { brandArtwork } from '../data/brand-artwork.mjs'
+import OceanCurrent from './OceanCurrent.astro'
+import RegionalSalesExample from './RegionalSalesExample.astro'
 import { Icon } from '@astrojs/starlight/components'
 import CopyButton from './CopyButton.astro'
 import ProductPreview from './ProductPreview.astro'
@@ -9,26 +13,23 @@ const version = releaseVersion()
 ---
 
 <section class="home-intro not-content" aria-labelledby="_top">
-    <div class="home-pitch">
-        <a class="home-label source-link" href={`${REPO_URL}?ref=home-hero`}><Icon name="github" size="1.45em" /> Open source <span>/</span> Apache 2.0</a>
-        <h1 id="_top" class="cl-display cl-hero-title">Build AI agents that work <span>together.<svg class="home-wires" viewBox="0 0 240 100" preserveAspectRatio="none" aria-hidden="true" fill="none" stroke-width="2">
-            <path stroke="currentColor" d="M0 50H46C133 50 94 9 179 9H240"/>
-            <path stroke="#8670ed" d="M0 50H240"/>
-            <path stroke="#3685d9" d="M0 50H46C133 50 94 91 179 91H240"/>
-            <circle cx="6" cy="50" r="5" stroke="currentColor"/>
-            <circle cx="235" cy="9" r="4" stroke="currentColor"/>
-            <circle cx="235" cy="50" r="4" stroke="#8670ed"/>
-            <circle cx="235" cy="91" r="4" stroke="#3685d9"/>
-        </svg></span></h1>
-        <p>Describe the job. Cuttlely drafts a team you can edit on the canvas, test with real questions and run as an API on your servers.</p>
-        <div class="home-actions">
-            <a class="cl-button cl-button-primary" href="/quickstart/?ref=home-hero">Get Started <Icon name="right-arrow" size="1.1em" /></a>
-            <a class="home-tour" href="/platform-tour/#watch-a-team-resolve-a-complaint">
-                <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 2l11 7L4 16z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"/></svg>
-                Watch the demo
-            </a>
+    <div class="home-stage">
+        <OceanCurrent />
+        <div class="home-pitch">
+            <a class="home-label source-link" href={`${REPO_URL}?ref=home-hero`}><Icon name="github" size="1.45em" /> Cuttlely {version} <span>/</span> Open source</a>
+            <h1 id="_top" class="cl-display cl-hero-title">Build AI agents<br/> and dashboards<br/> <span>on your data.</span></h1>
+            <p>Give each agent its own tools. Test how they work together. Turn verified SQL queries into dashboards your team can explore, all on your own servers.</p>
+            <div class="home-actions">
+                <a class="cl-button cl-button-primary" href="/quickstart/?ref=home-hero">Get Started <Icon name="right-arrow" size="1.1em" /></a>
+                <a class="home-tour" href="/platform-tour/#watch-a-team-resolve-a-complaint">
+                    <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 2l11 7L4 16z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"/></svg>
+                    Watch the demo
+                </a>
+            </div>
         </div>
+        <Image class="grasp-art" src={brandArtwork['grasp-analytics'].image} alt="" widths={[320, 560, 840, 1120]} sizes="(max-width: 47.99rem) 260px, (max-width: 90rem) 45vw, 600px" loading="eager" fetchpriority="high" />
     </div>
+    <RegionalSalesExample />
     <ProductPreview />
     <div class="home-setup">
         <div class="home-install" role="group" aria-label="Start Cuttlely with one command">

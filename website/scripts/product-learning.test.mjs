@@ -165,3 +165,33 @@ test('the live example agrees with the pickup hours in the recorded API response
     const comparison = html.match(/<figure class="home-compare">([\s\S]*?)<\/figure>/)?.[1]
     assert.match(comparison, /Live[\s\S]+<mark>7 AM<\/mark>[\s\S]+Draft[\s\S]+<mark>8 AM<\/mark>/)
 })
+
+test('the first interactive example connects the Grasp chart, illustrative agent trace and tutorial SQL', (t) => {
+    const file = path.join(site, 'dist/index.html')
+    if (!fs.existsSync(file)) return t.skip('build the website to check the sales example')
+    const html = fs.readFileSync(file, 'utf8')
+    const demo = html.match(/<section id="business-intelligence"[\s\S]*?<\/section>/)?.[0]
+    assert.ok(demo && html.indexOf(demo) < html.indexOf('name="product-screen"'))
+    assert.deepEqual(
+        [...demo.matchAll(/<input[^>]*name="sales-view"[^>]*value="(.*?)"/g)].map((match) => match[1]),
+        ['dashboard', 'trace', 'sql']
+    )
+    const content = visibleText(demo).replace(/\s+/g, ' ')
+    assert.match(content, /\$49\.50/)
+    assert.match(content, /Illustrative agent trace/)
+    assert.ok(demo.includes('id="ask-your-database-in-plain-english"'))
+    assert.match(content, /66\.2% of the total/)
+    assert.match(content, /A recorded zero/)
+    const tutorial = fs.readFileSync(path.join(repo, 'docs/how-to/dashflows-tutorials.md'), 'utf8')
+    const sql = tutorial.match(/SELECT id AS opportunity_name[\s\S]*?LIMIT 100/)[0]
+    const code = demo.match(/<pre[^>]*id="sales-query"[^>]*>([\s\S]*?)<\/pre>/)?.[1]
+    assert.ok(code)
+    assert.equal(
+        code
+            .replace(/<[^>]+>/g, '')
+            .replaceAll('&gt;', '>')
+            .replaceAll(/&(?:lt|#x3C);/gi, '<')
+            .replaceAll('&#39;', "'"),
+        sql
+    )
+})

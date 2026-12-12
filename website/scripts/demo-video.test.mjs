@@ -464,9 +464,10 @@ test('the homepage demonstrates the product before the five towers and retains t
     const home = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8')
     const src = readFileSync(new URL('../src/pages/platform-tour.astro', import.meta.url), 'utf8')
     const css = readFileSync(new URL('../src/styles/site.css', import.meta.url), 'utf8')
+    const sales = readFileSync(new URL('../src/components/RegionalSalesExample.astro', import.meta.url), 'utf8')
     assert.deepEqual(
-        [...home.matchAll(/<section id="([^"]+)"/g)].map((match) => match[1]),
-        ['bakery-run', 'test-every-change-before-it-goes-live', 'business-intelligence', 'anatomy-of-intelligence', 'start-in-minutes']
+        [...(sales + home).matchAll(/<section id="([^"]+)"/g)].map((match) => match[1]),
+        ['business-intelligence', 'bakery-run', 'test-every-change-before-it-goes-live', 'anatomy-of-intelligence', 'start-in-minutes']
     )
     const integration = home.indexOf('<FlowIntegrations compact />')
     const towerSection = home.slice(home.indexOf('<section id="anatomy-of-intelligence"'), integration)
@@ -2128,9 +2129,9 @@ test('a clip slot with parked sources still counts as ready to play', () => {
     assert.equal(source.removed, false)
 })
 
-test('the homepage opens on product screenshots with native controls and a single eager preview', () => {
+test('the homepage pairs the sales example with native screenshot controls and a single eager preview', () => {
     const hero = readFileSync(new URL('../src/components/Hero.astro', import.meta.url), 'utf8')
-    assert.ok(hero.includes('<ProductPreview />'))
+    assert.match(hero, /<RegionalSalesExample \/>[\s\S]*<ProductPreview \/>/)
     const gallery = readFileSync(new URL('../src/components/ProductPreview.astro', import.meta.url), 'utf8')
     const registry = readFileSync(new URL('../src/data/product-screenshots.mjs', import.meta.url), 'utf8')
     for (const file of ['team', 'workflow', 'scores', 'dashflows']) {

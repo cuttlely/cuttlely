@@ -1,0 +1,40 @@
+---
+// Two ribbons share a horizon. Offset each contour along the bend to give the current depth.
+const contours = Array.from({length: 26}, (_, i) => i)
+const flecks = Array.from({length: 60}, (_, i) => ({
+    x: 720 + (i * 479 % 905), y: 28 + (i * i * 139 % 601), r: i % 3 + 0.6
+}))
+---
+<svg class="currents" viewBox="0 0 1600 740" preserveAspectRatio="none" aria-hidden="true" fill="none">
+    <defs>
+        <linearGradient id="tide" x1="0" x2="1" y1="0" y2="0">
+            <stop stop-color="#804bff" stop-opacity=".3"/>
+            <stop offset=".33" stop-color="#7e57ff" stop-opacity=".08"/>
+            <stop offset=".56" stop-color="#704dff"/>
+            <stop offset=".81" stop-color="#20b5ed"/>
+            <stop offset="1" stop-color="#70fcff"/>
+        </linearGradient>
+        <path id="glint" d="M0 -11Q1 -1 8 0Q1 1 0 11Q-1 1 -8 0Q-1 -1 0 -11" fill="#bcf7ff"/>
+    </defs>
+    <g stroke="url(#tide)" stroke-width="1">
+        {contours.map(i => <path opacity={.83-i*.022} d={`M-20 ${610+i*5} C380 ${800-i*5} 612 ${747+i*6} 884 ${463+i*6} S1338 ${502-i*14} 1650 ${43+i*12}`} />)}
+        {contours.map(i => <path opacity={.58-i*.018} d={`M540 766 Q755 ${541-i*6} 1075 ${558-i*3} T1660 ${294+12*i}`} />)}
+    </g>
+    {flecks.map(({x,y,r}) => <circle cx={x} cy={y} r={r} fill="#8edcff" opacity={.7-r*.18}/>)}
+    <use href="#glint" x="898" y="203"/><use href="#glint" x="1440" y="133"/>
+    <use href="#glint" x="1352" y="484"/><use href="#glint" x="797" y="458"/>
+</svg>
+<style>
+    .currents {
+        position: absolute;
+        inset: 0 auto 0 50%;
+        transform: translateX(-50%);
+        width: max(100vw, 100%);
+        height: 100%;
+        pointer-events: none;
+        z-index: -1;
+    }
+    @media (max-width: 47.99rem) {
+        .currents { width: 210%; height: 47%; top: auto; left: 0; }
+    }
+</style>

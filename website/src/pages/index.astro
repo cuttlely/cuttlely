@@ -3,7 +3,6 @@ import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
 import { Code } from 'astro:components'
 import { Image } from 'astro:assets'
 import { Icon } from '@astrojs/starlight/components'
-import RegionalSalesExample from '../components/RegionalSalesExample.astro'
 import BrandIcon from '../components/BrandIcon.astro'
 import CopyButton from '../components/CopyButton.astro'
 import FlowIntegrations from '../components/FlowIntegrations.astro'
@@ -68,49 +67,32 @@ const guides = [
             </div>
         </section>
 
-        <div class="home-proof">
-            <section id="test-every-change-before-it-goes-live" class="home-pair home-check" aria-labelledby="check-title">
-                <div>
-                    <span id="ab-test-every-change-before-it-goes-live" class="cl-anchor" aria-hidden="true"></span>
-                    <span id="ship-changes-safely-draft-compare-publish-roll-back" class="cl-anchor" aria-hidden="true"></span>
-                    <p class="home-label">Anchor · Release checks</p>
-                    <h2 id="check-title">Catch the answer that changed.</h2>
-                    <p>Run the same questions against your live flow and a draft. Here the draft cuts an hour off Saturday pickup.</p>
-                    <p>Save those questions as a test set and require a passing score before publishing.</p>
-                    <div class="home-links">
-                        <a href="/docs/how-to/versioning/#check-recent-questions-before-you-publish">Compare versions</a>
-                        <a href="/docs/how-to/evaluations/">Set a passing score</a>
-                    </div>
+        <section id="test-every-change-before-it-goes-live" class="home-pair home-check" aria-labelledby="check-title">
+            <div>
+                <span id="ab-test-every-change-before-it-goes-live" class="cl-anchor" aria-hidden="true"></span>
+                <span id="ship-changes-safely-draft-compare-publish-roll-back" class="cl-anchor" aria-hidden="true"></span>
+                <p class="home-label">Anchor · Release checks</p>
+                <h2 id="check-title">Catch the answer that changed.</h2>
+                <p>Run the same questions against your live flow and a draft. Here the draft cuts an hour off Saturday pickup.</p>
+                <p>Save those questions as a test set and require a passing score before publishing.</p>
+                <div class="home-links">
+                    <a href="/docs/how-to/versioning/#check-recent-questions-before-you-publish">Compare versions</a>
+                    <a href="/docs/how-to/evaluations/">Set a passing score</a>
                 </div>
-                <figure class="home-compare">
-                    <figcaption>How early can I pick up my order on Saturday?</figcaption>
-                    <div><span>Live</span> <p>Pickup starts at <mark>7 AM</mark>.</p></div>
-                    <div><span>Draft</span> <p>Pickup starts at <mark>8 AM</mark>.</p></div>
-                    <small>Bakery helper · 1 of 4 answers changed</small>
-                </figure>
-            </section>
-
-            <section id="business-intelligence" class="home-pair home-data" aria-labelledby="data-title">
-                <div>
-                    <span id="ask-your-database-in-plain-english" class="cl-anchor" aria-hidden="true"></span>
-                    <p class="home-label">Grasp · Dashflows</p>
-                    <h2 id="data-title">Trace a sales total back to the deals.</h2>
-                    <p>Save a tested, read-only PostgreSQL query. Teammates can use it to build charts with a wizard or ask AI to draft a dashboard.</p>
-                    <p>Expand a region to see the deals behind its total. Try APJ to see why a recorded zero matters.</p>
-                    <div class="home-links">
-                        <a href="/docs/how-to/dashflows-tutorials/">Build the sales dashboard</a>
-                        <a href="/docs/how-to/dashflows/#reusable-sql-datasets">Write the SQL</a>
-                    </div>
-                </div>
-                <RegionalSalesExample />
-            </section>
-        </div>
+            </div>
+            <figure class="home-compare">
+                <figcaption>How early can I pick up my order on Saturday?</figcaption>
+                <div><span>Live</span> <p>Pickup starts at <mark>7 AM</mark>.</p></div>
+                <div><span>Draft</span> <p>Pickup starts at <mark>8 AM</mark>.</p></div>
+                <small>Bakery helper · 1 of 4 answers changed</small>
+            </figure>
+        </section>
 
         <section id="anatomy-of-intelligence" class="home-pair home-directory" aria-labelledby="anatomy-title">
             <div>
                 <span id="five-towers" class="cl-anchor" aria-hidden="true"></span>
                 <span id="tools-your-teams-use" class="cl-anchor" aria-hidden="true"></span>
-                <Image src={brandArtwork.primary.image} width={168} height={168} alt="" loading="lazy" />
+                <Image src={brandArtwork['chromata-conductor'].image} width={168} height={168} alt="" loading="lazy" />
                 <p class="home-label">{lifecycleActions}</p>
                 <h2 id="anatomy-title">{platform.headline}</h2>
                 <p>{platform.positioning} Start with a single chatflow in Studio. Add a team in Chromata when the work calls for specialists, or use Grasp to build a dashboard directly from SQL.</p>
