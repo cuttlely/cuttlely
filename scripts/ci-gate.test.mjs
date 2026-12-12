@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import { checkRunner, docsOnly, gateMode, validateReport } from './ci-gate.mjs'
 import { promote } from './promote-image.mjs'
 import { loadAllowlist, scanText } from './scan-secrets.mjs'
+import { combineShards, lanes, quickPlan, shardPlan } from './verify-plan.mjs'
 import { STEPS } from './verify.mjs'
 
 const yaml = createRequire(import.meta.url)('js-yaml')
@@ -36,7 +37,7 @@ test('only an unambiguous Markdown-only PR can take the fast path', () => {
         assert.ok(args.includes('--no-renames') && args.includes('-z'))
         return 'docs/foo.md\0'
     }
-    assert.equal(gateMode('pull_request', diff), 'fast')
+    assert.equal(gateMode('pull_request', diff), 'quick')
     assert.equal(
         gateMode('pull_request', (_, args) => (args.includes('HEAD^2') ? 'a.js\0' : diff(_, args))),
         'full'
@@ -81,7 +82,7 @@ test('the required build context rejects cancellation and missing jobs, includin
         INTEGRATION: 'success',
         CLI: 'success'
     }
-    const fast = { ...full, MODE: 'fast', INTEGRATION: 'skipped', CLI: 'skipped' }
+    const fast = { ...full, MODE: 'quick', INTEGRATION: 'skipped', CLI: 'skipped' }
     assert.deepEqual(Object.keys(step.env).sort(), Object.keys(full).sort())
     for (const valid of [full, fast]) {
         assert.equal(run(valid), 0)
@@ -186,4 +187,113 @@ test('the native preflight checks both dependencies before expensive asset build
         assert.deepEqual(calls, ['psql', '/usr/bin/python3'])
         assert.equal(existsSync(root), false)
     }
+})
+
+test('runtime Markdown, package fixtures and ambiguous paths require full verification', () => {
+    for (const file of ['packages/harness/playbook.md', 'scripts/fixture.md', 'docs/../runtime.md', 'tools/example.md']) {
+        assert.equal(docsOnly([file]), false, file)
+    }
+})
+
+test('quick and shard reports never replace full verification', () => {
+    const steps = quickPlan(STEPS).map(({ name }) => ({ name, status: 'pass' }))
+    const report = { head, node: 'v24.15.0', mode: 'quick', ok: true, steps }
+    validateReport(report, head, 'quick')
+    assert.throws(() => validateReport(report, head, 'full'))
+    assert.throws(() => validateReport({ ...report, mode: 'full' }, head, 'full'))
+    assert.throws(() => validateReport({ ...report, steps: steps.slice(1) }, head, 'quick'))
+    assert.ok(steps.some((s) => s.name === 'secrets'))
+    assert.ok(!steps.some((s) => s.name === 'build'))
+    for (const args of [
+        ['--quick', '--skip', 'lint'],
+        ['--quick', '--shard', 'compile'],
+        ['--shard', 'fake'],
+        ['--shard', 'compile', '--fast']
+    ]) {
+        const result = spawnSync(process.execPath, ['scripts/verify.mjs', '--owned-temp-child', ...args], { encoding: 'utf8' })
+        assert.equal(result.status, 1)
+        assert.match(result.stderr, /Cannot combine|Unknown verification shard/)
+    }
+})
+
+test('every full command and test file runs once, with the original flags and environment', () => {
+    assert.deepEqual(['compile', ...jobs.shard.strategy.matrix.lane], lanes)
+    assert.equal(jobs.shard.strategy['fail-fast'], false)
+    assert.deepEqual(jobs.verify.needs, ['changes', 'compile', 'shard'])
+    for (const job of [jobs.compile, jobs.shard]) {
+        assert.equal(job.env.SOURCE_SHA, jobs.verify.env.SOURCE_SHA)
+        assert.equal(job.steps[0].with.ref, '${{ env.SOURCE_SHA }}')
+    }
+    assert.ok(jobs.shard.steps.some((s) => s.with?.['artifact-ids'] === '${{ needs.compile.outputs.compiled }}'))
+    const assigned = lanes.flatMap((lane) => shardPlan(STEPS, lane))
+    for (const step of STEPS) {
+        const matches = assigned.filter((s) => s.name === step.name)
+        if (step.name !== 'verify-test') assert.deepEqual(matches, [step])
+        else {
+            assert.deepEqual(matches.flatMap((s) => s.args.slice(2)).sort(), step.args.slice(2).sort())
+            for (const m of matches) {
+                assert.deepEqual(m.args.slice(0, 2), step.args.slice(0, 2))
+                assert.equal(m.command, step.command)
+                assert.deepEqual(m.env, step.env)
+            }
+        }
+    }
+    assert.throws(() => shardPlan([...STEPS, { name: 'unassigned' }], 'compile'))
+})
+
+test('assembling the full report rejects missing, stale, overlapping and unsuccessful work', () => {
+    const node = 'v24.15.0'
+    const runId = '42'
+    const reports = lanes.map((lane) => ({
+        lane,
+        mode: 'shard',
+        head,
+        node,
+        runId,
+        ok: true,
+        steps: shardPlan(STEPS, lane).map(({ name, files }) => ({ name, files, status: 'pass', durationMs: 10 }))
+    }))
+    const combine = (parts) => combineShards(STEPS, parts, head, node, runId)
+    const full = combine(structuredClone(reports).reverse())
+    validateReport(full, head, 'full')
+    assert.equal(full.steps.find((s) => s.name === 'verify-test').durationMs, 30)
+    const cases = [
+        (parts) => parts.pop(),
+        (parts) => parts.push(parts[0]),
+        (parts) => (parts[0].head = 'b'.repeat(40)),
+        (parts) => (parts[0].runId = '1'),
+        (parts) => (parts[0].node = 'v24.16.0'),
+        (parts) => (parts[0].ok = false),
+        (parts) => (parts[0].mode = 'partial'),
+        (parts) => (parts[0].steps[0].status = 'skip'),
+        (parts) => parts[1].steps[0].files.pop(),
+        (parts) => parts[1].steps[0].files.push('extra.test.mjs'),
+        (parts) => parts.at(-1).steps.reverse()
+    ]
+    for (const change of cases) {
+        const parts = structuredClone(reports)
+        change(parts)
+        assert.throws(() => combine(parts))
+    }
+})
+
+test('a cancelled or skipped compile or shard job cannot satisfy the full gate', () => {
+    const step = jobs.verify.steps.find((s) => s.env?.SHARD)
+    const run = (env) => spawnSync('bash', ['-eo', 'pipefail', '-c', step.run], { env }).status
+    for (const mode of ['quick', 'full']) {
+        const result = mode === 'quick' ? 'skipped' : 'success'
+        const env = { GATE_MODE: mode, CHANGES: 'success', COMPILE: result, SHARD: result }
+        assert.equal(run(env), 0)
+        for (const key of Object.keys(env))
+            for (const value of ['success', 'skipped', 'cancelled', 'failure', ''])
+                if (value !== env[key]) assert.notEqual(run({ ...env, [key]: value }), 0)
+    }
+})
+
+test('only local quick lint can use the content cache', () => {
+    const lint = (steps) => steps.find((s) => s.name === 'lint')
+    assert.ok(lint(quickPlan(STEPS, '')).args.includes('--cache'))
+    assert.deepEqual(lint(quickPlan(STEPS, 'true')).args, ['lint'])
+    assert.deepEqual(lint(shardPlan(STEPS, 'runtime')).args, ['lint'])
+    assert.deepEqual(lint(STEPS).args, ['lint'])
 })

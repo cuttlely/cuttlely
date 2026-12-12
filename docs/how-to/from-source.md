@@ -220,16 +220,9 @@ node scripts/ci-gate.mjs preflight
 pnpm verify
 ```
 
-`pnpm verify` is the check every pull request passes. It lints, typechecks, builds, runs the unit tests, starts a real server for a smoke test, checks an upgrade from older data, and more. It ends with a table of step timings, slowest first, then `pnpm verify passed (full)`, and `.verify/verify-summary.md` lists each step with its time. An image or video file over 5 MB fails the run unless it is in `scripts/media-size.allowlist`, which is only for files committed before that check.
+`pnpm verify` runs the full checks for code changes locally. It lints, typechecks, builds, runs the unit tests, starts a real server for a smoke test, checks an upgrade from older data, and more. It ends with a table of step timings, slowest first, then `pnpm verify passed (full)`, and `.verify/verify-summary.md` lists each step with its time. An image or video file over 5 MB fails the run unless it is in `scripts/media-size.allowlist`, which is only for files committed before that check.
 
-For changes confined to Markdown, use the shorter run.
-
-```bash
-pnpm build
-pnpm verify --fast
-```
-
-The short run uses the existing workspace build. [Verify before a pull request](../../CONTRIBUTING.md#verify-before-a-pull-request) has the rule for which run a change needs.
+The pre-push hook runs `pnpm verify --quick` without a build. It writes `.verify/quick-report.json`. Ready code PRs run the full plan across isolated runners. [Verify before a pull request](../../CONTRIBUTING.md#verify-before-a-pull-request) covers documentation changes and required evidence.
 
 Verification isolates temporary files for each run and removes them after success or failure, leaving other runs and existing folders alone. On Linux it uses Python 3 to stop surviving test processes before cleanup. The reports in `.verify/` remain available after the temporary files are removed.
 
