@@ -21,6 +21,8 @@
             "@cuttlely/components/etl-engine": ["nodes/etl/engine.ts"],
             "@cuttlely/components/handler": ["src/handler.ts"],
             "@cuttlely/components/google-utils": ["src/google-utils.ts"],
+            "@cuttlely/components/box": ["src/box/index.ts"],
+            "@cuttlely/components/box/extract": ["src/box/extract.ts"],
             "@cuttlely/components/openApiSpec": ["src/openApiSpec.ts"],
             "@cuttlely/components/httpSecurity": ["src/httpSecurity.ts"],
             "@cuttlely/components/moderation": ["nodes/moderation/Moderation.ts"],
