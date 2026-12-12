@@ -88,6 +88,8 @@ node packages/etl/check.mjs --stress   # adds a generated 1,000,000-row CSV and 
 
 ## Inspect CI evidence
 
+Run `node scripts/ci-gate.mjs preflight` before a full verification. It checks `psql` and loads the same Landlock and seccomp policy as the CSV and workbook sampler in a disposable process. If the kernel cannot support that policy, use a compatible Linux runner. Keep the tests enabled. A focused rerun can confirm the cause. It cannot be combined with earlier partial results to claim the full gate passed.
+
 Run `gh pr view NUMBER --json headRefOid,baseRefName,isDraft` followed by `gh pr checks NUMBER --required` and `gh pr checks NUMBER`. Check the current head after reviewing any rerun. In Node CI, `verify` uses the exact head and `integration` uses the proposed merge. The build context rejects failed jobs and unexpected skips. Check the first failed dependency and the timing summary. A cancelled older attempt has no bearing on a later successful run of the same required checks.
 
 For a local report from a clean verified commit, run `SOURCE_SHA=$(git rev-parse HEAD) GATE_MODE=full node scripts/ci-gate.mjs validate`. Use `fast` only for Markdown. A skipped step makes a custom run partial. Run `node --test scripts/ci-gate.test.mjs scripts/release.test.mjs` for gate changes and `node packages/etl/check/sweep-recovery.mjs` for the isolated provider crash cases. Review unresolved failures before a merge. Follow [release checks](../../docs/releases.md#qualify-a-deployment) for a separately authorized rollout.

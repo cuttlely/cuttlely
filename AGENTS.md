@@ -24,6 +24,6 @@ Check the exact commit and the merge result. A draft, cancelled run, partial rep
 
 -   Inbound API/SDK authorization changes follow [Access keys](./docs/reference/access-keys.md). Keep provider credentials and public share transports separate. New principals grant nothing; run the access-key execution fixtures and route tests alongside the full verification gate. Rollout defaults to `INBOUND_ACCESS_V2=off`.
 
--   Before a push or a pull request, run `pnpm verify` on Node 24. Only Markdown changes qualify for `pnpm build && pnpm verify --fast`. Tests, workflows, hooks and mixed changes require full verification.
+-   Before a full run, check the Linux file sandbox and PostgreSQL client with `node scripts/ci-gate.mjs preflight`. Before a push or a pull request, run `pnpm verify` on Node 24. Only Markdown changes qualify for `pnpm build && pnpm verify --fast`. Tests, workflows, hooks and mixed changes require full verification.
 -   When project state changes, update `.projects/cuttlely/` in the same change. Before a push or a pull request, run the `refresh-project-handoff` skill once. Read all ten required files completely in contiguous pages before editing handoff files; retain observed page text and coverage evidence. The notes are public: no secrets, personal names, private hosts, machine paths, customer data, or business notes.
 -   Never commit or print secrets: model keys, tokens, `.cuttlely/`, or any `.env` file.
