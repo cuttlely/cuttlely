@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
-import { docsOnly, gateMode, validateReport } from './ci-gate.mjs'
+import { checkRunner, docsOnly, gateMode, validateReport } from './ci-gate.mjs'
 import { promote } from './promote-image.mjs'
 import { loadAllowlist, scanText } from './scan-secrets.mjs'
 import { STEPS } from './verify.mjs'
@@ -157,4 +157,33 @@ test('npm token findings contain only the location and kind', () => {
     const value = 'npm_' + 'x'.repeat(36)
     const hits = scanText('example', 'first line\n' + value, loadAllowlist(''))
     assert.deepEqual(hits, [{ file: 'example', line: 2, pattern: 'npm' }])
+})
+
+test('the native preflight checks both dependencies before expensive asset builds, even if one is missing', () => {
+    const setup = readFileSync(new URL('./setup-native-verification.sh', import.meta.url), 'utf8')
+    assert.match(setup, /postgresql-client[^\n]*\nnode scripts\/ci-gate.mjs preflight[\s\S]*install-native-file-decoder/)
+    for (const fail of ['psql', '/usr/bin/python3', 'both', 'neither']) {
+        const calls = []
+        let root
+        const probe = (tool, args, opts) => {
+            root = opts.cwd
+            calls.push(tool)
+            if (fail === tool || fail === 'both') throw new Error('private output')
+            if (tool === 'psql') assert.deepEqual(args, ['--version'])
+            else assert.match(args[2], /from confine import confine; confine/)
+        }
+        if (fail === 'neither') checkRunner(probe)
+        else
+            assert.throws(
+                () => checkRunner(probe),
+                (error) => {
+                    assert.equal(error.message.includes('private output'), false)
+                    assert.equal(error.message.includes('psql'), fail !== '/usr/bin/python3')
+                    assert.equal(error.message.includes('Landlock'), fail !== 'psql')
+                    return true
+                }
+            )
+        assert.deepEqual(calls, ['psql', '/usr/bin/python3'])
+        assert.equal(existsSync(root), false)
+    }
 })

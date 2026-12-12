@@ -220,11 +220,12 @@ Cuttlely maintains the agent execution engine in `packages/harness`. See the [ru
 From a clean Node 24 install:
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
+node scripts/ci-gate.mjs preflight
 pnpm verify
 ```
 
-Use Linux, Node 24 and the pinned pnpm version. Install with `pnpm install --frozen-lockfile`. Start with the smallest reproducer, then commit the change with its tests and affected project notes. Verify the clean commit you intend to push. See [Native runtime prerequisites](./docs/reference/kraken-native-runtime.md#native-distribution-and-workers) for file and upgrade tests.
+Use Linux, Node 24 and the pinned pnpm version. Before a full run, the preflight checks the PostgreSQL client and exercises the file sandbox in a disposable Python process. A missing prerequisite calls for a compatible runner. Keep the sandbox and recovery tests enabled. Start with the smallest reproducer, then commit the change with its tests and affected project notes. Verify the clean commit you intend to push. See [Native runtime prerequisites](./docs/reference/kraken-native-runtime.md#native-distribution-and-workers) for file and upgrade tests.
 
 | Change                                                            | Local gate                                                                     | Ready pull request                                                                             |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |

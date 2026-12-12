@@ -1,8 +1,10 @@
 // Shared by Node CI, Docker and release preparation. A partial verification is never merge evidence.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, readFileSync } from 'node:fs'
-import { pathToFileURL } from 'node:url'
+import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { STEPS } from './verify.mjs'
 
 export function docsOnly(files) {
@@ -18,6 +20,36 @@ export function gateMode(event, git = execFileSync) {
         if (!diff.endsWith('\0') || !docsOnly(diff.slice(0, -1).split('\0'))) return 'full'
     }
     return 'fast'
+}
+
+// Run the actual sampler policy in a disposable child. No database connections or worker assets needed.
+export function checkRunner(run = execFileSync) {
+    const failures = []
+    const cwd = mkdtempSync(join(tmpdir(), 'native-check-'))
+    const probe = (tool, args, message) => {
+        try {
+            run(tool, args, { cwd, timeout: 10000, stdio: 'pipe' })
+        } catch (error) {
+            failures.push(message + ' (' + (error.code || 'exit ' + error.status) + ')')
+        }
+    }
+    try {
+        probe('psql', ['--version'], 'Install the PostgreSQL client and put psql on PATH')
+        const worker = fileURLToPath(new URL('../packages/harness/runtime/managed-files/', import.meta.url))
+        probe(
+            '/usr/bin/python3',
+            [
+                '-IB',
+                '-c',
+                'import sys; from pathlib import Path; sys.path.insert(0,sys.argv[1]); from confine import confine; confine(Path.cwd(), None, None)',
+                worker
+            ],
+            'The file sandbox requires Linux with Landlock ABI 3+, libseccomp2 and /usr/bin/python3'
+        )
+    } finally {
+        rmSync(cwd, { recursive: true, force: true })
+    }
+    if (failures.length) throw new Error(failures.join('\n'))
 }
 
 export function validateReport(report, sha, mode) {
@@ -36,7 +68,15 @@ export function validateReport(report, sha, mode) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-    if (process.argv[2] === 'classify') {
+    if (process.argv[2] === 'preflight') {
+        try {
+            checkRunner()
+            console.log('PostgreSQL client and native file sandbox ready')
+        } catch (error) {
+            console.error(error.message)
+            process.exitCode = 1
+        }
+    } else if (process.argv[2] === 'classify') {
         const mode = gateMode(process.env.GITHUB_EVENT_NAME)
         console.log('Verification mode', mode)
         appendFileSync(process.env.GITHUB_OUTPUT, `code=${mode === 'full'}\nmode=${mode}\n`)
@@ -45,5 +85,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         assert.equal(head, process.env.SOURCE_SHA)
         validateReport(JSON.parse(readFileSync('.verify/verify-report.json', 'utf8')), head, process.env.GATE_MODE)
         console.log('Verified', head, process.env.GATE_MODE)
-    } else throw new Error('Expected classify or validate')
+    } else throw new Error('Expected preflight, classify or validate')
 }
