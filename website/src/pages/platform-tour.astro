@@ -1,11 +1,12 @@
 ---
 // The Cuttlely platform walkthrough. Every claim here comes from the README, the docs or SECURITY.md.
 import path from 'node:path'
+import { curl, answer } from '../data/bakery-run.mjs'
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
 import { Code, Icon } from '@astrojs/starlight/components'
 import ZoomableImage from '../components/ZoomableImage.astro'
 import careAnswer from '../content/docs/docs/images/try-the-demo/customer-care-answer.png'
-import analystChat from '../content/docs/docs/images/harnesses/canvas-chat-analyst.png'
+import { productScreenshots } from '../data/product-screenshots.mjs'
 import serverSettings from '../content/docs/docs/images/server-settings/server-settings-all.png'
 import scimOperations from '../content/docs/docs/images/auth-sso/scim-operations.png'
 import { platform } from '../data/brands.mjs'
@@ -18,20 +19,6 @@ import { REPO_URL } from '../../scripts/site-config.mjs'
 // Resolved when the page renders. import.meta.url is the bundled chunk by then, so the site root is the build's cwd.
 const publicDir = path.resolve(process.cwd(), 'public')
 const mediaUrl = (urlPath: string) => versionedMedia(urlPath, publicDir)
-
-const curl = `curl -s http://localhost:43117/api/v1/prediction/<chatflow-id> \\
-  -H "Authorization: Bearer $CUTTLELY_API_KEY" \\
-  -H "Content-Type: application/json" \\
-  -d '{"question": "How much are two croissants and a sourdough loaf, and can I pick them up on Monday?"}' \\
-  | jq '{text, agents: [.agents[] | {name, task}]}'`
-
-const answer = `{
-    "text": "Two croissants and a sourdough loaf cost $14.00. However, you cannot pick them up on Monday because the bakery is closed; pick up is possible Tuesday to Sunday from 7:00 to 15:00.",
-    "agents": [
-        { "name": "baker", "task": "How much are two croissants and a sourdough loaf?" },
-        { "name": "orders", "task": "Can I pick up two croissants and a sourdough loaf on Monday?" }
-    ]
-}`
 
 type ToolVideo = { slug: string; length: string; label: string }
 const tools: { title: string; text: string; href: string; video: ToolVideo }[] = [
@@ -276,8 +263,8 @@ const installs = [
             </div>
             <figure class="cl-shot">
                 <ZoomableImage
-                    src={analystChat}
-                    alt="A harness canvas with its test chat open. The run card says Harness Prime sent work to analyst. The answer is a table of open tasks: draft agenda, open, and send invites, open."
+                    src={productScreenshots.team.image}
+                    alt={productScreenshots.team.alt}
                     widths={[640, 960, 1440]}
                     sizes="(min-width: 68rem) 560px, 100vw"
                 />
@@ -358,7 +345,7 @@ const installs = [
                     with two specialists, <code>baker</code> and <code>orders</code>.
                 </p>
                 <p class="cl-note">
-                    Put the team behind a chatflow with one Harness card and publish it. With access-key enforcement enabled, create a key in <strong>Access Keys</strong>,
+                    Put the team behind a chatflow with one Harness card and publish it. Set <code>CUTTLELY_FLOW_ID</code> to the chatflow ID and <code>CUTTLELY_API_KEY</code> to its API key. With access-key enforcement enabled, create a key in <strong>Access Keys</strong>,
                     grant the chatflow and its referenced Harness with <code>predict</code> and <code>harness:run</code>, and set the flow private in <strong>API Endpoint</strong>.
                     New keys start with no grants or scopes. <a href="/docs/reference/access-keys/">Enforcement defaults to off</a>; validate migration on a restored backup and compare shadow decisions before enabling it.
                     Existing keys keep working without rotation.

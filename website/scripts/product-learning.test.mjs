@@ -3,6 +3,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
+import { parse, TEXT_NODE, walkSync } from 'ultrahtml'
+import { answer } from '../src/data/bakery-run.mjs'
 import { anchor, towers } from '../src/data/brands.mjs'
 import { demoLibrary, productContent } from '../src/data/product-content.mjs'
 import { visibleText } from './check-site.mjs'
@@ -108,4 +110,111 @@ test('each built product page retains capabilities, assigned demos and actionabl
         for (const tutorial of content.tutorials) assert.ok(html.includes(`href="${tutorial.href}"`), `${tower.name}: ${tutorial.title}`)
         assert.ok(html.includes(`href="${content.walkthrough.href}"`), `${tower.name}: starting tutorial`)
     }
+})
+
+test('the built homepage has four labeled previews, one eager screenshot and a full-size fallback per view', (t) => {
+    const file = path.join(site, 'dist/index.html')
+    if (!fs.existsSync(file)) return t.skip('build the website to check the product previews')
+    const html = fs.readFileSync(file, 'utf8')
+    const gallery = html.match(/<fieldset class="preview[^"]*"[^>]*>([\s\S]*?)<\/fieldset>/)?.[1]
+    assert.ok(gallery)
+    const views = [...gallery.matchAll(/<input\b[^>]*id="screen-([^"]+)"[^>]*>([\s\S]*?)<\/figure>/g)]
+    assert.deepEqual(
+        views.map(([, name]) => name),
+        ['team', 'canvas', 'scores', 'dashboard']
+    )
+    for (const [index, [markup, name, figure]] of views.entries()) {
+        assert.ok(figure.includes(`for="screen-${name}"`))
+        assert.equal(/<input[^>]*\bchecked\b/.test(markup), index === 0)
+        assert.match(figure, /<a[^>]+href="\/_astro\/[^"]+"[^>]*>\s*<img/)
+        assert.ok(figure.includes(`loading="${index === 0 ? 'eager' : 'lazy'}"`))
+        assert.match(figure, /href="\/docs\/how-to\//)
+    }
+    assert.doesNotMatch(visibleText(html), /flowise/i)
+})
+
+test('the regional example reconciles to the tutorial and retains the zero-value deal', (t) => {
+    const file = path.join(site, 'dist/index.html')
+    if (!fs.existsSync(file)) return t.skip('build the website to check the sales example')
+    const demo = fs.readFileSync(file, 'utf8').match(/<section id="business-intelligence"[\s\S]*?<\/section>/)?.[0]
+    assert.ok(demo)
+    const totals = [...demo.matchAll(/<summary\b[^>]*>([\s\S]*?)<\/summary>/g)].map(([, value]) =>
+        visibleText(value).trim().replace(/\s+/g, ' ')
+    )
+    assert.deepEqual(totals, ['AMER $32.75', 'EMEA $15.00', 'APJ $0.00', 'Unassigned $1.75'])
+    assert.match(visibleText(demo), /Deal d04\s+\$0\.00/)
+    assert.equal((demo.match(/<li\b/g) || []).length, 5)
+})
+
+test('the product preview comes before installation on mobile, and example code retains its copy targets', (t) => {
+    const file = path.join(site, 'dist/index.html')
+    if (!fs.existsSync(file)) return t.skip('build the website to check the homepage')
+    const html = fs.readFileSync(file, 'utf8')
+    const preview = html.indexOf('name="product-screen"')
+    assert.ok(preview > 0 && preview < html.indexOf('id="cl-hero-npx"'))
+    for (const label of ['Request', 'Response']) {
+        assert.ok(html.includes(`data-copy-target="code-${label}"`))
+        assert.ok(html.includes(`id="code-${label}"`))
+    }
+})
+
+test('the live example agrees with the pickup hours in the recorded API response', (t) => {
+    const file = path.join(site, 'dist/index.html')
+    if (!fs.existsSync(file)) return t.skip('build the website to check the homepage')
+    const html = fs.readFileSync(file, 'utf8')
+    assert.match(JSON.parse(answer).text, /Tuesday to Sunday from 7:00/)
+    const comparison = html.match(/<figure class="home-compare">([\s\S]*?)<\/figure>/)?.[1]
+    assert.match(comparison, /Live[\s\S]+<mark>7 AM<\/mark>[\s\S]+Draft[\s\S]+<mark>8 AM<\/mark>/)
+})
+
+test('the first interactive example connects the Grasp chart, illustrative agent trace and tutorial SQL', (t) => {
+    const file = path.join(site, 'dist/index.html')
+    if (!fs.existsSync(file)) return t.skip('build the website to check the sales example')
+    const html = fs.readFileSync(file, 'utf8')
+    const demo = html.match(/<section id="business-intelligence"[\s\S]*?<\/section>/)?.[0]
+    assert.ok(demo && html.indexOf(demo) < html.indexOf('name="product-screen"'))
+    assert.deepEqual(
+        [...demo.matchAll(/<input[^>]*name="sales-view"[^>]*value="(.*?)"/g)].map((match) => match[1]),
+        ['dashboard', 'trace', 'sql']
+    )
+    const content = visibleText(demo).replace(/\s+/g, ' ')
+    assert.match(content, /\$49\.50/)
+    assert.match(content, /Illustrative agent trace/)
+    assert.ok(demo.includes('id="ask-your-database-in-plain-english"'))
+    assert.match(content, /66\.2% of the total/)
+    assert.match(content, /A recorded zero/)
+    const tutorial = fs.readFileSync(path.join(repo, 'docs/how-to/dashflows-tutorials.md'), 'utf8')
+    const sql = tutorial.match(/SELECT id AS opportunity_name[\s\S]*?LIMIT 100/)[0]
+    const code = demo.match(/<pre[^>]*id="sales-query"[^>]*>([\s\S]*?)<\/pre>/)?.[1]
+    assert.ok(code)
+    let queryText = ''
+    walkSync(parse(code), (node) => {
+        if (node.type === TEXT_NODE) queryText += node.value
+    })
+    assert.equal(
+        queryText
+            .replaceAll('&gt;', '>')
+            .replaceAll(/&(?:lt|#x3C);/gi, '<')
+            .replaceAll('&#39;', "'"),
+        sql
+    )
+})
+
+test('the cover leads to the working examples and every chapter has a unique destination', (t) => {
+    const file = path.join(site, 'dist/index.html')
+    if (!fs.existsSync(file)) return t.skip('build the website to check chapter navigation')
+    const html = fs.readFileSync(file, 'utf8')
+    const chapters = html.match(/<nav aria-label="Explore Cuttlely"[^>]*>([\s\S]*?)<\/nav>/)?.[1]
+    assert.ok(chapters)
+    const ids = [...chapters.matchAll(/href="#([^"]+)"/g)].map(([, id]) => id)
+    assert.deepEqual(ids, ['business-intelligence', 'workspace', 'bakery-run', 'anatomy-of-intelligence', 'integrations'])
+    for (const id of ids) assert.equal(html.split(`id="${id}"`).length, 2, id)
+    const hero = html.match(/<div class="home-stage"[^>]*>([\s\S]*?)<\/h1>/)?.[1]
+    // Astro serializes the empty decorative alt attribute as a bare HTML attribute.
+    assert.match(hero, /<img[^>]*\salt(?:="")?(?=\s|>)[^>]*>/)
+    assert.match(hero, /fetchpriority="high"/)
+    assert.match(hero, /srcset=/)
+    const cover = html.match(/<div class="home-stage"[^>]*>([\s\S]*?)<nav aria-label="Explore Cuttlely"/)?.[1]
+    assert.match(cover, /<img[^>]*cuttlefish-engraving[^>]*>/)
+    assert.match(cover, /<img[^>]*cuttlely-grasp-analytics[^>]*>/)
 })

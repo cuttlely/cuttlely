@@ -2,7 +2,6 @@
 import { anchor, chromata, platform } from '../data/brands.mjs'
 import EngineeringManifesto from './EngineeringManifesto.astro'
 
-const onProductPage = Astro.url.pathname === chromata.url
 ---
 
 <section id="execution-modes" class="cl-section" aria-labelledby="execution-modes-title" style={`--mode-router-accent: ${chromata.accent}`}>
@@ -53,7 +52,7 @@ const onProductPage = Astro.url.pathname === chromata.url
     <p>Router is the default for named harness runs. Select Agent Mode with <code>"mode": "agent"</code>. <a href="/developers/#choose-execution-mode">See how to select a mode</a>.</p>
 </section>
 
-<EngineeringManifesto compact={onProductPage} />
+<EngineeringManifesto />
 
 <section id="router-mode" class="cl-section" aria-labelledby="router-mode-title">
     <span id="small-context-big-answers" class="cl-anchor" aria-hidden="true"></span>

@@ -11,14 +11,14 @@ function read(...parts) {
 }
 
 describe('Flowise import page wiring', () => {
-    it('is a site page, only the home hero points at /flowise/, and the header and footer do not', () => {
+    it('is a site page, only the next steps link points at /flowise/, and the header and footer do not', () => {
         assert.equal(fs.existsSync(path.join(SITE, 'src/pages/flowise.astro')), true)
         assert.doesNotMatch(read('src/components/HeaderLinks.astro'), /flowise/i)
         assert.match(read('src/components/PageTitle.astro'), /pathname\.startsWith\('\/flowise\/'\)/)
         assert.doesNotMatch(read('src/components/SiteFooter.astro'), /flowise/i)
         const hero = read('src/components/Hero.astro')
-        assert.match(hero, /href="\/flowise\/"/)
-        assert.match(hero, /Already have flows\? Bring them over/)
+        assert.doesNotMatch(hero, /flowise/i)
+        assert.match(read('src/pages/index.astro'), /<nav aria-label="Next steps">[\s\S]*href="\/flowise\/">Import existing flows<\/a>/)
     })
 
     it('keeps the approved title, pillars, buttons, quickstart, paths, disclaimer, and issue link, and leaves waitlist, unchanged-flows, sequential-agent, and whole-install claims out', () => {

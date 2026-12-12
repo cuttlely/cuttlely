@@ -1,11 +1,6 @@
 ---
 import { anchor, chromata, platform, towers } from '../data/brands.mjs'
 
-interface Props {
-    compact?: boolean
-}
-
-const { compact = false } = Astro.props
 const principles = [
     { label: 'Chromata', href: chromata.url, principle: 'Own the execution.' },
     { label: 'Router Mode', href: '#router-mode', principle: 'Control the execution.' },
@@ -17,7 +12,7 @@ const principles = [
 ]
 ---
 
-<section id="engineering-manifesto" class:list={['manifesto', { compact }]} aria-labelledby="engineering-manifesto-title">
+<section id="engineering-manifesto" class="manifesto" aria-labelledby="engineering-manifesto-title">
     <div class="manifesto-opening">
         <div class="manifesto-statement">
             <h2 id="engineering-manifesto-title">Cuttlely Engineering Manifesto</h2>
@@ -26,39 +21,29 @@ const principles = [
                 <span>Determinism where possible.</span>
             </p>
         </div>
-        {!compact && (
-            <ul class="manifesto-directives">
-                <li>Let models reason.</li>
-                <li>Let software orchestrate.</li>
-                <li>Let evidence establish the facts.</li>
-                <li>Let developers build.</li>
-                <li>Let enterprises retain control.</li>
-            </ul>
-        )}
+        <ul class="manifesto-directives">
+            <li>Let models reason.</li>
+            <li>Let software orchestrate.</li>
+            <li>Let evidence establish the facts.</li>
+            <li>Let developers build.</li>
+            <li>Let enterprises retain control.</li>
+        </ul>
     </div>
 
-    {compact ? (
-        <p>Chromata gives models room to reason. Router Mode schedules specialist work, and eligible direct paths can execute or return source-owned results without a generative rewrite.</p>
-    ) : (
-        <>
-            <p>We believe intelligent applications should not be probabilistic at every layer. Language models should solve problems that require intelligence, while deterministic software should handle responsibilities that demand precision, consistency, efficiency and control.</p>
+    <p>We believe intelligent applications should not be probabilistic at every layer. Language models should solve problems that require intelligence, while deterministic software should handle responsibilities that demand precision, consistency, efficiency and control.</p>
 
-            <table class="manifesto-principles">
-                <caption>This philosophy drives our architecture</caption>
-                <thead><tr><th scope="col">Technology</th><th scope="col">Engineering principle</th></tr></thead>
-                <tbody>
-                    {principles.map(({ label, href, principle }) => (
-                        <tr><th scope="row"><a href={href}>{label}</a></th><td>{principle}</td></tr>
-                    ))}
-                </tbody>
-            </table>
+    <table class="manifesto-principles">
+        <caption>This philosophy drives our architecture</caption>
+        <thead><tr><th scope="col">Technology</th><th scope="col">Engineering principle</th></tr></thead>
+        <tbody>
+            {principles.map(({ label, href, principle }) => (
+                <tr><th scope="row"><a href={href}>{label}</a></th><td>{principle}</td></tr>
+            ))}
+        </tbody>
+    </table>
 
-            <p>In practice, <a href="#router-mode">eligible direct execution</a> can bypass model calls. Scoped context keeps inference focused. <a href="/docs/reference/trusted-outputs/">Trusted output contracts</a> preserve configured source facts, and <a href="/enterprise/#execution-controls">enterprise controls</a> let teams govern access, execution and review.</p>
-            <p class="manifesto-autonomy"><strong>Not everything needs an LLM. Autonomy is a capability, not a requirement.</strong></p>
-        </>
-    )}
-
-    {compact && <p><a href="/#engineering-manifesto">Read the full manifesto</a></p>}
+    <p>In practice, <a href="#router-mode">eligible direct execution</a> can bypass model calls. Scoped context keeps inference focused. <a href="/docs/reference/trusted-outputs/">Trusted output contracts</a> preserve configured source facts, and <a href="/enterprise/#execution-controls">enterprise controls</a> let teams govern access, execution and review.</p>
+    <p class="manifesto-autonomy"><strong>Not everything needs an LLM. Autonomy is a capability, not a requirement.</strong></p>
     <p class="manifesto-promise"><strong>{platform.promise}</strong></p>
 </section>
 
@@ -185,11 +170,6 @@ const principles = [
     .manifesto .manifesto-promise {
         margin-block: 1.25rem 0;
         color: var(--sl-color-text-accent);
-    }
-
-    .compact .manifesto-opening {
-        display: block;
-        margin-block-end: 1rem;
     }
 
     @media (max-width: 48rem) {

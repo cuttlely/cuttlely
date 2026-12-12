@@ -1,21 +1,29 @@
-import canvas from '../../../docs/images/canvas/canvas-side-panel.png'
+import scores from '../assets/workspace/scores.png'
+import canvas from '../assets/workspace/workflow.png'
 import etl from '../../../docs/images/etl/etl-run-done.png'
-import team from '../../../docs/images/harnesses/build-with-ai-built.png'
+import team from '../assets/workspace/team.png'
 import trace from '../../../docs/images/harnesses/harness-run-trace.png'
 import compare from '../../../docs/images/versioning/publish-check-results.png'
 import gate from '../../../docs/images/evaluations/publish-gate-settings.png'
 import analysis from '../../../docs/images/analyst/canvas-chat-sales.png'
-import dashboard from '../../../docs/images/dashflows-regional-overview.png'
+import dashboard from '../assets/workspace/dashflows.png'
 import storage from '../../../docs/images/server-settings/storage-upgrade.png'
 import settings from '../../../docs/images/server-settings/server-settings-all.png'
 
 export const productScreenshots = {
     canvas: {
         image: canvas,
-        title: 'Configure a workflow on the canvas',
-        alt: 'A workflow canvas with a selected card and its configuration side panel.',
-        caption: 'Existing canvas interface. Open a card to inspect and edit its settings.',
-        href: '/docs/how-to/canvas/'
+        title: 'Review an email before it goes out',
+        alt: 'Email approval workflow with branches for sending the reply or returning it to the agent for revision.',
+        caption: 'Pause for human approval before sending an email. A reviewer can return the draft to the agent.',
+        href: '/docs/how-to/canvas/#workflows'
+    },
+    scores: {
+        image: scores,
+        title: 'Check answers against a test set',
+        alt: 'Bakery evaluation with pass rate, tokens, latency and an answer that missed the expected opening time.',
+        caption: 'Find the failed question and compare the expected answer with what the agent said.',
+        href: '/docs/how-to/evaluations/'
     },
     etl: {
         image: etl,
@@ -26,9 +34,9 @@ export const productScreenshots = {
     },
     team: {
         image: team,
-        title: 'Inspect the generated team',
-        alt: 'An agent team canvas generated with Build with AI.',
-        caption: 'Existing team-building interface. Generated roles and connections remain inspectable.',
+        title: 'Connect specialists to different tools',
+        alt: 'Market research team on the canvas. A researcher uses a news API and a sales analyst uses PostgreSQL. Both connect to Harness Prime.',
+        caption: 'Give the researcher a news API and the sales analyst a database. Harness Prime routes the question.',
         href: '/docs/how-to/harnesses/'
     },
     trace: {
@@ -62,8 +70,8 @@ export const productScreenshots = {
     dashboard: {
         image: dashboard,
         title: 'Explore a dashboard with evidence',
-        alt: 'A regional sales dashboard with KPI cards, a regional ACV breakdown and a median deal-size trend.',
-        caption: 'Dashflows dashboard. This showcase uses synthetic values and names, not customer results.',
+        alt: 'Sales dashboard showing pipeline value, booked ACV, retention, deal types and a quarterly trend.',
+        caption: 'Inspect the records behind a chart. This dashboard uses sample sales data.',
         href: '/docs/how-to/dashflows/'
     },
     storage: {

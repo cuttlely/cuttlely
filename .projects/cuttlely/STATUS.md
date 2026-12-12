@@ -170,7 +170,7 @@ Native numeric CSV artifacts carry the decoded UTF-8 byte length used by retaine
 
 ## Cuttlely Agentic Application Lifecycle
 
-The homepage and Platform page introduce the Anatomy of Intelligence and the Cuttlely Agentic Application Lifecycle. The shared registry defines each product’s responsibility. The map places Chromata at the execution core, with one line per surrounding capability. Its caption explains feedback into Studio and the SQWD node is marked optional. The website, canonical documentation and brand previews share the lifecycle message. The release introduction links to the published Cuttlely 2.0.0 artifacts.
+The homepage and Platform page introduce the Anatomy of Intelligence and the Cuttlely Agentic Application Lifecycle. The shared registry defines each product’s responsibility. The Platform page map places Chromata at the execution core, with one line per surrounding capability. Its caption explains feedback into Studio and the SQWD node is marked optional. The website, canonical documentation and brand previews share the lifecycle message. The release introduction links to the published Cuttlely 2.0.0 artifacts.
 
 ## 2.0 release candidate
 
@@ -180,29 +180,29 @@ The tower cards link each mascot and product name to the same product page, with
 
 ## The anatomy of intelligence
 
-The homepage and platform page use “The anatomy of intelligence.” with “Specialized by design. United by Cuttlely.” and the native execution core summary. The homepage keeps the linked map and mascot cards. The platform page shows the six brand identities and actions from the shared registry. Canonical docs, READMEs and reusable launch copy carry the same message.
+The homepage links to each capability through a compact directory. The Platform page carries the linked map, positioning, six brand identities and actions from the shared registry. Canonical docs, READMEs and reusable launch copy carry the same message.
 
 ## Website navigation
 
 The header puts Chromata directly between the Platform menu and Developers, followed by Learn, Docs and Get Started. The desktop Platform flyout links to the platform overview, Enterprise and all five towers, including Chromata. On small screens these routes share a single Menu disclosure with one Chromata entry. Benchmarks is available from Resources in the footer. The footer groups Platform, Resources and Project links, with social channels in a homepage disclosure.
 
-## Streamlined Cuttlely 2.0 homepage
+## Homepage in this checkout
 
-The homepage follows the hero with the interconnected platform map and five mascot cards, then the full Chromata overview, both execution-mode diagrams, the engineering manifesto, the restored MCP and IBM watsonx Orchestrate sections, and a choice of next steps. The manifesto sits directly below the execution-mode comparison. The linked platform walkthrough carries the original case study, technical examples, recordings, operations material and setup guidance. Learn links directly to the customer-care video and case study in the platform walkthrough. The homepage retains older fragment links at the corresponding entry points.
+Four captures of the New UI show agent teams, approval workflows, evaluations and Dashflows using synthetic data. The homepage shares a recorded bakery API example with the platform walkthrough, compares a draft response with the live answer and lets visitors inspect each region in the Dashflows tutorial. The import guide is in Next steps. The MCP guide and IBM watsonx Orchestrate recording follow the platform directory. The linked platform walkthrough carries the original case study, technical examples, recordings, operations material and setup guidance. Learn links directly to the customer-care video and case study in the platform walkthrough. The homepage retains older fragment links at the corresponding entry points.
 
 ## Illustrated how-to guides in the learning library
 
-The ten illustrated cards previously featured under the 1.5 homepage heading now live at `/learn/#featured-guides`, between the recordings and the full how-to index. The homepage links there from its setup section and retains the older bookmark. The changelog records release-specific details.
+The ten illustrated cards previously featured under the 1.5 homepage heading now live at `/learn/#featured-guides`, between the recordings and the full how-to index. The homepage links to the learning library from Next steps and retains the older bookmark. The changelog records release-specific details.
 
 ## Cuttlely Engineering Manifesto
 
-The homepage displays the full manifesto directly below the two execution philosophies. Chromata’s product page carries a shorter version in the same position and links to the full statement. The signature is “Intelligence where necessary. Determinism where possible.” The full version connects the principles to the existing Router Mode, context and tokens, Anchor, product and enterprise guidance. The manifesto uses the site’s existing type, theme tokens and a decorative CSS line motif.
+The Chromata product page hosts the full manifesto immediately below the execution modes. The homepage links to it from Next steps. The signature is “Intelligence where necessary. Determinism where possible.” The full version connects the principles to the existing Router Mode, context and tokens, Anchor, product and enterprise guidance. The manifesto uses the site’s existing type, theme tokens and a decorative CSS line motif.
 
 The website build checked 18,920 links across 111 HTML pages, and 134 website tests passed with 10 skips. Sixteen Chromium and scoped axe checks verified section placement, responsive layout, both themes and keyboard navigation.
 
 ## Chromata Router and Agent Mode on the website
 
-The homepage and Chromata product page compare Router Mode and Agent Mode with responsive diagrams for the usual execution flows and eligible direct tool, Pin First and trusted output paths. Router is the default for named runs. The copy distinguishes runtime-controlled coordination from deterministic shortcuts and model-directed delegation. The developer and enterprise pages link to the named-run request contract, execution controls, run traces and source provenance. Benchmark pages identify the engine comparison separately from mode selection.
+The Chromata product page compares Router Mode and Agent Mode with responsive diagrams for the usual execution flows and eligible direct tool, Pin First and trusted output paths. Router is the default for named runs. The copy distinguishes runtime-controlled coordination from deterministic shortcuts and model-directed delegation. The developer and enterprise pages link to the named-run request contract, execution controls, run traces and source provenance. Benchmark pages identify the engine comparison separately from mode selection.
 
 The checkout was nine commits ahead of the fetched Kraken branch. The website build checked 18,909 links across 111 HTML pages. Website tests passed 134 with 10 skips, and focused runtime tests passed 90 with two skips. Chromium covered 30 page, viewport and theme combinations, keyboard navigation and diagram layout. Twelve scoped axe audits reported no WCAG A/AA violations.
 
@@ -214,11 +214,11 @@ The canonical product and documentation paths are `/anchor/` and `/docs/products
 
 Node 24 built the site and checked 18,877 internal links across 111 pages. The website suite passed 134 tests with 10 skips, and 82 focused repository tests passed. Chromium verified 48 page, viewport and theme combinations, all three previous route redirects and the older brand-reference bookmark.
 
-## Chromata-first Cuttlely 2.0 website on Kraken
+## Historical Cuttlely 2.0 website preview on Kraken
 
-The homepage leads with the Native Agentic Application Platform, powered by Chromata. The five-tower map and mascot cards follow the homepage hero. Chromata’s execution architecture, integration example and historical measurements follow the tower section. Chromata has a dedicated product page and an architecture reference with deployment dependencies. Developer, enterprise, benchmarks and introduction pages are linked from the public site. Short tower URLs are canonical. Existing product and documentation URLs redirect or retain their destinations. The learning library retains all nine narrated recordings and the full how-to index.
+The Kraken preview placed the map, mascot cards and Chromata overview on the homepage. Chromata has a dedicated product page and an architecture reference with deployment dependencies. Developer, enterprise, benchmarks and introduction pages are linked from the public site. Short tower URLs are canonical. Existing product and documentation URLs redirect or retain their destinations. The learning library retains all nine narrated recordings and the full how-to index.
 
-Cuttlely 2.0 is upcoming. The install command currently resolves to the published Cuttlely release, v1.7.17. Supported Chromata integrations pass through the Cuttlely server. Self-hosting is supported and SQWD is the optional managed direction. Dashflows remains Experimental and default-off. Historical measurements retain tested revisions, workloads and the fresh single-client regression. No 2.0 availability, independent Chromata packaging, managed commercial terms or future license has been assumed.
+At that preview, the install command resolved to v1.7.17 and Dashflows was experimental and disabled by default. See the 2.1.0 entry for the current availability. Supported Chromata integrations pass through the Cuttlely server. Self-hosting is supported and SQWD is the optional managed direction. Historical measurements retain tested revisions, workloads and the fresh single-client regression. No 2.0 availability, independent Chromata packaging, managed commercial terms or future license has been assumed.
 
 Validation on Node 24 passed the site build, internal-link checks, 133 website tests with 10 skips, 82 focused repository tests and 96 reduced-motion Chromium page/viewport/theme cases. The browser also verified keyboard navigation, legacy redirects and served documentation, including the Analyst how-to. All nine recordings played with sound. The three rendered curl commands matched the published request contracts against a localhost fixture. Full verification passed lint and stopped on the existing runtime-source rule violation in `scripts/kraken-upgrade.test.mjs`.
 

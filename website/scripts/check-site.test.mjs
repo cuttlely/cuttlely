@@ -36,7 +36,7 @@ const home = `<html><head>${head}<title>${siteTitle}</title><meta name="descript
     .map(({ name, identity, tagline }) => `${name} ${identity} ${tagline}`)
     .join(
         ' '
-    )}</p><a href="/quickstart/?ref=home-hero">Get Started</a><a href="https://github.com/cuttlely/cuttlely?ref=home-hero">Star on GitHub</a><pre>npx cuttlely start</pre><p>Node 20+ and Docker</p><a href="/flowise/">Already have flows? Bring them over</a><p><strong class="cl-hero-release" data-release-version="${releaseVersion()}">New in ${releaseVersion()}:</strong> Roster now connects over the stdio framing the agent runtime uses.</p></div><div class="cl-hero-art"></div><h2 id="ctx">Put your agents on a token diet.</h2><p>In our internal benchmarks, ticking only the needed tables on the PostgreSQL MCP node cut 2,562 tokens to 663.</p><p>Roll back the Live flow in one step</p><p>Copyright 2026 The Cuttlely Authors</p><a href="/docs/#build">Docs</a><section id="integrations"></section></body></html>`
+    )}</p><a href="/quickstart/?ref=home-hero">Get Started</a><a href="https://github.com/cuttlely/cuttlely?ref=home-hero">Star on GitHub</a><pre>npx cuttlely start</pre><p>Node 20+ and Docker</p><a href="/flowise/">Import existing flows</a><p><strong class="cl-hero-release" data-release-version="${releaseVersion()}">New in ${releaseVersion()}:</strong> Roster now connects over the stdio framing the agent runtime uses.</p></div><div class="cl-hero-art"></div><h2 id="ctx">Put your agents on a token diet.</h2><p>In our internal benchmarks, ticking only the needed tables on the PostgreSQL MCP node cut 2,562 tokens to 663.</p><p>Roll back the Live flow in one step</p><p>Copyright 2026 The Cuttlely Authors</p><a href="/docs/#build">Docs</a><section id="integrations"></section></body></html>`
 const tour = `<html><head>${head}</head><body><h2>Put your agents on a token diet.</h2><p>In our internal benchmarks, ticking only the needed tables on the PostgreSQL MCP node cut 2,562 tokens to 663.</p><p>Roll back the Live flow in one step</p><section id="integrations"></section></body></html>`
 const base = {
     'index.html': home,
@@ -315,20 +315,20 @@ describe('check-site message house', () => {
         assert.match(checkSite(dir).problems.join('\n'), /lists the \/migrate\/ alias/)
     })
 
-    it('requires the Already have flows? Bring them over home link to /flowise/', () => {
-        const missingLink = home.replace('Already have flows? Bring them over', 'Learn more').replace('href="/flowise/"', 'href="/docs/"')
+    it('requires the Import existing flows home link to /flowise/', () => {
+        const missingLink = home.replace('Import existing flows', 'Learn more').replace('href="/flowise/"', 'href="/docs/"')
         const dir = site({ ...base, 'index.html': missingLink })
         const problems = checkSite(dir).problems.join('\n')
         assert.match(problems, /missing href="\/flowise\/"/)
-        assert.match(problems, /Already have flows\? Bring them over home link/)
+        assert.match(problems, /Import existing flows home link/)
     })
 
-    it('the hero markup has no Flowise text outside the href', () => {
+    it('keeps the import format out of the hero and visible homepage copy', () => {
         const hero = fs.readFileSync(new URL('../src/components/Hero.astro', import.meta.url), 'utf8')
-        const withoutHref = hero.replace(/href="[^"]*"/gi, 'href=""')
-        assert.match(hero, /href="\/flowise\/"/)
-        assert.match(hero, /<a class="cl-link-arrow" href="\/flowise\/">Already have flows\? Bring them over <Icon name="right-arrow" \/>/)
-        assert.doesNotMatch(withoutHref, /flowise/i)
+        const page = fs.readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8')
+        assert.doesNotMatch(hero, /flowise/i)
+        assert.match(page, /href="\/flowise\/">Import existing flows<\/a>/)
+        assert.doesNotMatch(page.replace('href="/flowise/"', ''), /flowise/i)
     })
 
     it('requires the Integrations section on the platform walkthrough', () => {
@@ -376,11 +376,11 @@ describe('check-site message house', () => {
         assert.match(checkSite(site({ ...base, 'faq/index.html': faq })).problems.join('\n'), /faq\/index\.html: names the import format/)
         const twice = home.replace('</body>', '<main><a href="/flowise/">x</a><a href="/flowise/">y</a></main></body>')
         assert.match(checkSite(site({ ...base, 'index.html': twice })).problems.join('\n'), /names the import format 3 times/)
-        const bare = home.replace('<a href="/flowise/">Already have flows? Bring them over</a>', '')
+        const bare = home.replace('<a href="/flowise/">Import existing flows</a>', '')
         const footer = bare.replace('</body>', '<main></main><footer><a href="/docs/flowise-migration-wizard/">z</a></footer></body>')
-        assert.match(checkSite(site({ ...base, 'index.html': footer })).problems.join('\n'), /outside the hero link/)
-        const heroOnly = bare.replace('</body>', '<main><a href="/flowise/">Already have flows?</a></main></body>')
-        assert.doesNotMatch(checkSite(site({ ...base, 'index.html': heroOnly })).problems.join('\n'), /import format/)
+        assert.match(checkSite(site({ ...base, 'index.html': footer })).problems.join('\n'), /outside the import link/)
+        const linkOnly = bare.replace('</body>', '<main><a href="/flowise/">Import existing flows</a></main></body>')
+        assert.doesNotMatch(checkSite(site({ ...base, 'index.html': linkOnly })).problems.join('\n'), /import format/)
     })
 
     it('skips social tags on a static redirect page', () => {
