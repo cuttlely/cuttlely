@@ -11,7 +11,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { mediaHrefProblems, repoMediaLinkProblems } from './media-version.mjs'
 import { releaseVersion } from './release-version.mjs'
-import { lifecycleActions, platform, siteTitle, towers } from '../src/data/brands.mjs'
+import { lifecycleActions, pageDescription, platform, siteTitle, towers } from '../src/data/brands.mjs'
 
 const SITE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -50,7 +50,7 @@ const OTHER_APPS_RE = new RegExp(`\\b(${OTHER_APPS.join('|')})\\b`, 'i')
 
 const RETIRED_TAGLINE = 'The visual agent builder, ready for production.'
 const HOME_TITLE = siteTitle
-const HOME_META = platform.summary
+const HOME_META = pageDescription
 // Retired with the old Cost and context heading; allowed nowhere on the site.
 const GROUND_UP = /built from the ground up/gi
 
@@ -61,7 +61,6 @@ const HOME_LINES = [
     platform.lifecycleSignoff,
     platform.promise,
     'Powered by Chromata',
-    platform.summary,
     platform.signoff,
     lifecycleActions,
     ...towers.flatMap(({ name, identity, tagline }) => [name, identity, tagline]),

@@ -364,6 +364,8 @@ Set **Output** to **Tool** and connect the ETL Retriever to an agent's tools, or
 
 ## Load files from Box
 
+> **Available after 2.1.0 (on `main`; not in a tagged release yet).**
+
 Add the **Box** document loader when the source files are in Box. Choose the folders the pipeline may use, set the Clean & Transform key template to `{{boxFileId}}`, and run or schedule the pipeline as usual. A listing that does not finish does not remove documents already indexed. Uploading back to Box is a separate tool and stays off until you enable it. The steps, limits, and errors are in [Box](./box.md).
 
 ## Settings
