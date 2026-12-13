@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+-   Native runtime instances no longer accumulate Hermes warm-up work while idle; overlapping legacy warm-ups share one follow-up and back off when Hermes is unavailable. [#697](https://github.com/cuttlely/cuttlely/issues/697)
+
 ## [2.1.1] - 2026-12-13
 
 ### Added

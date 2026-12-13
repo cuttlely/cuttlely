@@ -9,7 +9,15 @@ export class WarmupCoordinator {
 
     runtime(url) {
         const key = String(url).replace(/\/$/, '')
-        if (!this.runtimes.has(key)) this.runtimes.set(key, { profiles: new Map(), active: 0, pending: null })
+        if (!this.runtimes.has(key))
+            this.runtimes.set(key, {
+                profiles: new Map(),
+                active: 0,
+                pending: null,
+                queued: null,
+                healthPending: null,
+                unavailableUntil: 0
+            })
         return this.runtimes.get(key)
     }
 
@@ -20,7 +28,9 @@ export class WarmupCoordinator {
     }
 
     succeeded(url, profile, version, at = this.now()) {
-        this.runtime(url).profiles.set(profile, { version, at })
+        const runtime = this.runtime(url)
+        runtime.profiles.set(profile, { version, at })
+        runtime.unavailableUntil = 0
     }
 
     failed(url, profile) {
@@ -31,26 +41,54 @@ export class WarmupCoordinator {
         this.runtime(url).profiles.clear()
     }
 
-    async run({ url, targets, healthy, warm, mode = 'probe' }) {
-        if (mode === 'off' || !targets.length) return []
+    run({ url, targets, names, healthy, warm, mode = 'probe' }) {
+        if (mode === 'off' || (Array.isArray(targets) && !targets.length)) return Promise.resolve([])
         const runtime = this.runtime(url)
-        // Queue concurrent saves/timers, then recheck evidence. Do not lose newly
-        // saved profiles when another cycle was already warming a different roster.
-        if (runtime.pending) {
-            await runtime.pending.catch(() => {})
-            return this.run({ url, targets, healthy, warm, mode })
+        if (!runtime.pending) return this.start(runtime, { url, targets, names, healthy, warm, mode })
+        // Retain one request and one promise, regardless of how many timers or
+        // saves arrive. Factories receive the union only when that cycle starts.
+        if (!runtime.queued) {
+            let resolve, reject
+            const promise = new Promise((yes, no) => {
+                resolve = yes
+                reject = no
+            })
+            runtime.queued = { url, targets, names: names ? new Set(names) : undefined, healthy, warm, mode, promise, resolve, reject }
+        } else {
+            const queued = runtime.queued
+            if (!names) queued.names = undefined
+            else if (queued.names) for (const name of names) queued.names.add(name)
+            if (Array.isArray(targets)) {
+                const union = new Map(queued.targets.map((target) => [target.profile, target]))
+                for (const target of targets) union.set(target.profile, target)
+                queued.targets = [...union.values()]
+            } else queued.targets = targets
+            queued.healthy = healthy
+            queued.warm = warm
+            if (mode === 'full') queued.mode = mode
         }
-        const pending = this.cycle(runtime, { url, targets, healthy, warm, mode })
-        runtime.pending = pending
-        try {
-            return await pending
-        } finally {
-            if (runtime.pending === pending) runtime.pending = null
-        }
+        return runtime.queued.promise
     }
 
-    async cycle(runtime, { url, targets, healthy, warm, mode }) {
+    start(runtime, options) {
+        const pending = Promise.resolve().then(() => this.cycle(runtime, options))
+        runtime.pending = pending
+        const finish = () => {
+            runtime.pending = null
+            const queued = runtime.queued
+            runtime.queued = null
+            if (queued) {
+                this.start(runtime, { ...queued, names: queued.names ? [...queued.names] : undefined }).then(queued.resolve, queued.reject)
+            }
+        }
+        pending.then(finish, finish)
+        return pending
+    }
+
+    async cycle(runtime, { url, targets, names, healthy, warm, mode }) {
         if (runtime.active) return []
+        if (typeof targets === 'function') targets = await targets(names)
+        if (!targets.length) return []
         // Failed health invalidates evidence from the old runtime process.
         if (!(await healthy())) {
             runtime.profiles.clear()

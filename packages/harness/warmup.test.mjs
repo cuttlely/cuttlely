@@ -215,3 +215,176 @@ test('Timed full warmup warms every profile again, even when recently successful
     assert.equal(f.seen.length, 10)
     assert.deepEqual(await f.coordinator.run(f.options), [])
 })
+
+test('twenty callers during unanswered health share one queued follow-up and defer target building', async () => {
+    const f = fixture()
+    let release
+    let healthCalls = 0
+    const gate = new Promise((resolve) => {
+        release = resolve
+    })
+    const builds = []
+    const options = {
+        ...f.options,
+        names: ['first'],
+        targets: async (names) => {
+            builds.push(names)
+            return names.map((profile) => ({ profile, version: {} }))
+        },
+        healthy: async () => {
+            healthCalls++
+            await gate
+            return false
+        }
+    }
+    const first = f.coordinator.run(options)
+    await new Promise((resolve) => setImmediate(resolve))
+    const queued = Array.from({ length: 20 }, (_, i) => f.coordinator.run({ ...options, names: [`saved-${i}`] }))
+    const runtime = f.coordinator.runtime(options.url)
+    assert.equal(new Set(queued).size, 1, 'all queued callers share one promise')
+    assert.equal(runtime.queued.promise, queued[0])
+    assert.equal(runtime.queued.names.size, 20)
+    assert.equal(builds.length, 1, 'queued callers do not build targets')
+    assert.equal(healthCalls, 1)
+    release()
+    await Promise.all([first, ...queued])
+    assert.equal(builds.length, 2)
+    assert.deepEqual(new Set(builds[1]), new Set(Array.from({ length: 20 }, (_, i) => `saved-${i}`)))
+    assert.equal(healthCalls, 2)
+    assert.equal(runtime.pending, null)
+    assert.equal(runtime.queued, null)
+    assert.deepEqual(f.seen, [])
+})
+
+test('coalesced saves warm the union, using the latest saved profiles when the follow-up starts', async () => {
+    const f = fixture()
+    let release
+    const gate = new Promise((resolve) => {
+        release = resolve
+    })
+    const first = f.coordinator.run({
+        ...f.options,
+        healthy: async () => {
+            await gate
+            return true
+        }
+    })
+    const saved = new Map([
+        ['new-a', { profile: 'new-a', version: {} }],
+        ['new-b', { profile: 'new-b', version: {} }]
+    ])
+    const targets = async (names) => (names || [...saved.keys()]).map((name) => saved.get(name))
+    const a = f.coordinator.run({ ...f.options, targets, names: ['new-a'] })
+    const b = f.coordinator.run({ ...f.options, targets, names: ['new-b'] })
+    const latest = { profile: 'new-a', version: {} }
+    saved.set('new-a', latest)
+    release()
+    await first
+    assert.deepEqual(
+        (await a).map((r) => r.profile),
+        ['new-a', 'new-b']
+    )
+    assert.equal(a, b)
+    assert.equal(f.coordinator.runtime(f.options.url).profiles.get('new-a').version, latest.version)
+})
+
+test('a queued all-roster timer includes profiles saved before it starts and retains full mode', async () => {
+    const f = fixture()
+    let release
+    const gate = new Promise((resolve) => {
+        release = resolve
+    })
+    const first = f.coordinator.run({
+        ...f.options,
+        healthy: async () => {
+            await gate
+            return true
+        }
+    })
+    const builds = []
+    const targets = async (names) => {
+        builds.push(names)
+        return f.targets
+    }
+    const save = f.coordinator.run({ ...f.options, targets, names: ['a'], mode: 'full' })
+    const timer = f.coordinator.run({ ...f.options, targets })
+    f.coordinator.run({ ...f.options, targets, names: ['b'] })
+    release()
+    await first
+    assert.equal(save, timer)
+    assert.equal((await timer).length, 5)
+    assert.deepEqual(builds, [undefined])
+})
+
+test('Hermes health is single-flight per runtime and backs off only background work after failure', async (t) => {
+    const { hermesHealthy } = await import('./run.mjs')
+    const { warmupCoordinator } = await import('./warmup.mjs')
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 })
+    const key = 'CUTTLELY_HERMES_KEEP_WARM_MINUTES'
+    const before = process.env[key]
+    t.after(() => {
+        if (before === undefined) delete process.env[key]
+        else process.env[key] = before
+        warmupCoordinator.runtimes.delete(url)
+        warmupCoordinator.runtimes.delete(other)
+    })
+    const url = 'http://health-test:8642'
+    const other = 'http://other-health-test:8642'
+    process.env[key] = '2'
+    let fetches = 0
+    const fetchImpl = async () => {
+        fetches++
+        throw new Error('connection refused')
+    }
+    const first = hermesHealthy(url, fetchImpl, 2000)
+    const callers = Array.from({ length: 20 }, () => hermesHealthy(url + '/', fetchImpl, 2000))
+    assert.ok(callers.every((pending) => pending === first))
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(fetches, 1)
+    t.mock.timers.tick(2000)
+    assert.equal(await first, false)
+    assert.equal(warmupCoordinator.runtime(url).healthPending, null)
+    assert.equal(await hermesHealthy(url, fetchImpl, 2000), false)
+    assert.equal(fetches, 1)
+    assert.equal(await hermesHealthy(other, async () => ({ ok: true }), 2000), true, 'runtime cooldowns are independent')
+    t.mock.timers.tick(119999)
+    assert.equal(await hermesHealthy(url, fetchImpl, 2000), false)
+    assert.equal(fetches, 1)
+    t.mock.timers.tick(1)
+    assert.equal(
+        await hermesHealthy(
+            url,
+            async () => {
+                fetches++
+                return { ok: true }
+            },
+            2000
+        ),
+        true
+    )
+    assert.equal(fetches, 2)
+    // A genuine successful request is evidence of recovery even during cooldown.
+    assert.equal(await hermesHealthy(url, fetchImpl, 0), false)
+    const finish = warmupCoordinator.begin(url)
+    warmupCoordinator.succeeded(url, 'real-profile', 'v1')
+    finish()
+    assert.equal(await hermesHealthy(url, async () => ({ ok: true }), 2000), true)
+    assert.equal(warmupCoordinator.runtime(url).unavailableUntil, 0)
+})
+
+test('failed Hermes health uses a five-minute cooldown when the keep-warm period is unset', async (t) => {
+    const { hermesHealthy } = await import('./run.mjs')
+    const { warmupCoordinator } = await import('./warmup.mjs')
+    const key = 'CUTTLELY_HERMES_KEEP_WARM_MINUTES'
+    const before = process.env[key]
+    delete process.env[key]
+    const url = 'http://default-health-test:8642'
+    t.after(() => {
+        if (before === undefined) delete process.env[key]
+        else process.env[key] = before
+        warmupCoordinator.runtimes.delete(url)
+    })
+    t.mock.timers.enable({ apis: ['Date'], now: 1000 })
+    assert.equal(await hermesHealthy(url, async () => ({ ok: false }), 0), false)
+    assert.equal(warmupCoordinator.runtime(url).unavailableUntil, 301000)
+})

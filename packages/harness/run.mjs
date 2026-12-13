@@ -5842,33 +5842,43 @@ export async function warmHarnessProfiles({
     lock = (fn) => fn(),
     onCompiled = () => {}
 } = {}) {
-    if (mode === 'off') return []
-    const targets = []
-    for (const name of names || listHarnessNames()) {
-        let record, roster
-        try {
-            record = getHarness(name)
-            if (!record) continue
-            // The lock covers the compile only. The health wait below can run for minutes and must not hold it.
-            // The stamp is computed before the lock so the lock stays compile-only.
-            const stamp = await credentialStampAsync(credentialIdsFor(record))
-            const compiled = await lock(() => compileProfileCached(record, { credentialStamp: stamp }))
-            roster = compiled.roster || record
-            onCompiled(name)
-        } catch (error) {
-            console.warn(`[harness] ${name} warm-up skipped: ${error.message}`)
-            continue
-        }
-        for (const specialist of roster.specialists || []) {
-            if (specialist.profileName && needsAgentLoop(specialist))
-                targets.push({ name: record.name, roster, specialist, record, profile: specialist.profileName, version: specialist })
-        }
-    }
+    if (mode === 'off' || Date.now() < warmupCoordinator.runtime(baseUrl).unavailableUntil) return []
     const chatId = `cuttlely-warmup-${Date.now()}`
     const results = await warmupCoordinator.run({
         url: baseUrl,
         mode,
-        targets,
+        names,
+        targets: async (selectedNames) => {
+            const targets = []
+            for (const name of selectedNames || listHarnessNames()) {
+                let record, roster
+                try {
+                    record = getHarness(name)
+                    if (!record) continue
+                    // The lock covers the compile only. The health wait below can run for minutes and must not hold it.
+                    // The stamp is computed before the lock so the lock stays compile-only.
+                    const stamp = await credentialStampAsync(credentialIdsFor(record))
+                    const compiled = await lock(() => compileProfileCached(record, { credentialStamp: stamp }))
+                    roster = compiled.roster || record
+                    onCompiled(name)
+                } catch (error) {
+                    console.warn(`[harness] ${name} warm-up skipped: ${error.message}`)
+                    continue
+                }
+                for (const specialist of roster.specialists || []) {
+                    if (specialist.profileName && needsAgentLoop(specialist))
+                        targets.push({
+                            name: record.name,
+                            roster,
+                            specialist,
+                            record,
+                            profile: specialist.profileName,
+                            version: specialist
+                        })
+                }
+            }
+            return targets
+        },
         healthy: () => hermesHealthy(baseUrl, fetchImpl, healthWaitMs),
         warm: async ({ name, roster, specialist, record }) => {
             const started = Date.now()
@@ -5906,7 +5916,25 @@ export async function warmHarnessProfiles({
     return results
 }
 
-async function hermesHealthy(baseUrl, fetchImpl, waitMs) {
+// Only background warm-up uses this wait. Real harness calls retain their own
+// admission and execution path and can recover during the background cooldown.
+export function hermesHealthy(baseUrl, fetchImpl, waitMs) {
+    const runtime = warmupCoordinator.runtime(baseUrl)
+    if (runtime.healthPending) return runtime.healthPending
+    if (Date.now() < runtime.unavailableUntil) return Promise.resolve(false)
+    const pending = waitForHermesHealth(baseUrl, fetchImpl, waitMs).then((healthy) => {
+        runtime.unavailableUntil = healthy ? 0 : Date.now() + warmupCoordinator.recentMs()
+        return healthy
+    })
+    runtime.healthPending = pending
+    const finish = () => {
+        runtime.healthPending = null
+    }
+    pending.then(finish, finish)
+    return pending
+}
+
+async function waitForHermesHealth(baseUrl, fetchImpl, waitMs) {
     const deadline = Date.now() + waitMs
     while (Date.now() < deadline) {
         try {

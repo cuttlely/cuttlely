@@ -14,6 +14,7 @@ import harnessesService, {
     setHarnessModuleLoader,
     withProfileLock
 } from './index'
+import * as runtimeAvailability from '../../utils/runtimeAvailability'
 import { bootPassBlocksPing, bootPassBlocksRuns, bootPassPhase, resetBootPass } from './bootGate'
 
 describe('harness runtime start', () => {
@@ -415,6 +416,25 @@ describe('harness runtime start', () => {
         } finally {
             if (before === undefined) delete process.env.CUTTLELY_WARM_HERMES
             else process.env.CUTTLELY_WARM_HERMES = before
+        }
+    })
+
+    test('native runtime ignores two hours of keep-warm ticks and profile saves', async () => {
+        const predicate = jest.spyOn(runtimeAvailability, 'preparesBundledProfiles').mockReturnValue(false)
+        const health = jest.spyOn(globalThis, 'fetch')
+        jest.useFakeTimers()
+        const timer = setInterval(() => harnessesService.warmHarnesses(), 5 * 60000)
+        try {
+            harnessesService.warmHarnesses()
+            harnessesService.warmHarnesses(['newly-saved'])
+            await jest.advanceTimersByTimeAsync(24 * 5 * 60000)
+            expect(order).toEqual([])
+            expect(health).not.toHaveBeenCalled()
+        } finally {
+            clearInterval(timer)
+            jest.useRealTimers()
+            health.mockRestore()
+            predicate.mockRestore()
         }
     })
 

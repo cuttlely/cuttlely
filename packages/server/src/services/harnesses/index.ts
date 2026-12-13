@@ -770,7 +770,7 @@ const startHarnessRuntime = () => {
 
 // Runs in the background: a failed warm-up only means the next chat pays the cold start.
 const warmHarnesses = (names?: string[]) => {
-    if (process.env.CUTTLELY_WARM_HERMES === 'false') return
+    if (!preparesBundledProfiles() || process.env.CUTTLELY_WARM_HERMES === 'false') return
     return configureRuntime()
         .then(() => loadHarness('run.mjs'))
         .then((engine) =>

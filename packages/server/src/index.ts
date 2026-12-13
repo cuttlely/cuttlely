@@ -37,6 +37,7 @@ import { ScheduleBeat } from './schedule/ScheduleBeat'
 import { RedisEventSubscriber } from './queue/RedisEventSubscriber'
 import { initWebhookListenerRegistry } from './services/webhook-listener'
 import harnessesService, { loadHarness } from './services/harnesses'
+import { preparesBundledProfiles } from './utils/runtimeAvailability'
 import { startHarnessSchedulerIfReady, stopHarnessScheduler } from './services/harnesses/schedules'
 import { warnKeysMissingBoundHarnesses } from './services/harnesses/apiAccess'
 import etlService from './services/etl'
@@ -568,13 +569,14 @@ export async function start(): Promise<void> {
         }
         serverApp?.warmNodes().catch((err) => logger.warn(`[server]: Node warm-up failed: ${err}`))
         harnessesService.startHarnessRuntime()
-        harnessesService.warmHarnesses()
+        if (preparesBundledProfiles()) harnessesService.warmHarnesses()
         etlService.resumeEtlRuns()
         startHarnessSchedulerIfReady(serverApp?.initError)
         startDashflowScheduler(serverApp?.initError)
         flowVersionsService.startGithubSync()
         const keepWarmMinutes = Number(process.env.CUTTLELY_HERMES_KEEP_WARM_MINUTES || 5)
-        if (keepWarmMinutes > 0) setInterval(() => harnessesService.warmHarnesses(), keepWarmMinutes * 60000).unref()
+        if (preparesBundledProfiles() && keepWarmMinutes > 0)
+            setInterval(() => harnessesService.warmHarnesses(), keepWarmMinutes * 60000).unref()
     })
     await listening
     if (!serverApp.initError) serverApp.serverTraffic.start()
