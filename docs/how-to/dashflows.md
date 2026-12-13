@@ -157,7 +157,7 @@ Select a harness, choose **Build with AI** and describe the business question. T
 
 Automatic discovery sends the question, a bounded catalog of source descriptions and parameter definitions, and selected schemas to the harness model. The server checks the inputs and reads up to six distinct source and parameter combinations through the team’s approved PostgreSQL bindings. The designer can use the configured exploratory analyst model for a second attempt within the same budget. Only the preview shows sample results. The models receive no result rows or SQL from these reads.
 
-Check the preview, including any omitted items. **Use editable draft** adds the cards to your canvas. **Save & load data** saves the draft and starts a refresh. With a manual selection, use **Save draft** and **Refresh**. Publishing remains a separate step.
+Check the preview, including any omitted items. Expand **How this is calculated** to see a card’s source and scope. Uncheck cards you want to leave out. **Use editable draft** adds the cards to your canvas. **Save & load data** saves the draft and starts a refresh. With a manual selection, use **Save draft** and **Refresh**. Publishing remains a separate step.
 
 **Use GTM command center** checks the template before adding cards. For an approved query saved without column metadata, the server reads the field names and types from PostgreSQL during preview, save and refresh. The original approval stays unchanged. If no card can be verified, check the connection and query inputs. A changed or expired approval still needs review by the harness owner.
 

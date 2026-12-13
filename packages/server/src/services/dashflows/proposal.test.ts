@@ -22,7 +22,11 @@ const source = {
 }
 const legacy = { ...source, name: 'sales', specialist: 'analyst', bindingIndex: 1, columns: [], purpose: 'Bookings' }
 const mockEngine = {
-    DashFlowError: class extends Error {},
+    DashFlowError: class extends Error {
+        constructor(message: string, public status: number) {
+            super(message)
+        }
+    },
     catalog: () => [legacy],
     sourceFor: () => ({ pin: legacy }),
     checkSourceArguments: jest.fn(),
@@ -214,7 +218,7 @@ describe('harness discovery', () => {
         expect(chatModelAsk).not.toHaveBeenCalled()
         for (const choice of [{ source: 1 }, { source: 0, sql: 'SELECT 1' }, { source: 0, params: [] }]) {
             response({ sources: [choice] })
-            await expect(proposeDashboard(auto, 'A')).rejects.toMatchObject({ statusCode: 422 })
+            await expect(proposeDashboard(auto, 'A')).rejects.toMatchObject({ status: 422 })
         }
         expect(mockEngine.executeSpecialistTool).not.toHaveBeenCalled()
     })

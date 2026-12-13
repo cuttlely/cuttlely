@@ -1,4 +1,3 @@
-import { AppError } from '../../errors/appError'
 import { contextFor, loadHarness } from '../harnesses'
 
 // Only the server can attach this callback. The normal specialist bridge checks the
@@ -43,11 +42,13 @@ export function designReader(mod: any, record: any) {
         let pending = reads.get(key)
         if (!pending) {
             pending = run(item, params).catch((error: any) => {
-                if ((error instanceof mod.DashFlowError && error.status !== 422) || (error instanceof AppError && error.statusCode !== 422))
+                if ((error instanceof mod.DashFlowError && error.status !== 422) || (error?.statusCode && error.statusCode !== 422))
                     throw error
-                throw new AppError(
-                    422,
-                    'Could not verify “' + (item.displayName || item.name) + '”. Check its connection and inputs, or choose another source.'
+                throw new mod.DashFlowError(
+                    'Could not verify “' +
+                        (item.displayName || item.name) +
+                        '”. Check its connection and inputs, or choose another source.',
+                    422
                 )
             })
             reads.set(key, pending)
@@ -61,7 +62,7 @@ export async function resolveBindings(mod: any, record: any, definition: any, it
     for (const card of definition.cards) {
         for (const ref of [card, card.lookup].filter(Boolean)) {
             const item = items.find((i) => i.key === ref.source)
-            if (!item || item.hash !== ref.hash) throw new AppError(409, 'The tested source changed. Select it again.')
+            if (!item || item.hash !== ref.hash) throw new mod.DashFlowError('The tested source changed. Select it again.', 409)
             if (!item.columns.length) {
                 mod.checkSourceArguments(item, ref.params)
                 pending.set(JSON.stringify([item.key, ref.params]), { item, params: ref.params })
@@ -73,7 +74,7 @@ export async function resolveBindings(mod: any, record: any, definition: any, it
         const { dashflowColumns } = await read(item, params)
         const previous = observed.get(item.key)
         if (previous && JSON.stringify(previous.columns) !== JSON.stringify(dashflowColumns))
-            throw new AppError(422, 'The result columns vary by selection. Choose a consistent source.')
+            throw new mod.DashFlowError('The result columns vary by selection. Choose a consistent source.', 422)
         observed.set(item.key, { ...item, columns: dashflowColumns })
     }
     return items.map((item) => observed.get(item.key) || item)
@@ -144,7 +145,7 @@ export function selectedSources(mod: any, choices: any, items: any[], limit: num
         choices.length > limit ||
         new Set(choices.map((x) => x?.source)).size !== choices.length
     )
-        throw new AppError(422, 'Choose a more specific measure or time period.')
+        throw new mod.DashFlowError('Choose a more specific measure or time period.', 422)
     return choices.map((x: any) => {
         const item = Number.isInteger(x?.source) && items[x.source]
         const params = x?.params === undefined ? {} : x.params
@@ -155,7 +156,7 @@ export function selectedSources(mod: any, choices: any, items: any[], limit: num
             typeof params !== 'object' ||
             Array.isArray(params)
         )
-            throw new AppError(422, 'The suggested source is unavailable.')
+            throw new mod.DashFlowError('The suggested source is unavailable.', 422)
         // Validate all bindings before the first read, including unknown keys and bounds.
         mod.checkSourceArguments(item, params)
         return { item, params }
@@ -171,7 +172,7 @@ export async function previewDesign(mod: any, record: any, definition: any, item
         const one = { ...definition, cards: [card] }
         try {
             const scoped = await resolveBindings(mod, record, one, items, read)
-            if (mod.validateBindings(one, scoped).length) throw new AppError(422, 'Unsupported fields')
+            if (mod.validateBindings(one, scoped).length) throw new mod.DashFlowError('Unsupported fields', 422)
             const snapshot = await mod.materialize(one, record, read)
             const { rows } = snapshot.cards[0]
             const source = scoped.find((i: any) => i.key === card.source)
@@ -203,13 +204,16 @@ export async function previewDesign(mod: any, record: any, definition: any, item
                 })
             })
         } catch (error) {
-            if (error instanceof AppError && error.statusCode !== 422) throw error
+            if (error?.statusCode && error.statusCode !== 422) throw error
             if (error instanceof mod.DashFlowError && (error as any).status !== 422) throw error
-            if (!(error instanceof AppError || error instanceof mod.DashFlowError)) throw error
+            if (!(error instanceof mod.DashFlowError)) throw error
             unavailable.push(card.title)
         }
     }
     if (!cards.length)
-        throw new AppError(422, 'No card could be verified. Check the selected harness connection, query inputs and result limits.')
+        throw new mod.DashFlowError(
+            'No card could be verified. Check the selected harness connection, query inputs and result limits.',
+            422
+        )
     return { definition: { ...definition, cards }, previews, schemas: [...schemas.values()], unavailable }
 }

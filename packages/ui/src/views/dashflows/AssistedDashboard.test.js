@@ -86,3 +86,17 @@ it('shows verified zero and missing results separately and invalidates edited pr
     fireEvent.change(screen.getByLabelText('Describe your dashboard'), { target: { value: 'Other request' } })
     expect(screen.queryByRole('button', { name: 'Use editable draft' })).toBeNull()
 })
+
+it('lets a beginner keep just the desired cards without a second model call', async () => {
+    const cards = [definition.cards[0], { ...definition.cards[0], id: 'other', title: 'Actions' }]
+    client.post.mockResolvedValueOnce({ data: { definition: { ...definition, cards } } })
+    fireEvent.click(screen.getByText('GTM overview'))
+    fireEvent.click(screen.getByRole('button', { name: 'Suggest dashboard' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear selection' }))
+    const apply = screen.getByRole('button', { name: 'Use editable draft' })
+    expect(apply.disabled).toBe(true)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Actions' }))
+    fireEvent.click(apply)
+    expect(client.post).toHaveBeenCalledTimes(1)
+    expect(onUse).toHaveBeenCalledWith({ ...definition, cards: [cards[1]] })
+})

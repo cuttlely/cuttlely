@@ -4,6 +4,7 @@ import {
     Alert,
     Box,
     Chip,
+    Checkbox,
     LinearProgress,
     Autocomplete,
     Button,
@@ -74,10 +75,18 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
     const [picked, setPicked] = useState([])
     const [parameters, setParameters] = useState({})
     const [proposal, setProposal] = useState(initialProposal)
+    const [excluded, setExcluded] = useState([])
+    const kept = proposal?.definition?.cards.filter((card) => !excluded.includes(card.id)) || []
+    const useSelected = () => {
+        const draft = { ...proposal.definition, cards: kept }
+        if (proposal.previews) onUse(draft, proposal.schemas)
+        else onUse(draft)
+    }
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState('')
     const label = (s) => s.displayName || s.name + ' · ' + s.specialist
     async function suggest() {
+        setExcluded([])
         setBusy(true)
         setProposal(null)
         setError('')
@@ -190,6 +199,25 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
                 {proposal?.definition && (
                     <>
                         <h3>{proposal.definition.title}</h3>
+                        {proposal.definition.cards.length > 1 && (
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                <strong>
+                                    {kept.length} of {proposal.definition.cards.length} cards selected
+                                </strong>
+                                <Button
+                                    size='small'
+                                    onClick={() =>
+                                        setExcluded(
+                                            kept.length === proposal.definition.cards.length
+                                                ? proposal.definition.cards.map((c) => c.id)
+                                                : []
+                                        )
+                                    }
+                                >
+                                    {kept.length === proposal.definition.cards.length ? 'Clear selection' : 'Select all'}
+                                </Button>
+                            </Box>
+                        )}
                         {proposal.assistedBy && <small>Reviewed with {fieldLabel(proposal.assistedBy)}</small>}
                         {!!proposal.unavailable?.length && (
                             <Alert severity='warning'>
@@ -227,12 +255,28 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
                                             {c.kind}
                                             {preview && ' · ' + preview.count + ' ' + (preview.count === 1 ? 'row' : 'rows')}
                                         </Box>
-                                        <strong>{c.title}</strong>
-                                        {sample(c, preview)}
-                                        <Box component='small' sx={{ color: 'text.secondary', mt: 'auto' }}>
-                                            {c.scope}
+                                        <Box component='label' sx={{ display: 'flex', alignItems: 'center', gap: 1, cursor: 'pointer' }}>
+                                            <Checkbox
+                                                size='small'
+                                                sx={{ p: 0 }}
+                                                checked={!excluded.includes(c.id)}
+                                                onChange={(_, checked) =>
+                                                    setExcluded((current) =>
+                                                        checked ? current.filter((id) => id !== c.id) : [...current, c.id]
+                                                    )
+                                                }
+                                            />
+                                            <strong>{c.title}</strong>
                                         </Box>
-                                        {source && <small>{label(source)}</small>}
+                                        {sample(c, preview)}
+                                        <Box
+                                            component='details'
+                                            sx={{ fontSize: 12, color: 'text.secondary', mt: 'auto', '& summary': { cursor: 'pointer' } }}
+                                        >
+                                            <summary>How this is calculated</summary>
+                                            <div>{c.scope}</div>
+                                            {source && <div>{label(source)}</div>}
+                                        </Box>
                                     </Box>
                                 )
                             })}
@@ -246,10 +290,7 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
                     Suggest dashboard
                 </Button>
                 {proposal?.definition && (
-                    <Button
-                        variant='contained'
-                        onClick={() => (proposal.previews ? onUse(proposal.definition, proposal.schemas) : onUse(proposal.definition))}
-                    >
+                    <Button variant='contained' disabled={!kept.length} onClick={useSelected}>
                         Use editable draft
                     </Button>
                 )}
