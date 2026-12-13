@@ -1,0 +1,78 @@
+{
+    "datasets": [
+        {
+            "title": "Open pipeline",
+            "sql": "SELECT amount AS total_known_deal_acv\nFROM public.grasp_sales_demo\nWHERE panel = 'open-pipeline'\nORDER BY ordinal\nLIMIT 100",
+            "params": []
+        },
+        {
+            "title": "YTD booked ACV",
+            "sql": "SELECT amount AS total_acv\nFROM public.grasp_sales_demo\nWHERE panel = 'booked-acv'\nORDER BY ordinal\nLIMIT 100",
+            "params": []
+        },
+        {
+            "title": "Deals in motion",
+            "sql": "SELECT trunc(amount) AS deal_count\nFROM public.grasp_sales_demo\nWHERE panel = 'deals'\nORDER BY ordinal\nLIMIT 100",
+            "params": []
+        },
+        {
+            "title": "Realized retention %",
+            "sql": "SELECT amount AS retention_pct\nFROM public.grasp_sales_demo\nWHERE panel = 'retention'\nORDER BY ordinal\nLIMIT 100",
+            "params": []
+        },
+        {
+            "title": "Pipeline composition",
+            "sql": "SELECT label AS opportunity_type, trunc(amount) AS deal_count\nFROM public.grasp_sales_demo\nWHERE panel = 'composition'\nORDER BY ordinal\nLIMIT 100",
+            "params": []
+        },
+        {
+            "title": "Booked ACV trajectory",
+            "sql": "SELECT label AS quarter_start, amount AS total_acv\nFROM public.grasp_sales_demo\nWHERE panel = 'trajectory'\nORDER BY ordinal\nLIMIT 100",
+            "params": []
+        }
+    ],
+    "bindings": [
+        {
+            "id": "open-pipeline",
+            "params": {},
+            "scope": "Synthetic next-30-days open/non-omitted close-date cohort; unweighted source ACV",
+            "valueField": "total_known_deal_acv",
+            "labelField": ""
+        },
+        {
+            "id": "booked-acv",
+            "params": {},
+            "scope": "Synthetic UTC year-to-date Closed/Won cohort; NACV + gross RACV",
+            "valueField": "total_acv",
+            "labelField": ""
+        },
+        {
+            "id": "deals",
+            "params": {},
+            "scope": "Synthetic next-30-days open deals; all opportunity types",
+            "valueField": "deal_count",
+            "labelField": ""
+        },
+        {
+            "id": "retention",
+            "params": {},
+            "scope": "Synthetic YTD closed renewal cohort; renewal-date basis, not forecast",
+            "valueField": "retention_pct",
+            "labelField": ""
+        },
+        {
+            "id": "composition",
+            "params": {},
+            "scope": "Synthetic open deals by opportunity type",
+            "valueField": "deal_count",
+            "labelField": "opportunity_type"
+        },
+        {
+            "id": "trajectory",
+            "params": {},
+            "scope": "Synthetic booked value by calendar quarter; separate illustrative series",
+            "valueField": "total_acv",
+            "labelField": "quarter_start"
+        }
+    ]
+}

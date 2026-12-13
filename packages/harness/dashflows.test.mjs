@@ -1392,6 +1392,118 @@ test('scatter rejects a text axis and pipeline rejects negative stage amounts', 
     )
 })
 
+const salesSample = (file) => fs.readFileSync(new URL('../../samples/dashflows/sales-overview.' + file, import.meta.url), 'utf8')
+
+test('Sales overview sample imports through the portable layout validator with destination-only bindings', async () => {
+    const { bindLayoutTemplate, layoutTemplate } = await import('./dashflow-template.mjs')
+    const template = JSON.parse(salesSample('layout.json'))
+    const setup = JSON.parse(salesSample('setup.json'))
+    assert.equal(template.title, 'Sales overview')
+    assert.deepEqual(
+        template.cards.map((c) => c.title),
+        ['Open pipeline', 'YTD booked ACV', 'Deals in motion', 'Realized retention %', 'Pipeline composition', 'Booked ACV trajectory']
+    )
+    assert.deepEqual(
+        template.cards.map((c) => c.kind),
+        ['metric', 'metric', 'metric', 'metric', 'donut', 'trend']
+    )
+    assert.deepEqual(
+        setup.datasets.map((d) => d.title),
+        template.cards.map((c) => c.title)
+    )
+    const sources = setup.bindings.map((binding, i) => ({
+        key: 'destination-' + i,
+        hash: compilePinned({ ...setup.datasets[i], id: 'sales-' + i, name: 'pq_sales_' + i, version: 1 }).statementHash,
+        params: [],
+        columns: [
+            { name: binding.valueField, type: 'numeric' },
+            ...(binding.labelField ? [{ name: binding.labelField, type: 'text' }] : [])
+        ]
+    }))
+    const bindings = setup.bindings.map((b, i) => ({ ...b, source: sources[i].key }))
+    const bound = validateDefinition(bindLayoutTemplate(template, 'chosen-harness', bindings, sources))
+    assert.equal(bound.visibility, 'personal')
+    assert.equal(bound.intervalSeconds, 0)
+    assert.deepEqual(validateBindings(bound, sources), [])
+    assert.deepEqual(layoutTemplate(bound), template)
+    assert.throws(() => bindLayoutTemplate(template, 'chosen-harness', bindings, []), /tested destination source/)
+    assert.throws(() => bindLayoutTemplate(template, 'chosen-harness', bindings.slice(1), sources), /bind every card/)
+    assert.deepEqual(Object.keys(template).sort(), ['cards', 'format', 'theme', 'title'])
+    assert.deepEqual(Object.keys(setup).sort(), ['bindings', 'datasets'])
+    for (const dataset of setup.datasets) assert.deepEqual(Object.keys(dataset).sort(), ['params', 'sql', 'title'])
+    for (const binding of setup.bindings) assert.equal(binding.source, undefined)
+})
+
+test('Sales overview synthetic SQL materializes all six imported cards and survives draft reload', { skip: pgSkip }, async () => {
+    const { bindLayoutTemplate } = await import('./dashflow-template.mjs')
+    const database = await freshDatabase('zz_sales_demo')
+    const { default: pgDriver } = await import('pg')
+    const client = new pgDriver.Client(database.config)
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sales-demo-'))
+    try {
+        await client.connect()
+        await client.query(salesSample('sql'))
+        const setup = JSON.parse(salesSample('setup.json'))
+        const pins = []
+        for (const [i, dataset] of setup.datasets.entries()) {
+            const result = await client.query(dataset.sql)
+            pins.push({
+                id: 'sales-' + i,
+                name: 'pq_sales_' + i,
+                version: 1,
+                sql: dataset.sql,
+                params: dataset.params,
+                // Validation fixture only. Real imports test/sign each dataset in the destination team.
+                testedStamp: 'synthetic-test-stamp',
+                testedColumns: result.fields.map((f) => ({ name: f.name, type: f.dataTypeID === 1700 ? 'numeric' : 'text' }))
+            })
+        }
+        const record = {
+            name: 'chosen-harness',
+            specialists: [{ name: 'demo', modules: [{ nodeName: 'postgreSQLMCP', inputs: { pinnedQueries: pins } }] }]
+        }
+        const sources = catalog(record)
+        const bindings = setup.bindings.map((b, i) => ({ ...b, source: sources[i].key }))
+        const definition = validateDefinition(bindLayoutTemplate(JSON.parse(salesSample('layout.json')), record.name, bindings, sources))
+        assert.deepEqual(validateBindings(definition, sources), [])
+        let executions = 0
+        const snapshot = await materialize(definition, record, async (item) => {
+            executions++
+            const pin = pins.find((p) => p.name === item.name)
+            const result = await client.query(pin.sql)
+            return { rows: result.rows, truncated: false, pinned: { id: pin.id, name: pin.name, version: pin.version, hash: item.hash } }
+        })
+        assert.equal(executions, 6)
+        assert.deepEqual(
+            snapshot.cards.slice(0, 4).map((c, i) => c.rows[0][setup.bindings[i].valueField]),
+            ['48624000.00', '71839351.00', '1285', '77.96']
+        )
+        assert.deepEqual(
+            snapshot.cards[4].rows.map((r) => [r.opportunity_type, r.deal_count]),
+            [
+                ['Renewal', '670'],
+                ['New business', '380'],
+                ['Expansion', '235']
+            ]
+        )
+        assert.equal(snapshot.cards[5].rows.length, 8)
+        assert.equal(snapshot.cards[5].rows[0].quarter_start, '2025 Q1')
+        assert.equal(snapshot.cards[5].rows[7].quarter_start, '2026 Q4')
+        const store = await openSqliteDashStore(path.join(dir, 'dashflows.sqlite'))
+        const saved = await store.save(null, 'sample-team', 'sample-author', definition)
+        const claim = await store.claim(saved.id, 'sample-team')
+        await store.settle(saved.id, 'sample-team', claim, snapshot, null)
+        const loaded = await store.get(saved.id, 'sample-team')
+        assert.deepEqual(loaded.definition, definition)
+        assert.deepEqual(loaded.snapshot.cards, snapshot.cards)
+        assert.equal(executions, 6, 'reading the draft does not execute SQL')
+    } finally {
+        await client.end()
+        await database.drop()
+        fs.rmSync(dir, { recursive: true, force: true })
+    }
+})
+
 test('reviewed wrapped GTM queries expose raw booking amounts and only full cohort pipeline breakdowns', async () => {
     const { reportingColumns, reportingRows, reviewedAggregate } = await import('./dashflow-source-contracts.mjs')
     const sales = ['pq', 'sales_ytd'].join('_')

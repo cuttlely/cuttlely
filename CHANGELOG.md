@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+-   Add the GRASP **Sales overview** dashboard layout with six SQL-backed panels, synthetic training data and destination-tested import instructions. Add a pinned one-command self-host section to the English, Japanese and Korean READMEs and a separate setup guide with a container alternative.
+
 ### Changed
 
 -   **Server Settings → Advanced → Memory** adds `CUTTLELY_MEMORY_TARGET_MB`: auto sizes the server heap to about 65% of detected container or machine memory, or operators can save an explicit MB target and restart. Host `NODE_OPTIONS` heap flags keep precedence; explicit targets are clamped to detected memory. Docker, Compose and the CLI now allow automatic sizing. The Render Blueprint retains its existing host override. Refs [#697](https://github.com/cuttlely/cuttlely/issues/697), [#699](https://github.com/cuttlely/cuttlely/pull/699).
