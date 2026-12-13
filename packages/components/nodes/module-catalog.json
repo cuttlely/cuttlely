@@ -3,13 +3,13 @@
     "registration": "NodesPool loads every nodeClass under packages/components/nodes, then the packs in CUTTLELY_NODE_PACKS. Unset loads the packs that ship with the install. packages/components/nodes/index.ts re-exports this catalog. tier is core (a bundled template, a sample canvas, or a Build with AI recipe), supported, legacy (DEPRECATING badge), or hidden (a category the server skips at load). credential is set when the card has a credential slot.",
     "langgraphUpgradeBlocked": false,
     "counts": {
-        "native": 257,
+        "native": 259,
         "adapt": 17,
         "replaced": 15
     },
     "tiers": {
         "core": 88,
-        "supported": 177,
+        "supported": 179,
         "legacy": 24,
         "hidden": 0
     },
@@ -703,6 +703,19 @@
             "category": "Document Loaders",
             "folder": "documentloaders",
             "file": "packages/components/nodes/documentloaders/ApifyWebsiteContentCrawler/ApifyWebsiteContentCrawler.ts",
+            "disposition": "native",
+            "reason": "Runs on the current node interface. A harness binds it through init and run.",
+            "credential": {
+                "optional": false
+            },
+            "tier": "supported"
+        },
+        {
+            "name": "box",
+            "label": "Box",
+            "category": "Document Loaders",
+            "folder": "documentloaders",
+            "file": "packages/components/nodes/documentloaders/Box/Box.ts",
             "disposition": "native",
             "reason": "Runs on the current node interface. A harness binds it through init and run.",
             "credential": {
@@ -2682,6 +2695,19 @@
             "category": "Tools",
             "folder": "tools",
             "file": "packages/node-pack-tools-mcp/nodes/tools/AWSSNS/AWSSNS.ts",
+            "disposition": "native",
+            "reason": "Runs on the current node interface. A harness binds it through init and run.",
+            "credential": {
+                "optional": false
+            },
+            "tier": "supported"
+        },
+        {
+            "name": "boxTool",
+            "label": "Box",
+            "category": "Tools",
+            "folder": "tools",
+            "file": "packages/node-pack-tools-mcp/nodes/tools/Box/Box.ts",
             "disposition": "native",
             "reason": "Runs on the current node interface. A harness binds it through init and run.",
             "credential": {

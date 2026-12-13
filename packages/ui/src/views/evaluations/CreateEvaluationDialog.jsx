@@ -54,6 +54,20 @@ import { evaluators as evaluatorsOptions } from '../evaluators/evaluatorConstant
 
 const steps = ['Datasets', 'Evaluators', 'LLM Graded Metrics']
 
+// A cleared multi-select saves the string '[]'. Count the parsed rows so that string does not look chosen.
+export function chosenCount(value) {
+    if (Array.isArray(value)) return value.length
+    if (typeof value !== 'string') return 0
+    const text = value.trim()
+    if (!text || text === 'choose an option') return 0
+    try {
+        const parsed = JSON.parse(text)
+        return Array.isArray(parsed) ? parsed.length : 0
+    } catch {
+        return 0
+    }
+}
+
 const CreateEvaluationDialog = ({ show, dialogProps, onCancel, onConfirm }) => {
     const portalElement = document.getElementById('portal')
     const theme = useTheme()
@@ -135,7 +149,7 @@ const CreateEvaluationDialog = ({ show, dialogProps, onCancel, onConfirm }) => {
 
     const validate = () => {
         if (activeStep === 0) {
-            return evaluationName && dataset && chatflow.length > 0
+            return evaluationName && dataset && chosenCount(chatflow) > 0
         } else if (activeStep === 1) {
             return true
         } else if (activeStep === 2) {
@@ -196,10 +210,10 @@ const CreateEvaluationDialog = ({ show, dialogProps, onCancel, onConfirm }) => {
 
     const disableButton = () => {
         if (activeStep === 0) {
-            return !evaluationName || !dataset || chatflow.length === 0
+            return !evaluationName || !dataset || chosenCount(chatflow) === 0
         } else if (activeStep === 2) {
             if (useLLM) {
-                if (!selectedModel || !selectedLLM || selectedLLMEvaluators.length === 0) {
+                if (!selectedModel || !selectedLLM || chosenCount(selectedLLMEvaluators) === 0) {
                     return true
                 }
                 if (chatLLMs.find((llm) => llm.name === selectedLLM)?.credential && !credentialId) {
@@ -630,7 +644,7 @@ const CreateEvaluationDialog = ({ show, dialogProps, onCancel, onConfirm }) => {
                     </IconButton>
                 )}
                 <div style={{ flex: 1 }}></div>
-                {activeStep === 1 && selectedSimpleEvaluators.length === 0 && (
+                {activeStep === 1 && chosenCount(selectedSimpleEvaluators) === 0 && (
                     <Button
                         title='Skip Evaluators'
                         color='primary'
@@ -641,7 +655,7 @@ const CreateEvaluationDialog = ({ show, dialogProps, onCancel, onConfirm }) => {
                         {'Skip'}
                     </Button>
                 )}
-                {activeStep === 1 && selectedSimpleEvaluators.length > 0 && (
+                {activeStep === 1 && chosenCount(selectedSimpleEvaluators) > 0 && (
                     <Button color='primary' sx={{ mr: 2, borderRadius: 25 }} variant='contained' onClick={() => goNext(activeStep)}>
                         {'Next'}
                     </Button>

@@ -992,6 +992,7 @@ test(
 import { initDemoVideo, initVideoDialogs } from '/demo-video.mjs'
 initDemoVideo()
 initVideoDialogs()
+document.body.dataset.playersReady = 'yes'
 </script>`)
                 return
             }
@@ -1026,8 +1027,8 @@ initVideoDialogs()
         const hero = document.querySelector('[data-demo-video]')
         const heroButton = hero && hero.nextElementSibling
         const dialog = document.getElementById('full')
-        // Chrome can answer before the page has parsed. Null keeps waitFor polling.
-        if (!heroButton || !dialog) return null
+        // The poster can render before the deferred module attaches the click handlers.
+        if (!heroButton || !dialog || document.body.dataset.playersReady !== 'yes') return null
         const full = dialog.querySelector('video')
         return {
             hero: { t: hero.currentTime, muted: hero.muted, loop: hero.loop, controls: hero.controls, volume: hero.volume, paused: hero.paused },

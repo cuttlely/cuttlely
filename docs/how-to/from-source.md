@@ -213,20 +213,16 @@ The first took about 5 seconds and the second about 10. Drop the file path to ru
 
 ## Check your change before a pull request
 
+For a full run, check the PostgreSQL client and Linux file sandbox first. The check starts a temporary Python process using the same restrictions as the upload sampler. It requires Landlock ABI 3 or later and libseccomp2.
+
 ```bash
+node scripts/ci-gate.mjs preflight
 pnpm verify
 ```
 
-`pnpm verify` is the check every pull request passes. It lints, typechecks, builds, runs the unit tests, starts a real server for a smoke test, checks an upgrade from older data, and more. It ends with a table of step timings, slowest first, then `pnpm verify passed (full)`, and `.verify/verify-summary.md` lists each step with its time. An image or video file over 5 MB fails the run unless it is in `scripts/media-size.allowlist`, which is only for files committed before that check. On an 8-core machine it takes about 5 minutes.
+`pnpm verify` runs the full checks for code changes locally. It lints, typechecks, builds, runs the unit tests, starts a real server for a smoke test, checks an upgrade from older data, and more. It ends with a table of step timings, slowest first, then `pnpm verify passed (full)`, and `.verify/verify-summary.md` lists each step with its time. An image or video file over 5 MB fails the run unless it is in `scripts/media-size.allowlist`, which is only for files committed before that check.
 
-A change that only touches docs or markdown can use the short run, which takes about 2 to 3 minutes:
-
-```bash
-pnpm --filter @cuttlely/components build
-pnpm verify --fast
-```
-
-The short run doesn't build, so a fresh checkout needs that components build (or a `pnpm build`) first. [Verify before a pull request](../../CONTRIBUTING.md#verify-before-a-pull-request) has the rule for which run a change needs.
+The pre-push hook runs `pnpm verify --quick` without a build. It writes `.verify/quick-report.json`. Ready code PRs run the full plan across isolated runners. [Verify before a pull request](../../CONTRIBUTING.md#verify-before-a-pull-request) covers documentation changes and required evidence.
 
 Verification isolates temporary files for each run and removes them after success or failure, leaving other runs and existing folders alone. On Linux it uses Python 3 to stop surviving test processes before cleanup. The reports in `.verify/` remain available after the temporary files are removed.
 
@@ -304,7 +300,7 @@ Database migrations run on start. Keep the installation key and data directory w
 | Many `npm warn Unknown env config` or `Unknown cli config "--email"` lines                  | Harmless. Wait for `Cuttlely Server is listening` or `Super User created`.                                                                                                                     |
 | `error TS` lines and `[nodemon] app crashed` in the `pnpm dev` output after a server change | The server build found a type error, so the server is stopped. Fix the error the `error TS` line names and save the file again. See [What updates when you save](#what-updates-when-you-save). |
 | `listen EADDRINUSE` on `3000` or `8080` when `pnpm dev` starts                              | Another server holds the port. Stop it, or change the ports. See [Change the dev server ports](#change-the-dev-server-ports).                                                                  |
-| `pnpm verify --fast` fails on a fresh checkout with missing `dist` files                    | Run `pnpm --filter @cuttlely/components build` (or `pnpm build`) first.                                                                                                                        |
+| `pnpm verify --fast` fails on a fresh checkout with missing `dist` files                    | Run `pnpm build` first.                                                                                                                                                                        |
 | `pnpm verify` fails only with Jest timeouts or killed workers                               | The machine was busy. Close other heavy jobs and run it again before you debug.                                                                                                                |
 | `Cuttlely is not ready to start. Missing:` and a list                                       | Run `pnpm install && pnpm build` from the repository root, then start again.                                                                                                                   |
 | `listen EADDRINUSE` on `43117` when the server starts                                       | Another server holds the port. Stop it, or set `PORT` to an available port.                                                                                                                    |

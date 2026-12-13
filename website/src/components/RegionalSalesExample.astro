@@ -1,0 +1,191 @@
+---
+import { Code } from 'astro:components'
+import CopyButton from './CopyButton.astro'
+
+// Match the tested dataset and the five qualifying deals in dashflows-tutorials.md.
+const query = `SELECT id AS opportunity_name,
+       COALESCE(region, 'Unassigned') AS region,
+       new_acv, stage, close_date
+FROM public.grasp_tutorial_deals
+WHERE stage = 'Won'
+  AND close_date >= DATE '2026-01-01'
+  AND close_date < DATE '2026-10-01'
+ORDER BY id
+LIMIT 100`
+const sales = [
+    { region: 'AMER', color: '#244bd5', deals: [{ id: 'd01', cents: 2025 }, { id: 'd02', cents: 1250 }] },
+    { region: 'EMEA', color: '#24a798', deals: [{ id: 'd03', cents: 1500 }] },
+    { region: 'APJ', color: '#5195fd', deals: [{ id: 'd04', cents: 0 }] },
+    { region: 'Unassigned', color: '#ee8c50', deals: [{ id: 'd05', cents: 175 }] }
+].map(group => ({ ...group, total: group.deals.reduce((sum, deal) => sum + deal.cents, 0) }))
+const money = (cents: number) => '$' + (cents / 100).toFixed(2)
+const sum = (groups: typeof sales) => groups.reduce((acc, group) => acc + group.total, 0)
+const total = sum(sales)
+const max = Math.max(...sales.map(group => group.total))
+const count = sales.flatMap(group => group.deals).length
+const leader = sales.find(group => group.total === max)!
+const tutorial = '/docs/how-to/dashflows-tutorials/'
+---
+
+<section id="business-intelligence" aria-labelledby="data-title">
+    <div class="context" id="ask-your-database-in-plain-english">
+        <div class="eyebrow">01 &nbsp; / &nbsp; Grasp Dashflows</div>
+        <h2 id="data-title">Which region <em>won the most?</em></h2>
+        <p>Start with a sales question. See how the agents divide the work, check the SQL and open a region to inspect the deals.</p>
+        <a href={tutorial}>Build this dashboard <span aria-hidden="true">→</span></a>
+    </div>
+    <fieldset>
+        <legend class="sr-only">Explore the regional sales example</legend>
+        <input class="sr-only" type="radio" name="sales-view" value="dashboard" id="sales-dashboard" checked />
+        <label for="sales-dashboard">Dashboard</label>
+        <input class="sr-only" type="radio" name="sales-view" value="trace" id="sales-trace" />
+        <label for="sales-trace">Agent trace</label>
+        <input class="sr-only" type="radio" name="sales-view" value="sql" id="sales-sql" />
+        <label for="sales-sql">SQL</label>
+        <div class="panel dashboard">
+            <div class="caption"><strong>New annual contract value won</strong><span>Jan–Sep 2026 · Sample data</span></div>
+            <div class="split">
+                <div class="donut">
+                    <svg viewBox="0 0 100 100" aria-hidden="true">
+                        {sales.map(({color, total: amount}, index) => amount > 0 &&
+                            <circle cx="50" cy="50" r="44" pathLength="100" fill="none" stroke={color} stroke-width="11"
+                                stroke-dasharray={`${100 * amount / total - .55} 100`}
+                                stroke-dashoffset={-100 * sum(sales.slice(0,index)) / total}/>)}
+                    </svg>
+                    <strong>{money(total)}</strong>
+                    <span>{count} deals</span>
+                </div>
+                <div>
+                    <div class="hint">Select a region to inspect deals</div>
+                    {sales.map(({ region, total: subtotal, deals, color }, index) => (
+                        <details name="sales-region" open={index === 0}>
+                            <summary>
+                                <span>{region}</span>
+                                <span class="bar" aria-hidden="true"><i style={`width: ${100 * subtotal / max}%; background: ${color}`}></i></span>
+                                <strong>{money(subtotal)}</strong>
+                            </summary>
+                            <ul aria-label={`Deals in ${region}`}>
+                                {deals.map(deal => <li>Deal {deal.id} <span>{money(deal.cents)}</span></li>)}
+                            </ul>
+                            <p class="share">{subtotal === 0 ? 'A recorded zero. This deal still counts.' : `${(100 * subtotal / total).toFixed(1)}% of the total`}</p>
+                        </details>
+                    ))}
+                </div>
+            </div>
+        </div>
+        <div class="panel trace">
+            <div class="caption"><strong>Illustrative agent trace</strong><span>Jan–Sep 2026 · Sample data</span></div>
+            <dl>
+                <dt>Harness Prime</dt><dd>Routes the sales question to the analyst.</dd>
+                <dt>Sales analyst</dt><dd>Uses the tested sales query to retrieve won deals from PostgreSQL.</dd>
+                <dt>PostgreSQL</dt><dd>Returns {count} deals, including a recorded zero for APJ.</dd>
+            </dl>
+            <p><strong>{leader.region}</strong> led with {money(max)} of {money(total)} in new annual contract value.</p>
+            <a href="/docs/how-to/harnesses/#read-the-run-card">How to read a run card <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="panel sql">
+            <div class="caption"><strong>Sales reporting rows · v1</strong><CopyButton target="sales-query" label="Copy the tutorial SQL" /></div>
+            <Code id="sales-query" lang="sql" code={query} theme="github-dark" />
+            <p>The chart groups these rows by region and sums <code>new_acv</code>. <a href={tutorial+'#prepare-the-practice-dataset'}>Set up the sample data</a> or <a href="/docs/how-to/dashflows/#reusable-sql-datasets">write your own SQL</a>.</p>
+        </div>
+    </fieldset>
+</section>
+
+<style>
+    section {
+        padding-block: var(--chapter-space);
+        display: grid;
+        grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+        column-gap: 5%;
+        position: relative;
+    }
+    .context { align-self: start; }
+    .eyebrow {
+        display: flex;
+        gap: .6rem;
+        align-items: center;
+        font: 650 .78rem var(--home-mono);
+        text-transform: uppercase;
+        color: var(--sl-color-text-accent);
+        letter-spacing: .08em;
+    }
+    em { color: var(--home-blue); }
+    h2 {
+        font: 400 clamp(3.4rem,5.3vw,5.25rem)/.98 var(--home-serif);
+        letter-spacing: -.035em;
+        max-width: 12ch;
+        text-wrap: balance;
+        margin-block: 1.1rem;
+    }
+    p { color: var(--sl-color-gray-2); margin: 0 0 1rem; }
+    a { font-weight: 650; font-size: .92rem; }
+    fieldset {
+        display: grid;
+        grid-template-columns: auto auto auto 1fr;
+        align-content: start;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        font-variant-numeric: tabular-nums;
+    }
+    label {
+        cursor: pointer;
+        font-size: .94rem;
+        padding: .6rem 1rem;
+        font-weight: 640;
+        color: var(--sl-color-gray-3);
+        min-height: 44px;
+    }
+    input:checked + label { color: var(--sl-color-text-accent); box-shadow: inset 0 -3px currentColor; }
+    input:focus-visible + label { outline: 2px solid var(--sl-color-text-accent); }
+    label:hover { color: var(--sl-color-white); }
+    .panel { grid-column: 1/-1; display: none; border-top: 1px solid var(--home-rule); min-width: 0; }
+    #sales-dashboard:checked ~ .dashboard, #sales-trace:checked ~ .trace, #sales-sql:checked ~ .sql { display: block; }
+    .caption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem; margin: 1.2rem 0 .75rem; }
+    .caption strong { font-size: 1.12rem; color: var(--sl-color-white); }
+    .caption span, ul, .donut span { font-size: .83rem; color: var(--sl-color-gray-3); }
+    .hint { font-size: .81rem; color: var(--sl-color-gray-3); margin: .25rem 0 .5rem; }
+    .split { display: grid; grid-template-columns: 32% 1fr; gap: 5%; align-items: center; }
+    .donut { display: grid; place-content: center; position: relative; text-align: center; aspect-ratio: 1; }
+    .donut strong { font: 720 clamp(1.4rem, 2.4vw, 2.4rem)/1.1 var(--cuttlely-font-display); color: var(--sl-color-white); }
+    .donut svg { width: 100%; position: absolute; transform: rotate(-90deg); inset: 0; }
+    .trace, .sql { font-size: .92rem; }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: .7rem 1rem; margin: 1.4rem 0; }
+    dt { font-weight: 650; }
+    dd { margin: 0; }
+    .sql :global(pre) { white-space: pre-wrap; overflow-wrap: anywhere; margin: 1rem 0; font: .8rem/1.5 var(--home-mono); padding: 1rem; border-radius: .5rem; }
+    details { margin: 0; border-top: 1px solid var(--home-rule); }
+    summary {
+        list-style: none;
+        cursor: pointer;
+        display: grid;
+        align-items: center;
+        grid-template-columns: .8rem 6rem 1fr 4rem;
+        column-gap: .7rem;
+        font-size: .95rem;
+        padding: .88rem 0;
+        color: var(--sl-color-white);
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::before { content: ''; width: .48rem; height: .48rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+    details[open] summary::before { transform: rotate(45deg); }
+    summary:hover, details[open] summary { color: var(--sl-color-text-accent); }
+    summary strong { text-align: right; }
+    .bar, i { display: block; background: var(--home-paper); height: .78rem; }
+    i { background: var(--sl-color-text-accent); }
+    ul { list-style: none; padding: .55rem .9rem; margin: 0 0 .8rem; background: var(--home-paper); }
+    .share { margin: -.35rem 0 .7rem; font-size: .8rem; color: var(--sl-color-gray-3); text-align: right; }
+    li { display: flex; justify-content: space-between; padding-block: .2rem; }
+    @media (max-width: 60rem) { section { grid-template-columns: minmax(0, 1fr); gap: 1.7rem; } h2 {max-width: none;} .donut strong { font-size: 1.8rem; } }
+    @media (max-width: 38rem) {
+        h2 {font-size: 3rem;}
+        label { font-size: .83rem; padding-inline: .6rem; }
+        .split { grid-template-columns: 1fr; gap: 1rem; }
+        .donut { width: 9rem; margin: .4rem auto; }
+        .donut strong { font-size: 1.5rem; }
+        dl { grid-template-columns: 1fr; gap: .35rem; }
+        dd { margin-bottom: .65rem; }
+        summary { font-size: .82rem; grid-template-columns: .6rem 5.1rem 1fr 3.35rem; column-gap: .35rem; }
+    }
+</style>

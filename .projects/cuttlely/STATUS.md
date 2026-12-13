@@ -1,8 +1,18 @@
+## Native CI and release checks in this checkout
+
+[Node CI](../../.github/workflows/main.yml) builds the head once for five isolated test jobs on ready code PRs and integrates the proposed merge separately. The existing build check combines their results with lint, CLI compatibility and the website build. Draft PRs keep early checks. [D137](./DECISIONS.md#d137-verify-each-ready-pr-and-promote-the-tested-image) and [D138](./DECISIONS.md#d138-parallel-verification-and-local-feedback) record the verification contract. Confirm active rules with GitHub before relying on enforcement.
+
+The [image workflow](../../.github/workflows/release-image.yml) stages one digest, runs startup and recovery checks, then promotes and verifies it. These workflow definitions establish no live deployment, new tag or registry receipt.
+
 [Cuttlely 2.1.0](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.0) is the tagged stable release at `dbda1741`. The 2.0.4 and 2.0.2 receipts below remain historical for those releases.
 
 ## Native verification dependencies
 
 The [scheduled Node CI failure](https://github.com/cuttlely/cuttlely/actions/runs/48699665730) stopped before the tests because a runner-provided Microsoft APT feed returned HTTP 403. Native verification installs its dependencies from Ubuntu's signed sources when the runner provides `ubuntu.sources`. Both Node CI and release preparation use the same installer.
+
+## Box connector
+
+This checkout adds a Box user OAuth credential (`boxOAuth2`), a document loader, and a tool. Search, list, and read stay inside the folders named on the card. **Include subfolders** uses the loader's existing breadth-first listing: it pages each folder, remembers folders it has already seen, stops at the file and page caps, checks each item's ancestors against the allowed folders, and leaves the indexed collection in place when a listing does not finish. An ETL pipeline treats each file as its own unit. The fingerprint is the file id, the version, and the pipeline config. The run result counts processed, unchanged, skipped, failed, and removed files for every Box source. An incomplete listing, or a file that cannot be read, skips stale-file cleanup and leaves the existing index untouched. That hold stays on the run across a pause or a restart. Once a complete scan finishes, stale-file cleanup deletes missing files in batches. The vectors are deleted before that write, and those chunk ids are saved on the run first. Removed file ids are saved in the same write and published when that cleanup finishes. If the write rolls back, the ledger rows remain, the in-memory counts are restored, and resume deletes those already-absent vectors again before it commits the ledger delete and the removal ids together. A missing vector from a file this run still has fails that resume, including when an extra vector fills the store count. A saved stale batch stops the resume when a store that can look up ids cannot show them. A store that cannot look up ids still finishes that cleanup. A search response offset must be a whole number at or after the requested offset, or the scan stops. A file that this scan still has is not counted as removed when its older chunks are deleted. A read or upload checks the item is still inside the allowed folders before it is used. Tests use a fake client. [Guide](../../docs/how-to/box.md). [#665](https://github.com/cuttlely/cuttlely/issues/665)
 
 ## Grasp in 2.1.0
 
@@ -160,7 +170,7 @@ Native numeric CSV artifacts carry the decoded UTF-8 byte length used by retaine
 
 ## Cuttlely Agentic Application Lifecycle
 
-The homepage and Platform page introduce the Anatomy of Intelligence and the Cuttlely Agentic Application Lifecycle. The shared registry defines each product’s responsibility. The map places Chromata at the execution core, with one line per surrounding capability. Its caption explains feedback into Studio and the SQWD node is marked optional. The website, canonical documentation and brand previews share the lifecycle message. The release introduction links to the published Cuttlely 2.0.0 artifacts.
+The homepage and Platform page introduce the Anatomy of Intelligence and the Cuttlely Agentic Application Lifecycle. The shared registry defines each product’s responsibility. The Platform page map places Chromata at the execution core, with one line per surrounding capability. Its caption explains feedback into Studio and the SQWD node is marked optional. The website, canonical documentation and brand previews share the lifecycle message. The release introduction links to the published Cuttlely 2.0.0 artifacts.
 
 ## 2.0 release candidate
 
@@ -170,29 +180,31 @@ The tower cards link each mascot and product name to the same product page, with
 
 ## The anatomy of intelligence
 
-The homepage and platform page use “The anatomy of intelligence.” with “Specialized by design. United by Cuttlely.” and the native execution core summary. The homepage keeps the linked map and mascot cards. The platform page shows the six brand identities and actions from the shared registry. Canonical docs, READMEs and reusable launch copy carry the same message.
+The homepage links to each capability through a compact directory. The Platform page carries the linked map, positioning, six brand identities and actions from the shared registry. Canonical docs, READMEs and reusable launch copy carry the same message.
 
 ## Website navigation
 
 The header puts Chromata directly between the Platform menu and Developers, followed by Learn, Docs and Get Started. The desktop Platform flyout links to the platform overview, Enterprise and all five towers, including Chromata. On small screens these routes share a single Menu disclosure with one Chromata entry. Benchmarks is available from Resources in the footer. The footer groups Platform, Resources and Project links, with social channels in a homepage disclosure.
 
-## Streamlined Cuttlely 2.0 homepage
+## Homepage in this checkout
 
-The homepage follows the hero with the interconnected platform map and five mascot cards, then the full Chromata overview, both execution-mode diagrams, the engineering manifesto, the restored MCP and IBM watsonx Orchestrate sections, and a choice of next steps. The manifesto sits directly below the execution-mode comparison. The linked platform walkthrough carries the original case study, technical examples, recordings, operations material and setup guidance. Learn links directly to the customer-care video and case study in the platform walkthrough. The homepage retains older fragment links at the corresponding entry points.
+The homepage and Platform page use “Cuttlely 2.x” in browser titles and Open Graph previews. The original release article keeps “Introducing Cuttlely 2.0” so its title identifies the specific release.
+
+Four captures of the New UI show agent teams, approval workflows, evaluations and Dashflows using synthetic data. The homepage shares a recorded bakery API example with the platform walkthrough, compares a draft response with the live answer and lets visitors inspect each region in the Dashflows tutorial. The import guide is in Next steps. The MCP guide and IBM watsonx Orchestrate recording follow the platform directory. The linked platform walkthrough carries the original case study, technical examples, recordings, operations material and setup guidance. Learn links directly to the customer-care video and case study in the platform walkthrough. The homepage retains older fragment links at the corresponding entry points.
 
 ## Illustrated how-to guides in the learning library
 
-The ten illustrated cards previously featured under the 1.5 homepage heading now live at `/learn/#featured-guides`, between the recordings and the full how-to index. The homepage links there from its setup section and retains the older bookmark. The changelog records release-specific details.
+The ten illustrated cards previously featured under the 1.5 homepage heading now live at `/learn/#featured-guides`, between the recordings and the full how-to index. The homepage links to the learning library from Next steps and retains the older bookmark. The changelog records release-specific details.
 
 ## Cuttlely Engineering Manifesto
 
-The homepage displays the full manifesto directly below the two execution philosophies. Chromata’s product page carries a shorter version in the same position and links to the full statement. The signature is “Intelligence where necessary. Determinism where possible.” The full version connects the principles to the existing Router Mode, context and tokens, Anchor, product and enterprise guidance. The manifesto uses the site’s existing type, theme tokens and a decorative CSS line motif.
+The Chromata product page hosts the full manifesto immediately below the execution modes. The homepage links to it from Next steps. The signature is “Intelligence where necessary. Determinism where possible.” The full version connects the principles to the existing Router Mode, context and tokens, Anchor, product and enterprise guidance. The manifesto uses the site’s existing type, theme tokens and a decorative CSS line motif.
 
 The website build checked 18,920 links across 111 HTML pages, and 134 website tests passed with 10 skips. Sixteen Chromium and scoped axe checks verified section placement, responsive layout, both themes and keyboard navigation.
 
 ## Chromata Router and Agent Mode on the website
 
-The homepage and Chromata product page compare Router Mode and Agent Mode with responsive diagrams for the usual execution flows and eligible direct tool, Pin First and trusted output paths. Router is the default for named runs. The copy distinguishes runtime-controlled coordination from deterministic shortcuts and model-directed delegation. The developer and enterprise pages link to the named-run request contract, execution controls, run traces and source provenance. Benchmark pages identify the engine comparison separately from mode selection.
+The Chromata product page compares Router Mode and Agent Mode with responsive diagrams for the usual execution flows and eligible direct tool, Pin First and trusted output paths. Router is the default for named runs. The copy distinguishes runtime-controlled coordination from deterministic shortcuts and model-directed delegation. The developer and enterprise pages link to the named-run request contract, execution controls, run traces and source provenance. Benchmark pages identify the engine comparison separately from mode selection.
 
 The checkout was nine commits ahead of the fetched Kraken branch. The website build checked 18,909 links across 111 HTML pages. Website tests passed 134 with 10 skips, and focused runtime tests passed 90 with two skips. Chromium covered 30 page, viewport and theme combinations, keyboard navigation and diagram layout. Twelve scoped axe audits reported no WCAG A/AA violations.
 
@@ -204,11 +216,11 @@ The canonical product and documentation paths are `/anchor/` and `/docs/products
 
 Node 24 built the site and checked 18,877 internal links across 111 pages. The website suite passed 134 tests with 10 skips, and 82 focused repository tests passed. Chromium verified 48 page, viewport and theme combinations, all three previous route redirects and the older brand-reference bookmark.
 
-## Chromata-first Cuttlely 2.0 website on Kraken
+## Historical Cuttlely 2.0 website preview on Kraken
 
-The homepage leads with the Native Agentic Application Platform, powered by Chromata. The five-tower map and mascot cards follow the homepage hero. Chromata’s execution architecture, integration example and historical measurements follow the tower section. Chromata has a dedicated product page and an architecture reference with deployment dependencies. Developer, enterprise, benchmarks and introduction pages are linked from the public site. Short tower URLs are canonical. Existing product and documentation URLs redirect or retain their destinations. The learning library retains all nine narrated recordings and the full how-to index.
+The Kraken preview placed the map, mascot cards and Chromata overview on the homepage. Chromata has a dedicated product page and an architecture reference with deployment dependencies. Developer, enterprise, benchmarks and introduction pages are linked from the public site. Short tower URLs are canonical. Existing product and documentation URLs redirect or retain their destinations. The learning library retains all nine narrated recordings and the full how-to index.
 
-Cuttlely 2.0 is upcoming. The install command currently resolves to the published Cuttlely release, v1.7.17. Supported Chromata integrations pass through the Cuttlely server. Self-hosting is supported and SQWD is the optional managed direction. Dashflows remains Experimental and default-off. Historical measurements retain tested revisions, workloads and the fresh single-client regression. No 2.0 availability, independent Chromata packaging, managed commercial terms or future license has been assumed.
+At that preview, the install command resolved to v1.7.17 and Dashflows was experimental and disabled by default. See the 2.1.0 entry for the current availability. Supported Chromata integrations pass through the Cuttlely server. Self-hosting is supported and SQWD is the optional managed direction. Historical measurements retain tested revisions, workloads and the fresh single-client regression. No 2.0 availability, independent Chromata packaging, managed commercial terms or future license has been assumed.
 
 Validation on Node 24 passed the site build, internal-link checks, 133 website tests with 10 skips, 82 focused repository tests and 96 reduced-motion Chromium page/viewport/theme cases. The browser also verified keyboard navigation, legacy redirects and served documentation, including the Analyst how-to. All nine recordings played with sound. The three rendered curl commands matched the published request contracts against a localhost fixture. Full verification passed lint and stopped on the existing runtime-source rule violation in `scripts/kraken-upgrade.test.mjs`.
 
@@ -384,12 +396,12 @@ A Try or playground turn compiles a try profile (`try<id>`, `try<id>--<specialis
 
 `resumeInterruptedRuns` and the non-crash error handler in `launch()` (`packages/etl/runner.mjs`) re-read the run and write its status in one store transaction, the same compare-and-set pattern as `claimQueued`, `resumeUnlocked`, `pauseRun` and `cancelRun`. A pause or cancel committed before either write is kept.
 
--   Restart recovery skips a run that is gone or has a job, then writes from the fresh status: `pausing` → `paused`, `cancelling` → `cancelled`, `running` → `queued` with the restart event, `queued` unchanged. Only runs it leaves `queued` are returned as resumed.
--   Launch failure: `queued` or `running` → `failed` with the error and `finishedAt`; `cancelling` → `cancelled`; `pausing` → `paused`; any other status keeps its status. The error event is written only when the conditional update to `failed` applies.
+-   Restart recovery skips a run that is gone or has a job, then writes from the fresh status: `pausing` → `paused`, `cancelling` → `cancelled`, `running` → `queued` with the restart event, `queued` unchanged. A Box run that moves from `cancelling` to `cancelled` there also clears the fingerprints of siblings that the held scan already wrote. Only runs it leaves `queued` are returned as resumed.
+-   Launch failure: `queued` or `running` → `failed` with the error and `finishedAt`; `cancelling` → `cancelled`; `pausing` → `paused`; any other status keeps its status. The error event is written only when the conditional update to `failed` applies. The same Box fingerprint clear runs when that stop finishes a `cancelling` Box run.
 
 Checks RC-R1 to RC-R4 (recovery) and RC-L1 to RC-L4 (launch failure) are in `packages/etl/check/run-control.mjs`. `pnpm etl:check` passes 450 cases, with the same 12 pending cases, and then runs `packages/etl/check/run-control-postgres.test.mjs` for the same races on a real Postgres at READ COMMITTED, followed by `packages/etl/check/store-gate.test.mjs` and `packages/etl/check/store-postgres.test.mjs`. That suite skips with a clear message when no Postgres is available, and CI requires it in the build job and the analyst-postgres 14–18 matrix. `CHANGELOG.md` records the fix under `## [Unreleased]`.
 
-`pauseRun`, `cancelRun`, `resumeUnlocked` and the claim in `claimQueued` write a run's status only if it is still the status they read. When another writer commits in between, the request reads again and decides from the new status. A refusal is returned from the store transaction and thrown after it commits, so a refused request writes nothing and undoes nothing. The pause, cancel and resume races are in `packages/etl/check/run-control-races.mjs`, shared by `pnpm etl:check` and the Postgres suite, which expects 15 independent stop commits. The claim races run on SQLite only, in `packages/etl/check/run-control.mjs`.
+`pauseRun`, `cancelRun`, `resumeUnlocked` and the claim in `claimQueued` write a run's status only if it is still the status they read. When another writer commits in between, the request reads again and decides from the new status. A refusal is returned from the store transaction and thrown after it commits, so a refused request writes nothing and undoes nothing. When `cancelRun` writes `cancelled` for a paused or failed run, it clears held Box fingerprints in that same transaction. If that fingerprint write fails, the status write rolls back and the run stays paused or failed. The pause, cancel and resume races are in `packages/etl/check/run-control-races.mjs`, shared by `pnpm etl:check` and the Postgres suite, which expects 15 independent stop commits. The claim races run on SQLite only, in `packages/etl/check/run-control.mjs`.
 
 ## Missing model credential answers 422 outside Iteration (#239, 1.7.13)
 

@@ -171,6 +171,11 @@
             "pack": "@cuttlely/node-pack-tools-mcp"
         },
         {
+            "name": "boxTool",
+            "label": "Box",
+            "pack": "@cuttlely/node-pack-tools-mcp"
+        },
+        {
             "name": "braveSearchAPI",
             "label": "BraveSearch API",
             "pack": "@cuttlely/node-pack-tools-mcp"

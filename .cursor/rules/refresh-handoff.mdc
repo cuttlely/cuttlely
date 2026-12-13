@@ -13,4 +13,4 @@ The pre-push hook rejects a code change that does not touch `.projects/cuttlely/
 
 If `.projects/cuttlely/` is missing from a checkout (a stripped export), skip the refresh. `pnpm verify` skips the handoff step and says so. Do not invent the directory.
 
-Run `pnpm verify` on Node 24 before a pull request. A docs-only change can use `pnpm verify --fast`. `CUTTLELY_SKIP_VERIFY=1` bypasses the hook's fast verify and secret scan. It does not make a failing verify acceptable.
+Run `pnpm verify --quick` and focused tests on Node 24 before pushing. Use the documentation scope in CONTRIBUTING.md. Code changes require full verification of the exact commit and separate merge integration before an authorized squash. A partial report or hook bypass cannot satisfy that gate.

@@ -2,8 +2,12 @@ import { defineConfig } from 'cypress'
 
 export default defineConfig({
     e2e: {
-        setupNodeEvents() {
-            // implement node event listeners here
+        setupNodeEvents(on) {
+            on('after:run', (results) => {
+                if (process.env.CI && (!('totalPassed' in results) || results.totalPassed < 1)) {
+                    throw new Error('Cypress CI needs at least one passing browser test')
+                }
+            })
         }
     }
 })

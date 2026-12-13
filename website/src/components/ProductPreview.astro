@@ -1,0 +1,156 @@
+---
+import ZoomableImage from './ZoomableImage.astro'
+import { productScreenshots } from '../data/product-screenshots.mjs'
+
+const views = [
+    { id: 'team', icon: 'M3 9h6v6H3zM15 3h6v6h-6zM15 15h6v6h-6zM9 12h3V6h3m-3 6v6h3', name: 'Agent teams', task: 'Give each specialist a model, tools and instructions. Let Prime coordinate the work.', caption: 'The researcher checks a news API. The analyst queries PostgreSQL.' },
+    { id: 'canvas', icon: 'M3 3h6v6H3zM15 15h6v6h-6zM9 6h6a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h6', name: 'Workflows', task: 'Connect API calls and branching logic. Pause a run when a decision needs a person.', caption: 'Ask a person to approve a reply or send it back for revision.' },
+    { id: 'scores', icon: 'm3 6 2 2 4-4M12 6h9M3 16l2 2 4-4M12 16h9', name: 'Evaluations', task: 'Replay questions against a draft and set a passing score for publication.', caption: 'Check failed answers, response times and token usage.' },
+    { id: 'dashboard', icon: 'M3 3v18h18M8 16v-5m5 5V4m5 12V8', name: 'Dashflows', task: 'Start with a wizard, SQL or a prompt. Preview AI edits before applying them to a draft.', caption: 'Explore a sample sales pipeline and quarterly bookings.' }
+] as const
+---
+
+<div class="workspace" id="workspace">
+    <p class="home-label">02 &nbsp; / &nbsp; Workspace</p>
+    <h2 class="gallery-title">Inside Cuttlely</h2>
+    <fieldset class="preview">
+        <legend class="sr-only">Explore Cuttlely screenshots with sample data</legend>
+        {views.map(({ id, icon, name, task, caption }, index) => {
+            const { image: src, alt, href } = productScreenshots[id]
+            return (
+                <>
+                    <input class="sr-only" type="radio" name="product-screen" id={`screen-${id}`} checked={index === 0} />
+                    <label for={`screen-${id}`} style={`--row: ${index + 1}`}>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icon}/></svg>
+                        <strong>{name}</strong>
+                        <span>{task}</span>
+                    </label>
+                    <figure>
+                        <ZoomableImage src={src} alt={alt} widths={[480, 768, 1080, src.width]} sizes="(min-width: 64rem) min(56vw, 792px), 100vw" loading={index === 0 ? 'eager' : 'lazy'} />
+                        <figcaption>
+                            <span>{caption}</span>
+                            <a href={href} aria-label={`Read the ${name} guide`}>Guide</a>
+                        </figcaption>
+                    </figure>
+                </>
+            )
+        })}
+    </fieldset>
+</div>
+
+<style>
+    .workspace {
+        --home-blue:#a6c5ff;
+        --sl-color-white: #fffaf1;
+        --sl-color-gray-3: #cad6f2;
+        --sl-color-text-accent: var(--home-blue);
+        --cuttlely-border:#40567f;
+        position:relative;
+        isolation:isolate;
+        padding-block:var(--chapter-space);
+        margin-bottom:2rem;
+    }
+    .workspace::before {
+        content:"";
+        position:absolute;
+        inset:0 -50vw;
+        z-index:-1;
+        background:#0c214e;
+    }
+    .gallery-title {
+        font:400 clamp(3rem,5vw,5rem)/1 var(--home-serif);
+        letter-spacing:-.025em;
+        margin:0 0 2rem;
+        color:var(--sl-color-white);
+    }
+    .preview {
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 1.1rem 0;
+    }
+    label {
+        grid-row: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: .45em;
+        min-height: 44px;
+        cursor: pointer;
+        font-size: clamp(.75rem, 1.27vw, .94rem);
+        font-weight: 600;
+        color: var(--sl-color-gray-3);
+        border-bottom: 1px solid var(--cuttlely-border);
+        text-align: center;
+        padding-block: .75rem;
+    }
+    label span { display: none; }
+    label:hover { color: var(--sl-color-white); }
+    input:checked + label {
+        color: var(--sl-color-text-accent);
+        border-color: currentColor;
+        box-shadow: inset 0 -1px currentColor;
+    }
+    input:focus-visible + label { outline: 2px solid var(--sl-color-text-accent); outline-offset: 2px; }
+    figure { display: none; grid-column: 1 / -1; margin: 0; min-width: 0; }
+    input:checked + label + figure { display: block; }
+    .preview :global(.cl-zoom) {
+        display: block;
+        aspect-ratio: 3 / 2;
+        border-radius: .3rem;
+        overflow: hidden;
+        border: 1px solid var(--cuttlely-border);
+        background: var(--cuttlely-surface);
+        box-shadow: 0 9px 22px -14px #12152d55;
+    }
+    .preview :global(img) { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+    figcaption {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: .5rem;
+        margin-top: .9rem;
+        font-size: .875rem;
+        color: var(--sl-color-gray-3);
+    }
+    figcaption a { white-space: nowrap; color: var(--sl-color-white); font-weight: 600; text-underline-offset: .2em; }
+    @media (min-width: 64rem) {
+        .preview {
+            gap: 0 5%;
+            grid-template-columns: minmax(0, 62%) minmax(0, 33%);
+            grid-template-rows: repeat(4, auto);
+        }
+        label {
+            grid-column: 2;
+            grid-row: var(--row);
+            display: grid;
+            align-content: center;
+            grid-template-columns: 1.45rem 1fr;
+            gap: .4rem .85rem;
+            font-size: clamp(1.2rem, 1.55vw, 1.45rem);
+            font-family: var(--cuttlely-font-display);
+            color: var(--sl-color-white);
+            text-align: left;
+            padding: .85rem .4rem .85rem 1.3rem;
+        }
+        label svg { width: 1.35rem; height: 1.35rem; }
+        label span {
+            display: block;
+            grid-column: 2;
+            color: var(--sl-color-gray-3);
+            font: 400 clamp(.9rem, 1.12vw, 1rem)/1.5 var(--sl-font, system-ui);
+        }
+        label:hover, input:checked + label { background: #17366f; }
+        input:checked + label { box-shadow: inset 3px 0 currentColor; border-color:var(--cuttlely-border); }
+        figure { grid-column: 1; grid-row: 1 / 5; align-self: center; }
+    }
+    @media (max-width: 34rem) {
+        label svg { display: none; }
+        .preview { row-gap: .75rem; }
+        label { font-size: clamp(.65rem, 3vw, .76rem); }
+        figcaption { font-size: .8rem; }
+    }
+</style>

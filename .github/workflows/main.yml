@@ -23,10 +23,12 @@ jobs:
         env:
             PUPPETEER_SKIP_DOWNLOAD: true
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
+                  persist-credentials: false
                   # On a pull request HEAD is the merge commit, and HEAD^1 is the base it is diffed against.
                   fetch-depth: 2
+            - run: node scripts/scan-secrets.mjs
             - name: proprietary paths
               run: node scripts/proprietary-paths.mjs ${{ github.event_name == 'pull_request' && '--base HEAD^1' || '' }}
             - name: media size
@@ -40,59 +42,35 @@ jobs:
                   PR_TITLE: ${{ github.event.pull_request.title }}
                   PR_BODY: ${{ github.event.pull_request.body }}
               run: node scripts/pr-text-banned.mjs
-            - uses: pnpm/action-setup@v6
+            - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
             - name: Use Node.js 24.15.0
-              uses: actions/setup-node@v7
+              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
                   node-version: 24.15.0
                   cache: 'pnpm'
                   cache-dependency-path: 'pnpm-lock.yaml'
             - name: boundaries
               run: node scripts/check-boundaries.mjs && node --test scripts/check-boundaries.test.mjs
-            - run: pnpm install
+            - run: pnpm install --frozen-lockfile
             - run: pnpm lint
 
-    # Decides whether build, cypress (and docker-build in its workflow) are needed: false only for a ready PR whose
-    # changes are all docs (*.md, .projects/**); a mixed diff runs everything. Job-level `if:` only, never workflow-level
-    # `paths` filters, so required checks always report. lint never depends on it.
-    # Nothing in build, unit tests or Cypress reads .projects/** or *.md (checked with rg); root lint does lint *.md.
+    # A failed diff fails the gate. Only an exclusively Markdown diff qualifies for fast verification.
     changes:
         if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
         runs-on: ubuntu-latest
         outputs:
             code: ${{ steps.diff.outputs.code }}
+            mode: ${{ steps.diff.outputs.mode }}
         steps:
-            # The PR merge commit's first parent is the base, so HEAD^1..HEAD is exactly this PR's change set.
-            # Trees only (blob:none, sparse .github): a few seconds.
-            - uses: actions/checkout@v7
-              if: github.event_name == 'pull_request'
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
+                  persist-credentials: false
                   fetch-depth: 2
-                  filter: blob:none
-                  sparse-checkout: .github
-            - name: Detect code changes
-              id: diff
-              env:
-                  EVENT_NAME: ${{ github.event_name }}
-              run: |
-                  if [ "$EVENT_NAME" != "pull_request" ]; then
-                    echo "code=true" >> "$GITHUB_OUTPUT"
-                    exit 0
-                  fi
-                  if ! files=$(git diff --name-only HEAD^1 HEAD); then
-                    echo "Could not diff the merge commit; running everything."
-                    echo "code=true" >> "$GITHUB_OUTPUT"
-                    exit 0
-                  fi
-                  echo "Changed files:"
-                  echo "$files" | head -100 | sed 's/^/  /'
-                  code=$(echo "$files" | grep -Ev '(\.md$|^\.projects/)' | grep -c . || true)
-                  if [ "$code" -gt 0 ] || [ -z "$files" ]; then
-                    echo "code=true" >> "$GITHUB_OUTPUT"
-                  else
-                    echo "Docs-only change; build and test are skipped."
-                    echo "code=false" >> "$GITHUB_OUTPUT"
-                  fi
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version: 24.15.0
+            - id: diff
+              run: node scripts/ci-gate.mjs classify
 
     # Website build and link check (website/scripts/check-site.mjs, run by npm run build, the same
     # command as website/render.yaml). Runs on every PR and the daily run: the site reads docs/ and root
@@ -100,9 +78,11 @@ jobs:
     check-site:
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
             - name: Use Node.js 24.15.0
-              uses: actions/setup-node@v7
+              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
                   node-version: 24.15.0
                   cache: 'npm'
@@ -110,11 +90,206 @@ jobs:
             - name: Build the website and check links
               run: cd website && npm ci && npm run build
 
-    # Build and unit tests (required): ready (non-draft) PRs and the daily run only.
-    # The fixed name keeps the check name "build (ubuntu-latest, 24.15.0)" whether the job runs or is skipped
-    # (a skipped matrix job would report as plain "build").
+    # Build the PR commit once. Integration builds the proposed merge separately.
+    compile:
+        needs: changes
+        if: needs.changes.outputs.mode == 'full'
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        outputs:
+            compiled: ${{ steps.compiled.outputs.artifact-id }}
+        env:
+            SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+            PUPPETEER_SKIP_DOWNLOAD: true
+            CYPRESS_INSTALL_BINARY: '0'
+            GIT_TERMINAL_PROMPT: '0'
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  ref: ${{ env.SOURCE_SHA }}
+                  fetch-depth: 0
+            - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version: 24.15.0
+                  cache: pnpm
+            - run: pnpm install --frozen-lockfile
+            - run: |
+                  test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+                  pnpm verify --shard compile
+                  tar --zstd -cf "$RUNNER_TEMP/head.tar.zst" packages/*/dist packages/ui/build
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              id: compiled
+              with:
+                  name: head-${{ env.SOURCE_SHA }}-${{ github.run_attempt }}
+                  path: ${{ runner.temp }}/head.tar.zst
+                  compression-level: 0
+                  retention-days: 1
+                  if-no-files-found: error
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: proof-${{ github.run_id }}-compile
+                  path: .verify/verify-report.json
+                  retention-days: 7
+                  overwrite: true
+                  if-no-files-found: error
+
+    shard:
+        needs: compile
+        runs-on: ubuntu-latest
+        timeout-minutes: 35
+        strategy:
+            fail-fast: false
+            matrix:
+                lane: [analyst, runtime, scripts, unit, recovery]
+        env:
+            SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+            PUPPETEER_SKIP_DOWNLOAD: true
+            CYPRESS_INSTALL_BINARY: '0'
+            GIT_TERMINAL_PROMPT: '0'
+        services:
+            postgres:
+                image: postgres:16
+                env:
+                    POSTGRES_PASSWORD: postgres
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd "pg_isready -U postgres"
+                    --health-interval 5s
+                    --health-timeout 3s
+                    --health-retries 10
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  ref: ${{ env.SOURCE_SHA }}
+                  fetch-depth: 0
+            - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version: 24.15.0
+                  cache: pnpm
+            - run: pnpm install --frozen-lockfile
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  artifact-ids: ${{ needs.compile.outputs.compiled }}
+                  path: ${{ runner.temp }}/compiled
+                  merge-multiple: true
+            - run: tar --zstd -xf "$RUNNER_TEMP/compiled/head.tar.zst"
+            - name: Install the pinned 1.8.0 writer for upgrade tests
+              run: |
+                  pipx install uv==0.12.3
+                  bash scripts/setup-recovery-fixture.sh "$RUNNER_TEMP/legacy-release-writer"
+            - name: Install the native verification assets
+              run: bash scripts/setup-native-verification.sh "$RUNNER_TEMP/native-verification-assets"
+            - name: Run assigned checks
+              env:
+                  PGPASSWORD: postgres
+                  LANE: ${{ matrix.lane }}
+              run: |
+                  test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+                  pnpm verify --shard "$LANE"
+            - name: Summarize timings
+              if: always()
+              run: |
+                  if test -f .verify/verify-summary.md; then cat .verify/verify-summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: proof-${{ github.run_id }}-${{ matrix.lane }}
+                  path: .verify/verify-report.json
+                  retention-days: 7
+                  overwrite: true
+                  if-no-files-found: error
+
+    verify:
+        needs: [changes, compile, shard]
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        env:
+            SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+            GATE_MODE: ${{ needs.changes.outputs.mode }}
+            PUPPETEER_SKIP_DOWNLOAD: true
+            CYPRESS_INSTALL_BINARY: '0'
+            GIT_TERMINAL_PROMPT: '0'
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  ref: ${{ env.SOURCE_SHA }}
+                  fetch-depth: 0
+            - name: Require the expected verification jobs
+              env:
+                  CHANGES: ${{ needs.changes.result }}
+                  COMPILE: ${{ needs.compile.result }}
+                  SHARD: ${{ needs.shard.result }}
+              run: |
+                  case "$GATE_MODE:$CHANGES:$COMPILE:$SHARD" in
+                    full:success:success:success|quick:success:skipped:skipped) exit 0 ;;
+                    *) exit 1 ;;
+                  esac
+            - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+              if: env.GATE_MODE == 'quick'
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version: 24.15.0
+                  package-manager-cache: false
+            - run: pnpm install --frozen-lockfile
+              if: env.GATE_MODE == 'quick'
+            - name: Verify documentation on the exact commit
+              if: env.GATE_MODE == 'quick'
+              run: |
+                  pnpm verify --quick
+                  node scripts/ci-gate.mjs validate
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              if: env.GATE_MODE == 'full'
+              with:
+                  pattern: proof-${{ github.run_id }}-*
+                  path: ${{ runner.temp }}/evidence
+            - name: Validate and assemble the complete report
+              if: env.GATE_MODE == 'full'
+              run: node scripts/ci-gate.mjs validate --combine
+            - name: Summarize timings
+              run: cat .verify/*-summary.md >> "$GITHUB_STEP_SUMMARY"
+            - name: Keep verification evidence
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: verification-${{ env.SOURCE_SHA }}-${{ github.run_attempt }}
+                  path: .verify/${{ env.GATE_MODE == 'quick' && 'quick' || 'verify' }}-report.json
+                  retention-days: 7
+                  if-no-files-found: error
+
+    # Keep the existing required context. A failed dependency must never turn into a successful skipped job.
     build:
         name: build (ubuntu-latest, 24.15.0)
+        needs: [changes, lint, check-site, verify, integration, cli-node]
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - name: Require all expected results
+              env:
+                  MODE: ${{ needs.changes.outputs.mode }}
+                  CHANGES: ${{ needs.changes.result }}
+                  LINT: ${{ needs.lint.result }}
+                  SITE: ${{ needs.check-site.result }}
+                  VERIFY: ${{ needs.verify.result }}
+                  INTEGRATION: ${{ needs.integration.result }}
+                  CLI: ${{ needs.cli-node.result }}
+              run: |
+                  echo "mode=$MODE changes=$CHANGES lint=$LINT site=$SITE verify=$VERIFY integration=$INTEGRATION cli=$CLI"
+                  test "$CHANGES:$LINT:$SITE:$VERIFY" = success:success:success:success
+                  case "$MODE:$INTEGRATION:$CLI" in
+                    full:success:success|quick:skipped:skipped) exit 0 ;;
+                    *) exit 1 ;;
+                  esac
+
+    integration:
+        outputs:
+            compiled: ${{ steps.compiled.outputs.artifact-id }}
+        timeout-minutes: 60
         needs: changes
         if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.changes.outputs.code == 'true'
         runs-on: ubuntu-latest
@@ -135,18 +310,30 @@ jobs:
                     --health-timeout 3s
                     --health-retries 10
         steps:
-            - uses: actions/checkout@v7
-            - uses: pnpm/action-setup@v6
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
             - name: Use Node.js 24.15.0
-              uses: actions/setup-node@v7
+              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
                   node-version: 24.15.0
                   cache: 'pnpm'
                   cache-dependency-path: 'pnpm-lock.yaml'
-            - run: pnpm install
+            - run: pnpm install --frozen-lockfile
             - run: pnpm build
               env:
                   NODE_OPTIONS: '--max_old_space_size=4096'
+            - name: Package the merge build for browser and queue tests
+              run: tar --zstd -cf "$RUNNER_TEMP/merge.tar.zst" packages/*/dist packages/ui/build
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              id: compiled
+              with:
+                  name: merge-${{ github.sha }}-${{ github.run_attempt }}
+                  path: ${{ runner.temp }}/merge.tar.zst
+                  compression-level: 0
+                  retention-days: 1
+                  if-no-files-found: error
             - name: Install the pinned 1.8.0 writer for upgrade tests
               run: |
                   pipx install uv==0.12.3
@@ -244,9 +431,11 @@ jobs:
             matrix:
                 node: ['20', '22', '24.15.0']
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
             - name: Use Node.js ${{ matrix.node }}
-              uses: actions/setup-node@v7
+              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
                   node-version: ${{ matrix.node }}
             - name: CLI tests
@@ -281,15 +470,17 @@ jobs:
                     --health-timeout 3s
                     --health-retries 10
         steps:
-            - uses: actions/checkout@v7
-            - uses: pnpm/action-setup@v6
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
             - name: Use Node.js 24.15.0
-              uses: actions/setup-node@v7
+              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
                   node-version: 24.15.0
                   cache: 'pnpm'
                   cache-dependency-path: 'pnpm-lock.yaml'
-            - run: pnpm install
+            - run: pnpm install --frozen-lockfile
             - name: Analyst table selection tests
               env:
                   PGPASSWORD: postgres
@@ -346,33 +537,33 @@ jobs:
     # shows as a red "cypress" check without blocking the merge.
     cypress:
         name: cypress
-        needs: changes
+        needs: [changes, integration]
         if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.changes.outputs.code == 'true'
         runs-on: ubuntu-latest
         env:
             PUPPETEER_SKIP_DOWNLOAD: true
         steps:
-            - uses: actions/checkout@v7
-            - uses: pnpm/action-setup@v6
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
             - name: Use Node.js 24.15.0
-              uses: actions/setup-node@v7
+              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
                   node-version: 24.15.0
                   cache: 'pnpm'
                   cache-dependency-path: 'pnpm-lock.yaml'
-            - run: pnpm install
-            - run: pnpm build
-              env:
-                  NODE_OPTIONS: '--max_old_space_size=4096'
+            - run: pnpm install --frozen-lockfile
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  artifact-ids: ${{ needs.integration.outputs.compiled }}
+                  path: ${{ runner.temp }}/compiled
+                  merge-multiple: true
+            - run: tar --zstd -xf "$RUNNER_TEMP/compiled/merge.tar.zst"
             - name: Cypress install
               run: pnpm cypress install
-            - name: Install dependencies (Cypress Action)
-              uses: cypress-io/github-action@v7.4.6
-              with:
-                  working-directory: ./
-                  runTests: false
             - name: Cypress test
-              uses: cypress-io/github-action@v7.4.6
+              uses: cypress-io/github-action@c541a95ea92d9239347a2355f2e895cd4b3f8060 # v7.4.6
               with:
                   install: false
                   working-directory: packages/server
@@ -380,12 +571,14 @@ jobs:
                   wait-on: 'http://localhost:3000'
                   wait-on-timeout: 120
                   browser: chrome
+                  config: video=false
 
     # Queue mode end to end (advisory): the daily run and manual runs on main only, never on pull requests. Starts a
     # server and a worker against the Redis service, stops a streaming prediction partway and checks the worker stops
     # the run and saves no messages (scripts/queue-abort-e2e.mjs). Placeholder model, no secrets.
     queue-abort:
         name: queue-abort
+        needs: integration
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         runs-on: ubuntu-latest
         timeout-minutes: 30
@@ -402,18 +595,23 @@ jobs:
                     --health-timeout 3s
                     --health-retries 10
         steps:
-            - uses: actions/checkout@v7
-            - uses: pnpm/action-setup@v6
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
             - name: Use Node.js 24.15.0
-              uses: actions/setup-node@v7
+              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
                   node-version: 24.15.0
                   cache: 'pnpm'
                   cache-dependency-path: 'pnpm-lock.yaml'
-            - run: pnpm install
-            - run: pnpm build
-              env:
-                  NODE_OPTIONS: '--max_old_space_size=4096'
+            - run: pnpm install --frozen-lockfile
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  artifact-ids: ${{ needs.integration.outputs.compiled }}
+                  path: ${{ runner.temp }}/compiled
+                  merge-multiple: true
+            - run: tar --zstd -xf "$RUNNER_TEMP/compiled/merge.tar.zst"
             - run: pnpm test:queue-abort
               env:
                   REDIS_URL: redis://localhost:6379

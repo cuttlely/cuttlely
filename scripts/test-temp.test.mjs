@@ -150,3 +150,23 @@ process.exit(${code})`
         }
     }
 )
+
+test('Linux supervisor without the optional children file sees only waitable descendants', { skip: process.platform !== 'linux' }, () => {
+    const script = fileURLToPath(new URL('./test-temp-process.py', import.meta.url))
+    const code = `
+import os, runpy, subprocess, sys
+from unittest.mock import patch
+supervisor = runpy.run_path(sys.argv[1])
+with subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(15)']) as child:
+    try:
+        with patch('pathlib.Path.read_text', side_effect=FileNotFoundError):
+            assert supervisor['children']() == [child.pid]
+            assert not supervisor['is_child'](os.getppid())
+    finally:
+        child.terminate()
+child.wait()
+assert not supervisor['is_child'](child.pid)
+`
+    const result = spawnSync('/usr/bin/python3', ['-IB', '-c', code, script], { encoding: 'utf8' })
+    assert.equal(result.status, 0, result.stderr)
+})

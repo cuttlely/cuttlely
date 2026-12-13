@@ -26,14 +26,12 @@ else
     done < "$push_refs_file"
 fi
 
-# pnpm verify --fast, then the secret scan. Bypass: CUTTLELY_SKIP_VERIFY=1
+# pnpm verify --quick, including the secret scan. Bypass: CUTTLELY_SKIP_VERIFY=1
 if [ "${CUTTLELY_SKIP_VERIFY:-}" = "1" ]; then
-    echo "CUTTLELY_SKIP_VERIFY=1: skipping pnpm verify --fast and the secret scan"
+    echo "CUTTLELY_SKIP_VERIFY=1: skipping pnpm verify --quick and the secret scan"
 else
-    echo "pre-push: pnpm verify --fast"
-    pnpm verify --fast || exit 1
-    echo "pre-push: secret scan"
-    node scripts/scan-secrets.mjs || exit 1
+    echo "pre-push: pnpm verify --quick"
+    pnpm verify --quick || exit 1
 fi
 
 # =============================================================================

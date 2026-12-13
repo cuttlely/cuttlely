@@ -3292,6 +3292,11 @@
             "reason": "The workspace shell reuses the established navigation, role checks and feature API clients."
         },
         {
+            "from": "scripts/box-nested-etl.test.mjs",
+            "to": "packages/components/dist/src/box/index.js",
+            "reason": "The nested Box ETL test calls the existing listing through the built component module."
+        },
+        {
             "from": "scripts/components-package-alias.test.mjs",
             "to": "packages/components/src/index.ts",
             "reason": "compatibility test for the earlier components package specifier"
@@ -3577,6 +3582,10 @@
     ],
     "r6Additions": [
         {
+            "path": "packages/components/credentials/BoxOAuth2.credential.ts",
+            "reason": "The Box credential, document loader, and tool stay with the existing component and tool packages."
+        },
+        {
             "path": "packages/components/load-coverage-transformer.cjs",
             "reason": "Jest transformer that records ts-jest compile time for the node load budget"
         },
@@ -3593,6 +3602,14 @@
             "reason": "unit tests for the ChatOpenAI and Azure ChatOpenAI reasoning request params sit next to the node"
         },
         {
+            "path": "packages/components/nodes/documentloaders/Box/box.svg",
+            "reason": "The Box credential, document loader, and tool stay with the existing component and tool packages."
+        },
+        {
+            "path": "packages/components/nodes/documentloaders/Box/Box.ts",
+            "reason": "The Box credential, document loader, and tool stay with the existing component and tool packages."
+        },
+        {
             "path": "packages/components/nodes/tools/CurrentDateTime/CurrentDateTime.test.ts",
             "reason": "The Current Date Time tool test stays with the inherited tool it covers."
         },
@@ -3607,6 +3624,42 @@
         {
             "path": "packages/components/src/agentToolRowId.ts",
             "reason": "The agentflow tool row id is shared by the server and the canvas, so a row keeps the same suffix after another row is removed."
+        },
+        {
+            "path": "packages/components/src/box/box.test.ts",
+            "reason": "The Box credential, document loader, and tool stay with the existing component and tool packages."
+        },
+        {
+            "path": "packages/components/src/box/errors.ts",
+            "reason": "The Box credential, document loader, and tool stay with the existing component and tool packages."
+        },
+        {
+            "path": "packages/components/src/box/extract.ts",
+            "reason": "The Box credential, document loader, and tool stay with the existing component and tool packages."
+        },
+        {
+            "path": "packages/components/src/box/http.ts",
+            "reason": "The Box credential, document loader, and tool stay with the existing component and tool packages."
+        },
+        {
+            "path": "packages/components/src/box/index.ts",
+            "reason": "The Box credential, document loader, and tool stay with the existing component and tool packages."
+        },
+        {
+            "path": "packages/components/src/box/messages.ts",
+            "reason": "The Box credential, document loader, and tool stay with the existing component and tool packages."
+        },
+        {
+            "path": "packages/components/src/box/nodeCall.ts",
+            "reason": "The Box credential, document loader, and tool stay with the existing component and tool packages."
+        },
+        {
+            "path": "packages/components/src/box/operations.ts",
+            "reason": "The Box credential, document loader, and tool stay with the existing component and tool packages."
+        },
+        {
+            "path": "packages/components/src/box/types.ts",
+            "reason": "The Box credential, document loader, and tool stay with the existing component and tool packages."
         },
         {
             "path": "packages/components/src/missingModelCredential.test.ts",
@@ -4043,6 +4096,22 @@
         {
             "path": "packages/node-pack-tools-mcp/nodes/tools/AWSSNS/AWSSNS.ts",
             "reason": "Tool and MCP nodes in the optional pack import the components package the same way the vector store pack does."
+        },
+        {
+            "path": "packages/node-pack-tools-mcp/nodes/tools/Box/box.svg",
+            "reason": "The Box credential, document loader, and tool stay with the existing component and tool packages."
+        },
+        {
+            "path": "packages/node-pack-tools-mcp/nodes/tools/Box/Box.tools.test.ts",
+            "reason": "The Box credential, document loader, and tool stay with the existing component and tool packages."
+        },
+        {
+            "path": "packages/node-pack-tools-mcp/nodes/tools/Box/Box.ts",
+            "reason": "The Box credential, document loader, and tool stay with the existing component and tool packages."
+        },
+        {
+            "path": "packages/node-pack-tools-mcp/nodes/tools/Box/core.ts",
+            "reason": "The Box credential, document loader, and tool stay with the existing component and tool packages."
         },
         {
             "path": "packages/node-pack-tools-mcp/nodes/tools/BraveSearchAPI/brave.svg",
@@ -4935,6 +5004,10 @@
         {
             "path": "packages/ui/src/views/datasets/datasetRowLabel.test.js",
             "reason": "Dataset row rating migrations and the dialog that adds rated answers to a dataset."
+        },
+        {
+            "path": "packages/ui/src/views/evaluations/CreateEvaluationDialog.test.js",
+            "reason": "focused evaluation clear-selection regression test"
         }
     ]
 }

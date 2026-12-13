@@ -13,7 +13,7 @@ The project notes in `.projects/cuttlely/` ship with the repository. Bring them 
 
 If `.projects/cuttlely/` is missing from this checkout (for example a stripped source export), stop and say so. Do not recreate the notes from memory.
 
-Work from the Cuttlely repo root. Do not edit `hermes/AGENTS.md`. That file belongs to the vendored agent runtime. A new person resumes with `/take-over`, not this skill.
+Work from the Cuttlely repo root. Check the Native 2.x source version against the project README and use D137 and D138 for verification. Keep release receipts and deployment evidence independent of this checkout. A new person resumes with `/take-over`, not this skill.
 
 ## Files
 
@@ -38,7 +38,7 @@ From the repo root:
 bash .cursor/skills/refresh-project-handoff/scripts/handoff-facts.sh
 ```
 
-Read the script output, including `dirty` and `recent-ci`. Then read every file in the table. Do not print secrets, tokens, or `.env` contents. A pass/fail claim about `pnpm lint`, `pnpm build`, or `pnpm test` has to match `recent-ci` or a log you opened. Do not copy a conclusion from an older sentence in these files.
+Read the script output, including `dirty` and `recent-ci`. Then read every file in the table completely in contiguous pages, retaining text and line coverage for the current session. Verify the report SHA, mode and outcomes before recording results. Do not print secrets, tokens, or `.env` contents. A pass/fail claim about `pnpm lint`, `pnpm build`, or `pnpm test` has to match `recent-ci` or a log you opened. Do not copy a conclusion from an older sentence in these files.
 
 ## 2. Edit
 

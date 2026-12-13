@@ -1,4 +1,4 @@
-// Local merge gate. Run this before a pull request.
+// The full local gate and CI use the same commands. The pre-push hook uses --quick.
 // Full order fails fast. --fast includes the release version-consistency check and the fast test/check steps.
 // The unit step caps Jest workers (default 50%). Override with CUTTLELY_VERIFY_JEST_WORKERS (a positive integer or a percentage).
 // It runs server Jest, then the node load test with coverage forced off so that test's load budget is a real check.
@@ -8,6 +8,7 @@ import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { quickPlan, shardPlan } from './verify-plan.mjs'
 import { runWithTestTemp } from './test-temp-run.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -66,6 +67,7 @@ export const STEPS = [
             // Keep those files serial so they do not compete for a small runner's CPU.
             '--test-concurrency=1',
             path.join(ROOT, 'scripts', 'verify.test.mjs'),
+            path.join(ROOT, 'scripts', 'ci-gate.test.mjs'),
             path.join(ROOT, 'scripts', 'test-temp.test.mjs'),
             path.join(ROOT, 'scripts', 'build-node-manifests.test.mjs'),
             path.join(ROOT, 'scripts', 'native-executor-provisioning.test.mjs'),
@@ -106,6 +108,7 @@ export const STEPS = [
             path.join(ROOT, 'scripts', 'start-local-admin.test.mjs'),
             path.join(ROOT, 'scripts', 'start-restart-loop.test.mjs'),
             path.join(ROOT, 'scripts', 'etl-delete-vectors.test.mjs'),
+            path.join(ROOT, 'scripts', 'box-nested-etl.test.mjs'),
             path.join(ROOT, 'scripts', 'langflow-import.test.mjs'),
             path.join(ROOT, 'scripts', 'flowise-migration.test.mjs'),
             path.join(ROOT, 'scripts', 'api-key-hash.test.cjs'),
@@ -558,16 +561,23 @@ export function checkDistPreflight(steps, skip, fast, rootPath = ROOT) {
 
 function parseArgs(argv) {
     let fast = false
+    let quick = false
+    let lane
     const skip = new Set()
     for (let i = 0; i < argv.length; i += 1) {
         const arg = argv[i]
         if (arg === '--fast') fast = true
-        else if (arg === '--help' || arg === '-h') {
-            console.log('pnpm verify [--fast] [--skip <step>]')
+        else if (arg === '--quick') quick = true
+        else if (arg === '--shard') {
+            if (lane || !argv[i + 1]) throw new Error('--shard needs one lane')
+            lane = argv[++i]
+        } else if (arg === '--help' || arg === '-h') {
+            console.log('pnpm verify [--fast] [--skip <step>] | --quick | --shard <lane>')
             console.log(`steps: ${STEPS.map((step) => step.name).join(', ')}`)
             console.log(
                 '--fast runs lint, boundaries, typecheck, verify-test, eval-routes, harness-queue-trace, website-docs, chat-widget, versioning, version-consistency, harness-langsmith, native-source, unit, server-settings-ui, media-size, handoff-test, render-blueprint, and identity-migration'
             )
+            console.log('--quick runs the pre-push checks without a build. --shard is for isolated CI jobs.')
             console.log('--fast skips the build step, so it needs a prior pnpm build.')
             console.log('unit Jest workers default to 50%. Set CUTTLELY_VERIFY_JEST_WORKERS to a positive integer or a percentage.')
             console.log(
@@ -586,7 +596,9 @@ function parseArgs(argv) {
     for (const name of skip) {
         if (!known.has(name)) throw new Error(`Unknown step "${name}". Steps: ${[...known].join(', ')}`)
     }
-    return { fast, skip }
+    if ((quick || lane) && (fast || skip.size || (quick && lane))) throw new Error('Cannot combine verification profiles')
+    const steps = quick ? quickPlan(STEPS) : lane ? shardPlan(STEPS, lane) : STEPS
+    return { fast, skip, quick, lane, steps }
 }
 
 function gitHead() {
@@ -630,11 +642,12 @@ function printTimings(steps) {
     for (const text of lines) console.log(text)
 }
 
-function writeReport(report) {
+export function writeReport(report) {
+    const prefix = report.mode === 'quick' ? 'quick' : 'verify'
     fs.mkdirSync(REPORT_DIR, { recursive: true })
-    fs.writeFileSync(path.join(REPORT_DIR, 'verify-report.json'), `${JSON.stringify(report, null, 2)}\n`)
+    fs.writeFileSync(path.join(REPORT_DIR, prefix + '-report.json'), `${JSON.stringify(report, null, 2)}\n`)
     const lines = [
-        '## Cuttlely local verify',
+        '## Cuttlely verification',
         '',
         '| | |',
         '| --- | --- |',
@@ -649,11 +662,22 @@ function writeReport(report) {
     for (const step of report.steps) {
         lines.push(`| ${step.name} | ${step.status} | ${step.durationMs === null ? '' : formatDuration(step.durationMs)} |`)
     }
+    if (report.shards) {
+        lines.push(
+            '',
+            'Parallel stage durations sum runner time. See job timings for elapsed time.',
+            '',
+            '| Shard | Stage time |',
+            '| --- | --- |'
+        )
+        for (const shard of report.shards)
+            lines.push(`| ${shard.lane} | ${formatDuration(shard.steps.reduce((total, step) => total + step.durationMs, 0))} |`)
+    }
     if (report.error) {
         lines.push('', '```', report.error, '```')
     }
     lines.push('')
-    fs.writeFileSync(path.join(REPORT_DIR, 'verify-summary.md'), lines.join('\n'))
+    fs.writeFileSync(path.join(REPORT_DIR, prefix + '-summary.md'), lines.join('\n'))
 }
 
 function runCommand(command, args, env) {
@@ -723,7 +747,8 @@ function main() {
     const report = {
         head,
         node: process.version,
-        mode: parsed.fast ? 'fast' : 'full',
+        ...(parsed.lane && { lane: parsed.lane, runId: process.env.GITHUB_RUN_ID }),
+        mode: parsed.lane ? 'shard' : parsed.quick ? 'quick' : parsed.skip.size ? 'partial' : parsed.fast ? 'fast' : 'full',
         ok: !problem,
         error: problem,
         steps: []
@@ -734,7 +759,9 @@ function main() {
         process.exit(1)
     }
 
-    const distCheck = checkDistPreflight(STEPS, parsed.skip, parsed.fast)
+    const { steps } = parsed
+    const needsCompiled = parsed.lane && parsed.lane !== 'compile'
+    const distCheck = checkDistPreflight(STEPS, parsed.skip, parsed.fast || needsCompiled)
     if (!distCheck.ok) {
         console.error(distCheck.message)
         report.ok = false
@@ -743,7 +770,7 @@ function main() {
         process.exit(1)
     }
 
-    for (const step of STEPS) {
+    for (const step of steps) {
         if (parsed.skip.has(step.name)) {
             console.log(`\n==> ${step.name} skip (--skip)`)
             report.steps.push({ name: step.name, status: 'skip', durationMs: null })
@@ -755,11 +782,12 @@ function main() {
             continue
         }
         const outcome = runStep(step)
+        if (step.files) outcome.files = step.files
         report.steps.push(outcome)
         if (outcome.status === 'fail') {
             report.ok = false
             report.error = `${step.name} failed`
-            for (const later of STEPS.slice(STEPS.indexOf(step) + 1)) {
+            for (const later of steps.slice(steps.indexOf(step) + 1)) {
                 report.steps.push({ name: later.name, status: 'not-run', durationMs: null })
             }
             writeReport(report)
@@ -771,7 +799,8 @@ function main() {
     writeReport(report)
     printTimings(report.steps)
     console.log(`\npnpm verify passed (${report.mode})`)
-    console.log(`report ${path.join(REPORT_DIR, 'verify-report.json')}`)
+    const prefix = parsed.quick ? 'quick' : 'verify'
+    console.log(`report ${path.join(REPORT_DIR, prefix + '-report.json')}`)
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

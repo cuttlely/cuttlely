@@ -334,7 +334,7 @@ Have flows from another tool? On **Chatflows**, the **Import** menu checks an ex
 
 ## Contributing
 
-[CONTRIBUTING.md](./CONTRIBUTING.md) and [Build from source and run the dev server](./docs/how-to/from-source.md). On Node 24, `pnpm verify` before a pull request. Security reports go to [SECURITY.md](./SECURITY.md). The module boundary map is in [ARCHITECTURE.md](./ARCHITECTURE.md).
+[CONTRIBUTING.md](./CONTRIBUTING.md) and [Build from source and run the dev server](./docs/how-to/from-source.md). Run `pnpm verify --quick` and focused tests on Node 24 before pushing. Ready code PRs require full verification. See the [merge checks and Markdown shortcut](./CONTRIBUTING.md#verify-before-a-pull-request). Security reports go to [SECURITY.md](./SECURITY.md). The module boundary map is in [ARCHITECTURE.md](./ARCHITECTURE.md).
 
 ## About and credits
 

@@ -81,11 +81,8 @@ jobs:
                       appendFileSync(process.env.GITHUB_OUTPUT, `${name}<<${marker}\n${value}\n${marker}\n`)
                   }
                   output('image', plan.image)
-                  output('tags', plan.tags.join('\n'))
                   output('tag_names', plan.tagNames.join('\n'))
                   output('labels', Object.entries(plan.labels).map(([name, value]) => `${name}=${value}`).join('\n'))
-                  output('latest', String(plan.latest))
-                  output('mode', plan.mode)
                   output('version', plan.version)
                   output('platforms', plan.platforms)
                   NODE
@@ -103,23 +100,24 @@ jobs:
                   mkdir "$RUNNER_TEMP/native-release-context"
                   bash scripts/native-build-context.sh archive HEAD | tar -xf - -C "$RUNNER_TEMP/native-release-context"
                   bash scripts/native-build-context.sh check "$RUNNER_TEMP/native-release-context"
-            - name: Build linux/amd64 release check
+            - name: Stage the release by digest without updating any tags
+              id: build
               uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
               with:
                   context: ${{ runner.temp }}/native-release-context
                   file: ./Dockerfile
-                  platforms: linux/amd64
-                  load: true
-                  push: false
-                  tags: cuttlely-release-check:${{ github.run_id }}
+                  platforms: ${{ steps.plan.outputs.platforms }}
+                  outputs: type=image,name=${{ steps.plan.outputs.image }},push-by-digest=true,name-canonical=true,push=true
                   labels: ${{ steps.plan.outputs.labels }}
                   cache-from: type=gha,scope=release-image
-                  provenance: false
-                  sbom: false
+                  cache-to: type=gha,mode=max,scope=release-image
+                  provenance: mode=max
+                  sbom: true
             - name: Start release check image and wait for ping
               env:
-                  IMAGE_TAG: cuttlely-release-check:${{ github.run_id }}
+                  IMAGE_TAG: ${{ steps.plan.outputs.image }}@${{ steps.build.outputs.digest }}
               run: |
+                  docker pull --platform linux/amd64 "$IMAGE_TAG"
                   docker run --rm --network none --entrypoint /bin/sh "$IMAGE_TAG" -ec '
                       test "$CUTTLELY_NATIVE_ROLE_POLICY" = on-demand
                       bash /usr/src/cuttlely/scripts/native-build-context.sh check /usr/src/cuttlely
@@ -134,7 +132,7 @@ jobs:
                   NODE
             - name: Verify bundled execution with the restricted hosting capabilities
               env:
-                  IMAGE_TAG: cuttlely-release-check:${{ github.run_id }}
+                  IMAGE_TAG: ${{ steps.plan.outputs.image }}@${{ steps.build.outputs.digest }}
               run: >-
                   docker run --rm --network none --cap-drop=ALL
                   --cap-add=CHOWN --cap-add=DAC_OVERRIDE --cap-add=FOWNER
@@ -143,57 +141,15 @@ jobs:
                   -e CUTTLELY_TEST_BUNDLED_EXECUTOR_REQUIRED=1
                   "$IMAGE_TAG" node --test --test-concurrency=1
                   packages/harness/runtime/native-bundled-executor.test.mjs scripts/kraken-general-execution.test.mjs
-            - name: Remove release check image
+            - name: Check signed teams and storage recovery on the staged image
               env:
-                  IMAGE_TAG: cuttlely-release-check:${{ github.run_id }}
-              run: |
-                  docker image rm "$IMAGE_TAG" || true
-            # This reuses the check's linux/amd64 layers; an opted-in linux/arm64 build runs under QEMU.
-            - name: Build and push
-              id: build
-              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-              with:
-                  context: ${{ runner.temp }}/native-release-context
-                  file: ./Dockerfile
-                  platforms: ${{ steps.plan.outputs.platforms }}
-                  push: true
-                  tags: ${{ steps.plan.outputs.tags }}
-                  labels: ${{ steps.plan.outputs.labels }}
-                  cache-from: type=gha,scope=release-image
-                  cache-to: type=gha,mode=max,scope=release-image
-                  provenance: mode=max
-                  sbom: true
-            - name: Inspect pushed image
+                  IMAGE_TAG: ${{ steps.plan.outputs.image }}@${{ steps.build.outputs.digest }}
+              run: bash scripts/container-storage-recovery.sh "$IMAGE_TAG"
+            - name: Promote the checked digest and verify every published tag
               env:
                   IMAGE: ${{ steps.plan.outputs.image }}
                   TAG_NAMES: ${{ steps.plan.outputs.tag_names }}
-                  PUSHED_LATEST: ${{ steps.plan.outputs.latest }}
                   VERSION_TAG: ${{ steps.plan.outputs.version }}
                   BUILD_DIGEST: ${{ steps.build.outputs.digest }}
-              run: |
-                  set -euo pipefail
-                  declare -A digests
-                  {
-                    echo '## Release image'
-                    echo
-                    echo "Build digest: \`$BUILD_DIGEST\`"
-                    echo
-                    echo '| Tag | Digest | Platforms |'
-                    echo '| --- | --- | --- |'
-                  } >> "$GITHUB_STEP_SUMMARY"
-                  while IFS= read -r tag; do
-                    [ -n "$tag" ] || continue
-                    ref="$IMAGE:$tag"
-                    inspection="$(docker buildx imagetools inspect "$ref")"
-                    printf '%s\n' "$inspection"
-                    digest="$(printf '%s\n' "$inspection" | awk '$1 == "Digest:" { print $2; exit }')"
-                    platforms="$(printf '%s\n' "$inspection" | awk '$1 == "Platform:" && $2 != "unknown/unknown" { print $2 }' | sort -u | paste -sd, -)"
-                    [ -n "$digest" ] || { echo "No digest reported for $ref" >&2; exit 1; }
-                    [ -n "$platforms" ] || platforms='not reported'
-                    digests["$tag"]="$digest"
-                    echo "| \`$tag\` | \`$digest\` | $platforms |" >> "$GITHUB_STEP_SUMMARY"
-                  done <<< "$TAG_NAMES"
-                  if [ "$PUSHED_LATEST" = 'true' ] && [ "${digests[latest]}" != "${digests[$VERSION_TAG]}" ]; then
-                    echo "latest digest ${digests[latest]} does not match $VERSION_TAG digest ${digests[$VERSION_TAG]}" >&2
-                    exit 1
-                  fi
+                  PLATFORMS: ${{ steps.plan.outputs.platforms }}
+              run: node scripts/promote-image.mjs

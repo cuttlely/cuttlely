@@ -182,6 +182,19 @@ export async function updateRunIf(id, expectedStatuses, fields, q = etlStore) {
 }
 
 // Both execution and a launch failure finish pending stops here. Only the writer that completes the stop adds its event.
+export function heldBoxSourceIds(counters) {
+    const hold = new Set(Array.isArray(counters?.boxHold) ? counters.boxHold : [])
+    const done = Array.isArray(counters?.boxDone) ? counters.boxDone : []
+    return done.filter((sourceId) => hold.has(String(sourceId).slice(0, String(sourceId).indexOf(':'))))
+}
+
+export async function clearHeldBoxFingerprints(pipelineId, counters, q = etlStore) {
+    if (!pipelineId) return
+    for (const sourceId of heldBoxSourceIds(counters)) {
+        await q.run('UPDATE sources SET fingerprint = NULL WHERE pipeline_id = ? AND source_id = ?', [pipelineId, sourceId])
+    }
+}
+
 export async function finishRunStop(runId, q = etlStore) {
     for (;;) {
         const current = await getRun(runId, q)
@@ -195,6 +208,7 @@ export async function finishRunStop(runId, q = etlStore) {
         )
         // A different stop may have arrived since the read. Finish that request instead.
         if (!applied) continue
+        if (cancelled) await clearHeldBoxFingerprints(current.pipelineId, current.counters, q)
         await addEvent(runId, 'info', null, cancelled ? 'Cancelled. Nothing was deleted.' : 'Paused at the last committed batch.', q)
         return true
     }

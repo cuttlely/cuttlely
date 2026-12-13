@@ -565,3 +565,15 @@ An original caller's explicit file request applies to general Python/Shell execu
 ## D136. Authors may explicitly approve missing import samples
 
 Supplements D120 without trusting imported stamps. A signed-in author with flow-update and credential-view access may approve the exact checked draft's missing representative test inputs or sample rows. The server compiles the existing query, probes its authorized destination connection and issues the normal runtime stamp. The verification record and audit event distinguish this approval from query execution; dependent sample smoke checks are skipped explicitly. Known authentication, connection, permission and SQL failures remain blocking. Draft movement, changed query scope, contract mismatches and runtime SQL guards retain their checks. This provides a publish path when representative samples are unavailable without inventing test results or rewriting working queries.
+
+## D137. Verify each ready PR and promote the tested image
+
+Extends D27 and D30 for Native. Keep the local Node 24 gate. A ready PR also proves the exact head in Node CI. Only an exclusively Markdown diff qualifies for fast verification. Run the proposed merge separately so a correct branch cannot hide an integration failure. Keep the existing build context stable and reject missing, cancelled or partial results. Reuse build outputs only within the same workflow run. The pinned 1.x writer stays an isolated upgrade fixture.
+
+Stage the image by digest with provenance and an SBOM. Exercise that digest before assigning release tags, verify the version before updating `latest` and reject older stable promotions. Keep application evaluations, human approval, deployment, and post-deployment checks separate from public CI. This avoids a rebuild between testing and promotion and keeps private data outside public logs.
+
+## D138. Parallel verification and local feedback
+
+Extends D137. The pre-push hook checks the handoff and runs `pnpm verify --quick`, including the secret scan. This avoids repeating slow runtime checks before every push. Only documentation Markdown at the root or under `docs/`, `i18n/` or `.projects/cuttlely/` qualifies for quick CI on both diffs. Code and uncertain changes need the full gate.
+
+Build the exact head once. Split the slow script tests across disposable runners with serial execution inside each group. Validate every stage and file assignment against the same commit, Node version and workflow run before accepting the combined report. Keep the merge build independent and release preparation serial. Local full verification remains available with `pnpm verify`.

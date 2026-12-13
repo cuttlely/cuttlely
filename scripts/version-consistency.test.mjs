@@ -293,3 +293,13 @@ for (const reference of ['ghcr.io/cuttlely/cuttlely:latest', 'ghcr.io/other/cutt
         assert.match(errors[0], /render\.yaml:/)
     })
 }
+
+test('release PRs carry the source version through RC and stable handoffs without rewriting receipts', () => {
+    const file = '.projects/cuttlely/README.md'
+    assert.ok(RELEASE_DOC_FILES.includes(file))
+    const note = (v) => 'Source version for this checkout is ' + v + '.\n\nPublished 2.3.4.\n'
+    const preview = '2.4.0-rc.1'
+    assert.equal(releaseDocText(file, note(EXPECTED), EXPECTED, preview), note(preview))
+    assert.equal(releaseDocText(file, note(preview), preview, '2.4.0', EXPECTED), note('2.4.0'))
+    assert.throws(() => releaseDocText(file, note(STALE), EXPECTED, preview), /handoff/)
+})

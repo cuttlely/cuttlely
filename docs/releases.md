@@ -122,7 +122,7 @@ It then runs these steps, in order:
 3. Date the changelog section, open a fresh `## [Unreleased]`, and update the compare links.
 4. Commit `Release vX.Y.Z` and create the annotated tag `vX.Y.Z`.
 5. Push the release commit and annotated tag. The tag starts `.github/workflows/release-image.yml`.
-6. The workflow builds and starts a `linux/amd64` image and waits for its ping. Only after that passes, it builds the root `Dockerfile` for `linux/amd64`, pushes `ghcr.io/cuttlely/cuttlely:X.Y.Z`, records provenance and an SBOM, and also pushes `:latest` for a stable version. A pre-release such as `1.1.0-rc.1` never moves `:latest`.
+6. The image workflow builds once with provenance and an SBOM. It stages the image by digest in GHCR without moving release tags. The runner pulls that digest for startup, restricted execution, signed team and disposable PostgreSQL recovery checks. Only a successful candidate gets the version tag. The workflow checks its digest before promoting the newest stable release to `latest` and verifies both references. Manual and prerelease images receive only their requested test or prerelease tag.
 7. Wait, with a bounded timeout and progress lines, for the release-image workflow run for `vX.Y.Z` at the release commit to pass and for the versioned image to be available in the registry. An existing versioned image alone does not complete this wait. A local `--push` has already completed, so that path does not wait again. Then create a draft GitHub release with the changelog section as its notes, or publish it when `--publish` is present.
 
 The image flags are:
@@ -151,7 +151,7 @@ To verify a pushed branch without preparing a release:
 gh workflow run release-prepare.yml --ref your-branch -F prepare=false -f version=1.7.9
 ```
 
-The workflow also runs the full gate when its own file or the release tool changes in a pull request. Its verification artifact records the exact checked-out commit, mode and result.
+Node CI runs the exact-head gate on ready pull requests, including changes to release tooling. Release preparation is a separate manual workflow. Its report must contain every full verification step in order. The generated release updates the source version in the project README, so release pull requests satisfy the same handoff check as other code changes.
 
 After the documentation is merged and `main` is ready, prepare the release:
 
@@ -180,6 +180,12 @@ These local hook exemptions match the release command and apply only to the gene
 Merge the PR through the repository's required checks and reviews. Fetch `origin/main`, switch back to `main`, and fast-forward it. Compare its Git tree with the prepared tag's tree; they must be identical. Confirm that `git ls-remote --tags origin refs/tags/v1.7.9` succeeds with no result. Then recreate only the unpublished local annotated tag at the merged release commit, preserving its message. Stop if the trees differ or the remote tag already exists. A published tag stays fixed.
 
 On that clean main, run `pnpm release 1.7.9 --publish`. The existing resume path performs the normal atomic push, image-workflow wait and GitHub publication. npm publication remains the separate [tag-based step](#publish-the-npm-packages).
+
+## Qualify a deployment
+
+Record the source SHA, image digest and previous known-good digest. For an authorized rollout, test that exact digest in a disposable staging environment with representative upgrade data. Check startup, sign-in, a signed team run, persisted records after restart and rollback feasibility. For changes affecting a deployed assistant, run its approved business evaluations separately and investigate any mismatches against source records and execution traces. Retain the original scores and record adjudications separately. Keep private data outside public Actions.
+
+Obtain the target owner's approval before promotion. Use the verified digest, confirm it on the target, repeat smoke checks and inspect errors and latency. Stop on a mismatch. Check schema compatibility and backups before rollback. Publication alone supplies no evidence of deployment or user acceptance.
 
 ## Docs and site sync
 
