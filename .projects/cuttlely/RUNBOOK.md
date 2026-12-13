@@ -1,3 +1,9 @@
+## Server heap memory target
+
+Use **Admin → Server Settings → Advanced → Memory** to save `CUTTLELY_MEMORY_TARGET_MB` (`auto` or whole MB at least 512), then restart to apply. The host target wins over a saved value; a host `NODE_OPTIONS` heap flag wins over both and remains untouched. Auto uses about 65% of detected container or machine memory with a 512 MB floor; explicit targets are clamped to the detected limit. The log records chosen MB and source. Invalid settings use auto with a warning; helper failure leaves Node options unchanged. Render's Blueprint still sets a host heap, so removing that declaration is an operator action. Each worker has its own ceiling: budget for all worker processes plus native allocations in a shared container. See [Docker heap sizing](../../docs/how-to/docker.md#server-heap-memory).
+
+Focused checks: `node --test scripts/memory-target.test.mjs scripts/memory-target-launch.test.mjs`, server Jest `src/settings/memory-target.test.ts` and `src/settings/startup-options.test.ts`, and UI Jest `src/views/serversettings/SettingField.test.js`. The launcher fixtures use stand-in processes and establish no built-image boot or memory soak. Follow D137/D138 for exact-head CI and separate merge integration.
+
 ## Disposable verification services
 
 For a disposable PostgreSQL service on a nondefault port, set `PGPORT` and `CUTTLELY_TEST_PG_PORT` to the same port. Price, usage, evaluation and identity fixtures use `PGPORT` for both their admin and TypeORM connections. Full application/recovery fixtures need normal application connection capacity; the ETL helper's six-connection temporary cluster is insufficient. Provision the pinned native verification assets and set `CUTTLELY_NATIVE_FILE_SEARCH` to the installed search executable when it differs from the image default.
