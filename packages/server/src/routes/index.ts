@@ -55,6 +55,7 @@ import publicChatflowsRouter from './public-chatflows'
 import publicExecutionsRouter from './public-executions'
 import settingsRouter from './settings'
 import serverSettingsRouter from './server-settings'
+import serverMetricsRouter from './server-metrics'
 import serverSetupRouter from './server-setup'
 import { trackRuns } from '../settings/runs'
 import { refuseRunsWhileBootPass } from '../services/harnesses/bootGate'
@@ -176,6 +177,7 @@ router.use('/version', versionRouter)
 router.use('/upsert-history', upsertHistoryRouter)
 router.use('/settings', settingsRouter)
 router.use('/server-settings', serverSettingsRouter)
+router.use('/server-metrics', serverMetricsRouter)
 router.use('/server-setup', serverSetupRouter)
 router.use('/pricing', closedRouter())
 router.use('/nvidia-nim', nvidiaNimRouter)

@@ -10,13 +10,13 @@ Each Cuttlely build bundles the copy of `models.json` it was built from. A runni
 https://raw.githubusercontent.com/cuttlely/cuttlely/main/packages/components/models.json
 ```
 
-So a model merged to `main` reaches running servers within a day, without a release. The fetch has a 5 second timeout and happens at most once every 24 hours, the first time a dropdown or a cost lookup needs the list. The server checks that the answer has the shape below before using it. On any failure (no network, a timeout, an error status, a file that is not a model list) it uses the bundled copy and tries again after 24 hours. While the repository is private every fetch fails, so servers use the bundled copy.
+So a model merged to `main` reaches running servers within a day, without a release. The fetch has a 5 second timeout and happens at most once every 24 hours, the first time a dropdown or a cost lookup needs the list. The server checks that the answer has the shape below before using it. On any failure (no network, a timeout, an error status, a file that is not a model list) it keeps the last successful copy from the canonical URL, or uses the bundled copy if there is no cached fetch. It tries again after 24 hours. While the repository is private every fetch fails, so servers use the bundled copy.
 
 Operators control this with one setting, `MODEL_LIST_CONFIG_JSON`:
 
 | Value       | What the server uses                                                                    |
 | ----------- | --------------------------------------------------------------------------------------- |
-| unset       | The list from `main` above, refreshed daily, with the bundled copy as fallback.         |
+| unset       | The list from `main` above, refreshed daily with a cached or bundled fallback.          |
 | `bundled`   | Only the bundled copy. No request is made.                                              |
 | a URL       | That URL instead of `main`, with the same timeout, daily refresh, check and fallback.   |
 | a file path | That file, read on every list. A missing or broken file falls back to the bundled copy. |

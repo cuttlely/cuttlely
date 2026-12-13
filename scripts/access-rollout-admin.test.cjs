@@ -64,8 +64,19 @@ test('instance operator and service rollout production contract', async (t) => {
         await data.runMigrations()
         // Route SQL uses this real disposable SQLite database through a substituted accessor.
         serverRequire('./src/DataSource.ts').getDataSource = () => data
-        const { User, Organization, Workspace, Role, OrganizationUser, WorkspaceUser, ApiKey, ApiKeyResource, ApiKeyUsage, ChatFlow } =
-            entities
+        const {
+            User,
+            Organization,
+            Workspace,
+            Role,
+            OrganizationUser,
+            WorkspaceUser,
+            ApiKey,
+            ApiKeyResource,
+            ApiKeyUsage,
+            ChatFlow,
+            ChatMessage
+        } = entities
         for (const id of ['owner', 'admin', 'other'])
             await data
                 .getRepository(User)
@@ -110,6 +121,7 @@ test('instance operator and service rollout production contract', async (t) => {
         }
         const { App } = serverRequire('./src/index.ts')
         async function reload() {
+            await app?.serverTraffic.stop()
             const state = applyAdminSettings(process.env)
             assert.equal(process.env.INBOUND_ACCESS_V2, undefined, 'restart never promotes an admin choice into host env')
             setServerSettingsDeps(() => ({ env: process.env, state, key: async () => key }))
@@ -188,6 +200,11 @@ test('instance operator and service rollout production contract', async (t) => {
             ['put', 'server-settings', { values: { DATABASE_TYPE: 'postgres', DATABASE_HOST: 'attacker.invalid' } }],
             ['put', 'server-settings', { values: { STORAGE_TYPE: 's3' } }],
             ['get', 'server-settings/history'],
+            ['get', 'server-metrics/catalog'],
+            ['get', 'server-metrics/workspace'],
+            ['get', 'server-metrics/questions'],
+            ['get', 'server-metrics/keys'],
+            ['get', 'server-metrics/installation'],
             ['get', 'server-settings/read-only'],
             ['get', 'server-settings/read-only/PORT'],
             ['post', 'server-settings/restart'],
@@ -242,6 +259,192 @@ test('instance operator and service rollout production contract', async (t) => {
                     assert.ok([401, 503].includes(response.status), method + route + ': ' + response.text)
                     assert.ok(!response.text.includes(root) && !response.text.includes(operatorBinding))
                 }
+            }
+        })
+        await t.test('Server Metrics reports real workspace usage, stable question pages, and process traffic', async () => {
+            const syntheticToken = ['sk', 'fixtureToken12345'].join('-')
+            const now = new Date()
+            const day = now.toISOString().slice(0, 10)
+            const when = new Date(day + 'T11:24:00.015Z')
+            const foreignFlow = await data.getRepository(ChatFlow).save({
+                name: 'Foreign metrics fixture',
+                workspaceId: 'team-b',
+                type: 'CHATFLOW',
+                flowData: '{}'
+            })
+            await data.getRepository(ChatMessage).save([
+                ...Array.from({ length: 30 }, (_, index) => ({
+                    id: 'aaaaaaaa-aaaa-4aaa-8aaa-' + String(index).padStart(12, '0'),
+                    chatflowid: flow.id,
+                    role: 'userMessage',
+                    content: (index === 0 ? 'Compare revenue for the last quarter' : 'Question ' + index) + ' api_key=' + syntheticToken,
+                    chatType: 'EXTERNAL',
+                    chatId: 'fixture',
+                    createdDate: when
+                })),
+                {
+                    chatflowid: flow.id,
+                    role: 'apiMessage',
+                    content: 'Response content',
+                    chatType: 'EXTERNAL',
+                    chatId: 'fixture',
+                    createdDate: when
+                },
+                {
+                    chatflowid: foreignFlow.id,
+                    role: 'userMessage',
+                    content: 'Foreign content',
+                    chatType: 'EXTERNAL',
+                    chatId: 'fixture',
+                    createdDate: when
+                }
+            ])
+            await data.query(
+                'INSERT INTO token_usage_day (id, workspaceId, flowId, model, day, inputTokens, outputTokens) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                ['metrics-fixture', 'team', flow.id, 'gpt-4.1-mini', day, 1100000, 22]
+            )
+            await data.query(
+                'INSERT INTO token_usage_day (id, workspaceId, flowId, model, day, inputTokens, outputTokens) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                ['metrics-foreign-fixture', 'team-b', foreignFlow.id, 'gpt-4.1-mini', day, 999999, 99999]
+            )
+            const keyRepo = data.getRepository(ApiKey)
+            await keyRepo.save({ id: 'foreign-metrics-key', workspaceId: 'team-b', keyName: 'Foreign key', apiKey: '', apiSecret: '' })
+            const { writeOverride } = serverRequire('./src/services/usage/prices.ts')
+            await writeOverride(data, 'org', 'gpt-4.1-mini', 250, 500)
+            const stats = await call('get', 'server-metrics/workspace?flowId=' + flow.id)
+            assert.equal(stats.status, 200, stats.text)
+            assert.equal(stats.headers['cache-control'], 'no-store')
+            assert.equal(stats.body.usage.totals.inputTokens, 1100000)
+            assert.equal(stats.body.recordedQuestions, 30)
+            assert.deepEqual(stats.body.questionTrend, [{ at: day + 'T11:00:00.000Z', count: 30 }])
+            assert.equal(stats.body.flowConversations, 1)
+            assert.ok(stats.body.usage.totals.estimatedCostUsd > 0)
+            assert.ok(stats.body.usage.totals.estimatedCostUsd < 10, 'organization overrides do not replace published rates')
+            assert.equal(stats.body.pricing.url, 'https://raw.githubusercontent.com/cuttlely/cuttlely/main/packages/components/models.json')
+            assert.ok(stats.body.previousUsage.endDate < stats.body.usage.startDate)
+            assert.ok(!stats.text.includes('Foreign'))
+            const otherFlow = await call('get', 'server-metrics/workspace?flowId=' + foreignFlow.id)
+            assert.equal(otherFlow.status, 200, otherFlow.text)
+            assert.equal(otherFlow.body.recordedQuestions, 0)
+            assert.equal(otherFlow.body.usage.totals.inputTokens, 0)
+            const first = await call('get', 'server-metrics/questions')
+            assert.equal(first.status, 200, first.text)
+            assert.equal(first.body.items.length, 25)
+            assert.ok(first.body.nextCursor)
+            const second = await call('get', 'server-metrics/questions?cursor=' + encodeURIComponent(first.body.nextCursor))
+            assert.equal(second.status, 200, second.text)
+            assert.equal(second.body.items.length, 5)
+            assert.equal(second.body.nextCursor, null)
+            const unique = new Set([...first.body.items, ...second.body.items].map(({ id }) => id))
+            assert.equal(unique.size, 30)
+            assert.ok(
+                !first.text.includes('Foreign content') && !first.text.includes('Response content') && !first.text.includes(syntheticToken)
+            )
+            const themed = await call(
+                'get',
+                'server-metrics/questions?' +
+                    new URLSearchParams({
+                        theme: 'Finance and billing',
+                        intent: 'Compare and analyze',
+                        channel: 'EXTERNAL'
+                    })
+            )
+            assert.equal(themed.status, 200, themed.text)
+            assert.equal(themed.body.items.length, 1)
+            assert.equal(themed.body.items[0].theme, 'Finance and billing')
+            assert.equal(themed.body.items[0].intent, 'Compare and analyze')
+            assert.equal((await call('get', 'server-metrics/questions?cursor=malformed')).status, 400)
+            assert.equal((await call('get', 'server-metrics/questions?theme=malformed')).status, 400)
+
+            const agentflow = await data.getRepository(ChatFlow).save({
+                name: 'Metered flow',
+                workspaceId: 'team',
+                type: 'AGENTFLOW',
+                flowData: '{}'
+            })
+            const execution = await data.getRepository(entities.Execution).save({
+                workspaceId: 'team',
+                agentflowId: agentflow.id,
+                sessionId: 'metrics-agentflow',
+                state: 'FINISHED',
+                createdDate: when,
+                stoppedDate: new Date(when.getTime() + 2500),
+                executionData: JSON.stringify([
+                    {
+                        data: {
+                            input: { llmModelConfig: { modelName: 'gpt-4.1-mini' } },
+                            output: { usageMetadata: { input_tokens: 2000, output_tokens: 50 } }
+                        }
+                    }
+                ])
+            })
+            await data.getRepository(ChatMessage).save({
+                chatflowid: agentflow.id,
+                role: 'userMessage',
+                content: 'Summarize the customer pipeline',
+                chatType: 'INTERNAL',
+                chatId: 'metrics-agentflow',
+                executionId: execution.id,
+                createdDate: when
+            })
+            const metered = await call('get', 'server-metrics/questions?flowId=' + agentflow.id)
+            assert.equal(metered.status, 200, metered.text)
+            assert.deepEqual(metered.body.items[0].models, ['gpt-4.1-mini'])
+            assert.equal(metered.body.items[0].inputTokens, 2000)
+            assert.equal(metered.body.items[0].outputTokens, 50)
+            assert.equal(metered.body.items[0].latencyMs, 2500)
+            assert.equal(metered.body.items[0].status, 'FINISHED')
+            assert.ok(metered.body.items[0].cost.estimatedCostUsd > 0)
+            assert.ok(!metered.text.includes('executionData'))
+
+            const metrics = () => call('get', 'server-metrics/installation?hours=6')
+            const baseline = await metrics()
+            assert.equal(baseline.status, 200, baseline.text)
+            const served = await request(app.app)
+                .post('/api/v1/prediction/' + flow.id)
+                .set('Authorization', 'Bearer ' + legacyBearer)
+                .set('Host', 'serving.example.invalid:8443')
+                .send({ question: 'fixture' })
+            assert.equal(served.status, 200, served.text)
+            const after = await metrics()
+            assert.equal(after.status, 200, after.text)
+            assert.equal(after.body.traffic.totals.requests, baseline.body.traffic.totals.requests + 1)
+            assert.ok(after.body.traffic.domains.some(({ label }) => label === 'serving.example.invalid'))
+            assert.ok(!after.text.includes(legacyBearer) && !after.text.includes(flow.id))
+            const keys = await call('get', 'server-metrics/keys')
+            assert.equal(keys.status, 200, keys.text)
+            assert.ok(!keys.text.includes('Foreign key') && !keys.text.includes(legacyBearer))
+            const observed = keys.body.keys.find(({ name }) => name === 'Legacy fixture')
+            assert.equal(observed.observedRequests, 1)
+            assert.equal(observed.observedFailures, 0)
+            assert.ok(observed.lastSeenAt)
+
+            await app.serverTraffic.flush()
+            await app.serverTraffic.flush()
+            const { createServerTraffic } = serverRequire('./src/metrics/serverTraffic.ts')
+            const express = serverRequire('express')
+            const unexpected = (message) => assert.fail(message)
+            const secondReplica = createServerTraffic(() => data, unexpected)
+            const restarted = createServerTraffic(() => data, unexpected)
+            try {
+                const isolatedApp = express()
+                isolatedApp.use(secondReplica.middleware)
+                isolatedApp.get('/api/v1/chatflows', (_req, res) => res.sendStatus(503))
+                assert.equal((await request(isolatedApp).get('/api/v1/chatflows').set('Host', 'replica.example.invalid')).status, 503)
+                await secondReplica.flush()
+                const persisted = await restarted.snapshot(6)
+                assert.equal(persisted.history, 'shared')
+                assert.equal(persisted.totals.requests, after.body.traffic.totals.requests + 1)
+                assert.equal(persisted.totals.serverErrors, after.body.traffic.totals.serverErrors + 1)
+                assert.ok(persisted.domains.some(({ label }) => label === 'replica.example.invalid'))
+                assert.equal((await restarted.keyActivity()).keys.get('legacy').requests, 1)
+                assert.equal(persisted.comparison.current.expectedHours, 6)
+                assert.equal(persisted.comparison.previous.end, persisted.comparison.current.start)
+                const sameWriter = await app.serverTraffic.snapshot(6)
+                assert.equal(sameWriter.totals.requests, persisted.totals.requests, 'local and checkpointed data must not double count')
+            } finally {
+                await secondReplica.stop()
+                await restarted.stop()
             }
         })
         await t.test('missing, malformed, foreign and revoked host designations fail closed on the next request', async () => {
@@ -697,6 +900,7 @@ test('instance operator and service rollout production contract', async (t) => {
         })
     } finally {
         if (predictions) predictions.buildChatflow = build
+        await app?.serverTraffic.stop()
         if (data.isInitialized) await data.destroy()
         fs.rmSync(root, { recursive: true, force: true })
     }

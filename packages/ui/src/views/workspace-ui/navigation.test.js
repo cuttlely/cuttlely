@@ -20,6 +20,7 @@ test('the signed-in navigation shares the canonical brand names and actions', ()
     expect(activeArea('/dashflows-sql')?.slug).toBe('grasp')
     expect(activeArea('/dashboards/view-id')?.slug).toBe('grasp')
     expect(activeArea('/server-settings')?.slug).toBe('sqwd')
+    expect(activeArea('/server-metrics')?.slug).toBe('sqwd')
 })
 
 test('a bookmarked run keeps its team and selected run when switching to Classic', () => {
@@ -41,4 +42,8 @@ test('the grouped routes respect permission and deployment flags', () => {
     expect(visibleTool(sql, auth(['chatflows:view']), { DASH_FLOWS: true })).toBe(false)
     expect(visibleTool(sql, auth(['dashflows:author-sql']), { DASH_FLOWS: true })).toBe(true)
     expect(visibleTool(settings, auth(['chatflows:view']), {})).toBe(false)
+    const metrics = areas.find(({ slug }) => slug === 'sqwd').tools.find(({ id }) => id === 'serverMetrics')
+    expect(metrics.title).toBe('Server Metrics')
+    expect(visibleTool(metrics, auth(['chatflows:view']), {})).toBe(false)
+    expect(visibleTool(metrics, auth(['server:owner']), {})).toBe(true)
 })

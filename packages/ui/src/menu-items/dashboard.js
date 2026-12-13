@@ -281,6 +281,15 @@ const dashboard = {
                     permission: 'authentication:manage'
                 },
                 {
+                    id: 'serverMetrics',
+                    title: 'Server Metrics',
+                    type: 'item',
+                    url: '/server-metrics',
+                    icon: icons.IconChartHistogram,
+                    breadcrumbs: true,
+                    permission: 'server:owner'
+                },
+                {
                     // Server-wide: only the organization owner sees it (no role holds this permission).
                     id: 'serverSettings',
                     title: 'Server Settings',

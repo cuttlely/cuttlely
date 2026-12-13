@@ -3512,6 +3512,40 @@
                 }
             ]
         },
+        "server_traffic_hour": {
+            "columns": [
+                {
+                    "name": "bucket",
+                    "type": "varchar(13)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 1
+                },
+                {
+                    "name": "writerId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 2
+                },
+                {
+                    "name": "payload",
+                    "type": "TEXT",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "sqlite_autoindex_server_traffic_hour_1",
+                    "unique": true,
+                    "columns": ["bucket", "writerId"],
+                    "origin": "pk"
+                }
+            ]
+        },
         "token_usage_day": {
             "columns": [
                 {
@@ -7958,6 +7992,36 @@
                     "name": "PK_schedule_trigger_log",
                     "unique": true,
                     "columns": ["id"]
+                }
+            ]
+        },
+        "server_traffic_hour": {
+            "columns": [
+                {
+                    "name": "bucket",
+                    "type": "varchar(13)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "writerId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "payload",
+                    "type": "text",
+                    "nullable": false,
+                    "default": null
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "PK_server_traffic_hour",
+                    "unique": true,
+                    "columns": ["bucket", "writerId"]
                 }
             ]
         },
@@ -13307,6 +13371,42 @@
                     "name": "PRIMARY",
                     "unique": true,
                     "columns": ["id"]
+                }
+            ]
+        },
+        "server_traffic_hour": {
+            "columns": [
+                {
+                    "name": "bucket",
+                    "type": "varchar(13)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "writerId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "payload",
+                    "type": "text",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "PRIMARY",
+                    "unique": true,
+                    "columns": ["bucket", "writerId"]
                 }
             ]
         },
@@ -19148,6 +19248,42 @@
                     "name": "PRIMARY",
                     "unique": true,
                     "columns": ["id"]
+                }
+            ]
+        },
+        "server_traffic_hour": {
+            "columns": [
+                {
+                    "name": "bucket",
+                    "type": "varchar(13)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "writerId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "payload",
+                    "type": "text",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "PRIMARY",
+                    "unique": true,
+                    "columns": ["bucket", "writerId"]
                 }
             ]
         },
