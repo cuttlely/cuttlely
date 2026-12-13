@@ -2,23 +2,23 @@
 
 Dashflows turns a harness's tested PostgreSQL queries into a draggable dashboard. It calls the existing PostgreSQL MCP pinned-tool execution path, stores complete typed rows in a table, and renders later reads without a model or database-source call. It does not parse numbers from an agent answer.
 
-In **1.6.1**, evidence inspection leads with account names and executive hover summaries, pipeline date/region presets reuse a six-hour durable cache, and **Publish & share** can create an optional public tokenized link for frozen snapshots and account-scoped health reports. Team-only publication remains the default.
+In **1.6.1**, Dashflows was an opt-in beta. Evidence inspection in that release led with account names and executive hover summaries, pipeline date/region presets reused a six-hour durable cache, and **Publish & share** could create an optional public tokenized link for frozen snapshots and account-scoped health reports. Team-only publication was the default. That beta is historical. In Cuttlely 2.1, Dashflows is on by default.
 
 ## Getting started
 
 [Follow the Dashflows tutorials](./dashflows-tutorials.md) to build a sales dashboard, edit it with AI, and inspect its underlying records. SQL authors can prepare the same practice dataset.
 
-Dashflows is available by default in this build. Open **Grasp → Open Dashflows** or **Dashflows** in the classic sidebar. Your team role determines which dashboards and authoring tools you can use.
+Dashflows is on by default in Cuttlely 2.1. Open **Grasp → Open Dashflows** or **Dashflows** in the classic sidebar. Your team role determines which dashboards and authoring tools you can use.
 
-Administrators can disable the feature under **Admin → Server Settings → Advanced → Dashflows**, then save and restart. The existing startup setting `CUTTLELY_DASH_FLOWS` still applies. Unset, empty, `1`, and `true` enable it. Other explicit values disable it. A disabled instance hides the sidebar entry, refuses dashboard API requests, suspends scheduled refreshes and hides public links while retaining stored dashboards.
+Administrators manage it under **Admin → Server Settings → Advanced → Dashflows**, then save and restart. An existing explicit off setting stays off. The startup setting `CUTTLELY_DASH_FLOWS` still applies. Unset, empty, `1`, and `true` enable it. Other explicit values disable it. A disabled instance hides the sidebar entry, refuses dashboard API requests, suspends scheduled refreshes and hides public links while retaining stored dashboards.
 
 ## Build a dashboard
 
 1. Enable [pinned queries](./pinned-queries.md), connect the harness's PostgreSQL MCP node, test its queries and publish the harness. Pins with secure parameters are excluded from the card catalog.
 2. Open **Dashflows**. The default reading view is a full-width command center; **Edit canvas** opens the drag/drop builder. Choose the harness and give the dashboard a title.
 3. Drag **Key metric**, **Bar chart**, **Trend line**, **Composition**, or **Evidence table** onto the canvas. Clicking a card type also works.
-4. Select a tested query. Enter its exact parameter object and an explicit business scope/period label. Choose a numeric field for a metric or chart, and a label field for a chart. A metric displays one row. You can aggregate in the tested source or use **Calculate a measure** on a complete flat result.
-5. **Save draft**, then **Refresh**. The request is accepted immediately and the page polls the saved dashboard until the background refresh finishes. Missing credentials, changed stamps, invalid parameters, query failures, changed columns, partial pages and potentially capped results refuse the refresh. A failed refresh retains the last good snapshot for that saved definition.
+4. Describe what the card should show. Choose **Preview card** to check the result, then **Add to canvas** to place it where you dropped it. To configure the fields yourself, choose **Set up manually**, select a tested query and enter its parameters and scope. Choose a numeric field for a metric or chart, and a label field for a chart. A metric displays one row. You can aggregate in the tested source or use **Calculate a measure** on a complete flat result.
+5. Choose **Save & load data** for an assisted card. For manual cards, choose **Save draft**, then **Refresh**. The request is accepted immediately and the page polls the saved dashboard until the background refresh finishes. Missing credentials, changed stamps, invalid parameters, query failures, changed columns, partial pages and potentially capped results refuse the refresh. A failed refresh retains the last good snapshot for that saved definition.
 6. Hover a metric or chart mark for an executive summary with readable values, scope and source freshness. Click to open **Inspect evidence**: search and sort up to 100 stored account/opportunity records, filter their recorded risk, and inspect renewal dates, ACV and account context. Names lead the display; technical IDs and exact source data remain available under source verification. Aggregate-only pins explicitly show summary data without inventing an account list.
 
 The fingerprint identifies the executed statement, not the business meaning of a metric. Scope labels and parameter selection are author supplied. A tested pin does not independently establish the correct account, date range, population, denominator or currency. Decimal strings retain their original bytes. Null values are unavailable, not zero. The UI does not sum rows or invent derived measures.
@@ -153,7 +153,13 @@ The card shows the exact difference when both measures are available. Select eit
 
 ### Propose a dashboard with GRASP
 
-Choose **Build with AI**, describe the dashboard, and select up to six tested datasets from the current harness. Supply any required parameters. For example, ask for a donut of sales by region, a median sales trend by month, a scatter plot of deal size against cycle length, and an Office theme. The datasets need to supply the requested measures, stages and period columns. The harness model receives the request and selected schemas. Review the proposed cards and calculations or answer a clarification. **Use editable draft** adds the cards to your canvas. Change the visualization, measure or parameters in the card editor. Save and refresh to populate it.
+Select a harness, choose **Build with AI** and describe the business question. Try “Show upcoming renewals, accounts at risk and immediate actions for the sales team.” Choose **Suggest dashboard**. The designer looks for relevant approved queries automatically. **Choose datasets** lets you specify tested datasets and inputs yourself.
+
+Automatic discovery sends the question, a bounded catalog of source descriptions and parameter definitions, and selected schemas to the harness model. The server checks the inputs and reads up to six distinct source and parameter combinations through the team’s approved PostgreSQL bindings. The designer can use the configured exploratory analyst model for a second attempt within the same budget. Only the preview shows sample results. The models receive no result rows or SQL from these reads.
+
+Check the preview, including any omitted items. Expand **How this is calculated** to see a card’s source and scope. Uncheck cards you want to leave out. **Use editable draft** adds the cards to your canvas. **Save & load data** saves the draft and starts a refresh. With a manual selection, use **Save draft** and **Refresh**. Publishing remains a separate step.
+
+**Use GTM command center** checks the template before adding cards. For an approved query saved without column metadata, the server reads the field names and types from PostgreSQL during preview, save and refresh. The original approval stays unchanged. If no card can be verified, check the connection and query inputs. A changed or expired approval still needs review by the harness owner.
 
 For a dashboard with cards, choose **Edit with AI**. Describe the change, for example “Make Sales by region full width and switch to the Office theme.” You can rename the dashboard or cards, resize or remove a card, and switch compatible charts to a bar chart or trend line. **Preview edits** shows each affected card and its proposed change. **Apply to draft** updates the open editor. Use **Save draft** to keep the edits. To propose additional cards from tested datasets, choose **Add cards with AI** inside the same dialog.
 

@@ -29,7 +29,9 @@ To add a headline total, repeat the wizard with **Key metric**, **SUM**, and **n
 
 ## Design or edit in plain language
 
-**Starting from an empty dashboard.** Choose the harness, then **Build with AI**. Select the tested dataset and try “Show total won new ACV and a bar chart of won new ACV by region. Use the Office theme.” Choose **Suggest dashboard**. Review the proposed source, calculation and grouping for each card. Choose **Use editable draft**, then save and refresh. The model may ask you to clarify a measure.
+**Starting with one chart.** In **Edit canvas**, drag a donut chart onto the canvas. Enter “Show each region’s share of won new ACV” and select **Preview card**. Check that the source covers the expected period and that each region has one slice. Choose **Add to canvas**, then **Save & load data**. If the preview needs another measure, revise the prompt or select **Set up manually** to choose the fields.
+
+**Starting from an empty dashboard.** Choose the harness, then **Build with AI**. Try “Show total won new ACV and a bar chart of won new ACV by region. Use the Office theme.” Choose **Suggest dashboard**. Review the proposed source, calculation and grouping for each card. Choose **Use editable draft**, then **Save & load data**. If you want to use the practice dataset specifically, select **Choose datasets** before generating and pick it by name. In that mode, save the draft and refresh it manually.
 
 **Changing the chart you built above.** Choose **Edit with AI** and enter “Make Guided regional totals full width, rename it Sales by region, and switch to the dark theme.” Choose **Preview edits**. The preview should name the original card, show its new title and width, and show the dashboard theme change.
 

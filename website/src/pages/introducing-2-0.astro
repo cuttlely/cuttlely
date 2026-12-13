@@ -7,14 +7,19 @@ import { anchor, platform } from '../data/brands.mjs'
     <div class="cl-home cl-platform-page">
         <h1 id="_top" class="cl-display">Introducing Cuttlely 2.0</h1>
         <p class="cl-platform-lead">A native agentic application platform, powered by Chromata.</p>
-        <p class="cl-kicker">Cuttlely {platform.publishedVersion} · {platform.status}</p>
+        <p class="cl-kicker">Current release · Cuttlely {platform.publishedVersion}</p>
+        <p>
+            Cuttlely {platform.publishedVersion} is the current release. This page introduces the native platform that Cuttlely 2.0.0 launched, and 2.1 continues it.
+            CHROMATA runs agent teams. Dashflows is on by default in Grasp. Administrators manage it under Server Settings → Advanced, and an existing explicit off setting stays off.
+            Managed hosting through SQWD is not yet available.
+        </p>
 <h2>We built the engine we wished existed.</h2>
 <p>We started by making intelligent applications easier to build. As applications grew more sophisticated, the problems expanded from designing a canvas to controlling context, coordinating specialists, preserving state and operating concurrent workloads.</p>
 <p>That work led to Chromata, our scalable native agent harness for applications. It gives Cuttlely direct control over the execution architecture, from model and tool coordination to durable state and recovery.</p>
 <p>The <a href={platform.url}>{platform.lifecycle}</a> brings Chromata together with Studio for design and governance, <a href={anchor.url}>{anchor.fullName}</a> for evidence, Grasp for business intelligence and SQWD for managed infrastructure. The Cuttlely API connects your applications to the platform, and you can self-host Cuttlely today.</p>
 <p>{platform.intelligenceLine}</p>
 <p><strong>{platform.promise}</strong></p>
-<p>See the <a href="https://github.com/cuttlely/cuttlely/releases/tag/v2.0.0">Cuttlely 2.0.0 release notes and artifacts</a>. The deployment guides describe the self-hosted installation. Cuttlely is open source under Apache-2.0.</p>
+<p>See the <a href="https://github.com/cuttlely/cuttlely/releases/tag/v2.1.1">Cuttlely 2.1.1 release notes</a>. <a href="https://github.com/cuttlely/cuttlely/releases/tag/v2.0.0">Cuttlely 2.0.0</a> introduced the native platform this page describes. The deployment guides describe the self-hosted installation. Cuttlely is open source under Apache-2.0.</p>
 <p><a href="/chromata/">Explore Chromata</a> · <a href="/changelog/">View released versions</a> · <a href="/credits/">Upstream projects and licenses</a></p>
     </div>
 </StarlightPage>

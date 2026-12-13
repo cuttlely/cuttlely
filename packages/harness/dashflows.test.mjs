@@ -1503,3 +1503,23 @@ test('Sales overview synthetic SQL materializes all six imported cards and survi
         fs.rmSync(dir, { recursive: true, force: true })
     }
 })
+
+test('reviewed wrapped GTM queries expose raw booking amounts and only full cohort pipeline breakdowns', async () => {
+    const { reportingColumns, reportingRows, reviewedAggregate } = await import('./dashflow-source-contracts.mjs')
+    const sales = ['pq', 'sales_ytd'].join('_')
+    const hash = 'ee024014d670e73031343699149ef02106a96c00c625f52b4a858f07e7d36787'
+    const fields = [{ name: 'bookings_total_payload', type: 'jsonb' }]
+    const row = {
+        bookings_total_payload: JSON.stringify({ state: 'valid', gross_racv: null, total_acv: '1200.05', direct_racv: 0, nacv: '1200.05' })
+    }
+    assert.equal(reportingColumns(sales, hash, fields).find((f) => f.name === 'total_acv').type, 'numeric')
+    assert.equal(reportingRows(sales, hash, [row])[0].gross_racv, null)
+    assert.equal(reportingRows(sales, hash, [row])[0].total_acv, '1200.05')
+    assert.equal(reportingRows(sales, 'changed', [row])[0].total_acv, undefined)
+    assert.throws(() => reportingRows(sales, hash, [{ bookings_total_payload: { state: 'invalid_arguments' } }]))
+    const pipeline = ['pq', 'pipeline_window'].join('_')
+    const fingerprint = '0cf2bdc911634ac2b09169b51dd9e09d3244e10c07601f1eb8719e5a60caa015'
+    assert.ok(reviewedAggregate(pipeline, fingerprint, { input_state: 'valid' }, 'full_cohort_type_summary'))
+    assert.equal(reviewedAggregate(pipeline, fingerprint, { input_state: 'valid' }, 'page'), false)
+    assert.equal(reviewedAggregate(pipeline, 'changed', { input_state: 'valid' }, 'full_cohort_type_summary'), false)
+})

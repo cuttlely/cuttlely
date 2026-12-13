@@ -8,7 +8,7 @@ A stopped Docker container or `npx cuttlely` install starts again in place, and 
 
 ## New in 2.1.0
 
-Dashflows is available by default starting in Cuttlely 2.1. Build a dashboard with a visual wizard or a tested SQL dataset, edit it with AI, and publish a team snapshot. [Grasp Dashflows tutorials](./dashflows-tutorials.md) · [Dashflows guide](./dashflows.md).
+Dashflows is on by default in Cuttlely 2.1. Administrators manage it under **Server Settings → Advanced**. An existing explicit off setting stays off. Build a dashboard with a visual wizard or a tested SQL dataset, edit it with AI, and publish a team snapshot. [Grasp Dashflows tutorials](./dashflows-tutorials.md) · [Dashflows guide](./dashflows.md).
 
 ## New in 2.0.4
 
