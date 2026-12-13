@@ -183,6 +183,7 @@
             "yaml@1": "^1.10.3",
             "yaml@2": "^2.8.3",
             "swagger-jsdoc>yaml": "^2.8.3",
+            "swagger-jsdoc>glob": "^14.0.8",
             "mdast-util-to-hast@13": "^13.2.1",
             "katex": "^0.18.2",
             "@ai-sdk/provider-utils@4": "^4.0.33",
