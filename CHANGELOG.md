@@ -16,6 +16,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
+-   A Docker container that already started once starts again in place. `docker restart`, `docker stop` then `docker start`, a restart policy after a host reboot, and `npx cuttlely stop` then `npx cuttlely start` no longer crash-loop with `Bundled executor startup failure {"errno": 111, "phase": "probe_transport"}`. The entrypoint removes the bundled executor socket an earlier run left behind before it starts the executor again. [#651](https://github.com/cuttlely/cuttlely/issues/651)
+-   `hash-password > owner.hash` through the Docker image writes only the hash again. The entrypoint's "Bundled Python and shell execution is ready." line goes to standard error, so the documented first-owner setup works. [#650](https://github.com/cuttlely/cuttlely/issues/650)
 -   Clearing every choice in a multi-select saves an empty list. The evaluation wizard treats that empty list as no selection, so Next and Start Evaluation stay off. A failed fingerprint write while cancelling a paused Box run rolls the status back and leaves the run paused.
 -   Dashflows shows how to return from the canvas to the dashboard view and back to Dashflows. Leaving a draft through the return link asks before discarding unsaved edits.
 -   The closed mobile navigation drawer no longer blocks taps on the page.

@@ -11,6 +11,7 @@ import time
 # fixed engineering budgets, not measured cold-host latency or caller knobs.
 ASSET_ACK_TIMEOUT = 35.0
 POST_ASSET_TIMEOUT = 10.0
+CONNECT_WAIT = 5.0
 
 request = {
     "language": "python", "files": {}, "timeoutMs": 2000,
@@ -60,12 +61,30 @@ def frame(client, deadline, maximum):
     return json.loads(line, object_pairs_hook=unique_object)
 
 
+def connect(endpoint):
+    # The broker binds, then listens. A connect between the two, or before the
+    # bind, is refused or finds no file; nothing reached the broker, so retry.
+    deadline = time.monotonic() + CONNECT_WAIT
+    while True:
+        client = socket.socket(socket.AF_UNIX)
+        try:
+            client.settimeout(POST_ASSET_TIMEOUT)
+            client.connect(endpoint)
+            return client
+        except (ConnectionRefusedError, FileNotFoundError):
+            client.close()
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
+        except BaseException:
+            client.close()
+            raise
+
+
 def main():
     phase = "probe_transport"
     try:
-        with socket.socket(socket.AF_UNIX) as client:
-            client.settimeout(POST_ASSET_TIMEOUT)
-            client.connect(sys.argv[1])
+        with connect(sys.argv[1]) as client:
             client.sendall((json.dumps({"mode": "startup_probe"}) + "\n").encode())
             phase = "probe_assets"
             ready = frame(client, time.monotonic() + ASSET_ACK_TIMEOUT, 256)
