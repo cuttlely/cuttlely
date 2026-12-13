@@ -4,6 +4,8 @@ Cuttlely can send an OpenTelemetry trace for each chatflow prediction, each agen
 
 ## Server Metrics in SQWD
 
+> **Available after 2.1.0 (on `main`; not in a tagged release yet).**
+
 Open **SQWD → Server Metrics** as the designated [instance operator](./instance-operator.md) while signed in as an owner of the active workspace’s organization. In the Classic navigation, use **Admin → Server Metrics**.
 
 | Section          | What you can inspect                                                                                                                                                                                         |

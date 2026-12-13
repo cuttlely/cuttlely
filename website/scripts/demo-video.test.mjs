@@ -690,7 +690,7 @@ test('the home page uses the Cuttlely 2.0 registry and keeps the stable install 
     assert.match(page, /Powered by Chromata/)
     assert.match(hero, /The command installs the published release/)
     assert.match(page, /title: siteTitle/)
-    assert.match(page, /description: platform.summary/)
+    assert.match(page, /description: pageDescription/)
     assert.match(page, /href=\{chromata.url\}>Discover Chromata/)
     const platformPage = readFileSync(new URL('../src/pages/platform.astro', import.meta.url), 'utf8')
     assert.match(platformPage, /<PlatformMap \/>/)
