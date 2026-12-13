@@ -287,7 +287,7 @@
 -   `services/accessKeys/management.ts` owns `/apikey/validate`; API Endpoint uses the existing key dialog entry point. The controlled selector regression is in `APICodeDialog.test.js`.
 -   `docs/images/access-keys/create-key-preset.png`, `access-validation.png` and `private-saved-171.png`: actual UI/local throwaway route fixture, made-up names, no model calls, IDs/secrets redacted. Earlier operator figures retain their original capture provenance. External review captures and final reports are retained separately, not published by this work.
 
--   `packages/harness/warmup.mjs` and `warmup.test.mjs`: health/probe decisions, recent activity, per-profile invalidation, bounded concurrency and overlapping save/timer coverage.
+-   `packages/harness/warmup.mjs` and `warmup.test.mjs`: health/probe decisions, recent activity, per-profile invalidation, one coalesced follow-up, deferred targets, save/timer union coverage and runtime health single-flight/cooldown. `packages/server/src/services/harnesses/boot.test.ts` cover Native startup, timer suppression and direct save calls over two idle hours.
 
 # Artifacts
 

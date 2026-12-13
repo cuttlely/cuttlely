@@ -157,8 +157,8 @@ LABEL org.opencontainers.image.title="cuttlely" \
       org.opencontainers.image.source="https://github.com/cuttlely/cuttlely" \
       org.opencontainers.image.licenses="Apache-2.0"
 
-# Do not keep the build heap. An 8 GB reservation will not start on the Render plan.
-ENV NODE_OPTIONS=--max-old-space-size=2048
+# Leave room for native allocations below a 2 GiB container limit.
+ENV NODE_OPTIONS=--max-old-space-size=1536
 ENV HOST=0.0.0.0
 # Check deferred capabilities when a saved team selects the role.
 ENV CUTTLELY_NATIVE_ROLE_POLICY=on-demand
