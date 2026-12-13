@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+-   Add the GRASP **Sales overview** dashboard layout with six SQL-backed panels, synthetic training data and destination-tested import instructions. Add a pinned one-command self-host section to the English, Japanese and Korean READMEs and a separate setup guide with a container alternative.
+
 ## [2.1.1] - 2026-12-13
 
 ### Added

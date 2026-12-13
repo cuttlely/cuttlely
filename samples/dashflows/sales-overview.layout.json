@@ -1,0 +1,51 @@
+{
+    "format": "cuttlely.dashflow-layout.v1",
+    "title": "Sales overview",
+    "theme": "dark",
+    "cards": [
+        {
+            "id": "open-pipeline",
+            "title": "Open pipeline",
+            "kind": "metric",
+            "x": 0,
+            "y": 0
+        },
+        {
+            "id": "booked-acv",
+            "title": "YTD booked ACV",
+            "kind": "metric",
+            "x": 340,
+            "y": 0
+        },
+        {
+            "id": "deals",
+            "title": "Deals in motion",
+            "kind": "metric",
+            "x": 680,
+            "y": 0
+        },
+        {
+            "id": "retention",
+            "title": "Realized retention %",
+            "kind": "metric",
+            "x": 1020,
+            "y": 0
+        },
+        {
+            "id": "composition",
+            "title": "Pipeline composition",
+            "kind": "donut",
+            "x": 0,
+            "y": 380,
+            "size": "wide"
+        },
+        {
+            "id": "trajectory",
+            "title": "Booked ACV trajectory",
+            "kind": "trend",
+            "x": 680,
+            "y": 380,
+            "size": "wide"
+        }
+    ]
+}

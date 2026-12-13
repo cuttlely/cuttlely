@@ -1,3 +1,9 @@
+## Checking self-host setup and the GRASP sales sample
+
+The published `cuttlely` npm package is a Docker launcher. With Node 20 or newer and Docker running, use `npx cuttlely@2.1.1 start`, read the first-account setup link with `npx cuttlely@2.1.1 logs`, and stop with `npx cuttlely@2.1.1 stop`. Start again with the same command and volume. A host without Docker can follow the Node 24 source guide. The new self-host guide also documents first-owner hash redirection; merge these instructions after the restart and hash-password fixes for [#651](https://github.com/cuttlely/cuttlely/issues/651) and [#650](https://github.com/cuttlely/cuttlely/issues/650).
+
+Run `node --test --test-name-pattern='Sales overview' packages/harness/dashflows.test.mjs` against disposable PostgreSQL for focused sample checks. The guide requires the operator-enabled Pinned queries feature, uses an approved destination connection and tests/signs datasets before binding a personal, on-demand dashboard through `/dashflows/from-template`. Its helper respects the three-per-minute save limit. Layout validation and SQL/materialization tests do not establish a successful container boot or a complete browser import.
+
 ## Disposable verification services
 
 For a disposable PostgreSQL service on a nondefault port, set `PGPORT` and `CUTTLELY_TEST_PG_PORT` to the same port. Price, usage, evaluation and identity fixtures use `PGPORT` for both their admin and TypeORM connections. Full application/recovery fixtures need normal application connection capacity; the ETL helper's six-connection temporary cluster is insufficient. Provision the pinned native verification assets and set `CUTTLELY_NATIVE_FILE_SEARCH` to the installed search executable when it differs from the image default.

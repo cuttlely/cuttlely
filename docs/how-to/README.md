@@ -183,6 +183,8 @@ Use **Server Settings → Database → Upgrade storage** to move supported runti
 
 ## Build flows and pipelines
 
+-   [Import the GRASP sales dashboard](./grasp-sales-demo.md). Load Sales overview with six SQL-backed panels and synthetic training data.
+
 -   [Canvas cards](./canvas.md). Chatflows, agentflows and the cards on the canvas, compact or classic.
 -   [ETL](./etl.md). Pipelines that load, clean, split, embed and store your data for search.
 -   [Optional node packs](./node-packs.md). Load more nodes and credentials from a directory or a package.
@@ -199,6 +201,8 @@ Use **Server Settings → Database → Upgrade storage** to move supported runti
 -   [Run traces](./observability.md). Optional OpenTelemetry traces for predictions, agentflow runs and harness runs.
 
 ## Install and run
+
+-   [Self-host in one command](./self-host.md). Start the stable release, create the first account and keep data between stops.
 
 -   [Docker](./docker.md). The install most people want: SQLite, one container.
 -   [Render](./render.md). A hosted install with Postgres, from the Blueprint in the repository.

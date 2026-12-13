@@ -23,6 +23,18 @@ Built for developers. Engineered for enterprise.
 
 Chromata は、Cuttlely 2.0 の基盤となるスケーラブルなネイティブエージェントハーネスです。Cuttlely サーバーを通じてモデル、スペシャリスト、ツール、永続的な会話状態を調整します。 [Chromata](./docs/reference/chromata-architecture.md).
 
+## 1 つのコマンドでセルフホスト
+
+Node.js **20 以降**と、**インストール済みで起動中の Docker** が必要です。
+
+```bash
+npx cuttlely@2.1.1 start
+```
+
+[http://localhost:43117](http://localhost:43117) を開きます。npm CLI は同じバージョンの Docker イメージを起動します。データは `cuttlely-data` ボリュームに保存され、コンテナー内では `/var/cuttlely` にあります。`npx cuttlely@2.1.1 logs` を実行し、一回限りのセットアップリンクを開いて、名前、メールアドレス、パスワードを入力すると、最初のアカウントを作成できます。停止するには `npx cuttlely@2.1.1 stop` を実行します。同じ `start` コマンドを再実行すると、保存したデータで再開できます。パスワードハッシュ（`hash-password > owner.hash`）を使う最初のオーナーの設定は、以下の設定ガイドを参照してください。
+
+[設定の詳細とコンテナーでの起動方法（英語）](./docs/how-to/self-host.md) · [GRASP の営業ダッシュボードを試す（英語）](./docs/how-to/grasp-sales-demo.md)
+
 **The Anatomy of Intelligence.**
 
 _Specialized by design. United by Cuttlely._

@@ -1,0 +1,59 @@
+# Self-host in one command
+
+Install **Node.js 20 or newer** and **Docker**, and start Docker. Then run:
+
+```bash
+npx cuttlely@2.1.1 start
+```
+
+The published npm package is a Docker launcher. It pulls `ghcr.io/cuttlely/cuttlely:2.1.1`, waits for readiness and opens [http://localhost:43117](http://localhost:43117). The default port is **43117**; add `--port 8080` if it is busy. Without Docker, use [Build from source](./from-source.md), which requires Node 24.
+
+Data is kept in the **`cuttlely-data` Docker volume**, mounted at `/var/cuttlely`: the database and encryption key are under `data`, uploads under `storage`, and logs under `logs`. Back up the volume, including the encryption key, before upgrading an existing installation. See [Upgrade warnings](../upgrading.md).
+
+## Create the first account
+
+1. Run `npx cuttlely@2.1.1 logs` and wait for the ready block with its one-time setup link and code. Log timestamps and code expiry are in UTC.
+2. Open the `/setup#code=...` link. After the code is accepted, enter your name, email, password and password confirmation. The password needs at least eight characters, including a lowercase letter, an uppercase letter, a digit and a special character.
+3. Create the account. You are signed in and land on **Chatflows**. Next time, use [Sign in](http://localhost:43117/signin).
+
+The launcher enables local sign-in by default. The setup code creates only the first account; it does not designate the instance operator. [Operator onboarding](./instance-operator.md) is a separate step.
+
+### First owner from a password hash
+
+For an empty installation managed from host configuration, generate the hash with the image's password command. Store the password in a private `password.txt` file on a trusted machine; do not put it on the command line:
+
+```bash
+umask 077
+docker run --rm -i ghcr.io/cuttlely/cuttlely:2.1.1 \
+  packages/server/bin/run hash-password < password.txt > owner.hash
+```
+
+`owner.hash` contains only the password hash. Mount it as a read-only secret readable by the container's `node` user (uid 1000), set `CUTTLELY_INITIAL_OWNER_EMAIL` to the owner's email and `CUTTLELY_INITIAL_OWNER_PASSWORD_HASH_FILE` to the mounted file's path, then start. Use exactly one password source. On an empty local-password installation this creates the first owner before listening; sign in with that email and password. It never changes an existing account. Remove the initial-owner configuration and password input file after setup. See [First owner from host configuration](./sign-in.md#from-host-configuration) for Compose secret configuration.
+
+## Stop and start again
+
+```bash
+npx cuttlely@2.1.1 stop
+```
+
+Closing the terminal does not stop the detached container. The stop command keeps its volume. Run the same `start` command to return to your existing installation.
+
+## Container alternative
+
+With Docker running, this command uses the same image, port, volume and environment paths as the npm launcher. Node is not needed on the host:
+
+```bash
+docker run -d --name cuttlely --restart unless-stopped --init --stop-timeout 35 \
+  -p 43117:43117 -v cuttlely-data:/var/cuttlely \
+  -e HOST=0.0.0.0 -e PORT=43117 -e NODE_OPTIONS=--max-old-space-size=2048 \
+  -e DATABASE_PATH=/var/cuttlely/data -e SECRETKEY_PATH=/var/cuttlely/data \
+  -e BLOB_STORAGE_PATH=/var/cuttlely/storage -e LOG_PATH=/var/cuttlely/logs \
+  -e CUTTLELY_DATA_DIR=/var/cuttlely \
+  -e CUTTLELY_HERMES_HOME=/var/cuttlely/hermes -e HERMES_HOME=/var/cuttlely/hermes \
+  -e CUTTLELY_ETL_DIR=/var/cuttlely/etl -e CUTTLELY_INSTALL=docker \
+  ghcr.io/cuttlely/cuttlely:2.1.1
+```
+
+Use `docker logs cuttlely` for the setup link, `docker stop cuttlely` to stop, and `docker start cuttlely` to restart. The volume is kept. Choose either the launcher or this alternative for a new installation; both use the same container name and volume. For Compose, backups and storage configuration, see [Docker](./docker.md).
+
+[Try the GRASP sales dashboard](./grasp-sales-demo.md).
