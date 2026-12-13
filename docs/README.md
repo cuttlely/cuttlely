@@ -9,14 +9,14 @@
 
 Cuttlely orchestrates teams of AI agents and controls what context each one sees, using the tables, tools and rules you choose. It gives your applications their own intelligent capabilities and coordinated agent teams. A team is a lead agent, Harness Prime, that splits each question among specialists, and in Cuttlely it is called a harness. Your app calls a team through the API, and people can chat with it on a share link or a website embed. Knowledge pipelines (ETL), visual workflows (chatflows and agentflows) and Build with AI give the teams what they need, and every change is a draft until you publish it. It all runs on infrastructure you control.
 
-Start with [Your first 10 minutes](../README.md#your-first-10-minutes) or follow the [customer care demo](./how-to/try-the-demo.md) to see a specialist team in action. To connect a published team to your application, use the [API guide](./api.md). Find setup and configuration steps in the [how-to guides](./how-to/README.md).
+Start with [Your first 10 minutes](../README.md#your-first-10-minutes) to build the Grasp sales dashboard from the homepage. Follow the [customer care demo](./how-to/try-the-demo.md) when you only have a model key. To connect a published team to your application, use the [API guide](./api.md). Find setup and configuration steps in the [how-to guides](./how-to/README.md).
 
 ## The Anatomy of Intelligence
 
-Chromata is the native execution foundation for agent workloads in the 2.0 release. Applications integrate through the Cuttlely server. [Chromata architecture and deployment boundary](./reference/chromata-architecture.md).
+Chromata is the native execution foundation for agent workloads in Cuttlely 2.0.0 and later. Cuttlely 1.8.0 and earlier use the Hermes Agent Runtime, maintained in the [cuttlely-hermes](https://github.com/cuttlely/cuttlely-hermes) repository. Applications integrate through the Cuttlely server. [Chromata architecture and deployment boundary](./reference/chromata-architecture.md).
 
 -   [STUDIO — Design](./products/studio.md): design, develop and govern applications with canvases, drafts and version history.
--   [CHROMATA — Execute](./products/chromata.md): run and orchestrate agents, inspect runs and plan a native runtime cutover.
+-   [CHROMATA — Execute](./products/chromata.md): run and orchestrate agents and inspect runs. Cuttlely 2.0.0 and later use this runtime.
 -   [ANCHOR — Verify](./products/anchor.md): verify evidence and analytical outputs with source-bound results, import checks and evaluations.
 -   [GRASP — Understand](./products/grasp.md): understand business data with analysts, tables, reports and dashboards.
 -   [SQWD — Scale](./products/sqwd.md): plan deployment, operations and recovery. SQWD is optional for self-hosted installations.

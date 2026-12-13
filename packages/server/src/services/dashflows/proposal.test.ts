@@ -20,8 +20,28 @@ const source = {
     ],
     params: []
 }
-const mockEngine = { eligibleCardSources: () => [source], validateDefinition: (d: any) => d, validateBindings: jest.fn(() => []) }
-const teamHarness = { workspaceId: 'A', chief: { model: { credential: 'team-model', nodeName: 'fixtureChat' } } }
+const legacy = { ...source, name: 'sales', specialist: 'analyst', bindingIndex: 1, columns: [], purpose: 'Bookings' }
+const mockEngine = {
+    DashFlowError: class extends Error {
+        constructor(message: string, public status: number) {
+            super(message)
+        }
+    },
+    catalog: () => [legacy],
+    sourceFor: () => ({ pin: legacy }),
+    checkSourceArguments: jest.fn(),
+    discoverColumns: jest.fn((_result, _pin, _ref, fields) => fields),
+    validateSnapshot: jest.fn(),
+    executeSpecialistTool: jest.fn(async (_h, _s, _n, _p, options) => {
+        options.flowOptions.captureDashflowColumns(source.columns)
+        return { rows: [{ region: 'Private example', acv: 325 }], _cuttlelyTraceSql: 'SELECT private FROM synthetic' }
+    }),
+    materialize: jest.fn(async (_one, _record, read) => ({ cards: [await read(legacy, {})] })),
+    eligibleCardSources: () => [source],
+    validateDefinition: (d: any) => d,
+    validateBindings: jest.fn(() => [])
+}
+const teamHarness = { name: 'fixture', workspaceId: 'A', chief: { model: { credential: 'team-model', nodeName: 'fixtureChat' } } }
 const plan = { source: 0, title: 'Regional sales', operation: 'SUM', field: 'acv', dimension: 'region' }
 const request = {
     harness: 'fixture',
@@ -145,4 +165,76 @@ it('supports edits at the card limit and returns clarifications without edits', 
     await expect(proposeDashboard({ ...editRequest, dashboard }, 'A')).resolves.toEqual({ edits })
     response({ clarification: 'Which of the two Sales cards do you mean?' })
     await expect(proposeDashboard(editRequest, 'A')).resolves.toEqual({ clarification: expect.any(String) })
+})
+
+describe('harness discovery', () => {
+    const auto = { ...request, sources: [], discover: true }
+    const fallback = {
+        name: 'exploratory_analyst',
+        model: { credential: 'team-specialist', nodeName: 'fixtureChat', inputs: { reasoning: 'high' } }
+    }
+    const select = { sources: [{ source: 0, params: {} }] }
+    const layout = {
+        title: 'Sales',
+        cards: [plan, { ...plan, title: 'Deal list', kind: 'table', field: '*', operation: 'ROW', dimension: null }]
+    }
+    beforeEach(() => {
+        ;(withDatasetVersions as jest.Mock).mockResolvedValue(teamHarness)
+    })
+    it('reads a legacy pin once and keeps row values and SQL out of both model prompts', async () => {
+        const ask = jest.fn().mockResolvedValueOnce(JSON.stringify(select)).mockResolvedValueOnce(JSON.stringify(layout))
+        ;(chatModelAsk as jest.Mock).mockResolvedValue(ask)
+        const draft = await proposeDashboard(auto, 'A')
+        expect(draft).toMatchObject({
+            definition: { title: 'Sales' },
+            schemas: [{ columns: source.columns }],
+            previews: [{ count: 1 }, { rows: [{ region: 'Private example', acv: 325 }] }]
+        })
+        expect(JSON.stringify(ask.mock.calls)).not.toMatch(/Private example|SELECT private|team-model/)
+        expect(mockEngine.executeSpecialistTool).toHaveBeenCalledTimes(1)
+        expect(mockEngine.executeSpecialistTool).toHaveBeenCalledWith(
+            'fixture',
+            'analyst',
+            'sales',
+            {},
+            expect.objectContaining({ bindingIndex: 1 })
+        )
+        expect(legacy.columns).toEqual([])
+    })
+    it('uses the authorized exploratory model when the first plan has a gap', async () => {
+        ;(harnesses.getHarness as jest.Mock).mockResolvedValue({ ...teamHarness, specialists: [fallback] })
+        const ask = jest
+            .fn()
+            .mockResolvedValueOnce(JSON.stringify({ clarification: 'Which source?' }))
+            .mockResolvedValueOnce(JSON.stringify(select))
+            .mockResolvedValueOnce(JSON.stringify(layout))
+        ;(chatModelAsk as jest.Mock).mockResolvedValue(ask)
+        expect(await proposeDashboard(auto, 'A')).toMatchObject({ assistedBy: 'exploratory_analyst' })
+        expect((chatModelAsk as jest.Mock).mock.calls[1][0]).toMatchObject({ credential: 'team-specialist', inputs: { reasoning: 'high' } })
+        expect(mockEngine.executeSpecialistTool).toHaveBeenCalledTimes(1)
+    })
+    it('rejects invalid model choices and cross-workspace access before executing anything', async () => {
+        await expect(proposeDashboard(auto, 'B')).rejects.toMatchObject({ statusCode: 404 })
+        expect(chatModelAsk).not.toHaveBeenCalled()
+        for (const choice of [{ source: 1 }, { source: 0, sql: 'SELECT 1' }, { source: 0, params: [] }]) {
+            response({ sources: [choice] })
+            await expect(proposeDashboard(auto, 'A')).rejects.toMatchObject({ status: 422 })
+        }
+        expect(mockEngine.executeSpecialistTool).not.toHaveBeenCalled()
+    })
+})
+
+it('binds a single dropped card to its requested chart type, rejecting a mismatched response', async () => {
+    ;(withDatasetVersions as jest.Mock).mockResolvedValue(teamHarness)
+    const single = { ...request, discover: true, sources: [], maxCards: 1, cardKind: 'donut' }
+    const ask = jest.fn()
+    ;(chatModelAsk as jest.Mock).mockResolvedValue(ask)
+    for (const kind of ['bar', 'donut']) {
+        ask.mockResolvedValueOnce(JSON.stringify({ sources: [{ source: 0 }] })).mockResolvedValueOnce(
+            JSON.stringify({ title: 'Sales', cards: [{ ...plan, kind }] })
+        )
+    }
+    await expect(proposeDashboard(single, 'A')).rejects.toMatchObject({ statusCode: 422 })
+    expect(await proposeDashboard(single, 'A')).toMatchObject({ definition: { cards: [{ kind: 'donut' }] } })
+    expect(ask.mock.calls.every(([messages]) => JSON.parse(messages[1].content).requestedKind === 'donut')).toBe(true)
 })

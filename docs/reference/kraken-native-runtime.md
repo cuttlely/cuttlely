@@ -425,7 +425,7 @@ The inspector returns up to ten lines or 4 KiB per sample and always leaves a mi
 
 ## Native distribution and workers
 
-Use the same Cuttlely 2.0 image for the API and external workers. From a matching source checkout, build with:
+Use the same current Cuttlely image, 2.0.0 or later, for the API and external workers. From a matching source checkout, build with:
 
 ```sh
 docker build -t cuttlely-native .

@@ -6,6 +6,8 @@ CUTTLELY is the Native Agentic Application Platform that unites interconnected l
 
 **CUTTLELY 2.0**
 
+Cuttlely 2.1.1 is the current release. The identities, actions and taglines below are unchanged. Cuttlely 2.0.0 introduced this native platform.
+
 **The Anatomy of Intelligence.**
 
 _Specialized by design. United by Cuttlely._
@@ -53,7 +55,7 @@ The capabilities are interconnected technology domains that applications compose
 
 Where intelligence is designed.
 
-Creative, structured. STUDIO is the development domain for designing agents and agentic applications. Current related guides cover [canvases](../how-to/canvas.md), [building teams](../how-to/harnesses.md) and [drafts and version history](../how-to/versioning.md). STUDIO brings these design capabilities together as part of Cuttlely 2.0.
+Creative, structured. STUDIO is the development domain for designing agents and agentic applications. Current related guides cover [canvases](../how-to/canvas.md), [building teams](../how-to/harnesses.md) and [drafts and version history](../how-to/versioning.md). STUDIO brings these design capabilities together in the current release, Cuttlely 2.1.
 
 ### CHROMATA
 
@@ -61,7 +63,7 @@ Creative, structured. STUDIO is the development domain for designing agents and 
 
 Where intelligence comes alive.
 
-Adaptive, powerful. CHROMATA is the native harness domain for agent execution. CHROMATA provides the native execution path in Cuttlely 2.0. The [native runtime guide](./kraken-native-runtime.md) records canary selection, qualification, limitations and rollback. Kraken remains the development branch name; CHROMATA is the product brand. Paths, API fields and runtime selection values retain their existing names.
+Adaptive, powerful. CHROMATA is the native harness domain for agent execution. CHROMATA provides the native execution path in Cuttlely 2.0.0 and later. Cuttlely 1.8.0 and earlier use the Hermes Agent Runtime, maintained in the [cuttlely-hermes](https://github.com/cuttlely/cuttlely-hermes) repository. The [native runtime guide](./kraken-native-runtime.md) covers upgrades from those earlier releases. Kraken remains the development branch name; CHROMATA is the product brand. Paths, API fields and runtime selection values retain their existing names.
 
 <span id="iridia" aria-hidden="true"></span>
 
@@ -124,7 +126,7 @@ The lifecycle map places Chromata at the execution core. Each line connects a ca
 
 ## Availability and release language
 
-The lifecycle capabilities describe the Cuttlely 2.0 platform. SQWD represents the optional managed infrastructure direction, and self-hosting is supported. Use the approved platform message and product identities throughout the website, documentation and promotional copy, without blanket planned or in-development labels. The registry records this presentation. Feature-specific availability, support requirements and Experimental BETA flags remain explicit in the implementation guides. Published artifact versions and release history follow the release process and [changelog](../../CHANGELOG.md).
+The lifecycle capabilities describe the native platform that is current in Cuttlely 2.1. Cuttlely 2.0.0 introduced that platform. SQWD represents the optional managed infrastructure direction, and self-hosting is supported. Use the approved platform message and product identities throughout the website, documentation and promotional copy, without blanket planned or in-development labels. The registry records this presentation. Feature-specific availability, support requirements and Experimental BETA flags remain explicit in the implementation guides. Published artifact versions and release history follow the release process and [changelog](../../CHANGELOG.md).
 
 Keep package names, file paths, environment variables, saved data and API names stable. Existing guides retain the actual UI labels and commands. Preserve third-party attribution in [CREDITS](../../CREDITS.md), [NOTICE](../../NOTICE) and the licenses. Historical release notes, screenshots and recordings retain their original version context.
 

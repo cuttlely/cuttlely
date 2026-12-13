@@ -21,7 +21,7 @@ English | [日本語](./README.ja.md) | [한국어](./README.ko.md) | [繁體中
 
 Built for developers. Engineered for enterprise.
 
-Chromata is the scalable native agent harness at the foundation of Cuttlely 2.0. It coordinates models, specialists, tools and durable conversation state through the Cuttlely server. [Architecture and deployment boundary](./docs/reference/chromata-architecture.md).
+Chromata is the scalable native agent harness at the foundation of Cuttlely 2.0.0 and later. Cuttlely 1.8.0 and earlier use the Hermes Agent Runtime in the [cuttlely-hermes](https://github.com/cuttlely/cuttlely-hermes) repository. Chromata coordinates models, specialists, tools and durable conversation state through the Cuttlely server. [Architecture and deployment boundary](./docs/reference/chromata-architecture.md).
 
 **The Anatomy of Intelligence.**
 
@@ -266,9 +266,9 @@ Workflows that run step by step and can start from a chat message, a form, a web
 
 <a id="chat-with-a-team-in-minutes"></a>
 
-New to agents? You do not need to write code. Describe a team with **Build with AI** and a first version lands on the canvas with starter questions. Ask them in the test chat, and the run card shows which specialists did the work. When it answers well, the chatflow that calls the team gives you a link to share and an embed for your website, so other people can chat with it too.
+The homepage opens on a Grasp dashboard: which region won the most, the SQL behind the chart, and the deals in the region you open. This install follows that story. Dashflows is on by default in Cuttlely 2.1. An administrator manages it under **Server Settings → Advanced**. An existing explicit off setting stays off.
 
-You need Docker and one model key. The steps use OpenAI. Any chat model provider listed under **Credentials** works the same way.
+You need Docker, one model key, and a read-only PostgreSQL connection for the practice dataset. The model steps use OpenAI. Any chat model provider listed under **Credentials** works the same way. Without PostgreSQL yet, step 5 opens the made-up customer care team. That path needs only the model key. You do not need to write code.
 
 1. Get Cuttlely and start it:
 
@@ -301,12 +301,13 @@ You need Docker and one model key. The steps use OpenAI. Any chat model provider
     Nothing yet? It is still starting. Run the command again in a few seconds. `npx cuttlely logs` shows the boot log when you need to see why (Compose: `docker compose logs cuttlely`). If sign-in is not on at the host, see [Sign in](./docs/how-to/sign-in.md).
 
 3. Open the link and create your account. The password needs at least 8 characters, including a lowercase letter, an uppercase letter, a digit and a special character. You are signed in and land on **Chatflows**. This creates only that first account; it does not designate the instance operator. Claiming the operator is a later, separate step: [Designate the instance operator](./docs/how-to/instance-operator.md).
-4. Try the demo. **Chatflows** shows a **Try the demo** card while you have no chatflows. Once a flow is saved, that card shows only under **Harness · Agent Team**. Select **Add a model key**, choose **OpenAI API**, give it a name, paste the key, and select **Add**. The key is stored encrypted. Then select **Try the demo**: a ready-made customer care team opens with its chat open. Select the first starter question, a complaint about a late espresso machine. The run card shows Harness Prime sending the work to customer and operations at the same time, then to policy once operations has finished, and the answer gives the decision, the reply to the customer, the actions and the evidence. All the data is made up. [Try the demo](./docs/how-to/try-the-demo.md) shows each step, and the bakery quickstart on the same card.
+4. Build the homepage dashboard. Open **Grasp → Open Dashflows**. In the classic sidebar choose **Dashflows**. Follow the [Grasp Dashflows tutorials](./docs/how-to/dashflows-tutorials.md): prepare the **Sales reporting rows** dataset, add the regional bar chart, and open a region to inspect its deals. The tutorial uses the same five synthetic deals as the homepage, including the recorded zero.
+5. Or try the demo when you do not have PostgreSQL yet. **Chatflows** shows a **Try the demo** card while you have no chatflows. Once a flow is saved, that card shows only under **Harness · Agent Team**. Select **Add a model key**, choose **OpenAI API**, give it a name, paste the key, and select **Add**. The key is stored encrypted. Then select **Try the demo**: a ready-made customer care team opens with its chat open. Select the first starter question, a complaint about a late espresso machine. The run card shows Harness Prime sending the work to customer and operations at the same time, then to policy once operations has finished, and the answer gives the decision, the reply to the customer, the actions and the evidence. All the data is made up. [Try the demo](./docs/how-to/try-the-demo.md) shows each step, and the bakery quickstart on the same card.
 
     ![The customer care team's chat after the first starter question. The run card says Harness Prime sent work to customer, operations and policy, each done, and the decision says the delay is Larkfield Home's fault, with a shipping refund, an Express reship arriving 2026-10-08, a recall, a store credit and a call from the Customer Care Lead.](./docs/images/try-the-demo/customer-care-run.png)
 
-5. Build your own team: open **Harness · Agent Team**, select **New agent team**, then **Build with AI** (the sparkle button). Your model and key are already picked under **Chat model that builds**. Pick one of the examples and select **Build**, then open the chat and select a starter question.
-6. Next time, sign in at [http://localhost:43117/signin](http://localhost:43117/signin) with **Sign in**.
+6. Build your own team: open **Harness · Agent Team**, select **New agent team**, then **Build with AI** (the sparkle button). Your model and key are already picked under **Chat model that builds**. Pick one of the examples and select **Build**, then open the chat and select a starter question.
+7. Next time, sign in at [http://localhost:43117/signin](http://localhost:43117/signin) with **Sign in**.
 
 Next: [put a pipeline behind your team](./docs/how-to/etl.md), [give a specialist its own tables](./docs/how-to/analyst.md), or [publish a chatflow](./docs/how-to/canvas.md#build-a-chatflow-with-ai). Docker settings, volumes and upgrades are in [Docker](./docs/how-to/docker.md). To change the code, use [Build from source and run the dev server](./docs/how-to/from-source.md).
 
@@ -315,7 +316,7 @@ Next: [put a pipeline behind your team](./docs/how-to/etl.md), [give a specialis
 -   [Docker](./docs/how-to/docker.md). Install and run Cuttlely in one container on SQLite. `npx cuttlely` starts the same image.
 -   [Build from source and run the dev server](./docs/how-to/from-source.md). Build Cuttlely yourself, run it, and change the code with live reload.
 -   [Harnesses](./docs/how-to/harnesses.md). Build an agent team, try it, and call it from a chatflow.
--   Check a saved team’s native-runtime compatibility, verify its tools and downloaded files, and retain a rollback path. [CHROMATA compatibility guide](./docs/reference/kraken-native-runtime.md).
+-   Move a 1.8.0 or earlier installation onto CHROMATA. Those releases use the Hermes Agent Runtime. Cuttlely 2.0.0 and later already use CHROMATA. [CHROMATA compatibility guide](./docs/reference/kraken-native-runtime.md).
 -   [Context and tokens](./docs/how-to/context-and-tokens.md). How a team keeps each prompt to the job in front of it, and where a run shows the tokens it used.
 -   [Analyst mode](./docs/how-to/analyst.md). Give a specialist its own database.
 -   [ETL](./docs/how-to/etl.md). Load, embed and search your own data.

@@ -4,9 +4,9 @@ Managed Agent Infrastructure. Where intelligence reaches its full operational po
 
 SQWD is part of CUTTLELY, the Native Agentic Application Platform. Its visual personality is **Reliable, distributed**.
 
-## Cuttlely 2.0
+## Cuttlely 2.1
 
-SQWD is the optional managed infrastructure direction. The deployment guides cover self-hosting. Managed service availability and commercial terms are pending confirmation.
+SQWD is optional. You can self-host Cuttlely today. Managed hosting through SQWD is not yet available.
 
 ## What this domain brings
 

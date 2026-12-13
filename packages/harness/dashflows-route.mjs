@@ -28,6 +28,7 @@ const pin = {
 }
 const harnessRecord = {
     name: 'synthetic-contract',
+    workspaceId: 'team-a',
     specialists: [{ name: 'analyst', modules: [{ nodeName: 'postgreSQLMCP', inputs: { pinnedQueries: [pin] } }] }]
 }
 const hash = compilePinned(pin).statementHash
@@ -36,6 +37,8 @@ let bridgePayload = JSON.stringify({
     truncated: false,
     pinned: { id: pin.id, name: pin.name, version: pin.version, hash }
 })
+let reads = 0
+let driverFields = []
 let dashflows
 let serverModules
 const previousDashFlows = process.env.CUTTLELY_DASH_FLOWS
@@ -83,7 +86,14 @@ function loadRoute() {
     harnesses.contextFor = async () => ({})
     harnesses.setHarnessModuleLoader(async (file) => {
         if (file === './dashflows.mjs') return dashflows
-        if (file === 'bridge.mjs') return { executeSpecialistTool: async () => bridgePayload }
+        if (file === 'bridge.mjs')
+            return {
+                executeSpecialistTool: async (_h, _s, _name, _args, options) => {
+                    reads++
+                    options.flowOptions?.captureDashflowColumns?.(driverFields)
+                    return bridgePayload
+                }
+            }
         throw new Error(`Unexpected harness module ${file}`)
     })
     const express = requireFromServer('express')
@@ -183,6 +193,58 @@ describe('dashflows route', () => {
 
     function routeSuite(kind) {
         const skip = kind === 'postgres' ? pgSkip : false
+        test(
+            `[${kind}] discovers missing columns once for twelve cards and verifies refresh without mutating the stamp`,
+            { skip },
+            async () => {
+                if (kind === 'postgres') await usePostgres()
+                else await useSqlite()
+                const { server, base } = await listen(loadRoute().app)
+                const original = pin.testedColumns
+                const payload = bridgePayload
+                try {
+                    driverFields = [...original, { name: 'total', type: 'numeric' }]
+                    pin.testedColumns = []
+                    reads = 0
+                    const cards = Array.from({ length: 12 }, (_, i) => card({ id: 'card-' + i }))
+                    const preview = await call(base, 'POST', '/dashflows/proposal', {
+                        mode: 'template',
+                        harness: harnessRecord.name,
+                        question: 'GTM command center',
+                        title: 'Template',
+                        cards
+                    })
+                    assert.equal(preview.status, 200, JSON.stringify(preview.body))
+                    assert.equal(preview.body.previews.length, 12)
+                    assert.equal(preview.body.schemas.length, 1)
+                    assert.equal(reads, 1)
+                    reads = 0
+                    const created = await call(base, 'POST', '/dashflows', { definition: preview.body.definition })
+                    assert.equal(created.status, 200, JSON.stringify(created.body))
+                    assert.equal(reads, 1)
+                    assert.deepEqual(pin.testedColumns, [])
+                    const id = created.body.id
+                    assert.equal((await call(base, 'POST', '/dashflows/' + id + '/refresh', {})).status, 202)
+                    assert.equal((await waitForSnapshot(base, id)).snapshot.cards.length, 12)
+                    assert.equal(reads, 2)
+                    const stale = await call(base, 'POST', '/dashflows', { definition: definition([card({ hash: 'a'.repeat(64) })]) })
+                    assert.equal(stale.status, 409)
+                    assert.equal(reads, 2)
+                    driverFields = []
+                    const missing = await call(base, 'POST', '/dashflows', { definition: definition(cards) })
+                    assert.equal(missing.status, 422)
+                    assert.ok(missing.body.message.length < 300)
+                    driverFields = original
+                    bridgePayload = JSON.stringify({ ...JSON.parse(payload), pinned: { ...JSON.parse(payload).pinned, version: 3 } })
+                    assert.equal((await call(base, 'POST', '/dashflows', { definition: definition() })).status, 409)
+                } finally {
+                    pin.testedColumns = original
+                    bridgePayload = payload
+                    server.close()
+                }
+            }
+        )
+
         test(`[${kind}] route saves a valid dashboard and reads the updated draft back`, { skip }, async () => {
             if (kind === 'postgres') await usePostgres()
             else await useSqlite()

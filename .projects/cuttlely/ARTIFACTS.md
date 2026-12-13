@@ -88,7 +88,7 @@
 
 -   `website/src/data/brands.mjs`, `website/src/components/{Hero,ChromataOverview,PlatformMap,HeaderLinks,SiteFooter}.astro`, `website/src/pages/{index,platform,[tower]}.astro` and `website/astro.config.mjs`: shared brand copy, first-screen positioning, execution overview, composable topology, product pages and redirects.
 -   `website/src/pages/{benchmarks,developers,enterprise,introducing-2-0}.astro`: matched comparison and methodology, application integration, operating controls and the public 2.0 announcement. `docs/reference/chromata-architecture.md` records runtime and deployment requirements.
--   `docs/reference/brand-architecture.md`, `docs/products/`, `docs/README.md`, translated READMEs and `assets/brand/cuttlely-2-messaging.md`: canonical identities, documentation pathways and reusable launch copy. The canonical brand guide and the Orchestrate recording runbook stay in the repository. Their former website URLs redirect to Platform Overview and the Orchestrate integration guide. `website/scripts/generate-og.mjs` and the generated social cards and README splashes carry the same message.
+-   `docs/reference/brand-architecture.md`, `docs/products/`, `docs/README.md`, translated READMEs and `assets/brand/cuttlely-2-messaging.md`: canonical identities, documentation pathways and reusable launch copy. The canonical brand guide and the Orchestrate recording runbook stay in the repository. Their former website URLs redirect to Platform Overview and the Orchestrate integration guide. `website/scripts/generate-og.mjs` writes `website/public/social/og-light.png` from the registry edition, now CUTTLELY 2.1. The launch article title stays Introducing Cuttlely 2.0. `website/scripts/generate-brand-assets.mjs` still regenerates the wider suite.
 
 ## Admin time limits and caps
 
@@ -449,7 +449,7 @@ WorkOS upgrade readiness: `scripts/settings-workos-warning.test.cjs` uses a fres
 
 -   [Canonical brand architecture and full rollout checklist](../../docs/reference/brand-architecture.md).
 -   [Reusable product, demonstration, social and release messaging](../../assets/brand/cuttlely-2-messaging.md).
--   `website/src/data/brands.mjs`: shared platform and five-tower definitions, links and availability.
+-   `website/src/data/brands.mjs`: shared platform and five-tower definitions, links and availability. The registry edition is CUTTLELY 2.1. The Grasp availability line says Dashflows is available by default and on by default, that administrators manage it under Server Settings → Advanced, and that an existing explicit off setting stays off.
 -   `website/src/data/brand-artwork.mjs`: imports the Cuttlely character poses for splash sections and tower cards. `assets/brand/mascots/` holds the distinct CHROMATA conductor, SQWD network, ANCHOR detective and GRASP analytics transparent PNGs, with final prompts in its README.
 -   `website/src/pages/platform.astro` and `website/src/pages/products/[tower].astro`: connected overview and product pages.
 -   `node website/scripts/generate-brand-assets.mjs`: regenerates README splashes, light/dark social cards, website social card and GitHub preview from canonical copy and existing artwork.

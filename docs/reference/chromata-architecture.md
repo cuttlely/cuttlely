@@ -1,6 +1,6 @@
 # Chromata architecture and deployment boundary
 
-Chromata is the native execution foundation for agent workloads in Cuttlely 2.0. Studio can author harnesses, Cuttlely Anchor supplies configured evidence controls, and Grasp consumes analytical outputs. These product domains describe how the platform is used. A published application can use the execution API without exposing the Studio interface, and self-hosted deployments can operate independently of SQWD.
+Chromata is the native execution foundation for agent workloads in Cuttlely 2.0.0 and later. Cuttlely 1.8.0 and earlier use the Hermes Agent Runtime, maintained in the [cuttlely-hermes](https://github.com/cuttlely/cuttlely-hermes) repository. Studio can author harnesses, Cuttlely Anchor supplies configured evidence controls, and Grasp consumes analytical outputs. These product domains describe how the platform is used. A published application can use the execution API without exposing the Studio interface, and self-hosted deployments can operate independently of SQWD.
 
 ## Supported application boundary
 

@@ -21,7 +21,7 @@
 
 Built for developers. Engineered for enterprise.
 
-Chromata는 Cuttlely 2.0의 기반이 되는 확장 가능한 네이티브 에이전트 하네스입니다. Cuttlely 서버를 통해 모델, 전문가, 도구, 영속 대화 상태를 조율합니다. [Chromata](./docs/reference/chromata-architecture.md).
+Chromata는 Cuttlely 2.0.0 이후의 기반이 되는 확장 가능한 네이티브 에이전트 하네스입니다. Cuttlely 1.8.0 이전은 [cuttlely-hermes](https://github.com/cuttlely/cuttlely-hermes) 저장소의 Hermes Agent Runtime을 사용합니다. Chromata는 Cuttlely 서버를 통해 모델, 전문가, 도구, 영속 대화 상태를 조율합니다. [Chromata](./docs/reference/chromata-architecture.md).
 
 **The Anatomy of Intelligence.**
 
@@ -289,9 +289,9 @@ Harness Prime이 질문을 나눴습니다. `baker`는 주문 가격을 계산�
 <a id="your-first-10-minutes"></a>
 <a id="chat-with-a-team-in-minutes"></a>
 
-에이전트가 처음이신가요? 코드를 작성할 필요가 없습니다. **Build with AI**로 팀을 설명하면 첫 버전이 스타터 질문과 함께 캔버스에 올라옵니다. 테스트 채팅에서 그 질문을 하면 Run 카드에 어떤 스페셜리스트가 작업했는지 나옵니다. 답변이 만족스러우면, 팀을 호출하는 챗플로우에서 공유 링크와 웹사이트용 임베드를 받을 수 있으므로 다른 사람도 대화할 수 있습니다.
+홈페이지는 Grasp 대시보드로 시작합니다. 어느 지역이 가장 많이 수주했는지, 그 차트의 SQL, 연 지역의 거래입니다. 이 설치는 그 이야기를 따릅니다. Dashflows는 Cuttlely 2.1에서 기본적으로 켜져 있습니다. 관리자는 **Server Settings → Advanced**에서 바꿉니다. 이미 명시적으로 꺼 둔 설정은 그대로입니다.
 
-필요한 것은 Docker와 모델 키 하나입니다. 아래 단계에서는 OpenAI를 사용합니다. **Credentials**에 나열된 채팅 모델 제공자라면 어떤 것이든 같은 방식으로 사용할 수 있습니다.
+필요한 것은 Docker, 모델 키 하나, 연습 데이터셋을 위한 읽기 전용 PostgreSQL 연결입니다. 모델 단계에서는 OpenAI를 사용합니다. **Credentials**에 나열된 채팅 모델 제공자라면 어떤 것이든 같은 방식으로 사용할 수 있습니다. PostgreSQL이 아직 없으면 5단계에서 가상의 고객 지원 팀을 엽니다. 그 경로에는 모델 키만 필요합니다. 코드를 작성할 필요는 없습니다.
 
 1. Cuttlely를 받아 실행합니다.
 
@@ -324,12 +324,13 @@ Harness Prime이 질문을 나눴습니다. `baker`는 주문 가격을 계산�
     아직 아무것도 없나요? 아직 시작하는 중입니다. 몇 초 뒤에 명령을 다시 실행하세요. 호스트에서 로그인이 켜져 있지 않다면 [로그인](./docs/how-to/sign-in.md)을 참고하세요.
 
 3. 링크를 열고 계정을 만듭니다. 비밀번호는 8자 이상이어야 하며 소문자, 대문자, 숫자, 특수 문자를 하나 이상 포함해야 합니다. 로그인된 상태로 **Chatflows**가 열립니다. 이 단계는 첫 계정만 만들며 인스턴스 운영자를 지정하지 않습니다. 운영자 CLAIM은 나중에 별도로 진행합니다: [인스턴스 운영자 지정하기](./docs/how-to/instance-operator.md).
-4. 데모를 사용해 봅니다. **Chatflows**에 **Try the demo** 카드가 보입니다. **Add a model key**를 선택하고, **OpenAI API**를 고른 뒤 이름을 붙이고 키를 붙여 넣은 다음 **Add**를 선택합니다. 키는 암호화되어 저장됩니다. 이어서 **Try the demo**를 선택하면 미리 만들어진 고객 지원 팀이 채팅이 열린 상태로 열립니다. 첫 번째 스타터 질문, 즉 늦게 도착한 에스프레소 머신에 대한 불만을 선택합니다. Run 카드에는 Harness Prime이 고객 스페셜리스트와 운영 스페셜리스트에게 작업을 보낸 다음 정책 스페셜리스트에게 보내는 과정이 나오고, 답변에는 결정, 고객에게 보낼 회신, 조치, 근거가 담깁니다. 모든 데이터는 가상의 것입니다. 각 단계와 같은 카드에 있는 빵집 퀵스타트는 [Try the demo](./docs/how-to/try-the-demo.md)에서 볼 수 있습니다.
+4. 홈페이지의 대시보드를 만듭니다. **Grasp → Open Dashflows**를 엽니다. 클래식 사이드바에서는 **Dashflows**를 선택합니다. [Grasp Dashflows 튜토리얼](./docs/how-to/dashflows-tutorials.md)을 따라 **Sales reporting rows** 데이터셋을 준비하고, 지역별 막대 차트를 추가한 다음, 지역을 열어 거래를 확인합니다. 튜토리얼은 홈페이지와 같은 다섯 건의 가상 거래를 쓰며, 기록된 0도 포함합니다.
+5. PostgreSQL이 아직 없으면 데모를 사용해 봅니다. **Chatflows**에 **Try the demo** 카드가 보입니다. **Add a model key**를 선택하고, **OpenAI API**를 고른 뒤 이름을 붙이고 키를 붙여 넣은 다음 **Add**를 선택합니다. 키는 암호화되어 저장됩니다. 이어서 **Try the demo**를 선택하면 미리 만들어진 고객 지원 팀이 채팅이 열린 상태로 열립니다. 첫 번째 스타터 질문, 즉 늦게 도착한 에스프레소 머신에 대한 불만을 선택합니다. Run 카드에는 Harness Prime이 고객 스페셜리스트와 운영 스페셜리스트에게 작업을 보낸 다음 정책 스페셜리스트에게 보내는 과정이 나오고, 답변에는 결정, 고객에게 보낼 회신, 조치, 근거가 담깁니다. 모든 데이터는 가상의 것입니다. 각 단계와 같은 카드에 있는 빵집 퀵스타트는 [Try the demo](./docs/how-to/try-the-demo.md)에서 볼 수 있습니다.
 
     ![첫 번째 스타터 질문 뒤의 고객 지원 팀 채팅. Run 카드에는 Harness Prime이 customer, operations, policy 순으로 작업을 보냈고 모두 done이라고 표시됩니다. 결정에서는 지연이 Larkfield Home의 책임이라고 하며, 배송비 환불, 2026-10-08에 도착하는 Express 재배송, 리콜, 스토어 크레딧, Customer Care Lead의 전화를 제시합니다.](./docs/images/try-the-demo/customer-care-run.png)
 
-5. 나만의 팀을 만듭니다. **Harness · Agent Team**을 열고 **New agent team**을 선택한 다음 **Build with AI**(반짝이 버튼)를 선택합니다. **Chat model that builds**에는 여러분의 모델과 키가 이미 선택되어 있습니다. 예시 하나를 고르고 **Build**를 선택한 뒤, 채팅을 열고 스타터 질문을 선택합니다.
-6. 다음부터는 [http://localhost:43117/signin](http://localhost:43117/signin)에서 **Sign in**으로 로그인합니다.
+6. 나만의 팀을 만듭니다. **Harness · Agent Team**을 열고 **New agent team**을 선택한 다음 **Build with AI**(반짝이 버튼)를 선택합니다. **Chat model that builds**에는 여러분의 모델과 키가 이미 선택되어 있습니다. 예시 하나를 고르고 **Build**를 선택한 뒤, 채팅을 열고 스타터 질문을 선택합니다.
+7. 다음부터는 [http://localhost:43117/signin](http://localhost:43117/signin)에서 **Sign in**으로 로그인합니다.
 
 다음 단계: [팀 뒤에 파이프라인 두기](./docs/how-to/etl.md), [스페셜리스트에게 전용 테이블 주기](./docs/how-to/analyst.md), [챗플로우 게시하기](./docs/how-to/canvas.md#build-a-chatflow-with-ai). Docker 설정, 볼륨, 업그레이드는 [Docker](./docs/how-to/docker.md)에 있습니다. 코드를 바꾸려면 [소스에서 빌드하고 개발 서버 실행하기](./docs/how-to/from-source.md)를 참고하세요.
 
@@ -340,7 +341,7 @@ Harness Prime이 질문을 나눴습니다. `baker`는 주문 가격을 계산�
 -   [Docker](./docs/how-to/docker.md). SQLite를 사용해 컨테이너 하나로 Cuttlely를 설치하고 실행합니다. `npx cuttlely`도 같은 이미지를 시작합니다.
 -   [소스에서 빌드하고 개발 서버 실행하기](./docs/how-to/from-source.md). Cuttlely를 직접 빌드해 실행하고, 라이브 리로드로 코드를 바꿉니다.
 -   [하네스](./docs/how-to/harnesses.md). 에이전트 팀을 만들고, 사용해 보고, 챗플로우에서 호출합니다.
--   [CHROMATA 호환성 안내](./docs/reference/kraken-native-runtime.md)에서 저장된 팀의 네이티브 런타임 호환성, 도구와 다운로드 파일을 확인하고 롤백 경로를 준비하는 방법을 알아보세요.
+-   1.8.0 이전 설치를 CHROMATA로 옮깁니다. 그 릴리스는 Hermes Agent Runtime을 사용합니다. Cuttlely 2.0.0 이후는 이미 CHROMATA를 사용합니다. [CHROMATA 호환성 안내](./docs/reference/kraken-native-runtime.md).
 -   [컨텍스트와 토큰](./docs/how-to/context-and-tokens.md). 팀이 각 프롬프트를 눈앞의 일로만 한정하는 방법과, 실행이 사용한 토큰을 보여 주는 위치.
 -   [애널리스트 모드](./docs/how-to/analyst.md). 스페셜리스트에게 전용 데이터베이스를 줍니다.
 -   [ETL](./docs/how-to/etl.md). 여러분의 데이터를 불러오고, 임베딩하고, 검색합니다.
