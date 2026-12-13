@@ -223,3 +223,18 @@ describe('harness discovery', () => {
         expect(mockEngine.executeSpecialistTool).not.toHaveBeenCalled()
     })
 })
+
+it('binds a single dropped card to its requested chart type, rejecting a mismatched response', async () => {
+    ;(withDatasetVersions as jest.Mock).mockResolvedValue(teamHarness)
+    const single = { ...request, discover: true, sources: [], maxCards: 1, cardKind: 'donut' }
+    const ask = jest.fn()
+    ;(chatModelAsk as jest.Mock).mockResolvedValue(ask)
+    for (const kind of ['bar', 'donut']) {
+        ask.mockResolvedValueOnce(JSON.stringify({ sources: [{ source: 0 }] })).mockResolvedValueOnce(
+            JSON.stringify({ title: 'Sales', cards: [{ ...plan, kind }] })
+        )
+    }
+    await expect(proposeDashboard(single, 'A')).rejects.toMatchObject({ statusCode: 422 })
+    expect(await proposeDashboard(single, 'A')).toMatchObject({ definition: { cards: [{ kind: 'donut' }] } })
+    expect(ask.mock.calls.every(([messages]) => JSON.parse(messages[1].content).requestedKind === 'donut')).toBe(true)
+})

@@ -185,7 +185,7 @@ export async function previewDesign(mod: any, record: any, definition: any, item
                     const keys =
                         card.kind === 'table'
                             ? card.columns || Object.keys(row).slice(0, 5)
-                            : [card.labelField, card.valueField].filter(Boolean)
+                            : [card.labelField, card.seriesField, card.valueField].filter(Boolean)
                     return Object.fromEntries(
                         keys
                             .filter((key: string) => Object.prototype.hasOwnProperty.call(row, key))
@@ -204,7 +204,6 @@ export async function previewDesign(mod: any, record: any, definition: any, item
                 })
             })
         } catch (error) {
-            if (error?.statusCode && error.statusCode !== 422) throw error
             if (error instanceof mod.DashFlowError && (error as any).status !== 422) throw error
             if (!(error instanceof mod.DashFlowError)) throw error
             unavailable.push(card.title)

@@ -15,6 +15,7 @@ import {
     TextField
 } from '@mui/material'
 import { compactMoney, fieldLabel, formatValue } from './presentation'
+import { chartLabels } from './GuidedCard'
 import client from '@/api/client'
 
 const starters = {
@@ -69,7 +70,18 @@ function sample(card, preview) {
     )
 }
 
-export default function AssistedDashboard({ harness, sources, maxCards, onClose, onUse, initialProposal }) {
+const examples = {
+    metric: 'Total renewal ACV for the next 30 days',
+    bar: 'Booked ACV by region this year',
+    trend: 'Median deal size by month this year',
+    table: 'Upcoming renewals with account, renewal date and recorded risk',
+    donut: 'Share of open pipeline by region',
+    pipeline: 'Open ACV at each sales stage',
+    scatter: 'Compare deal size and days to close',
+    pivot: 'Booked ACV by quarter and region',
+    stacked: 'Open ACV by region split by forecast category'
+}
+export default function AssistedDashboard({ harness, sources, maxCards, onClose, onUse, initialProposal, cardKind, onManual }) {
     const [question, setQuestion] = useState(initialProposal ? 'GTM command center' : '')
     const [manual, setManual] = useState(false)
     const [picked, setPicked] = useState([])
@@ -93,6 +105,7 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
         try {
             const { data } = await client.post('/dashflows/proposal', {
                 harness,
+                ...(cardKind ? { cardKind } : {}),
                 maxCards,
                 question,
                 ...(!picked.length ? { discover: true } : {}),
@@ -108,15 +121,16 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
     return (
         <Dialog open fullWidth maxWidth='md' onClose={onClose}>
             <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                Build with AI <Chip size='small' color='primary' variant='outlined' label={harness} />
+                {cardKind ? chartLabels[cardKind] : 'Build with AI'}{' '}
+                <Chip size='small' color='primary' variant='outlined' label={harness} />
             </DialogTitle>
             <DialogContent className='df-form'>
                 <TextField
-                    label='Describe your dashboard'
+                    label={cardKind ? 'What should this card show?' : 'Describe your dashboard'}
                     multiline
                     minRows={2}
                     inputProps={{ maxLength: 2000 }}
-                    placeholder='For example, show a donut of sales by region and a monthly median sales trend in the Office theme.'
+                    placeholder={examples[cardKind] || 'For example, compare upcoming renewals and accounts at risk.'}
                     value={question}
                     disabled={busy}
                     onChange={(e) => {
@@ -130,7 +144,16 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
                               ' will choose approved sources and check the results. Your request and field descriptions go to the model. Rows stay out of the prompt.'
                     }
                 />
-                {!proposal?.definition && (
+                {cardKind && !proposal?.definition && (
+                    <Button
+                        sx={{ alignSelf: 'flex-start', textAlign: 'left' }}
+                        disabled={busy}
+                        onClick={() => setQuestion(examples[cardKind])}
+                    >
+                        Try “{examples[cardKind]}”
+                    </Button>
+                )}
+                {!cardKind && !proposal?.definition && (
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                         {Object.entries(starters).map(([name, text]) => (
                             <Chip
@@ -284,14 +307,19 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
                     </>
                 )}
             </DialogContent>
-            <DialogActions>
+            <DialogActions sx={{ flexWrap: 'wrap', gap: 1 }}>
+                {onManual && (
+                    <Button sx={{ mr: 'auto' }} disabled={busy} onClick={onManual}>
+                        Set up manually
+                    </Button>
+                )}
                 <Button onClick={onClose}>Cancel</Button>
                 <Button variant={proposal?.definition ? 'text' : 'contained'} disabled={busy || !question.trim()} onClick={suggest}>
-                    Suggest dashboard
+                    {cardKind ? 'Preview card' : 'Suggest dashboard'}
                 </Button>
                 {proposal?.definition && (
                     <Button variant='contained' disabled={!kept.length} onClick={useSelected}>
-                        Use editable draft
+                        {cardKind ? 'Add to canvas' : 'Use editable draft'}
                     </Button>
                 )}
             </DialogActions>
@@ -300,6 +328,8 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
 }
 AssistedDashboard.propTypes = {
     initialProposal: PropTypes.object,
+    cardKind: PropTypes.string,
+    onManual: PropTypes.func,
     harness: PropTypes.string.isRequired,
     sources: PropTypes.array.isRequired,
     maxCards: PropTypes.number.isRequired,
