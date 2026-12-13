@@ -269,7 +269,7 @@ try {
     const base = process.env.E2E_BASE_URL || 'http://127.0.0.1:8080'
     await page.goto(`${base}/dashflows/demo`)
     await page.getByRole('heading', { name: 'Supreme · GTM command center' }).waitFor()
-    await page.locator('.df-value').filter({ hasText: '48.62M' }).waitFor()
+    await page.locator('.df-value').filter({ hasText: '48.6m' }).waitFor()
     await page.evaluate(() => {
         document.querySelector('.df-eyebrow')?.append(' · SYNTHETIC DEMO DATA')
     })
@@ -307,7 +307,7 @@ try {
     if (cancels !== 1 || refreshes !== 3) throw new Error('Cancel and restart did not replace the running refresh exactly once')
     await page.goto(`${base}/dashflows/demo`)
     await page.getByRole('heading', { name: 'Supreme · GTM command center' }).waitFor()
-    await page.getByRole('button', { name: 'Demo account 01 ↗' }).click()
+    await page.getByRole('button', { name: 'Inspect Account Demo account 01' }).click()
     await page.getByRole('button', { name: 'Run full health report', exact: true }).click()
     await page.getByRole('heading', { name: 'Synthetic account health' }).waitFor()
     if (reports !== 1) throw new Error('Health report was not executed exactly once')
@@ -326,11 +326,11 @@ try {
     await page.getByRole('button', { name: 'Apply filters & settings' }).click()
     if (await page.locator('.df-value').count()) throw new Error('Changed source scope retained stale metric values')
     await page.goto(`${base}/dashboards/demo`)
-    await page.getByText('A published snapshot. Every number has a source.').waitFor()
+    await page.getByText('Published snapshot').waitFor()
     if (await page.getByRole('button', { name: 'Save draft' }).count()) throw new Error('Published view exposed author controls')
     await page.screenshot({ path: path.join(output, 'supreme-published.png'), fullPage: true })
     await page.goto(`${base}/public/dashboards/synthetic-public-token`)
-    await page.getByText('A published snapshot. Every number has a source.').waitFor()
+    await page.getByText('Published snapshot').waitFor()
     if (await page.evaluate(() => localStorage.getItem('isAuthenticated'))) throw new Error('Public acceptance is not anonymous')
     if (await page.getByRole('button', { name: 'Save draft' }).count()) throw new Error('Public page exposed author controls')
     const requestsBeforeSwitch = dashboardRequests
@@ -340,9 +340,9 @@ try {
     }
     await page.getByLabel('Date range', { exact: true }).selectOption('90')
     await page.getByLabel('Region', { exact: true }).selectOption('EMEA')
-    if (!(await page.locator('.df-value').first().innerText()).includes('1.23M')) throw new Error('Prepared region data did not change')
+    if (!(await page.locator('.df-value').first().innerText()).includes('1.2m')) throw new Error('Prepared region data did not change')
     if (dashboardRequests !== requestsBeforeSwitch) throw new Error('Public range selection made a dashboard API request')
-    await page.getByRole('button', { name: 'Demo account 01 ↗' }).click()
+    await page.getByRole('button', { name: 'Inspect Account Demo account 01' }).click()
     await page.getByRole('button', { name: 'Run full health report', exact: true }).click()
     await page.getByRole('heading', { name: 'Synthetic account health' }).waitFor()
     if (reports !== 2) throw new Error('Anonymous public report did not use the scoped endpoint')

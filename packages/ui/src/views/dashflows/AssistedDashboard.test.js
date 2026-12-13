@@ -19,6 +19,7 @@ beforeEach(() => {
 })
 async function propose() {
     fireEvent.change(screen.getByLabelText('Describe your dashboard'), { target: { value: 'Total deal value' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Choose datasets' }))
     fireEvent.mouseDown(screen.getByRole('combobox'))
     fireEvent.click(await screen.findByRole('option', { name: 'Test deals' }))
     fireEvent.click(screen.getByRole('button', { name: 'Suggest dashboard' }))
@@ -44,4 +45,58 @@ it('applies the proposed layout only to the local editor', async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Use editable draft' }))
     expect(onUse).toHaveBeenCalledWith(definition)
     expect(client.post).toHaveBeenCalledTimes(1)
+})
+
+it('can suggest an editable dashboard with just the harness and a question', async () => {
+    fireEvent.change(screen.getByLabelText('Describe your dashboard'), { target: { value: 'Upcoming renewals, risks and actions' } })
+    const submit = screen.getByRole('button', { name: 'Suggest dashboard' })
+    expect(submit.disabled).toBe(false)
+    fireEvent.click(submit)
+    await screen.findByRole('heading', { name: 'Proposed totals' })
+    expect(client.post).toHaveBeenCalledWith('/dashflows/proposal', {
+        harness: 'Local',
+        question: 'Upcoming renewals, risks and actions',
+        maxCards: 3,
+        sources: [],
+        discover: true
+    })
+    expect(onUse).not.toHaveBeenCalled()
+})
+
+it('shows verified zero and missing results separately and invalidates edited previews', async () => {
+    const cards = [
+        { ...definition.cards[0], kind: 'metric', valueField: 'acv' },
+        { ...definition.cards[0], id: 'second', title: 'Other deals', kind: 'table' }
+    ]
+    client.post.mockResolvedValueOnce({
+        data: {
+            definition: { ...definition, cards },
+            previews: [
+                { cardId: 'card-1', count: 1, rows: [{ acv: 0 }] },
+                { cardId: 'second', count: 0, rows: [] }
+            ],
+            unavailable: ['Lost coverage']
+        }
+    })
+    fireEvent.click(screen.getByText('GTM overview'))
+    fireEvent.click(screen.getByRole('button', { name: 'Suggest dashboard' }))
+    await screen.findByText('No matching rows')
+    expect(screen.getByText(/^\$0/)).toBeTruthy()
+    expect(screen.getByText(/Lost coverage/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Describe your dashboard'), { target: { value: 'Other request' } })
+    expect(screen.queryByRole('button', { name: 'Use editable draft' })).toBeNull()
+})
+
+it('lets a beginner keep just the desired cards without a second model call', async () => {
+    const cards = [definition.cards[0], { ...definition.cards[0], id: 'other', title: 'Actions' }]
+    client.post.mockResolvedValueOnce({ data: { definition: { ...definition, cards } } })
+    fireEvent.click(screen.getByText('GTM overview'))
+    fireEvent.click(screen.getByRole('button', { name: 'Suggest dashboard' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear selection' }))
+    const apply = screen.getByRole('button', { name: 'Use editable draft' })
+    expect(apply.disabled).toBe(true)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Actions' }))
+    fireEvent.click(apply)
+    expect(client.post).toHaveBeenCalledTimes(1)
+    expect(onUse).toHaveBeenCalledWith({ ...definition, cards: [cards[1]] })
 })

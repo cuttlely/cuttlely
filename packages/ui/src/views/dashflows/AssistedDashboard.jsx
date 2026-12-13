@@ -1,25 +1,150 @@
 import { useState } from 'react'
 import PropTypes from 'prop-types'
-import { Alert, Autocomplete, Button, Dialog, DialogTitle, DialogActions, DialogContent, TextField } from '@mui/material'
+import {
+    Alert,
+    Box,
+    Chip,
+    Checkbox,
+    LinearProgress,
+    Autocomplete,
+    Button,
+    Dialog,
+    DialogTitle,
+    DialogActions,
+    DialogContent,
+    TextField
+} from '@mui/material'
+import { compactMoney, fieldLabel, formatValue } from './presentation'
+import Chart from './Charts'
+import GroupedChart from './GroupedChart'
+import { chartLabels } from './GuidedCard'
 import client from '@/api/client'
 
-export default function AssistedDashboard({ harness, sources, maxCards, onClose, onUse }) {
-    const [question, setQuestion] = useState('')
+const starters = {
+    'GTM overview': 'Show upcoming renewals, accounts at risk and immediate actions for the sales team.',
+    'Regional sales': 'Compare booked ACV by region this year.',
+    'Pipeline review': 'Show open deals for the next 30 days and break down their risk.'
+}
+
+function CardSample({ card, preview }) {
+    const [selected, inspect] = useState(null)
+    if (!preview) return null
+    if (!preview.count) return <small>No matching rows</small>
+    if (card.kind === 'metric')
+        return (
+            <Box sx={{ fontSize: 24, fontWeight: 650, letterSpacing: '-.03em' }}>
+                {compactMoney(preview.rows[0][card.valueField], card.valueField) ??
+                    formatValue(preview.rows[0][card.valueField], card.valueField)}
+            </Box>
+        )
+    if (card.kind && card.kind !== 'table' && preview.rows.length === preview.count) {
+        const Display = ['stacked', 'pivot'].includes(card.kind) ? GroupedChart : Chart
+        const detail = preview.rows[selected]
+        return (
+            <Box
+                sx={{
+                    maxHeight: 280,
+                    overflow: 'auto',
+                    '& .df-chart-legend button, & .df-bar-row': { color: 'text.primary', fontSize: 12 },
+                    '& .df-composition': { gridTemplateColumns: 'minmax(85px, 38%) minmax(0,1fr)' },
+                    '& svg': { maxHeight: 200 }
+                }}
+            >
+                <Display card={card} rows={preview.rows} inspect={inspect} />
+                {detail && (
+                    <Box role='status' sx={{ p: 1, bgcolor: 'action.hover', borderRadius: 1, fontSize: 12 }}>
+                        {Object.entries(detail).map(([field, value]) => (
+                            <div key={field}>
+                                {fieldLabel(field)} · {formatValue(value, field)}
+                            </div>
+                        ))}
+                    </Box>
+                )}
+            </Box>
+        )
+    }
+    const rows = preview.rows.slice(0, 3)
+    const fields = Object.keys(rows[0]).slice(0, 3)
+    return (
+        <Box
+            component='table'
+            sx={{
+                width: '100%',
+                tableLayout: 'fixed',
+                fontSize: 12,
+                textAlign: 'left',
+                '& th, & td': { overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', pr: 1 },
+                '& th': { color: 'text.secondary' }
+            }}
+        >
+            {rows.length < preview.count && (
+                <caption>
+                    Sample · {rows.length} of {preview.count} rows
+                </caption>
+            )}
+            <thead>
+                <tr>
+                    {fields.map((f) => (
+                        <th key={f}>{fieldLabel(f)}</th>
+                    ))}
+                </tr>
+            </thead>
+            <tbody>
+                {rows.map((row, i) => (
+                    <tr key={i}>
+                        {fields.map((f) => (
+                            <td key={f} title={formatValue(row[f], f)}>
+                                {compactMoney(row[f], f) ?? formatValue(row[f], f)}
+                            </td>
+                        ))}
+                    </tr>
+                ))}
+            </tbody>
+        </Box>
+    )
+}
+
+CardSample.propTypes = { card: PropTypes.object.isRequired, preview: PropTypes.object }
+
+const examples = {
+    metric: 'Total renewal ACV for the next 30 days',
+    bar: 'Booked ACV by region this year',
+    trend: 'Median deal size by month this year',
+    table: 'Upcoming renewals with account, renewal date and recorded risk',
+    donut: 'Share of open pipeline by region',
+    pipeline: 'Open ACV at each sales stage',
+    scatter: 'Compare deal size and days to close',
+    pivot: 'Booked ACV by quarter and region',
+    stacked: 'Open ACV by region split by forecast category'
+}
+export default function AssistedDashboard({ harness, sources, maxCards, onClose, onUse, initialProposal, cardKind, onManual }) {
+    const [question, setQuestion] = useState(initialProposal ? 'GTM command center' : '')
+    const [manual, setManual] = useState(false)
     const [picked, setPicked] = useState([])
     const [parameters, setParameters] = useState({})
-    const [proposal, setProposal] = useState(null)
+    const [proposal, setProposal] = useState(initialProposal)
+    const [excluded, setExcluded] = useState([])
+    const kept = proposal?.definition?.cards.filter((card) => !excluded.includes(card.id)) || []
+    const useSelected = () => {
+        const draft = { ...proposal.definition, cards: kept }
+        if (proposal.previews) onUse(draft, proposal.schemas)
+        else onUse(draft)
+    }
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState('')
     const label = (s) => s.displayName || s.name + ' · ' + s.specialist
     async function suggest() {
+        setExcluded([])
         setBusy(true)
         setProposal(null)
         setError('')
         try {
             const { data } = await client.post('/dashflows/proposal', {
                 harness,
+                ...(cardKind ? { cardKind } : {}),
                 maxCards,
                 question,
+                ...(!picked.length ? { discover: true } : {}),
                 sources: picked.map((s) => ({ source: s.key, hash: s.hash, params: JSON.parse(parameters[s.key] || '{}') }))
             })
             setProposal(data)
@@ -30,36 +155,83 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
         }
     }
     return (
-        <Dialog open fullWidth maxWidth='sm' onClose={onClose}>
-            <DialogTitle>Build with AI</DialogTitle>
-            <DialogContent className='df-form'>
+        <Dialog open fullWidth maxWidth='md' onClose={onClose}>
+            <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                {cardKind ? chartLabels[cardKind] : 'Build with AI'}{' '}
+                <Chip size='small' color='primary' variant='outlined' label={harness} />
+            </DialogTitle>
+            <DialogContent className='df-form' sx={{ '&&': { pt: 1.5 } }}>
                 <TextField
-                    label='Describe your dashboard'
+                    label={cardKind ? 'What should this card show?' : 'Describe your dashboard'}
                     multiline
-                    minRows={3}
+                    minRows={2}
                     inputProps={{ maxLength: 2000 }}
-                    placeholder='For example, show a donut of sales by region and a monthly median sales trend in the Office theme.'
+                    placeholder={examples[cardKind] || 'For example, compare upcoming renewals and accounts at risk.'}
                     value={question}
                     disabled={busy}
                     onChange={(e) => {
                         setQuestion(e.target.value)
                         setProposal(null)
                     }}
-                    helperText='The selected harness model receives your question and dataset schemas.'
+                    helperText={
+                        picked.length
+                            ? 'The model receives your request and selected schemas.'
+                            : harness +
+                              ' will choose approved sources and check the results. Your request and field descriptions go to the model. Rows stay out of the prompt.'
+                    }
                 />
-                <Autocomplete
-                    multiple
-                    options={sources.filter((s) => s.columns?.length)}
-                    value={picked}
-                    disabled={busy}
-                    getOptionLabel={label}
-                    onChange={(_, v) => {
-                        setPicked(v)
-                        setProposal(null)
-                    }}
-                    getOptionDisabled={(s) => picked.length >= 6 && !picked.includes(s)}
-                    renderInput={(props) => <TextField {...props} label='Tested datasets' />}
-                />
+                {cardKind && !proposal?.definition && (
+                    <Button
+                        sx={{ alignSelf: 'flex-start', textAlign: 'left' }}
+                        disabled={busy}
+                        onClick={() => setQuestion(examples[cardKind])}
+                    >
+                        Try “{examples[cardKind]}”
+                    </Button>
+                )}
+                {!cardKind && !proposal?.definition && (
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                        {Object.entries(starters).map(([name, text]) => (
+                            <Chip
+                                key={name}
+                                disabled={busy}
+                                label={name}
+                                onClick={() => {
+                                    setQuestion(text)
+                                    setProposal(null)
+                                }}
+                            />
+                        ))}
+                        {sources.some((s) => s.columns?.length) && (
+                            <Button
+                                size='small'
+                                disabled={busy}
+                                onClick={() => {
+                                    setManual(!manual)
+                                    setPicked([])
+                                    setProposal(null)
+                                }}
+                            >
+                                {manual ? 'Let ' + harness + ' choose' : 'Choose datasets'}
+                            </Button>
+                        )}
+                    </Box>
+                )}
+                {manual && (
+                    <Autocomplete
+                        multiple
+                        options={sources.filter((s) => s.columns?.length)}
+                        value={picked}
+                        disabled={busy}
+                        getOptionLabel={label}
+                        onChange={(_, v) => {
+                            setPicked(v)
+                            setProposal(null)
+                        }}
+                        getOptionDisabled={(s) => picked.length >= 6 && !picked.includes(s)}
+                        renderInput={(props) => <TextField {...props} label='Tested datasets' />}
+                    />
+                )}
                 {picked
                     .filter((s) => s.params.length)
                     .map((s) => (
@@ -75,37 +247,125 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
                             helperText={s.params.map((p) => p.name + ' (' + p.type + ')').join(', ')}
                         />
                     ))}
+                {busy && (
+                    <Box role='status'>
+                        <LinearProgress sx={{ mb: 1 }} />
+                        {picked.length ? 'Designing your dashboard…' : harness + ' is finding sources and checking your cards…'}
+                    </Box>
+                )}
                 {error && <Alert severity='error'>{error}</Alert>}
                 {proposal?.clarification && <Alert severity='info'>{proposal.clarification}</Alert>}
                 {proposal?.definition && (
                     <>
-                        <h3>{proposal.definition.title}</h3>
-                        {proposal.definition.theme && <p>Theme · {proposal.definition.theme}</p>}
-                        <ol>
-                            {proposal.definition.cards.map((c) => (
-                                <li key={c.id}>
-                                    <strong>{c.title}</strong>
-                                    <p>{c.scope}</p>
-                                    <small>
-                                        {c.kind} · {label(picked.find((s) => s.key === c.source))}
-                                    </small>
-                                </li>
-                            ))}
-                        </ol>
+                        {!cardKind && <h3>{proposal.definition.title}</h3>}
+                        {proposal.definition.cards.length > 1 && (
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                <strong>
+                                    {kept.length} of {proposal.definition.cards.length} cards selected
+                                </strong>
+                                <Button
+                                    size='small'
+                                    onClick={() =>
+                                        setExcluded(
+                                            kept.length === proposal.definition.cards.length
+                                                ? proposal.definition.cards.map((c) => c.id)
+                                                : []
+                                        )
+                                    }
+                                >
+                                    {kept.length === proposal.definition.cards.length ? 'Clear selection' : 'Select all'}
+                                </Button>
+                            </Box>
+                        )}
+                        {proposal.assistedBy && <small>Reviewed with {fieldLabel(proposal.assistedBy)}</small>}
+                        {!!proposal.unavailable?.length && (
+                            <Alert severity='warning'>
+                                These items could not be verified and were left out. {proposal.unavailable.join(', ')}
+                            </Alert>
+                        )}
+                        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,320px),1fr))', gap: 1.5 }}>
+                            {proposal.definition.cards.map((c) => {
+                                const preview = proposal.previews?.find((p) => p.cardId === c.id)
+                                const source = sources.find((s) => s.key === c.source)
+                                return (
+                                    <Box
+                                        key={c.id}
+                                        sx={{
+                                            p: 2,
+                                            border: '1px solid',
+                                            borderColor: 'divider',
+                                            borderRadius: 2,
+                                            minWidth: 0,
+                                            display: 'flex',
+                                            gap: 1,
+                                            flexDirection: 'column',
+                                            overflowWrap: 'anywhere'
+                                        }}
+                                    >
+                                        <Box
+                                            sx={{
+                                                fontSize: 11,
+                                                fontWeight: 650,
+                                                color: 'primary.main',
+                                                letterSpacing: 1,
+                                                textTransform: 'uppercase'
+                                            }}
+                                        >
+                                            {chartLabels[c.kind] || c.kind}
+                                            {preview && ' · ' + preview.count + ' ' + (preview.count === 1 ? 'row' : 'rows')}
+                                        </Box>
+                                        <Box component='label' sx={{ display: 'flex', alignItems: 'center', gap: 1, cursor: 'pointer' }}>
+                                            <Checkbox
+                                                size='small'
+                                                sx={{ p: 0 }}
+                                                checked={!excluded.includes(c.id)}
+                                                onChange={(_, checked) =>
+                                                    setExcluded((current) =>
+                                                        checked ? current.filter((id) => id !== c.id) : [...current, c.id]
+                                                    )
+                                                }
+                                            />
+                                            <strong>{c.title}</strong>
+                                        </Box>
+                                        <CardSample card={c} preview={preview} />
+                                        <Box
+                                            component='details'
+                                            sx={{ fontSize: 12, color: 'text.secondary', mt: 'auto', '& summary': { cursor: 'pointer' } }}
+                                        >
+                                            <summary>How this is calculated</summary>
+                                            <div>{c.scope}</div>
+                                            {source && <div>{label(source)}</div>}
+                                        </Box>
+                                    </Box>
+                                )
+                            })}
+                        </Box>
                     </>
                 )}
             </DialogContent>
-            <DialogActions>
+            <DialogActions sx={{ flexWrap: 'wrap', gap: 1 }}>
+                {onManual && (
+                    <Button sx={{ mr: 'auto' }} disabled={busy} onClick={onManual}>
+                        Set up manually
+                    </Button>
+                )}
                 <Button onClick={onClose}>Cancel</Button>
-                <Button disabled={busy || !question.trim() || !picked.length} onClick={suggest}>
-                    Suggest dashboard
+                <Button variant={proposal?.definition ? 'text' : 'contained'} disabled={busy || !question.trim()} onClick={suggest}>
+                    {cardKind ? 'Preview card' : 'Suggest dashboard'}
                 </Button>
-                {proposal?.definition && <Button onClick={() => onUse(proposal.definition)}>Use editable draft</Button>}
+                {proposal?.definition && (
+                    <Button variant='contained' disabled={!kept.length} onClick={useSelected}>
+                        {cardKind ? 'Add to canvas' : 'Use editable draft'}
+                    </Button>
+                )}
             </DialogActions>
         </Dialog>
     )
 }
 AssistedDashboard.propTypes = {
+    initialProposal: PropTypes.object,
+    cardKind: PropTypes.string,
+    onManual: PropTypes.func,
     harness: PropTypes.string.isRequired,
     sources: PropTypes.array.isRequired,
     maxCards: PropTypes.number.isRequired,

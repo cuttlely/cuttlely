@@ -16,7 +16,7 @@ import { randomUUID, createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { dataRoot } from './paths.mjs'
-import { reviewedAggregate } from './dashflow-source-contracts.mjs'
+import { reviewedAggregate, reportingColumns, reportingRows } from './dashflow-source-contracts.mjs'
 import { parsePinnedQueries, validPinnedQueryName } from './pinned-names.mjs'
 import { collectParamProblems, compilePinned, pinnedStatementLimit, validateArgs } from './runtime/pinned-query.mjs'
 
@@ -62,7 +62,7 @@ export function catalog(record) {
                             ...(min !== undefined ? { min } : {}),
                             ...(max !== undefined ? { max } : {})
                         })),
-                        columns: pin.testedColumns || [],
+                        columns: reportingColumns(pin.name, compiled.statementHash, pin.testedColumns || []),
                         testedAt: pin.testedAt || null
                     })
                 } catch {
@@ -365,6 +365,18 @@ function fieldProblems(card, columns) {
     }
     return problems
 }
+export function checkSourceArguments(item, params) {
+    const problem = collectParamProblems(item.params, params).problems[0]
+    if (problem)
+        fail(
+            paramProblem(
+                { title: item.displayName || item.name },
+                item.params.find((p) => p.name === problem.name),
+                problem
+            ).message,
+            422
+        )
+}
 // Pure check of a validated definition against catalog() items. It does not compile or run a source.
 // Opening, refreshing and published reads do not call this. A dashboard saved earlier fails here only
 // on its next save.
@@ -436,7 +448,7 @@ export function validateBindings(definition, catalogItems) {
     }
     return problems
 }
-export function validateSnapshot(raw, pin, card, lookup = null) {
+function checkedResult(raw, pin, card) {
     const result = typeof raw === 'string' ? JSON.parse(raw) : raw
     if (
         !object(result) ||
@@ -458,11 +470,40 @@ export function validateSnapshot(raw, pin, card, lookup = null) {
         receipt.version !== pin.version
     )
         fail('Source identity changed. Re-select the tested query before refreshing.', 409)
+    return { result, compiled }
+}
+
+// Only the pinned runner supplies fields, via the PostgreSQL driver's RowDescription.
+// Never infer a type from a value, mutate the signed pin or accept fields from a draft.
+export function discoverColumns(raw, pin, card, fields) {
+    const { result } = checkedResult(raw, pin, card)
+    if (
+        !Array.isArray(fields) ||
+        !fields.length ||
+        fields.length > 512 ||
+        fields.some((f) => !safeField(f?.name) || !text(f?.type)) ||
+        new Set(fields.map((f) => f.name)).size !== fields.length ||
+        result.rows.some(
+            (row) => !object(row) || Object.keys(row).length !== fields.length || fields.some((f) => !Object.hasOwn(row, f.name))
+        )
+    )
+        fail('Could not verify the result columns. Check the saved query and try again.', 422)
+    return reportingColumns(
+        pin.name,
+        card.hash,
+        fields.map(({ name, type }) => ({ name, type }))
+    )
+}
+
+export function validateSnapshot(raw, pin, card, lookup = null) {
+    const { result, compiled } = checkedResult(raw, pin, card)
+    const receipt = result.pinned
     const limit = pinnedStatementLimit(compiled.runText)
     // A one-row aggregate envelope may declare its own completeness. This is an
     // explicit source contract, not a claim that every LIMIT 1 query is complete.
+    const uncappedEnvelope = limit > 1 && !result.possiblyTruncated
     const aggregate =
-        limit === 1 &&
+        (limit === 1 || uncappedEnvelope) &&
         result.rows.length === 1 &&
         ((card.completePath && sourcePath(result.rows[0], card.completePath) === true) ||
             reviewedAggregate(pin.name, compiled.statementHash, result.rows[0], card.rowsPath))
@@ -471,7 +512,7 @@ export function validateSnapshot(raw, pin, card, lookup = null) {
     const selectionTotal = card.selectionTotalPath ? sourcePath(result.rows[0], card.selectionTotalPath) : null
     const selection =
         card.kind === 'table' &&
-        limit === 1 &&
+        (limit === 1 || uncappedEnvelope) &&
         result.rows.length === 1 &&
         Array.isArray(selectedRows) &&
         Number.isInteger(selectedCount) &&
@@ -488,7 +529,12 @@ export function validateSnapshot(raw, pin, card, lookup = null) {
     )
         fail('The result may be capped. Narrow the scope or return an aggregate.', 422)
     if (result.rows.some((row) => !object(row))) fail('Source rows must be objects.', 422)
-    let rows = result.rows
+    let rows
+    try {
+        rows = reportingRows(pin.name, compiled.statementHash, result.rows)
+    } catch {
+        fail('The source returned an invalid booking summary.', 422)
+    }
     if (card.rowsPath) {
         if (!aggregate && !selection) fail('Nested rows need an explicit source completeness or selected-row contract.', 422)
         rows = sourcePath(result.rows[0], card.rowsPath)
@@ -502,7 +548,9 @@ export function validateSnapshot(raw, pin, card, lookup = null) {
         if (!Array.isArray(rows) || rows.length > 1000 || rows.some((row) => !object(row)))
             fail('The selected source rows must be a bounded array.', 422)
     }
-    let fields = pin.testedColumns || []
+    let fields = pin.testedColumns?.length ? reportingColumns(pin.name, card.hash, pin.testedColumns) : result.dashflowColumns || []
+    if (result.dashflowColumns && !card.aggregateSql && !card.lookup && fieldProblems(card, fields).length)
+        fail('The source no longer matches this card. Review its fields.', 422)
     if (card.lookup) {
         try {
             if (!lookup || lookup.snapshot.source.hash !== card.lookup.hash) throw new Error('Re-test the lookup source.')
@@ -617,7 +665,7 @@ export async function materialize(definition, record, execute, sourceTime = () =
                 scope: card.scope
             })
             checked.source.harness = definition.harness
-            lookup = { snapshot: checked, columns: rhs.pin.testedColumns || [] }
+            lookup = { snapshot: checked, columns: rhs.item.columns.length ? rhs.item.columns : executed.get(key)?.dashflowColumns || [] }
         }
         const snapshot = validateSnapshot(raw, pin, card, lookup)
         snapshot.fetchedAt = sourceTime(item, card.params) || snapshot.fetchedAt
