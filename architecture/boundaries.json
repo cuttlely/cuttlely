@@ -102,6 +102,12 @@
             "packages/server/src/database/entities/FlowVersionState.ts",
             "packages/server/src/database/migrations/*/1784000000000-AddFlowVersionState.ts",
             "packages/server/src/database/migrations/*/1792000000000-AddPublishGate.ts",
+            "packages/server/src/database/entities/ServerTrafficHour.ts",
+            "packages/server/src/database/migrations/AddServerTrafficHour.ts",
+            "packages/server/src/metrics/serverTraffic*.ts",
+            "packages/server/src/routes/server-metrics/**",
+            "packages/server/src/services/server-metrics/**",
+            "packages/ui/src/views/server-metrics/**",
             "packages/server/src/services/usage/**",
             "packages/server/src/database/entities/TokenUsageDay.ts",
             "packages/server/src/database/entities/ModelPriceOverride.ts",
@@ -1177,6 +1183,24 @@
                 "packages/server/src/database/migrations/sqlite/1791900000000-AddTokenUsageDay.ts",
                 "packages/server/src/database/migrations/sqlite/1793000000000-AddModelPriceOverride.ts",
                 "packages/ui/src/views/usage/index.jsx"
+            ]
+        },
+        {
+            "name": "SQWD Server Metrics",
+            "paths": [
+                "packages/server/src/database/entities/ServerTrafficHour.ts",
+                "packages/server/src/database/migrations/AddServerTrafficHour.ts",
+                "packages/server/src/metrics/serverTraffic*.ts",
+                "packages/server/src/routes/server-metrics/**",
+                "packages/server/src/services/server-metrics/**",
+                "packages/ui/src/views/server-metrics/**"
+            ],
+            "entryPoints": [
+                "packages/server/src/database/entities/ServerTrafficHour.ts",
+                "packages/server/src/database/migrations/AddServerTrafficHour.ts",
+                "packages/server/src/metrics/serverTraffic.ts",
+                "packages/server/src/routes/server-metrics/index.ts",
+                "packages/ui/src/views/server-metrics/index.jsx"
             ]
         },
         {
