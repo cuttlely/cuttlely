@@ -90,6 +90,8 @@ echo "$GENERATION" > "$DATA/generation"
 echo "$$" > "$DATA/inner-pid"
 WORKER_PIDS=()
 NODE_CMD=("$NODE_BIN")
+# The real script selects the server heap options before it launches workers.
+server_node_options="\${NODE_OPTIONS:-}"
 ${pick('hermes_clock')}
 ${pick('stop_worker_pids')}
 ${pick('supervise_harness_worker')}
