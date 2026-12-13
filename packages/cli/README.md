@@ -102,7 +102,7 @@ Do not combine those flags with `--fail-on-changed`. The gate covers Publish of 
 
 A 403 names the flow view and update permissions, plus `datasets:view` and `evaluators:view`. The summary prints the pass rate, the threshold, and the cases whose draft scores are not Pass. `--json` writes the full check, including each score.
 
-The container name is `cuttlely`. `start` leaves it running when it is already on the same image and port. A stopped container is replaced by a fresh one on the same volume, so runtime files the last run left inside the container do not carry over. `upgrade` always pulls and starts it again. The volume is `cuttlely-data`, mounted at `/var/cuttlely`.
+The container name is `cuttlely`. `start` leaves it running when it is already on the same image and port. `upgrade` always pulls and starts it again. The volume is `cuttlely-data`, mounted at `/var/cuttlely`.
 
 Compose uses the volume name `cuttlely_cuttlely-data`. This launcher uses `cuttlely-data`.
 

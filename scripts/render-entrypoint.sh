@@ -68,7 +68,7 @@ PY
             exit 1
         fi
         env -i PATH=/usr/bin:/bin LANG=C.UTF-8 /usr/bin/python3 -I -B "$executor_scripts/executor_broker.py" \
-            "$executor_assets" "$executor_state" "$(id -u node)" "$" &
+            "$executor_assets" "$executor_state" "$(id -u node)" "$$" &
         executor_pid=$!
         for _ in {1..100}; do
             [[ -S "$CUTTLELY_NATIVE_EXECUTOR_SOCKET" ]] && break

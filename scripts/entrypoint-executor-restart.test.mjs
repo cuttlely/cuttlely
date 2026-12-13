@@ -24,7 +24,12 @@ after(() => {
 
 // Stand-ins for executor_broker.py and executor_probe.py with the same arguments, lock and socket names.
 const FAKE_BROKER = String.raw`import fcntl, os, socket, sys, time
-state = sys.argv[2]
+# Same argument contract as the real broker: assets, state, application uid, serving pid.
+if len(sys.argv) != 5:
+    sys.exit(125)
+state, uid, parent = sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
+if parent != os.getppid():
+    sys.exit(125)
 lock = os.open(state + ".lock", os.O_CREAT | os.O_RDWR, 0o600)
 try:
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -102,7 +107,9 @@ test('a stale socket from an earlier run does not fail the next start (#651)', (
 
 test('a socket that a live broker still holds the lock for is left in place', async () => {
     const paths = fixture()
-    const live = spawn('python3', ['-c', FAKE_BROKER, 'assets', paths.state], { stdio: 'ignore' })
+    const live = spawn('python3', ['-c', FAKE_BROKER, 'assets', paths.state, String(process.getuid()), String(process.pid)], {
+        stdio: 'ignore'
+    })
     children.push(live)
     for (let i = 0; i < 100 && !fs.existsSync(paths.socket); i++) await new Promise((resolve) => setTimeout(resolve, 50))
     const inode = fs.statSync(paths.socket).ino
