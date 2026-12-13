@@ -2,6 +2,10 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
+## New in 2.1.1
+
+A stopped Docker container or `npx cuttlely` install starts again in place, and `hash-password > owner.hash` writes only the hash during first-owner setup. [SQWD Server Metrics](./observability.md#server-metrics-in-sqwd) and the [Box connector](./box.md) are new. [Changelog](../../CHANGELOG.md).
+
 ## New in 2.1.0
 
 Dashflows is available by default starting in Cuttlely 2.1. Build a dashboard with a visual wizard or a tested SQL dataset, edit it with AI, and publish a team snapshot. [Grasp Dashflows tutorials](./dashflows-tutorials.md) · [Dashflows guide](./dashflows.md).

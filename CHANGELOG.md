@@ -4,6 +4,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-13
+
 ### Added
 
 -   **SQWD → Server Metrics** gives instance operators a workspace usage dashboard, filterable question history, access-key activity and installation health. API replicas sharing the application database retain up to 60 days of hourly traffic. Compare periods and export aggregate usage and traffic as CSV. Model cost estimates link to the published Cuttlely catalog and show its provenance. [Server Metrics](docs/how-to/observability.md#server-metrics-in-sqwd).
@@ -12,6 +14,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
+-   A Docker container that already started once starts again in place. `docker restart`, `docker stop` then `docker start`, a restart policy after a host reboot, and `npx cuttlely stop` then `npx cuttlely start` no longer crash-loop with `Bundled executor startup failure {"errno": 111, "phase": "probe_transport"}`. The entrypoint removes the bundled executor socket an earlier run left behind before it starts the executor again. [#651](https://github.com/cuttlely/cuttlely/issues/651)
+-   `hash-password > owner.hash` through the Docker image writes only the hash again. The entrypoint's "Bundled Python and shell execution is ready." line goes to standard error, so the documented first-owner setup works. [#650](https://github.com/cuttlely/cuttlely/issues/650)
 -   Clearing every choice in a multi-select saves an empty list. The evaluation wizard treats that empty list as no selection, so Next and Start Evaluation stay off. A failed fingerprint write while cancelling a paused Box run rolls the status back and leaves the run paused.
 -   Dashflows shows how to return from the canvas to the dashboard view and back to Dashflows. Leaving a draft through the return link asks before discarding unsaved edits.
 -   The closed mobile navigation drawer no longer blocks taps on the page.
@@ -1377,7 +1381,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.1.1...HEAD
+[2.1.1]: https://github.com/cuttlely/cuttlely/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/cuttlely/cuttlely/compare/v2.0.4...v2.1.0
 [2.0.4]: https://github.com/cuttlely/cuttlely/compare/v2.0.3...v2.0.4
 [2.0.3]: https://github.com/cuttlely/cuttlely/compare/v2.0.2...v2.0.3
