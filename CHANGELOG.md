@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Changed
+
+-   The website and guides name Cuttlely 2.1.1 as the current release. Dashflows stays on by default, administrators manage it under Server Settings → Advanced, and an existing explicit off setting stays off. The first-run guide follows the Grasp sales dashboard. CHROMATA is the runtime from 2.0.0 on. The Hermes Agent Runtime remains the runtime for 1.8.0 and earlier, in the cuttlely-hermes repository.
+
 ### Fixed
 
 -   **Grasp Dashflows** can build a dashboard from a harness and a plain-language request without requiring a dataset selection. The designer previews verified cards, can use an exploratory analyst model to reconsider missing coverage and keeps unverified items out of the draft. Saving an assisted draft can start the first refresh.

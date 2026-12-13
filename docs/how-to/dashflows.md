@@ -2,15 +2,15 @@
 
 Dashflows turns a harness's tested PostgreSQL queries into a draggable dashboard. It calls the existing PostgreSQL MCP pinned-tool execution path, stores complete typed rows in a table, and renders later reads without a model or database-source call. It does not parse numbers from an agent answer.
 
-In **1.6.1**, evidence inspection leads with account names and executive hover summaries, pipeline date/region presets reuse a six-hour durable cache, and **Publish & share** can create an optional public tokenized link for frozen snapshots and account-scoped health reports. Team-only publication remains the default.
+In **1.6.1**, Dashflows was an opt-in beta. Evidence inspection in that release led with account names and executive hover summaries, pipeline date/region presets reused a six-hour durable cache, and **Publish & share** could create an optional public tokenized link for frozen snapshots and account-scoped health reports. Team-only publication was the default. That beta is historical. In Cuttlely 2.1, Dashflows is on by default.
 
 ## Getting started
 
 [Follow the Dashflows tutorials](./dashflows-tutorials.md) to build a sales dashboard, edit it with AI, and inspect its underlying records. SQL authors can prepare the same practice dataset.
 
-Dashflows is available by default in this build. Open **Grasp → Open Dashflows** or **Dashflows** in the classic sidebar. Your team role determines which dashboards and authoring tools you can use.
+Dashflows is on by default in Cuttlely 2.1. Open **Grasp → Open Dashflows** or **Dashflows** in the classic sidebar. Your team role determines which dashboards and authoring tools you can use.
 
-Administrators can disable the feature under **Admin → Server Settings → Advanced → Dashflows**, then save and restart. The existing startup setting `CUTTLELY_DASH_FLOWS` still applies. Unset, empty, `1`, and `true` enable it. Other explicit values disable it. A disabled instance hides the sidebar entry, refuses dashboard API requests, suspends scheduled refreshes and hides public links while retaining stored dashboards.
+Administrators manage it under **Admin → Server Settings → Advanced → Dashflows**, then save and restart. An existing explicit off setting stays off. The startup setting `CUTTLELY_DASH_FLOWS` still applies. Unset, empty, `1`, and `true` enable it. Other explicit values disable it. A disabled instance hides the sidebar entry, refuses dashboard API requests, suspends scheduled refreshes and hides public links while retaining stored dashboards.
 
 ## Build a dashboard
 

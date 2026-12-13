@@ -12,7 +12,7 @@ Qualify the explicit missing-sample approval on the final source, merge through 
 
 ## Current release work
 
-[Cuttlely 2.1.1](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.1) at `0d014fb8` includes the Box connector for [#665](https://github.com/cuttlely/cuttlely/issues/665). [Cuttlely 2.1.0](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.0) introduced Grasp Dashflows. Follow the [protected-branch release process](../../docs/releases.md#prepare-on-a-fresh-ci-runner) for publication.
+[Cuttlely 2.1.1](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.1) at `0d014fb8` is the current stable release and includes the Box connector for [#665](https://github.com/cuttlely/cuttlely/issues/665). [Cuttlely 2.1.0](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.0) at `dbda1741` introduced Grasp Dashflows. Follow the [protected-branch release process](../../docs/releases.md#prepare-on-a-fresh-ci-runner) for publication.
 
 [Cuttlely 2.0.2](https://github.com/cuttlely/cuttlely/releases/tag/v2.0.2) is published at canonical main `bed83dd0`, including the normally merged file-completion and PNG/PDF follow-ups in [#640](https://github.com/cuttlely/cuttlely/pull/640). Canonical full verification passed all 30 stages; exact-tree required CI, actual security summary and physical image suites passed. The stable image and both npm packages are public and source-verified. The intended stable-image deployment reached healthy 2.0.2 startup. Evidence and its limits are recorded in [STATUS](./STATUS.md).
 
@@ -40,7 +40,7 @@ Closing a multiplexed profile releases its log and MCP stderr handles while sibl
 
 ## Kraken 2.0 development
 
-The [brand architecture and rollout checklist](../../docs/reference/brand-architecture.md) govern 2.0 naming, product relationships and visual identity. The website includes a shared registry, five product pages with capabilities, screenshots, demos and tutorials, a complete learning library, functional product documentation, a connected platform map, product mascot poses and regenerated README/social assets. The maintainer approved the five-tower 2.0 launch presentation and the GRASP name for Agentic Business Intelligence. Future demonstrations, campaign assets and commercial packaging follow that architecture. Feature-specific operating requirements remain documented.
+The [brand architecture and rollout checklist](../../docs/reference/brand-architecture.md) govern 2.0 naming, product relationships and visual identity. The website includes a shared registry, five product pages with capabilities, screenshots, demos and tutorials, a complete learning library, functional product documentation, a connected platform map, product mascot poses and regenerated README/social assets. The registry edition is CUTTLELY 2.1, and current-facing pages name Cuttlely 2.1.1. Identities stay the approved launch presentation. The maintainer approved the five-tower 2.0 launch presentation and the GRASP name for Agentic Business Intelligence. Future demonstrations, campaign assets and commercial packaging follow that architecture. Feature-specific operating requirements remain documented.
 
 The `Kraken` branch implements the [native runtime proposal](https://github.com/cuttlely/cuttlely/issues/594). The [upgrade and rollback guide](../../docs/reference/kraken-native-runtime.md) covers saved credential bindings, isolated execution and operator checks. The 2.0 distribution uses native execution in both router and agent mode. Preflight reports unsupported capabilities by specialist.
 
@@ -86,7 +86,7 @@ The native canary supports SHA-256 checksums for caller-owned uploads, expansion
 
 An enrolled native role can run foreground and background Bash and continue a CPython kernel across signed turns on one serving process. An approved caller can exercise offline browser forms or read reviewed live HTTPS pages in sandboxed Chromium. Docker Compose includes an optional browser seccomp profile. Signed prediction and named worker fixtures cover agent and router mode.
 
-Full team parity and retirement of the bundled runtime remain open. The hosted RC rehearsal connects one execution owner to a dedicated Docker worker. Qualify continuity across different execution owners before a broad cutover. Live browsing covers reviewed read-only pages. Authenticated and state-changing sites, other MCP actions, operator-supplied runtime dependencies and historical conversations without reliable ownership remain open. Keep the full installation available for teams that depend on those features.
+Cuttlely 2.0.0 and later use CHROMATA and do not bundle the Hermes runtime. Cuttlely 1.8.0 and earlier keep that runtime in the cuttlely-hermes repository. Browser, network and additional Python-package parity checks remain open in the follow-up list above. The hosted RC rehearsal connects one execution owner to a dedicated Docker worker. Live browsing covers reviewed read-only pages. Authenticated and state-changing sites, other MCP actions, operator-supplied runtime dependencies and historical conversations without reliable ownership remain open.
 
 ## Milestones
 

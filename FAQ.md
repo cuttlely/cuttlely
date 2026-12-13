@@ -8,11 +8,11 @@ Try it in a few minutes:
 git clone https://github.com/cuttlely/cuttlely && cd cuttlely && docker compose up -d
 ```
 
-Or, with Node 20+ and Docker: `npx cuttlely start`. Open http://localhost:43117, add one model key, and pick **Try the demo** (all the data is made up). If it's useful, a star on [GitHub](https://github.com/cuttlely/cuttlely) helps other builders find it.
+Or, with Node 20+ and Docker: `npx cuttlely start`. Open http://localhost:43117 and add one model key. Follow the [Grasp Dashflows tutorials](./docs/how-to/dashflows-tutorials.md) to build the regional sales dashboard from the homepage. That exercise needs a read-only PostgreSQL connection. With only a model key, pick **Try the demo** (all the data is made up). If it's useful, a star on [GitHub](https://github.com/cuttlely/cuttlely) helps other builders find it.
 
 ## What can I build with Grasp Dashflows?
 
-Dashflows is available by default starting in Cuttlely 2.1. Administrators can manage it under **Server Settings → Advanced**. [Dashflows settings](./docs/how-to/dashflows.md#getting-started).
+Dashflows is on by default in Cuttlely 2.1. Administrators manage it under **Server Settings → Advanced**. An existing explicit off setting stays off. [Dashflows settings](./docs/how-to/dashflows.md#getting-started).
 
 Use tested sources for charts, tables and key metrics. Create a dashboard with a visual wizard or ask the AI designer for a draft and review its changes. Publish a snapshot for the team and let readers inspect the records behind each figure. [Dashflows tutorials](./docs/how-to/dashflows-tutorials.md).
 
@@ -30,15 +30,15 @@ Like "cuddly".
 
 ### What is Cuttlely?
 
-Cuttlely is the Native Agentic Application Platform. Its 2.0 architecture unites STUDIO — Design, CHROMATA — Execute, ANCHOR — Verify, GRASP — Understand and SQWD — Scale. Choose the capabilities your application needs. [Explore the platform](./docs/reference/brand-architecture.md).
+Cuttlely 2.1.1 is the current release of the Native Agentic Application Platform. It unites STUDIO — Design, CHROMATA — Execute, ANCHOR — Verify, GRASP — Understand and SQWD — Scale. Cuttlely 2.0.0 introduced this native platform, and CHROMATA has been the execution runtime since then. Cuttlely 1.8.0 and earlier use the Hermes Agent Runtime in the [cuttlely-hermes](https://github.com/cuttlely/cuttlely-hermes) repository. Choose the capabilities your application needs. [Explore the platform](./docs/reference/brand-architecture.md).
 
-Cuttlely 2.0 brings application design, agent execution, trusted intelligence, business insight and infrastructure together. Its capabilities include:
+Cuttlely 2.1 brings application design, agent execution, trusted intelligence, business insight and infrastructure together. Dashflows, in Grasp, is on by default. Administrators manage it under **Server Settings → Advanced**. An existing explicit off setting stays off. Its capabilities include:
 
 -   **Governance.** Every edit waits in a draft while Live keeps serving. Before you publish, replay recent real questions on Live and the draft, side by side. Gate Publish on a test set and roll Live back in one step. Roles, an audit log, and access keys with explicit resource grants when [enforcement is enabled](docs/reference/access-keys.md).
 -   **Lean context.** Each specialist gets a self-contained task, not the whole chat, and the analyst sees only the tables you tick. Fewer tokens in our internal benchmarks, and every run shows what it used.
 -   **Build agent teams.** Describe a team and Build with AI puts a first version on the canvas, with every part and connection checked. Call it from your app with a scoped API key, or put it on a schedule.
 
-Try it: `git clone https://github.com/cuttlely/cuttlely && cd cuttlely && docker compose up -d`, then open http://localhost:43117 and select **Try the demo**.
+Try it: `git clone https://github.com/cuttlely/cuttlely && cd cuttlely && docker compose up -d`, then open http://localhost:43117. Build the [regional sales dashboard](./docs/how-to/dashflows-tutorials.md) when you have a read-only PostgreSQL connection, or select **Try the demo** with only a model key.
 
 ### How do I install it?
 
@@ -51,6 +51,18 @@ Cuttlely is open source under Apache-2.0. Cuttlely maintains the native executio
 ### Does it send telemetry?
 
 Nothing by default, and no key ships in the repo. If you set your own `POSTHOG_PUBLIC_API_KEY`, usage events go to your PostHog project, and `DISABLE_CUTTLELY_TELEMETRY=true` turns that off.
+
+### What's new in 2.1.1?
+
+Cuttlely 2.1.1 is the current release. A stopped Docker container or `npx cuttlely` install starts again in place, and `hash-password > owner.hash` writes only the hash. It adds SQWD Server Metrics and a Box connector. Dashflows stays on by default. Administrators manage it under **Server Settings → Advanced**, and an existing explicit off setting stays off. [Changelog](./CHANGELOG.md#211---2026-12-13).
+
+### What's new in 2.1.0?
+
+Cuttlely 2.1.0 made Dashflows on by default in Grasp. Administrators manage it under **Server Settings → Advanced**. An existing explicit off setting stays off. The release adds the visual dashboard wizard, versioned read-only PostgreSQL datasets, and AI-assisted design. [Changelog](./CHANGELOG.md#210---2026-12-11) · [Dashflows tutorials](./docs/how-to/dashflows-tutorials.md).
+
+### What changed in 2.0.0?
+
+Cuttlely 2.0.0 introduced the native platform. CHROMATA runs agent teams from that release on. Cuttlely 1.8.0 and earlier use the Hermes Agent Runtime, maintained in the [cuttlely-hermes](https://github.com/cuttlely/cuttlely-hermes) repository. Later 2.0 patches are in the changelog. [2.0.0 changelog](./CHANGELOG.md#200---2026-11-29) · [Upgrade to 2.0.0](./docs/upgrading.md#upgrading-to-200).
 
 ### What's new in 1.7.13?
 
@@ -66,7 +78,7 @@ The agent runtime no longer deadlocks on a cold start: its startup tool list is 
 
 ### What changed in 1.7.10?
 
-The Docker image, Compose files and Render Blueprint health checks now probe `/api/v1/ping/live`, so the UI and operator recovery stay reachable while the agent runtime recovers; strict readiness stays at `/api/v1/ping`. The runtime supervisor backs off, cools down and restarts the stack in place, agent calls answer `503 RUNTIME_UNAVAILABLE` with `Retry-After` while it is down, and a descriptor leak in repeated agent-team runs is fixed. Dash Flows can keep its data in the application Postgres database behind a default-off switch. The runtime cold-start deadlock is fixed in 1.7.11 ([#542](https://github.com/cuttlely/cuttlely/issues/542)). No schema migration is added. [Health checks](./docs/how-to/reverse-proxy.md#health-checks) · [Upgrade guide](./docs/upgrading.md#upgrading-to-1710).
+The Docker image, Compose files and Render Blueprint health checks now probe `/api/v1/ping/live`, so the UI and operator recovery stay reachable while the agent runtime recovers; strict readiness stays at `/api/v1/ping`. The runtime supervisor backs off, cools down and restarts the stack in place, agent calls answer `503 RUNTIME_UNAVAILABLE` with `Retry-After` while it is down, and a descriptor leak in repeated agent-team runs is fixed. In 1.7.10, Dash Flows could keep its data in the application Postgres database behind a default-off switch. That switch is historical. In Cuttlely 2.1, Dashflows is on by default, administrators manage it under **Server Settings → Advanced**, and an existing explicit off setting stays off. The runtime cold-start deadlock is fixed in 1.7.11 ([#542](https://github.com/cuttlely/cuttlely/issues/542)). No schema migration is added. [Health checks](./docs/how-to/reverse-proxy.md#health-checks) · [Upgrade guide](./docs/upgrading.md#upgrading-to-1710).
 
 ### What changed in 1.7.9?
 
@@ -137,14 +149,14 @@ Scoped access keys and host-backed service administration. This security-excepti
 
 ### What changed in 1.6.1?
 
--   **Dashflows in 1.6.1** was an opt-in beta. Evidence inspection added account names, executive hover summaries, and searchable risk-filtered source lists (up to 100 records). Pipeline period and region changes automatically saved and refreshed, with a six-hour workspace-scoped durable cache for date-range presets. Optional public snapshot links exposed frozen published data and account-scoped health reports. Team-only sharing was the default. [Current Dashflows guide](./docs/how-to/dashflows.md).
+-   **Dashflows in 1.6.1** was an opt-in beta. That beta is historical. In Cuttlely 2.1, Dashflows is on by default. Evidence inspection in 1.6.1 added account names, executive hover summaries, and searchable risk-filtered source lists (up to 100 records). Pipeline period and region changes automatically saved and refreshed, with a six-hour workspace-scoped durable cache for date-range presets. Optional public snapshot links exposed frozen published data and account-scoped health reports. Team-only sharing was the default. [Current Dashflows guide](./docs/how-to/dashflows.md).
 -   No breaking changes; read the [1.6.1 changelog](./CHANGELOG.md#161---2026-11-06). That release used image `ghcr.io/cuttlely/cuttlely:1.6.1` and package `cuttlely@1.6.1`.
 
 Full notes: [v1.6.1 release](https://github.com/cuttlely/cuttlely/releases/tag/v1.6.1).
 
 ### What's new in 1.6.0?
 
--   **Dashflows in 1.6.0** debuted as an opt-in dashboard beta backed by tested PostgreSQL queries and saved typed snapshots. Drafts refreshed weekly or on demand. [Current Dashflows guide](./docs/how-to/dashflows.md).
+-   **Dashflows in 1.6.0** debuted as an opt-in dashboard beta backed by tested PostgreSQL queries and saved typed snapshots. Drafts refreshed weekly or on demand. That beta is historical. In Cuttlely 2.1, Dashflows is on by default. [Current Dashflows guide](./docs/how-to/dashflows.md).
 -   **Experimental restart** confirms and applies startup-setting changes through the existing in-place restart or manual steps path. Agent runtime warm-up now offers Off, Probe periodically (the default), and Timed full warmup. See [Runtime warm-up](./docs/how-to/harnesses.md#runtime-warm-up).
 -   **Version History** connects to a GitHub Enterprise host. **Back** from an open version returns to history or the page that opened it. See [Keep a copy in GitHub](./docs/how-to/versioning.md#keep-a-copy-in-github).
 -   Shared and embedded chats show the paperclip when File Upload is on. Public PDF downloads work in a signed-in browser session that also holds the public chat token. See [Share and embed](./docs/how-to/share-and-embed.md).

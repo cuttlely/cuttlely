@@ -21,7 +21,7 @@
 
 Built for developers. Engineered for enterprise.
 
-Chromata は、Cuttlely 2.0 の基盤となるスケーラブルなネイティブエージェントハーネスです。Cuttlely サーバーを通じてモデル、スペシャリスト、ツール、永続的な会話状態を調整します。 [Chromata](./docs/reference/chromata-architecture.md).
+Chromata は、Cuttlely 2.0.0 以降の基盤となるスケーラブルなネイティブエージェントハーネスです。Cuttlely 1.8.0 以前は [cuttlely-hermes](https://github.com/cuttlely/cuttlely-hermes) リポジトリの Hermes Agent Runtime を使います。Chromata は Cuttlely サーバーを通じてモデル、スペシャリスト、ツール、永続的な会話状態を調整します。 [Chromata](./docs/reference/chromata-architecture.md).
 
 **The Anatomy of Intelligence.**
 
@@ -289,9 +289,9 @@ Harness Prime が質問を分けました。`baker` が注文の値段を出し�
 <a id="your-first-10-minutes"></a>
 <a id="chat-with-a-team-in-minutes"></a>
 
-エージェントは初めてですか？コードを書く必要はありません。**Build with AI** でチームを説明すると、最初のバージョンがスターター質問付きでキャンバスに置かれます。テストチャットでその質問をすると、Run カードにどのスペシャリストが作業したかが出ます。うまく答えるようになったら、チームを呼び出すチャットフローから共有用のリンクとウェブサイト用の埋め込みが手に入るので、ほかの人もチャットできます。
+ホームページは Grasp のダッシュボードから始まります。どの地域が最も多く受注したか、そのグラフの SQL、開いた地域の案件です。この手順はその話に従います。Dashflows は Cuttlely 2.1 で既定でオンです。管理者は **Server Settings → Advanced** で切り替えます。明示的にオフにした既存の設定はそのままです。
 
-必要なのは Docker とモデルキー一つです。手順では OpenAI を使います。**Credentials** に一覧されているチャットモデルのプロバイダーなら、どれも同じように使えます。
+必要なのは Docker、モデルキー一つ、練習用データセットのための読み取り専用 PostgreSQL 接続です。モデルの手順では OpenAI を使います。**Credentials** に一覧されているチャットモデルのプロバイダーなら、どれも同じように使えます。PostgreSQL がまだない場合は、手順 5 で架空のカスタマーケアチームを開きます。そちらに必要なのはモデルキーだけです。コードを書く必要はありません。
 
 1. Cuttlely を入手して起動します。
 
@@ -324,12 +324,13 @@ Harness Prime が質問を分けました。`baker` が注文の値段を出し�
     まだ何も出ませんか？まだ起動中です。数秒後にもう一度コマンドを実行してください。ホスト側でサインインがオンになっていない場合は、[サインイン](./docs/how-to/sign-in.md)を参照してください。
 
 3. リンクを開いてアカウントを作ります。パスワードは 8 文字以上で、小文字、大文字、数字、記号をそれぞれ含める必要があります。サインインした状態で **Chatflows** が開きます。これで作成されるのは最初のアカウントだけで、インスタンスオペレーターは指定されません。オペレーターの CLAIM は後で別の手順として行います：[インスタンスオペレーターを指定する](./docs/how-to/instance-operator.md)。
-4. デモを試します。**Chatflows** に **Try the demo** カードが表示されています。**Add a model key** を選び、**OpenAI API** を選んで名前を付け、キーを貼り付けて **Add** を選びます。キーは暗号化して保存されます。次に **Try the demo** を選ぶと、用意されたカスタマーケアチームがチャットを開いた状態で開きます。最初のスターター質問（エスプレッソマシンの配送遅れについての苦情）を選びます。Run カードには、Harness Prime がカスタマーとオペレーションのスペシャリストに作業を送り、続いてポリシースペシャリストに送る様子が表示され、答えには判断、顧客への返信、アクション、根拠が書かれています。データはすべて架空のものです。各ステップと、同じカードにあるパン屋のクイックスタートは [Try the demo](./docs/how-to/try-the-demo.md) で説明しています。
+4. ホームページのダッシュボードを作ります。**Grasp → Open Dashflows** を開きます。クラシックなサイドバーでは **Dashflows** を選びます。[Grasp Dashflows のチュートリアル](./docs/how-to/dashflows-tutorials.md)に従い、**Sales reporting rows** データセットを用意し、地域別の棒グラフを追加して、地域を開いて案件を確認します。チュートリアルはホームページと同じ 5 件の架空の案件を使い、記録されたゼロも含みます。
+5. PostgreSQL がまだない場合はデモを試します。**Chatflows** に **Try the demo** カードが表示されています。**Add a model key** を選び、**OpenAI API** を選んで名前を付け、キーを貼り付けて **Add** を選びます。キーは暗号化して保存されます。次に **Try the demo** を選ぶと、用意されたカスタマーケアチームがチャットを開いた状態で開きます。最初のスターター質問（エスプレッソマシンの配送遅れについての苦情）を選びます。Run カードには、Harness Prime がカスタマーとオペレーションのスペシャリストに作業を送り、続いてポリシースペシャリストに送る様子が表示され、答えには判断、顧客への返信、アクション、根拠が書かれています。データはすべて架空のものです。各ステップと、同じカードにあるパン屋のクイックスタートは [Try the demo](./docs/how-to/try-the-demo.md) で説明しています。
 
     ![最初のスターター質問のあとのカスタマーケアチームのチャット。Run カードには、Harness Prime が customer、operations、policy の順に作業を送り、どれも done になったことが表示されています。判断では、遅れは Larkfield Home の責任とされ、送料の返金、2026-10-08 に届く Express での再発送、リコール、ストアクレジット、Customer Care Lead からの電話が示されています。](./docs/images/try-the-demo/customer-care-run.png)
 
-5. 自分のチームを作ります。**Harness · Agent Team** を開き、**New agent team** を選び、続いて **Build with AI**（きらめきのボタン）を選びます。**Chat model that builds** には、あなたのモデルとキーがすでに選ばれています。例を一つ選んで **Build** を選び、チャットを開いてスターター質問を選びます。
-6. 次回からは、[http://localhost:43117/signin](http://localhost:43117/signin) で **Sign in** からサインインします。
+6. 自分のチームを作ります。**Harness · Agent Team** を開き、**New agent team** を選び、続いて **Build with AI**（きらめきのボタン）を選びます。**Chat model that builds** には、あなたのモデルとキーがすでに選ばれています。例を一つ選んで **Build** を選び、チャットを開いてスターター質問を選びます。
+7. 次回からは、[http://localhost:43117/signin](http://localhost:43117/signin) で **Sign in** からサインインします。
 
 次は、[チームの後ろにパイプラインを置く](./docs/how-to/etl.md)、[スペシャリストに専用のテーブルを持たせる](./docs/how-to/analyst.md)、[チャットフローを公開する](./docs/how-to/canvas.md#build-a-chatflow-with-ai) に進みましょう。Docker の設定、ボリューム、アップグレードは [Docker](./docs/how-to/docker.md) にあります。コードを変更するには [ソースからビルドして開発サーバーを動かす](./docs/how-to/from-source.md) を参照してください。
 
@@ -340,7 +341,7 @@ Harness Prime が質問を分けました。`baker` が注文の値段を出し�
 -   [Docker](./docs/how-to/docker.md)。SQLite を使い、一つのコンテナで Cuttlely をインストールして動かします。`npx cuttlely` も同じイメージを起動します。
 -   [ソースからビルドして開発サーバーを動かす](./docs/how-to/from-source.md)。Cuttlely を自分でビルドして動かし、ライブリロードでコードを変更します。
 -   [ハーネス](./docs/how-to/harnesses.md)。エージェントチームを作り、試し、チャットフローから呼び出します。
--   [CHROMATA の互換性ガイド](./docs/reference/kraken-native-runtime.md)では、保存済みのチームとネイティブランタイムの互換性、ツールとダウンロードしたファイルを確認し、ロールバック手段を確保する手順を説明します。
+-   1.8.0 以前のインストールを CHROMATA へ移します。それらのリリースは Hermes Agent Runtime を使います。Cuttlely 2.0.0 以降はすでに CHROMATA を使います。[CHROMATA の互換性ガイド](./docs/reference/kraken-native-runtime.md)。
 -   [コンテキストとトークン](./docs/how-to/context-and-tokens.md)。チームが各プロンプトを目の前の仕事だけに絞る仕組みと、実行が使ったトークンを確認できる場所。
 -   [アナリストモード](./docs/how-to/analyst.md)。スペシャリストに専用のデータベースを持たせます。
 -   [ETL](./docs/how-to/etl.md)。自分のデータを読み込み、埋め込み、検索します。

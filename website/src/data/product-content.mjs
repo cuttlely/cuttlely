@@ -180,15 +180,15 @@ export const productContent = {
                 '/docs/how-to/harnesses/#run-it-from-your-app-with-an-api-key'
             ),
             feature(
-                'Rehearse a native cutover',
-                'Preflight saved teams, canary supported capabilities and verify owner-scoped results, files and rollback before changing an installation’s execution selection.',
+                'Upgrade from Hermes 1.8 and earlier',
+                'Cuttlely 2.0.0 and later use CHROMATA. Cuttlely 1.8.0 and earlier use the Hermes Agent Runtime in the cuttlely-hermes repository. The compatibility guide covers checks and rollback for that move.',
                 '/docs/reference/kraken-native-runtime/',
                 'Upgrade guidance'
             )
         ],
         demos: ['harnesses', 'customer-care', 'orchestrate'],
         demoContext:
-            'Follow specialist coordination, data-backed answers and application integration. The native runtime guide covers compatibility checks, engine selection and rollback for existing teams.',
+            'Follow specialist coordination, data-backed answers and application integration. The compatibility guide is for installations moving from the Hermes runtime in 1.8.0 and earlier.',
         walkthrough: {
             title: 'Follow one question through an agent team',
             needs: 'A model key and the built-in customer care demo, which uses made-up data.',
@@ -342,7 +342,11 @@ export const productContent = {
             guide('Connect and configure an analyst', 'analyst', 'Choose storage, relations, rules and query limits.'),
             guide('Explore answer tables', 'answer-tables', 'Sort values in application and embedded chat tables.'),
             guide('Define recurring business queries', 'pinned-queries', 'Save parameterized SQL and test it on the actual connection.'),
-            guide('Try the Dashflows tutorials', 'dashflows-tutorials', 'Build and edit a sales dashboard, then trace each figure to the source records.'),
+            guide(
+                'Try the Dashflows tutorials',
+                'dashflows-tutorials',
+                'Build and edit a sales dashboard, then trace each figure to the source records.'
+            ),
             guide('Build a dashboard', 'dashflows', 'Create metrics and charts from tested queries; review operating limits.'),
             guide('Tune reports and answers', 'tune-agent-team', 'Choose when to preserve a source report or produce an interpretation.'),
             guide('Share analytical conversations', 'share-and-embed', 'Publish the supported chat experience on your own site.')
