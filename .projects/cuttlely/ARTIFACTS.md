@@ -1,3 +1,10 @@
+## GRASP sales sample and self-host setup
+
+-   [Self-host guide](../../docs/how-to/self-host.md) documents the pinned Docker-backed npm launcher, port, volume, first account, password-hash setup, stop/start and direct container alternative. Only the opening self-host section changes in the English, Japanese and Korean READMEs.
+-   [GRASP sales dashboard guide](../../docs/how-to/grasp-sales-demo.md) imports **Sales overview** with four metrics, pipeline composition and a quarterly trajectory matching the homepage illustration.
+-   `samples/dashflows/sales-overview.layout.json` uses `cuttlely.dashflow-layout.v1`; its companion `.setup.json` carries six queries and field bindings, and `.sql` supplies synthetic summary observations. No credentials, source IDs or verification stamps travel in these files. There is no Dashflows gallery index; import uses the existing authenticated layout API.
+-   `packages/harness/dashflows.test.mjs` checks the real portable-layout binder/validators, missing destination sources, six PostgreSQL query results, materialization and draft save/reload.
+
 ## Native delivery evidence
 
 -   [Node CI](../../.github/workflows/main.yml) retains `verification-<head>-<attempt>` for seven days. The local equivalents are `.verify/verify-report.json` and `.verify/verify-summary.md`. The quick profile writes separate `.verify/quick-report.json` and `.verify/quick-summary.md` files. The [partition plan](../../scripts/verify-plan.mjs) maps the head build and five test jobs to the full report. Each `proof-<run>-<lane>` records its own stage results. A merge-build archive is a one-day input to browser and queue tests.

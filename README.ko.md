@@ -23,6 +23,18 @@ Built for developers. Engineered for enterprise.
 
 Chromata는 Cuttlely 2.0.0 이후의 기반이 되는 확장 가능한 네이티브 에이전트 하네스입니다. Cuttlely 1.8.0 이전은 [cuttlely-hermes](https://github.com/cuttlely/cuttlely-hermes) 저장소의 Hermes Agent Runtime을 사용합니다. Chromata는 Cuttlely 서버를 통해 모델, 전문가, 도구, 영속 대화 상태를 조율합니다. [Chromata](./docs/reference/chromata-architecture.md).
 
+## 명령 하나로 셀프 호스팅
+
+Node.js **20 이상**과 **설치되어 실행 중인 Docker**가 필요합니다.
+
+```bash
+npx cuttlely@2.1.1 start
+```
+
+[http://localhost:43117](http://localhost:43117)을 엽니다. npm CLI는 같은 버전의 Docker 이미지를 실행합니다. 데이터는 `cuttlely-data` 볼륨에 저장되며 컨테이너 안의 경로는 `/var/cuttlely`입니다. `npx cuttlely@2.1.1 logs`를 실행하고 일회용 설정 링크를 열어 이름, 이메일, 비밀번호를 입력하면 첫 계정이 만들어집니다. 중지하려면 `npx cuttlely@2.1.1 stop`을 실행하세요. 같은 `start` 명령을 다시 실행하면 저장된 데이터로 재개합니다. 비밀번호 해시(`hash-password > owner.hash`)로 첫 소유자를 설정하는 방법은 아래 설정 안내를 참고하세요.
+
+[설정 안내 및 컨테이너 실행 방법(영문)](./docs/how-to/self-host.md) · [GRASP 영업 대시보드 체험(영문)](./docs/how-to/grasp-sales-demo.md)
+
 **The Anatomy of Intelligence.**
 
 _Specialized by design. United by Cuttlely._

@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+-   Add the GRASP **Sales overview** dashboard layout with six SQL-backed panels, synthetic training data and destination-tested import instructions. Add a pinned one-command self-host section to the English, Japanese and Korean READMEs and a separate setup guide with a container alternative.
+
 ### Changed
 
 -   The website and guides name Cuttlely 2.1.1 as the current release. Dashflows stays on by default, administrators manage it under Server Settings → Advanced, and an existing explicit off setting stays off. The first-run guide follows the Grasp sales dashboard. CHROMATA is the runtime from 2.0.0 on. The Hermes Agent Runtime remains the runtime for 1.8.0 and earlier, in the cuttlely-hermes repository.
