@@ -45,7 +45,7 @@ With Docker running, this command uses the same image, port, volume and environm
 ```bash
 docker run -d --name cuttlely --restart unless-stopped --init --stop-timeout 35 \
   -p 43117:43117 -v cuttlely-data:/var/cuttlely \
-  -e HOST=0.0.0.0 -e PORT=43117 -e NODE_OPTIONS=--max-old-space-size=2048 \
+  -e HOST=0.0.0.0 -e PORT=43117 \
   -e DATABASE_PATH=/var/cuttlely/data -e SECRETKEY_PATH=/var/cuttlely/data \
   -e BLOB_STORAGE_PATH=/var/cuttlely/storage -e LOG_PATH=/var/cuttlely/logs \
   -e CUTTLELY_DATA_DIR=/var/cuttlely \
@@ -53,6 +53,8 @@ docker run -d --name cuttlely --restart unless-stopped --init --stop-timeout 35 
   -e CUTTLELY_ETL_DIR=/var/cuttlely/etl -e CUTTLELY_INSTALL=docker \
   ghcr.io/cuttlely/cuttlely:2.1.1
 ```
+
+The server sizes its own heap at startup (about 65% of the container's memory by default). To choose a size, set a memory target in **Admin → Server Settings → Advanced → Memory**. See [Server settings](./server-settings.md#server-heap-memory-target).
 
 Use `docker logs cuttlely` for the setup link, `docker stop cuttlely` to stop, and `docker start cuttlely` to restart. The volume is kept. Choose either the launcher or this alternative for a new installation; both use the same container name and volume. For Compose, backups and storage configuration, see [Docker](./docker.md).
 
