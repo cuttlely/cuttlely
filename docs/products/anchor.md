@@ -6,7 +6,7 @@ Trusted Intelligence Engine. Intelligence anchored in evidence.
 
 Anchor is part of CUTTLELY, the Native Agentic Application Platform. Its visual personality is **Grounded, dependable, precise**.
 
-## Cuttlely 2.0
+## Cuttlely 2.1
 
 Anchor establishes trust through controlled data execution, protected evidence, deterministic outputs for supported contracts and traceable provenance. Use tested queries, trusted output contracts, evaluations and pre-publication checks. Verification applies to the configured sources and contracts.
 

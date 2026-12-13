@@ -4,9 +4,9 @@ Agentic Business Intelligence. Where intelligence becomes insight.
 
 GRASP is part of CUTTLELY, the Native Agentic Application Platform. Its visual personality is **Insightful, actionable**.
 
-## Cuttlely 2.0
+## Cuttlely 2.1
 
-Analyze business data with specialists, tables, charts and exports. Dashflows is available by default starting in Cuttlely 2.1.
+Analyze business data with specialists, tables, charts and exports. Dashflows is on by default. Administrators manage it under **Server Settings → Advanced**. An existing explicit off setting stays off.
 
 ## What this domain brings
 

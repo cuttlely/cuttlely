@@ -4,7 +4,7 @@ Agent Development Platform. Where intelligence is designed.
 
 STUDIO is part of CUTTLELY, the Native Agentic Application Platform. Its visual personality is **Creative, structured**.
 
-## Cuttlely 2.0
+## Cuttlely 2.1
 
 Design agents and applications with visual canvases, Build with AI, drafts and version history.
 

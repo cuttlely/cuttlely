@@ -4,9 +4,9 @@ Scalable Native Agent Harness. Where intelligence comes alive.
 
 CHROMATA is part of CUTTLELY, the Native Agentic Application Platform. Its visual personality is **Adaptive, powerful**.
 
-## Cuttlely 2.0
+## Cuttlely 2.1
 
-Execute agent teams with a native harness for coordinated specialists, tools and context. Follow the compatibility and upgrade guides when moving existing teams.
+Execute agent teams with a native harness for coordinated specialists, tools and context. Cuttlely 2.0.0 and later use CHROMATA. Cuttlely 1.8.0 and earlier use the Hermes Agent Runtime in the [cuttlely-hermes](https://github.com/cuttlely/cuttlely-hermes) repository.
 
 ## What this domain brings
 
@@ -52,15 +52,15 @@ An agent team combines a lead with specialists that have their own instructions,
 
 [Implementation guide](../how-to/harnesses.md#run-it-from-your-app-with-an-api-key).
 
-### Rehearse a native cutover
+### Upgrade from Hermes 1.8 and earlier
 
-**Upgrade guidance.** Preflight saved teams, canary supported capabilities and verify owner-scoped results, files and rollback before changing an installation’s execution selection.
+**Upgrade guidance.** Cuttlely 2.0.0 and later use CHROMATA. Cuttlely 1.8.0 and earlier use the Hermes Agent Runtime in the [cuttlely-hermes](https://github.com/cuttlely/cuttlely-hermes) repository. The compatibility guide covers checks and rollback for that move.
 
 [Implementation guide](../reference/kraken-native-runtime.md).
 
 ## Watch demonstrations
 
-Follow specialist coordination, data-backed answers and application integration. The native runtime guide covers compatibility checks, engine selection and rollback for existing teams.
+Follow specialist coordination, data-backed answers and application integration. The compatibility guide is for installations moving from the Hermes runtime in 1.8.0 and earlier.
 
 -   [Watch an agent team answer from data](https://cuttlely.com/learn/#watch-harnesses) — Harness Prime routes a bakery question to an analyst using the selected database tables.
 
