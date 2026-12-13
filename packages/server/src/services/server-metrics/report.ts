@@ -412,10 +412,12 @@ export async function workspaceReport(data: DataSource, scope: Scope, model?: st
 
 export async function accessKeyReport(data: DataSource, workspaceId: string, today: string) {
     const month = today.slice(0, 7)
+    // The PostgreSQL migrations store key IDs as UUIDs and usage principal IDs as varchar.
+    const keyId = data.options.type === 'postgres' ? 'CAST(key.id AS text)' : 'key.id'
     const rows = await data
         .getRepository(ApiKey)
         .createQueryBuilder('key')
-        .leftJoin(ApiKeyUsage, 'usage', 'usage.principalId = key.id AND usage.period IN (:...periods)', { periods: [today, month] })
+        .leftJoin(ApiKeyUsage, 'usage', `usage.principalId = ${keyId} AND usage.period IN (:...periods)`, { periods: [today, month] })
         .select('key.id', 'id')
         .addSelect('key.keyName', 'name')
         .addSelect('key.disabledAt', 'disabledAt')

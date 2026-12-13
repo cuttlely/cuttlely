@@ -24,7 +24,7 @@ test(
     {
         skip: !process.env.CUTTLELY_TEST_PG_REQUIRED && !process.env.CUTTLELY_TEST_PG_PASSWORD && !process.env.PGPASSWORD
     },
-    async () => {
+    async (t) => {
         const root = mkdtempSync(path.join(tmpdir(), 'cuttlely-key-delete-'))
         process.env.LOG_PATH = path.join(root, 'logs')
         process.env.CUTTLELY_DATA_DIR = root
@@ -48,7 +48,7 @@ test(
             await admin.query(`CREATE DATABASE "${database}"`)
             const { DataSource } = serverRequire('typeorm')
             const { entities } = serverRequire('./src/database/entities/index.ts')
-            const { ChatFlow, ApiKey, ApiKeyResource, Organization, Workspace, User } = entities
+            const { ChatFlow, ApiKey, ApiKeyResource, ApiKeyUsage, Organization, Workspace, User } = entities
             data = new DataSource({
                 ...options,
                 username: options.user,
@@ -92,6 +92,33 @@ test(
                     harnesses: [],
                     accessPolicy: parsePolicy({ scopes: ['predict'] })
                 })
+            await t.test('Server Metrics joins UUID keys to their workspace admission counters', async () => {
+                const today = '2026-08-12'
+                const month = '2026-08'
+                const lastUsedAt = new Date('2026-08-12T10:00:00.000Z')
+                await data.getRepository(ApiKeyUsage).save([
+                    { principalId: keyId, period: today, operation: '*', accepted: 2, lastUsedAt },
+                    { principalId: keyId, period: month, operation: '*', accepted: 5, lastUsedAt },
+                    { principalId: keyId, period: month, operation: 'predict', accepted: 5, lastUsedAt },
+                    { principalId: foreignId, period: month, operation: '*', accepted: 11, lastUsedAt }
+                ])
+                const { accessKeyReport } = serverRequire('./src/services/server-metrics/report.ts')
+                assert.deepEqual(await accessKeyReport(data, workspaceId, today), {
+                    today,
+                    month,
+                    keys: [
+                        {
+                            id: keyId,
+                            name: 'Local fixture',
+                            status: 'Active',
+                            today: 2,
+                            month: 5,
+                            lastUsedAt: lastUsedAt.toISOString(),
+                            operations: [{ label: 'predict', count: 5 }]
+                        }
+                    ]
+                })
+            })
             const flow = await data.getRepository(ChatFlow).save({
                 name: 'Private fixture',
                 workspaceId,
