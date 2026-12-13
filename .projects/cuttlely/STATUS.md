@@ -1,3 +1,7 @@
+## Unreleased SQWD Server Metrics
+
+Server Metrics is available under SQWD and in Classic administration. An interactive session must belong to the designated instance operator with ownership of the active workspace’s organization. The dashboard reads workspace tokens, prices, questions, and access-key admission counters. API replicas that share the application database checkpoint hourly traffic and observed key activity into a retained 60-day history. CPU and memory samples describe the responding process. Traffic and usage support period comparisons and aggregate CSV exports. Model cost estimates show provenance from the published catalog, its last fetched copy, or the bundled catalog. Stored question previews support channel, date, flow, theme, and intent filters. Saved Agentflow and agent-team records provide run-level model and cost details where metering is present. See [Server Metrics](../../docs/how-to/observability.md#server-metrics-in-sqwd) for scope and retention.
+
 ## Native CI and release checks in this checkout
 
 [Node CI](../../.github/workflows/main.yml) builds the head once for five isolated test jobs on ready code PRs and integrates the proposed merge separately. The existing build check combines their results with lint, CLI compatibility and the website build. Draft PRs keep early checks. [D137](./DECISIONS.md#d137-verify-each-ready-pr-and-promote-the-tested-image) and [D138](./DECISIONS.md#d138-parallel-verification-and-local-feedback) record the verification contract. Confirm active rules with GitHub before relying on enforcement.

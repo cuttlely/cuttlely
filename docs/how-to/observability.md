@@ -2,6 +2,26 @@
 
 Cuttlely can send an OpenTelemetry trace for each chatflow prediction, each agentflow run, and each harness run. Traces are off until you turn them on. Nothing in this guide stores a question, an answer, or a credential in the repository.
 
+## Server Metrics in SQWD
+
+Open **SQWD → Server Metrics** as the designated [instance operator](./instance-operator.md) while signed in as an owner of the active workspace’s organization. In the Classic navigation, use **Admin → Server Metrics**.
+
+| Section          | What you can inspect                                                                                                                                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Overview         | Daily input and output tokens, estimated model costs in USD, flow and model breakdowns, hourly question counts, question themes and intent, and Agentflow execution states. Filter by date, flow, and model. |
+| API Traffic      | Hourly API request volume, response classes, disconnects, HTTP 429s, approximate P95 latency, API surfaces, caller types, observed serving domains, and approximate client regions.                          |
+| Access Keys      | Observed requests and failures for identified workspace keys across API replicas sharing the application database, plus durable admission totals by key and operation for the current UTC day and month.     |
+| Question History | Paginated question previews, filters for date, flow, channel, theme and intent, and model, cost, token, latency and status details where the retained run contains them.                                     |
+| Infrastructure   | Service readiness, CHROMATA, Analyst, database, storage, execution and queue modes, active runs, and CPU and memory for the API process.                                                                     |
+
+These panels use local data and work with Prometheus and OpenTelemetry switched off. Historical tokens and costs come from the workspace’s existing usage records. Server Metrics calculates cost in USD from the published [Cuttlely model catalog](https://raw.githubusercontent.com/cuttlely/cuttlely/main/packages/components/models.json). It shows the fetch time and identifies cached or bundled rates. A host that sets a custom or offline model list uses the canonical bundled copy for this dashboard. Missing rates stay unpriced. The workspace Usage page has its own organization price editor. Provider invoices, hosting, storage, and network charges are outside the model-cost estimate.
+
+Question themes and intent use keyword rules. Question charts and history cover stored flow messages and the agent-team run history visible to the operator, which supplies up to 50 recent runs per team. Hourly agent-team token charts use the recorded tokens and start times of those retained runs. Other token records have daily resolution. Access-key admission counters describe requests, with model tokens tracked independently.
+
+Hourly API traffic and observed access-key counters combine replicas that share one application database. Processes checkpoint aggregate counts and latency histograms every 30 seconds and flush on graceful shutdown. An abrupt stop can lose events since the last successful checkpoint. Traffic is retained for 60 days, with up to 30 days in the selected chart. The comparison uses the preceding equal window of complete UTC hours and shows collection gaps. Workspace token and cost comparisons use the same catalog snapshot in both date ranges. The dashboard exports aggregate usage and traffic in CSV. It keeps question text and access keys out of those exports.
+
+CPU and memory samples describe the responding API process and cover up to 24 hours. The serving domain is the observed HTTP Host name. Client locations use the existing local GeoIP database when available and are approximate. **Deployment region** uses the host’s `CUTTLELY_SERVER_REGION` label, with `RENDER_REGION` as a fallback.
+
 ## Traces and metrics
 
 Traces and metrics are separate switches. You can send traces with metrics off, and you can publish metrics with traces off.

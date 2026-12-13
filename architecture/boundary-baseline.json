@@ -863,6 +863,11 @@
             "to": "packages/server/src/utils/getRunningExpressApp.ts"
         },
         {
+            "from": "packages/server/src/metrics/serverTraffic.ts",
+            "to": "packages/server/src/utils/telemetry.ts",
+            "reason": "SQWD reuses the existing application database entities, operator HTTP client, model catalog, readiness, and GeoIP lookup for read-only metrics reports."
+        },
+        {
             "from": "packages/server/src/middlewares/errors/index.test.ts",
             "to": "packages/components/src/index.ts",
             "reason": "The #239 error-middleware test constructs MissingModelCredentialError from the components package and restores queue failures with fromQueueFailure, the same helpers those paths use."
@@ -1063,6 +1068,26 @@
             "from": "packages/server/src/routes/orchestrate/index.ts",
             "to": "packages/server/src/utils/logger.ts",
             "reason": "Orchestrate adapter runs a published chatflow through prediction, session ownership, and the SSE encoder"
+        },
+        {
+            "from": "packages/server/src/routes/server-metrics/index.ts",
+            "to": "packages/components/src/index.ts",
+            "reason": "SQWD reuses the existing application database entities, operator HTTP client, model catalog, readiness, and GeoIP lookup for read-only metrics reports."
+        },
+        {
+            "from": "packages/server/src/routes/server-metrics/index.ts",
+            "to": "packages/server/src/controllers/ping/index.ts",
+            "reason": "SQWD reuses the existing application database entities, operator HTTP client, model catalog, readiness, and GeoIP lookup for read-only metrics reports."
+        },
+        {
+            "from": "packages/server/src/routes/server-metrics/index.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "SQWD reuses the existing application database entities, operator HTTP client, model catalog, readiness, and GeoIP lookup for read-only metrics reports."
+        },
+        {
+            "from": "packages/server/src/routes/server-metrics/index.ts",
+            "to": "packages/server/src/utils/getRunningExpressApp.ts",
+            "reason": "SQWD reuses the existing application database entities, operator HTTP client, model catalog, readiness, and GeoIP lookup for read-only metrics reports."
         },
         {
             "from": "packages/server/src/routes/server-settings/index.ts",
@@ -1712,6 +1737,36 @@
             "from": "packages/server/src/services/orchestrate/mapRequest.test.ts",
             "to": "packages/server/src/utils/index.ts",
             "reason": "Orchestrate adapter runs a published chatflow through prediction, session ownership, and the SSE encoder"
+        },
+        {
+            "from": "packages/server/src/services/server-metrics/questionInsights.ts",
+            "to": "packages/server/src/Interface.ts",
+            "reason": "SQWD reuses the existing application database entities, operator HTTP client, model catalog, readiness, and GeoIP lookup for read-only metrics reports."
+        },
+        {
+            "from": "packages/server/src/services/server-metrics/report.ts",
+            "to": "packages/components/src/index.ts",
+            "reason": "SQWD reuses the existing application database entities, operator HTTP client, model catalog, readiness, and GeoIP lookup for read-only metrics reports."
+        },
+        {
+            "from": "packages/server/src/services/server-metrics/report.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "SQWD reuses the existing application database entities, operator HTTP client, model catalog, readiness, and GeoIP lookup for read-only metrics reports."
+        },
+        {
+            "from": "packages/server/src/services/server-metrics/report.ts",
+            "to": "packages/server/src/database/entities/ChatMessage.ts",
+            "reason": "SQWD reuses the existing application database entities, operator HTTP client, model catalog, readiness, and GeoIP lookup for read-only metrics reports."
+        },
+        {
+            "from": "packages/server/src/services/server-metrics/report.ts",
+            "to": "packages/server/src/database/entities/Execution.ts",
+            "reason": "SQWD reuses the existing application database entities, operator HTTP client, model catalog, readiness, and GeoIP lookup for read-only metrics reports."
+        },
+        {
+            "from": "packages/server/src/services/server-metrics/report.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "SQWD reuses the existing application database entities, operator HTTP client, model catalog, readiness, and GeoIP lookup for read-only metrics reports."
         },
         {
             "from": "packages/server/src/settings/connection.ts",
@@ -3091,6 +3146,11 @@
         {
             "from": "packages/ui/src/views/promote/PromoteFlow.jsx",
             "to": "packages/ui/src/ui-component/cards/MainCard.jsx"
+        },
+        {
+            "from": "packages/ui/src/views/server-metrics/index.jsx",
+            "to": "packages/ui/src/api/client.js",
+            "reason": "SQWD reuses the existing application database entities, operator HTTP client, model catalog, readiness, and GeoIP lookup for read-only metrics reports."
         },
         {
             "from": "packages/ui/src/views/serversettings/index.jsx",

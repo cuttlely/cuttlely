@@ -82,7 +82,7 @@ function loadGeoip(): GeoIpModule | null {
  * @param ipAddress - The IP address string to geolocate (must be valid IPv4 or IPv6)
  * @returns An object containing optional `countryCode` (ISO 3166-1 alpha-2) and `region` (state/province), or an empty object when the IP is invalid, the lookup fails, or the database is not installed
  */
-function getGeolocation(ipAddress: string): {
+export function getGeolocation(ipAddress: string): {
     countryCode?: string
     region?: string
 } {

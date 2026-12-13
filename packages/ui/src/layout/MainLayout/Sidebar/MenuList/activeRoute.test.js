@@ -19,6 +19,7 @@ describe('Sidebar active item', () => {
             'workspaces',
             'roles',
             'authenticationSettings',
+            'serverMetrics',
             'serverSettings',
             'serverLogs',
             'auditLog',
@@ -53,6 +54,8 @@ describe('Sidebar active item', () => {
         expect(activeOn('/workspace-users/team-1')).toEqual(['workspaces'])
         expect(activeOn('/users')).toEqual(['users'])
         expect(activeOn('/usage')).toEqual(['usage'])
+        expect(activeOn('/server-metrics')).toEqual(['serverMetrics'])
+        expect(isGroupActive(admin, '/server-metrics')).toBe(true)
         expect(activeOn('/logs')).toEqual(['serverLogs'])
         expect(activeOn('/audit')).toEqual(['auditLog'])
         expect(isGroupActive(admin, '/logs')).toBe(true)

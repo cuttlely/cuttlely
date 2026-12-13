@@ -1,3 +1,4 @@
+import { ServerTrafficHour } from './ServerTrafficHour'
 import { DashDatasetVersion } from './DashDatasetVersion'
 import { ApiKeyReport } from './ApiKeyReport'
 import { ApiKeyCredential } from './ApiKeyCredential'
@@ -76,6 +77,7 @@ export const entities = {
     LoginMethod,
     ScheduleRecord,
     ScheduleTriggerLog,
+    ServerTrafficHour,
     FlowVersionState,
     DashDatasetVersion,
     TokenUsageDay,

@@ -40,7 +40,7 @@ Bring deployment, durable state, scoped access, observability and recovery toget
 
 ### Observe and diagnose runs
 
-**Available today.** Use documented health probes, runtime status and optional traces. Configure a collector deliberately and decide whether conversation content belongs in traces.
+**Available today.** Use documented health probes, runtime status and optional traces. The internal Server Metrics dashboard brings together serving traffic, usage and question history for the instance operator. Configure a collector deliberately and decide whether conversation content belongs in traces.
 
 [Implementation guide](../how-to/observability.md).
 

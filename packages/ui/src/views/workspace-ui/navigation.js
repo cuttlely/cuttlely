@@ -6,7 +6,7 @@ const areaTools = {
     chromata: ['teamRuns', 'executions'],
     anchor: ['evaluations', 'datasets', 'evaluators', 'document-stores', 'evidence'],
     grasp: ['analyst', 'dashflows', 'dashflows-sql'],
-    sqwd: ['usage', 'serverSettings', 'serverLogs', 'auditLog', 'promote']
+    sqwd: ['serverMetrics', 'usage', 'serverSettings', 'serverLogs', 'auditLog', 'promote']
 }
 
 const additionalTools = [

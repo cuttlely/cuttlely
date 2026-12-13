@@ -60,6 +60,8 @@ The first count is inherited files (the same path as release 3.1.4, tests left o
 
 Access keys is a cross-cutting subsystem under `packages/server/src/services/accessKeys/`, with its principal/credential/grant/usage entities, portable migrations and `packages/ui/src/views/apikey/`. Its explicit entry points connect inbound route authorization and management to the existing flow, runtime and storage adapters. `architecture/boundary-baseline.json` records those adapter edges with the reason; it does not expose arbitrary internals as entry points.
 
+SQWD Server Metrics owns the API traffic checkpoints, operator report routes and dashboard. It reuses the application database, workspace usage and published model catalog. Its API process entry point collects aggregate traffic without joining flow transactions.
+
 `core-shared` is every other core file: docs, the website, samples, most of `scripts/`, startup, and the shared UI helpers that are not one of the rows above. `entryPoints` in the JSON are the files inherited code imports today. The CLI has no inherited-code entry points.
 
 ## How a request moves

@@ -1,9 +1,10 @@
 // The model list: the maintainers' list from this repository, refreshed at most once a day, the bundled copy on
-// any failure, and MODEL_LIST_CONFIG_JSON=bundled to turn the fetch off. See docs/reference/model-list.md.
+// when no fetched list is available, and MODEL_LIST_CONFIG_JSON=bundled to turn the fetch off. See docs/reference/model-list.md.
 // Every fetch here goes to a server on 127.0.0.1; nothing leaves the machine.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
+import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,8 +13,18 @@ import { after, before, beforeEach, describe, it } from 'node:test'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BUNDLED = JSON.parse(fs.readFileSync(path.join(ROOT, 'packages/components/models.json'), 'utf8'))
 const loader = await import(path.join(ROOT, 'packages/components/dist/src/modelLoader.js'))
-const { MODEL_LIST_URL, MODEL_TYPE, getModels, getRawModelFile, isModelList, modelListSettings, modelListSource, resetModelListCache } =
-    loader.default ?? loader
+const {
+    MODEL_LIST_URL,
+    MODEL_TYPE,
+    getModels,
+    getPublishedModelCatalog,
+    getRawModelFile,
+    isModelList,
+    modelListSettings,
+    modelListSource,
+    resetModelListCache
+} = loader.default ?? loader
+const axios = createRequire(path.join(ROOT, 'packages/components/package.json'))('axios')
 
 const REMOTE = {
     chat: [{ name: 'chatOpenAI', models: [{ label: 'bakery-model-2', name: 'bakery-model-2', input_cost: 1e-7, output_cost: 4e-7 }] }],
@@ -135,6 +146,46 @@ describe('loading the model list', () => {
         process.env.MODEL_LIST_CONFIG_JSON = 'bundled'
         assert.deepEqual(await getRawModelFile(), BUNDLED)
         assert.equal(hits, 0)
+    })
+
+    it('keeps dashboard pricing on the canonical catalog and records provenance', async () => {
+        const originalAdapter = axios.defaults.adapter
+        const originalSetting = process.env.MODEL_LIST_CONFIG_JSON
+        let requests = 0
+        let reject = false
+        try {
+            delete process.env.MODEL_LIST_CONFIG_JSON
+            modelListSettings.refreshMs = 0
+            axios.defaults.adapter = async (request) => {
+                assert.equal(request.url, MODEL_LIST_URL)
+                requests++
+                if (reject) throw new Error('offline')
+                return { data: REMOTE, status: 200 }
+            }
+            const current = await getPublishedModelCatalog()
+            assert.deepEqual(current.data, REMOTE)
+            assert.equal(current.status, 'published')
+            assert.equal(current.url, MODEL_LIST_URL)
+            assert.ok(Number.isFinite(Date.parse(current.fetchedAt)))
+
+            reject = true
+            const cached = await getPublishedModelCatalog()
+            assert.deepEqual(cached.data, REMOTE)
+            assert.equal(cached.fetchedAt, current.fetchedAt)
+            assert.equal(cached.status, 'cached')
+
+            process.env.MODEL_LIST_CONFIG_JSON = base + '/custom'
+            const offline = await getPublishedModelCatalog()
+            assert.deepEqual(offline.data, BUNDLED)
+            assert.equal(offline.status, 'bundled')
+            assert.equal(offline.url, MODEL_LIST_URL)
+            assert.equal(offline.fetchedAt, null)
+            assert.equal(requests, 2)
+        } finally {
+            axios.defaults.adapter = originalAdapter
+            if (originalSetting === undefined) delete process.env.MODEL_LIST_CONFIG_JSON
+            else process.env.MODEL_LIST_CONFIG_JSON = originalSetting
+        }
     })
 
     it('reads a valid file, and falls back from a broken one', async () => {

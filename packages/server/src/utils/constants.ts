@@ -76,6 +76,7 @@ export const API_KEY_BLACKLIST_URLS = [
     '/api/v1/workspaceuser',
     '/api/v1/authentication-settings',
     '/api/v1/server-settings',
+    '/api/v1/server-metrics',
     '/api/v1/server-setup',
     '/api/v1/authentication-settings',
     // In-app chat runs the draft canvas. An app calls /api/v1/prediction, which runs Live under the flow's own key.

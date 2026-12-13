@@ -13,6 +13,8 @@ export interface UsageQuery {
     startDate: string
     endDate: string
     flowId?: string
+    /** Current harness names and their saved canvas IDs share one dashboard row. */
+    flowAliases?: ReadonlyMap<string, string>
     model?: string
 }
 
@@ -148,8 +150,12 @@ export async function queryTokenUsage(dataSource: UsageWriter, query: UsageQuery
     const flowId = query.flowId?.trim()
     const model = query.model?.trim()
     if (flowId) {
-        params.push(flowId)
-        sql += ` AND ${quote(type, 'flowId')} = ${placeholders(type, params.length).at(-1)}`
+        const ids = [flowId]
+        for (const [canvasId, name] of query.flowAliases ?? []) {
+            if (name === flowId && canvasId !== flowId) ids.push(canvasId)
+        }
+        params.push(...ids)
+        sql += ` AND ${quote(type, 'flowId')} IN (${placeholders(type, params.length).slice(-ids.length).join(', ')})`
     }
     if (model) {
         params.push(model)
@@ -167,10 +173,11 @@ export async function queryTokenUsage(dataSource: UsageWriter, query: UsageQuery
         day.inputTokens += row.inputTokens
         day.outputTokens += row.outputTokens
         byDay.set(row.day, day)
-        const flow = byFlow.get(row.flowId) || bucket()
+        const flowId = query.flowAliases?.get(row.flowId) ?? row.flowId
+        const flow = byFlow.get(flowId) || bucket()
         flow.inputTokens += row.inputTokens
         flow.outputTokens += row.outputTokens
-        byFlow.set(row.flowId, flow)
+        byFlow.set(flowId, flow)
         const modelRow = byModel.get(row.model) || bucket()
         modelRow.inputTokens += row.inputTokens
         modelRow.outputTokens += row.outputTokens

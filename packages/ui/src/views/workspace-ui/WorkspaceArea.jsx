@@ -146,10 +146,6 @@ function Installation() {
                                 </Typography>
                             </Box>
                         ))}
-                <Typography component='dt'>Live worker and queue metrics</Typography>
-                <Typography component='dd' sx={{ m: 0 }}>
-                    Unavailable
-                </Typography>
             </Box>
         </WorkspacePanel>
     )

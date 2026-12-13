@@ -28,6 +28,7 @@ import { OpenTelemetry } from './metrics/OpenTelemetry'
 import { Prometheus } from './metrics/Prometheus'
 import { registerCuttlelyTraces, shutdownCuttlelyTraces } from './metrics/tracing'
 import { installHttpLocalhostReader } from './settings/httpLocalhost'
+import { createServerTraffic } from './metrics/serverTraffic'
 import { InstallationKeyGuardError, verifyInstallationKey } from './settings/keyGuard'
 import errorHandlerMiddleware from './middlewares/errors'
 import { NodesPool } from './NodesPool'
@@ -101,6 +102,10 @@ export class App {
     telemetry: Telemetry
     rateLimiterManager: RateLimiterManager
     AppDataSource: DataSource = getDataSource()
+    readonly serverTraffic = createServerTraffic(
+        () => this.AppDataSource,
+        (message) => logger.warn(message)
+    )
     sseStreamer: SSEStreamer
     identityManager: OssIdentity
     metricsProvider: IMetricsProvider
@@ -274,6 +279,7 @@ export class App {
         const flowise_file_size_limit = fileSizeLimit(process.env)
 
         this.app.set('trust proxy', resolveTrustProxy(process.env.TRUST_PROXY))
+        this.app.use(this.serverTraffic.middleware)
         this.app.use(accessKeyPreflight)
 
         // Preserve raw bytes before JSON parsing for webhook HMAC signature verification
@@ -571,6 +577,7 @@ export async function start(): Promise<void> {
         if (keepWarmMinutes > 0) setInterval(() => harnessesService.warmHarnesses(), keepWarmMinutes * 60000).unref()
     })
     await listening
+    if (!serverApp.initError) serverApp.serverTraffic.start()
 }
 
 /**
@@ -589,6 +596,7 @@ export async function shutdown(limitMs: number = drainTimeoutMs()): Promise<void
     const { endedRuns, closedInTime } = await shutdownDrain(httpServer, limitMs)
     if (closedInTime) logger.info(`🛑 [server]: Open requests finished in ${Math.round((Date.now() - started) / 100) / 10}s.`)
     else logger.warn(`🛑 [server]: Drain time is up: ended ${endedRuns} run(s) still answering and closed the remaining connections.`)
+    await serverApp?.serverTraffic.stop()
     if (serverApp) await serverApp.stopApp()
     await shutdownCuttlelyTraces()
     try {

@@ -32,7 +32,7 @@ export {
     writeContent
 } from './otelRunSpans'
 export * from './documentText'
-export { getRawModelFile, isModelList } from './modelLoader'
+export { getPublishedModelCatalog, getRawModelFile, isModelList } from './modelLoader'
 export { applyModelRetryBudget, MODEL_RETRY_BUDGET } from './modelRetryBudget'
 export * from './nestedFlow'
 export * from './numberInput'

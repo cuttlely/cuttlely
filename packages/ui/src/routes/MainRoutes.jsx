@@ -68,6 +68,7 @@ const Datasets = Loadable(lazy(() => import('@/views/datasets')))
 const DatasetItems = Loadable(lazy(() => import('@/views/datasets/DatasetItems')))
 const Evaluators = Loadable(lazy(() => import('@/views/evaluators')))
 const Evaluations = Loadable(lazy(() => import('@/views/evaluations')))
+const ServerMetrics = Loadable(lazy(() => import('@/views/server-metrics')))
 const Usage = Loadable(lazy(() => import('@/views/usage')))
 const EvaluationResult = Loadable(lazy(() => import('@/views/evaluations/EvaluationResult')))
 const DocumentStoreDetail = Loadable(lazy(() => import('@/views/docstore/DocumentStoreDetail')))
@@ -416,6 +417,15 @@ const MainRoutes = {
             element: (
                 <RequireAuth permission={'authentication:manage'}>
                     <AuthenticationSettings />
+                </RequireAuth>
+            )
+        },
+        {
+            // Server-wide, so only the organization owner (no role holds this permission).
+            path: '/server-metrics',
+            element: (
+                <RequireAuth permission={'server:owner'}>
+                    <ServerMetrics />
                 </RequireAuth>
             )
         },

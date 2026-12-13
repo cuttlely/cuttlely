@@ -91,51 +91,82 @@ const fetchModelList = async (url: string) => {
     return data
 }
 
-let cachedList: { url: string; data: any; refreshAt: number } | undefined
-let pendingList: { url: string; promise: Promise<any> } | undefined
+type FetchedModelList = {
+    data: any
+    status: 'published' | 'cached' | 'bundled'
+    fetchedAt: string | null
+}
+
+type CatalogCache = {
+    latest?: FetchedModelList & { refreshAt: number }
+    pending?: Promise<FetchedModelList>
+}
+
+let publishedCache: CatalogCache = {}
+let overrideCache: { url: string; cache: CatalogCache } | undefined
 
 /** Forget the fetched list. For tests. */
 export const resetModelListCache = () => {
-    cachedList = undefined
-    pendingList = undefined
+    publishedCache = {}
+    overrideCache = undefined
 }
 
+const bundledModelList = async (): Promise<FetchedModelList> => ({
+    data: await readBundledModelList(),
+    status: 'bundled',
+    fetchedAt: null
+})
+
 const getModelListFromUrl = async (url: string) => {
+    let cache = publishedCache
+    if (url !== MODEL_LIST_URL) {
+        if (overrideCache?.url !== url) overrideCache = { url, cache: {} }
+        cache = overrideCache.cache
+    }
     const now = Date.now()
-    if (cachedList && cachedList.url === url && now < cachedList.refreshAt) return cachedList.data
-    if (pendingList && pendingList.url === url) return pendingList.promise
-    const promise = (async () => {
-        let data: any
+    if (cache.latest && now < cache.latest.refreshAt) return cache.latest
+    if (cache.pending) return cache.pending
+    cache.pending = (async () => {
+        let catalog: FetchedModelList
         try {
-            data = await fetchModelList(url)
+            catalog = { data: await fetchModelList(url), status: 'published', fetchedAt: new Date().toISOString() }
         } catch (error) {
             if (url !== MODEL_LIST_URL) {
                 // eslint-disable-next-line no-console
                 console.warn(`[Cuttlely] Could not load the model list from ${url} (${(error as Error)?.message}); using the bundled list.`)
             }
-            data = await readBundledModelList()
+            catalog =
+                url === MODEL_LIST_URL && cache.latest?.fetchedAt
+                    ? { data: cache.latest.data, status: 'cached', fetchedAt: cache.latest.fetchedAt }
+                    : await bundledModelList()
         }
-        // A failed fetch also waits for the next refresh, so a server never asks more than once a day.
-        cachedList = { url, data, refreshAt: Date.now() + modelListSettings.refreshMs }
-        return data
+        cache.latest = { ...catalog, refreshAt: Date.now() + modelListSettings.refreshMs }
+        return cache.latest
     })()
-    pendingList = { url, promise }
     try {
-        return await promise
+        return await cache.pending
     } finally {
-        if (pendingList?.promise === promise) pendingList = undefined
+        cache.pending = undefined
     }
+}
+
+/** Canonical pricing and provenance. An offline or custom model list setting keeps the canonical bundled copy. */
+export const getPublishedModelCatalog = async () => {
+    const source = modelListSource()
+    const catalog =
+        source.kind === 'url' && source.url === MODEL_LIST_URL ? await getModelListFromUrl(MODEL_LIST_URL) : await bundledModelList()
+    return { ...catalog, url: MODEL_LIST_URL }
 }
 
 /**
  * Load the raw model list: the maintainers' list from MODEL_LIST_URL (5 second timeout, refreshed at most
- * once a day), unless MODEL_LIST_CONFIG_JSON is `bundled`, a file path or another URL. Anything that
- * fails or is not a model list falls back to the models.json bundled with this build.
+ * once a day), unless MODEL_LIST_CONFIG_JSON is `bundled`, a file path or another URL. If the canonical URL
+ * is unreachable, keep its last successful data, or use the bundled copy when there is no fetched data.
  */
 export const getRawModelFile = async () => {
     const source = modelListSource()
     try {
-        if (source.kind === 'url') return await getModelListFromUrl(source.url)
+        if (source.kind === 'url') return (await getModelListFromUrl(source.url)).data
         if (source.kind === 'file') {
             const data = JSON.parse(await fs.promises.readFile(source.path, 'utf8'))
             if (isModelList(data)) return data
