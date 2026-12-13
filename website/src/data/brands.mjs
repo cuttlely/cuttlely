@@ -191,5 +191,5 @@ export const anchor = towers.find(({ slug }) => slug === 'anchor')
 export const chromataHeadline = 'The scalable native agent harness for applications.'
 
 export const lifecycleActions = towers.map(({ action }) => action.toUpperCase()).join(' · ')
-export const siteTitle = `${platform.edition} | ${platform.identity}`
+export const siteTitle = `Cuttlely 2.x | ${platform.identity}`
 export const socialAlt = `${platform.edition}. ${platform.headline} Powered by Chromata.`
