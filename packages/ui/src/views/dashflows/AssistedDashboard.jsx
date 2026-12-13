@@ -15,6 +15,8 @@ import {
     TextField
 } from '@mui/material'
 import { compactMoney, fieldLabel, formatValue } from './presentation'
+import Chart from './Charts'
+import GroupedChart from './GroupedChart'
 import { chartLabels } from './GuidedCard'
 import client from '@/api/client'
 
@@ -24,7 +26,8 @@ const starters = {
     'Pipeline review': 'Show open deals for the next 30 days and break down their risk.'
 }
 
-function sample(card, preview) {
+function CardSample({ card, preview }) {
+    const [selected, inspect] = useState(null)
     if (!preview) return null
     if (!preview.count) return <small>No matching rows</small>
     if (card.kind === 'metric')
@@ -34,6 +37,32 @@ function sample(card, preview) {
                     formatValue(preview.rows[0][card.valueField], card.valueField)}
             </Box>
         )
+    if (card.kind && card.kind !== 'table' && preview.rows.length === preview.count) {
+        const Display = ['stacked', 'pivot'].includes(card.kind) ? GroupedChart : Chart
+        const detail = preview.rows[selected]
+        return (
+            <Box
+                sx={{
+                    maxHeight: 280,
+                    overflow: 'auto',
+                    '& .df-chart-legend button, & .df-bar-row': { color: 'text.primary', fontSize: 12 },
+                    '& .df-composition': { gridTemplateColumns: 'minmax(85px, 38%) minmax(0,1fr)' },
+                    '& svg': { maxHeight: 200 }
+                }}
+            >
+                <Display card={card} rows={preview.rows} inspect={inspect} />
+                {detail && (
+                    <Box role='status' sx={{ p: 1, bgcolor: 'action.hover', borderRadius: 1, fontSize: 12 }}>
+                        {Object.entries(detail).map(([field, value]) => (
+                            <div key={field}>
+                                {fieldLabel(field)} · {formatValue(value, field)}
+                            </div>
+                        ))}
+                    </Box>
+                )}
+            </Box>
+        )
+    }
     const rows = preview.rows.slice(0, 3)
     const fields = Object.keys(rows[0]).slice(0, 3)
     return (
@@ -48,6 +77,11 @@ function sample(card, preview) {
                 '& th': { color: 'text.secondary' }
             }}
         >
+            {rows.length < preview.count && (
+                <caption>
+                    Sample · {rows.length} of {preview.count} rows
+                </caption>
+            )}
             <thead>
                 <tr>
                     {fields.map((f) => (
@@ -69,6 +103,8 @@ function sample(card, preview) {
         </Box>
     )
 }
+
+CardSample.propTypes = { card: PropTypes.object.isRequired, preview: PropTypes.object }
 
 const examples = {
     metric: 'Total renewal ACV for the next 30 days',
@@ -124,7 +160,7 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
                 {cardKind ? chartLabels[cardKind] : 'Build with AI'}{' '}
                 <Chip size='small' color='primary' variant='outlined' label={harness} />
             </DialogTitle>
-            <DialogContent className='df-form'>
+            <DialogContent className='df-form' sx={{ '&&': { pt: 1.5 } }}>
                 <TextField
                     label={cardKind ? 'What should this card show?' : 'Describe your dashboard'}
                     multiline
@@ -221,7 +257,7 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
                 {proposal?.clarification && <Alert severity='info'>{proposal.clarification}</Alert>}
                 {proposal?.definition && (
                     <>
-                        <h3>{proposal.definition.title}</h3>
+                        {!cardKind && <h3>{proposal.definition.title}</h3>}
                         {proposal.definition.cards.length > 1 && (
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                 <strong>
@@ -275,7 +311,7 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
                                                 textTransform: 'uppercase'
                                             }}
                                         >
-                                            {c.kind}
+                                            {chartLabels[c.kind] || c.kind}
                                             {preview && ' · ' + preview.count + ' ' + (preview.count === 1 ? 'row' : 'rows')}
                                         </Box>
                                         <Box component='label' sx={{ display: 'flex', alignItems: 'center', gap: 1, cursor: 'pointer' }}>
@@ -291,7 +327,7 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
                                             />
                                             <strong>{c.title}</strong>
                                         </Box>
-                                        {sample(c, preview)}
+                                        <CardSample card={c} preview={preview} />
                                         <Box
                                             component='details'
                                             sx={{ fontSize: 12, color: 'text.secondary', mt: 'auto', '& summary': { cursor: 'pointer' } }}

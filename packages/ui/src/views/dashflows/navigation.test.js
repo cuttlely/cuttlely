@@ -153,6 +153,7 @@ it('drops a chart, previews one card from a prompt and keeps the canvas position
         sources: [],
         discover: true
     })
+    expect(screen.getByRole('group', { name: 'Sales by region' })).toBeTruthy()
     expect(screen.getByText('$20k')).toBeTruthy()
     fireEvent.click(add)
     expect(mockFlow.mock.calls.at(-1)[0].nodes).toMatchObject([
