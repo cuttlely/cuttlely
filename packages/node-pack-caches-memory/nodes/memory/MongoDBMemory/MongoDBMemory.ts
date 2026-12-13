@@ -1,6 +1,6 @@
 import { MongoClient } from 'mongodb'
 import { BufferMemory, BufferMemoryInput } from '@langchain/classic/memory'
-import { mapStoredMessageToChatMessage, AIMessage, HumanMessage, BaseMessage } from '@langchain/core/messages'
+import { mapStoredMessageToChatMessage, AIMessage, HumanMessage, BaseMessage, StoredMessage } from '@langchain/core/messages'
 import {
     convertBaseMessagetoIMessage,
     getBaseClasses,
@@ -111,6 +111,11 @@ const initializeMongoDB = async (nodeData: INodeData, options: ICommonObject): P
     })
 }
 
+interface MongoDBChatHistoryDocument {
+    sessionId: string
+    messages: Array<StoredMessage & { timestamp: Date }>
+}
+
 interface BufferMemoryExtendedInput {
     sessionId: string
     orgId: string
@@ -145,12 +150,14 @@ class BufferMemoryExtended extends FlowiseMemory implements MemoryMethods {
         prependMessages?: IMessage[]
     ): Promise<IMessage[] | BaseMessage[]> {
         const client = new MongoClient(this.mongoConnection.mongoDBConnectUrl, { driverInfo: this.mongoConnection.driverInfo })
-        const collection = client.db(this.mongoConnection.databaseName).collection(this.mongoConnection.collectionName)
+        const collection = client
+            .db(this.mongoConnection.databaseName)
+            .collection<MongoDBChatHistoryDocument>(this.mongoConnection.collectionName)
 
         const id = overrideSessionId ? overrideSessionId : this.sessionId
         const document = await collection.findOne({ sessionId: id })
         const messages = document?.messages || []
-        const baseMessages = messages.map(mapStoredMessageToChatMessage)
+        const baseMessages: BaseMessage[] = messages.map(mapStoredMessageToChatMessage)
         if (prependMessages?.length) {
             baseMessages.unshift(...(await mapChatMessageToBaseMessage(prependMessages, this.orgId)))
         }
@@ -161,7 +168,9 @@ class BufferMemoryExtended extends FlowiseMemory implements MemoryMethods {
 
     async addChatMessages(msgArray: { text: string; type: MessageType }[], overrideSessionId = ''): Promise<void> {
         const client = new MongoClient(this.mongoConnection.mongoDBConnectUrl, { driverInfo: this.mongoConnection.driverInfo })
-        const collection = client.db(this.mongoConnection.databaseName).collection(this.mongoConnection.collectionName)
+        const collection = client
+            .db(this.mongoConnection.databaseName)
+            .collection<MongoDBChatHistoryDocument>(this.mongoConnection.collectionName)
 
         const id = overrideSessionId ? overrideSessionId : this.sessionId
         const input = msgArray.find((msg) => msg.type === 'userMessage')
@@ -202,7 +211,9 @@ class BufferMemoryExtended extends FlowiseMemory implements MemoryMethods {
 
     async clearChatMessages(overrideSessionId = ''): Promise<void> {
         const client = new MongoClient(this.mongoConnection.mongoDBConnectUrl, { driverInfo: this.mongoConnection.driverInfo })
-        const collection = client.db(this.mongoConnection.databaseName).collection(this.mongoConnection.collectionName)
+        const collection = client
+            .db(this.mongoConnection.databaseName)
+            .collection<MongoDBChatHistoryDocument>(this.mongoConnection.collectionName)
 
         const id = overrideSessionId ? overrideSessionId : this.sessionId
         await collection.deleteOne({ sessionId: id })
