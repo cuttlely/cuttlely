@@ -5,7 +5,7 @@ import { Icon } from '@astrojs/starlight/components'
 import BrandIcon from '../components/BrandIcon.astro'
 import CopyButton from '../components/CopyButton.astro'
 import FlowIntegrations from '../components/FlowIntegrations.astro'
-import { lifecycleActions, platform, siteTitle, towers, chromata } from '../data/brands.mjs'
+import { lifecycleActions, pageDescription, platform, siteTitle, towers, chromata } from '../data/brands.mjs'
 import { curl, answer } from '../data/bakery-run.mjs'
 import '../styles/home.css'
 
@@ -25,7 +25,7 @@ const guides = [
 <StarlightPage
     frontmatter={{
         title: siteTitle,
-        description: platform.summary,
+        description: pageDescription,
         template: 'splash',
         hero: { tagline: platform.positioning, actions: [] },
         head: [{ tag: 'title', content: siteTitle }],

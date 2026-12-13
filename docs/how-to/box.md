@@ -1,5 +1,7 @@
 # Box
 
+> **Available after 2.1.0 (on `main`; not in a tagged release yet).**
+
 Use Box when the files a flow should read, or the place it should save a new file, already live in Box. You connect Box once with user OAuth, choose the folders that flow may use, and then search, read, or ingest those files. Uploading is off until you turn it on.
 
 Box administration, sharing, public links, deleting files, Box Sign, Box AI, and OCR are not part of this connection. A Box service account (JWT) is not this credential. Add that later if you need a connection that is not a person signing in.

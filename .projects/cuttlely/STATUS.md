@@ -192,7 +192,7 @@ The header puts Chromata directly between the Platform menu and Developers, foll
 
 ## Homepage in this checkout
 
-The homepage and Platform page use “Cuttlely 2.x” in browser titles and Open Graph previews. The original release article keeps “Introducing Cuttlely 2.0” so its title identifies the specific release.
+The homepage and Platform page use “Cuttlely 2.x” in browser titles and Open Graph previews. The homepage and Platform page descriptions match the current hero, “Build AI agents that show their work.” The STUDIO, CHROMATA, GRASP and SQWD pages carry the site title once, as ANCHOR does. [Releases and support](../../docs/releases.md) lists 2.1.0, 2.0.4 and 2.0.3 above 2.0.2. The Box guide, the Box section of the ETL guide and the SQWD Server Metrics sections note that those features are on `main` after 2.1.0 and not in a tagged release yet. The original release article keeps “Introducing Cuttlely 2.0” so its title identifies the specific release.
 
 Four captures of the New UI show agent teams, approval workflows, evaluations and Dashflows using synthetic data. The homepage shares a recorded bakery API example with the platform walkthrough, compares a draft response with the live answer and lets visitors inspect each region in the Dashflows tutorial. The import guide is in Next steps. The MCP guide and IBM watsonx Orchestrate recording follow the platform directory. The linked platform walkthrough carries the original case study, technical examples, recordings, operations material and setup guidance. Learn links directly to the customer-care video and case study in the platform walkthrough. The homepage retains older fragment links at the corresponding entry points.
 

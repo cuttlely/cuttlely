@@ -14,7 +14,8 @@ export function getStaticPaths() {
 const { tower } = Astro.props
 const content = productContent[tower.slug]
 const productName = tower.fullName ?? tower.name
-const title = `${productName} | ${tower.identity}${tower.fullName ? '' : ' · Cuttlely'}`
+// Starlight appends the site title (" · Cuttlely") to every page title.
+const title = `${productName} | ${tower.identity}`
 ---
 
 <StarlightPage frontmatter={{ title, description: tower.slug === 'chromata' ? 'Compare Router Mode for controlled execution and Agent Mode for model-directed autonomy in Chromata, the scalable native agent harness.' : `${tower.tagline} ${tower.description}`, template: 'splash', tableOfContents: false }} hasSidebar={false}>

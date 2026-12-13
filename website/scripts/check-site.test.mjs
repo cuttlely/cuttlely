@@ -6,7 +6,7 @@ import { after, describe, it } from 'node:test'
 import { checkSite, visibleText, homeFirstLoadBytes } from './check-site.mjs'
 import { mediaUrl } from './media-version.mjs'
 import { releaseVersion } from './release-version.mjs'
-import { lifecycleActions, platform, siteTitle, towers } from '../src/data/brands.mjs'
+import { lifecycleActions, pageDescription, platform, siteTitle, towers } from '../src/data/brands.mjs'
 
 const siteDirs = new Set()
 
@@ -26,13 +26,11 @@ function site(files) {
 
 const head =
     '<link rel="canonical" href="https://cuttlely.com/"><meta property="og:image" content="https://cuttlely.com/social/og-light.png">'
-const home = `<html><head>${head}<title>${siteTitle}</title><meta name="description" content="${
-    platform.summary
-}"><meta charset="utf-8"></head><body><div class="cl-hero-copy"><p>Introducing ${platform.edition}</p><h1>${platform.headline}</h1><p>${
-    platform.lifecycleSignoff
-}</p><p>${platform.summary}</p><p>${lifecycleActions}</p><p>${platform.signoff}</p><p>${platform.positioning}</p><p>${
-    platform.promise
-}</p><p>Powered by Chromata.</p><p>Discover Chromata</p><p>${towers
+const home = `<html><head>${head}<title>${siteTitle}</title><meta name="description" content="${pageDescription}"><meta charset="utf-8"></head><body><div class="cl-hero-copy"><p>Introducing ${
+    platform.edition
+}</p><h1>${platform.headline}</h1><p>${platform.lifecycleSignoff}</p><p>${platform.summary}</p><p>${lifecycleActions}</p><p>${
+    platform.signoff
+}</p><p>${platform.positioning}</p><p>${platform.promise}</p><p>Powered by Chromata.</p><p>Discover Chromata</p><p>${towers
     .map(({ name, identity, tagline }) => `${name} ${identity} ${tagline}`)
     .join(
         ' '

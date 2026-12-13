@@ -2,11 +2,11 @@
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
 import PlatformMap from '../components/PlatformMap.astro'
 import BrandSplash from '../components/BrandSplash.astro'
-import { lifecycleActions, platform, siteTitle, towers } from '../data/brands.mjs'
+import { lifecycleActions, pageDescription, platform, siteTitle, towers } from '../data/brands.mjs'
 import { productContent } from '../data/product-content.mjs'
 ---
 
-<StarlightPage frontmatter={{ title: siteTitle, description: platform.summary, template: 'splash', tableOfContents: false }} hasSidebar={false}>
+<StarlightPage frontmatter={{ title: siteTitle, description: pageDescription, template: 'splash', tableOfContents: false }} hasSidebar={false}>
     <div class="cl-home cl-platform-page not-content">
         <div class="cl-product-splash-layout">
         <div>
