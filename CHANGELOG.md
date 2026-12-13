@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+-   The API documentation package resolves `glob` 14.0.9 instead of 7.1.6 through `swagger-jsdoc`. This fixes an absolute `ignore` pattern that was silently bypassed when the search root contained braces ([GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g)). Cuttlely sets no `ignore` option there.
+
 ## [2.1.1] - 2026-12-13
 
 ### Added
