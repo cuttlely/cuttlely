@@ -97,6 +97,15 @@ if [[ -f "$SETTINGS_ENV_CLI" ]]; then
     fi
 fi
 
+# Server heap target. Keep the computed options out of settings loaders and runtime helpers.
+server_node_options="${NODE_OPTIONS:-}"
+if memory_target_options="$(node "$ROOT/scripts/memory-target.mjs")"; then
+    server_node_options="$memory_target_options"
+else
+    echo 'Warning: Cuttlely heap helper failed. Leaving NODE_OPTIONS unchanged.' >&2
+fi
+# End server heap target.
+
 # Terminal caps must be on the runtime process before its tool module is imported.
 export_hermes_terminal_limits() {
     local source target value
@@ -656,7 +665,7 @@ supervise_harness_worker() {
     while true; do
         [[ -f "$HERMES_STOP" ]] && return 0
         started="$SECONDS"
-        "${NODE_CMD[@]}" "$ROOT/packages/harness/worker.mjs" &
+        NODE_OPTIONS="$server_node_options" "${NODE_CMD[@]}" "$ROOT/packages/harness/worker.mjs" &
         worker_pid=$!
         status=0
         wait "$worker_pid" || status=$?
@@ -715,7 +724,7 @@ trap 'exit 130' INT
 echo "Cuttlely boot, step 1 of 2: starting the server on port ${PORT:-43117}. A browser opened now shows a 'Cuttlely is starting' page."
 cd "$ROOT/packages/server/bin"
 # /health and /api/v1/ping answer 503 until the server has compiled outdated agent profiles, so the runtime waits.
-CUTTLELY_GATEWAY_HOLD_UNTIL_BOOT="${CUTTLELY_GATEWAY_HOLD_UNTIL_BOOT:-1}" "${NODE_CMD[@]}" ./run start &
+NODE_OPTIONS="$server_node_options" CUTTLELY_GATEWAY_HOLD_UNTIL_BOOT="${CUTTLELY_GATEWAY_HOLD_UNTIL_BOOT:-1}" "${NODE_CMD[@]}" ./run start &
 CUTTLELY_PID=$!
 # Only the server reads the first-owner password values. The agent runtime and everything else started below must not
 # inherit them. The *_FILE paths stay: they name a file, not a secret.

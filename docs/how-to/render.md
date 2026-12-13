@@ -98,7 +98,7 @@ The app database is Postgres. Cuttlely does not read `DATABASE_URL`. It reads th
 | -------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PORT`                                 | set by Render               | Don't set it in the file.                                                                                                                                        |
 | `HOST`                                 | `0.0.0.0`                   |                                                                                                                                                                  |
-| `NODE_OPTIONS`                         | `--max-old-space-size=4096` | The runtime heap. The image build uses a larger heap.                                                                                                            |
+| `NODE_OPTIONS`                         | `--max-old-space-size=4096` | Host heap override; wins over the memory target. Remove it to enable the saved target or auto (65% of container memory).                                         |
 | `DATABASE_TYPE`                        | `postgres`                  |                                                                                                                                                                  |
 | `DATABASE_HOST`                        | from `cuttlely-db`          | The internal host.                                                                                                                                               |
 | `DATABASE_PORT`                        | from `cuttlely-db`          | The server's default is `5432` when it's unset.                                                                                                                  |
@@ -124,6 +124,12 @@ The app database is Postgres. Cuttlely does not read `DATABASE_URL`. It reads th
 | `CUTTLELY_DRAFTS`                      | not set                     | Drafts are on. Set `off` on the **Environment** page to save to Live.                                                                                            |
 
 A Blueprint sync sets every variable that has a value in the file back to that value. Change those in `render.yaml`. Variables the file doesn't list, such as `CUTTLELY_ANALYST`, stay as you set them in the Dashboard.
+
+## Server heap memory target
+
+The Blueprint keeps `NODE_OPTIONS=--max-old-space-size=4096` for existing installations. That host value wins over **Server heap memory target** (`CUTTLELY_MEMORY_TARGET_MB`). To enable automatic sizing, the instance operator must remove `NODE_OPTIONS` from the service configuration and its Blueprint, then restart. A later Blueprint sync restores any value still declared there.
+
+With no host heap flag, **Admin → Server Settings → Advanced → Memory** accepts `auto` (default) or a whole number of MB at least 512. Save and restart to apply. Auto uses about 65% of container memory, with a 512 MB floor: a 2 GB plan gets 1331 MB, leaving room for the harness, executor broker, Python children and native allocations. Explicit targets are clamped to the detected memory limit and the boot line says when that happens. Invalid targets warn and use auto; a helper failure warns and preserves the original Node options. A host `CUTTLELY_MEMORY_TARGET_MB` wins over a saved value and locks the field. [Detection, worker budgets and heap limits](./docker.md#server-heap-memory).
 
 ## Analyst database
 

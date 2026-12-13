@@ -32,7 +32,6 @@ services:
         environment:
             HOST: 0.0.0.0
             PORT: ${PORT:-43117}
-            NODE_OPTIONS: '--max-old-space-size=2048'
             DATABASE_PATH: /var/cuttlely/data
             SECRETKEY_PATH: /var/cuttlely/data
             BLOB_STORAGE_PATH: /var/cuttlely/storage

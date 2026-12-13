@@ -2,6 +2,16 @@
 
 The install is the repository root `docker-compose.yml`. It runs the published image, `ghcr.io/cuttlely/cuttlely`. When that image cannot be pulled, Compose builds the root `Dockerfile` from your checkout instead. The app database is SQLite. Compose does not start Postgres.
 
+## Server heap memory
+
+In **Admin → Server Settings → Advanced → Memory**, the instance operator can set **Server heap memory target** (`CUTTLELY_MEMORY_TARGET_MB`) to `auto` (the default) or a whole number of MB at least `512`. Review and save, then select **Restart now** to apply it through the existing restart-in-place path. A host-set target locks the field. To set a target through Compose, add `CUTTLELY_MEMORY_TARGET_MB: '1024'` to the service's `environment` in a deployment-local override; the base Compose files leave it unset. With `npx cuttlely start`, use Server settings or an `--env-file` containing the variable.
+
+A heap flag already in `NODE_OPTIONS` wins and is kept unchanged. Otherwise an explicit target wins, clamped to the detected memory limit; `auto` uses about 65% of that limit, rounded down, with a 512 MB floor. Detection checks cgroup v2, then cgroup v1, then machine memory. An unlimited cgroup uses machine memory. For example, a 2048 MB container gets a 1331 MB auto heap. Invalid targets fall back to auto with a warning. A failed helper leaves `NODE_OPTIONS` unchanged and warns instead of preventing startup.
+
+The server logs one chosen-value line, such as `Cuttlely heap: 1331 MB (auto, 65% of 2048 MB cgroup v2 limit)`. The setting limits V8 old-space, not total process or container memory. The harness, executor broker, Python children and native allocations share the container. Auto's floor can exceed the memory of a host smaller than 512 MB; use a larger host. An explicit target can be clamped below 512 MB on such a host.
+
+The queue-worker image uses the same calculation and loads saved Server settings before launch. External harness workers started by `start-cuttlely.sh` receive the server's chosen target too. Each process has its own heap ceiling, so for multiple workers in one container choose a smaller target and account for their combined memory. Other startup helpers and the legacy Hermes process keep the original host `NODE_OPTIONS`. Build and test heaps are separate.
+
 ## Updating the image or moving off the volume
 
 The default Compose install keeps SQLite and local files in its named volume. Back up the volume and original installation key before pulling a new image. Keep the volume attached when upgrading a SQLite install. For an empty-disk PostgreSQL deployment, configure durable storage before its first start. For an existing install, finish both the migration and a replacement test before releasing the volume.

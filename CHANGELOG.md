@@ -6,6 +6,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Changed
 
+-   **Server Settings → Advanced → Memory** adds `CUTTLELY_MEMORY_TARGET_MB`: auto sizes the server heap to about 65% of detected container or machine memory, or operators can save an explicit MB target and restart. Host `NODE_OPTIONS` heap flags keep precedence; explicit targets are clamped to detected memory. Docker, Compose and the CLI now allow automatic sizing. The Render Blueprint retains its existing host override. Refs [#697](https://github.com/cuttlely/cuttlely/issues/697), [#699](https://github.com/cuttlely/cuttlely/pull/699).
+
 -   The website and guides name Cuttlely 2.1.1 as the current release. Dashflows stays on by default, administrators manage it under Server Settings → Advanced, and an existing explicit off setting stays off. The first-run guide follows the Grasp sales dashboard. CHROMATA is the runtime from 2.0.0 on. The Hermes Agent Runtime remains the runtime for 1.8.0 and earlier, in the cuttlely-hermes repository.
 
 ### Fixed

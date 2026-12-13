@@ -16,6 +16,12 @@ function checkKnown(setting: SettingDef, value: string): Checked | null {
     if (setting.key === 'LANGSMITH_PROJECT') return checkProjectName(setting, value)
     if (setting.key === 'LANGSMITH_ENDPOINT') return checkEndpoint(setting, value)
     if (setting.key === 'CUTTLELY_OTEL_TRACES_CONTENT_MAX') return checkContentMax(setting, value)
+    if (setting.key === 'CUTTLELY_MEMORY_TARGET_MB') {
+        if (value === 'auto') return { ok: true, value }
+        const mb = /^\d+$/.test(value) ? Number(value) : NaN
+        if (Number.isSafeInteger(mb) && mb >= 512) return { ok: true, value: String(mb) }
+        return { ok: false, code: 'INVALID', error: `${setting.label}: choose Auto or enter a whole number of MB at least 512.` }
+    }
     return null
 }
 

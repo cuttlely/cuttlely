@@ -301,6 +301,49 @@ describe('SettingField', () => {
         expect(input.disabled).toBe(true)
     })
 
+    it('offers Auto and a custom memory target, and shows API validation under the field', async () => {
+        const container = document.createElement('div')
+        document.body.appendChild(container)
+        root = createRoot(container)
+        const setting = {
+            key: 'CUTTLELY_MEMORY_TARGET_MB',
+            label: 'Server heap memory target',
+            help: 'Restart to apply. Auto uses about 65% of container or machine memory.',
+            type: 'select',
+            options: [{ value: 'auto', label: 'Auto (65% of available memory)' }],
+            custom: { label: 'Memory in MB', placeholder: 'At least 512' },
+            defaultLabel: 'Auto (65% of available memory)',
+            defaultValue: 'auto',
+            value: '',
+            locked: false
+        }
+        const render = async (drafts, error) => {
+            await act(async () => {
+                root.render(
+                    createElement(
+                        ThemeProvider,
+                        { theme: createTheme() },
+                        createElement(SettingField, { setting, drafts, onDraft: jest.fn(), error })
+                    )
+                )
+            })
+        }
+        await render({ CUTTLELY_MEMORY_TARGET_MB: 'auto' })
+        expect(container.textContent).toContain('Auto (65% of available memory)')
+        expect(container.textContent).toContain('Restart to apply')
+        await act(async () => {
+            root.unmount()
+        })
+        root = createRoot(container)
+        await render({ CUTTLELY_MEMORY_TARGET_MB: '1024' })
+        const input = container.querySelector('input[aria-label="Server heap memory target, Memory in MB"]')
+        expect(input.value).toBe('1024')
+        const error = 'Server heap memory target: choose Auto or enter a whole number of MB at least 512.'
+        await render({ CUTTLELY_MEMORY_TARGET_MB: '100' }, error)
+        expect(input.value).toBe('100')
+        expect(container.textContent).toContain(error)
+    })
+
     it('offers No limit and a typed limit for trace text, and shows the server refusal', async () => {
         const container = document.createElement('div')
         document.body.appendChild(container)

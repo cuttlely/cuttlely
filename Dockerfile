@@ -156,8 +156,8 @@ LABEL org.opencontainers.image.title="cuttlely" \
       org.opencontainers.image.source="https://github.com/cuttlely/cuttlely" \
       org.opencontainers.image.licenses="Apache-2.0"
 
-# Leave room for native allocations below a 2 GiB container limit.
-ENV NODE_OPTIONS=--max-old-space-size=1536
+# Runtime starts from a fresh base; the build heap above is not inherited.
+# scripts/memory-target.mjs sizes the serving heap at startup.
 ENV HOST=0.0.0.0
 # Check deferred capabilities when a saved team selects the role.
 ENV CUTTLELY_NATIVE_ROLE_POLICY=on-demand
