@@ -13,6 +13,17 @@ import { REPO_ONLY_DOCS } from './site-config.mjs'
 const site = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repo = path.resolve(site, '..')
 
+test('home and platform titles use the 2.x series while the launch article keeps its release number', (t) => {
+    if (!fs.existsSync(path.join(site, 'dist/index.html'))) return t.skip('build the website to check page titles')
+    for (const route of ['', 'platform']) {
+        const html = fs.readFileSync(path.join(site, 'dist', route, 'index.html'), 'utf8')
+        assert.match(html, /<title>Cuttlely 2\.x \| Native Agentic Application Platform/)
+        assert.match(html, /property="og:title" content="Cuttlely 2\.x \| Native Agentic Application Platform"/)
+    }
+    const launch = fs.readFileSync(path.join(site, 'dist/introducing-2-0/index.html'), 'utf8')
+    assert.match(launch, /<title>Introducing Cuttlely 2\.0/)
+})
+
 test('the launch presentation uses Anchor and Grasp and retains the 2.0 feature scope', (t) => {
     assert.deepEqual(
         towers.map(({ name }) => name),
