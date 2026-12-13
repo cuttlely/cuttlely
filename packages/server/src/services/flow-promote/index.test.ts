@@ -18,9 +18,9 @@ import { gitEnv, VersionStore } from '../flow-versions/store'
 import { getIncoming, incomingCanvas, listIncoming, promotable, PromoteDeps } from './index'
 import { gitWordsIn, messagesInSource } from '../../utils/plainWords'
 
-// These tests run real git processes. On an idle box the slowest test takes about 4 s; while other builds run,
-// some pass 5 s, Jest's default. 20 s leaves room for a busy box and still fails a hung git call quickly.
-jest.setTimeout(20_000)
+// These tests run real git processes. On an idle box the slowest test takes about 4 s. The integration
+// job on a busy runner took 22 s for the promote-again case, past a 20 s cap. 60 s still fails a hung git call.
+jest.setTimeout(60_000)
 
 const TOKEN = ['test', 'token', 'NOT', 'REAL', '9a1c2e'].join('-')
 const FLOW = '3c9e8b1a-1111-2222-3333-444455556666'
