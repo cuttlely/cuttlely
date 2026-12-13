@@ -273,6 +273,22 @@ test('start replaces a container when the pulled image id changed', async () => 
     assert.deepEqual(calls[4].args, ['stop', '-t', '35', CONTAINER_NAME])
 })
 
+test('start after stop replaces the stopped container instead of restarting it in place (#651)', async () => {
+    for (const status of ['exited', 'restarting', 'created']) {
+        const io = capture()
+        const { docker, calls } = scriptedDocker([ok('26\n'), ok(''), ok('sha256:abc\n'), inspectLine({ status }), ok(''), ok(''), ok('')])
+        assert.equal(await main(['start', '--no-open'], { ...io, docker, fetch: readyFetch([]), sleep: async () => {} }), 0, status)
+        assert.deepEqual(
+            calls.map((call) => call.args[0]),
+            ['info', 'pull', 'image', 'inspect', 'stop', 'rm', 'run'],
+            status
+        )
+        assert.deepEqual(calls[5].args, ['rm', CONTAINER_NAME])
+        assert.ok(calls[6].args.includes(`${VOLUME_NAME}:${DATA_DIR}`))
+        assert.match(io.text(), /Cuttlely is ready/)
+    }
+})
+
 test('a missing env file fails before Docker pulls', async () => {
     const io = capture()
     const { docker, calls } = scriptedDocker([ok('26\n')])

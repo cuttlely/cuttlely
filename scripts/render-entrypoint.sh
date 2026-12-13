@@ -38,9 +38,37 @@ if [ "$(id -u)" -eq 0 ]; then
         executor_scripts="$(dirname "$0")/../packages/harness/runtime/managed-files"
         # Keep private job roots on the assets' filesystem so even hosts with a
         # separate /run tmpfs can link immutable libraries.
-        export CUTTLELY_NATIVE_EXECUTOR_SOCKET=/opt/cuttlely-executor-state.sock
+        executor_assets=/opt/cuttlely-executor
+        executor_state=/opt/cuttlely-executor-state
+        export CUTTLELY_NATIVE_EXECUTOR_SOCKET="$executor_state.sock"
+        # Native executor startup.
+        # A restart in place (docker restart, stop then start, a restart policy
+        # or npx cuttlely stop then start on an older launcher) keeps this
+        # container's writable layer. A broker that was killed leaves its socket
+        # behind, and the wait below would take that dead socket for the new
+        # broker's. The broker holds its lock for as long as it serves, so a free
+        # lock means nothing owns the socket and it is removed before the new
+        # broker starts. A held lock leaves a live broker's socket alone.
+        if ! env -i PATH=/usr/bin:/bin /usr/bin/python3 -I -B - "$executor_state" <<'PY'
+import fcntl, os, stat, sys
+state = sys.argv[1]
+lock = os.open(state + ".lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+try:
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit(0)
+try:
+    if stat.S_ISSOCK(os.lstat(state + ".sock").st_mode):
+        os.unlink(state + ".sock")
+except FileNotFoundError:
+    pass
+PY
+        then
+            echo 'Could not remove the stale bundled executor socket from an earlier start.' >&2
+            exit 1
+        fi
         env -i PATH=/usr/bin:/bin LANG=C.UTF-8 /usr/bin/python3 -I -B "$executor_scripts/executor_broker.py" \
-            /opt/cuttlely-executor /opt/cuttlely-executor-state "$(id -u node)" "$$" &
+            "$executor_assets" "$executor_state" "$(id -u node)" "$" &
         executor_pid=$!
         for _ in {1..100}; do
             [[ -S "$CUTTLELY_NATIVE_EXECUTOR_SOCKET" ]] && break
@@ -54,7 +82,10 @@ if [ "$(id -u)" -eq 0 ]; then
             echo 'The bundled Python and shell sandbox could not start. Check host isolation support or explicitly disable CUTTLELY_NATIVE_EXECUTOR.' >&2
             exit 1
         fi
-        echo 'Bundled Python and shell execution is ready.'
+        # Standard error, like every other line here: one-off commands such as
+        # hash-password > owner.hash own standard output (#650).
+        echo 'Bundled Python and shell execution is ready.' >&2
+        # End native executor startup.
     fi
     export HOME="$node_home"
     export USER=node

@@ -73,6 +73,7 @@ export const STEPS = [
             path.join(ROOT, 'scripts', 'native-executor-provisioning.test.mjs'),
             path.join(ROOT, 'scripts', 'native-executor-devices.test.mjs'),
             path.join(ROOT, 'scripts', 'native-executor-startup.test.mjs'),
+            path.join(ROOT, 'scripts', 'entrypoint-executor-restart.test.mjs'),
             path.join(ROOT, 'scripts', 'native-executor-signals.test.mjs'),
             path.join(ROOT, 'scripts', 'version-consistency.test.mjs'),
             path.join(ROOT, 'packages', 'harness', 'dashflows.test.mjs'),

@@ -599,14 +599,9 @@ async function launch(ctx, { restart }) {
         ctx.out('Cuttlely is already running.')
         return reportReady(ctx)
     }
-    if (current && same && !restart) {
-        const started = await ctx.docker(['start', CONTAINER_NAME])
-        if (started.code !== 0 || started.error) {
-            ctx.err((started.stderr || started.error?.message || 'Could not start the Cuttlely container.').trim())
-            return 1
-        }
-        return reportReady(ctx)
-    }
+    // A stopped container is replaced, not restarted in place. Its writable layer can still hold the last
+    // run's runtime files, such as the bundled executor socket, and images up to 2.1.0 crash-loop on that
+    // socket (#651). The data lives in the volume, which the new container mounts again.
     if (current) {
         const removed = await removeContainer(ctx.docker)
         if (removed.code !== 0 || removed.error) {
