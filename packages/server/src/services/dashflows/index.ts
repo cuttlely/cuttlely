@@ -1,10 +1,11 @@
 import { Request } from 'express'
-import harnessesService, { contextFor, loadHarness } from '../harnesses'
+import harnessesService, { loadHarness } from '../harnesses'
 import { auditDashboard } from './audit'
 import { resolveTeamAccess } from '../../identity/rbac'
 import { isDraining, isShuttingDown, onDrainStart, trackBackgroundRun } from '../../settings/runs'
 import { AppError } from '../../errors/appError'
 import logger from '../../utils/logger'
+import { designReader, dashboardReader, resolveBindings } from './discovery'
 import { withDatasetVersions } from './datasets'
 import { dashFlowsEnabled } from './enabled'
 
@@ -29,13 +30,15 @@ async function checkedDashboard(input: unknown, workspace: string) {
         if (!item) throw new AppError(409, 'This tested source is no longer available. Select and test the source again.')
         if (item.hash !== card.hash) throw new AppError(409, 'The tested source changed. Select it again.')
     }
-    const problems = mod.validateBindings(definition, items)
+    const read = designReader(mod, record)
+    const resolved = await resolveBindings(mod, record, definition, items, read)
+    const problems = mod.validateBindings(definition, resolved)
     if (problems.length) {
         const error = new AppError(422, problems.map((problem: { message: string }) => problem.message).join(' '))
         error.problems = problems
         throw error
     }
-    return { mod, record, definition }
+    return { mod, record, definition, read, resolved }
 }
 
 export async function saveDashboard(req: Request, workspace: string) {
@@ -49,17 +52,12 @@ export async function saveDashboard(req: Request, workspace: string) {
 
 // Preview uses the same pin, typed parameters and completeness checks as a refresh.
 export async function previewCard(harness: string, card: unknown, workspace: string) {
-    const { mod, record, definition } = await checkedDashboard({ title: 'Preview', harness, intervalSeconds: 0, cards: [card] }, workspace)
-    const context = await contextFor(record)
-    const bridge = await loadHarness('bridge.mjs')
+    const { mod, record, definition, read } = await checkedDashboard(
+        { title: 'Preview', harness, intervalSeconds: 0, cards: [card] },
+        workspace
+    )
     try {
-        const snapshot = await mod.materialize(definition, record, (item: any, args: unknown) =>
-            bridge.executeSpecialistTool(record.name, item.specialist, item.name, args, {
-                ...context,
-                harness: record,
-                bindingIndex: item.bindingIndex
-            })
-        )
+        const snapshot = await mod.materialize(definition, record, read)
         const result = snapshot.cards[0]
         return {
             source: result.source.pin,
@@ -144,17 +142,13 @@ export async function refreshDashboard(id: string, workspace: string, started?: 
             workspace,
             claim.definition.cards
         )
-        const bridge = await loadHarness('bridge.mjs')
-        const context = await contextFor(record)
+        const read = dashboardReader(mod, record)
         const snapshot = await mod.materializeCached(
             claim.definition,
             record,
             async (item: any, args: unknown) => {
                 await assertActive()
-                const result = await bridge.executeSpecialistTool(record.name, item.specialist, item.name, args, {
-                    harness: record,
-                    bindingIndex: item.bindingIndex,
-                    ...context,
+                const result = await read(item, args, {
                     beforeCall: assertActive,
                     beforeRetry: assertActive,
                     assertCall: assertNotRestarting

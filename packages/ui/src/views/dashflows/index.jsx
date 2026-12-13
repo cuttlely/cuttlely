@@ -270,6 +270,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
     const [scoping, setScoping] = useState(false)
     const [transferTo, setTransferTo] = useState(null)
     const [wizard, setWizard] = useState(false)
+    const [loadOnSave, setLoadOnSave] = useState(false)
     const [assisted, setAssisted] = useState(false)
     const [history, setHistory] = useState(null)
     const [evidence, setEvidence] = useState(null)
@@ -327,6 +328,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
         setHarnesses([])
         setDefinition(blank)
         setAssisted(false)
+        setLoadOnSave(false)
         setDirty(false)
         setError('')
         setEvidence(null)
@@ -483,6 +485,15 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             ? await client.put(path(id), { definition, revision: record.revision })
             : await client.post('/dashflows', { definition })
         adopt(data)
+        if (loadOnSave && definition.cards.length) {
+            setLoadOnSave(false)
+            try {
+                const started = await client.post(path(data.id) + '/refresh', { preferCache: true })
+                updateRefresh(started.data)
+            } catch {
+                setNotice('Draft saved. Select Refresh to retry loading data.')
+            }
+        }
         if (!id) changeRoute(`/dashflows/${data.id}`)
     }
     const fetchRefreshStatus = useCallback(async () => {
@@ -660,7 +671,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     )}
                     {editable && (
                         <Button disabled={busy || !definition.harness || (!dirty && !!id)} onClick={() => run(save)}>
-                            Save draft
+                            {loadOnSave ? 'Save & load data' : 'Save draft'}
                         </Button>
                     )}
                     {canPublish && !definition.archived && definition.visibility !== 'personal' && (
@@ -782,13 +793,20 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                         <Button
                             disabled={busy}
                             onClick={() =>
-                                change({
-                                    ...supremeCommandTemplate(sources),
-                                    title: definition.title === blank.title ? 'GTM command center' : definition.title
+                                run(async () => {
+                                    const template = supremeCommandTemplate(sources)
+                                    const { data } = await client.post('/dashflows/proposal', {
+                                        mode: 'template',
+                                        harness: definition.harness,
+                                        question: 'GTM command center',
+                                        title: 'GTM command center',
+                                        cards: template.cards
+                                    })
+                                    setAssisted(data)
                                 })
                             }
                         >
-                            Use GTM command center
+                            {busy ? 'Checking cards…' : 'Use GTM command center'}
                         </Button>
                     }
                 >
@@ -1243,15 +1261,25 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     }}
                 />
             )}
-            {assisted === 'create' && editable && (
+            {(assisted === 'create' || assisted?.definition) && editable && (
                 <AssistedDashboard
+                    initialProposal={assisted?.definition ? assisted : undefined}
                     key={definition.harness}
                     harness={definition.harness}
                     sources={sources}
                     maxCards={12 - definition.cards.length}
                     onClose={() => setAssisted(false)}
-                    onUse={(proposal) => {
+                    onUse={(proposal, schemas) => {
                         if (proposal.harness !== definition.harness || proposal.cards.length + definition.cards.length > 12) return
+                        if (schemas) {
+                            setSources((current) =>
+                                current.map((s) => {
+                                    const match = schemas.find((item) => item.key === s.key && item.hash === s.hash)
+                                    return match ? { ...s, columns: match.columns } : s
+                                })
+                            )
+                            setLoadOnSave(true)
+                        }
                         const cards = proposal.cards.map((c, i) => ({
                             ...c,
                             id: crypto.randomUUID(),

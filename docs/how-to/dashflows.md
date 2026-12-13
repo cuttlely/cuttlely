@@ -153,7 +153,13 @@ The card shows the exact difference when both measures are available. Select eit
 
 ### Propose a dashboard with GRASP
 
-Choose **Build with AI**, describe the dashboard, and select up to six tested datasets from the current harness. Supply any required parameters. For example, ask for a donut of sales by region, a median sales trend by month, a scatter plot of deal size against cycle length, and an Office theme. The datasets need to supply the requested measures, stages and period columns. The harness model receives the request and selected schemas. Review the proposed cards and calculations or answer a clarification. **Use editable draft** adds the cards to your canvas. Change the visualization, measure or parameters in the card editor. Save and refresh to populate it.
+Select a harness, choose **Build with AI** and describe the business question. Try “Show upcoming renewals, accounts at risk and immediate actions for the sales team.” Choose **Suggest dashboard**. The designer looks for relevant approved queries automatically. **Choose datasets** lets you specify tested datasets and inputs yourself.
+
+Automatic discovery sends the question, a bounded catalog of source descriptions and parameter definitions, and selected schemas to the harness model. The server checks the inputs and reads up to six distinct source and parameter combinations through the team’s approved PostgreSQL bindings. The designer can use the configured exploratory analyst model for a second attempt within the same budget. Only the preview shows sample results. The models receive no result rows or SQL from these reads.
+
+Check the preview, including any omitted items. **Use editable draft** adds the cards to your canvas. **Save & load data** saves the draft and starts a refresh. With a manual selection, use **Save draft** and **Refresh**. Publishing remains a separate step.
+
+**Use GTM command center** checks the template before adding cards. For an approved query saved without column metadata, the server reads the field names and types from PostgreSQL during preview, save and refresh. The original approval stays unchanged. If no card can be verified, check the connection and query inputs. A changed or expired approval still needs review by the harness owner.
 
 For a dashboard with cards, choose **Edit with AI**. Describe the change, for example “Make Sales by region full width and switch to the Office theme.” You can rename the dashboard or cards, resize or remove a card, and switch compatible charts to a bar chart or trend line. **Preview edits** shows each affected card and its proposed change. **Apply to draft** updates the open editor. Use **Save draft** to keep the edits. To propose additional cards from tested datasets, choose **Add cards with AI** inside the same dialog.
 

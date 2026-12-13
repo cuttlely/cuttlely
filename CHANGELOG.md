@@ -4,6 +4,11 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+-   **Grasp Dashflows** can build a dashboard from a harness and a plain-language request without requiring a dataset selection. The designer previews verified cards, can use an exploratory analyst model to reconsider missing coverage and keeps unverified items out of the draft. Saving an assisted draft can start the first refresh.
+-   The GTM command center checks cards before adding them. Approved PostgreSQL queries saved without column metadata can supply it during execution. Updated pipeline and bookings reports retain their source validation. [Build with AI](docs/how-to/dashflows.md#propose-a-dashboard-with-grasp).
+
 ## [2.1.1] - 2026-12-13
 
 ### Added

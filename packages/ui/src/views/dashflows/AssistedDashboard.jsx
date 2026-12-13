@@ -1,13 +1,79 @@
 import { useState } from 'react'
 import PropTypes from 'prop-types'
-import { Alert, Autocomplete, Button, Dialog, DialogTitle, DialogActions, DialogContent, TextField } from '@mui/material'
+import {
+    Alert,
+    Box,
+    Chip,
+    LinearProgress,
+    Autocomplete,
+    Button,
+    Dialog,
+    DialogTitle,
+    DialogActions,
+    DialogContent,
+    TextField
+} from '@mui/material'
+import { compactMoney, fieldLabel, formatValue } from './presentation'
 import client from '@/api/client'
 
-export default function AssistedDashboard({ harness, sources, maxCards, onClose, onUse }) {
-    const [question, setQuestion] = useState('')
+const starters = {
+    'GTM overview': 'Show upcoming renewals, accounts at risk and immediate actions for the sales team.',
+    'Regional sales': 'Compare booked ACV by region this year.',
+    'Pipeline review': 'Show open deals for the next 30 days and break down their risk.'
+}
+
+function sample(card, preview) {
+    if (!preview) return null
+    if (!preview.count) return <small>No matching rows</small>
+    if (card.kind === 'metric')
+        return (
+            <Box sx={{ fontSize: 24, fontWeight: 650, letterSpacing: '-.03em' }}>
+                {compactMoney(preview.rows[0][card.valueField], card.valueField) ??
+                    formatValue(preview.rows[0][card.valueField], card.valueField)}
+            </Box>
+        )
+    const rows = preview.rows.slice(0, 3)
+    const fields = Object.keys(rows[0]).slice(0, 3)
+    return (
+        <Box
+            component='table'
+            sx={{
+                width: '100%',
+                tableLayout: 'fixed',
+                fontSize: 12,
+                textAlign: 'left',
+                '& th, & td': { overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', pr: 1 },
+                '& th': { color: 'text.secondary' }
+            }}
+        >
+            <thead>
+                <tr>
+                    {fields.map((f) => (
+                        <th key={f}>{fieldLabel(f)}</th>
+                    ))}
+                </tr>
+            </thead>
+            <tbody>
+                {rows.map((row, i) => (
+                    <tr key={i}>
+                        {fields.map((f) => (
+                            <td key={f} title={formatValue(row[f], f)}>
+                                {compactMoney(row[f], f) ?? formatValue(row[f], f)}
+                            </td>
+                        ))}
+                    </tr>
+                ))}
+            </tbody>
+        </Box>
+    )
+}
+
+export default function AssistedDashboard({ harness, sources, maxCards, onClose, onUse, initialProposal }) {
+    const [question, setQuestion] = useState(initialProposal ? 'GTM command center' : '')
+    const [manual, setManual] = useState(false)
     const [picked, setPicked] = useState([])
     const [parameters, setParameters] = useState({})
-    const [proposal, setProposal] = useState(null)
+    const [proposal, setProposal] = useState(initialProposal)
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState('')
     const label = (s) => s.displayName || s.name + ' · ' + s.specialist
@@ -20,6 +86,7 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
                 harness,
                 maxCards,
                 question,
+                ...(!picked.length ? { discover: true } : {}),
                 sources: picked.map((s) => ({ source: s.key, hash: s.hash, params: JSON.parse(parameters[s.key] || '{}') }))
             })
             setProposal(data)
@@ -30,13 +97,15 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
         }
     }
     return (
-        <Dialog open fullWidth maxWidth='sm' onClose={onClose}>
-            <DialogTitle>Build with AI</DialogTitle>
+        <Dialog open fullWidth maxWidth='md' onClose={onClose}>
+            <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                Build with AI <Chip size='small' color='primary' variant='outlined' label={harness} />
+            </DialogTitle>
             <DialogContent className='df-form'>
                 <TextField
                     label='Describe your dashboard'
                     multiline
-                    minRows={3}
+                    minRows={2}
                     inputProps={{ maxLength: 2000 }}
                     placeholder='For example, show a donut of sales by region and a monthly median sales trend in the Office theme.'
                     value={question}
@@ -45,21 +114,56 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
                         setQuestion(e.target.value)
                         setProposal(null)
                     }}
-                    helperText='The selected harness model receives your question and dataset schemas.'
+                    helperText={
+                        picked.length
+                            ? 'The model receives your request and selected schemas.'
+                            : harness +
+                              ' will choose approved sources and check the results. Your request and field descriptions go to the model. Rows stay out of the prompt.'
+                    }
                 />
-                <Autocomplete
-                    multiple
-                    options={sources.filter((s) => s.columns?.length)}
-                    value={picked}
-                    disabled={busy}
-                    getOptionLabel={label}
-                    onChange={(_, v) => {
-                        setPicked(v)
-                        setProposal(null)
-                    }}
-                    getOptionDisabled={(s) => picked.length >= 6 && !picked.includes(s)}
-                    renderInput={(props) => <TextField {...props} label='Tested datasets' />}
-                />
+                {!proposal?.definition && (
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                        {Object.entries(starters).map(([name, text]) => (
+                            <Chip
+                                key={name}
+                                disabled={busy}
+                                label={name}
+                                onClick={() => {
+                                    setQuestion(text)
+                                    setProposal(null)
+                                }}
+                            />
+                        ))}
+                        {sources.some((s) => s.columns?.length) && (
+                            <Button
+                                size='small'
+                                disabled={busy}
+                                onClick={() => {
+                                    setManual(!manual)
+                                    setPicked([])
+                                    setProposal(null)
+                                }}
+                            >
+                                {manual ? 'Let ' + harness + ' choose' : 'Choose datasets'}
+                            </Button>
+                        )}
+                    </Box>
+                )}
+                {manual && (
+                    <Autocomplete
+                        multiple
+                        options={sources.filter((s) => s.columns?.length)}
+                        value={picked}
+                        disabled={busy}
+                        getOptionLabel={label}
+                        onChange={(_, v) => {
+                            setPicked(v)
+                            setProposal(null)
+                        }}
+                        getOptionDisabled={(s) => picked.length >= 6 && !picked.includes(s)}
+                        renderInput={(props) => <TextField {...props} label='Tested datasets' />}
+                    />
+                )}
                 {picked
                     .filter((s) => s.params.length)
                     .map((s) => (
@@ -75,37 +179,86 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
                             helperText={s.params.map((p) => p.name + ' (' + p.type + ')').join(', ')}
                         />
                     ))}
+                {busy && (
+                    <Box role='status'>
+                        <LinearProgress sx={{ mb: 1 }} />
+                        {picked.length ? 'Designing your dashboard…' : harness + ' is finding sources and checking your cards…'}
+                    </Box>
+                )}
                 {error && <Alert severity='error'>{error}</Alert>}
                 {proposal?.clarification && <Alert severity='info'>{proposal.clarification}</Alert>}
                 {proposal?.definition && (
                     <>
                         <h3>{proposal.definition.title}</h3>
-                        {proposal.definition.theme && <p>Theme · {proposal.definition.theme}</p>}
-                        <ol>
-                            {proposal.definition.cards.map((c) => (
-                                <li key={c.id}>
-                                    <strong>{c.title}</strong>
-                                    <p>{c.scope}</p>
-                                    <small>
-                                        {c.kind} · {label(picked.find((s) => s.key === c.source))}
-                                    </small>
-                                </li>
-                            ))}
-                        </ol>
+                        {proposal.assistedBy && <small>Reviewed with {fieldLabel(proposal.assistedBy)}</small>}
+                        {!!proposal.unavailable?.length && (
+                            <Alert severity='warning'>
+                                These items could not be verified and were left out. {proposal.unavailable.join(', ')}
+                            </Alert>
+                        )}
+                        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,320px),1fr))', gap: 1.5 }}>
+                            {proposal.definition.cards.map((c) => {
+                                const preview = proposal.previews?.find((p) => p.cardId === c.id)
+                                const source = sources.find((s) => s.key === c.source)
+                                return (
+                                    <Box
+                                        key={c.id}
+                                        sx={{
+                                            p: 2,
+                                            border: '1px solid',
+                                            borderColor: 'divider',
+                                            borderRadius: 2,
+                                            minWidth: 0,
+                                            display: 'flex',
+                                            gap: 1,
+                                            flexDirection: 'column',
+                                            overflowWrap: 'anywhere'
+                                        }}
+                                    >
+                                        <Box
+                                            sx={{
+                                                fontSize: 11,
+                                                fontWeight: 650,
+                                                color: 'primary.main',
+                                                letterSpacing: 1,
+                                                textTransform: 'uppercase'
+                                            }}
+                                        >
+                                            {c.kind}
+                                            {preview && ' · ' + preview.count + ' ' + (preview.count === 1 ? 'row' : 'rows')}
+                                        </Box>
+                                        <strong>{c.title}</strong>
+                                        {sample(c, preview)}
+                                        <Box component='small' sx={{ color: 'text.secondary', mt: 'auto' }}>
+                                            {c.scope}
+                                        </Box>
+                                        {source && <small>{label(source)}</small>}
+                                    </Box>
+                                )
+                            })}
+                        </Box>
                     </>
                 )}
             </DialogContent>
             <DialogActions>
                 <Button onClick={onClose}>Cancel</Button>
-                <Button disabled={busy || !question.trim() || !picked.length} onClick={suggest}>
+                <Button variant={proposal?.definition ? 'text' : 'contained'} disabled={busy || !question.trim()} onClick={suggest}>
                     Suggest dashboard
                 </Button>
-                {proposal?.definition && <Button onClick={() => onUse(proposal.definition)}>Use editable draft</Button>}
+                {proposal?.definition && (
+                    <Button
+                        variant='contained'
+                        onClick={() => (proposal.previews ? onUse(proposal.definition, proposal.schemas) : onUse(proposal.definition))}
+                    >
+                        Use editable draft
+                    </Button>
+                )}
             </DialogActions>
         </Dialog>
     )
 }
 AssistedDashboard.propTypes = {
+    initialProposal: PropTypes.object,
     harness: PropTypes.string.isRequired,
     sources: PropTypes.array.isRequired,
     maxCards: PropTypes.number.isRequired,
