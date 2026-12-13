@@ -1,8 +1,12 @@
-## Unreleased in-place restart and first-owner hash fixes
+## Grasp harness discovery
+
+An author can describe a dashboard and review sample cards without selecting a dataset first. Automatic discovery uses approved PostgreSQL queries, checks source identity and parameters, and can ask the exploratory analyst model for a second plan within six source reads. Driver metadata can supply missing field types without rewriting the saved approval. Authors can choose individual cards and start a refresh when saving. This checkout does not establish a live deployment or customer acceptance. See [Build with AI](../../docs/how-to/dashflows.md#propose-a-dashboard-with-grasp).
+
+## 2.1.1 in-place restart and first-owner hash fixes
 
 Fixes [#651](https://github.com/cuttlely/cuttlely/issues/651) and [#650](https://github.com/cuttlely/cuttlely/issues/650). A restart in place keeps the container's writable layer, so a killed bundled executor broker left its socket behind and the entrypoint probed that dead socket before the new broker bound. The entrypoint now removes the socket before starting the broker when the broker lock is free, and leaves it when a live broker holds the lock. The startup probe retries a refused or missing socket for up to five seconds, which covers the window between the broker's bind and listen. `npx cuttlely stop` then `start` restarts the same container, so a launcher on a fixed image needs no change. The entrypoint's ready line goes to standard error, so `hash-password > owner.hash` through the image holds only the hash. `scripts/entrypoint-executor-restart.test.mjs` runs the entrypoint's startup block with stand-in broker and probe scripts that keep the real argument contract. No image restart or redirected `hash-password` check runs against a built image yet; that remains a gap for the image workflows.
 
-## Unreleased SQWD Server Metrics
+## 2.1.1 SQWD Server Metrics
 
 Server Metrics is available under SQWD and in Classic administration. An interactive session must belong to the designated instance operator with ownership of the active workspace’s organization. The dashboard reads workspace tokens, prices, questions, and access-key admission counters. On PostgreSQL, the access-key report casts key UUIDs to text for the admission-counter join and preserves the principal ID index. API replicas that share the application database checkpoint hourly traffic and observed key activity into a retained 60-day history. CPU and memory samples describe the responding process. Traffic and usage support period comparisons and aggregate CSV exports. Model cost estimates show provenance from the published catalog, its last fetched copy, or the bundled catalog. Stored question previews support channel, date, flow, theme, and intent filters. Saved Agentflow and agent-team records provide run-level model and cost details where metering is present. See [Server Metrics](../../docs/how-to/observability.md#server-metrics-in-sqwd) for scope and retention.
 
@@ -12,7 +16,7 @@ Server Metrics is available under SQWD and in Classic administration. An interac
 
 The [image workflow](../../.github/workflows/release-image.yml) stages one digest, runs startup and recovery checks, then promotes and verifies it. These workflow definitions establish no live deployment, new tag or registry receipt.
 
-[Cuttlely 2.1.1](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.1) is the current stable release. [Cuttlely 2.1.0](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.0) remains the Grasp Dashflows feature release at `dbda1741`. The 2.0.4 and 2.0.2 receipts below remain historical for those releases.
+[Cuttlely 2.1.1](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.1) is the current stable release, tagged at `0d014fb8`. [Cuttlely 2.1.0](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.0) remains the Grasp Dashflows feature release at `dbda1741`. The 2.0.4 and 2.0.2 receipts below remain historical for those releases.
 
 ## Native verification dependencies
 
@@ -26,7 +30,7 @@ This checkout adds a Box user OAuth credential (`boxOAuth2`), a document loader,
 
 Dashflows provides a visual card wizard, versioned read-only PostgreSQL datasets, period comparisons and AI-assisted draft creation and editing. Grasp lists team dashboards and SQL datasets for users with the corresponding permissions. Readers can inspect stored evidence through charts and tables. Publishing freezes the selected revision and its reader scope. Dashflows defaults to enabled. Existing explicit off settings still apply through Server Settings → Advanced. See the [author and reader tutorials](../../docs/how-to/dashflows-tutorials.md).
 
-## Unreleased Grasp fixes
+## 2.1.1 Grasp fixes
 
 Dashflows puts canvas and dashboard return controls above the title. Authors can switch to the dashboard view while keeping draft edits. Leaving through the return link prompts before discarding changes. The closed mobile sidebar lets page controls receive taps.
 
@@ -36,7 +40,7 @@ Current-facing website and guide copy names Cuttlely 2.1.1. The website registry
 
 The release includes the optional-interpretation status correction in [#654](https://github.com/cuttlely/cuttlely/pull/654), the Gmail MIME update in [#652](https://github.com/cuttlely/cuttlely/pull/652), and the dependency updates in the [changelog](../../CHANGELOG.md). The status correction is covered by the verified-report regression and the [candidate image checks](https://github.com/cuttlely/cuttlely/actions/runs/48395293600).
 
-## Unreleased workspace, harness and model catalog updates
+## Workspace, harness and model catalog updates
 
 The new workspace navigation opens at the persistent sidebar breakpoint (900 px). Narrow screens start with the sidebar closed and use the toolbar toggle.
 

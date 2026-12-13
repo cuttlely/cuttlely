@@ -34,6 +34,7 @@ type AnalystStoreModule = {
             relations?: string[]
             readOnlySql?: boolean
             allowedFunctions?: string
+            capturePageColumns?: (fields: { name: string; type: string }[]) => void
             pinned?: Record<string, unknown> | null
         }
     ) => Promise<unknown>
@@ -878,6 +879,8 @@ class PostgreSQL_MCP implements INode {
                                 relations,
                                 readOnlySql: true,
                                 allowedFunctions,
+                                // Server-only callback. Keep RowDescription out of normal model/tool responses.
+                                capturePageColumns: options.captureDashflowColumns,
                                 pinned: { entry, args: raw, tool: name }
                             }
                         )

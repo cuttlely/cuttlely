@@ -12,7 +12,7 @@ Qualify the explicit missing-sample approval on the final source, merge through 
 
 ## Current release work
 
-[Cuttlely 2.1.1](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.1) is the current stable release. [Cuttlely 2.1.0](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.0) at `dbda1741` remains the Grasp Dashflows feature release. Follow the [protected-branch release process](../../docs/releases.md#prepare-on-a-fresh-ci-runner) for publication.
+[Cuttlely 2.1.1](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.1) at `0d014fb8` is the current stable release and includes the Box connector for [#665](https://github.com/cuttlely/cuttlely/issues/665). [Cuttlely 2.1.0](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.0) at `dbda1741` introduced Grasp Dashflows. Follow the [protected-branch release process](../../docs/releases.md#prepare-on-a-fresh-ci-runner) for publication.
 
 [Cuttlely 2.0.2](https://github.com/cuttlely/cuttlely/releases/tag/v2.0.2) is published at canonical main `bed83dd0`, including the normally merged file-completion and PNG/PDF follow-ups in [#640](https://github.com/cuttlely/cuttlely/pull/640). Canonical full verification passed all 30 stages; exact-tree required CI, actual security summary and physical image suites passed. The stable image and both npm packages are public and source-verified. The intended stable-image deployment reached healthy 2.0.2 startup. Evidence and its limits are recorded in [STATUS](./STATUS.md).
 
