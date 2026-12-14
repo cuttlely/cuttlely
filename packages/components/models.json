@@ -2235,6 +2235,7 @@
                 {
                     "label": "Qwen/Qwen4-Max",
                     "name": "Qwen/Qwen4-Max",
+                    "description": "Passthrough: streaming required; org admin must enable Prompt storage and Passthrough models (ZDR off; prompts/responses stored and sent to a third-party provider)",
                     "input_cost": 1.5e-6,
                     "output_cost": 4.5e-6
                 },
@@ -2259,24 +2260,28 @@
                 {
                     "label": "Qwen/Qwen3.7-Plus",
                     "name": "Qwen/Qwen3.7-Plus",
+                    "description": "Passthrough: streaming required; org admin must enable Prompt storage and Passthrough models (ZDR off; prompts/responses stored and sent to a third-party provider)",
                     "input_cost": 3.2e-7,
                     "output_cost": 1.28e-6
                 },
                 {
                     "label": "Qwen/Qwen3.8-Flash",
                     "name": "Qwen/Qwen3.8-Flash",
+                    "description": "Passthrough: streaming required; org admin must enable Prompt storage and Passthrough models (ZDR off; prompts/responses stored and sent to a third-party provider)",
                     "input_cost": 1.5e-7,
                     "output_cost": 4.7e-7
                 },
                 {
                     "label": "Qwen/Qwen3.7-Max",
                     "name": "Qwen/Qwen3.7-Max",
+                    "description": "Passthrough: streaming required; org admin must enable Prompt storage and Passthrough models (ZDR off; prompts/responses stored and sent to a third-party provider)",
                     "input_cost": 2.5e-6,
                     "output_cost": 7.5e-6
                 },
                 {
                     "label": "Qwen/Qwen3.6-Plus",
                     "name": "Qwen/Qwen3.6-Plus",
+                    "description": "Passthrough: streaming required; org admin must enable Prompt storage and Passthrough models (ZDR off; prompts/responses stored and sent to a third-party provider)",
                     "input_cost": 5e-7,
                     "output_cost": 3e-6
                 },
@@ -2769,6 +2774,7 @@
                 {
                     "label": "Qwen/Qwen4-Max",
                     "name": "Qwen/Qwen4-Max",
+                    "description": "Passthrough: streaming required; org admin must enable Prompt storage and Passthrough models (ZDR off; prompts/responses stored and sent to a third-party provider)",
                     "input_cost": 1.5e-6,
                     "output_cost": 4.5e-6
                 },
@@ -2793,24 +2799,28 @@
                 {
                     "label": "Qwen/Qwen3.7-Plus",
                     "name": "Qwen/Qwen3.7-Plus",
+                    "description": "Passthrough: streaming required; org admin must enable Prompt storage and Passthrough models (ZDR off; prompts/responses stored and sent to a third-party provider)",
                     "input_cost": 3.2e-7,
                     "output_cost": 1.28e-6
                 },
                 {
                     "label": "Qwen/Qwen3.8-Flash",
                     "name": "Qwen/Qwen3.8-Flash",
+                    "description": "Passthrough: streaming required; org admin must enable Prompt storage and Passthrough models (ZDR off; prompts/responses stored and sent to a third-party provider)",
                     "input_cost": 1.5e-7,
                     "output_cost": 4.7e-7
                 },
                 {
                     "label": "Qwen/Qwen3.7-Max",
                     "name": "Qwen/Qwen3.7-Max",
+                    "description": "Passthrough: streaming required; org admin must enable Prompt storage and Passthrough models (ZDR off; prompts/responses stored and sent to a third-party provider)",
                     "input_cost": 2.5e-6,
                     "output_cost": 7.5e-6
                 },
                 {
                     "label": "Qwen/Qwen3.6-Plus",
                     "name": "Qwen/Qwen3.6-Plus",
+                    "description": "Passthrough: streaming required; org admin must enable Prompt storage and Passthrough models (ZDR off; prompts/responses stored and sent to a third-party provider)",
                     "input_cost": 5e-7,
                     "output_cost": 3e-6
                 },
