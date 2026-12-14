@@ -243,10 +243,11 @@ The run ends with a timing table of the steps that ran, slowest first, and `.ver
 
 Verification gives its subprocesses a private temporary directory and removes only that run's files after completion or failure. On Linux, Python 3 supervises the run's descendants so detached test servers stop before cleanup. Jest files and the standalone CLI, startup and harness fixtures also clean their own temporary scopes. Existing temporary folders and concurrent runs are preserved; `.verify/` reports remain in the checkout.
 
-Two checks guard what a pull request can add:
+Three checks guard what a pull request can add:
 
 -   **Media size.** An image or video file over 5 MB fails `pnpm verify` (including `--fast` and the pre-push hook) and the required `lint` CI job. Compress it or host it outside the repository. `scripts/media-size.allowlist` lists the large files that were committed before the check. Do not add a new file there. Remove a line when that file is deleted or shrinks under 5 MB; the check fails until you do. Run it alone with `node scripts/media-size.mjs`.
 -   **Proprietary paths.** `extensions/`, `apps/` other than `apps/oss-app/`, and the commercial identity tree are refused by the required `lint` CI job. `pnpm verify` does not run it. Run it locally with `node scripts/proprietary-paths.mjs`.
+-   **Tar reach.** The packages that still depend on `tar`, `@mapbox/node-pre-gyp` and `cmake-js`, and the build settings that keep those paths unreachable, are frozen in `scripts/tar-reach-baseline.json`. A change that widens reachability fails `pnpm verify` (including `--quick`) and the required `lint` CI job. Re-run the review in issues #709 and #711, then update the baseline in the same pull request. Run it alone with `node scripts/check-tar-reach.mjs`.
 
 `pnpm harness:check` is the offline harness check (no model key). `pnpm etl:check` is the offline ETL check. `node harness/check.mjs` and `node etl/check.mjs` still run those checks for one release.
 

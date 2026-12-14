@@ -79,3 +79,15 @@ jobs:
               if: always() && steps.node.outcome == 'success'
               continue-on-error: true
               run: node scripts/health-report.mjs --image cuttlely
+
+    # Forced cold sqlite3 source build (issue #708). Same triggers and change gate as docker-build.
+    sqlite3-source-build:
+        name: sqlite3-source-build
+        needs: changes
+        if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.changes.outputs.code == 'true'
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - run: docker build -f docker/ci/sqlite3-source-build.Dockerfile .

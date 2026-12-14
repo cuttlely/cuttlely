@@ -1,0 +1,22 @@
+diff --git a/deps/extract.js b/deps/extract.js
+index 0e1fb123f4e6f28b9cd43c4a09cffd7ac571f7f0..ffca6fbb5ea3bec05e2006a9da64900e33252e4f 100644
+--- a/deps/extract.js
++++ b/deps/extract.js
+@@ -4,11 +4,12 @@ const path = require("path");
+ const tarball = path.resolve(process.argv[2]);
+ const dirname = path.resolve(process.argv[3]);
+ 
+-tar.extract({
+-    sync: true,
+-    file: tarball,
+-    cwd: dirname,
+-});
++// tar 8 removed the sync option; tar 7 has no extractSync.
++if (typeof tar.extractSync === "function") {
++    tar.extractSync({ file: tarball, cwd: dirname });
++} else {
++    tar.extract({ sync: true, file: tarball, cwd: dirname });
++}
+ 
+ // SQLite >= 3.49 ships a VERSION file that conflicts with the C++20 <version>
+ // header on case-insensitive filesystems (macOS/Windows).

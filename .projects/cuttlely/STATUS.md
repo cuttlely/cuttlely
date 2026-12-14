@@ -1,3 +1,7 @@
+## sqlite3 source-build extract and tar reach guard
+
+[#708](https://github.com/cuttlely/cuttlely/issues/708): patched `sqlite3@6.0.1` `deps/extract.js` so a cold source build removes `VERSION` on both tar 7 and tar 8; added `sqlite3-source-build` CI and the `scripts/check-tar-reach.mjs` baseline guard.
+
 ## Grasp business dashboard authoring
 
 The 2.1.3 release adds [guided dashboard creation and review](../../docs/how-to/dashflows.md#build-a-weekly-review-without-writing-sql), additional views and themes, resizable cards, pages, draft recovery and same-workspace card reuse. The canvas keeps pixel dimensions across saves and portable layouts. Reading grids adapt to screen width. File references produce editable design hints in the browser. Chat questions can be rebuilt against approved sources. Only SQL authors can ask for a new source, then review, preview and explicitly save a tested team version. Meeting briefs select cards and calculations by model and compute findings from displayed rows. Editor comments stay out of both publication formats. Personal weekly email and threshold notifications send a sign-in link only to the eligible owner.

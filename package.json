@@ -199,6 +199,9 @@
             "terser": "^5.51.3",
             "mongodb": "7.10.0",
             "canvas": "-"
+        },
+        "patchedDependencies": {
+            "sqlite3@6.0.1": "patches/sqlite3@6.0.1.patch"
         }
     },
     "packageManager": "pnpm@10.33.4",

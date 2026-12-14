@@ -103,6 +103,7 @@ export const STEPS = [
             path.join(ROOT, 'scripts', 'check-static-ui-image.test.mjs'),
             path.join(ROOT, 'scripts', 'proprietary-paths.test.mjs'),
             path.join(ROOT, 'scripts', 'media-size.test.mjs'),
+            path.join(ROOT, 'scripts', 'check-tar-reach.test.mjs'),
             path.join(ROOT, 'scripts', 'readme-translations.test.mjs'),
             path.join(ROOT, 'scripts', 'etl-list-sqlite.test.mjs'),
             path.join(ROOT, 'packages', 'etl', 'git-url.test.mjs'),
@@ -337,6 +338,13 @@ export const STEPS = [
         fast: true,
         command: process.execPath,
         args: [path.join(ROOT, 'scripts', 'media-size.mjs')]
+    },
+    {
+        // Freeze the tar / node-pre-gyp / cmake-js reachability facts (issues #709 and #711).
+        name: 'tar-reach',
+        fast: true,
+        command: process.execPath,
+        args: [path.join(ROOT, 'scripts', 'check-tar-reach.mjs')]
     },
     {
         name: 'secrets',
