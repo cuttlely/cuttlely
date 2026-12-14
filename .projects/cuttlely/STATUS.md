@@ -26,7 +26,7 @@ Server Metrics is available under SQWD and in Classic administration. An interac
 
 The [image workflow](../../.github/workflows/release-image.yml) stages one digest, runs startup and recovery checks, then promotes and verifies it. These workflow definitions establish no live deployment, new tag or registry receipt.
 
-[Cuttlely 2.1.1](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.1) is the current stable release, tagged at `0d014fb8`. [Cuttlely 2.1.0](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.0) remains the Grasp Dashflows feature release at `dbda1741`. The 2.0.4 and 2.0.2 receipts below remain historical for those releases.
+[Cuttlely 2.1.2](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.2) is the current stable release, tagged at `b7020227`. Its [release PR](https://github.com/cuttlely/cuttlely/pull/704) passed full Node CI, CodeQL, browser, Native distribution, and Docker checks. [Cuttlely 2.1.1](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.1) was tagged at `0d014fb8`. [Cuttlely 2.1.0](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.0) remains the Grasp Dashflows feature release at `dbda1741`. The 2.0.4 and 2.0.2 receipts below remain historical for those releases.
 
 ## Native verification dependencies
 

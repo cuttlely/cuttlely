@@ -30,7 +30,7 @@ Like "cuddly".
 
 ### What is Cuttlely?
 
-Cuttlely 2.1.1 is the current release of the Native Agentic Application Platform. It unites STUDIO — Design, CHROMATA — Execute, ANCHOR — Verify, GRASP — Understand and SQWD — Scale. Cuttlely 2.0.0 introduced this native platform, and CHROMATA has been the execution runtime since then. Cuttlely 1.8.0 and earlier use the Hermes Agent Runtime in the [cuttlely-hermes](https://github.com/cuttlely/cuttlely-hermes) repository. Choose the capabilities your application needs. [Explore the platform](./docs/reference/brand-architecture.md).
+Cuttlely 2.1.2 is the current release of the Native Agentic Application Platform. It unites STUDIO — Design, CHROMATA — Execute, ANCHOR — Verify, GRASP — Understand and SQWD — Scale. Cuttlely 2.0.0 introduced this native platform, and CHROMATA has been the execution runtime since then. Cuttlely 1.8.0 and earlier use the Hermes Agent Runtime in the [cuttlely-hermes](https://github.com/cuttlely/cuttlely-hermes) repository. Choose the capabilities your application needs. [Explore the platform](./docs/reference/brand-architecture.md).
 
 Cuttlely 2.1 brings application design, agent execution, trusted intelligence, business insight and infrastructure together. Dashflows, in Grasp, is on by default. Administrators manage it under **Server Settings → Advanced**. An existing explicit off setting stays off. Its capabilities include:
 
@@ -52,9 +52,13 @@ Cuttlely is open source under Apache-2.0. Cuttlely maintains the native executio
 
 Nothing by default, and no key ships in the repo. If you set your own `POSTHOG_PUBLIC_API_KEY`, usage events go to your PostHog project, and `DISABLE_CUTTLELY_TELEMETRY=true` turns that off.
 
+### What's new in 2.1.2?
+
+Describe a dashboard or an individual card in Grasp and preview the results from a harness. Native servers skip the legacy Hermes warm-up. Operators can set a heap target under **Server Settings → Advanced → Memory**. [Release notes](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.2) · [Dashflows tutorials](./docs/how-to/dashflows-tutorials.md).
+
 ### What's new in 2.1.1?
 
-Cuttlely 2.1.1 is the current release. A stopped Docker container or `npx cuttlely` install starts again in place, and `hash-password > owner.hash` writes only the hash. It adds SQWD Server Metrics and a Box connector. Dashflows stays on by default. Administrators manage it under **Server Settings → Advanced**, and an existing explicit off setting stays off. [Changelog](./CHANGELOG.md#211---2026-12-13).
+A stopped Docker container or `npx cuttlely` install starts again in place, and `hash-password > owner.hash` writes only the hash. It adds SQWD Server Metrics and a Box connector. Dashflows stays on by default. Administrators manage it under **Server Settings → Advanced**, and an existing explicit off setting stays off. [Changelog](./CHANGELOG.md#211---2026-12-13).
 
 ### What's new in 2.1.0?
 

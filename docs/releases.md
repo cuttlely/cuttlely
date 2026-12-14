@@ -1,6 +1,8 @@
 # Releases and support
 
-Version **2.1.1** is the current release. A stopped Docker container or `npx cuttlely` install starts again in place, and `hash-password > owner.hash` writes only the hash. It adds SQWD Server Metrics and a Box connector, and updates glob, minimatch and the MongoDB driver. Dashflows stays on by default. [Changelog](../CHANGELOG.md#211---2026-12-13).
+Version **2.1.2** adds prompt-driven dashboard and card authoring in Grasp. Native instances skip the legacy Hermes warm-up, and operators can configure the server heap target. [Release notes](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.2) · [Memory settings](./how-to/server-settings.md).
+
+Version **2.1.1** fixes in-place restarts and first-owner setup. A stopped Docker container or `npx cuttlely` install starts again in place, and `hash-password > owner.hash` writes only the hash. It adds SQWD Server Metrics and a Box connector, and updates glob, minimatch and the MongoDB driver. Dashflows stays on by default. [Changelog](../CHANGELOG.md#211---2026-12-13).
 
 Version **2.1.0** adds team dashboards in Grasp: a visual card wizard, versioned read-only PostgreSQL datasets and a plain-language AI designer, with period comparisons and figures that trace to saved source evidence. A published dashboard is a frozen, team-scoped snapshot with optional reader filters. Dashflows is on by default. Administrators manage it under Server Settings → Advanced, and an existing explicit off setting stays off. Harness Prime can set the execution mode to Router or Agent, and the bundled model catalog is refreshed. An application database migration adds storage for versioned SQL dataset definitions. [Grasp Dashflows tutorials](./how-to/dashflows-tutorials.md) · [Upgrade guide](./upgrading.md#upgrading-to-210).
 
