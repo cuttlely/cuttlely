@@ -64,7 +64,7 @@ Node 20+ と Docker
 
 [10 分で始める](https://cuttlely.com/quickstart/) · [GitHub でスターを付ける](https://github.com/cuttlely/cuttlely) · [フローをお持ちですか？持ち込めます](https://cuttlely.com/flowise/)
 
-**次回** · **2.1.2 では、Grasp での作成手順とアイドル時のメモリ使用を改善します。** ハーネスを選んでダッシュボードを説明するか、キャンバスにカードを置いて表示したい内容を説明できます。Native サーバーでは Hermes のウォームアップを実行せず、運用者がサーバーのメモリ目標を設定できます。 [Dashflows チュートリアル](./docs/how-to/dashflows-tutorials.md) · [サーバー設定](./docs/how-to/server-settings.md)。
+**2.1.2 では、Grasp での作成手順とアイドル時のメモリ使用を改善します。** ハーネスを選んでダッシュボードを説明するか、キャンバスにカードを置いて表示したい内容を説明できます。Native サーバーでは Hermes のウォームアップを実行せず、運用者がサーバーのメモリ目標を設定できます。 [Dashflows チュートリアル](./docs/how-to/dashflows-tutorials.md) · [サーバー設定](./docs/how-to/server-settings.md)。
 
 **2.1.1 では、再起動後のその場での起動と、ドキュメントどおりの最初のオーナー設定を修正します。** 停止した Docker コンテナや `npx cuttlely` のインストールがクラッシュループせずに再び起動し、`hash-password > owner.hash` はハッシュだけを書き出します。SQWD のサーバーメトリクスと Box コネクターも追加し、セキュリティアドバイザリに対応して glob、minimatch、MongoDB ドライバーを更新します。 [変更履歴](./CHANGELOG.md)。
 
@@ -104,7 +104,7 @@ Node 20+ と Docker
 
 **1.7.6 では、インポートしたエージェントチームの検証とローカルユーザーの管理を改善しました。** **Import & verify** は保存済みクエリの日付・期間・数値のテスト値を安全に選び、未公開の harness は最初の Publish 前に試せます。**User Management** にはパスワード再設定リンク、Disable/Reactivate、**View team access** が加わりました。保留中の招待は正しい状態で表示され、再招待せずにチームのロールを変更できます。[インポートと検証](./docs/how-to/import-verify.md) · [ユーザーとチームの管理](./docs/how-to/users-without-authkit.md)。 [モデルの費用見積もり](./docs/reference/model-list.md)には Together AI Kimi K3 の現在の標準料金を反映しました。
 
-最新の安定版は **2.1.1** です。イメージ `2.1.1` を指定するか、`cuttlely@2.1.1` をインストールしてください。[2.1.1 のリリースノート](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.1) · [変更履歴](./CHANGELOG.md)。
+最新の安定版は **2.1.2** です。イメージ `2.1.2` を指定するか、`cuttlely@2.1.2` をインストールしてください。[2.1.2 のリリースノート](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.2) · [変更履歴](./CHANGELOG.md)。
 
 **1.7.0 はセキュリティ例外リリースです。以前のバージョンからアップグレードする場合は、作業が必要です。** データベース、暗号化キー、設定をバックアップし、ブラウザー管理から締め出されないように、デプロイ前に[オペレーターの指定と復旧](./docs/how-to/instance-operator.md)を読んでください。ホストログのワンタイムコードによる申請、`CUTTLELY_INSTANCE_OPERATOR`、アクセスキーの適用が既定でオフのままであることなど、チェックリストの全体は[アップグレード時の注意](./docs/upgrading.md)（「1.7.0 security-exception upgrade」の節）と[変更履歴](./CHANGELOG.md)にあります。セットアップコードが作成するのは最初のアカウントだけで、ホスト側のローカルサインインがあらかじめオンになっている必要があります（Docker と `npx cuttlely start` は既定でオンにします）。このコードでサービスを設定したり、インスタンスオペレーターを指定したりはできません。[サインイン](./docs/how-to/sign-in.md) · [最初の 10 分](#your-first-10-minutes)。
 

@@ -4,6 +4,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-12-14
+
 ### Added
 
 -   Add the GRASP **Sales overview** dashboard layout with six SQL-backed panels, synthetic training data and destination-tested import instructions. Add a pinned one-command self-host section to the English, Japanese and Korean READMEs and a separate setup guide with a container alternative.
@@ -1397,7 +1399,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.1.1...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.1.2...HEAD
+[2.1.2]: https://github.com/cuttlely/cuttlely/compare/v2.1.1...v2.1.2
 [2.1.1]: https://github.com/cuttlely/cuttlely/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/cuttlely/cuttlely/compare/v2.0.4...v2.1.0
 [2.0.4]: https://github.com/cuttlely/cuttlely/compare/v2.0.3...v2.0.4
