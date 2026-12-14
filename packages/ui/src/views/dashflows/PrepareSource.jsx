@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import PropTypes from 'prop-types'
-import { Dialog, DialogTitle, DialogContent, DialogActions, TextField, Button, Alert, MenuItem } from '@mui/material'
+import { Dialog, DialogTitle, DialogContent, DialogActions, TextField, Button, Alert, MenuItem, Autocomplete } from '@mui/material'
 import SqlConnectionHelp from './SqlConnectionHelp'
+import { connectionName, groupTables, sourceHelp } from './sqlSources'
 import SourceTable from './SourceTable'
 import AiProposalProgress from './AiProposalProgress'
 
@@ -10,6 +11,16 @@ export default function PrepareSource({ client, harness, question, onClose, onSa
     const [attempt, recheck] = useState(0)
     const [relations, setRelations] = useState([])
     const [selection, select] = useState('auto')
+    const [connections, setConnections] = useState([])
+    const tables = useMemo(() => groupTables(connections), [connections])
+    const selected = relations[selection]
+    const table = tables.find((item) => item.relation === selected?.relation)
+    const changeSelection = (nodeId, relation) => {
+        select(relation ? relations.findIndex((r) => r.relation === relation && r.nodeId === nodeId) : 'auto')
+        setDraft(null)
+        setPreview(null)
+        setError('')
+    }
     const [ask, setAsk] = useState(question)
     const [draft, setDraft] = useState(null)
     const [preview, setPreview] = useState(null)
@@ -22,12 +33,14 @@ export default function PrepareSource({ client, harness, question, onClose, onSa
         setDraft(null)
         setPreview(null)
         setRelations([])
+        setConnections([])
         select('auto')
         client
             .get(path, { timeout: 30000 })
             .then(({ data }) => {
                 if (!active) return
                 const allowed = data.connections.flatMap(({ nodeId, relations }) => relations.map((relation) => ({ nodeId, relation })))
+                setConnections(data.connections)
                 setRelations(allowed)
                 if (allowed.length === 1) select(0)
             })
@@ -58,7 +71,8 @@ export default function PrepareSource({ client, harness, question, onClose, onSa
                 path + '/' + operation,
                 operation === 'suggest'
                     ? { ...relations[selection], question: ask }
-                    : { ...draft, nodeId: relations[selection].nodeId, params: [], sampleValues: {} }
+                    : { ...draft, nodeId: relations[selection].nodeId, params: [], sampleValues: {} },
+                { timeout: 240000 }
             )
             if (operation === 'suggest') {
                 setPreview(null)
@@ -72,7 +86,7 @@ export default function PrepareSource({ client, harness, question, onClose, onSa
             } else if (operation === 'preview') setPreview(data)
             else await onSaved(ask, data)
         } catch (e) {
-            setError(e.response?.data?.message || e.message)
+            setError(sourceHelp(e, operation === 'save'))
         } finally {
             setBusy('')
         }
@@ -98,25 +112,45 @@ export default function PrepareSource({ client, harness, question, onClose, onSa
                     }}
                 />
                 {!busy && !relations.length && !error && <SqlConnectionHelp harness={harness} />}
-                {!!relations.length && (
+                {!!tables.length && (
+                    <Autocomplete
+                        disabled={!!busy}
+                        options={tables}
+                        value={table || null}
+                        getOptionLabel={(option) => option.relation}
+                        noOptionsText='No matching approved tables. Clear the search or check another harness.'
+                        onChange={(_, next) => changeSelection(next?.connections[0]?.nodeId, next?.relation)}
+                        renderInput={(params) => (
+                            <TextField
+                                {...params}
+                                label='Approved table'
+                                placeholder='Let the harness choose'
+                                helperText={
+                                    tables.length + ' approved tables and views. Search by name or leave blank for automatic selection.'
+                                }
+                            />
+                        )}
+                    />
+                )}
+                {table && table.connections.length > 1 && (
                     <TextField
                         select
-                        label='Approved table'
+                        label='Connection for this table'
+                        value={selected.nodeId}
                         disabled={!!busy}
-                        value={selection}
-                        onChange={(e) => {
-                            select(e.target.value)
-                            setDraft(null)
-                            setPreview(null)
-                        }}
+                        onChange={(e) => changeSelection(e.target.value, table.relation)}
                     >
-                        <MenuItem value='auto'>Let the harness choose</MenuItem>
-                        {relations.map((item, i) => (
-                            <MenuItem key={i} value={i}>
-                                {item.relation} · {item.nodeId}
+                        {table.connections.map((c) => (
+                            <MenuItem key={c.nodeId} value={c.nodeId}>
+                                {connectionName(c)} · {c.nodeId}
                             </MenuItem>
                         ))}
                     </TextField>
+                )}
+                {table && (
+                    <small>
+                        {table.relation} · {connectionName(table.connections.find((c) => c.nodeId === selected.nodeId))}
+                    </small>
                 )}
                 {draft && (
                     <>
@@ -152,7 +186,13 @@ export default function PrepareSource({ client, harness, question, onClose, onSa
                     </>
                 )}
                 {error && <Alert severity='warning'>{error}</Alert>}
-                {busy && <AiProposalProgress label={busy} detail='Using this team’s approved connection.' />}
+                {busy && (
+                    <AiProposalProgress
+                        label={busy}
+                        detail='Using this team’s approved connection.'
+                        waitHint='Still waiting on a response. Your question is saved in this dialog.'
+                    />
+                )}
             </DialogContent>
             <DialogActions>
                 <Button onClick={onClose} disabled={busy === 'Rechecking and saving the source'}>

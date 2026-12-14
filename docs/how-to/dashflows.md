@@ -126,12 +126,12 @@ Existing saved queries and spreadsheet dashboards work without enabling new SQL 
 
 1. In the same workspace, open the harness and select the specialist's **PostgreSQL MCP** node.
 2. Select a saved read-only credential in **Connect Credential**. Under **Tables and views**, explicitly select at least one approved table or view. An empty selection provides no SQL dataset connection.
-3. Enable **Allow team SQL datasets in Dashflows**. This applies to the entire selection. Use a separate node if authors need a narrower selection.
+3. Under **What it can see**, check **Allow team SQL datasets in Dashflows**. The switch starts on when you add a new Postgres node to a harness. An older or imported node needs an explicit saved grant. The setting applies to every selected table and view. Use a separate node if authors need a narrower selection.
 4. Save and publish the harness. Return to **Dashflows → SQL datasets**, choose the harness and select **Check connections again** if the list was empty.
 
 SQL authoring requires the team's **dashflows:author-sql** grant and the pinned-query feature. If no tables appear, have an admin verify the published node, workspace access to the saved credential and the server setting `CUTTLELY_PINNED_QUERIES`.
 
-In **SQL datasets**, choose the harness and connection. Browse an approved table to see its columns, write a parameterized SELECT with a literal LIMIT, and preview it with sample inputs. Review the typed columns, up to 20 rows, and the source observation date when available. **Test and save version** runs the query again and saves the verified SQL and parameter definitions. Sample input values and preview rows are transient. You can describe what one row represents, identify key columns, and declare numeric measures with units. The editor checks those declarations against the output columns.
+In **SQL datasets**, choose the harness and search for an approved table or view. If the same table appears on several connections, select the right one. Open the table to see its columns, write a parameterized SELECT with a literal LIMIT, and preview it with sample inputs. Review the typed columns, up to 20 rows, and the source observation date when available. **Test and save version** runs the query again and saves the verified SQL and parameter definitions. Sample input values and preview rows are transient. You can describe what one row represents, identify key columns, and declare numeric measures with units. The editor checks those declarations against the output columns.
 
 Designers can select the dataset by title and version in the visual editor or guided card wizard. Each revision is immutable. Saving v2 keeps v1 available for existing cards. Removing the connection grant or changing its credential or query guard makes affected versions unavailable for future runs. Existing frozen publications retain their snapshot lifecycle and audience rules.
 

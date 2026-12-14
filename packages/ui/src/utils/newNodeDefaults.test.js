@@ -28,3 +28,19 @@ describe('new card defaults', () => {
         expect(loaded.nodes[1].data.inputs.mcpActions).toBeUndefined()
     })
 })
+
+it('starts team datasets on only for a newly placed harness Postgres tool that supports them', () => {
+    const node = {
+        name: 'postgreSQLMCP',
+        inputs: { mcpActions: '', allowDashflowDatasets: false },
+        inputParams: [{ name: 'allowDashflowDatasets', type: 'boolean', default: false }]
+    }
+    const placed = withNewNodeDefaults(node, true)
+    expect(placed.inputs.allowDashflowDatasets).toBe(true)
+    expect(placed.inputs.mcpActions).toEqual(NEW_POSTGRES_ACTIONS)
+    expect(node.inputs.allowDashflowDatasets).toBe(false)
+    expect(withNewNodeDefaults(node, false).inputs.allowDashflowDatasets).toBe(false)
+    expect(withNewNodeDefaults({ ...node, inputParams: [] }, true).inputs.allowDashflowDatasets).toBe(false)
+    const flow = normalizeCanvasFlow({ nodes: [{ id: 'pg_a', data: node }], edges: [] }, [])
+    expect(flow.nodes[0].data.inputs.allowDashflowDatasets).toBe(false)
+})

@@ -36,9 +36,20 @@ function bindings(record: any) {
     }
     return result
 }
+// Called only with IDs from the scoped editor inventory. No credential identifiers leave the server.
+export function sameDatasetConnection(record: any, ids: string[]) {
+    const approved = bindings(record)
+    const first = approved.get(ids[0])
+    return !!first && ids.every((id) => approved.get(id)?.binding.credential === first.binding.credential)
+}
+
 async function removeUnreadable(granted: ReturnType<typeof bindings>, workspaceId: string) {
+    // Reuse the credential check only within this workspace request. Keep every node's own query guard.
+    const access = new Map<string, boolean>()
     for (const [id, { binding }] of granted) {
-        if (!(await datasetCredentialReadable(binding.credential, workspaceId))) granted.delete(id)
+        const key = binding.credential
+        if (!access.has(key)) access.set(key, await datasetCredentialReadable(key, workspaceId))
+        if (!access.get(key)) granted.delete(id)
     }
 }
 
@@ -54,7 +65,11 @@ export async function datasetEditor(record: any, workspaceId: string) {
     await removeUnreadable(granted, workspaceId)
     const versions = await (await repository()).find({ where, order: { title: 'ASC', version: 'DESC' } })
     return {
-        connections: Array.from(granted, ([nodeId, { relations }]) => ({ nodeId, relations })),
+        connections: Array.from(granted, ([nodeId, { binding, relations }]) => ({
+            nodeId,
+            ...(typeof binding.label === 'string' && binding.label.trim() ? { label: binding.label.trim().slice(0, 120) } : {}),
+            relations
+        })),
         versions: versions
             .filter((v) => granted.has(v.nodeId) && granted.get(v.nodeId)!.guardHash === v.guardHash)
             .map((v) => {

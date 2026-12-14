@@ -24,6 +24,7 @@ import { normalizeNodeData } from '@/utils/normalizeCanvasFlow'
 import { missingNodeInfo } from '@/utils/missingNode'
 import MissingNodeCard from './MissingNodeCard'
 import { canvasOutputKey } from '@/utils/canvasFieldKey'
+import { canvasInputParams } from '@/utils/postgresPanel'
 import { cardPlugParams } from '@/utils/canvasLook'
 import { cardAccentColor, cardAccentSx, cardSecondaryText } from '@/utils/cardAccent'
 import { needsSync } from '@/utils/edgeRefs'
@@ -189,7 +190,7 @@ const CanvasNode = ({ data }) => {
                                 )}
                                 {!inPanel && (
                                     <>
-                                        {data.inputParams
+                                        {canvasInputParams(data, canvas.componentNodes)
                                             .filter((inputParam) => !inputParam.hidden)
                                             .filter((inputParam) => inputParam.display !== false)
                                             .map((inputParam, index) => (

@@ -3,7 +3,7 @@ import { AppError } from '../../errors/appError'
 import { chatModelAsk } from '../builder/model'
 import harnessesService, { contextFor, loadHarness } from '../harnesses'
 import { designReader, resolveBindings, inventory, previewDesign, selectedSources, shortlist, Selection } from './discovery'
-import { datasetEditor, datasetSchema, withDatasetVersions } from './datasets'
+import { datasetEditor, datasetSchema, sameDatasetConnection, withDatasetVersions } from './datasets'
 
 const instructions = [
     'Propose an editable dashboard using only the selected tested sources.',
@@ -466,7 +466,9 @@ export async function suggestSource(name: string, workspace: string, body: any) 
         )
         if (!options.length) throw new AppError(403, 'No approved tables for this harness.')
         const candidates = shortlist(
-            options.map((o, i) => ({ ...o, name: o.relation, hash: i, params: [] })),
+            // Prefer distinct tables before considering repeated bindings. Preserve the original
+            // connection for each choice and recheck the exact pair in datasetSchema.
+            options.map((o) => ({ ...o, name: o.relation, hash: o.relation, params: [] })),
             body.question
         )
         const choice = await askDesigner(
@@ -479,6 +481,10 @@ export async function suggestSource(name: string, workspace: string, body: any) 
         if (!Number.isInteger(choice.index) || !candidates[choice.index]) throw new AppError(422, 'Select a table manually to continue.')
         nodeId = candidates[choice.index].nodeId
         relation = candidates[choice.index].relation
+        const matching = options.filter((o) => o.relation === relation).map((o) => o.nodeId)
+        if (matching.length > 1 && !sameDatasetConnection(record, matching)) {
+            return { clarification: 'This table exists on different connections. Select the table and the connection to use.' }
+        }
     }
     const schema = await datasetSchema(record, workspace, nodeId, relation)
     const plan = await askDesigner(

@@ -5,11 +5,13 @@ import { Alert, Button, MenuItem, TextField } from '@mui/material'
 import client from '@/api/client'
 import { useConfig } from '@/store/context/ConfigContext'
 import SqlConnectionHelp from './SqlConnectionHelp'
+import { connectionName, sourceHelp } from './sqlSources'
+import AiProposalProgress from './AiProposalProgress'
 import SourceTable from './SourceTable'
 import './dashflows.css'
 
 const empty = { title: '', sql: '', paramsText: '[]', sampleText: '{}', metadataText: '{}', nodeId: '' }
-const message = (error) => error.response?.data?.message || error.message
+const message = sourceHelp
 
 function DatasetForm({ harness }) {
     const path = '/dashflows/datasets/' + encodeURIComponent(harness)
@@ -19,15 +21,19 @@ function DatasetForm({ harness }) {
     const [schema, setSchema] = useState(null)
     const [result, setResult] = useState(null)
     const [error, setError] = useState('')
-    const [busy, setBusy] = useState(false)
+    const [busy, setBusy] = useState('')
+    const [filter, setFilter] = useState('')
     useEffect(() => {
         let active = true
         setCatalog(null)
         setError('')
         client
-            .get(path)
+            .get(path, { timeout: 30000 })
             .then(({ data }) => {
-                if (active) setCatalog(data)
+                if (active) {
+                    setCatalog(data)
+                    if (data.connections.length === 1) setForm((prev) => ({ ...prev, nodeId: data.connections[0].nodeId }))
+                }
             })
             .catch((e) => {
                 if (active) setError(message(e))
@@ -37,12 +43,16 @@ function DatasetForm({ harness }) {
         }
     }, [path, attempt])
     const change = (patch) => {
-        if (patch.nodeId) setSchema(null)
+        if (patch.nodeId) {
+            setSchema(null)
+            setFilter('')
+        }
         setForm({ ...form, ...patch })
         setResult(null)
         setError('')
     }
     const choose = (v) => {
+        setFilter('')
         setSchema(null)
         setForm(
             v
@@ -56,35 +66,39 @@ function DatasetForm({ harness }) {
                       datasetId: v.datasetId,
                       baseVersion: v.version
                   }
-                : empty
+                : { ...empty, nodeId: catalog.connections.length === 1 ? catalog.connections[0].nodeId : '' }
         )
         setResult(null)
         setError('')
     }
     const describe = async (relation) => {
-        setBusy(true)
+        setBusy('Loading columns for ' + relation)
         setError('')
         setSchema(null)
         try {
-            const { data } = await client.get(path + '/schema', { params: { nodeId: form.nodeId, relation } })
+            const { data } = await client.get(path + '/schema', { params: { nodeId: form.nodeId, relation }, timeout: 120000 })
             setSchema(data)
         } catch (e) {
             setError(message(e))
         } finally {
-            setBusy(false)
+            setBusy('')
         }
     }
     const run = async (save) => {
-        setBusy(true)
+        setBusy(save ? 'Testing and saving a team dataset' : 'Checking the query and loading a preview')
         setError('')
         try {
             const { paramsText, sampleText, metadataText, ...rest } = form
-            const { data } = await client.post(path + (save ? '/save' : '/preview'), {
-                ...rest,
-                metadata: JSON.parse(metadataText),
-                params: JSON.parse(paramsText),
-                sampleValues: JSON.parse(sampleText)
-            })
+            const { data } = await client.post(
+                path + (save ? '/save' : '/preview'),
+                {
+                    ...rest,
+                    metadata: JSON.parse(metadataText),
+                    params: JSON.parse(paramsText),
+                    sampleValues: JSON.parse(sampleText)
+                },
+                { timeout: 240000 }
+            )
             if (save) {
                 setForm({ ...form, datasetId: data.datasetId, baseVersion: data.version })
                 const version = {
@@ -98,24 +112,30 @@ function DatasetForm({ harness }) {
             }
             setResult({ ...data, saved: save })
         } catch (e) {
-            setError(message(e))
+            setError(message(e, save))
             setResult(null)
         } finally {
-            setBusy(false)
+            setBusy('')
         }
     }
     const versionKey = (v) => v.datasetId + ':' + v.version
     const connection = catalog?.connections.find((c) => c.nodeId === form.nodeId)
+    const visible = connection?.relations.filter((r) => r.toLowerCase().includes(filter.trim().toLowerCase())) || []
     return (
         <section className='df-form'>
-            {error && <Alert severity='error'>{error}</Alert>}
+            {error && (
+                <Alert severity='error' action={!catalog && <Button onClick={() => recheck((n) => n + 1)}>Retry</Button>}>
+                    {error}
+                </Alert>
+            )}
+            {!catalog && !error && <AiProposalProgress label='Checking approved connections' />}
             {catalog && (
                 <>
                     <TextField
                         select
                         label='Dataset version'
+                        disabled={!!busy}
                         value={form.datasetId ? form.datasetId + ':' + form.baseVersion : ''}
-                        disabled={busy}
                         onChange={(e) => choose(catalog.versions.find((v) => versionKey(v) === e.target.value))}
                     >
                         <MenuItem value=''>New dataset</MenuItem>
@@ -133,36 +153,54 @@ function DatasetForm({ harness }) {
                     ) : (
                         <>
                             <TextField
-                                disabled={busy}
+                                disabled={!!busy}
                                 label='Dataset title'
                                 value={form.title}
                                 onChange={(e) => change({ title: e.target.value })}
                             />
                             <TextField
-                                disabled={busy || !!form.datasetId}
+                                disabled={!!busy || !!form.datasetId}
                                 select
                                 label='Approved connection'
+                                helperText={
+                                    connection
+                                        ? connection.relations.length + ' approved tables and views.'
+                                        : 'Choose the connection for this dataset.'
+                                }
                                 value={form.nodeId}
                                 onChange={(e) => change({ nodeId: e.target.value })}
                             >
                                 {catalog.connections.map((c) => (
                                     <MenuItem key={c.nodeId} value={c.nodeId}>
-                                        {c.nodeId}
+                                        {connectionName(c)} · {c.nodeId}
                                     </MenuItem>
                                 ))}
                             </TextField>
                             {connection && (
                                 <details>
                                     <summary>Approved tables and views</summary>
-                                    <ul>
-                                        {connection.relations.map((r) => (
+                                    <TextField
+                                        size='small'
+                                        label='Find a table or view'
+                                        value={filter}
+                                        onChange={(e) => setFilter(e.target.value)}
+                                    />
+                                    <ul style={{ maxHeight: 220, overflowY: 'auto' }}>
+                                        {!visible.length && <li>No matching tables. Clear the search to see all approved tables.</li>}
+                                        {visible.map((r) => (
                                             <li key={r}>
-                                                <Button disabled={busy} onClick={() => describe(r)}>
+                                                <Button disabled={!!busy} onClick={() => describe(r)}>
                                                     {r}
                                                 </Button>
                                             </li>
                                         ))}
                                     </ul>
+                                    {busy.startsWith('Loading') && (
+                                        <AiProposalProgress
+                                            label={busy}
+                                            waitHint='Still waiting for the database. Your SQL is unchanged.'
+                                        />
+                                    )}
                                     {schema && (
                                         <p>
                                             {schema.name} · {schema.columns.join(', ')}
@@ -171,7 +209,7 @@ function DatasetForm({ harness }) {
                                 </details>
                             )}
                             <TextField
-                                disabled={busy}
+                                disabled={!!busy}
                                 label='Read-only SQL'
                                 multiline
                                 minRows={5}
@@ -179,36 +217,45 @@ function DatasetForm({ harness }) {
                                 onChange={(e) => change({ sql: e.target.value })}
                                 helperText='Write a SELECT with a literal LIMIT. Use :name for a typed parameter.'
                             />
-                            <TextField
-                                disabled={busy}
-                                label='Typed parameters (JSON)'
-                                multiline
-                                value={form.paramsText}
-                                onChange={(e) => change({ paramsText: e.target.value })}
-                            />
-                            <TextField
-                                disabled={busy}
-                                label='Preview values (JSON)'
-                                multiline
-                                value={form.sampleText}
-                                onChange={(e) => change({ sampleText: e.target.value })}
-                            />
-                            <TextField
-                                disabled={busy}
-                                label='Dataset metadata (JSON)'
-                                helperText='Optional grain, key column names, and measures. Each measure has a field and a unit of currency, percent, count, or number.'
-                                multiline
-                                value={form.metadataText}
-                                onChange={(e) => change({ metadataText: e.target.value })}
-                            />
+                            <details key={form.datasetId || 'new'} open={!!form.datasetId}>
+                                <summary>Optional inputs · parameters, sample values and metadata</summary>
+                                <TextField
+                                    disabled={!!busy}
+                                    label='Typed parameters (JSON)'
+                                    multiline
+                                    value={form.paramsText}
+                                    onChange={(e) => change({ paramsText: e.target.value })}
+                                />
+                                <TextField
+                                    disabled={!!busy}
+                                    label='Preview values (JSON)'
+                                    multiline
+                                    value={form.sampleText}
+                                    onChange={(e) => change({ sampleText: e.target.value })}
+                                />
+                                <TextField
+                                    disabled={!!busy}
+                                    label='Dataset metadata (JSON)'
+                                    helperText='Optional grain, key column names, and measures. Each measure has a field and a unit of currency, percent, count, or number.'
+                                    multiline
+                                    value={form.metadataText}
+                                    onChange={(e) => change({ metadataText: e.target.value })}
+                                />
+                            </details>
+                            {busy && !busy.startsWith('Loading') && (
+                                <AiProposalProgress
+                                    label={busy}
+                                    waitHint='This check is taking longer than usual. Wait for confirmation before trying again.'
+                                />
+                            )}
                             <div>
                                 <Button
-                                    disabled={busy || !form.nodeId || !form.title.trim() || !form.sql.trim()}
+                                    disabled={!!busy || !form.nodeId || !form.title.trim() || !form.sql.trim()}
                                     onClick={() => run(false)}
                                 >
                                     Preview SQL
                                 </Button>
-                                <Button disabled={busy || !result || result.saved} onClick={() => run(true)}>
+                                <Button disabled={!!busy || !result || result.saved} onClick={() => run(true)}>
                                     Test and save version
                                 </Button>
                             </div>

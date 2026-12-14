@@ -1,5 +1,6 @@
 import PropTypes from 'prop-types'
 import { useState } from 'react'
+import { useSelector } from 'react-redux'
 import { Alert, Box, Button, Divider, Typography } from '@mui/material'
 
 import NodeInputHandler from './NodeInputHandler'
@@ -98,7 +99,8 @@ const PostgresPanelSections = ({ node, readOnly = false }) => {
     const [, redraw] = useState(0)
     const { mode, loading, retry } = useAnalystMode(data, true)
     // In sandbox mode the server keeps its own tables, so there is nothing to tick.
-    const groups = postgresGroups(data, { hide: mode === 'sandbox' ? ['analystRelations'] : [] })
+    const catalog = useSelector((state) => state.canvas.componentNodes)
+    const groups = postgresGroups(data, { catalog, hide: mode === 'sandbox' ? ['analystRelations'] : [] })
     const [open, setOpen] = useState(() => Object.fromEntries(groups.map((group) => [group.key, !group.collapsed])))
 
     return groups.map((group) => {
