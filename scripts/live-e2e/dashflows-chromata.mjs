@@ -165,6 +165,7 @@ const previews = (cards) =>
 let draft
 const writes = []
 const requests = []
+let interruptFirstPreview = !output
 await page.addInitScript(() => {
     localStorage.setItem('isAuthenticated', 'true')
     localStorage.setItem('isDarkMode', 'true')
@@ -203,6 +204,10 @@ await page.route('**/api/v1/**', async (route) => {
     if (path === '/dashflows/sources') json = [{ name: 'Analyst' }, { name: 'Unassigned', orphaned: true }]
     if (path === '/dashflows/sources/Analyst') json = { sources: [source, monthly] }
     if (path === '/dashflows/proposal') {
+        if (interruptFirstPreview) {
+            interruptFirstPreview = false
+            return route.fulfill({ status: 503, json: { message: 'Synthetic temporary outage' } })
+        }
         const body = req.postDataJSON()
         requests.push(body)
         const breakdown = body.mode === 'breakdown'
@@ -246,7 +251,14 @@ try {
     await beat('start', 'Start with a decision. Choose a team harness or use a guided example.', 2600)
     await click(page.getByRole('button', { name: /Weekly GTM review/ }))
     await beat('prompt', 'Select Weekly GTM review. Edit the question to fit your meeting.', 3100)
+    const questionBeforePreview = await page.getByLabel('Dashboard request').inputValue()
     await click(button('Preview dashboard'))
+    if (!output) {
+        await button('Retry preview').waitFor()
+        assert.equal(await page.getByLabel('Dashboard request').inputValue(), questionBeforePreview)
+        assert.equal(writes.length, 0)
+        await click(button('Retry preview'))
+    }
     await beat('discovery', 'Preview checks approved sources before you save anything.', 1200)
     await button('Save personal draft & load').waitFor()
     assert.equal(requests[0].discover, true)

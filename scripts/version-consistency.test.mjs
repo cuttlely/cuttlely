@@ -303,3 +303,11 @@ test('release PRs carry the source version through RC and stable handoffs withou
     assert.equal(releaseDocText(file, note(preview), preview, '2.4.0', EXPECTED), note('2.4.0'))
     assert.throws(() => releaseDocText(file, note(STALE), EXPECTED, preview), /handoff/)
 })
+
+test('the release updates quick-start CLI commands without rewriting older release notes', () => {
+    for (const file of ['README.md', 'README.ja.md', 'README.ko.md']) {
+        const commands = ['start', 'logs', 'stop'].map((action) => 'npx cuttlely@2.3.4 ' + action).join('\n')
+        const sample = commands + '\n## New in 2.3.3\nnpx cuttlely@2.3.3 start'
+        assert.equal(releaseDocText(file, sample, '2.3.4', '2.3.5'), sample.replaceAll('@2.3.4', '@2.3.5'))
+    }
+})

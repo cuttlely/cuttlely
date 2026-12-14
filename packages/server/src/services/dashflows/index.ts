@@ -30,22 +30,30 @@ async function uploadedSnapshot(definition: any, workspace: string, actor?: stri
     }
 }
 
-async function checkedDashboard(input: unknown, workspace: string) {
+async function checkedDashboard(input: unknown, workspace: string, previous?: unknown) {
     const mod = await runtime()
     const definition = mod.validateDefinition(input)
     const record = await withDatasetVersions(await harnessesService.getHarness(definition.harness, workspace), workspace, definition.cards)
-    // A missing or stale source keeps the existing 409 and never reaches the binding check.
-    // Reads, refresh and published snapshots do not call validateBindings, so a dashboard
-    // saved earlier still opens until someone saves it again.
     const items = mod.catalog(record)
-    for (const card of definition.cards) {
-        const item = items.find((entry: { key?: string; hash?: string }) => entry.key === card.source)
-        if (!item) throw new AppError(409, 'This tested source is no longer available. Select and test the source again.')
-        if (item.hash !== card.hash) throw new AppError(409, 'The tested source changed. Select it again.')
-    }
     const read = designReader(mod, record)
-    const resolved = await resolveBindings(mod, record, definition, items, read)
-    const problems = mod.validateBindings(definition, resolved)
+    // Recheck current pins and arguments. Only unchanged dynamic bindings may
+    // reuse the previous validation instead of executing SQL to discover columns.
+    const layoutOnly = previous && mod.sameDashboardData(previous, definition)
+    const cards = []
+    for (const card of definition.cards) {
+        const bindings = [card, card.lookup].filter(Boolean).map((ref) => {
+            const item = items.find((entry: { key: string }) => entry.key === ref.source)
+            if (!item) throw new AppError(409, 'This tested source is no longer available. Select and test the source again.')
+            if (item.hash !== ref.hash) throw new AppError(409, 'The tested source changed. Select it again.')
+            return { item, params: ref.params }
+        })
+        if (layoutOnly && bindings.some(({ item }) => !item.columns.length)) {
+            for (const { item, params } of bindings) mod.checkSourceArguments(item, params)
+        } else cards.push(card)
+    }
+    const checked = { ...definition, cards }
+    const resolved = await resolveBindings(mod, record, checked, items, read)
+    const problems = mod.validateBindings(checked, resolved)
     if (problems.length) {
         const error = new AppError(422, problems.map((problem: { message: string }) => problem.message).join(' '))
         error.problems = problems
@@ -57,9 +65,15 @@ async function checkedDashboard(input: unknown, workspace: string) {
 export async function saveDashboard(req: Request, workspace: string) {
     const file = isUpload(req.body.definition?.harness)
     const mod = await runtime()
+    const store = mod.dashStore()
+    const before = req.params.id ? await store.get(req.params.id, workspace) : undefined
+    // Reject obsolete requests before discovery. The store repeats both checks atomically.
+    if (before && before.revision !== req.body.revision)
+        throw new AppError(409, 'The dashboard changed. Check the latest draft before saving.')
+    if (before?.refreshing) throw new AppError(409, 'The dashboard is refreshing. Save again when it finishes.')
     const definition = file
         ? mod.validateDefinition(req.body.definition)
-        : (await checkedDashboard(req.body.definition, workspace)).definition
+        : (await checkedDashboard(req.body.definition, workspace, before?.definition)).definition
     if (file) await uploadedSnapshot(definition, workspace, req.user?.apiKeyId ? undefined : req.user?.id)
     if (definition.delivery) {
         if (req.user?.apiKeyId) throw new AppError(403, 'Sign in to schedule email.')
@@ -67,10 +81,9 @@ export async function saveDashboard(req: Request, workspace: string) {
         if (!smtpReady())
             throw new AppError(422, 'Email is not configured. Disable the email option or ask the administrator to configure SMTP.')
     }
-    const store = mod.dashStore()
-    const before = req.params.id ? (await store.get(req.params.id, workspace)).definition.audience : undefined
     const saved = await store.save(req.params.id || null, workspace, req.user!.id, definition, req.body.revision)
-    if (JSON.stringify(before) !== JSON.stringify(definition.audience)) await auditDashboard(req, workspace, saved.id, 'change-audience')
+    if (JSON.stringify(before?.definition.audience) !== JSON.stringify(definition.audience))
+        await auditDashboard(req, workspace, saved.id, 'change-audience')
     return saved
 }
 

@@ -6,6 +6,10 @@ Read the release's entry in the [changelog](../CHANGELOG.md) first. Anything you
 
 On the starting page after an in-place restart, liveness can already answer 200 while sign-in and `/api` still answer 503. Wait for startup to finish before signing in or calling the API.
 
+## Upgrading to 2.1.4
+
+Review the table selection when adding a Postgres (MCP) node to a harness. **Allow team SQL datasets in Dashflows** starts on for newly placed nodes. At publication, team SQL authors can use the approved selection with a readable saved credential. Turn the switch off before publishing if the connection is only for the harness. Upgrading alone grants no additional access on existing nodes.
+
 ## Upgrading to 2.1.0
 
 An application database migration adds storage for versioned SQL dataset definitions. Dashflows moves from Experimental to **Server Settings → Advanced** and defaults to enabled. Existing explicit off settings continue to disable it. If your instance previously relied on the old default and should keep dashboards disabled, set `CUTTLELY_DASH_FLOWS=false` before upgrading. Enabling the feature makes existing publications accessible to their configured audiences and allows eligible scheduled draft refreshes to resume. [Dashflows administration and getting started](./how-to/dashflows.md#getting-started).

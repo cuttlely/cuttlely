@@ -508,6 +508,7 @@ export async function describeDatasetRelation(workspaceId: string, node: any, re
     const { store } = await loadRuntime()
     try {
         const schema = await store.describeAnalystUrlRelation(postgresUrl, { name: relation }, guard.relations, {
+            metadataOnly: true,
             timeoutMs: guard.limits.timeoutMs,
             readOnlySql: true,
             allowedFunctions: guard.allowedFunctions

@@ -1,5 +1,5 @@
 import { scopeReady } from './dashflow-audience.mjs'
-import { currentDefinition, revisionHistory, saveRevision, needsOpenRefresh } from './dashflow-revisions.mjs'
+import { sameDashboardData, currentDefinition, revisionHistory, saveRevision, needsOpenRefresh } from './dashflow-revisions.mjs'
 // Dash Flows in the application's Postgres database (CUTTLELY_APP_DATABASE_STORES, #516).
 // The server hands over a source: { dialect, query(sql, params) -> rows, transaction(fn(tx)) }.
 // Tests build the same shape from a plain pg pool, so this module never imports the server.
@@ -308,9 +308,12 @@ function postgresDashStore(source) {
                     if (currentDefinition(old).archived) fail('Restore this dashboard before editing.', 409)
                     if (JSON.parse(old.definition).visibility !== definition.visibility) fail('Create a copy to change visibility.', 409)
                     if (definition.visibility === 'personal' && old.owner !== editor) fail('Dashboard not found.', 404)
+                    const keepSnapshot = sameDashboardData(currentDefinition(old), definition)
                     // owner stays the creator. The person saving is recorded as last_editor.
                     const changed = await q(
-                        `UPDATE ${S}.dash_flow SET definition=$1,last_editor=$2,revision=revision+1,snapshot=NULL,error=NULL,next_refresh=0
+                        `UPDATE ${S}.dash_flow SET definition=$1,last_editor=$2,revision=revision+1${
+                            keepSnapshot ? '' : ',snapshot=NULL,error=NULL,next_refresh=0'
+                        }
                         WHERE id=$3 AND workspace=$4 AND revision=$5 AND lease_until<=$6 RETURNING id`,
                         [saveRevision(old, definition), editor, id, workspace, revision ?? null, Date.now()]
                     )

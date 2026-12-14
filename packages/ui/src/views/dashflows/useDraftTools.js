@@ -6,9 +6,11 @@ export function useDraftTools({ key, definition, revision, dirty, restore }) {
     const [future, setFuture] = useState([])
     const [saved, setSaved] = useState(false)
     const [backup, setBackup] = useState(null)
+    const [olderCopy, setOlderCopy] = useState(null)
     const clear = () => {
         setSaved(false)
         setBackup(null)
+        setOlderCopy(null)
         if (key)
             try {
                 sessionStorage.removeItem(key)
@@ -23,12 +25,15 @@ export function useDraftTools({ key, definition, revision, dirty, restore }) {
     useEffect(() => {
         reset()
         setBackup(null)
+        setOlderCopy(null)
         setSaved(false)
         if (!key) return
         try {
             const item = JSON.parse(sessionStorage.getItem(key))
-            if (item && item.revision === revision && Date.now() - item.at < 86400000 && Array.isArray(item.definition?.cards))
-                setBackup(item.definition)
+            if (item && Date.now() - item.at < 86400000 && Array.isArray(item.definition?.cards) && !item.definition.audience) {
+                if (item.revision === revision) setBackup(item.definition)
+                else if (item.revision < revision) setOlderCopy(item.definition)
+            }
         } catch {
             /* Recovery is optional. */
         }
@@ -50,6 +55,7 @@ export function useDraftTools({ key, definition, revision, dirty, restore }) {
     }, [definition, key, dirty, revision, backup])
     return {
         saved,
+        olderCopy,
         clear,
         reset,
         backup,

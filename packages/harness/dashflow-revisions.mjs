@@ -1,3 +1,21 @@
+import { isDeepStrictEqual } from 'node:util'
+
+// Apply only to validated definitions. New fields invalidate the data by default.
+function dataDefinition(definition) {
+    const { cards, ...rest } = definition
+    for (const key of ['title', 'theme', 'accent']) delete rest[key]
+    const bindings = cards.map((card) => {
+        const binding = { ...card }
+        for (const key of ['title', 'x', 'y', 'width', 'height', 'size']) delete binding[key]
+        return binding
+    })
+    return { ...rest, cards: bindings }
+}
+
+export function sameDashboardData(previous, next) {
+    return isDeepStrictEqual(dataDefinition(previous), dataDefinition(next))
+}
+
 // Definition revisions travel with a dashboard during a side-store move.
 // History is internal and must never be included in previews, publications or templates.
 export function currentDefinition(row) {

@@ -923,7 +923,7 @@ const Canvas = () => {
                 id: newNodeId,
                 position: placed,
                 type: nodeData.type !== 'StickyNote' ? 'customNode' : 'stickyNote',
-                data: withNewNodeDefaults(initNode(nodeData, newNodeId))
+                data: withNewNodeDefaults(initNode(nodeData, newNodeId), isHarnessCanvas)
             }
 
             setSelectedNode(newNode)
@@ -953,7 +953,7 @@ const Canvas = () => {
             }
         },
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [reactFlowInstance]
+        [reactFlowInstance, isHarnessCanvas]
     )
 
     const onPlaceNode = useCallback(

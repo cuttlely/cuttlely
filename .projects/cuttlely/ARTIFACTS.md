@@ -1,3 +1,8 @@
+## Dashflow draft save and recovery checks
+
+-   `packages/harness/dashflows-route.mjs` exercises a twelve-card draft on SQLite and PostgreSQL. It counts source calls for layout edits, stale revisions, refresh locks and a changed query parameter. `packages/harness/dashflows.test.mjs` checks that presentation edits preserve the snapshot and that publication stays frozen.
+-   `packages/ui/src/views/dashflows/draftSave.test.js` covers lost replies, a single guarded retry for separate presentation edits and conflicts. `scripts/live-e2e/dashflows-ui.mjs` exercises progress, lost replies, edits in another tab, recovery as a personal copy after reload and account health button contrast with synthetic data.
+
 ## GRASP sales sample and self-host setup
 
 -   [Self-host guide](../../docs/how-to/self-host.md) documents the pinned Docker-backed npm launcher, port, volume, first account, password-hash setup, stop/start and direct container alternative. Only the opening self-host section changes in the English, Japanese and Korean READMEs.
@@ -55,6 +60,7 @@
 ## Prebuilt Render deployment
 
 -   `render.yaml` selects the published stable application image with `runtime: image` and explicit deployment, retaining the existing service, database, disk, environment and health settings.
+-   `scripts/version-consistency.mjs` updates the pinned start, logs and stop examples in the English, Japanese and Korean READMEs. The platform introduction reads the same stable version as the website hero through `website/scripts/release-version.mjs`.
 -   `scripts/version-consistency.mjs`, its fixtures and `scripts/release.test.mjs` promote the image pin during canonical stable release preparation while preserving it for prereleases. `scripts/render-blueprint.mjs` validates the standard pin and deployment settings without requiring a local Dockerfile. These are structural checks, not publication or runtime evidence.
 -   `docs/how-to/render.md`, the native runtime/from-source guides, `docs/upgrading.md` and `CHANGELOG.md` cover version/digest selection, existing-service source conversion, retained state and execution verification. Controlled linked-pin updates require Blueprint Auto Sync disabled and reviewed Manual sync after image qualification; service auto-deploy settings do not gate Blueprint sync. Custom operator digest deployments remain separate from the repository’s standard version pin.
 
@@ -401,8 +407,17 @@ Answer table sorting: `packages/chat-widget/src/tables.js` owns the shared row-i
 
 -   `packages/harness/run-budget.test.mjs`: dependency-aware timeout replies, independent successes, and completed deliverables surviving handoff timeout.
 
+## Workspace navigation
+
+-   `packages/ui/src/views/workspace-ui/toolGroups.js` groups visible tools by task. `WorkspaceTools.jsx` renders the shortcuts. `SqwdOverview.jsx` separates service health, operator settings and permitted tools. The navigation, grouping, contrast and status tests live beside these files.
+
 ## Dashflows
 
+-   `packages/ui/src/utils/newNodeDefaults.js` enables team SQL datasets when placing a new PostgreSQL MCP node on a harness. `postgresPanel.js` exposes the current switch on older nodes without changing saved grants. `sqlSources.js` groups approved tables by name while retaining each node ID. The server checks each workspace credential and table selection before reading metadata.
+
+-   `packages/ui/src/views/dashflows/reportStarters.js` defines renewal risk, past churn and action reports. Its tests cover source selection, date boundaries and preview help. `scripts/live-e2e/dashflows-chromata.mjs` exercises retry after a simulated outage.
+-   `packages/ui/src/views/dashflows/SqlConnectionHelp.jsx` shows the published PostgreSQL node requirements in both SQL setup screens. `business.test.js` checks connection discovery after setup without losing the question.
+-   `website/public/media/grasp/` contains four narrated walkthroughs and their English captions. `website/README.md` documents the narration source.
 -   `docs/how-to/dashflows-tutorials.md` walks through a synthetic sales dashboard, AI edits, dataset preparation and evidence drilldown.
 
 -   `docs/how-to/dashflows.md`: builder, source contracts, refresh, team publication and operating limits.
@@ -411,7 +426,7 @@ Answer table sorting: `packages/chat-widget/src/tables.js` owns the shared row-i
 -   `packages/server/src/services/dashflows/` and `routes/dashflows/`: authenticated workspace API and schedule polling.
 -   `packages/ui/src/views/dashflows/`: canvas, source binding, evidence, team view and source-field preset.
 
--   `scripts/live-e2e/dashflows-ui.mjs`: Chromium acceptance with synthetic fixtures, including account report action and period filtering.
+-   `scripts/live-e2e/dashflows-ui.mjs`: Chromium acceptance with synthetic fixtures, including the account report button contrast check, signed-in and public report runs, and period filtering.
 -   `docs/images/dashflows/supreme-showcase.png`: synthetic-data showcase of the implemented canvas.
 
 ## Access keys

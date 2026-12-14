@@ -9,7 +9,12 @@ jest.mock('../credentials', () => ({
     __esModule: true,
     default: { assertCredentialInWorkspace: mockAssertCredential, getAllCredentials: mockListKeys }
 }))
-jest.mock('./datasets', () => ({ withDatasetVersions: jest.fn(), datasetSchema: jest.fn(), datasetEditor: jest.fn() }))
+jest.mock('./datasets', () => ({
+    withDatasetVersions: jest.fn(),
+    datasetSchema: jest.fn(),
+    datasetEditor: jest.fn(),
+    sameDatasetConnection: jest.fn()
+}))
 jest.mock('../harnesses', () => ({
     __esModule: true,
     default: { getHarness: jest.fn() },
@@ -285,6 +290,27 @@ it('selects a source only within the approved connection inventory and rechecks 
         relation: 'demo.sales'
     })
     expect(datasetSchema).toHaveBeenCalledWith(teamHarness, 'A', 'approved', 'demo.sales')
+})
+
+it('collapses duplicate tables in discovery but asks before choosing between different connections', async () => {
+    const { datasetEditor, datasetSchema, sameDatasetConnection } = await import('./datasets')
+    const { suggestSource } = await import('./proposal')
+    ;(datasetEditor as jest.Mock).mockResolvedValue({
+        connections: [
+            { nodeId: 'a', relations: ['demo.sales'] },
+            { nodeId: 'b', relations: ['demo.sales', 'demo.orders'] }
+        ]
+    })
+    ;(sameDatasetConnection as jest.Mock).mockReturnValue(false)
+    ;(chatModelAsk as jest.Mock).mockResolvedValueOnce(async () => JSON.stringify({ index: 0 }))
+    await expect(suggestSource('fixture', 'A', { question: 'Sales' })).resolves.toMatchObject({
+        clarification: expect.stringContaining('different connections')
+    })
+    expect(datasetSchema).not.toHaveBeenCalled()
+    ;(datasetSchema as jest.Mock).mockResolvedValue({ name: 'demo.orders', columns: ['amount'] })
+    ;(chatModelAsk as jest.Mock).mockResolvedValueOnce(async () => JSON.stringify({ index: 1 }))
+    response({ title: 'Orders', sql: 'SELECT amount FROM demo.orders LIMIT 100' })
+    await expect(suggestSource('fixture', 'A', { question: 'Totals' })).resolves.toMatchObject({ nodeId: 'b', relation: 'demo.orders' })
 })
 
 describe('Chromata guided exploration', () => {

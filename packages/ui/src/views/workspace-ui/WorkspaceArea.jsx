@@ -1,34 +1,27 @@
 import { useEffect, useState } from 'react'
-import { Alert, Box, Button, Chip, List, ListItemButton, ListItemText, Stack, Typography } from '@mui/material'
-import { IconArrowUpRight, IconLayoutDashboard } from '@tabler/icons-react'
+import { Alert, Box, List, ListItemButton, ListItemText, TextField, Stack, Typography } from '@mui/material'
+import { IconChevronRight, IconChartBar, IconHistory } from '@tabler/icons-react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { useSelector } from 'react-redux'
 import PropTypes from 'prop-types'
 import client from '@/api/client'
+import { formatListDateTime } from '@/utils/formatDate'
 import harnesses from '@/api/harnesses'
 import serverSettings from '@/api/serverSettings'
 import { useAuth } from '@/hooks/useAuth'
 import { useConfig } from '@/store/context/ConfigContext'
 import { useWorkspaceUi, WorkspaceUiPreference } from './preference'
-import { classicFallback, teamRunPath } from './navigation'
+import { classicFallback, home, teamRunPath } from './navigation'
 import { AreaHeading, useWorkspaceNavigation } from './WorkspaceNavigation'
 import { WorkspacePanel } from './WorkspaceHome'
+import SqwdOverview from './SqwdOverview'
 import WorkspaceRun from './WorkspaceRun'
 
-function ToolLinks({ tools }) {
-    return (
-        <List disablePadding>
-            {tools.map((tool) => (
-                <ListItemButton key={tool.id} component={Link} to={tool.url} sx={{ borderRadius: 2 }}>
-                    <ListItemText primary={tool.title} secondary={tool.isBeta ? 'Experimental BETA' : undefined} />
-                </ListItemButton>
-            ))}
-        </List>
-    )
-}
-ToolLinks.propTypes = { tools: PropTypes.array.isRequired }
+import { mutedText } from './accent'
+import WorkspaceTools from './WorkspaceTools'
 
 function TeamList({ area }) {
+    const [search, setSearch] = useState('')
     const [teams, setTeams] = useState(null)
     const [failed, setFailed] = useState(false)
     useEffect(() => {
@@ -46,15 +39,48 @@ function TeamList({ area }) {
         }
     }, [])
     const grasp = area === 'grasp'
+    const Icon = grasp ? IconChartBar : IconHistory
+    const matches = teams?.filter((team) => team.name.toLowerCase().includes(search.trim().toLowerCase()))
     return (
-        <WorkspacePanel title={grasp ? 'Analyst' : 'Agent team runs'}>
+        <WorkspacePanel title={grasp ? 'Analyst results by team' : 'Agent team runs'}>
             {failed && <Alert severity='error'>Agent teams are unavailable.</Alert>}
             {teams === null && !failed && <Typography role='status'>Loading agent teams…</Typography>}
-            {teams?.length === 0 && <Typography color='text.secondary'>No runnable agent teams in this workspace.</Typography>}
-            <List disablePadding>
-                {teams?.map((team) => (
-                    <ListItemButton key={team.name} component={Link} to={teamRunPath(team.name, undefined, area)} sx={{ borderRadius: 2 }}>
-                        <ListItemText primary={team.name} secondary={grasp ? 'Analyst results' : 'Run history'} />
+            {teams?.length === 0 && <Typography sx={{ color: mutedText }}>No runnable agent teams in this workspace.</Typography>}
+            {teams?.length > 6 && (
+                <TextField
+                    type='search'
+                    label='Find an agent team'
+                    fullWidth
+                    size='small'
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    sx={{ mb: 1.5 }}
+                />
+            )}
+            {teams?.length > 0 && !matches.length && <Typography role='status'>No teams match this search.</Typography>}
+            <List disablePadding sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,265px),1fr))', gap: 1 }}>
+                {matches?.map((team) => (
+                    <ListItemButton
+                        key={team.name}
+                        component={Link}
+                        to={teamRunPath(team.name, undefined, area)}
+                        sx={{
+                            borderRadius: 2,
+                            bgcolor: 'action.hover',
+                            gap: 1.4,
+                            py: 1,
+                            '&.Mui-focusVisible, &:hover': { outline: '1px solid currentColor' }
+                        }}
+                    >
+                        <Icon size={20} style={{ flexShrink: 0 }} aria-hidden='true' />
+                        <ListItemText
+                            secondaryTypographyProps={{ sx: { color: mutedText } }}
+                            primaryTypographyProps={{ fontWeight: 600 }}
+                            sx={{ overflowWrap: 'anywhere' }}
+                            primary={team.name}
+                            secondary={formatListDateTime(team.updatedAt) && 'Team updated ' + formatListDateTime(team.updatedAt)}
+                        />
+                        <IconChevronRight size={17} aria-hidden='true' style={{ opacity: 0.65, flexShrink: 0 }} />
                     </ListItemButton>
                 ))}
             </List>
@@ -63,7 +89,8 @@ function TeamList({ area }) {
 }
 TeamList.propTypes = { area: PropTypes.string.isRequired }
 
-function Installation() {
+function Installation({ tools }) {
+    const [attempt, recheck] = useState(0)
     const { isCloud, isEnterpriseLicensed } = useConfig()
     const { hasPermission } = useAuth()
     const canSeeServerSettings = hasPermission('server:owner')
@@ -71,9 +98,16 @@ function Installation() {
     const [operator, setOperator] = useState({})
     useEffect(() => {
         const controller = new AbortController()
+        setHealth(null)
         client
-            .get('/ping', { signal: controller.signal, retry: false, validateStatus: (status) => status === 200 || status === 503 })
+            .get('/ping', {
+                signal: controller.signal,
+                timeout: 15000,
+                retry: false,
+                validateStatus: (status) => status === 200 || status === 503
+            })
             .then(({ status, headers }) => {
+                if (controller.signal.aborted) return
                 setHealth([
                     ['Service readiness', status === 200 ? 'Ready' : 'Unavailable'],
                     ['Chromata runtime', headers['x-cuttlely-hermes']],
@@ -85,13 +119,20 @@ function Installation() {
                 if (!controller.signal.aborted) setHealth([['Service readiness', 'Unavailable']])
             })
         return () => controller.abort()
-    }, [])
+    }, [attempt])
     useEffect(() => {
-        if (!canSeeServerSettings) return
+        if (!canSeeServerSettings) {
+            setOperator({})
+            return
+        }
         let active = true
         serverSettings.getSettings().then(
             ({ data }) => {
-                if (!active || !data?.instanceOperator) return
+                if (!active) return
+                if (!data?.instanceOperator) {
+                    setOperator({})
+                    return
+                }
                 const settings = Object.fromEntries(
                     (data.settings || [])
                         .filter(({ key }) =>
@@ -106,50 +147,26 @@ function Installation() {
                 )
                 setOperator({ ...settings, install: data.restart?.install, active: data.runs?.inProgress })
             },
-            () => undefined
+            () => {
+                if (active) setOperator({})
+            }
         )
         return () => {
             active = false
         }
-    }, [canSeeServerSettings])
+    }, [canSeeServerSettings, attempt])
     const installation = isCloud ? 'Cloud' : isEnterpriseLicensed ? 'Self-hosted Enterprise' : 'Self-hosted'
     return (
-        <WorkspacePanel title='Installation'>
-            <Stack direction='row' sx={{ gap: 1, flexWrap: 'wrap', alignItems: 'center', mb: 2 }}>
-                <Chip label={installation} color='primary' variant='outlined' />
-            </Stack>
-            {health === null && <Typography role='status'>Checking service readiness…</Typography>}
-            <Box component='dl' sx={{ m: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 1.5 }}>
-                {health?.map(([label, value]) => (
-                    <Box key={label} sx={{ display: 'contents' }}>
-                        <Typography component='dt'>{label}</Typography>
-                        <Typography component='dd' sx={{ m: 0, textTransform: 'capitalize' }}>
-                            {value === 'unknown' || !value ? 'Unavailable' : value}
-                        </Typography>
-                    </Box>
-                ))}
-                {canSeeServerSettings &&
-                    Object.entries({
-                        'Installation runtime': operator.install,
-                        'Active chat and agent team runs': typeof operator.active === 'number' ? String(operator.active) : undefined,
-                        'Harness queue configuration': operator.CUTTLELY_HARNESS_QUEUE,
-                        'Configured harness workers': operator.CUTTLELY_HARNESS_WORKERS,
-                        'Configured worker concurrency': operator.CUTTLELY_HARNESS_WORKER_CONCURRENCY,
-                        'Storage backend': operator.STORAGE_TYPE
-                    })
-                        .filter(([, value]) => typeof value === 'string' && value.trim())
-                        .map(([label, value]) => (
-                            <Box key={label} sx={{ display: 'contents' }}>
-                                <Typography component='dt'>{label}</Typography>
-                                <Typography component='dd' sx={{ m: 0 }}>
-                                    {value}
-                                </Typography>
-                            </Box>
-                        ))}
-            </Box>
-        </WorkspacePanel>
+        <SqwdOverview
+            installation={installation}
+            operator={canSeeServerSettings ? operator : {}}
+            health={health}
+            tools={tools}
+            onCheck={() => recheck((n) => n + 1)}
+        />
     )
 }
+Installation.propTypes = { tools: PropTypes.array.isRequired }
 
 export function WorkspaceSettings() {
     const { enabled } = useWorkspaceUi()
@@ -165,9 +182,7 @@ export function WorkspaceSettings() {
                     <WorkspaceUiPreference />
                 </WorkspacePanel>
                 {settings.length > 1 && (
-                    <WorkspacePanel title='Workspace administration'>
-                        <ToolLinks tools={settings.filter((tool) => tool.id !== 'appearance')} />
-                    </WorkspacePanel>
+                    <WorkspaceTools slug='settings' accent={home.accent} tools={settings.filter((tool) => tool.id !== 'appearance')} />
                 )}
             </Stack>
         </Box>
@@ -194,8 +209,7 @@ export default function WorkspaceArea() {
     if ((name || canvasId) && !canOpenTeams) return <Navigate to='/unauthorized' replace />
     const teams = ['chromata', 'grasp'].includes(slug) && canOpenTeams
     const tools = area.tools.filter((tool) => tool.url !== area.path)
-    const dashboardTool = slug === 'grasp' && tools.find((tool) => tool.id === 'dashflows')
-    const otherTools = tools.filter((tool) => tool !== dashboardTool)
+    if (slug === 'anchor' && canOpenTeams) tools.unshift({ id: 'evidence', title: 'Run evidence', url: '/workspace/chromata' })
     return (
         <Box sx={{ maxWidth: 1400, mx: 'auto', px: { xs: 0, sm: 1 }, py: 1 }}>
             <AreaHeading area={area}>{name || area.title}</AreaHeading>
@@ -203,31 +217,12 @@ export default function WorkspaceArea() {
                 <WorkspaceRun key={`${workspace}:${slug}:${name || canvasId}`} area={slug} name={name} canvasId={canvasId} runId={runId} />
             ) : (
                 <Stack spacing={2}>
-                    {dashboardTool && (
-                        <WorkspacePanel title='Dashflows'>
-                            <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ sm: 'center' }} gap={2}>
-                                <IconLayoutDashboard size={32} aria-hidden='true' />
-                                <Typography variant='body2' color='text.secondary' sx={{ flexGrow: 1 }}>
-                                    Explore team dashboards and inspect the records behind each chart.
-                                </Typography>
-                                <Button component={Link} to={dashboardTool.url} variant='outlined' endIcon={<IconArrowUpRight size={16} />}>
-                                    Open Dashflows
-                                </Button>
-                            </Stack>
-                        </WorkspacePanel>
+                    {slug === 'sqwd' ? (
+                        <Installation key={workspace} tools={tools} />
+                    ) : (
+                        <WorkspaceTools slug={slug} tools={tools} accent={area.accent} />
                     )}
                     {teams && <TeamList key={workspace} area={slug} />}
-                    {slug === 'sqwd' && <Installation />}
-                    {otherTools.length > 0 && (
-                        <WorkspacePanel title='Tools'>
-                            <ToolLinks tools={otherTools} />
-                        </WorkspacePanel>
-                    )}
-                    {slug === 'anchor' && canOpenTeams && (
-                        <Button component={Link} to='/workspace/chromata' sx={{ alignSelf: 'flex-start' }}>
-                            Find evidence for a team run
-                        </Button>
-                    )}
                 </Stack>
             )}
         </Box>
