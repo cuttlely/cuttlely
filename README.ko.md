@@ -64,6 +64,8 @@ Node 20+ 및 Docker
 
 [10분 만에 시작하기](https://cuttlely.com/quickstart/) · [GitHub에서 스타 주기](https://github.com/cuttlely/cuttlely) · [이미 플로우가 있나요? 가져오세요](https://cuttlely.com/flowise/)
 
+**다음 릴리스** · **2.1.3에서는 Grasp로 스프레드시트 대시보드를 만들고 계약 갱신 위험을 검토할 수 있습니다.** 질문을 입력하거나 파일을 가져온 뒤 위험 신호의 근거가 되는 거래를 확인하고 대시보드를 자연어로 수정하세요. [튜토리얼](./docs/how-to/dashflows-tutorials.md).
+
 **2.1.2에서는 Grasp 제작 과정과 유휴 메모리 사용을 개선합니다.** 하네스를 선택해 대시보드를 설명하거나 캔버스에 카드를 놓고 표시할 내용을 설명할 수 있습니다. Native 서버는 Hermes 준비 작업을 건너뛰며 운영자는 서버 메모리 목표를 설정할 수 있습니다. [Dashflows 튜토리얼](./docs/how-to/dashflows-tutorials.md) · [서버 설정](./docs/how-to/server-settings.md).
 
 **2.1.1에서는 제자리 재시작과 문서에 나온 첫 소유자 설정을 수정합니다.** 중지한 Docker 컨테이너나 `npx cuttlely` 설치가 크래시 루프 없이 다시 시작되고, `hash-password > owner.hash`는 해시만 기록합니다. SQWD 서버 메트릭과 Box 커넥터도 추가하고, 보안 권고에 따라 glob, minimatch, MongoDB 드라이버를 업데이트합니다. [변경 기록](./CHANGELOG.md).

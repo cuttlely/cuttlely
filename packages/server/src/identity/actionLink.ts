@@ -663,7 +663,7 @@ async function resetLocalLinkInner(
     return deps.mailReady() ? { link, mailed } : { link }
 }
 
-async function userEmail(sql: Sql, userId: string): Promise<string> {
+export async function userEmail(sql: Sql, userId: string): Promise<string> {
     const rows = await sql.query(`SELECT ${q(sql, 'email')} AS email FROM ${q(sql, 'user')} WHERE ${q(sql, 'id')} = ?`, [userId])
     return text(cell(rows[0] || {}, 'email'))
 }

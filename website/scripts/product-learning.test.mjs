@@ -4,7 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { parse, TEXT_NODE, walkSync } from 'ultrahtml'
-import { answer } from '../src/data/bakery-run.mjs'
+import { answer } from '../src/data/renewal-run.mjs'
 import { anchor, towers } from '../src/data/brands.mjs'
 import { demoLibrary, productContent } from '../src/data/product-content.mjs'
 import { visibleText } from './check-site.mjs'
@@ -132,7 +132,7 @@ test('the built homepage has four labeled previews, one eager screenshot and a f
     const views = [...gallery.matchAll(/<input\b[^>]*id="screen-([^"]+)"[^>]*>([\s\S]*?)<\/figure>/g)]
     assert.deepEqual(
         views.map(([, name]) => name),
-        ['team', 'canvas', 'scores', 'dashboard']
+        ['team', 'canvas', 'evidence', 'dashboard']
     )
     for (const [index, [markup, name, figure]] of views.entries()) {
         assert.ok(figure.includes(`for="screen-${name}"`))
@@ -169,13 +169,13 @@ test('the product preview comes before installation on mobile, and example code 
     }
 })
 
-test('the live example agrees with the pickup hours in the recorded API response', (t) => {
+test('the live example agrees with the renewal API example', (t) => {
     const file = path.join(site, 'dist/index.html')
     if (!fs.existsSync(file)) return t.skip('build the website to check the homepage')
     const html = fs.readFileSync(file, 'utf8')
-    assert.match(JSON.parse(answer).text, /Tuesday to Sunday from 7:00/)
+    assert.match(JSON.parse(answer).text, /2 renewals worth \$1\.6m/)
     const comparison = html.match(/<figure class="home-compare">([\s\S]*?)<\/figure>/)?.[1]
-    assert.match(comparison, /Live[\s\S]+<mark>7 AM<\/mark>[\s\S]+Draft[\s\S]+<mark>8 AM<\/mark>/)
+    assert.match(comparison, /Live[\s\S]+<mark>\$1\.6m<\/mark>[\s\S]+Draft[\s\S]+<mark>\$640k<\/mark>/)
 })
 
 test('the first interactive example connects the Grasp chart, illustrative agent trace and tutorial SQL', (t) => {
@@ -218,7 +218,7 @@ test('the cover leads to the working examples and every chapter has a unique des
     const chapters = html.match(/<nav aria-label="Explore Cuttlely"[^>]*>([\s\S]*?)<\/nav>/)?.[1]
     assert.ok(chapters)
     const ids = [...chapters.matchAll(/href="#([^"]+)"/g)].map(([, id]) => id)
-    assert.deepEqual(ids, ['business-intelligence', 'workspace', 'bakery-run', 'anatomy-of-intelligence', 'integrations'])
+    assert.deepEqual(ids, ['guided-tour', 'workspace', 'renewal-run', 'anatomy-of-intelligence', 'integrations'])
     for (const id of ids) assert.equal(html.split(`id="${id}"`).length, 2, id)
     const hero = html.match(/<div class="home-stage"[^>]*>([\s\S]*?)<\/h1>/)?.[1]
     // Astro serializes the empty decorative alt attribute as a bare HTML attribute.

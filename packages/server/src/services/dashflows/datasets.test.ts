@@ -2,11 +2,16 @@ jest.mock('typeorm', () => jest.requireActual('typeorm/index.js'))
 import { DataSource } from 'typeorm'
 import { DashDatasetVersion } from '../../database/entities/DashDatasetVersion'
 import { AddDashDatasetVersion1801600000000 } from '../../database/migrations/AddDashDatasetVersion'
-import { datasetEditor, testDataset, withDatasetVersions } from './datasets'
+import { DashUpload } from '../../database/entities/DashUpload'
+import { AddDashUpload1801800000000 } from '../../database/migrations/AddDashUpload'
+import { fileSnapshot } from './uploadedData'
+import { storeUpload, listUploads, openUpload, removeUpload, datasetEditor, testDataset, withDatasetVersions } from './datasets'
 
 let mockDb: DataSource
 jest.mock('../../utils/getRunningExpressApp', () => ({ getRunningExpressApp: () => ({ AppDataSource: mockDb }) }))
-jest.mock('../harnesses', () => ({ loadHarness: async () => ({ sourceObservation: () => null }) }))
+jest.mock('../harnesses', () => ({
+    loadHarness: async () => ({ sourceObservation: () => null, dashStore: () => ({ list: async () => [] }) })
+}))
 // This suite exercises storage, source grants and concurrency. Guarded SQL execution has a PostgreSQL integration check.
 jest.mock('../pinned-queries', () => ({
     ...jest.requireActual('../pinned-queries'),
@@ -41,8 +46,8 @@ beforeEach(async () => {
     mockDb = new DataSource({
         type: 'sqlite',
         database: ':memory:',
-        entities: [DashDatasetVersion],
-        migrations: [AddDashDatasetVersion1801600000000]
+        entities: [DashDatasetVersion, DashUpload],
+        migrations: [AddDashDatasetVersion1801600000000, AddDashUpload1801800000000]
     })
     await mockDb.initialize()
     await mockDb.runMigrations()
@@ -91,5 +96,67 @@ it('validates declared keys and units against the tested output', async () => {
     expect((await datasetEditor(record, 'A')).versions[0].metadata).toEqual(metadata)
     await expect(testDataset(record, 'A', user, { ...body, metadata: { keys: ['missing_column'] } }, true)).rejects.toMatchObject({
         statusCode: 422
+    })
+})
+
+describe('Private file datasets', () => {
+    const upload = {
+        title: 'Review',
+        columns: [
+            { name: 'region', type: 'text' },
+            { name: 'acv', type: 'numeric' }
+        ],
+        rows: [
+            ['North', '1.25'],
+            ['South', 0],
+            ['West', null]
+        ]
+    }
+    it('keeps data private across owners and workspaces, even with a known key', async () => {
+        const item = await storeUpload('A', 'person', upload)
+        const [saved] = await listUploads('A', 'person')
+        expect(saved.rowCount).toBe(3)
+        expect(saved.content).toBeUndefined()
+        expect((await openUpload('A', 'person', item.key)).rows.map((r) => r.acv)).toEqual(['1.25', '0', null])
+        for (const [workspace, actor] of [
+            ['A', 'other'],
+            ['B', 'person']
+        ]) {
+            expect(await listUploads(workspace, actor)).toEqual([])
+            await expect(openUpload(workspace, actor, item.key)).rejects.toMatchObject({ statusCode: 404 })
+            await expect(removeUpload(workspace, actor, saved.id)).rejects.toMatchObject({ statusCode: 404 })
+        }
+        await expect(openUpload('A', undefined, item.key)).rejects.toMatchObject({ statusCode: 403 })
+        await removeUpload('A', 'person', saved.id)
+        expect(await listUploads('A', 'person')).toEqual([])
+    })
+    it('blocks mixed, stale, shared or scheduled file bindings', async () => {
+        const item = await storeUpload('A', 'person', upload)
+        const data = await openUpload('A', 'person', item.key)
+        const card = { id: 'one', kind: 'table', source: item.key, hash: item.hash, params: {} }
+        const definition = { visibility: 'personal', harness: item.key, cards: [card], intervalSeconds: 0 }
+        const run = (patch: object) => fileSnapshot({ ...definition, ...patch }, data, { validateBindings: () => [] }, {})
+        expect(run({}).cards[0].rows).toHaveLength(3)
+        for (const patch of [
+            { visibility: 'team' },
+            { intervalSeconds: 604800 },
+            { cards: [{ ...card, hash: 'old' }] },
+            { cards: [card, { ...card, source: 'other' }] },
+            { cards: [{ ...card, lookup: {} }] }
+        ])
+            expect(() => run(patch)).toThrow()
+    })
+    it('rejects malformed, nested and oversized input before persistence', async () => {
+        for (const patch of [
+            { columns: [{ name: 'constructor', type: 'text' }] },
+            { rows: [['North', 'not a number']] },
+            { rows: [['x', {}]] },
+            { columns: [upload.columns[0], upload.columns[0]] },
+            { rows: [['North']] },
+            { rows: Array(5001).fill(['West', null]) },
+            { rows: Array(400).fill(['x'.repeat(1600), null]) }
+        ])
+            await expect(storeUpload('A', 'person', { ...upload, ...patch })).rejects.toMatchObject({ statusCode: 422 })
+        expect(await listUploads('A', 'person')).toEqual([])
     })
 })

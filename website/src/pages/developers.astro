@@ -1,10 +1,10 @@
 ---
 import { Code } from '@astrojs/starlight/components'
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
-const submit = `curl -sS --fail-with-body "$CUTTLELY_URL/api/v1/harnesses/bakery-team/runs/async" \\
+const submit = `curl -sS --fail-with-body "$CUTTLELY_URL/api/v1/harnesses/revenue-team/runs/async" \\
   -H "Authorization: Bearer $CUTTLELY_API_KEY" \\
   -H 'Content-Type: application/json' \\
-  -d '{"question":"How many rye loaves did we sell last Saturday?"}'`
+  -d '{"question":"Which renewals are high or critical in the next 30 days?"}'`
 const readResult = `# Set RESULT_PATH to the resultUrl returned by the accepted request.
 curl -sS -i "$CUTTLELY_URL$RESULT_PATH" \\
   -H "Authorization: Bearer $CUTTLELY_API_KEY"`

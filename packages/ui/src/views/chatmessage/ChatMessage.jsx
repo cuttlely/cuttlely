@@ -59,6 +59,8 @@ import StarterPromptsCard from '@/ui-component/cards/StarterPromptsCard'
 import AgentReasoningCard from './AgentReasoningCard'
 import AgentExecutedDataCard from './AgentExecutedDataCard'
 import ThinkingCard from './ThinkingCard'
+import { useAuth } from '@/hooks/useAuth'
+import { useConfig } from '@/store/context/ConfigContext'
 import HarnessRunTrace, { previousUserQuestion } from './HarnessRunTrace'
 import { emptyTrace, failTrace, reduceHarnessEvent, traceFromPayload } from '../../../../../packages/harness/trace.mjs'
 import { ImageButton, ImageSrc, ImageBackdrop, ImageMarked } from '@/ui-component/button/ImageButton'
@@ -3148,6 +3150,12 @@ const ChatMessage = ({ open, chatflowid, isAgentCanvas, isDialog, previews, setP
                                                         gap: 1
                                                     }}
                                                 >
+                                                    {message.harnessTrace?.harness && (
+                                                        <ChatToDashflow
+                                                            harness={message.harnessTrace.harness}
+                                                            question={previousUserQuestion(messages, index)}
+                                                        />
+                                                    )}
                                                     {isTTSEnabled && (
                                                         <IconButton
                                                             size='small'
@@ -3597,5 +3605,41 @@ ChatMessage.propTypes = {
     harnessBlock: PropTypes.string,
     harnessName: PropTypes.string
 }
+
+function ChatToDashflow({ question, harness }) {
+    const { config } = useConfig() || {}
+    const { hasPermission } = useAuth()
+    const user = useSelector((state) => state.auth?.user)
+    const [error, setError] = useState(false)
+    if (
+        !user?.activeWorkspaceId ||
+        !user?.id ||
+        !question ||
+        question.length > 2000 ||
+        !config?.DASH_FLOWS ||
+        !hasPermission('dashflows:design,chatflows:update')
+    )
+        return null
+    return (
+        <Button
+            size='small'
+            title='Review this question with a harness and rebuild it from tested data'
+            onClick={() => {
+                try {
+                    sessionStorage.setItem(
+                        JSON.stringify(['dashflow-question', user.activeWorkspaceId, user.id]),
+                        JSON.stringify({ question, harness, at: Date.now() })
+                    )
+                    window.location.assign('/dashflows')
+                } catch {
+                    setError(true)
+                }
+            }}
+        >
+            {error ? 'Enable tab storage to continue' : 'Add to Dashflow'}
+        </Button>
+    )
+}
+ChatToDashflow.propTypes = { question: PropTypes.string, harness: PropTypes.string }
 
 export default memo(ChatMessage)

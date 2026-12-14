@@ -14,7 +14,7 @@ The layout uses the existing `cuttlely.dashflow-layout.v1` format. The companion
 
 ## Import and open
 
-Saving SQL datasets is limited to three requests per minute. The helper waits and retries when that limit is reached. The layout importer is an authenticated API; there is no dashboard JSON upload button. In the browser developer console on your signed-in Cuttlely page, run this helper. It uses your current session. Only run it after reviewing the downloaded files. Replace the two placeholders with the harness and approved connection node ID you chose above.
+You can test and save the datasets in Grasp, then use [Import layout](./dashflows.md#teams-personal-drafts-and-portable-layouts) to bind the cards in the editor. The API helper below prepares the six datasets and binds the sample layout in one pass. Saving SQL datasets is limited to three requests per minute, so the helper waits and retries when it reaches that limit. After reviewing the downloaded files, run the helper in the browser developer console on your signed-in Cuttlely page. It uses your current session. Replace the two placeholders with the harness and approved connection node ID you chose above.
 
 ```javascript
 const harness = 'YOUR_HARNESS'

@@ -1,3 +1,4 @@
+import evidence from '../assets/workspace/evidence.webp'
 import scores from '../assets/workspace/scores.png'
 import canvas from '../assets/workspace/workflow.png'
 import etl from '../../../docs/images/etl/etl-run-done.png'
@@ -17,6 +18,13 @@ export const productScreenshots = {
         alt: 'Email approval workflow with branches for sending the reply or returning it to the agent for revision.',
         caption: 'Pause for human approval before sending an email. A reviewer can return the draft to the agent.',
         href: '/docs/how-to/canvas/#workflows'
+    },
+    evidence: {
+        image: evidence,
+        title: 'Inspect the renewal calculation',
+        alt: 'Grasp shows the sum of renewal ACV, its data date and six underlying deals with risk and owner.',
+        caption: 'Inspect a saved result and the deals that contribute to it.',
+        href: '/docs/how-to/dashflows-tutorials/#lead-a-renewal-review'
     },
     scores: {
         image: scores,

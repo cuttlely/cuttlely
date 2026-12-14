@@ -1,0 +1,114 @@
+/** @jest-environment <rootDir>/src/__mocks__/jsdomCanvasEnvironment.js */
+import { createElement } from 'react'
+import { render, fireEvent, screen, renderHook, act } from '@testing-library/react'
+import { numeric, correlation, points, describe, designPage, reviewFlags, movementByGroup } from './business'
+import { useDraftTools } from './useDraftTools'
+import BusinessView from './BusinessView'
+import PrepareSource from './PrepareSource'
+const client = { get: jest.fn(), post: jest.fn() }
+jest.mock('./AccountReport', () => ({ accountIdentity: () => null }))
+jest.mock('@/ui-component/markdown/MemoizedReactMarkdown', () => ({ MemoizedReactMarkdown: () => null }))
+const card = { title: 'Orders', kind: 'bar', labelField: 'region', valueField: 'amount' }
+const rows = [
+    { region: 'North', amount: null },
+    { region: 'East', amount: 0 },
+    { region: 'South', amount: '1234567' }
+]
+it('keeps original row indices and missing values separate from zeros', () => {
+    expect(numeric(null)).toBe(false)
+    expect(numeric(' ')).toBe(false)
+    expect(points(card, rows).map((p) => p.index)).toEqual([1, 2])
+    expect(describe(card, { rows }, 'lowest')).toContain('East')
+    expect(describe(card, { rows }, 'highest')).toContain('South')
+    expect(describe(card, { rows }, 'coverage')).toContain('2 numeric values')
+    expect(describe(card, { rows }, 'range')).toContain('$1.2m')
+    expect(
+        describe(
+            { ...card, kind: 'trend' },
+            {
+                rows: [
+                    { region: '2026-01', amount: null },
+                    { region: '2026-02', amount: 1 }
+                ]
+            },
+            'movement'
+        )
+    ).toContain('unavailable')
+    expect(correlation([1, 2, 3].map((raw) => ({ raw, value: raw * 3 })))).toBe('1.000')
+    expect(correlation([1, 2, 3].map((raw) => ({ raw, value: 0 })))).toBe('unavailable')
+})
+it('keeps scenarios independent of snapshots', () => {
+    const data = [{ amount: '100' }]
+    render(createElement(BusinessView, { card: { ...card, kind: 'metric', view: 'scenario' }, rows: data, inspect: jest.fn() }))
+    fireEvent.change(screen.getByRole('slider'), { target: { value: 50 } })
+    expect(screen.getByText(/Scenario only/).textContent).toContain('150')
+    expect(data[0].amount).toBe('100')
+})
+it('limits page design to selected cards and retains the source', () => {
+    const other = { ...card, page: 'Other' }
+    const output = designPage([{ ...card, id: 'first', source: 'original' }, other], 'Overview', [
+        { cardId: 'first', rows: [{ region: '2026-01-01' }, { region: '2026-01-02' }] }
+    ])
+    expect(output[0]).toMatchObject({ kind: 'trend', source: 'original' })
+    expect(output[1]).toBe(other)
+})
+it('isolates draft recovery by team, account and revision, and discards the recovery copy', () => {
+    const key = JSON.stringify(['dashflow-draft', 'team', 'owner', 'test'])
+    const definition = { cards: [card] }
+    const hook = renderHook((props) => useDraftTools(props), { initialProps: { key, definition, dirty: true, revision: 2 } })
+    expect(hook.result.current.saved).toBe(true)
+    hook.rerender({ key: key + '-other', definition, revision: 2, dirty: false })
+    expect(hook.result.current.backup).toBeNull()
+    hook.rerender({ key, definition, revision: 3, dirty: false })
+    expect(hook.result.current.backup).toBeNull()
+    hook.rerender({ key, definition, revision: 2, dirty: false })
+    expect(hook.result.current.backup).toEqual(definition)
+    act(() => hook.result.current.clear())
+    expect(sessionStorage.getItem(key)).toBeNull()
+})
+it('requires explicit source preview and save, hiding save for a capped result', async () => {
+    client.get.mockResolvedValue({ data: { connections: [{ nodeId: 'approved', relations: ['demo.sales'] }] } })
+    client.post.mockResolvedValueOnce({
+        data: { sql: 'SELECT amount FROM demo.sales LIMIT 10', title: 'Sales', nodeId: 'approved', relation: 'demo.sales' }
+    })
+    client.post.mockResolvedValueOnce({ data: { rows, count: 3, limited: true } })
+    render(createElement(PrepareSource, { client, harness: 'Analyst', question: 'Sales', onClose: jest.fn(), onSaved: jest.fn() }))
+    await screen.findByText(/demo.sales/)
+    fireEvent.click(screen.getByText('Suggest source'))
+    fireEvent.click(await screen.findByText('Test & preview'))
+    await screen.findByText(/result may be incomplete/)
+    expect(screen.queryByText('Test & save to team')).toBeNull()
+    expect(client.post).toHaveBeenCalledTimes(2)
+})
+it('checks missing targets, numeric coverage, empty rows and selections with no inferred freshness', () => {
+    expect(reviewFlags({ ...card, view: 'goal' }, { rows, source: { selection: {} } })).toEqual([
+        'Set a valid target in card settings.',
+        'Only a selection of the matching records is shown.',
+        'Source date unavailable.',
+        '1 missing or nonnumeric values.'
+    ])
+    expect(reviewFlags(card, { rows: [], source: { observation: { last: '2026-03-09' } } })).toEqual([
+        'No matching records. Check the filters.'
+    ])
+})
+it('compares month pairs by group without treating missing rows as zeros or adding duplicate groups', () => {
+    const grouped = { ...card, kind: 'stacked', seriesField: 'region', labelField: 'month' }
+    const pairs = [
+        { month: '2026-02', region: 'South', amount: 110 },
+        { month: '2026-01', region: 'South', amount: 0 },
+        { month: '2026-02', region: 'North', amount: 9900 }
+    ]
+    expect(describe(grouped, { rows: pairs }, 'movement')).toContain('South +$110 · 1/2 groups')
+    expect(movementByGroup(grouped, [...pairs, pairs[0]])).toBeNull()
+    expect(movementByGroup(grouped, [pairs[0], { ...pairs[1], month: '2025-12' }])).toBeNull()
+})
+
+it('keeps large custom cards apart and within canvas bounds on a crowded page', () => {
+    const tiles = Array.from({ length: 12 }, (_, i) => ({ ...card, id: String(i), width: 1200, height: 960 }))
+    const grid = designPage(tiles, 'Overview')
+    for (const a of grid) {
+        expect(a.x).toBeLessThanOrEqual(5000)
+        expect(a.y).toBeLessThanOrEqual(5000)
+        for (const b of grid) if (a !== b) expect(Math.abs(a.x - b.x) >= 1200 || Math.abs(a.y - b.y) >= 960).toBe(true)
+    }
+})

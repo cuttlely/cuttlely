@@ -84,3 +84,13 @@ it('opens an executive tooltip with account name, precise value, scope and fresh
     expect(tip.textContent).toContain('Snapshot refreshed')
     expect(tip.textContent).not.toContain(row.account_id)
 })
+
+it('shows generic table evidence without requiring Salesforce account column names', () => {
+    const evidence = {
+        card: { title: 'Work queue', kind: 'table' },
+        snapshot: { source: {}, rows: [{ account: 'Orchard', risk_radar: 'High', next_step: 'Escalate review' }] }
+    }
+    act(() => root.render(createElement(EvidencePanel, { evidence, harness: 'example', onClose: () => {} })))
+    expect(container.querySelector('table').textContent).toContain('Escalate review')
+    expect(container.textContent).not.toContain('Invalid Date')
+})
