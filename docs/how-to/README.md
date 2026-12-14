@@ -2,6 +2,10 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
+## Upcoming · New in 2.1.2
+
+Build a Grasp dashboard from a harness and a prompt, or drop a card on the canvas and describe what it should show. Try the [Sales overview sample](./grasp-sales-demo.md) to see how the SQL-backed dashboard works. Native servers skip the Hermes warm-up. Operators can manage the Node.js heap budget under [Server Settings → Advanced → Memory](./server-settings.md).
+
 ## New in 2.1.1
 
 A stopped Docker container or `npx cuttlely` install starts again in place, and `hash-password > owner.hash` writes only the hash during first-owner setup. [SQWD Server Metrics](./observability.md#server-metrics-in-sqwd) and the [Box connector](./box.md) are new. [Changelog](../../CHANGELOG.md).

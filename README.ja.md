@@ -64,6 +64,8 @@ Node 20+ と Docker
 
 [10 分で始める](https://cuttlely.com/quickstart/) · [GitHub でスターを付ける](https://github.com/cuttlely/cuttlely) · [フローをお持ちですか？持ち込めます](https://cuttlely.com/flowise/)
 
+**次回** · **2.1.2 では、Grasp での作成手順とアイドル時のメモリ使用を改善します。** ハーネスを選んでダッシュボードを説明するか、キャンバスにカードを置いて表示したい内容を説明できます。Native サーバーでは Hermes のウォームアップを実行せず、運用者がサーバーのメモリ目標を設定できます。 [Dashflows チュートリアル](./docs/how-to/dashflows-tutorials.md) · [サーバー設定](./docs/how-to/server-settings.md)。
+
 **2.1.1 では、再起動後のその場での起動と、ドキュメントどおりの最初のオーナー設定を修正します。** 停止した Docker コンテナや `npx cuttlely` のインストールがクラッシュループせずに再び起動し、`hash-password > owner.hash` はハッシュだけを書き出します。SQWD のサーバーメトリクスと Box コネクターも追加し、セキュリティアドバイザリに対応して glob、minimatch、MongoDB ドライバーを更新します。 [変更履歴](./CHANGELOG.md)。
 
 **2.1.0 では、ビジュアルダッシュボード、テスト済み SQL データセット、AI によるデザイン支援が Grasp に加わります。** 根拠を確認できるチームダッシュボードを作成、編集、公開できます。 [Dashflows チュートリアル](./docs/how-to/dashflows-tutorials.md)。
