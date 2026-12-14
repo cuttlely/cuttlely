@@ -408,6 +408,9 @@ Answer table sorting: `packages/chat-widget/src/tables.js` owns the shared row-i
 
 ## Dashflows
 
+-   `packages/ui/src/views/dashflows/reportStarters.js` defines renewal risk, past churn and action reports. Its tests cover source selection, date boundaries and preview help. `scripts/live-e2e/dashflows-chromata.mjs` exercises retry after a simulated outage.
+-   `packages/ui/src/views/dashflows/SqlConnectionHelp.jsx` shows the published PostgreSQL node requirements in both SQL setup screens. `business.test.js` checks connection discovery after setup without losing the question.
+-   `website/public/media/grasp/` contains four narrated walkthroughs and their English captions. `website/README.md` documents the narration source.
 -   `docs/how-to/dashflows-tutorials.md` walks through a synthetic sales dashboard, AI edits, dataset preparation and evidence drilldown.
 
 -   `docs/how-to/dashflows.md`: builder, source contracts, refresh, team publication and operating limits.
