@@ -2,7 +2,7 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
-## Upcoming · New in 2.1.5
+## New in 2.1.5
 
 [Add a chart in your own words](./dashflows.md#add-a-chart-in-your-own-words) from **Add card** or **Edit with AI**. Check the calculation and add the preview to your open dashboard.
 
