@@ -4,6 +4,42 @@ const guide = (title, slug, description) => ({ title, href: `/docs/how-to/${slug
 const feature = (title, text, href, status = 'Available today') => ({ title, text, href, status })
 
 export const demoLibrary = {
+    'renewal-review': {
+        title: 'Build a renewal dashboard',
+        file: '/media/grasp/renewal-review.mp4',
+        poster: '/media/grasp/renewal-review.webp',
+        captions: '/media/grasp/renewal-review.vtt',
+        duration: '0:38',
+        summary: 'Ask for renewals due in the next 30 days. Review the proposed cards and refine the draft before saving.',
+        guide: '/docs/how-to/dashflows-tutorials/#lead-a-renewal-review'
+    },
+    'investigate': {
+        title: 'Investigate a risk',
+        file: '/media/grasp/investigate.mp4',
+        poster: '/media/grasp/investigate.webp',
+        captions: '/media/grasp/investigate.vtt',
+        duration: '0:51',
+        summary: 'See who owns a critical renewal. Open the calculation, then ask for a regional breakdown.',
+        guide: '/docs/how-to/dashflows-tutorials/#lead-a-renewal-review'
+    },
+    'file-dashboard': {
+        title: 'Bring a spreadsheet',
+        file: '/media/grasp/file-dashboard.mp4',
+        poster: '/media/grasp/file-dashboard.webp',
+        captions: '/media/grasp/file-dashboard.vtt',
+        duration: '0:43',
+        summary: 'Build a private sales dashboard from a file without a model. Select Europe to check the three sales behind its total.',
+        guide: '/docs/how-to/dashflows/#start-with-your-data'
+    },
+    'prompt-dashboard': {
+        title: 'Design cards by prompt',
+        file: '/media/grasp/prompt-dashboard.mp4',
+        poster: '/media/grasp/prompt-dashboard.webp',
+        captions: '/media/grasp/prompt-dashboard.vtt',
+        duration: '0:37',
+        summary: 'Ask for median sales by region and total sales. Review the proposed fields and calculations before saving.',
+        guide: '/docs/how-to/dashflows/#design-a-file-dashboard-in-your-own-words'
+    },
     'build-with-ai': {
         title: 'Build a team with AI',
         file: '/media/products/build-with-ai.mp4',
@@ -118,7 +154,7 @@ export const productContent = {
                 '/docs/how-to/share-and-embed/'
             )
         ],
-        demos: ['build-with-ai', 'chatflows', 'agentflows', 'knowledge-pipelines', 'share-and-embed'],
+        demos: ['harnesses', 'build-with-ai', 'chatflows', 'agentflows', 'knowledge-pipelines', 'share-and-embed'],
         demoContext:
             'Watch STUDIO design capabilities in action: build a team, configure conversations and workflows, prepare knowledge, then share an application. Follow each companion guide for the current settings.',
         walkthrough: {
@@ -147,9 +183,9 @@ export const productContent = {
         }
     },
     chromata: {
-        headline: 'Coordinate specialists, tools and context around the work in front of them.',
+        headline: 'Give one question to a team of AI specialists.',
         overview:
-            'An agent team combines a lead with specialists that have their own instructions, models, tools and knowledge. Inspect who did the work, what each step used and how the answer reached your application. CHROMATA provides the native execution path for coordinated agent teams.',
+            'Which deals need attention this month? A lead agent can send one specialist to check renewal dates and another to check account risks. Follow each tool call and inspect the evidence behind the answer.',
         cta: 'Explore native execution',
         start: '/docs/reference/kraken-native-runtime/',
         highlights: ['Coordinated specialists', 'Task-focused context', 'Inspectable execution'],
@@ -186,7 +222,7 @@ export const productContent = {
                 'Upgrade guidance'
             )
         ],
-        demos: ['harnesses', 'customer-care', 'orchestrate'],
+        demos: ['renewal-review', 'investigate', 'customer-care', 'orchestrate'],
         demoContext:
             'Follow specialist coordination, data-backed answers and application integration. The compatibility guide is for installations moving from the Hermes runtime in 1.8.0 and earlier.',
         walkthrough: {
@@ -286,12 +322,12 @@ export const productContent = {
         }
     },
     grasp: {
-        headline: 'Ask business questions, inspect the numbers and share understandable insight.',
+        headline: 'Which deals put this quarter at risk?',
         overview:
-            'Bring an analyst, scoped database access and clear presentation together. Grasp uses Dashflows for interactive dashboards with typed persisted results, evidence and published snapshots.',
-        cta: 'Connect an analyst',
-        start: '/docs/how-to/analyst/',
-        highlights: ['Analysis over your data', 'Tables, charts and exports', 'Evidence behind the insight'],
+            'Describe the review you need. Grasp builds an editable dashboard from approved sources. See the renewals coming up, find the owner of each risk and open a chart to inspect the records behind it.',
+        cta: 'Try a renewal review',
+        start: '/docs/how-to/dashflows-tutorials/#lead-a-renewal-review',
+        highlights: ['Prompt or SQL', 'Risk and regional breakdowns', 'Calculations and source rows'],
         capabilities: [
             feature(
                 'Give an analyst its own data',
@@ -325,18 +361,18 @@ export const productContent = {
                 'Available by default'
             )
         ],
-        demos: ['harnesses', 'share-and-embed'],
+        demos: ['renewal-review', 'investigate', 'file-dashboard', 'prompt-dashboard'],
         demoContext:
-            'Watch a database analyst answer a question and a shared application present the result as a table. Explore the illustrated dashboard guide for Dashflows.',
+            'Follow a sales team from a renewal question to a call list, or use a spreadsheet to explore pipeline and churn.',
         walkthrough: {
-            title: 'Answer a question from selected business tables',
-            needs: 'An agent team, a configured analyst connection and permission to use the intended data.',
+            title: 'Find the renewals that need a call',
+            needs: 'A workspace agent team with access to approved renewal data.',
             steps: [
-                'Connect the analyst and select only the tables or views needed for its job.',
-                'Ask a question with a clear measure, business scope and period; inspect the executed tools and returned rows.',
-                'Review the answer table, source limits and any requested export before sharing the result.'
+                'Ask for renewal ACV over the next 30 days, grouped by risk. Include the owner and next step.',
+                'Open the flagged deals and check their renewal dates and amounts against the underlying rows.',
+                'Ask for a regional breakdown. Review the changes and save your draft.'
             ],
-            href: '/docs/how-to/analyst/'
+            href: '/docs/how-to/dashflows-tutorials/#lead-a-renewal-review'
         },
         tutorials: [
             guide('Connect and configure an analyst', 'analyst', 'Choose storage, relations, rules and query limits.'),

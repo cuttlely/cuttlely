@@ -193,5 +193,5 @@ export const chromataHeadline = 'The scalable native agent harness for applicati
 export const lifecycleActions = towers.map(({ action }) => action.toUpperCase()).join(' · ')
 export const siteTitle = `Cuttlely 2.x | ${platform.identity}`
 // Meta and Open Graph description for the homepage and Platform page, matching the current hero.
-export const pageDescription = 'Build AI agents that show their work.'
+export const pageDescription = 'Build self-hosted AI teams with Chromata. Use Grasp to turn a question or spreadsheet into a dashboard and inspect the records behind every total.'
 export const socialAlt = `${platform.edition}. ${platform.headline} Powered by Chromata.`

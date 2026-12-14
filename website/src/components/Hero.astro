@@ -2,6 +2,8 @@
 import { Image } from 'astro:assets'
 import { brandArtwork } from '../data/brand-artwork.mjs'
 import engraving from '../assets/cuttlefish-engraving.png'
+import RenewalReview from './RenewalReview.astro'
+import GuidedTour from './GuidedTour.astro'
 import RegionalSalesExample from './RegionalSalesExample.astro'
 import { Icon } from '@astrojs/starlight/components'
 import CopyButton from './CopyButton.astro'
@@ -11,9 +13,9 @@ import { releaseHeadline, releaseVersion } from '../../scripts/release-version.m
 
 const version = releaseVersion()
 const chapters = [
-    ['business-intelligence', 'Dashboard', 'Sales'],
+    ['guided-tour', 'Walkthroughs', 'Demos'],
     ['workspace', 'Workspace', 'Canvas'],
-    ['bakery-run', 'API & testing', 'API'],
+    ['renewal-run', 'API & testing', 'API'],
     ['anatomy-of-intelligence', 'Platform', 'Platform'],
     ['integrations', 'Integrations', 'MCP']
 ]
@@ -21,19 +23,22 @@ const chapters = [
 
 <section class="home-intro not-content" aria-labelledby="_top">
     <div class="home-stage">
-        <Image class="home-engraving" src={engraving} alt="" widths={[640, 960, 1280, engraving.width]} sizes="100vw" format="avif" quality={65} loading="eager" fetchpriority="high" />
-        <Image class="home-mascot" src={brandArtwork['grasp-analytics'].image} alt="" width={576} height={576} widths={[144, 264, 416, 576]} sizes="(max-width: 47.99rem) 23vw, 16vw" loading="eager" />
+        <Image class="home-engraving" src={engraving} alt="" widths={[540, 920]} sizes="100vw" format="avif" quality={43} loading="eager" fetchpriority="high" />
         <div class="home-pitch">
             <a class="home-label source-link" href={`${REPO_URL}?ref=home-hero`}><Icon name="github" size="1.45em" /> Open source <span>/</span> Cuttlely {version}</a>
-            <h1 id="_top" class="cl-display cl-hero-title">Build AI agents that <em>show their work.</em></h1>
-            <p>Connect agents to your tools, test their answers, and build dashboards you can trace back to the data. Self-host it all.</p>
+            <h1 id="_top" class="cl-display cl-hero-title">Which renewals <em>need a call today?</em></h1>
+            <p><a href="/chromata/">Chromata</a> coordinates AI specialists to check your pipeline. <a href="/grasp/">Grasp</a> turns the results into an interactive dashboard. Trace each number back to the deals behind it, all on your own infrastructure.</p>
             <div class="home-actions">
                 <a class="cl-button cl-button-primary" href="/quickstart/?ref=home-hero">Get Started <Icon name="right-arrow" size="1.1em" /></a>
-                <a class="home-tour" href="/platform-tour/#watch-a-team-resolve-a-complaint">
+                <a class="home-tour" href="#guided-tour">
                     <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 2l11 7L4 16z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"/></svg>
-                    Watch the demo
+                    Watch the walkthroughs
                 </a>
             </div>
+        </div>
+        <div class="home-renewals">
+            <RenewalReview />
+            <Image class="home-mascot" src={brandArtwork['grasp-analytics'].image} alt="" width={576} height={576} widths={[120, 264]} sizes="(max-width: 60rem) 96px, 8vw" loading="eager" />
         </div>
     </div>
     <nav aria-label="Explore Cuttlely" class="home-contents">
@@ -41,7 +46,11 @@ const chapters = [
             <a href={`#${id}`}><span>0{index+1}</span><b>{name}</b><i>{short}</i><Icon name="right-arrow" /></a>
         ))}
     </nav>
-    <RegionalSalesExample />
+    <GuidedTour />
+    <details class="home-sql">
+        <summary>Try a regional sales example with the agent trace and SQL</summary>
+        <RegionalSalesExample />
+    </details>
     <ProductPreview />
     <div class="home-setup">
         <div class="home-install" role="group" aria-label="Start Cuttlely with one command">

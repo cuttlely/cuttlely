@@ -6,7 +6,7 @@ import BrandIcon from '../components/BrandIcon.astro'
 import CopyButton from '../components/CopyButton.astro'
 import FlowIntegrations from '../components/FlowIntegrations.astro'
 import { lifecycleActions, pageDescription, platform, siteTitle, towers, chromata } from '../data/brands.mjs'
-import { curl, answer } from '../data/bakery-run.mjs'
+import { curl, answer, question } from '../data/renewal-run.mjs'
 import '../styles/home.css'
 
 const tour = '/platform-tour/'
@@ -36,13 +36,13 @@ const guides = [
 >
     <div class="cl-home home-sections not-content">
         <div class="home-lab">
-            <section id="bakery-run" class="home-pair home-example" aria-labelledby="example-title">
+            <section id="renewal-run" class="home-pair home-example" aria-labelledby="example-title">
                 <div>
                     {runtimeAnchors.map(id => <span id={id} class="cl-anchor" aria-hidden="true"></span>)}
                     <p class="home-label">03 &nbsp; / &nbsp; Powered by Chromata</p>
                     <h2 id="example-title">One call, two specialists.</h2>
-                    <p>“How much are two croissants and a sourdough loaf, and can I pick them up on Monday?”</p>
-                    <p>The baker prices the order at <strong>$14</strong>. The orders specialist checks the hours and catches the Monday closure. One API call returns the answer and each specialist’s task.</p>
+                    <p>“{question}”</p>
+                    <p>In this example, one specialist finds <strong>$1.6m</strong> in renewals at risk. Another checks the account records for who should call. The API returns the answer and each assignment.</p>
                     <div class="home-links">
                         <a href={`${tour}#use-a-team-from-your-app`}>Set up the API call</a>
                         <a href={chromata.url}>Discover Chromata</a>
@@ -50,7 +50,7 @@ const guides = [
                 </div>
                 <div>
                     <fieldset class="home-code">
-                        <legend class="sr-only">Bakery API example</legend>
+                        <legend class="sr-only">Renewal API example</legend>
                         {example.map(({label, code}, index) => (
                             <>
                                 <input class="sr-only" type="radio" id={`show-${label}`} name="example" checked={index === 0} />
@@ -62,7 +62,7 @@ const guides = [
                             </>
                         ))}
                     </fieldset>
-                    <small>Recorded example · Set the flow ID and API key for your published chatflow. Requires jq.</small>
+                    <small>Illustrative example · Set the flow ID and API key for your published chatflow. Requires jq.</small>
                 </div>
             </section>
 
@@ -72,7 +72,7 @@ const guides = [
                     <span id="ship-changes-safely-draft-compare-publish-roll-back" class="cl-anchor" aria-hidden="true"></span>
                     <p class="home-label">Anchor · Release checks</p>
                     <h2 id="check-title">Check before you publish.</h2>
-                    <p>Run the same questions against your live flow and a draft. Here the draft cuts an hour off Saturday pickup.</p>
+                    <p>Run the same questions against your live flow and a draft. Here the draft drops a high-risk renewal. Compare the answers before sending a shorter call list to the team.</p>
                     <p>Save those questions as a test set and require a passing score before publishing.</p>
                     <div class="home-links">
                         <a href="/docs/how-to/versioning/#check-recent-questions-before-you-publish">Compare versions</a>
@@ -80,10 +80,10 @@ const guides = [
                     </div>
                 </div>
                 <figure class="home-compare">
-                    <figcaption>How early can I pick up my order on Saturday?</figcaption>
-                    <div><span>Live</span> <p>Pickup starts at <mark>7 AM</mark>.</p></div>
-                    <div><span>Draft</span> <p>Pickup starts at <mark>8 AM</mark>.</p></div>
-                    <small>Bakery helper · 1 of 4 answers changed</small>
+                    <figcaption>How much renewal ACV is high or critical in the next 30 days?</figcaption>
+                    <div><span>Live</span> <p>2 renewals · <mark>$1.6m</mark></p></div>
+                    <div><span>Draft</span> <p>1 renewal · <mark>$640k</mark></p></div>
+                    <small>Sample renewal review · 1 of 4 answers changed</small>
                 </figure>
             </section>
         </div>

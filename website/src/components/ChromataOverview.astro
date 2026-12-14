@@ -8,10 +8,10 @@ const evidence = [
     ['2.08 s vs 2.84 s', 'Fresh-chat p95 at 32 connections and four workers, compared with v1.7.15.'],
     ['15.00 vs 11.09', 'Verified fresh turns per second in the same four-worker comparison.']
 ]
-const command = `curl -N --fail-with-body "$CUTTLELY_URL/api/v1/harnesses/bakery-team/runs" \\
+const command = `curl -N --fail-with-body "$CUTTLELY_URL/api/v1/harnesses/revenue-team/runs" \\
   -H "Authorization: Bearer $CUTTLELY_API_KEY" \\
   -H 'Content-Type: application/json' \\
-  -d '{"question":"What can I order today?","chatId":"storefront-42","streaming":true}'`
+  -d '{"question":"Which renewals need a call today?","chatId":"renewal-review-42","streaming":true}'`
 ---
 
 <section id="meet-chromata" class="cl-section" aria-labelledby="meet-chromata-title">

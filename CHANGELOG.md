@@ -4,6 +4,21 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.1.3] - Unreleased
+
+### Added
+
+-   **Grasp Dashflows** can start with a business question, a sales pipeline or churn template, or a file. Import CSV, TSV, values-only XLSX or flat JSON records. Choose fields and calculations yourself or ask a model to propose editable cards. The file designer sends the request and selected field names and types to the model. The server calculates the results from the selected data.
+-   Explore a measure by region, follow risk signals to the underlying records and prepare a meeting brief. Resize cards, organize pages, recover drafts and transfer layouts with export and import. Destination sources must be checked before use.
+-   Follow four [narrated walkthroughs](https://cuttlely.com/platform-tour/#guided-tour) with captions and sample files, from a renewal review to designing a dashboard by prompt. See the [Dashflows tutorials](./docs/how-to/dashflows-tutorials.md).
+-   Add editor comments, personal weekly email summaries and threshold notifications for eligible dashboards. Emails link recipients back to sign in.
+
+### Changed
+
+-   Dashboard design shows progress while a proposal is built. Chromata can keep verified cards and try another approved source for missing topics within the original read budget. Authors can revise or restore a proposal before saving.
+-   **Upgrade note.** Back up application and Dashflows storage before upgrading. The new `dash_upload` table holds private file datasets scoped to the author and workspace. File dashboards use a saved copy and stay private. See [file handling and limits](./docs/how-to/dashflows.md#start-with-your-data).
+-   Update the tar dependency override to pick up 7.5.24 ([#715](https://github.com/cuttlely/cuttlely/pull/715)).
+
 ## [2.1.2] - 2026-12-14
 
 ### Added

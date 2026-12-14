@@ -17,4 +17,8 @@ const isHome = Astro.url.pathname === '/'
     initDemoVideo()
     initVideoDialogs()
     initClipSlots()
+
+    document.querySelector('#guided-tour fieldset')?.addEventListener('change', () => {
+        document.querySelectorAll<HTMLVideoElement>('#guided-tour video').forEach(video => video.pause())
+    })
 </script>

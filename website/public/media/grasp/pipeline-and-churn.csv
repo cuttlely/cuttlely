@@ -1,0 +1,9 @@
+Deal ID,Account,Region,Owner,Stage,ACV,Close Date,Forecast Churn,Renewal Date,Realized Churn,Churn Date,Churn Reason,Risk,Currency
+D001,Alpine,West,Taylor,Discovery,35000,2026-08-22,4500,2026-09-01,,,,Moderate,USD
+D002,Willow,East,Morgan,Negotiating,42000,2026-09-07,8000,2026-09-30,,,Consolidation,High,USD
+D003,Hearth,East,Jamie,Closed Lost,21000,2026-03-23,,2026-04-01,21000,2026-04-01,Budget,High,USD
+D004,Dune,West,Taylor,Negotiating,28000,2026-09-30,2000,2026-10-01,,,Budget,Moderate,USD
+D005,Meridian,Central,Sam,Closed Won,49000,2026-05-01,,2026-05-01,0,2026-05-01,,Low,USD
+D006,Cedar,Central,Sam,Discovery,15000,2026-11-09,0,2026-11-30,,,,Low,USD
+D007,Elm,East,Jamie,Closed Lost,9000,2026-06-23,,2026-07-01,9000,2026-07-01,Consolidation,High,USD
+D008,Harbor,Central,Morgan,Negotiating,37000,2026-10-28,6000,2026-11-01,,,Budget,High,USD

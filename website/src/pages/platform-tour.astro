@@ -1,7 +1,8 @@
 ---
 // The Cuttlely platform walkthrough. Every claim here comes from the README, the docs or SECURITY.md.
 import path from 'node:path'
-import { curl, answer } from '../data/bakery-run.mjs'
+import GuidedTour from '../components/GuidedTour.astro'
+import { curl, answer } from '../data/renewal-run.mjs'
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
 import { Code, Icon } from '@astrojs/starlight/components'
 import ZoomableImage from '../components/ZoomableImage.astro'
@@ -125,14 +126,16 @@ const installs = [
     <div class="cl-home cl-platform-page not-content">
         <p class="cl-kicker"><a href="/learn/">Videos and tutorials</a></p>
         <h1 id="_top" class="cl-display">Platform walkthrough</h1>
-        <p class="cl-platform-lead">Watch a customer care team at work, then explore how to build, connect and operate an agentic application.</p>
+        <p class="cl-platform-lead">Explore a renewal dashboard, watch a customer care team resolve a complaint and connect your own agents to an application.</p>
         <nav class="cl-product-jump-nav" aria-label="Walkthrough">
-            <a href="#watch-a-team-resolve-a-complaint">Watch the demo</a>
+            <a href="#guided-tour">Sales dashboards</a>
+            <a href="#watch-a-team-resolve-a-complaint">Customer care</a>
             <a href="#agent-teams-that-power-your-apps">Build an agent team</a>
             <a href="#ab-test-every-change-before-it-goes-live">Govern changes</a>
             <a href="#integrations">Connect applications</a>
             <a href="#start-in-minutes">Set up Cuttlely</a>
         </nav>
+        <GuidedTour />
         <section id="watch-a-team-resolve-a-complaint" class="cl-showcase" aria-labelledby="cl-showcase-title">
             <span id="chat-with-a-team-in-minutes" class="cl-anchor" aria-hidden="true"></span>
             <div class="cl-showcase-copy">
@@ -341,8 +344,7 @@ const installs = [
                 <p class="cl-kicker">Call it from your app</p>
                 <h2 id="api-title" class="cl-display">Use a team from your app</h2>
                 <p class="cl-lead">
-                    Your app sends the team a question through the API and gets back one researched answer, a chart or an action. Here is a real call to a small bakery team
-                    with two specialists, <code>baker</code> and <code>orders</code>.
+                    Send a renewal question to your team through the API. This example uses synthetic deals and two specialists, <code>pipeline</code> and <code>accounts</code>.
                 </p>
                 <p class="cl-note">
                     Put the team behind a chatflow with one Harness card and publish it. Set <code>CUTTLELY_FLOW_ID</code> to the chatflow ID and <code>CUTTLELY_API_KEY</code> to its API key. With access-key enforcement enabled, create a key in <strong>Access Keys</strong>,
@@ -368,8 +370,7 @@ const installs = [
                 </div>
             </div>
             <p class="cl-center cl-note">
-                Harness Prime split the question: <code>baker</code> priced the order and <code>orders</code> checked the pickup day. The full response also has the tokens,
-                the timings, the sources and any images the team made.
+                The <code>pipeline</code> specialist checks dates and risk. The <code>accounts</code> specialist checks each owner and next step. The example selects just the answer and assignments from the response.
             </p>
             <p class="cl-center"><a class="cl-link-arrow" href="/docs/api/">API guide <Icon name="right-arrow" /></a></p>
         </section>
