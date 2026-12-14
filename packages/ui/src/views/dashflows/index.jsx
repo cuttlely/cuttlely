@@ -68,7 +68,8 @@ import EvidencePanel from './EvidencePanel'
 import ExecutiveTooltip from './ExecutiveTooltip'
 import { RANGE_OPTIONS, rangeDates } from './ranges'
 import { filterCardSnapshot, selectPipelineView } from './cachedViews'
-import RefreshStatus from './RefreshStatus'
+import RefreshStatus, { SaveStatus } from './RefreshStatus'
+import { createDraft, saveExisting } from './draftSave'
 import { compactMoney, formatValue } from './presentation'
 export { default as SourceTable } from './SourceTable'
 import Chart from './Charts'
@@ -323,6 +324,20 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
     const [range, setRange] = useState('30')
     const [viewKey, setViewKey] = useState(null)
     const [dirty, setDirty] = useState(false)
+    const [saving, setSaving] = useState(false)
+    const [conflict, setConflict] = useState(null)
+    const saveAbort = useRef(null)
+    const edited = useRef(false)
+    edited.current = dirty
+    useEffect(() => {
+        if (!dirty && !saving) return
+        const warn = (event) => {
+            event.preventDefault()
+            event.returnValue = ''
+        }
+        window.addEventListener('beforeunload', warn)
+        return () => window.removeEventListener('beforeunload', warn)
+    }, [dirty, saving])
     const [error, setError] = useState('')
     const [notice, setNotice] = useState('')
     const [editor, setEditor] = useState(null)
@@ -389,6 +404,8 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
     const adopt = useCallback(
         (value) => {
             resetDrafts()
+            setConflict(null)
+            edited.current = false
             setRecord(value)
             setViewKey(null)
             setFilters({})
@@ -431,6 +448,9 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
     useEffect(() => {
         let active = true
         setRecord(null)
+        setSaving(false)
+        setNotice('')
+        setConflict(null)
         setPage(PAGE)
         setReuse(false)
         setNewPage('')
@@ -509,6 +529,13 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             active = false
         }
     }, [id, published, workspaceId, publicToken, user, designer, adopt])
+    useEffect(
+        () => () => {
+            saveAbort.current?.abort()
+            saveAbort.current = null
+        },
+        [id, workspaceId, user, published]
+    )
     useEffect(() => {
         let active = true
         setSources([])
@@ -531,6 +558,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
         }
     }, [definition.harness, editable])
     const change = (patch) => {
+        setNotice('')
         if (drafts.backup && !dirty) drafts.clear()
         drafts.remember()
         setDefinition((d) => ({ ...d, ...patch }))
@@ -694,28 +722,71 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             setError(e.message)
         }
     }
-    const save = async (draft = definition, load = loadOnSave) => {
-        const { data } = id
-            ? await client.put(path(id), { definition, revision: record.revision })
-            : await client.post('/dashflows', { definition: draft })
-        drafts.clear()
-        adopt(data)
-        if (load && draft.cards.length) {
-            setLoadOnSave(false)
-            try {
-                const started = await client.post(path(data.id) + '/refresh', { preferCache: true })
-                updateRefresh(started.data)
-            } catch {
-                setNotice('Draft saved. Select Refresh to retry loading data.')
+    const save = async (draft = definition, load = loadOnSave, copy = false) => {
+        if (saveAbort.current || (conflict && !copy)) return
+        const controller = new AbortController()
+        saveAbort.current = controller
+        const { signal } = controller
+        setSaving(true)
+        try {
+            const result =
+                id && !copy
+                    ? await saveExisting(client, path(id), record, draft, signal)
+                    : await createDraft(client, draft, dashboards, user, signal)
+            if (signal.aborted) return
+            if (result.conflict) {
+                setConflict(result.conflict)
+                return
+            }
+            if (result.waiting) {
+                updateRefresh(result.waiting)
+                return
+            }
+            const { data } = result
+            drafts.clear()
+            adopt(data)
+            setSaving(false)
+            setNotice(data.snapshot ? 'Draft saved. Your data is unchanged.' : 'Draft saved.')
+            if (load && draft.cards.length) {
+                setLoadOnSave(false)
+                try {
+                    const started = await client.post(path(data.id) + '/refresh', { preferCache: true }, { signal, timeout: 30000 })
+                    if (!signal.aborted) updateRefresh(started.data)
+                } catch {
+                    if (!signal.aborted) setNotice('Draft saved. Check refresh status before retrying.')
+                }
+            }
+            if ((!id || copy) && !signal.aborted) changeRoute(`/dashflows/${data.id}`)
+            return data
+        } finally {
+            if (saveAbort.current === controller) {
+                saveAbort.current = null
+                setSaving(false)
             }
         }
-        if (!id) changeRoute(`/dashflows/${data.id}`)
     }
+    const saveCopy = (copy = definition) => {
+        const { title, cards, theme, harness, accent } = copy
+        return save(
+            { title: title.slice(0, 100) + ' (copy)', cards, theme, harness, accent, intervalSeconds: 0, visibility: 'personal' },
+            false,
+            true
+        )
+    }
+    const finishRefresh = useCallback(
+        (data) => {
+            if (!edited.current) adopt(data)
+            else setRecord((current) => current && { ...current, refreshing: false, refreshProgress: null })
+        },
+        [adopt]
+    )
     const fetchRefreshStatus = useCallback(async () => {
         const status = await client.get(`${path(id)}/refresh-status`)
         return status.data.refreshing ? status : client.get(path(id))
     }, [id])
-    const updateRefresh = (data) => setRecord((current) => ({ ...current, ...data }))
+    const updateRefresh = (data) => {
+        if (data.refreshing) setRecord((current) => current && { ...current, refreshing: true, refreshProgress: data.refreshProgress })
+    }
     const refresh = async (preferCache = false) => {
         refreshAbort.current?.abort()
         const controller = new AbortController()
@@ -724,7 +795,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             const { data } = await client.post(`${path(id)}/refresh`, { preferCache })
             setRecord((current) => (current ? { ...current, ...data } : current))
             const result = await pollDashboard(fetchRefreshStatus, undefined, controller.signal, updateRefresh)
-            adopt(result)
+            finishRefresh(result)
             return result
         } catch (error) {
             if (error?.name === 'AbortError') return
@@ -735,13 +806,13 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
         if (!id || published || busy || !record?.refreshing) return
         const controller = new AbortController()
         pollDashboard(fetchRefreshStatus, undefined, controller.signal, updateRefresh)
-            .then(adopt)
+            .then(finishRefresh)
             .catch((error) => {
                 if (error?.name !== 'AbortError')
                     setError('Progress connection interrupted. Reload to reconnect; the server refresh continues.')
             })
         return () => controller.abort()
-    }, [id, workspaceId, published, busy, record?.refreshing, fetchRefreshStatus, adopt])
+    }, [id, workspaceId, published, busy, record?.refreshing, fetchRefreshStatus, finishRefresh])
     const cancelRefresh = async (restart = false) => {
         const request = ++cancelSequence.current
         ++operationSequence.current
@@ -752,7 +823,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
         try {
             await client.post(`${path(id)}/cancel-refresh`, { runId: record?.refreshProgress?.runId })
             const { data } = await client.get(path(id))
-            adopt(data)
+            finishRefresh(data)
             setCancelling(false)
             if (restart) await run(refresh)
             else {
@@ -780,7 +851,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             ? { key: definition.cards.find((card) => card.source.endsWith(':pq_pipeline_window'))?.source }
             : null)
     const applyPipeline = async (filters) => {
-        if (!id || !pipelineSource || !filters.start_date || filters.end_date <= filters.start_date) return
+        if (conflict || !id || !pipelineSource || !filters.start_date || filters.end_date <= filters.start_date) return
         const next = {
             ...definition,
             cards: definition.cards.map((card) =>
@@ -797,8 +868,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
         setDefinition(next)
         setRecord((current) => (current ? { ...current, snapshot: null } : current))
         setDirty(true)
-        const { data } = await client.put(path(id), { definition: next, revision: record.revision })
-        adopt(data)
+        if (!(await save(next, false))) return
         const refreshed = await refresh(true)
         if (refreshed && !refreshed.error)
             setNotice('Pipeline range updated. Cached source results are reused for up to six hours; missing ranges refresh automatically.')
@@ -910,6 +980,23 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     Unsaved work from this tab is available.
                 </Alert>
             )}
+            {drafts.olderCopy && editable && !dirty && !definition.audience && (
+                <Alert
+                    severity='info'
+                    action={
+                        <>
+                            <Button disabled={busy} onClick={() => run(() => saveCopy(drafts.olderCopy))}>
+                                Recover as personal copy
+                            </Button>
+                            <Button disabled={busy} onClick={drafts.clear}>
+                                Discard
+                            </Button>
+                        </>
+                    }
+                >
+                    This tab has edits from an earlier revision. They can be recovered separately.
+                </Alert>
+            )}
             {intent && !fileBoard && (
                 <Alert
                     severity='info'
@@ -983,8 +1070,11 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                             </Button>
                         )}
                         {editable && (
-                            <Button disabled={busy || !definition.harness || (!dirty && !!id)} onClick={() => run(save)}>
-                                {loadOnSave ? 'Save & load data' : 'Save draft'}
+                            <Button
+                                disabled={busy || saving || !!conflict || record?.refreshing || !definition.harness || (!dirty && !!id)}
+                                onClick={() => run(save)}
+                            >
+                                {saving ? 'Saving…' : loadOnSave ? 'Save & load data' : 'Save draft'}
                             </Button>
                         )}
                         {canPublish && !definition.archived && definition.visibility !== 'personal' && (
@@ -1109,6 +1199,39 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     }}
                 />
             )}
+            {saving && <SaveStatus />}
+            {dirty && record?.refreshing && (
+                <Alert severity='info'>Your changes are still here. Save draft will be available when the refresh finishes.</Alert>
+            )}
+            {conflict && (
+                <Alert
+                    severity='warning'
+                    action={
+                        <>
+                            {!conflict.definition.audience && !conflict.definition.archived && !definition.audience && (
+                                <Button disabled={busy} onClick={() => run(saveCopy)}>
+                                    Save as personal copy
+                                </Button>
+                            )}
+                            <Button
+                                disabled={busy}
+                                onClick={() => {
+                                    if (!window.confirm('Discard your unsaved edits and load the latest draft?')) return
+                                    run(async () => {
+                                        const { data } = await client.get(path(id))
+                                        drafts.clear()
+                                        adopt(data)
+                                    })
+                                }}
+                            >
+                                Load latest
+                            </Button>
+                        </>
+                    }
+                >
+                    A newer draft has conflicting changes. Your edits are still here.
+                </Alert>
+            )}
             {error && (
                 <Alert severity='error' onClose={() => setError('')}>
                     {error}
@@ -1121,6 +1244,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             )}
             {!published && (
                 <RefreshStatus
+                    dirty={dirty || saving}
                     record={record}
                     disabled={busy || dirty || !id}
                     onRetry={() => run(refresh)}
@@ -1653,7 +1777,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                 </section>
             )}
             {!launch && (building || !nodes.length) && (
-                <div className='df-workspace'>
+                <div className='df-workspace' inert={saving ? '' : undefined}>
                     {editable && (
                         <aside className='df-palette'>
                             <h2>Card library</h2>

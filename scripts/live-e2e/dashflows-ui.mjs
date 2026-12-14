@@ -195,6 +195,9 @@ let reports = 0
 let refreshes = 0
 let publicPublishes = 0
 let dashboardRequests = 0
+let saveMode
+let releaseSave
+let writes = 0
 let statusPolls = 0
 let cancels = 0
 await page.addInitScript(() => {
@@ -227,8 +230,20 @@ await page.route('**/api/v1/**', async (route) => {
     else if (p.includes('/dashflows/sources/')) data = { sources }
     else if (p.endsWith('/dashflows')) data = [record]
     else if (p === '/api/v1/dashflows/demo' && route.request().method() === 'PUT') {
+        writes++
+        if (saveMode === 'slow')
+            await new Promise((resolve) => {
+                releaseSave = resolve
+            })
+        if (saveMode === 'conflict') {
+            record.definition = { ...record.definition, title: 'Updated elsewhere' }
+            record.revision++
+            return route.fulfill({ status: 409, json: { message: 'Changed' } })
+        }
+        if (record.revision !== route.request().postDataJSON().revision) throw new Error('Stale revision')
         record.definition = route.request().postDataJSON().definition
         record.revision++
+        if (saveMode === 'lost') return route.abort('connectionreset')
         data = record
     } else if (p.endsWith('/refresh')) {
         statusPolls = 0
@@ -343,6 +358,42 @@ try {
     await page.screenshot({ path: path.join(output, 'supreme-filters.png'), fullPage: true })
     await page.getByRole('button', { name: 'Apply filters & settings' }).click()
     if (await page.locator('.df-value').count()) throw new Error('Changed source scope retained stale metric values')
+    await page.goto(`${base}/dashflows/demo`)
+    await page.getByRole('button', { name: 'Edit canvas' }).click()
+    await page.getByRole('button', { name: 'Dashboard settings' }).click()
+    const title = page.getByLabel('Title', { exact: true })
+    const saveDraft = page.getByRole('button', { name: 'Save draft', exact: true })
+    saveMode = 'slow'
+    await title.fill('Megatron · Renewal review')
+    await saveDraft.click()
+    await page.getByRole('region', { name: 'Save progress' }).waitFor()
+    await page.getByText('Elapsed 1s', { exact: true }).waitFor()
+    if (await page.getByRole('button', { name: 'Saving…' }).isEnabled()) throw new Error('Duplicate saves allowed')
+    releaseSave()
+    await page.getByText('Draft saved. Your data is unchanged.').waitFor()
+    const before = writes
+    saveMode = 'lost'
+    await title.fill('Megatron · Past churn')
+    await saveDraft.click()
+    await page.getByText('Draft saved. Your data is unchanged.').waitFor()
+    if (writes !== before + 1) throw new Error('Lost response wrote more than once')
+    saveMode = 'conflict'
+    await title.fill('Megatron · Action items')
+    await saveDraft.click()
+    await page.getByText(/A newer draft has conflicting changes/).waitFor()
+    await page.getByRole('button', { name: 'Save as personal copy' }).waitFor()
+    if ((await title.inputValue()) !== 'Megatron · Action items' || writes !== before + 2) throw new Error('Conflict lost an edit')
+    page.once('dialog', (dialog) => dialog.accept())
+    await page.getByRole('button', { name: 'Load latest' }).click()
+    await page.getByRole('heading', { name: 'Updated elsewhere' }).waitFor()
+    await title.fill('Local notes')
+    await saveDraft.click()
+    await page.getByText(/A newer draft has conflicting changes/).waitFor()
+    await page.reload()
+    await page.getByRole('button', { name: 'Recover as personal copy' }).waitFor()
+    if (await page.getByRole('button', { name: 'Recover draft', exact: true }).count())
+        throw new Error('Revision mismatch allows an overwrite')
+    if (refreshes !== 3) throw new Error('A layout change reran a refresh')
     await page.goto(`${base}/dashboards/demo`)
     await page.getByText('Published snapshot').waitFor()
     if (await page.getByRole('button', { name: 'Save draft' }).count()) throw new Error('Published view exposed author controls')
@@ -387,6 +438,8 @@ try {
                 'force cancel and immediate restart',
                 'zero passive query executions',
                 'range changes saved before refresh',
+                'slow save progress and duplicate protection',
+                'lost reply recovery and conflict retention',
                 'published read-only',
                 'anonymous public dashboard and scoped health report',
                 'mobile stacked cards'

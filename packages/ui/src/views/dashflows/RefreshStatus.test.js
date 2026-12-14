@@ -65,3 +65,12 @@ it('keeps force cancel available during a busy refresh and distinguishes cancell
     expect(screen.getByText('Refresh cancelled')).toBeTruthy()
     expect(screen.queryByText(/Ready to publish/)).toBeNull()
 })
+
+it('never treats previous progress as publication readiness for an edited or empty draft', () => {
+    const progress = { status: 'completed' }
+    const { rerender } = render(<RefreshStatus dirty record={{ snapshot, refreshProgress: progress }} />)
+    expect(screen.queryByText(/Ready to publish|Refresh complete/)).toBeNull()
+    rerender(<RefreshStatus record={{ refreshProgress: progress }} />)
+    expect(screen.queryByText(/Ready to publish|Refresh complete/)).toBeNull()
+    expect(screen.getByText(/Refresh required/)).toBeTruthy()
+})

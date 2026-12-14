@@ -6,7 +6,32 @@ const elapsed = (ms) => {
     const seconds = Math.max(0, Math.floor(ms / 1000))
     return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
 }
-export default function RefreshStatus({ record, onRetry, disabled, onCancel, cancelling }) {
+export function SaveStatus() {
+    const [started] = useState(Date.now)
+    const [now, setNow] = useState(started)
+    useEffect(() => {
+        const timer = setInterval(() => setNow(Date.now()), 1000)
+        return () => clearInterval(timer)
+    }, [])
+    return (
+        <section className='df-refresh-status' aria-label='Save progress'>
+            <div className='df-refresh-heading'>
+                <div role='status'>
+                    <strong>Saving draft…</strong>
+                    <span>
+                        {now - started < 5000
+                            ? 'Checking your changes.'
+                            : 'Still waiting for source validation and save confirmation. Keep this tab open.'}
+                    </span>
+                </div>
+                <span className='df-refresh-clock'>Elapsed {elapsed(now - started)}</span>
+            </div>
+            <LinearProgress aria-label='Saving dashboard' />
+        </section>
+    )
+}
+
+export default function RefreshStatus({ dirty, record, onRetry, disabled, onCancel, cancelling }) {
     const [now, setNow] = useState(Date.now())
     useEffect(() => {
         if (!record?.refreshing) return
@@ -14,10 +39,15 @@ export default function RefreshStatus({ record, onRetry, disabled, onCancel, can
         return () => clearInterval(timer)
     }, [record?.refreshing])
     const progress = record?.refreshProgress
+    if (!record?.refreshing && dirty) return null
+    if (!record?.refreshing && !record?.snapshot && record?.definition?.cards?.length && !progress) {
+        return <p role='status'>Refresh required. Select Refresh to load data for this draft.</p>
+    }
     if (!progress && !record?.refreshing) return null
     const status = progress?.status || 'running'
     const running = record?.refreshing
     const failed = status === 'failed' || status === 'interrupted' || status === 'cancelled'
+    if (!running && !failed && !record?.snapshot) return <p role='status'>Refresh required. Select Refresh to load data for this draft.</p>
     const personal = record?.definition?.visibility === 'personal'
     const ready = Object.keys(record?.snapshot?.pipelineViews?.views || {}).length
     const titles = {
@@ -119,6 +149,7 @@ export default function RefreshStatus({ record, onRetry, disabled, onCancel, can
     )
 }
 RefreshStatus.propTypes = {
+    dirty: PropTypes.bool,
     record: PropTypes.object,
     onRetry: PropTypes.func,
     disabled: PropTypes.bool,
