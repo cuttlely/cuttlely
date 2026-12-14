@@ -4,14 +4,6 @@
             "name": "awsChatBedrock",
             "models": [
                 {
-                    "label": "moonshotai.kimi-k3.1",
-                    "name": "moonshotai.kimi-k3.1",
-                    "description": "Moonshot Kimi K3.1 Pro - Highspeed - Standard global rates",
-                    "input_cost": 4e-6,
-                    "output_cost": 2e-5,
-                    "inference_profile_geos": ["us", "in", "global"]
-                },
-                {
                     "label": "amazon.nova-micro-v1:0",
                     "name": "amazon.nova-micro-v1:0",
                     "description": "Amazon Nova Micro - Text-only, fastest and most cost-effective",
@@ -3453,14 +3445,9 @@
                     "description": "Cohere Embed V4 - Multimodal (text, image)"
                 },
                 {
-                    "label": "twelvelabs.marengo-embed-2-7-v1:0",
-                    "name": "twelvelabs.marengo-embed-2-7-v1:0",
-                    "description": "TwelveLabs Marengo Embed 2.7 - Video embeddings"
-                },
-                {
-                    "label": "twelvelabs.marengo-embed-3-0-v1:0",
+                    "label": "twelvelabs.marengo-embed-3-0-v1:0 (Legacy in ap-northeast-2 only)",
                     "name": "twelvelabs.marengo-embed-3-0-v1:0",
-                    "description": "TwelveLabs Marengo Embed 3.0 - Video embeddings"
+                    "description": "TwelveLabs Marengo Embed 3.0 - Video embeddings - Legacy in ap-northeast-2 only, end of life March 22, 2027; Active in other Regions"
                 }
             ],
             "regions": [

@@ -3,11 +3,13 @@ import * as path from 'path'
 
 describe('AWS Bedrock model catalog (models.json)', () => {
     let bedrockChat: any
+    let bedrockEmbeddings: any
 
     beforeAll(() => {
         const modelsPath = path.join(__dirname, '..', '..', '..', 'models.json')
         const raw = JSON.parse(fs.readFileSync(modelsPath, 'utf8'))
         bedrockChat = raw.chat.find((c: any) => c.name === 'awsChatBedrock')
+        bedrockEmbeddings = raw.embedding.find((c: any) => c.name === 'AWSBedrockEmbeddings')
     })
 
     it('awsChatBedrock section exists', () => {
@@ -67,6 +69,18 @@ describe('AWS Bedrock model catalog (models.json)', () => {
         expect(names).not.toContain('anthropic.claude-sonnet-4-20250514-v1:0')
         expect(names).not.toContain('meta.llama3-2-1b-instruct-v1:0')
         expect(names).not.toContain('cohere.command-r-v1:0')
+    })
+
+    it('does not offer retired Marengo 2.7 embeddings', () => {
+        expect(bedrockEmbeddings.models.map((m: any) => m.name)).not.toContain('twelvelabs.marengo-embed-2-7-v1:0')
+    })
+
+    it('keeps Marengo 3.0 available with its region-specific Legacy limit', () => {
+        const model = bedrockEmbeddings.models.find((m: any) => m.name === 'twelvelabs.marengo-embed-3-0-v1:0')
+        expect(model).toBeDefined()
+        expect(model.label).toContain('Legacy in ap-northeast-2 only')
+        expect(model.description).toContain('end of life March 22, 2027')
+        expect(model.description).toContain('Active in other Regions')
     })
 
     it('contains the current Claude and GPT-6 models with their inference profiles', () => {
