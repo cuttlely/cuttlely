@@ -6,7 +6,7 @@ import { POSTGRES_NODE } from './nodeDisplayNames'
 
 export const POSTGRES_GROUPS = [
     { key: 'source', title: 'Data source', fields: ['credential'] },
-    { key: 'see', title: 'What it can see', fields: ['analystRelations', 'mcpActions', 'analystRules'] },
+    { key: 'see', title: 'What it can see', fields: ['analystRelations', 'allowDashflowDatasets', 'mcpActions', 'analystRules'] },
     { key: 'model', title: 'Model', fields: [] },
     { key: 'limits', title: 'Limits', fields: ['analystRowCap', 'analystTimeoutSeconds'], collapsed: true },
     { key: 'advanced', title: 'Advanced', fields: ['analystAllowedFunctions', 'allowPinDefinitions'], collapsed: true }
@@ -19,6 +19,9 @@ const FIELD_TEXT = {
     credential: { label: 'Database connection' },
     mcpActions: { label: 'Tools it can use' },
     analystRelations: { label: 'Tables and views' },
+    allowDashflowDatasets: {
+        hint: 'After publication, team SQL authors can query the selected tables and views. This requires a saved connection and at least one selected table or view.'
+    },
     analystRules: { label: 'Notes for the analyst' },
     analystRowCap: { label: 'Most rows per query', placeholder: 'Server limit (100 by default)' },
     analystTimeoutSeconds: { label: 'Query time limit (seconds)', placeholder: 'Server limit (15 by default)' },
@@ -52,9 +55,23 @@ export function fieldHint(name) {
     return FIELD_TEXT[name]?.hint || ''
 }
 
+// Some saved Postgres cards have the current node version but predate the dataset field.
+// Render the server's missing control without rewriting saved parameters or granting access on load.
+export function canvasInputParams(data, catalog) {
+    const params = Array.isArray(data?.inputParams) ? data.inputParams : []
+    const grant = 'allowDashflowDatasets'
+    if (!isPostgresPanel(data) || !Array.isArray(catalog) || params.some((p) => p.name === grant)) return params
+    const field = catalog.find((node) => node.name === POSTGRES_NODE)?.inputs?.find((p) => p.name === grant)
+    if (field?.type !== 'boolean' || !shown(field)) return params
+    const afterTables = params.findIndex((p) => p.name === 'analystRelations') + 1
+    const result = params.slice()
+    result.splice(afterTables || params.length, 0, { ...field, default: false, id: data.id + '-input-' + grant + '-boolean' })
+    return result
+}
+
 // The groups with their fields, in order. A field this list does not know goes under Advanced.
-export function postgresGroups(data, { hide = [] } = {}) {
-    const params = Array.isArray(data?.inputParams) ? data.inputParams.filter(shown) : []
+export function postgresGroups(data, { hide = [], catalog } = {}) {
+    const params = canvasInputParams(data, catalog).filter(shown)
     const placed = new Set(POSTGRES_GROUPS.flatMap((group) => group.fields))
     const extra = params.filter((param) => !placed.has(param.name) && param.name !== 'pinnedQueries')
     return POSTGRES_GROUPS.map((group) => {

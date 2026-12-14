@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
 import { IconArrowUpRight, IconSparkles, IconUpload } from '@tabler/icons-react'
 import AiProposalProgress from './AiProposalProgress'
+import { reportStarters, reportTemplate, previewHelp } from './reportStarters'
 import './launch.css'
 
 const ideas = [
@@ -88,15 +89,16 @@ function Sketch({ index }) {
 }
 Sketch.propTypes = { index: PropTypes.number.isRequired }
 
-export default function DashboardLaunch({ harnesses, selected, choose, preview, onReview, prepare, initial, openFile }) {
+export default function DashboardLaunch({ harnesses, selected, choose, preview, catalog, onReview, prepare, initial, openFile }) {
     const [text, setText] = useState(initial)
     const [error, setError] = useState('')
+    const [starter, setStarter] = useState(null)
     const [pending, setPending] = useState(false)
     const input = useRef()
     const request = useRef()
     useEffect(() => () => request.current?.abort(), [])
     const ready = selected && harnesses.some((h) => h.name === selected)
-    async function submit(e) {
+    async function submit(e, useAI = false) {
         e.preventDefault()
         if (!text.trim() || request.current) return
         if (!harnesses.length) return openFile(text.trim())
@@ -107,11 +109,15 @@ export default function DashboardLaunch({ harnesses, selected, choose, preview, 
         setError('')
         try {
             const question = text.trim()
-            const { data } = await preview({ harness: selected, question, discover: true, sources: [], maxCards: 12 }, controller.signal)
-            if (!controller.signal.aborted) onReview({ ...data, question })
+            const template = starter && !useAI && catalog ? reportTemplate(starter, await catalog(selected, controller.signal)) : null
+            if (controller.signal.aborted) return
+            const { data } = await preview(
+                { harness: selected, question, ...(template || { discover: true, sources: [], maxCards: 12 }) },
+                controller.signal
+            )
+            if (!controller.signal.aborted) onReview({ ...data, question, fromReport: !!template })
         } catch (err) {
-            if (!controller.signal.aborted)
-                setError(err.response?.data?.message || 'Could not preview this dashboard. Your request is still here. Try again.')
+            if (!controller.signal.aborted) setError(previewHelp(err))
         } finally {
             if (!controller.signal.aborted) {
                 request.current = null
@@ -124,7 +130,28 @@ export default function DashboardLaunch({ harnesses, selected, choose, preview, 
             <h2 id='df-prompt-heading'>
                 What do you want to <em>track?</em>
             </h2>
-            <p>Describe the decisions you need to make. Review the data behind each card before you save.</p>
+            <p>Ask a question or start with a report. Check the numbers before saving a private draft.</p>
+            {!!harnesses.length && (
+                <div className='df-report-choices' role='group' aria-label='Report starters'>
+                    {reportStarters.map((report) => (
+                        <button
+                            type='button'
+                            key={report.id}
+                            disabled={pending}
+                            aria-pressed={starter === report}
+                            onClick={() => {
+                                setText(report.question)
+                                setStarter(report)
+                                setError('')
+                                input.current.focus()
+                            }}
+                        >
+                            {report.name}
+                            <IconArrowUpRight size={15} aria-hidden='true' />
+                        </button>
+                    ))}
+                </div>
+            )}
             {!harnesses.length && (
                 <div className='df-no-model'>
                     Choose <strong>Use my data</strong> for a file or saved dataset. Describe your dashboard first to use a workspace chat
@@ -140,7 +167,11 @@ export default function DashboardLaunch({ harnesses, selected, choose, preview, 
                     value={text}
                     disabled={pending}
                     placeholder='Show me upcoming renewals, which accounts are at risk and who needs to act…'
-                    onChange={(e) => setText(e.target.value)}
+                    onChange={(e) => {
+                        setText(e.target.value)
+                        setStarter(null)
+                        setError('')
+                    }}
                     onKeyDown={(e) => {
                         if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.nativeEvent.isComposing) submit(e)
                     }}
@@ -194,18 +225,47 @@ export default function DashboardLaunch({ harnesses, selected, choose, preview, 
                         </button>
                     )}
                 </div>
+                {!pending && !!harnesses.length && (
+                    <div className='df-next-step' role='status'>
+                        {!ready
+                            ? 'Choose a harness above to connect your team’s data, or select Use my data for a file.'
+                            : !text.trim()
+                            ? 'Type a question or pick a report to enable Preview dashboard.'
+                            : starter
+                            ? 'Preview checks the report against your approved sources. Edit the question to customize it with AI.'
+                            : 'Preview checks your request before you save. You can change or remove any card.'}
+                    </div>
+                )}
                 {pending && (
                     <AiProposalProgress
                         label='Preparing your dashboard preview'
+                        waitHint='Still waiting on the preview. You can cancel and narrow the question to one measure or date range. Your text will stay here.'
                         detail={selected + ' is checking approved sources for your request.'}
                     />
                 )}
             </form>
             <small>Your request and field descriptions go to the model. Data rows stay out of the prompt.</small>
             {error && (
-                <p role='alert'>
-                    {error} {prepare && <button onClick={() => prepare(text)}>Prepare a source</button>}
-                </p>
+                <div className='df-preview-error' role='alert'>
+                    <strong>Preview couldn’t finish</strong>
+                    <p>{error}</p>
+                    <button disabled={pending} onClick={(e) => submit(e)}>
+                        Retry preview
+                    </button>
+                    {starter && (
+                        <button disabled={pending} onClick={(e) => submit(e, true)}>
+                            Try with AI
+                        </button>
+                    )}
+                    <button disabled={pending} onClick={() => openFile(text.trim())}>
+                        Use a file instead
+                    </button>
+                    {prepare && (
+                        <button disabled={pending} onClick={() => prepare(text)}>
+                            Prepare a source
+                        </button>
+                    )}
+                </div>
             )}
             <h3>Try a starting point</h3>
             <div className='df-ideas'>
@@ -216,6 +276,8 @@ export default function DashboardLaunch({ harnesses, selected, choose, preview, 
                         aria-pressed={text === prompt}
                         onClick={() => {
                             setText(prompt)
+                            setStarter(null)
+                            setError('')
                             input.current.focus()
                         }}
                     >
@@ -236,6 +298,7 @@ DashboardLaunch.propTypes = {
     selected: PropTypes.string,
     choose: PropTypes.func.isRequired,
     preview: PropTypes.func.isRequired,
+    catalog: PropTypes.func,
     onReview: PropTypes.func.isRequired,
     prepare: PropTypes.func,
     openFile: PropTypes.func.isRequired,

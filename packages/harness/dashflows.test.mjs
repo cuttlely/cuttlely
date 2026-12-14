@@ -477,7 +477,11 @@ backendTest('publish freezes definition and data, passive reads do not execute, 
     await store.save(saved.id, 'team-a', 'owner', { ...definition, title: 'Draft edits' }, 1)
     assert.equal((await store.published(saved.id, 'team-a')).definition.title, definition.title)
     assert.equal((await store.published(saved.id, 'team-a')).snapshot.id, 'published-data')
+    assert.equal((await store.get(saved.id, 'team-a')).snapshot.id, 'published-data')
+    const newScope = { ...definition, cards: definition.cards.map((c) => ({ ...c, scope: 'Other scope' })) }
+    await store.save(saved.id, 'team-a', 'owner', newScope, 2)
     assert.equal((await store.get(saved.id, 'team-a')).snapshot, null)
+    assert.equal((await store.published(saved.id, 'team-a')).snapshot.id, 'published-data')
     await store.unpublish(saved.id, 'team-a')
     await assert.rejects(store.published(saved.id, 'team-a'), /not published/)
 })

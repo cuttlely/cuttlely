@@ -6,8 +6,25 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Changed
 
--   Refresh the bundled model catalog for December 14, 2026: add current public models, update provider prices and retirement notes, remove retired endpoints, and select an available Together model for new nodes. Saved flows keep their selected model IDs.
 -   The root `pnpm.overrides` drops `canvas` (`"canvas": "-"`); it was only an unbuilt optional peer of jsdom that nothing imports, and it pulled `@mapbox/node-pre-gyp` into installs (#707).
+
+## [2.1.4] - 2026-12-14
+
+### Added
+
+-   Start a Grasp report with upcoming renewal risks, past churn or follow-up actions. The guided reports show which approved sources can answer the question. Follow the [narrated walkthroughs](https://cuttlely.com/platform-tour/#guided-tour).
+-   The New UI groups tools by task and adds workspace shortcuts, team search and a SQWD service overview with a manual health check.
+
+### Fixed
+
+-   Dashflows keeps the current snapshot after layout-only edits, helps recover interrupted draft saves and gives clearer feedback while an account health report runs.
+-   The PostgreSQL editor shows the team SQL switch on older harness nodes. Dashflows groups duplicate table names, asks which connection to use when needed and loads the column list without fetching sample values.
+
+### Changed
+
+-   **Upgrade note.** New Postgres (MCP) nodes placed on a harness start with **Allow team SQL datasets in Dashflows** enabled. Before publishing, review the selected tables and views under **What it can see**. Existing grants and workspace permissions stay in place. See [SQL dataset setup](https://cuttlely.com/docs/how-to/dashflows/#reusable-sql-datasets).
+
+-   Refresh the bundled model catalog for December 14, 2026: add current public models, update provider prices and retirement notes, remove retired endpoints, and select an available Together model for new nodes. Saved flows keep their selected model IDs.
 
 ## [2.1.3] - 2026-12-14
 
@@ -1419,7 +1436,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.1.3...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.1.4...HEAD
+[2.1.4]: https://github.com/cuttlely/cuttlely/compare/v2.1.3...v2.1.4
 [2.1.3]: https://github.com/cuttlely/cuttlely/compare/v2.1.2...v2.1.3
 [2.1.2]: https://github.com/cuttlely/cuttlely/compare/v2.1.1...v2.1.2
 [2.1.1]: https://github.com/cuttlely/cuttlely/compare/v2.1.0...v2.1.1

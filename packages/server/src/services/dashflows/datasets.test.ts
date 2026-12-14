@@ -5,7 +5,16 @@ import { AddDashDatasetVersion1801600000000 } from '../../database/migrations/Ad
 import { DashUpload } from '../../database/entities/DashUpload'
 import { AddDashUpload1801800000000 } from '../../database/migrations/AddDashUpload'
 import { fileSnapshot } from './uploadedData'
-import { storeUpload, listUploads, openUpload, removeUpload, datasetEditor, testDataset, withDatasetVersions } from './datasets'
+import {
+    storeUpload,
+    listUploads,
+    openUpload,
+    removeUpload,
+    sameDatasetConnection,
+    datasetEditor,
+    testDataset,
+    withDatasetVersions
+} from './datasets'
 
 let mockDb: DataSource
 jest.mock('../../utils/getRunningExpressApp', () => ({ getRunningExpressApp: () => ({ AppDataSource: mockDb }) }))
@@ -159,4 +168,19 @@ describe('Private file datasets', () => {
             await expect(storeUpload('A', 'person', { ...upload, ...patch })).rejects.toMatchObject({ statusCode: 422 })
         expect(await listUploads('A', 'person')).toEqual([])
     })
+})
+
+it('shares the same table only for the same approved credential and keeps credentials out of the editor', async () => {
+    const first = record.specialists[0].modules[0]
+    const selected = { ...record, specialists: [{ modules: [first, { ...first, nodeId: 'other', label: 'Sales reader' }] }] }
+    const pair = ['reader', 'other']
+    expect(sameDatasetConnection(selected, pair)).toBe(true)
+    expect(sameDatasetConnection(selected, ['reader', 'absent'])).toBe(false)
+    expect((await datasetEditor(selected, 'A')).connections[1]).toEqual({
+        nodeId: 'other',
+        label: 'Sales reader',
+        relations: ['example.deals']
+    })
+    selected.specialists[0].modules[1].credential = 'separate'
+    expect(sameDatasetConnection(selected, pair)).toBe(false)
 })

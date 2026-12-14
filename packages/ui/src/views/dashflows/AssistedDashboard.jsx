@@ -14,6 +14,7 @@ import {
     TextField
 } from '@mui/material'
 import Guide from './Guide'
+import { previewHelp } from './reportStarters'
 import { views } from './business'
 import BusinessView from './BusinessView'
 import AiProposalProgress from './AiProposalProgress'
@@ -174,7 +175,7 @@ export default function AssistedDashboard({
     const label = (s) => s.displayName || s.name + ' · ' + s.specialist
     const [revision, setRevision] = useState('')
     const [previous, setPrevious] = useState(null)
-    const refining = Boolean(proposal?.definition && proposal?.review && !cardKind)
+    const refining = Boolean(proposal?.definition && (proposal?.review || proposal?.fromReport) && !cardKind)
     const request = refining ? question + '\nRevision: ' + revision.trim() : question
     async function suggest() {
         setBusy(true)
@@ -204,7 +205,7 @@ export default function AssistedDashboard({
             setExcluded([])
             setProposal(data)
         } catch (e) {
-            setError(e.response?.data?.message || e.message)
+            setError(e instanceof SyntaxError ? 'Check the source inputs for missing quotes or commas.' : previewHelp(e))
         } finally {
             setBusy(false)
         }
@@ -446,7 +447,10 @@ export default function AssistedDashboard({
                             </Box>
                         )}
                         {!!proposal.review?.uncovered?.length && (
-                            <Alert severity='info'>Still to cover · {proposal.review.uncovered.join(', ')}</Alert>
+                            <Alert severity='info'>
+                                Missing from this preview · {proposal.review.uncovered.join(', ')}. Ask for one of these in Refine this
+                                preview, or keep the available cards.
+                            </Alert>
                         )}
                         {!!proposal.unavailable?.length && (
                             <Alert
@@ -459,7 +463,12 @@ export default function AssistedDashboard({
                                     ) : undefined
                                 }
                             >
-                                Skipped checks · {proposal.unavailable.join(', ')}
+                                <strong>Some results could not be included.</strong> You can save the checked cards now. For anything
+                                missing, try a shorter period or a different source.
+                                <details>
+                                    <summary>See skipped checks</summary>
+                                    {proposal.unavailable.join(', ')}
+                                </details>
                             </Alert>
                         )}
                         <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,320px),1fr))', gap: 1.5 }}>
@@ -523,7 +532,18 @@ export default function AssistedDashboard({
                 )}
             </DialogContent>
             <DialogActions disableSpacing sx={{ flexWrap: 'wrap', gap: 1 }}>
-                {saveError && <Alert severity='error'>{saveError}</Alert>}
+                {saveError && (
+                    <Alert severity='error'>{saveError} Your preview is still here. Check for a saved copy before trying again.</Alert>
+                )}
+                {proposal?.definition && !saving && !busy && (
+                    <small style={{ flexBasis: '100%' }}>
+                        {!kept.length
+                            ? 'Select at least one card to continue.'
+                            : allowPersonalSave
+                            ? 'Save personal draft & load keeps this private. Use editable draft to rearrange cards first.'
+                            : ''}
+                    </small>
+                )}
                 {saving && <AiProposalProgress label='Saving your personal draft' detail='Loading approved data for the selected cards.' />}
                 {busy && (
                     <AiProposalProgress

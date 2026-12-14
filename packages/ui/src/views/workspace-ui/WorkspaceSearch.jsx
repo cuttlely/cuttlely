@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
 import { Button, Dialog, DialogTitle, DialogContent, List, ListItemButton, ListItemText, TextField, Typography } from '@mui/material'
-import { IconSearch } from '@tabler/icons-react'
+import { IconSearch, IconChevronRight } from '@tabler/icons-react'
 import { Link } from 'react-router-dom'
 import { useWorkspaceNavigation } from './WorkspaceNavigation'
+import { mutedText } from './accent'
 import { useWorkspaceObjects } from './objects'
 
 export default function WorkspaceSearch() {
@@ -20,7 +21,11 @@ export default function WorkspaceSearch() {
         ]),
         ...navigation.settings.map((tool) => ({ name: tool.title, kind: 'Settings', path: tool.url }))
     ]
-    const results = [...features, ...rows].filter((row) => `${row.name} ${row.kind}`.toLowerCase().includes(queryValue)).slice(0, 16)
+    const matches = (row) => `${row.name} ${row.kind}`.toLowerCase().includes(queryValue)
+    const groups = [
+        { title: 'Saved work', items: rows.filter(matches).slice(0, queryValue ? 12 : 4) },
+        { title: 'Platform and tools', items: features.filter(matches) }
+    ].filter((group) => group.items.length)
     const close = () => setOpen(false)
     return (
         <>
@@ -47,7 +52,7 @@ export default function WorkspaceSearch() {
                 TransitionProps={{ onEntered: () => input.current?.focus() }}
             >
                 <DialogTitle id='workspace-search-title'>Search workspace</DialogTitle>
-                <DialogContent>
+                <DialogContent sx={{ '&&': { pt: 1 } }}>
                     <TextField
                         inputRef={input}
                         fullWidth
@@ -55,19 +60,34 @@ export default function WorkspaceSearch() {
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                     />
-                    <List aria-label='Search results'>
-                        {results.map((row) => (
-                            <ListItemButton key={`${row.name}:${row.path}`} component={Link} to={row.path} onClick={close}>
-                                <ListItemText primary={row.name} secondary={row.kind} />
-                            </ListItemButton>
-                        ))}
-                    </List>
+                    {groups.map(({ title, items }) => (
+                        <List key={title} aria-label={title}>
+                            <Typography component='li' sx={{ fontWeight: 650, color: mutedText, mt: 1, mb: 0.5 }}>
+                                {title}
+                            </Typography>
+                            {items.map((row) => (
+                                <ListItemButton
+                                    key={`${row.name}:${row.path}`}
+                                    component={Link}
+                                    to={row.path}
+                                    onClick={close}
+                                    sx={{ py: 0.5, px: 1, gap: 1.5, borderRadius: 2 }}
+                                >
+                                    <ListItemText primary={row.name} sx={{ overflowWrap: 'anywhere' }} />
+                                    <Typography variant='caption' sx={{ color: mutedText }}>
+                                        {row.kind}
+                                    </Typography>
+                                    <IconChevronRight aria-hidden='true' size={16} style={{ flexShrink: 0 }} />
+                                </ListItemButton>
+                            ))}
+                        </List>
+                    ))}
                     <Typography role='status' color='text.secondary'>
                         {loading
                             ? 'Loading saved items…'
                             : partial
                             ? 'Some saved items are unavailable.'
-                            : results.length === 0
+                            : groups.length === 0
                             ? 'No matching items.'
                             : ''}
                     </Typography>

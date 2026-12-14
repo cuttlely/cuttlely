@@ -227,9 +227,30 @@ describe('dashflows route', () => {
                     assert.equal((await call(base, 'POST', '/dashflows/' + id + '/refresh', {})).status, 202)
                     assert.equal((await waitForSnapshot(base, id)).snapshot.cards.length, 12)
                     assert.equal(reads, 2)
+                    const layout = {
+                        ...created.body.definition,
+                        theme: 'office',
+                        cards: created.body.definition.cards.map((c) => ({ ...c, x: c.x + 10, size: 'wide' }))
+                    }
+                    const saved = await call(base, 'PUT', '/dashflows/' + id, { definition: layout, revision: 1 })
+                    assert.equal(saved.status, 200)
+                    assert.equal(reads, 2, 'layout saves should not run queries')
+                    assert.equal(saved.body.snapshot.cards.length, 12)
+                    const changed = { ...layout, cards: layout.cards.map((c) => ({ ...c, params: { month: '2026-09-01' } })) }
+                    const conflict = await call(base, 'PUT', '/dashflows/' + id, { definition: changed, revision: 1 })
+                    assert.equal(conflict.status, 409)
+                    assert.equal(reads, 2, 'reject stale writes before missing-column discovery')
+                    const claim = await dashflows.dashStore().claim(id, 'team-a')
+                    assert.equal((await call(base, 'PUT', '/dashflows/' + id, { definition: changed, revision: 2 })).status, 409)
+                    assert.equal(reads, 2)
+                    await dashflows.dashStore().settle(id, 'team-a', claim, saved.body.snapshot, null)
+                    const resaved = await call(base, 'PUT', '/dashflows/' + id, { definition: changed, revision: 2 })
+                    assert.equal(resaved.status, 200)
+                    assert.equal(resaved.body.snapshot, null)
+                    assert.equal(reads, 3, 'revalidate changed scope')
                     const stale = await call(base, 'POST', '/dashflows', { definition: definition([card({ hash: 'a'.repeat(64) })]) })
                     assert.equal(stale.status, 409)
-                    assert.equal(reads, 2)
+                    assert.equal(reads, 3)
                     driverFields = []
                     const missing = await call(base, 'POST', '/dashflows', { definition: definition(cards) })
                     assert.equal(missing.status, 422)

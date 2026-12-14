@@ -1,4 +1,4 @@
-# Cuttlely FAQ (2.1.3)
+# Cuttlely FAQ (2.1.4)
 
 **CUTTLELY — Native Agentic Application Platform.** The Anatomy of Intelligence. Cuttlely is open source under Apache-2.0.
 
@@ -9,6 +9,10 @@ git clone https://github.com/cuttlely/cuttlely && cd cuttlely && docker compose 
 ```
 
 Or, with Node 20+ and Docker: `npx cuttlely start`. Open http://localhost:43117 and add one model key. Follow the [Grasp Dashflows tutorials](./docs/how-to/dashflows-tutorials.md) to build the regional sales dashboard from the homepage. That exercise needs a read-only PostgreSQL connection. With only a model key, pick **Try the demo** (all the data is made up). If it's useful, a star on [GitHub](https://github.com/cuttlely/cuttlely) helps other builders find it.
+
+## Where can I check service health in the New UI?
+
+Open **SQWD** and select **Check again**. The status cards show service readiness, the runtime, the application database and the analyst service. An unknown status means the check did not report a value. The tools you see depend on your role.
 
 ## What can I build with Grasp Dashflows?
 

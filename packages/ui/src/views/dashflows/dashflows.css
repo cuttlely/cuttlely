@@ -500,14 +500,20 @@
     font-weight: 500;
 }
 .df-account-report {
-    border-top: 1px solid #d7e3d9;
-    border-bottom: 1px solid #d7e3d9;
+    border-block: 1px solid var(--df-edge, #536680);
     padding: 20px 0;
     margin: 20px 0;
+    font-size: 0.9375rem;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
 }
-.df-account-report p {
-    font-size: 12px;
-    line-height: 1.7;
+.df-account-report > p {
+    max-width: 68ch;
+    margin: 0.5rem 0 1rem;
+}
+.df-account-report .react-markdown {
+    margin-top: 1rem;
+    border-color: var(--df-edge, #536680);
 }
 .df-card-bar .df-bars {
     max-height: 310px;
@@ -981,8 +987,28 @@
     color: #a8b8d1;
 }
 .df-evidence-panel .MuiButton-root {
-    color: #c0acff;
     text-transform: none;
+}
+.df-evidence-panel .MuiButton-text {
+    color: var(--df-accent, #c0acff);
+}
+.df-evidence-panel .df-account-report .MuiButton-contained {
+    background: var(--df-accent, #b8a4ff);
+    color: var(--df-surface, #111a2e);
+    min-height: 44px;
+    font-weight: 700;
+}
+.df-account-report .MuiButton-contained:hover {
+    text-decoration: underline;
+}
+.df-account-report .MuiButton-contained:focus-visible {
+    outline: 3px solid var(--df-accent, #b8a4ff);
+    outline-offset: 3px;
+}
+.df-evidence-panel .df-account-report .MuiButton-contained.Mui-disabled {
+    background: var(--df-bg, #0d1425);
+    color: var(--df-muted, #bac8de);
+    box-shadow: inset 0 0 0 1px var(--df-edge, #536680);
 }
 .df-evidence-freshness {
     display: flex;
