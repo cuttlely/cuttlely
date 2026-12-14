@@ -163,7 +163,8 @@ main:has(.home-intro) .content-panel:has(.home-intro) {
     justify-content: flex-start;
 }
 .home-setup {
-    margin-bottom: 1.4rem;
+    margin-block: 1.25rem;
+    gap: 0.5rem 1rem;
 }
 .home-contents {
     display: grid;
@@ -222,7 +223,9 @@ main:has(.home-intro) .content-panel:has(.home-intro) {
         max-width: 32rem;
         margin-inline: auto;
     }
-    .home-actions {
+    .home-actions,
+    .home-setup,
+    .home-news {
         justify-content: center;
     }
     .home-stage .home-mascot {
@@ -326,13 +329,12 @@ main:has(.home-intro) .content-panel:has(.home-intro) {
 }
 
 .home-news {
-    grid-column: 1 / -1;
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 0.5rem 1.15rem;
-    padding-block: 1.25rem;
-    border-block: 1px solid var(--home-rule);
+    padding-top: 1rem;
+    border-top: 1px solid var(--home-rule);
     color: var(--sl-color-gray-2);
     font-size: 0.9rem;
 }
@@ -341,7 +343,8 @@ main:has(.home-intro) .content-panel:has(.home-intro) {
     color: var(--sl-color-text-accent);
 }
 .home-news span {
-    flex: 1 1 30rem;
+    flex-basis: 100%;
+    text-wrap: pretty;
 }
 .home-news a,
 .home-links a {
@@ -647,9 +650,6 @@ main:has(.home-intro) .content-panel:has(.home-intro) {
     }
     .home-directory li a svg:last-child {
         grid-row: auto;
-    }
-    .home-news span {
-        flex-basis: 100%;
     }
 }
 @media (max-width: 54rem) {
