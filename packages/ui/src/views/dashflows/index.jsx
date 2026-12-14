@@ -1084,10 +1084,10 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             </Menu>
             {launch && (
                 <DashboardLaunch
-                    openFile={() =>
+                    openFile={(question) =>
                         drafts.backup
                             ? setError('Recover or discard your backed-up draft before starting a file import.')
-                            : setFileOpen(true)
+                            : setFileOpen({ question })
                     }
                     key={JSON.stringify([workspaceId, user, intent])}
                     harnesses={harnesses}
@@ -1872,6 +1872,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             </Dialog>
             {launch && fileOpen && (
                 <FileDashboard
+                    initial={fileOpen.question}
                     key={JSON.stringify([workspaceId, user])}
                     harnesses={harnesses}
                     client={client}

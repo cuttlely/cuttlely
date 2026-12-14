@@ -260,3 +260,54 @@
         padding: 12px;
     }
 }
+.df-file-reviews,
+.df-file-picker {
+    border: 1px solid #394360;
+    border-radius: 14px;
+    padding: 16px;
+    margin: 16px 0;
+    min-width: 0;
+    background: linear-gradient(110deg, #182938, #1c2040);
+}
+.df-file-reviews {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+    gap: 12px;
+}
+.df-file-reviews :is(p, small, div) {
+    grid-column: 1/-1;
+    margin: 0;
+}
+.df-file-reviews p {
+    font-size: 13px;
+}
+.df-file-reviews label {
+    grid-row: 1;
+}
+.df-file-chips {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.df-file-chips button {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+.df-file .df-file-chips button[aria-pressed='true']:not(.MuiButton-root) {
+    color: #9ff2d8;
+    background: #143831;
+    border-color: #67ceba;
+}
+.df-file-picker .df-file-fields {
+    margin-bottom: 12px;
+    align-items: end;
+}
+.df-file-picker legend {
+    font-weight: 650;
+    color: #a4efdb;
+}
+@media (max-width: 620px) {
+    .df-file-reviews label {
+        grid-row: auto;
+    }
+}

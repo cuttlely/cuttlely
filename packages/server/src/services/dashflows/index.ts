@@ -321,7 +321,7 @@ export async function previewUpload(input: any) {
     const mod = await runtime()
     const math = await loadHarness('./dashflow-aggregate.mjs')
     try {
-        return previewFileCards(input,mod,math)
+        return previewFileCards(input, mod, math)
     } catch (e) {
         throw new AppError(422, e instanceof TypeError ? 'Choose valid cards and columns.' : (e as Error).message)
     }

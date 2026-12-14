@@ -141,26 +141,26 @@ export function fileSnapshot(def: any, source: ReturnType<typeof fileSource>, mo
     return { id: randomUUID(), refreshedAt: new Date().toISOString(), cards }
 }
 
-export function previewFileCards(input:any,mod:any,math:any){
-        const content = JSON.stringify(parseFileData(input))
-        const file = fileSource({
-            id: 'preview',
-            hash: fileHash(content),
-            importedAt: new Date().toISOString(),
-            content,
-            title: 'Private preview'
-        })
-        const def = mod.validateDefinition({
-            title: 'Preview',
-            harness: file.item.key,
-            visibility: 'personal',
-            intervalSeconds: 0,
-            cards: input.cards.map((c: any) => ({ ...c, source: file.item.key, hash: file.item.hash }))
-        })
-        const result = fileSnapshot(def, file, mod, math)
-        return result.cards.map(({ cardId, rows }: any, i: number) => ({
-            cardId,
-            count: rows.length,
-            rows: def.cards[i].kind === 'table' ? rows.slice(0, 20) : rows
-        }))
+export function previewFileCards(input: any, mod: any, math: any) {
+    const content = JSON.stringify(parseFileData(input))
+    const file = fileSource({
+        id: 'preview',
+        hash: fileHash(content),
+        importedAt: new Date().toISOString(),
+        content,
+        title: 'Private preview'
+    })
+    const def = mod.validateDefinition({
+        title: 'Preview',
+        harness: file.item.key,
+        visibility: 'personal',
+        intervalSeconds: 0,
+        cards: input.cards.map((c: any) => ({ ...c, source: file.item.key, hash: file.item.hash }))
+    })
+    const result = fileSnapshot(def, file, mod, math)
+    return result.cards.map(({ cardId, rows }: any, i: number) => ({
+        cardId,
+        count: rows.length,
+        rows: def.cards[i].kind === 'table' ? rows.slice(0, 20) : rows
+    }))
 }

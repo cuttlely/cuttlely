@@ -25,6 +25,18 @@ The saved dataset is a fixed copy. **Refresh** recalculates the saved values. Im
 
 Use a single header row with distinct names. Choose files up to 5 MB with up to 5,000 records and 40 columns. The selected data including its headings must fit in 500 KB. Use ISO dates such as `2026-03-01` and plain numbers such as `1250.75`. Export formulas as values first. For larger or frequently updated sources use a tested SQL dataset. The **Guide me** attachment option suggests a design from clues in a file. Use **Use my data** for calculations on your actual rows.
 
+### Design a file dashboard in your own words
+
+Type a request on the start page and choose **Use my data**. The request follows you into the file builder. For example, try “Show forecast churn by region, total ACV, and median ACV by stage.” Select the data and review the fields before choosing **Suggest charts**. The model can propose up to ten independently editable cards. Change a measure, grouping or chart, then preview the results. Proposals share one row selection. If the model needs a filter or another column, adjust your selection and ask again.
+
+**Dashboard style → Freestyle** gives you the same controls without a model. Add a card for each question. Choose **One number** for a single figure or a date for a trend.
+
+### Review churn or a sales pipeline
+
+-   **Forecast churn** looks for forecast amounts and renewal dates. **Realized churn** looks for actual losses and churn dates. When only “churn” is present, choose which review fits your file and select the amount. Check the suggested fields. A record count can include multiple rows per customer.
+-   **Sales pipeline** suggests ACV or a deal amount, close date, and breakdowns such as stage, region or owner. All stages start included. Select the stages you consider open before previewing an open-pipeline total. The saved dataset contains only the selected rows.
+-   Review repeated deal IDs before totaling. Grasp includes each selected row. When a recognized currency column contains multiple currencies, select one or use counts. Grasp does no currency conversion. Use separate imports if two groups of cards need different populations.
+
 ## Start with a question
 
 Choose a team harness, type the decision you need to make, and choose **Preview dashboard**. Try **Weekly GTM review**, **Customer health** or **Renewal outlook** to fill the request box. You can change the wording before sending. **Guide me** helps you specify the audience, scope and measures. The model receives your question and descriptions of approved fields. Stored result rows stay out of the design prompt.

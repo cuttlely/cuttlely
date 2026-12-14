@@ -56,6 +56,13 @@ function jsonRows(text) {
     return [fields, ...records.map((r) => fields.map((k) => (Object.hasOwn(r, k) ? r[k] : null)))]
 }
 
+// Recognize complete US dollar or grouped decimal values. Keep identifiers as text.
+export function plainAmount(value) {
+    if (typeof value !== 'string') return value
+    const match = /^(-?)(?:\$)?((?:[1-9]\d{0,2}(?:,\d{3})+|0|[1-9]\d*)(?:\.\d+)?)$/.exec(value.trim())
+    return match ? match[1] + match[2].replace(/,/g, '') : value
+}
+
 export function inferData([head, ...records]) {
     if (!head?.length || !records.length) throw new Error('Start with a header row followed by one or more data rows.')
     if (head.length > MAX_FIELDS || records.length > MAX_ROWS) throw sizeError()
@@ -86,7 +93,8 @@ export function inferData([head, ...records]) {
             ? 'text'
             : values.every((v) => /^\d{4}-\d{2}-\d{2}$/.test(v))
             ? 'date'
-            : !/(^|_)(id|sku|zip|code|phone|year|postal)(_|$)/.test(key) && values.every((v) => /^-?(0|[1-9]\d*)(\.\d+)?$/.test(v))
+            : !/(^|_)(id|sku|zip|code|phone|year|postal)(_|$)/.test(key) &&
+              values.every((v) => /^-?(0|[1-9]\d*)(\.\d+)?$/.test(plainAmount(v)))
             ? 'numeric'
             : 'text'
         return { name: key, label, type }
@@ -170,11 +178,12 @@ export function defaultsFor(columns) {
     }
 }
 export function fileCards(config, item) {
-    const { measure, group, date, operation, chart } = config
+    const { measure, group, date, operation, chart, specs } = config
     const cards = []
     const name = (k) => k.replace(/_/g, ' ').replace(/\b(acv|arr|tcv)\b/gi, (w) => w.toUpperCase())
-    const metric =
-        measure === '*' ? 'Records' : { MIN: 'Lowest', MAX: 'Highest', SUM: 'Total', MEDIAN: 'Median' }[operation] + ' ' + name(measure)
+    const metricTitle = (op, field) =>
+        field === '*' ? 'Records' : { MIN: 'Lowest', MAX: 'Highest', SUM: 'Total', MEDIAN: 'Median' }[op] + ' ' + name(field)
+    const metric = specs ? '' : metricTitle(operation, measure)
     const add = (title, kind, dimension = '', field = measure, fn = operation) => {
         const n = cards.length
         const alias = field === '*' ? 'record_count' : 'result_' + field
@@ -196,16 +205,27 @@ export function fileCards(config, item) {
             source: item.key,
             hash: item.hash,
             params: {},
-            scope: kind === 'table' ? 'All imported rows' : expr + (dimension ? ' by ' + name(dimension) : '') + ' across imported rows',
+            scope:
+                (kind === 'table' ? 'Source records' : expr + (dimension ? ' by ' + name(dimension) : '')) +
+                ' · ' +
+                (config.population || 'All imported rows'),
             ...(kind === 'table'
                 ? {}
                 : { aggregateSql: sql, valueField: alias, labelField: dimension, ...(dimension ? { filterField: dimension } : {}) })
         })
     }
-    add(metric, 'metric')
-    if (measure !== '*') add('Records', 'metric', '', '*', 'COUNT')
-    if (group) add(metric + ' by ' + name(group), chart, group)
-    if (date) add(metric + ' by ' + name(date), 'trend', date)
+    if (specs) {
+        for (const spec of specs) {
+            const title = metricTitle(spec.operation, spec.measure) + (spec.group ? ' by ' + name(spec.group) : '')
+            add(title, spec.chart, spec.group || '', spec.measure, spec.operation)
+        }
+    } else {
+        add(metric, 'metric')
+        if (measure !== '*') add('Records', 'metric', '', '*', 'COUNT')
+        if (group) add(metric + ' by ' + name(group), chart, group)
+        if (date) add(metric + ' by ' + name(date), 'trend', date)
+        for (const extra of config.additional || []) if (extra !== group) add(metric + ' by ' + name(extra), 'bar', extra)
+    }
     add('Source records', 'table')
     return cards
 }

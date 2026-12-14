@@ -98,7 +98,9 @@ export default function DashboardLaunch({ harnesses, selected, choose, preview, 
     const ready = selected && harnesses.some((h) => h.name === selected)
     async function submit(e) {
         e.preventDefault()
-        if (!ready || !text.trim() || request.current) return
+        if (!text.trim() || request.current) return
+        if (!harnesses.length) return openFile(text.trim())
+        if (!ready) return
         const controller = new AbortController()
         request.current = controller
         setPending(true)
@@ -125,7 +127,8 @@ export default function DashboardLaunch({ harnesses, selected, choose, preview, 
             <p>Describe the decisions you need to make. Review the data behind each card before you save.</p>
             {!harnesses.length && (
                 <div className='df-no-model'>
-                    Start from a CSV, Excel sheet or saved dataset with <strong>Use my data</strong>. No model needed.
+                    Choose <strong>Use my data</strong> for a file or saved dataset. Describe your dashboard first to use a workspace chat
+                    model.
                 </div>
             )}
             <form onSubmit={submit}>
@@ -143,31 +146,36 @@ export default function DashboardLaunch({ harnesses, selected, choose, preview, 
                     }}
                 />
                 <div className='df-compose'>
-                    <button type='button' className='df-upload-trigger' disabled={pending} onClick={openFile}>
+                    <button type='button' className='df-upload-trigger' disabled={pending} onClick={() => openFile(text.trim())}>
                         <IconUpload size={16} />
                         Use my data
                     </button>
-                    <label>
-                        Harness
-                        <select
-                            value={ready ? selected : ''}
-                            disabled={pending || !harnesses.length}
-                            onChange={(e) => {
-                                choose(e.target.value)
-                                setError('')
-                            }}
-                        >
-                            <option value='' disabled>
-                                {harnesses.length ? 'Choose a harness' : 'No harness available'}
-                            </option>
-                            {harnesses.map(({ name }) => (
-                                <option key={name}>{name}</option>
-                            ))}
-                        </select>
-                    </label>
-                    <button type='button' disabled={!ready || pending} onClick={() => onReview({ guided: true, question: text })}>
-                        Guide me
-                    </button>
+                    {!!harnesses.length && (
+                        <>
+                            {' '}
+                            <label>
+                                Harness
+                                <select
+                                    value={ready ? selected : ''}
+                                    disabled={pending || !harnesses.length}
+                                    onChange={(e) => {
+                                        choose(e.target.value)
+                                        setError('')
+                                    }}
+                                >
+                                    <option value='' disabled>
+                                        {harnesses.length ? 'Choose a harness' : 'No harness available'}
+                                    </option>
+                                    {harnesses.map(({ name }) => (
+                                        <option key={name}>{name}</option>
+                                    ))}
+                                </select>
+                            </label>
+                            <button type='button' disabled={!ready || pending} onClick={() => onReview({ guided: true, question: text })}>
+                                Guide me
+                            </button>
+                        </>
+                    )}
                     {pending ? (
                         <button
                             type='button'
@@ -180,9 +188,9 @@ export default function DashboardLaunch({ harnesses, selected, choose, preview, 
                             Cancel preview
                         </button>
                     ) : (
-                        <button type='submit' disabled={!text.trim() || !ready}>
+                        <button type='submit' disabled={!text.trim() || (!!harnesses.length && !ready)}>
                             <IconSparkles size={18} />
-                            Preview dashboard
+                            {harnesses.length ? 'Preview dashboard' : 'Choose data for this request'}
                         </button>
                     )}
                 </div>

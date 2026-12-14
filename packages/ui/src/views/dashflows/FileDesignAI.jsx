@@ -3,12 +3,12 @@ import PropTypes from 'prop-types'
 import { IconSparkles } from '@tabler/icons-react'
 import { keysFor, modelsForKeys, modelForKeys, onlyFit } from '@/utils/yourKey'
 
-export default function FileDesignAI({ client, harnesses, columns, onApply, run, busy }) {
+export default function FileDesignAI({ initial, client, harnesses, columns, onApply, run, busy }) {
     const [available, setAvailable] = useState(null)
-    const [assist, setAssist] = useState(false)
+    const [assist, setAssist] = useState(!!initial)
     const [model, setModel] = useState({})
     const [selected, setSelected] = useState(harnesses[0]?.name || '')
-    const [question, setQuestion] = useState('')
+    const [question, setQuestion] = useState(initial || '')
     useEffect(() => {
         let active = true
         if (!assist || selected || available) return
@@ -39,7 +39,7 @@ export default function FileDesignAI({ client, harnesses, columns, onApply, run,
         <div className='df-file-assist'>
             <button type='button' aria-expanded={assist} disabled={busy} onClick={() => setAssist(!assist)}>
                 <IconSparkles size={17} />
-                Design with AI <small>Optional</small>
+                Design with AI <small>Describe your dashboard</small>
             </button>
             {assist && (
                 <>
@@ -115,7 +115,7 @@ export default function FileDesignAI({ client, harnesses, columns, onApply, run,
                     <label>
                         What should this dashboard show?
                         <textarea
-                            placeholder='Compare total sales by region and show the trend over time.'
+                            placeholder='Compare forecast churn by region and show pipeline by stage.'
                             maxLength={2000}
                             disabled={busy}
                             value={question}
@@ -149,6 +149,7 @@ export default function FileDesignAI({ client, harnesses, columns, onApply, run,
     )
 }
 FileDesignAI.propTypes = {
+    initial: PropTypes.string,
     client: PropTypes.any,
     harnesses: PropTypes.array,
     columns: PropTypes.array,

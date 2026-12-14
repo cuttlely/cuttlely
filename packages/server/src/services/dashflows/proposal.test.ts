@@ -411,7 +411,13 @@ describe('private file design', () => {
         columns: source.columns.map((c) => ({ ...c, sample: 'excluded example' })),
         rows: [['private cell']]
     }
-    const design = { title: 'Sales by region', operation: 'SUM', measure: 'acv', group: 'region', date: null, chart: 'bar' }
+    const design = {
+        title: 'Sales by region',
+        cards: [
+            { operation: 'SUM', measure: 'acv', group: 'region', chart: 'bar' },
+            { operation: 'MEDIAN', measure: 'acv', group: null, chart: 'metric' }
+        ]
+    }
     const model = { nodeName: 'fixtureChat', credential: 'team-model', modelName: 'test-model' }
     const nodes = { componentNodes: { fixtureChat: { category: 'Chat Models', credential: { credentialNames: ['localKey'] } } } }
     it('sends only the question and typed headings using a compatible workspace model without a harness', async () => {
@@ -431,7 +437,19 @@ describe('private file design', () => {
         expect(chatModelAsk).not.toHaveBeenCalled()
     })
     it('checks a harness proposal against the selected columns', async () => {
-        response({ ...design, measure: 'missing' })
+        response({ ...design, cards: [{ ...design.cards[0], measure: 'missing' }] })
         await expect(suggestFileDesign({ ...file, harness: 'fixture' }, 'A')).rejects.toThrow(/selected columns/)
     })
+})
+
+it.each([
+    { operation: 'SUM', measure: 'region', group: null, chart: 'metric' },
+    { operation: 'MEDIAN', measure: 'acv', group: 'region', chart: 'donut' },
+    { operation: 'SUM', measure: 'acv', group: 'region', chart: 'trend' },
+    { operation: 'SUM', measure: 'acv', group: 'region', chart: 'bar', sql: 'untrusted' }
+])('rejects a mixed design containing an invalid card', async (card) => {
+    response({ title: 'Sales', cards: [{ operation: 'COUNT', measure: '*', group: null, chart: 'metric' }, card] })
+    await expect(suggestFileDesign({ columns: source.columns, question: 'Design a dashboard', harness: 'fixture' }, 'A')).rejects.toThrow(
+        /selected columns/
+    )
 })

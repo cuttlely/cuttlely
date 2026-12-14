@@ -108,7 +108,13 @@ await page.route('**/api/v1/**', async (route) => {
                 assert.deepEqual(data.model, { nodeName: 'fixtureChat', credential: 'example', modelName: 'model-one' })
                 assert.deepEqual(Object.keys(data).sort(), ['columns', 'model', 'question'])
                 assert.doesNotMatch(request.postData(), /Americas|Europe|internal|1900/i)
-                json = { title: 'Median sales', measure: 'sales', group: 'region', operation: 'MEDIAN', chart: 'bar', date: null }
+                json = {
+                    title: 'Median sales',
+                    cards: [
+                        { measure: 'sales', group: 'region', operation: 'MEDIAN', chart: 'bar' },
+                        { measure: 'sales', group: null, operation: 'SUM', chart: 'metric' }
+                    ]
+                }
             } else if (endpoint === '/dashflows/uploads/preview') {
                 json = previewFileCards(data, mod, math)
             } else if (endpoint === '/dashflows/uploads') {
@@ -185,16 +191,48 @@ try {
     await click(button('Add card with wizard'))
     await page.getByRole('dialog').waitFor()
     if (!output) {
-        await page.setViewportSize({ width: 390, height: 844 })
         await page.goto(baseUrl)
         await click(button('Use my data'))
+        const sales = [
+            'Deal ID,Region,Stage,ACV,Close Date,Forecast Churn,Realized Churn,Renewal Date,Churn Date,Currency',
+            'A,West,Negotiating,11000,2026-05-01,200,0,2026-08-01,,USD',
+            'B,East,Discovery,12000,2026-06-01,100,0,2026-08-01,,USD',
+            'B,East,Closed,1000,2026-03-01,0,500,2026-02-01,2026-02-03,EUR'
+        ].join('\n')
+        await page.getByLabel('Data file').setInputFiles({ name: 'Opportunities.csv', mimeType: 'text/csv', buffer: Buffer.from(sales) })
+        const combo = (name) => page.getByRole('combobox', { name, exact: true })
+        assert.equal(await combo('Measure').inputValue(), 'forecast_churn')
+        assert.equal(await combo('Trend by').inputValue(), 'renewal_date')
+        assert.equal(await button('Preview charts').isDisabled(), true)
+        await combo('Dashboard style').selectOption('actual')
+        assert.equal(await combo('Measure').inputValue(), 'realized_churn')
+        assert.equal(await combo('Trend by').inputValue(), 'churn_date')
+        await combo('Dashboard style').selectOption('pipeline')
+        await page.getByText(/Repeated opportunity IDs/).waitFor()
+        assert.equal(await combo('Measure').inputValue(), 'acv')
+        assert.equal(await combo('Trend by').inputValue(), 'close_date')
+        await click(button('Negotiating'))
+        await click(button('Discovery'))
+        const upload = page.waitForRequest((r) => r.url().endsWith('/uploads/preview'))
+        await click(button('Preview charts'))
+        const posted = (await upload).postDataJSON()
+        assert.equal(posted.rows.length, 2)
+        assert.ok(posted.cards.every((c) => c.scope.includes('2 of 3 rows')))
+        await button('Save personal dashboard').waitFor()
+        await page.getByText('$23k', { exact: true }).first().waitFor()
+        process.stdout.write('Passed churn distinction, duplicate warning, multi-currency restriction, pipeline scope and exact preview.\n')
+        await page.setViewportSize({ width: 390, height: 844 })
+        await page.goto(baseUrl)
+        await page.getByLabel('Dashboard request').fill('Show median sales by region and total sales')
+        await click(button('Choose data for this request'))
         await click(button('Try sample sales data'))
         await page.getByLabel('Type for Internal').selectOption('skip')
-        await click(page.getByRole('button', { name: /Design with AI/ }))
-        await page.getByLabel('What should this dashboard show?').fill('Show median sales by region')
+        assert.equal(await page.getByLabel('What should this dashboard show?').inputValue(), 'Show median sales by region and total sales')
         await click(button('Suggest charts'))
         await page.waitForFunction(() => Array.from(document.querySelectorAll('input')).some((el) => el.value === 'Median sales'))
         assert.equal(await page.getByRole('dialog').evaluate((e) => e.scrollWidth <= e.clientWidth + 1), true)
+        await click(button('Add another card'))
+        await click(button('Remove card 3'))
         await click(button('Preview charts'))
         await button('Save personal dashboard').waitFor()
         assert.deepEqual(writes.slice(-2), ['/dashflows/uploads/design', '/dashflows/uploads/preview'])
@@ -202,6 +240,9 @@ try {
     }
     assert.deepEqual(errors, [])
     process.stdout.write('Passed model-free import, exclusions, preview, Native aggregates, private SQLite save, evidence and reload.\n')
+} catch (error) {
+    if (process.env.GRASP_DEBUG) await page.screenshot({ path: process.env.GRASP_DEBUG })
+    throw error
 } finally {
     if (output) await writeFile(output + '/timeline.json', JSON.stringify([...timeline, { id: 'end', time: (Date.now() - start) / 1000 }]))
     if (errors.length) console.error(errors)
