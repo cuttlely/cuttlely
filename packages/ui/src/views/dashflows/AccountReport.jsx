@@ -24,6 +24,7 @@ export default function AccountReport({ row, harness, canRun, publicToken }) {
     }, [])
     const id = accountIdentity(row)
     if (!id) return null
+    const running = !!state && !state.finished
     const start = async () => {
         const controller = new AbortController()
         abort.current = controller
@@ -76,13 +77,10 @@ export default function AccountReport({ row, harness, canRun, publicToken }) {
                 <summary>Verified account identifier</summary>
                 <p className='df-hash'>{id}</p>
             </details>
-            <p>
-                Full health runs the selected harness against this exact account. It uses current source data and may differ from this
-                dashboard snapshot.
-            </p>
+            <p>The selected harness checks this account using current data. Results may differ from the dashboard snapshot.</p>
             {canRun ? (
-                <Button variant='contained' disabled={!!state && !state.finished} onClick={start}>
-                    Run full health report
+                <Button variant='contained' disabled={running} aria-busy={running} onClick={start}>
+                    {running ? 'Running health report…' : 'Run full health report'}
                 </Button>
             ) : (
                 <Alert severity='info'>Your role can inspect this snapshot. Running a report requires harness run permission.</Alert>

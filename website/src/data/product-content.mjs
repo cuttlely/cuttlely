@@ -9,16 +9,16 @@ export const demoLibrary = {
         file: '/media/grasp/renewal-review.mp4',
         poster: '/media/grasp/renewal-review.webp',
         captions: '/media/grasp/renewal-review.vtt',
-        duration: '0:38',
+        duration: '0:36',
         summary: 'Ask for renewals due in the next 30 days. Review the proposed cards and refine the draft before saving.',
         guide: '/docs/how-to/dashflows-tutorials/#lead-a-renewal-review'
     },
-    'investigate': {
+    investigate: {
         title: 'Investigate a risk',
         file: '/media/grasp/investigate.mp4',
         poster: '/media/grasp/investigate.webp',
         captions: '/media/grasp/investigate.vtt',
-        duration: '0:51',
+        duration: '0:47',
         summary: 'See who owns a critical renewal. Open the calculation, then ask for a regional breakdown.',
         guide: '/docs/how-to/dashflows-tutorials/#lead-a-renewal-review'
     },
@@ -36,7 +36,7 @@ export const demoLibrary = {
         file: '/media/grasp/prompt-dashboard.mp4',
         poster: '/media/grasp/prompt-dashboard.webp',
         captions: '/media/grasp/prompt-dashboard.vtt',
-        duration: '0:37',
+        duration: '0:35',
         summary: 'Ask for median sales by region and total sales. Review the proposed fields and calculations before saving.',
         guide: '/docs/how-to/dashflows/#design-a-file-dashboard-in-your-own-words'
     },
@@ -362,8 +362,7 @@ export const productContent = {
             )
         ],
         demos: ['renewal-review', 'investigate', 'file-dashboard', 'prompt-dashboard'],
-        demoContext:
-            'Follow a sales team from a renewal question to a call list, or use a spreadsheet to explore pipeline and churn.',
+        demoContext: 'Follow a sales team from a renewal question to a call list, or use a spreadsheet to explore pipeline and churn.',
         walkthrough: {
             title: 'Find the renewals that need a call',
             needs: 'A workspace agent team with access to approved renewal data.',

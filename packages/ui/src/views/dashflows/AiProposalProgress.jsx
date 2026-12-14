@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Box, LinearProgress, Typography } from '@mui/material'
 import PropTypes from 'prop-types'
 
-export default function AiProposalProgress({ label, detail }) {
+export default function AiProposalProgress({ label, detail, waitHint }) {
     const [seconds, setSeconds] = useState(0)
     useEffect(() => {
         const start = performance.now()
@@ -34,9 +34,14 @@ export default function AiProposalProgress({ label, detail }) {
                     {detail}
                 </Typography>
             )}
+            {waitHint && seconds >= 30 && (
+                <Typography variant='body2' role='status' sx={{ mt: 1 }}>
+                    {waitHint}
+                </Typography>
+            )}
             <LinearProgress variant='indeterminate' aria-label={label} sx={{ mt: 1, borderRadius: 1 }} />
         </Box>
     )
 }
 
-AiProposalProgress.propTypes = { label: PropTypes.string.isRequired, detail: PropTypes.string }
+AiProposalProgress.propTypes = { label: PropTypes.string.isRequired, detail: PropTypes.string, waitHint: PropTypes.string }

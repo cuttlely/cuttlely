@@ -1,4 +1,4 @@
-import { POSTGRES_GROUPS, displayParam, isPostgresPanel, postgresGroups, setCount } from './postgresPanel'
+import { canvasInputParams, POSTGRES_GROUPS, displayParam, isPostgresPanel, postgresGroups, setCount } from './postgresPanel'
 
 // Field names as the Postgres (MCP) node defines them. Labels and values are made up.
 const params = () => [
@@ -63,4 +63,38 @@ describe('Postgres (MCP) panel groups', () => {
         const data = { name: 'postgreSQLMCP', inputParams: params(), inputs: { analystRowCap: 50, analystTimeoutSeconds: '' } }
         expect(setCount(postgresGroups(data)[3], data.inputs)).toBe(1)
     })
+})
+
+describe('team dataset approval in a saved Postgres tool', () => {
+    const toggle = { name: 'allowDashflowDatasets', type: 'boolean', label: 'Allow team SQL datasets in Dashflows', default: false }
+    const catalog = [{ name: 'postgreSQLMCP', version: 1.5, inputs: [toggle] }]
+    const saved = () => ({
+        id: 'pg_1',
+        name: 'postgreSQLMCP',
+        version: 1.5,
+        inputParams: params(),
+        inputs: { analystRelations: ['demo.sales'] }
+    })
+    it('shows the missing grant next to the table picker even at the same version, without changing the flow', () => {
+        const data = saved()
+        const before = JSON.stringify(data)
+        const fields = postgresGroups(data, { catalog })[1].fields
+        expect(fields[fields.findIndex((p) => p.name === 'analystRelations') + 1]).toEqual({
+            ...toggle,
+            id: 'pg_1-input-allowDashflowDatasets-boolean'
+        })
+        expect(JSON.stringify(data)).toBe(before)
+    })
+})
+
+it('leaves unsupported, explicitly hidden and already saved permissions alone in either editor', () => {
+    const field = { name: 'allowDashflowDatasets', type: 'boolean', label: 'Allow team SQL datasets in Dashflows' }
+    const catalog = [{ name: 'postgreSQLMCP', inputs: [field] }]
+    const data = { id: 'demo', name: 'postgreSQLMCP', inputParams: [], inputs: { allowDashflowDatasets: false } }
+    expect(canvasInputParams(data, [])).toEqual([])
+    expect(canvasInputParams({ ...data, name: 'other' }, catalog)).toEqual([])
+    expect(canvasInputParams({ ...data, inputParams: [field] }, catalog)).toHaveLength(1)
+    expect(postgresGroups({ ...data, inputParams: [{ ...field, hidden: true }] }, { catalog }).flatMap((g) => g.fields)).toEqual([])
+    expect(canvasInputParams(data, catalog)[0].default).toBe(false)
+    expect(data.inputs.allowDashflowDatasets).toBe(false)
 })

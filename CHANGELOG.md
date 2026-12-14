@@ -4,7 +4,19 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+-   Start a Grasp report with upcoming renewal risks, past churn or follow-up actions. The guided reports show which approved sources can answer the question. Follow the [narrated walkthroughs](https://cuttlely.com/platform-tour/#guided-tour).
+-   The New UI groups tools by task and adds workspace shortcuts, team search and a SQWD service overview with a manual health check.
+
+### Fixed
+
+-   Dashflows keeps the current snapshot after layout-only edits, helps recover interrupted draft saves and gives clearer feedback while an account health report runs.
+-   The PostgreSQL editor shows the team SQL switch on older harness nodes. Dashflows groups duplicate table names, asks which connection to use when needed and loads the column list without fetching sample values.
+
 ### Changed
+
+-   **Upgrade note.** New Postgres (MCP) nodes placed on a harness start with **Allow team SQL datasets in Dashflows** enabled. Before publishing, review the selected tables and views under **What it can see**. Existing grants and workspace permissions stay in place. See [SQL dataset setup](https://cuttlely.com/docs/how-to/dashflows/#reusable-sql-datasets).
 
 -   Refresh the bundled model catalog for December 14, 2026: add current public models, update provider prices and retirement notes, remove retired endpoints, and select an available Together model for new nodes. Saved flows keep their selected model IDs.
 

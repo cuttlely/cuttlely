@@ -260,3 +260,43 @@
 .df-card-top .df-explore:hover {
     color: var(--df-accent, inherit);
 }
+
+.df-report-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+.df-report-choices button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid #505777;
+    background: #1b2438;
+    border-radius: 24px;
+    font-size: 14px;
+    color: #e3e8ff;
+}
+.df-report-choices button[aria-pressed='true'] {
+    color: #a7f0d8;
+    background: #153339;
+    border-color: currentColor;
+}
+.df-next-step {
+    font-size: 14px;
+    color: #d5e3f5;
+    line-height: 1.5;
+    margin: 12px 6px 0;
+}
+.df-preview-error {
+    margin-top: 18px;
+    padding: 16px;
+    border-radius: 14px;
+    background: #30222d;
+    border: 1px solid #995c64;
+    color: #ffdbce;
+}
+.df-preview-error p {
+    margin: 6px 0;
+    color: #f6e1de;
+}

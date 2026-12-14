@@ -28,10 +28,10 @@ Chromata는 Cuttlely 2.0.0 이후의 기반이 되는 확장 가능한 네이티
 Node.js **20 이상**과 **설치되어 실행 중인 Docker**가 필요합니다.
 
 ```bash
-npx cuttlely@2.1.2 start
+npx cuttlely@2.1.3 start
 ```
 
-[http://localhost:43117](http://localhost:43117)을 엽니다. npm CLI는 같은 버전의 Docker 이미지를 실행합니다. 데이터는 `cuttlely-data` 볼륨에 저장되며 컨테이너 안의 경로는 `/var/cuttlely`입니다. `npx cuttlely@2.1.2 logs`를 실행하고 일회용 설정 링크를 열어 이름, 이메일, 비밀번호를 입력하면 첫 계정이 만들어집니다. 중지하려면 `npx cuttlely@2.1.2 stop`을 실행하세요. 같은 `start` 명령을 다시 실행하면 저장된 데이터로 재개합니다. 비밀번호 해시(`hash-password > owner.hash`)로 첫 소유자를 설정하는 방법은 아래 설정 안내를 참고하세요.
+[http://localhost:43117](http://localhost:43117)을 엽니다. npm CLI는 같은 버전의 Docker 이미지를 실행합니다. 데이터는 `cuttlely-data` 볼륨에 저장되며 컨테이너 안의 경로는 `/var/cuttlely`입니다. `npx cuttlely@2.1.3 logs`를 실행하고 일회용 설정 링크를 열어 이름, 이메일, 비밀번호를 입력하면 첫 계정이 만들어집니다. 중지하려면 `npx cuttlely@2.1.3 stop`을 실행하세요. 같은 `start` 명령을 다시 실행하면 저장된 데이터로 재개합니다. 비밀번호 해시(`hash-password > owner.hash`)로 첫 소유자를 설정하는 방법은 아래 설정 안내를 참고하세요.
 
 [설정 안내 및 컨테이너 실행 방법(영문)](./docs/how-to/self-host.md) · [GRASP 영업 대시보드 체험(영문)](./docs/how-to/grasp-sales-demo.md)
 
@@ -63,6 +63,8 @@ npx cuttlely start
 Node 20+ 및 Docker
 
 [10분 만에 시작하기](https://cuttlely.com/quickstart/) · [GitHub에서 스타 주기](https://github.com/cuttlely/cuttlely) · [이미 플로우가 있나요? 가져오세요](https://cuttlely.com/flowise/)
+
+**다음 릴리스** · **2.1.4에서는 이탈 및 갱신 보고서 작성 안내와 새롭게 구성한 작업 공간을 제공합니다.** 작업별로 도구를 찾고 SQWD에서 서비스 상태를 확인하며 저장이 중단된 대시보드를 복구할 수 있습니다.
 
 **2.1.3에서는 Grasp로 스프레드시트 대시보드를 만들고 계약 갱신 위험을 검토할 수 있습니다.** 질문을 입력하거나 파일을 가져온 뒤 위험 신호의 근거가 되는 거래를 확인하고 대시보드를 자연어로 수정하세요. [튜토리얼](./docs/how-to/dashflows-tutorials.md).
 

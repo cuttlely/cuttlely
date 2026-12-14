@@ -59,9 +59,12 @@ it('isolates draft recovery by team, account and revision, and discards the reco
     expect(hook.result.current.saved).toBe(true)
     hook.rerender({ key: key + '-other', definition, revision: 2, dirty: false })
     expect(hook.result.current.backup).toBeNull()
+    expect(hook.result.current.olderCopy).toBeNull()
     hook.rerender({ key, definition, revision: 3, dirty: false })
     expect(hook.result.current.backup).toBeNull()
+    expect(hook.result.current.olderCopy).toEqual(definition)
     hook.rerender({ key, definition, revision: 2, dirty: false })
+    expect(hook.result.current.olderCopy).toBeNull()
     expect(hook.result.current.backup).toEqual(definition)
     act(() => hook.result.current.clear())
     expect(sessionStorage.getItem(key)).toBeNull()
@@ -111,4 +114,23 @@ it('keeps large custom cards apart and within canvas bounds on a crowded page', 
         expect(a.y).toBeLessThanOrEqual(5000)
         for (const b of grid) if (a !== b) expect(Math.abs(a.x - b.x) >= 1200 || Math.abs(a.y - b.y) >= 960).toBe(true)
     }
+})
+
+it('explains the published SQL grant and rechecks connections without losing the question or running SQL', async () => {
+    const catalog = {
+        get: jest
+            .fn()
+            .mockResolvedValueOnce({ data: { connections: [] } })
+            .mockResolvedValueOnce({ data: { connections: [{ nodeId: 'approved', relations: ['demo.sales'] }] } }),
+        post: jest.fn()
+    }
+    render(createElement(PrepareSource, { client: catalog, harness: 'Analyst', question: 'Sales', onClose: jest.fn(), onSaved: jest.fn() }))
+    fireEvent.click(await screen.findByText(/How can the harness owner/))
+    expect(screen.getByText(/Allow team SQL datasets in Dashflows/)).toBeTruthy()
+    expect(screen.queryByText('Suggest source')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Business question'), { target: { value: 'Sales by region' } })
+    fireEvent.click(screen.getByText('Check connections again'))
+    await screen.findByText(/demo.sales/)
+    expect(screen.getByLabelText('Business question').value).toEqual('Sales by region')
+    expect(catalog.post).not.toHaveBeenCalled()
 })

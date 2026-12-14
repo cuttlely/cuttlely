@@ -3,7 +3,7 @@ import { validAudience, scopeReady } from './dashflow-audience.mjs'
 export { readerPublication } from './dashflow-audience.mjs'
 export { layoutTemplate, bindLayoutTemplate } from './dashflow-template.mjs'
 import { sourceObservation } from './dashflow-observation.mjs'
-import { currentDefinition, revisionHistory, saveRevision, needsOpenRefresh } from './dashflow-revisions.mjs'
+import { sameDashboardData, currentDefinition, revisionHistory, saveRevision, needsOpenRefresh } from './dashflow-revisions.mjs'
 import { checkedPeriods, comparisonColumns, comparePeriods, periodLabel } from './dashflow-periods.mjs'
 import { describeAggregate, aggregateRows } from './dashflow-aggregate.mjs'
 import { assertStorageReady } from './side-store-maintenance.mjs'
@@ -436,6 +436,8 @@ function fieldProblems(card, columns) {
     }
     return problems
 }
+export { sameDashboardData }
+
 export function checkSourceArguments(item, params) {
     const problem = collectParamProblems(item.params, params).problems[0]
     if (problem)
@@ -1145,10 +1147,13 @@ function sqliteDashStore(file) {
                     if (currentDefinition(old).archived) fail('Restore this dashboard before editing.', 409)
                     if (JSON.parse(old.definition).visibility !== definition.visibility) fail('Create a copy to change visibility.', 409)
                     if (definition.visibility === 'personal' && old.owner !== editor) fail('Dashboard not found.', 404)
+                    const keepSnapshot = sameDashboardData(currentDefinition(old), definition)
                     // owner stays the creator. The person saving is recorded as last_editor.
                     const changed = db
                         .prepare(
-                            'UPDATE dash_flow SET definition=?,last_editor=?,revision=revision+1,snapshot=NULL,error=NULL,next_refresh=0 WHERE id=? AND workspace=? AND revision=? AND lease_until<=?'
+                            `UPDATE dash_flow SET definition=?,last_editor=?,revision=revision+1${
+                                keepSnapshot ? '' : ',snapshot=NULL,error=NULL,next_refresh=0'
+                            } WHERE id=? AND workspace=? AND revision=? AND lease_until<=?`
                         )
                         .run(saveRevision(old, definition), editor, id, workspace, revision, Date.now())
                     if (!changed.changes) fail('The dashboard changed or is refreshing. Reload before saving.', 409)

@@ -8,7 +8,20 @@ export const NEW_POSTGRES_ACTIONS = JSON.stringify(['query'])
 
 const empty = (value) => value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)
 
-export function withNewNodeDefaults(data) {
-    if (data?.name !== POSTGRES_NODE || !data.inputs || !empty(data.inputs.mcpActions)) return data
-    return { ...data, inputs: { ...data.inputs, mcpActions: NEW_POSTGRES_ACTIONS } }
+export function withNewNodeDefaults(data, isHarness = false) {
+    if (data?.name !== POSTGRES_NODE || !data.inputs) return data
+    const query = empty(data.inputs.mcpActions)
+    // Set the initial choice only at placement. Schema defaults also run on imports and node syncs.
+    const datasets =
+        isHarness &&
+        data.inputParams?.some((p) => p.name === 'allowDashflowDatasets' && p.type === 'boolean' && !p.hidden && p.display !== false)
+    if (!query && !datasets) return data
+    return {
+        ...data,
+        inputs: {
+            ...data.inputs,
+            ...(query ? { mcpActions: NEW_POSTGRES_ACTIONS } : {}),
+            ...(datasets ? { allowDashflowDatasets: true } : {})
+        }
+    }
 }

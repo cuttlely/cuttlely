@@ -28,10 +28,10 @@ Chromata is the scalable native agent harness at the foundation of Cuttlely 2.0.
 With Node.js **20 or newer** and **Docker installed and running**:
 
 ```bash
-npx cuttlely@2.1.2 start
+npx cuttlely@2.1.3 start
 ```
 
-Open [http://localhost:43117](http://localhost:43117). The npm CLI launches the same-version Docker image. Data stays in the `cuttlely-data` volume at `/var/cuttlely` inside the container. Run `npx cuttlely@2.1.2 logs`, open the one-time setup link, and enter your name, email and password to create the first account. Stop with `npx cuttlely@2.1.2 stop`; run the same `start` command to resume with your saved data. For first-owner setup from a password hash (`hash-password > owner.hash`), see the setup guide below.
+Open [http://localhost:43117](http://localhost:43117). The npm CLI launches the same-version Docker image. Data stays in the `cuttlely-data` volume at `/var/cuttlely` inside the container. Run `npx cuttlely@2.1.3 logs`, open the one-time setup link, and enter your name, email and password to create the first account. Stop with `npx cuttlely@2.1.3 stop`; run the same `start` command to resume with your saved data. For first-owner setup from a password hash (`hash-password > owner.hash`), see the setup guide below.
 
 [Setup details and container alternative](./docs/how-to/self-host.md) · [Try the GRASP sales dashboard](./docs/how-to/grasp-sales-demo.md)
 
@@ -63,6 +63,8 @@ npx cuttlely start
 Node 20+ and Docker
 
 [Get started in 10 minutes](https://cuttlely.com/quickstart/) · [Star on GitHub](https://github.com/cuttlely/cuttlely) · [Already have flows? Bring them over](https://cuttlely.com/flowise/)
+
+**Upcoming** · **2.1.4 adds guided churn and renewal reports and a redesigned workspace.** Find the tools for each task, check service health in SQWD and recover interrupted dashboard saves.
 
 **2.1.3 brings spreadsheet dashboards and guided renewal reviews to Grasp.** Start with a question or import a file. Inspect the deals behind a risk signal and revise the dashboard in plain language. [Try the tutorials](./docs/how-to/dashflows-tutorials.md).
 

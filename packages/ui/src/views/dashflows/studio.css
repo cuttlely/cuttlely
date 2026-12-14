@@ -1,4 +1,4 @@
-.df-root[data-df-theme='executive'],
+[data-df-theme='executive'],
 [data-df-theme='paper'] {
     --df-bg: #f4f4f2;
     --df-ink: #18263a;
