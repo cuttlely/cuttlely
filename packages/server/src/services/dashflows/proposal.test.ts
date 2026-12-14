@@ -22,6 +22,7 @@ const source = {
 }
 const legacy = { ...source, name: 'sales', specialist: 'analyst', bindingIndex: 1, columns: [], purpose: 'Bookings' }
 const mockEngine = {
+    describeAggregate: jest.fn(() => ({ field: 'acv', operation: 'SUM', alias: 'sum_acv' })),
     DashFlowError: class extends Error {
         constructor(message: string, public status: number) {
             super(message)
@@ -279,4 +280,124 @@ it('selects a source only within the approved connection inventory and rechecks 
         relation: 'demo.sales'
     })
     expect(datasetSchema).toHaveBeenCalledWith(teamHarness, 'A', 'approved', 'demo.sales')
+})
+
+describe('Chromata guided exploration', () => {
+    const auto = { ...request, discover: true, sources: [] }
+    const assistant = { name: 'exploratory_analyst', model: { credential: 'specialist', nodeName: 'fixtureChat' } }
+    beforeEach(() => {
+        ;(harnesses.getHarness as jest.Mock).mockResolvedValue({ ...teamHarness, specialists: [assistant] })
+        ;(withDatasetVersions as jest.Mock).mockResolvedValue(teamHarness)
+    })
+    it('tries another approved binding on a harness without a catch-all role, keeping failed reads visible', async () => {
+        ;(harnesses.getHarness as jest.Mock).mockResolvedValue(teamHarness)
+        const alternative = { ...legacy, key: 'other', name: 'backup' }
+        const inventory = jest.spyOn(mockEngine, 'catalog').mockReturnValue([legacy, alternative])
+        mockEngine.materialize.mockImplementationOnce(async (_one, _record, read) => ({ cards: [await read(alternative, {})] }))
+        mockEngine.executeSpecialistTool.mockRejectedValueOnce(new Error('private failure detail'))
+        const ask = jest
+            .fn()
+            .mockResolvedValueOnce(JSON.stringify({ sources: [{ source: 0 }] }))
+            .mockResolvedValueOnce(JSON.stringify({ sources: [{ source: 1 }] }))
+            .mockResolvedValueOnce(JSON.stringify({ title: 'Alternative', cards: [plan] }))
+        ;(chatModelAsk as jest.Mock).mockResolvedValue(ask)
+        try {
+            const result: any = await proposeDashboard({ ...auto, question: 'Regional comparison' }, 'A')
+            expect(result.definition.cards[0].source).toEqual('other')
+            expect(result.review).toMatchObject({ reads: 2, recovered: 1 })
+            expect(result.unavailable).toEqual(['sales'])
+            expect(JSON.parse(ask.mock.calls[1][0][1].content).catalog.map((c: any) => c.name)).toEqual(['backup'])
+            expect(JSON.stringify(ask.mock.calls)).not.toContain('private failure detail')
+        } finally {
+            inventory.mockRestore()
+        }
+    })
+    it('keeps a working metric when another topic needs the specialist, deduplicates shared cards and never re-reads a binding', async () => {
+        const choose = JSON.stringify({ sources: [{ source: 0 }] })
+        const total = { ...plan, title: 'All revenue', dimension: null }
+        const ask = jest
+            .fn()
+            .mockResolvedValueOnce(choose)
+            .mockResolvedValueOnce(JSON.stringify({ title: 'Weekly review', cards: [total], uncovered: ['Regional distribution'] }))
+            .mockResolvedValueOnce(choose)
+            .mockResolvedValueOnce(JSON.stringify({ title: 'Analysis', cards: [{ ...total, title: 'Duplicate' }, plan] }))
+        ;(chatModelAsk as jest.Mock).mockResolvedValue(ask)
+        const result: any = await proposeDashboard(auto, 'A')
+        expect(result.definition.title).toBe('Weekly review')
+        expect(result.definition.cards.map((c: any) => c.title)).toEqual(['All revenue', 'Regional sales'])
+        expect(result.previews.map((p: any) => p.cardId)).toEqual(result.definition.cards.map((c: any) => c.id))
+        expect(new Set(result.previews.map((p: any) => p.cardId)).size).toBe(2)
+        expect(result.schemas).toHaveLength(1)
+        expect(result.assistedBy).toBe(assistant.name)
+        expect(JSON.stringify(ask.mock.calls[2])).toContain('Regional distribution')
+        expect(JSON.stringify(ask.mock.calls)).not.toMatch(/Private example|SELECT private|team-model/)
+        expect(mockEngine.executeSpecialistTool).toHaveBeenCalledTimes(1)
+    })
+    it('salvages independent cards if a sibling references a nonexistent field and the specialist cannot help', async () => {
+        const ask = jest
+            .fn()
+            .mockResolvedValueOnce(JSON.stringify({ sources: [{ source: 0 }] }))
+            .mockResolvedValueOnce(JSON.stringify({ title: 'Report', cards: [plan, { ...plan, title: 'Incorrect', field: 'bogus' }] }))
+            .mockResolvedValueOnce(JSON.stringify({ clarification: 'No more sources' }))
+        ;(chatModelAsk as jest.Mock).mockResolvedValue(ask)
+        const result: any = await proposeDashboard(auto, 'A')
+        expect(result.definition.cards.map((c: any) => c.title)).toEqual(['Regional sales'])
+        expect(result.unavailable).toContain('Incorrect')
+        expect(mockEngine.executeSpecialistTool).toHaveBeenCalledTimes(1)
+    })
+    it('does not mask an access refusal during recovery', async () => {
+        const ask = jest
+            .fn()
+            .mockResolvedValueOnce(JSON.stringify({ sources: [{ source: 0 }] }))
+            .mockResolvedValueOnce(JSON.stringify({ title: 'Report', cards: [plan], uncovered: ['Outstanding renewals'] }))
+        ;(chatModelAsk as jest.Mock).mockResolvedValue(ask)
+        const credentials = (await import('../credentials')).default
+        const { AppError } = await import('../../errors/appError')
+        ;(credentials.assertCredentialInWorkspace as jest.Mock)
+            .mockResolvedValueOnce(undefined)
+            .mockResolvedValueOnce(undefined)
+            .mockRejectedValueOnce(new AppError(403, 'Denied'))
+        await expect(proposeDashboard(auto, 'A')).rejects.toMatchObject({ statusCode: 403 })
+    })
+})
+
+describe('Explore a measure', () => {
+    const card = {
+        id: 'mine',
+        kind: 'metric',
+        title: 'Bookings',
+        params: {},
+        source: source.key,
+        hash: source.hash,
+        aggregateSql: 'SELECT SUM(acv) AS sum_acv FROM source',
+        valueField: 'sum_acv'
+    }
+    const ask = { mode: 'breakdown', harness: 'fixture', question: 'Break that down by region', card }
+    it('can only change the grouping and previews the pinned source once', async () => {
+        const model = response({ dimension: 'region' })
+        const r: any = await proposeDashboard(ask, 'A')
+        expect(r.definition.cards[0]).toMatchObject({
+            kind: 'bar',
+            source: card.source,
+            hash: card.hash,
+            params: card.params,
+            aggregateSql: 'SELECT region, SUM(acv) AS sum_acv FROM source GROUP BY region'
+        })
+        expect(mockEngine.executeSpecialistTool).toHaveBeenCalledTimes(1)
+        expect(JSON.stringify(model.mock.calls)).not.toMatch(/Private example|SELECT|325|params|sum_acv/)
+    })
+    it('blocks forged scope and stale sources before reading', async () => {
+        await expect(proposeDashboard(ask, 'B')).rejects.toMatchObject({ statusCode: 404 })
+        await expect(proposeDashboard({ ...ask, card: { ...card, hash: 'old' } }, 'A')).rejects.toMatchObject({ status: 409 })
+        expect(mockEngine.executeSpecialistTool).not.toHaveBeenCalled()
+        expect(chatModelAsk).not.toHaveBeenCalled()
+    })
+    it.each([{ dimension: 'secret' }, { dimension: 'region', sql: 'SELECT *' }, { dimension: 'region', params: {} }])(
+        'refuses an untrusted grouping %j',
+        async (choice) => {
+            response(choice)
+            await expect(proposeDashboard(ask, 'A')).rejects.toMatchObject({ statusCode: 422 })
+            expect(mockEngine.materialize).not.toHaveBeenCalled()
+        }
+    )
 })

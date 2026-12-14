@@ -9,9 +9,23 @@ Build a regional sales dashboard, change its layout in plain language, and follo
 | A dashboard reader                   | [Inspect a published number](#inspect-a-published-number)             | View access, the team link, and inclusion in its audience                     |
 | A SQL analyst preparing the exercise | [Prepare the practice dataset](#prepare-the-practice-dataset)         | SQL dataset author permission and an approved read-only PostgreSQL connection |
 
+## Lead a renewal review
+
+Use a harness with an approved renewal list, monthly exposure, recorded risk and assigned actions. The examples below use fictional figures. Your team will see its own available sources and results.
+
+1. Open **Dashflows**, select the harness and choose **Weekly GTM review**. Replace the example with “Show total ACV and the count of renewals due in the next 30 days, renewal count by region, monthly at-risk ACV and each contract’s next step and owner.”
+2. Choose **Preview dashboard**. Look for two metrics, a categorical breakdown, a time series and an action list. Open **How this is calculated**. Confirm that the amount and count refer to the same window and each contract appears once. If a source failed, review the alternate source and any uncovered topics. Do not present a partial selection as the total.
+3. Try “Call it Renewal briefing” under **Refine this preview**. Choose **Update preview**. Use **Restore previous preview** to return to the prior selection. Choose **Save personal draft & load** when satisfied. No publication is required.
+4. Review **Worth a look**. For example, three consecutive monthly observations of $570k, $710k and $865k trigger a signal for two increases. Missing months, repeated months or missing observations prevent this comparison. Other signals include a reached limit, a missed goal or rows explicitly marked high risk or worse. They summarize observed data. They do not predict a loss or explain its cause.
+5. Select a signal to inspect the supporting records. For a metric choose **Inspect evidence → Calculation and inputs**. Check the source date separately from the stored snapshot time. An aggregate can be traced only to the inputs the source provided.
+6. Choose **Explore** on the total ACV card and type “Break that down by region.” Choose **Preview breakdown**. The model can choose a tested field from the same query. The server preserves the original aggregation and source parameters. If a field is missing, ask the source author for it.
+7. Choose **Add alongside original**, **Save & load data**, then **View dashboard**. Compare the exact regional values in the evidence drawer with the original total. For example, $1,735,000, $1,020,000 and $445,000 add up to $3,200,000. Check unassigned regions and any duplicate contracts if your sums differ.
+
+**Explore** requires edit access, space for another card and a single-source calculated measure. Clear active dashboard filters and return to the original snapshot before exploring. Lookups, comparisons and nested results require the card editor.
+
 ## Build a chart with the wizard
 
-1. Open **Grasp → Open Dashflows**. In the classic sidebar choose **Dashflows**. Start a new dashboard, select the harness containing **Sales reporting rows**, and give the dashboard a title such as **Regional sales**. Keep team ownership if you intend to publish to your team.
+1. Open **Grasp → Open Dashflows**. In the classic sidebar choose **Dashflows**. Start a new dashboard, choose **Edit canvas**, select the harness containing **Sales reporting rows**, and give the dashboard a title such as **Regional sales**. Keep team ownership if you intend to publish to your team.
 2. Choose **Add card with wizard**, select **Sales reporting rows · v1**, and choose **Next**. Enter **Guided regional totals** as the card title, **Won new ACV from January through September 2026** as the business scope, and **Bar chart** as the display. The dataset below supplies the date and stage filters. The scope label describes them.
 3. Choose **Configure fields and filters**. Under **Calculate a measure**, select **SUM** for Calculation, **new_acv** for Measure column, and **region** for Group by. Choose **Apply calculation**, then **Add to canvas**.
 4. Choose **Save draft**, then **Refresh**. When the refresh finishes, choose **View dashboard** if the canvas is open. Check the four values below. The bars can appear in a different order.
@@ -31,7 +45,7 @@ To add a headline total, repeat the wizard with **Key metric**, **SUM**, and **n
 
 **Starting with one chart.** In **Edit canvas**, drag a donut chart onto the canvas. Enter “Show each region’s share of won new ACV” and select **Preview card**. Check that the source covers the expected period and that each region has one slice. Choose **Add to canvas**, then **Save & load data**. If the preview needs another measure, revise the prompt or select **Set up manually** to choose the fields.
 
-**Starting from an empty dashboard.** Choose the harness, then **Build with AI**. Try “Show total won new ACV and a bar chart of won new ACV by region. Use the Office theme.” Choose **Suggest dashboard**. Review the proposed source, calculation and grouping for each card. Choose **Use editable draft**, then **Save & load data**. If you want to use the practice dataset specifically, select **Choose datasets** before generating and pick it by name. In that mode, save the draft and refresh it manually.
+**Starting from an empty dashboard.** Choose the harness. Try “Show total won new ACV and a bar chart of won new ACV by region. Use the Office theme.” Choose **Preview dashboard**. Review the proposed source, calculation and grouping for each card. Choose **Use editable draft**, then **Save & load data**. If you want to use the practice dataset specifically, open **Edit canvas → Build with AI → Choose datasets** before generating and pick it by name. In that mode, save the draft and refresh it manually.
 
 **Changing the chart you built above.** Choose **Edit with AI** and enter “Make Guided regional totals full width, rename it Sales by region, and switch to the dark theme.” Choose **Preview edits**. The preview should name the original card, show its new title and width, and show the dashboard theme change.
 

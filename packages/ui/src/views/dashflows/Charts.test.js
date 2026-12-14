@@ -144,3 +144,13 @@ it('positions signed bars around the same zero and leaves missing values unpaint
     expect(rails.slice(0, 2).map((rail) => rail.querySelector('i').style.left)).toEqual(['0%', '25%'])
     act(() => root.unmount())
 })
+
+it('orders grouped ISO months chronologically without losing evidence indices', () => {
+    const rows = [{ period: '2027-01' }, { period: '2026-12' }]
+    expect(
+        chartOrderedRows(
+            { kind: 'trend', labelField: 'period', aggregateSql: 'SELECT period, SUM(v) AS v FROM source GROUP BY period' },
+            rows
+        ).map((r) => r.index)
+    ).toEqual([1, 0])
+})

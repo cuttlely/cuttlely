@@ -52,6 +52,8 @@ import Briefing from './Briefing'
 import PrepareSource from './PrepareSource'
 import { dashSourceName, supremeCommandTemplate } from './supreme'
 import EditWithAI from './EditWithAI'
+import Attention from './Attention'
+import DashboardLaunch from './DashboardLaunch'
 import AssistedDashboard from './AssistedDashboard'
 import GuidedCard, { chartLabels } from './GuidedCard'
 import LayoutImport from './LayoutImport'
@@ -146,6 +148,12 @@ export function DashboardCard({ data }) {
                     <span>
                         <Glyph size={16} aria-hidden='true' /> {views[card.view]?.[1] || kindLabel}
                     </span>
+                    {data.explore && (
+                        <button className='nodrag df-explore' aria-label={'Break down ' + card.title} onClick={data.explore}>
+                            <IconSparkles size={13} />
+                            Explore
+                        </button>
+                    )}
                     {data.duplicate && (
                         <button className='nodrag df-edit' aria-label={'Duplicate ' + card.title} onClick={() => data.duplicate(card)}>
                             ＋
@@ -576,6 +584,20 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                 filters[card.filterField]
             ),
             exportRows: published && !publicLink && hasPermission('dashflows:export') ? () => run(() => exportCard(card)) : null,
+            explore:
+                editable &&
+                !busy &&
+                !present &&
+                capacity &&
+                card.aggregateSql &&
+                !card.comparison &&
+                !card.lookup &&
+                !card.rowsPath &&
+                !card.selectionCountPath &&
+                !viewKey &&
+                !Object.values(filters).some(Boolean)
+                    ? () => setAssisted({ breakdown: card, question: '' })
+                    : null,
             duplicate: editable && !busy && capacity ? duplicate : null,
             inspect: (c, snapshot, i) => {
                 const value = snapshot.rows[i]?.[c.filterField]
@@ -661,13 +683,13 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             setError(e.message)
         }
     }
-    const save = async () => {
+    const save = async (draft = definition, load = loadOnSave) => {
         const { data } = id
             ? await client.put(path(id), { definition, revision: record.revision })
-            : await client.post('/dashflows', { definition })
+            : await client.post('/dashflows', { definition: draft })
         drafts.clear()
         adopt(data)
-        if (loadOnSave && definition.cards.length) {
+        if (load && draft.cards.length) {
             setLoadOnSave(false)
             try {
                 const started = await client.post(path(data.id) + '/refresh', { preferCache: true })
@@ -786,10 +808,13 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             void run(() => applyPipeline(filters))
         }
     }
+    const launch = !id && editable && !building && !definition.cards.length && !dirty
+    const suggestedHarness = definition.harness || (harnesses.length === 1 ? harnesses[0].name : '')
     const shareUrl = id ? `${window.location.origin}/dashboards/${id}` : ''
     const backPath = id ? '/dashflows' : workspaceUi ? '/workspace/grasp' : null
     return (
         <main
+            data-launch={launch}
             data-present={present}
             style={definition.theme === 'brand' ? { '--df-accent': definition.accent || '#845ce4' } : undefined}
             data-df-theme={definition.theme}
@@ -816,6 +841,32 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     )}
                     {editable && (
                         <Button onClick={() => setBuilding((editing) => !editing)}>{building ? 'View dashboard' : 'Edit canvas'}</Button>
+                    )}
+                    {launch && (
+                        <>
+                            <select aria-label='Open dashboard' value='' onChange={(e) => changeRoute('/dashflows/' + e.target.value)}>
+                                <option disabled value=''>
+                                    Open dashboard
+                                </option>
+                                {dashboards.map((d) => (
+                                    <option key={d.id} value={d.id}>
+                                        {d.definition.title}
+                                        {d.definition.archived ? ' (archived)' : ''}
+                                    </option>
+                                ))}
+                            </select>
+                            <Button
+                                aria-label='More dashboard actions'
+                                aria-haspopup='menu'
+                                aria-expanded={Boolean(actionsAnchor)}
+                                onClick={(event) => setActionsAnchor(event.currentTarget)}
+                            >
+                                More <IconDots size={18} />
+                            </Button>
+                            {canPrepare && (
+                                <Button href={'/dashflows-sql?harness=' + encodeURIComponent(suggestedHarness)}>SQL datasets</Button>
+                            )}
+                        </>
                     )}
                     {building && editable && id && (
                         <Button
@@ -891,133 +942,157 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                         {definition.harness && !publicLink && <> · {definition.harness}</>}
                     </p>
                 </div>
-                <div className='df-actions'>
-                    {editable && (
-                        <Button disabled={busy || !sources.length || !capacity} onClick={() => setWizard(true)}>
-                            Add card with wizard
-                        </Button>
-                    )}
-                    {editable && (
-                        <Button
-                            startIcon={<IconSparkles size={17} />}
-                            disabled={busy || !definition.harness || (!definition.cards.length && !sources.length && !canPrepare)}
-                            onClick={() =>
-                                !definition.cards.length && !sources.length
-                                    ? setPrepare('')
-                                    : setAssisted(definition.cards.length ? 'edit' : 'create')
-                            }
-                        >
-                            {definition.cards.length ? 'Edit with AI' : 'Build with AI'}
-                        </Button>
-                    )}
-                    {editable && (
-                        <Button
-                            disabled={!id || dirty || busy || record?.refreshing || !definition.cards.length}
-                            onClick={() => run(refresh)}
-                            startIcon={<IconRefresh size={17} />}
-                        >
-                            {record?.refreshing ? 'Refreshing…' : 'Refresh'}
-                        </Button>
-                    )}
-                    {editable && (
-                        <Button disabled={busy || !definition.harness || (!dirty && !!id)} onClick={() => run(save)}>
-                            {loadOnSave ? 'Save & load data' : 'Save draft'}
-                        </Button>
-                    )}
-                    {canPublish && !definition.archived && definition.visibility !== 'personal' && (
-                        <Button
-                            variant='contained'
-                            disabled={!id || busy || record?.refreshing || (!record?.published && (dirty || !record?.snapshot))}
-                            onClick={() => setPublishDialog(true)}
-                        >
-                            Publish &amp; share <IconArrowUpRight size={17} />
-                        </Button>
-                    )}
-                    {((!published && id) || editable) && (
-                        <Button
-                            aria-label='More dashboard actions'
-                            aria-haspopup='menu'
-                            aria-expanded={Boolean(actionsAnchor)}
-                            onClick={(event) => setActionsAnchor(event.currentTarget)}
-                        >
-                            <IconDots size={20} />
-                        </Button>
-                    )}
-                    <Menu
-                        anchorEl={actionsAnchor}
-                        open={Boolean(actionsAnchor)}
-                        onClose={() => setActionsAnchor(null)}
-                        MenuListProps={{ 'aria-label': 'Dashboard actions', onClick: () => setActionsAnchor(null) }}
-                    >
+                {!launch && (
+                    <div className='df-actions'>
                         {editable && (
-                            <MenuItem disabled={busy || dirty} onClick={() => setImportingLayout(true)}>
-                                Import layout
-                            </MenuItem>
+                            <Button disabled={busy || !sources.length || !capacity} onClick={() => setWizard(true)}>
+                                Add card with wizard
+                            </Button>
                         )}
-                        {editable && id && (
-                            <MenuItem disabled={busy || dirty || !record} onClick={() => run(exportLayout)}>
-                                Export layout (JSON)
-                            </MenuItem>
-                        )}
-                        {!published && id && (
-                            <MenuItem
-                                disabled={busy || dirty}
-                                onClick={() => run(async () => setHistory((await client.get(path(id) + '/history')).data))}
-                            >
-                                Version history
-                            </MenuItem>
-                        )}
-                        {!published && id && definition.visibility !== 'personal' && hasPermission('dashflows:manage') && (
-                            <MenuItem disabled={busy || dirty || record?.refreshing} onClick={() => setTransferTo('')}>
-                                Transfer ownership
-                            </MenuItem>
-                        )}
-                        {canPublish && id && (
-                            <MenuItem
-                                disabled={busy || dirty || record?.refreshing}
+                        {editable && (
+                            <Button
+                                startIcon={<IconSparkles size={17} />}
+                                disabled={busy || !definition.harness || (!definition.cards.length && !sources.length && !canPrepare)}
                                 onClick={() =>
-                                    run(async () => {
-                                        const { data } = await client.post(path(id) + '/archive', {
-                                            revision: record.revision,
-                                            archived: !definition.archived
-                                        })
-                                        adopt(data)
-                                        setDashboards((items) => items.map((item) => (item.id === id ? data : item)))
-                                    })
+                                    !definition.cards.length && !sources.length
+                                        ? setPrepare('')
+                                        : setAssisted(definition.cards.length ? 'edit' : 'create')
                                 }
                             >
-                                {definition.archived ? 'Restore dashboard' : 'Archive dashboard'}
-                            </MenuItem>
+                                {definition.cards.length ? 'Edit with AI' : 'Build with AI'}
+                            </Button>
                         )}
-                        {editable && canPublish && definition.visibility !== 'personal' && (
-                            <MenuItem disabled={busy} onClick={() => setScoping(true)}>
-                                Publication audience
-                            </MenuItem>
-                        )}
-                        {editable && id && (
-                            <MenuItem
-                                disabled={busy || dirty}
-                                onClick={() =>
-                                    run(async () => {
-                                        const { data } = await client.post('/dashflows', {
-                                            definition: {
-                                                ...definition,
-                                                title: definition.title.slice(0, 153) + ' (copy)',
-                                                visibility: 'personal',
-                                                intervalSeconds: 0,
-                                                delivery: undefined
-                                            }
-                                        })
-                                        changeRoute('/dashflows/' + data.id)
-                                    })
-                                }
+                        {editable && (
+                            <Button
+                                disabled={!id || dirty || busy || record?.refreshing || !definition.cards.length}
+                                onClick={() => run(refresh)}
+                                startIcon={<IconRefresh size={17} />}
                             >
-                                Make personal copy
-                            </MenuItem>
+                                {record?.refreshing ? 'Refreshing…' : 'Refresh'}
+                            </Button>
                         )}
-                    </Menu>
-                </div>
+                        {editable && (
+                            <Button disabled={busy || !definition.harness || (!dirty && !!id)} onClick={() => run(save)}>
+                                {loadOnSave ? 'Save & load data' : 'Save draft'}
+                            </Button>
+                        )}
+                        {canPublish && !definition.archived && definition.visibility !== 'personal' && (
+                            <Button
+                                variant='contained'
+                                disabled={!id || busy || record?.refreshing || (!record?.published && (dirty || !record?.snapshot))}
+                                onClick={() => setPublishDialog(true)}
+                            >
+                                Publish &amp; share <IconArrowUpRight size={17} />
+                            </Button>
+                        )}
+                        {((!published && id) || editable) && (
+                            <Button
+                                aria-label='More dashboard actions'
+                                aria-haspopup='menu'
+                                aria-expanded={Boolean(actionsAnchor)}
+                                onClick={(event) => setActionsAnchor(event.currentTarget)}
+                            >
+                                <IconDots size={20} />
+                            </Button>
+                        )}
+                    </div>
+                )}
             </header>
+            <Menu
+                anchorEl={actionsAnchor}
+                open={Boolean(actionsAnchor)}
+                onClose={() => setActionsAnchor(null)}
+                MenuListProps={{ 'aria-label': 'Dashboard actions', onClick: () => setActionsAnchor(null) }}
+            >
+                {editable && (
+                    <MenuItem disabled={busy || dirty} onClick={() => setImportingLayout(true)}>
+                        Import layout
+                    </MenuItem>
+                )}
+                {editable && id && (
+                    <MenuItem disabled={busy || dirty || !record} onClick={() => run(exportLayout)}>
+                        Export layout (JSON)
+                    </MenuItem>
+                )}
+                {!published && id && (
+                    <MenuItem
+                        disabled={busy || dirty}
+                        onClick={() => run(async () => setHistory((await client.get(path(id) + '/history')).data))}
+                    >
+                        Version history
+                    </MenuItem>
+                )}
+                {!published && id && definition.visibility !== 'personal' && hasPermission('dashflows:manage') && (
+                    <MenuItem disabled={busy || dirty || record?.refreshing} onClick={() => setTransferTo('')}>
+                        Transfer ownership
+                    </MenuItem>
+                )}
+                {canPublish && id && (
+                    <MenuItem
+                        disabled={busy || dirty || record?.refreshing}
+                        onClick={() =>
+                            run(async () => {
+                                const { data } = await client.post(path(id) + '/archive', {
+                                    revision: record.revision,
+                                    archived: !definition.archived
+                                })
+                                adopt(data)
+                                setDashboards((items) => items.map((item) => (item.id === id ? data : item)))
+                            })
+                        }
+                    >
+                        {definition.archived ? 'Restore dashboard' : 'Archive dashboard'}
+                    </MenuItem>
+                )}
+                {editable && canPublish && definition.visibility !== 'personal' && (
+                    <MenuItem disabled={busy} onClick={() => setScoping(true)}>
+                        Publication audience
+                    </MenuItem>
+                )}
+                {editable && id && (
+                    <MenuItem
+                        disabled={busy || dirty}
+                        onClick={() =>
+                            run(async () => {
+                                const { data } = await client.post('/dashflows', {
+                                    definition: {
+                                        ...definition,
+                                        title: definition.title.slice(0, 153) + ' (copy)',
+                                        visibility: 'personal',
+                                        intervalSeconds: 0,
+                                        delivery: undefined
+                                    }
+                                })
+                                changeRoute('/dashflows/' + data.id)
+                            })
+                        }
+                    >
+                        Make personal copy
+                    </MenuItem>
+                )}
+            </Menu>
+            {launch && (
+                <DashboardLaunch
+                    key={JSON.stringify([workspaceId, user, intent])}
+                    harnesses={harnesses}
+                    selected={suggestedHarness}
+                    choose={(name) => setDefinition((d) => ({ ...d, harness: name }))}
+                    initial={intent}
+                    preview={(body, signal) => client.post('/dashflows/proposal', body, { signal })}
+                    prepare={
+                        canPrepare
+                            ? (q) => {
+                                  setDefinition((d) => ({ ...d, harness: suggestedHarness }))
+                                  setPrepare(q)
+                              }
+                            : undefined
+                    }
+                    onReview={(result) => {
+                        setDefinition((d) => ({ ...d, harness: suggestedHarness }))
+                        setAssisted(result)
+                    }}
+                />
+            )}
             {error && (
                 <Alert severity='error' onClose={() => setError('')}>
                     {error}
@@ -1047,7 +1122,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                             : 'Refresh once to prepare all 20 period and region combinations for instant switching.'}
                     </Alert>
                 )}
-            {editable && supremeReady && !definition.cards.length && (
+            {!launch && editable && supremeReady && !definition.cards.length && (
                 <Alert
                     severity='info'
                     action={
@@ -1075,7 +1150,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                 </Alert>
             )}
             <section
-                hidden={!!id && building && editable && !settingsOpen}
+                hidden={launch || (!!id && building && editable && !settingsOpen)}
                 className={`df-toolbar ${!building && id ? 'df-toolbar-collapsed' : ''}`}
             >
                 {published ? (
@@ -1223,7 +1298,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     />
                 </label>
             )}
-            {editable && !busy && definition.harness && (!definition.cards.length || !pageCards.length) && (
+            {!launch && editable && !busy && definition.harness && (!definition.cards.length || !pageCards.length) && (
                 <section className='df-start'>
                     <div>
                         <small>GRASP / START HERE</small>
@@ -1539,6 +1614,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             )}
             {!building && nodes.length > 0 && (
                 <section className='df-command-board'>
+                    {!dirty && !record?.refreshing && <Attention nodes={nodes} inspect={inspect} />}
                     {[
                         ['Key metrics', 'df-kpi-grid', nodes.filter(({ data }) => data.card.kind === 'metric')],
                         ['Charts', 'df-chart-grid', nodes.filter(({ data }) => !['metric', 'table'].includes(data.card.kind))],
@@ -1559,7 +1635,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                         ))}
                 </section>
             )}
-            {(building || !nodes.length) && (
+            {!launch && (building || !nodes.length) && (
                 <div className='df-workspace'>
                     {editable && (
                         <aside className='df-palette'>
@@ -1809,6 +1885,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     <AssistedDashboard
                         cardKind={assisted?.placement?.kind}
                         guided={assisted?.guided}
+                        breakdown={assisted?.breakdown}
                         preferred={assisted?.preferred}
                         initialQuestion={assisted?.question || views[assisted?.placement?.view]?.[2]}
                         businessView={assisted?.placement?.view}
@@ -1828,13 +1905,16 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                                   }
                                 : undefined
                         }
-                        initialProposal={assisted?.definition ? assisted : undefined}
+                        initialProposal={assisted?.definition || assisted?.clarification ? assisted : undefined}
                         key={definition.harness}
                         harness={definition.harness}
                         sources={sources}
                         maxCards={assisted?.placement ? 1 : capacity}
                         onClose={() => setAssisted(false)}
-                        onUse={(proposal, schemas) => {
+                        allowPersonalSave={launch && !drafts.backup}
+                        saveError={launch ? error : undefined}
+                        saving={busy}
+                        onUse={(proposal, schemas, personalSave) => {
                             if (proposal.harness !== definition.harness || proposal.cards.length > capacity) return
                             if (schemas) {
                                 setSources((current) =>
@@ -1853,11 +1933,18 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                                 x: assisted?.placement?.x ?? ((pageCards.length + i) % 2) * 400,
                                 y: assisted?.placement?.y ?? Math.floor((pageCards.length + i) / 2) * 370
                             }))
-                            change({
+                            const patch = {
                                 cards: [...definition.cards, ...cards],
-                                ...(!assisted?.placement && proposal.theme ? { theme: proposal.theme } : {}),
-                                ...(definition.title === blank.title ? { title: proposal.title } : {})
-                            })
+                                ...(!assisted?.breakdown && !assisted?.placement && proposal.theme ? { theme: proposal.theme } : {}),
+                                ...(!assisted?.breakdown && definition.title === blank.title ? { title: proposal.title } : {})
+                            }
+                            if (personalSave && launch && !drafts.backup && !busy) {
+                                return run(async () => {
+                                    await save({ ...definition, ...patch, visibility: 'personal' }, true)
+                                    setAssisted(false)
+                                })
+                            }
+                            change(patch)
                             setAssisted(false)
                             setBuilding(true)
                         }}

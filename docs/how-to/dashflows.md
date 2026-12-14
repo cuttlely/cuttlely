@@ -12,10 +12,22 @@ Dashflows is on by default in Cuttlely 2.1. Open **Grasp → Open Dashflows** or
 
 Administrators manage it under **Admin → Server Settings → Advanced → Dashflows**, then save and restart. An existing explicit off setting stays off. The startup setting `CUTTLELY_DASH_FLOWS` still applies. Unset, empty, `1`, and `true` enable it. Other explicit values disable it. A disabled instance hides the sidebar entry, refuses dashboard API requests, suspends scheduled refreshes and hides public links while retaining stored dashboards.
 
+## Start with a question
+
+Choose a team harness, type the decision you need to make, and choose **Preview dashboard**. Try **Weekly GTM review**, **Customer health** or **Renewal outlook** to fill the request box. You can change the wording before sending. **Guide me** helps you specify the audience, scope and measures. The model receives your question and descriptions of approved fields. Stored result rows stay out of the design prompt.
+
+Check each preview's calculation, source and row count. Preview tables show up to three rows. The model proposes visualizations and the server checks the fields against the source. If the model leaves the chart unspecified, a single aggregate becomes a metric, a date grouping becomes a trend, and a categorical grouping becomes a bar chart. A list of records becomes a table.
+
+If a query cannot supply a complete result, discovery can try another approved source. A configured exploratory specialist can also fill in missing topics. Both passes share a budget of six distinct source reads. A successful check survives an incomplete second pass. **Skipped checks** names items left out of the proposal. Verify the time window, filters and population on any alternate source before trusting the comparison. A missing value is not zero.
+
+Choose **Refine this preview** to ask for changes. **Update preview** produces a fresh set of cards. Review the selection again or choose **Restore previous preview**. **Save personal draft & load** saves the selected definitions and starts a separate refresh. The loaded data may differ if the source has changed. **Use editable draft** opens the canvas without saving. Check ownership before saving from there.
+
+See the [guided review exercise](./dashflows-tutorials.md#lead-a-renewal-review) for evidence checks and follow-up questions.
+
 ## Build a dashboard
 
 1. Enable [pinned queries](./pinned-queries.md), connect the harness's PostgreSQL MCP node, test its queries and publish the harness. Pins with secure parameters are excluded from the card catalog.
-2. Open **Dashflows**. The default reading view is a full-width command center; **Edit canvas** opens the drag/drop builder. Choose the harness and give the dashboard a title.
+2. Open **Dashflows**. Use **Edit canvas** to open the drag-and-drop builder. Choose the harness and give the dashboard a title.
 3. Drag **Key metric**, **Bar chart**, **Trend line**, **Composition**, or **Evidence table** onto the canvas. Clicking a card type also works.
 4. Describe what the card should show. Choose **Preview card** to check the result, then **Add to canvas** to place it where you dropped it. To configure the fields yourself, choose **Set up manually**, select a tested query and enter its parameters and scope. Choose a numeric field for a metric or chart, and a label field for a chart. A metric displays one row. You can aggregate in the tested source or use **Calculate a measure** on a complete flat result.
 5. Choose **Save & load data** for an assisted card. For manual cards, choose **Save draft**, then **Refresh**. The request is accepted immediately and the page polls the saved dashboard until the background refresh finishes. Missing credentials, changed stamps, invalid parameters, query failures, changed columns, partial pages and potentially capped results refuse the refresh. A failed refresh retains the last good snapshot for that saved definition.

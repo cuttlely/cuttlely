@@ -234,3 +234,49 @@ export function movementByGroup(card, rows) {
         ' groups with both values'
     )
 }
+
+// Evidence signals are local to the displayed snapshot and active filters.
+// Never project an incomplete time series, infer severity from prose, or count
+// a sample as the whole population.
+export function attention(card, snapshot) {
+    const rows = snapshot?.rows
+    if (!rows?.length || snapshot.source?.selection) return null
+    const key = card.valueField
+    const value = rows[0]?.[key]
+    if (card.kind === 'metric' && rows.length === 1 && numeric(value) && numeric(card.target)) {
+        if (card.view === 'threshold' && Number(value) >= Number(card.target))
+            return { label: 'Limit reached', detail: display(value, key) + ' against a limit of ' + display(card.target, key) }
+        if (['bullet', 'goal'].includes(card.view) && Number(card.target) > 0 && Number(value) < Number(card.target))
+            return { label: 'Below goal', detail: display(value, key) + ' of ' + display(card.target, key) }
+    }
+    if (card.kind === 'table') {
+        const flagged = rows.filter((row) =>
+            /^(high|high risk|critical|critical risk|severe)$/i.test(String(row.risk_radar || row.recorded_risk || '').trim())
+        )
+        if (flagged.length)
+            return {
+                label: 'Recorded risk',
+                detail:
+                    flagged.length +
+                    ' of ' +
+                    rows.length +
+                    ' visible ' +
+                    (rows.length === 1 ? 'record' : 'records') +
+                    ' marked high or worse'
+            }
+    }
+    if (card.kind !== 'trend' || rows.length < 3) return null
+    const periods = rows.map((row) => ({ period: row[card.labelField], value: row[key] }))
+    if (!periods.every((p) => typeof p.period === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(p.period))) return null
+    periods.sort((a, b) => a.period.localeCompare(b.period))
+    const last = periods.slice(-3)
+    if (new Set(periods.map((p) => p.period)).size !== rows.length || !last.every((p) => numeric(p.value))) return null
+    const month = (p) => Number(p.period.slice(0, 4)) * 12 + Number(p.period.slice(5))
+    const direction = Math.sign(Number(last[1].value) - Number(last[0].value))
+    if (!direction || month(last[2]) - month(last[0]) !== 2 || Math.sign(Number(last[2].value) - Number(last[1].value)) !== direction)
+        return null
+    return {
+        label: direction > 0 ? 'Two monthly increases' : 'Two monthly declines',
+        detail: last[0].period + ' – ' + last[2].period + ' · ' + last.map((p) => display(p.value, key)).join(' → ')
+    }
+}

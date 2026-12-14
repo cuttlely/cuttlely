@@ -13,10 +13,14 @@ export function sortedRows(rows, field, order) {
         })
     return list
 }
-/** Trends always keep returned observation order, including legacy saved value-sort configs. */
+/** Raw series retain observation order. Grouped ISO periods have a canonical time order. */
 export function chartOrderedRows(card, rows) {
     const ordered = sortedRows(rows, card.valueField, ['pipeline', 'trend'].includes(card.kind) ? 'source' : card.sort)
-    if (card.kind === 'trend' && /\bMEDIAN\s*\(/i.test(card.aggregateSql || '')) {
+    if (
+        card.kind === 'trend' &&
+        card.aggregateSql &&
+        (/\bMEDIAN\s*\(/i.test(card.aggregateSql) || rows.every((row) => /^\d{4}-(0[1-9]|1[0-2])(-\d{2})?$/.test(row[card.labelField])))
+    ) {
         ordered.sort((a, b) => compareSourceValues(a.row[card.labelField], b.row[card.labelField]))
     }
     return ordered
@@ -84,6 +88,9 @@ export default function Chart({ card, rows, snapshot, inspect }) {
     }
     if (card.kind === 'donut') {
         const total = values.reduce((a, b) => a + b, 0)
+        const additive =
+            /\b(?:COUNT|SUM)\s*\(/i.test(card.aggregateSql || '') && numeric.length === ordered.length && Number.isFinite(total)
+        const center = additive ? text(total) : String(numeric.length)
         const colors = ['#a17aff', '#42c9d9', '#f49d62', '#f06b99', '#6387ff', '#b2d566', '#9babc8']
         let offset = 0
         return (
@@ -121,11 +128,18 @@ export default function Chart({ card, rows, snapshot, inspect }) {
                             </ExecutiveTooltip>
                         )
                     })}
-                    <text x='90' y='87' textAnchor='middle' fontSize='28' fontWeight='600' fill='currentColor'>
-                        {numeric.length}
+                    <text
+                        x='90'
+                        y='87'
+                        textAnchor='middle'
+                        fontSize={Math.min(28, 146 / center.length)}
+                        fontWeight='600'
+                        fill='currentColor'
+                    >
+                        {center}
                     </text>
                     <text x='90' y='104' textAnchor='middle' fontSize='11' fill='currentColor'>
-                        {numeric.length === 1 ? 'value' : 'values'}
+                        {additive ? 'Total' : numeric.length === 1 ? 'category' : 'categories'}
                     </text>
                 </svg>
                 <div className='df-chart-legend'>
