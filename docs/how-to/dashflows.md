@@ -53,7 +53,15 @@ Dashflows adds team permissions for viewing, design, publishing, CSV export and 
 
 Use **Publication audience** to restrict a flat dataset by an explicit field such as region. Assign allowed values to named team member IDs. Every row must supply the field. Tables must select their exportable columns. Protected reads project permitted rows and displayed fields on the server, including CSV. A named-reader publication refuses anonymous sharing, prepared aggregate packets, unrestricted evidence arrays, and API-key reads. Designers and publishers have draft access to the source data.
 
-To reuse layout across teams, an editor can request `GET /api/v1/dashflows/:id/template`. It returns the title, card names, types and positions. In the destination team, `POST /api/v1/dashflows/from-template` accepts that template, a destination harness and one binding per card. Each binding specifies its layout card ID, tested destination source, parameters, scope and display fields. The server checks all bindings and creates an on-demand personal draft. Credentials, snapshots and source arguments stay in the source workspace.
+To reuse a dashboard design across teams:
+
+1. Save the draft and open **More dashboard actions → Export layout (JSON)**. The file contains the dashboard title, theme, and card names, types, positions and sizes.
+2. Switch to the destination team and open **Dashflows → More dashboard actions → Import layout**. Choose the file and a destination harness.
+3. Choose a tested dataset, business scope, parameter values and relevant display fields for each card. Select **Create personal draft** to validate the bindings and open the new dashboard. Use **Refresh** when you are ready to load data.
+
+The new draft starts with on-demand refresh. SQL, calculated measures, source arguments, snapshots, credentials and sharing settings stay in the original team. To restore a calculated card, configure its measure in the new draft or select a tested dataset that already supplies the calculation.
+
+For automation, `GET /api/v1/dashflows/:id/template` exports the same layout. `POST /api/v1/dashflows/from-template` accepts that template, a destination harness and one binding per card. Each binding specifies the layout card ID, tested destination source, parameters, scope and display fields.
 
 Use **Definition history** to inspect previous definitions and restore one as a new draft revision. Archiving revokes the publication and pauses refreshes. Restoring an archive opens it as an unpublished draft. Up to 20 prior definitions are retained. An editor can opt into refreshing the draft on opening after one hour or one day. Concurrent opens share a refresh lease.
 

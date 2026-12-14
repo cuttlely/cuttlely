@@ -1,6 +1,6 @@
 /** @jest-environment <rootDir>/src/__mocks__/jsdomCanvasEnvironment.js */
 import { createElement } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { createStore } from 'redux'
@@ -12,6 +12,25 @@ jest.mock('@/api/client', () => ({
     default: {
         post: (...args) => mockPost(...args),
         get: async (url) => {
+            if (url === '/dashflows/renewals/template') return { data: mockLayout }
+            if (url === '/dashflows/imported') return { data: mockImported }
+            if (url === '/dashflows/sources/Destination') {
+                return {
+                    data: {
+                        sources: [
+                            {
+                                key: 'dest-pin',
+                                displayName: 'Destination sales',
+                                params: [{ name: 'deal_id', type: 'int8', required: true }],
+                                columns: [
+                                    { name: 'region', type: 'text' },
+                                    { name: 'amount', type: 'numeric' }
+                                ]
+                            }
+                        ]
+                    }
+                }
+            }
             if (url === '/dashflows/sources/Analyst')
                 return { data: { sources: [{ key: 'pin', hash: 'hash', name: 'Sales', params: [], columns: [] }] } }
             if (url === '/dashflows/empty')
@@ -19,7 +38,7 @@ jest.mock('@/api/client', () => ({
                     data: { ...mockDashboard, id: 'empty', definition: { ...mockDashboard.definition, harness: 'Analyst', cards: [] } }
                 }
             if (url === '/dashflows') return { data: [mockDashboard] }
-            if (url === '/dashflows/sources') return { data: [{ name: 'Analyst' }] }
+            if (url === '/dashflows/sources') return { data: [{ name: 'Analyst' }, { name: 'Destination' }] }
             return { data: mockDashboard }
         }
     }
@@ -52,6 +71,23 @@ const mockDashboard = {
         cards: [{ id: 'total', title: 'Renewals', kind: 'metric', source: 'test:renewals' }]
     }
 }
+const mockLayout = {
+    format: 'cuttlely.dashflow-layout.v1',
+    title: 'Portable sales',
+    theme: 'dark',
+    cards: [{ id: 'sales', kind: 'bar', title: 'Sales by region', x: 140, y: 90, size: 'wide' }]
+}
+const mockImported = {
+    id: 'imported',
+    definition: {
+        title: mockLayout.title,
+        harness: 'Destination',
+        theme: 'dark',
+        visibility: 'personal',
+        intervalSeconds: 0,
+        cards: [{ ...mockLayout.cards[0], source: 'dest-pin', valueField: 'amount', labelField: 'region' }]
+    }
+}
 
 function openDashboard(path) {
     const store = createStore(() => ({ auth: { isAuthenticated: true, user: { id: 'designer', activeWorkspaceId: 'team' } } }))
@@ -80,7 +116,95 @@ function openDashboard(path) {
 }
 
 beforeEach(() => {
+    mockPost.mockReset()
     window.localStorage.setItem('cuttlely.workspace-ui.designer', 'new')
+})
+
+it('imports a layout into a new draft with the destination fields and an exact parameter value', async () => {
+    mockPost.mockResolvedValueOnce({ data: mockImported })
+    openDashboard('/dashflows')
+    fireEvent.click(screen.getByRole('button', { name: 'More dashboard actions' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Import layout' }))
+    const file = {
+        name: 'dashboard.json',
+        size: 1000,
+        text: async () =>
+            JSON.stringify({
+                ...mockLayout,
+                snapshot: { rows: ['private'] },
+                cards: [{ ...mockLayout.cards[0], source: 'original-team-source', params: { deal_id: 'private' } }]
+            })
+    }
+    fireEvent.change(screen.getByLabelText('Layout JSON file'), { target: { files: [file] } })
+    await screen.findByText('Portable sales')
+    fireEvent.change(screen.getByRole('combobox', { name: /Destination harness/ }), { target: { value: 'Destination' } })
+    await screen.findByRole('option', { name: 'Destination sales' })
+    fireEvent.change(screen.getByRole('combobox', { name: /Tested dataset/ }), { target: { value: 'dest-pin' } })
+    fireEvent.change(screen.getByLabelText(/Business scope/), { target: { value: 'Approved deal records' } })
+    fireEvent.change(screen.getByRole('combobox', { name: /Value field/ }), { target: { value: 'amount' } })
+    fireEvent.change(screen.getByRole('combobox', { name: /Label field/ }), { target: { value: 'region' } })
+    const create = screen.getByRole('button', { name: 'Create personal draft' })
+    expect(create.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText(/deal id/), { target: { value: '9223372036854775807' } })
+    fireEvent.click(create)
+    expect(await screen.findByRole('heading', { name: 'Portable sales' })).toBeTruthy()
+    expect(mockPost).toHaveBeenCalledTimes(1)
+    expect(mockPost).toHaveBeenCalledWith('/dashflows/from-template', {
+        template: mockLayout,
+        harness: 'Destination',
+        bindings: [
+            {
+                id: 'sales',
+                source: 'dest-pin',
+                params: { deal_id: '9223372036854775807' },
+                scope: 'Approved deal records',
+                valueField: 'amount',
+                labelField: 'region'
+            }
+        ]
+    })
+})
+
+it('rejects a malformed layout before creating a dashboard', async () => {
+    openDashboard('/dashflows')
+    fireEvent.click(screen.getByRole('button', { name: 'More dashboard actions' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Import layout' }))
+    const file = { size: 25, text: async () => '{invalid json' }
+    fireEvent.change(screen.getByLabelText('Layout JSON file'), { target: { files: [file] } })
+    expect(await screen.findByText('This file is not valid JSON.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Create personal draft' }).disabled).toBe(true)
+    expect(mockPost).not.toHaveBeenCalled()
+})
+
+it('downloads only the server-provided portable layout', async () => {
+    const createUrl = jest.fn(() => 'blob:layout')
+    const restoreCreate = Object.getOwnPropertyDescriptor(URL, 'createObjectURL')
+    const restoreRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL')
+    Object.defineProperties(URL, {
+        createObjectURL: { configurable: true, value: createUrl },
+        revokeObjectURL: { configurable: true, value: jest.fn() }
+    })
+    try {
+        const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+        openDashboard('/dashflows/renewals')
+        await screen.findByRole('heading', { name: 'Renewal dashboard' })
+        fireEvent.click(screen.getByRole('button', { name: 'More dashboard actions' }))
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Export layout (JSON)' }))
+        await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
+        expect(click.mock.instances[0].download).toBe('Portable sales.dashflow.json')
+        const contents = await new Promise((resolve, reject) => {
+            const reader = new FileReader()
+            reader.onload = () => resolve(reader.result)
+            reader.onerror = reject
+            reader.readAsText(createUrl.mock.calls[0][0])
+        })
+        expect(JSON.parse(contents)).toEqual(mockLayout)
+    } finally {
+        if (restoreCreate) Object.defineProperty(URL, 'createObjectURL', restoreCreate)
+        else delete URL.createObjectURL
+        if (restoreRevoke) Object.defineProperty(URL, 'revokeObjectURL', restoreRevoke)
+        else delete URL.revokeObjectURL
+    }
 })
 
 afterEach(() => {

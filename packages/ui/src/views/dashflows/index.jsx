@@ -45,6 +45,7 @@ import { dashSourceName, supremeCommandTemplate } from './supreme'
 import EditWithAI from './EditWithAI'
 import AssistedDashboard from './AssistedDashboard'
 import GuidedCard, { chartLabels } from './GuidedCard'
+import LayoutImport from './LayoutImport'
 import PublishedDashboards from './PublishedDashboards'
 import ReaderScopes from './ReaderScopes'
 import PeriodComparison from './PeriodComparison'
@@ -66,6 +67,15 @@ const cell = (v) => (v === null || v === undefined ? '—' : typeof v === 'objec
 const date = (v) => (v ? new Date(v).toLocaleString() : 'Not refreshed')
 const path = (id) => `/dashflows/${encodeURIComponent(id)}`
 const useRouteChange = Router['use' + 'Nav' + 'igate']
+
+function downloadFile(blob, name) {
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = name
+    link.click()
+    setTimeout(URL.revokeObjectURL.bind(URL, url), 1000)
+}
 
 /** Keep int8/numeric parameter edits as exact digit strings (no JS Number rounding). */
 export function assignParamValue(params, name, value, type) {
@@ -272,6 +282,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
     const [wizard, setWizard] = useState(false)
     const [loadOnSave, setLoadOnSave] = useState(false)
     const [assisted, setAssisted] = useState(false)
+    const [importingLayout, setImportingLayout] = useState(false)
     const [history, setHistory] = useState(null)
     const [evidence, setEvidence] = useState(null)
     const [flow, setFlow] = useState(null)
@@ -328,6 +339,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
         setHarnesses([])
         setDefinition(blank)
         setAssisted(false)
+        setImportingLayout(false)
         setLoadOnSave(false)
         setDirty(false)
         setError('')
@@ -408,12 +420,12 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             params: { snapshot: record.snapshot.id, view: viewKey || undefined, filterValue: filters[card.filterField] || undefined },
             responseType: 'blob'
         })
-        const url = URL.createObjectURL(data)
-        const link = document.createElement('a')
-        link.href = url
-        link.download = card.title + '.csv'
-        link.click()
-        setTimeout(() => URL.revokeObjectURL(url), 1000)
+        downloadFile(data, card.title + '.csv')
+    }
+    const exportLayout = async () => {
+        const { data } = await client.get(path(id) + '/template')
+        const name = data.title.replace(/[\\/:*?"<>|]/g, '_').trim() || 'dashboard'
+        downloadFile(new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' }), name + '.dashflow.json')
     }
     const nodes = displayedCards.map((card) => ({
         id: card.id,
@@ -685,7 +697,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                             Publish &amp; share <IconArrowUpRight size={17} />
                         </Button>
                     )}
-                    {((!published && id) || (editable && canPublish && definition.visibility !== 'personal')) && (
+                    {((!published && id) || editable) && (
                         <Button
                             aria-label='More dashboard actions'
                             aria-haspopup='menu'
@@ -701,6 +713,16 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                         onClose={() => setActionsAnchor(null)}
                         MenuListProps={{ 'aria-label': 'Dashboard actions', onClick: () => setActionsAnchor(null) }}
                     >
+                        {editable && (
+                            <MenuItem disabled={busy || dirty} onClick={() => setImportingLayout(true)}>
+                                Import layout
+                            </MenuItem>
+                        )}
+                        {editable && id && (
+                            <MenuItem disabled={busy || dirty || !record} onClick={() => run(exportLayout)}>
+                                Export layout (JSON)
+                            </MenuItem>
+                        )}
                         {!published && id && (
                             <MenuItem
                                 disabled={busy || dirty}
@@ -1251,6 +1273,17 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     <Button onClick={() => setHistory(null)}>Close</Button>
                 </DialogActions>
             </Dialog>
+            {importingLayout && editable && (
+                <LayoutImport
+                    key={workspaceId}
+                    harnesses={harnesses}
+                    onClose={() => setImportingLayout(false)}
+                    onImported={(dashboardId) => {
+                        setImportingLayout(false)
+                        changeRoute(path(dashboardId))
+                    }}
+                />
+            )}
             {assisted === 'edit' && editable && (
                 <EditWithAI
                     key={id || definition.harness}
