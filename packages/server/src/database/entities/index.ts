@@ -1,3 +1,4 @@
+import { DashUpload } from './DashUpload'
 import { ServerTrafficHour } from './ServerTrafficHour'
 import { DashDatasetVersion } from './DashDatasetVersion'
 import { ApiKeyReport } from './ApiKeyReport'
@@ -80,6 +81,7 @@ export const entities = {
     ServerTrafficHour,
     FlowVersionState,
     DashDatasetVersion,
+    DashUpload,
     TokenUsageDay,
     ModelPriceOverride
 }

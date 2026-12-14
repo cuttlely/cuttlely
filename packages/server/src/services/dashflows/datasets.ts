@@ -1,3 +1,5 @@
+import { DashUpload } from '../../database/entities/DashUpload'
+import { parseFileData, fileHash, fileSource } from './uploadedData'
 import { createHash, randomUUID } from 'node:crypto'
 import { Request } from 'express'
 import { DashDatasetVersion } from '../../database/entities/DashDatasetVersion'
@@ -207,4 +209,54 @@ export async function withDatasetVersions(record: any, workspaceId: string, card
         })
     }
     return { ...record, specialists }
+}
+
+async function uploadRepo(workspaceId: string, ownerId: string | undefined) {
+    if (!workspaceId || !ownerId) throw new AppError(403, 'Sign in to manage your private datasets.')
+    const { getRunningExpressApp } = await import('../../utils/getRunningExpressApp')
+    return { where: { workspaceId, ownerId }, repo: getRunningExpressApp().AppDataSource.getRepository(DashUpload) }
+}
+export async function listUploads(workspace: string, actor?: string) {
+    const { where, repo } = await uploadRepo(workspace, actor)
+    return repo.find({ where, select: ['id', 'title', 'importedAt', 'rowCount'], order: { importedAt: 'DESC' } })
+}
+export async function storeUpload(workspace: string, actor: string | undefined, body: any) {
+    const { where, repo } = await uploadRepo(workspace, actor)
+    if (typeof body?.title !== 'string' || !body.title.trim() || body.title.length > 120 || /[\u0000-\u001f]/.test(body.title))
+        throw new AppError(422, 'Name the dataset using up to 120 characters.')
+    let data
+    try {
+        data = parseFileData(body)
+    } catch (e) {
+        throw new AppError(422, (e as Error).message)
+    }
+    const content = JSON.stringify(data)
+    const file = {
+        ...where,
+        id: randomUUID(),
+        title: body.title.trim(),
+        hash: fileHash(content),
+        rowCount: data.rows.length,
+        importedAt: new Date().toISOString(),
+        content
+    }
+    await repo.insert(file)
+    return fileSource(file).item
+}
+export async function openUpload(workspace: string, actor: string | undefined, name: string) {
+    const { where, repo } = await uploadRepo(workspace, actor)
+    if (!/^upload:[a-f0-9-]{36}$/.test(name)) throw new AppError(404, 'Private dataset not found.')
+    const file = await repo.findOneBy({ ...where, id: name.slice(7) })
+    if (!file) throw new AppError(404, 'Private dataset not found.')
+    return fileSource(file)
+}
+export async function removeUpload(workspace: string, actor: string | undefined, id: string) {
+    const { where, repo } = await uploadRepo(workspace, actor)
+    if (!/^[a-f0-9-]{36}$/.test(id)) throw new AppError(404, 'Private dataset not found.')
+    const boards = await (await loadHarness('./dashflows.mjs')).dashStore().list(workspace, actor)
+    if (boards.some((b: any) => b.definition.harness === 'upload:' + id))
+        throw new AppError(409, 'Remove the dashboards that use this dataset before deleting it.')
+    const deleted = await repo.delete({ ...where, id })
+    if (!deleted.affected) throw new AppError(404, 'Private dataset not found.')
+    return { deleted: true }
 }

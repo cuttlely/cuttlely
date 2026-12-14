@@ -1,13 +1,23 @@
 # Grasp Dashflows tutorials
 
-Build a regional sales dashboard, change its layout in plain language, and follow a chart back to individual deals. The exercises use five synthetic closed-won opportunities totaling **$49.50**. They work in the Grasp release with **Edit with AI**.
+Build a regional sales dashboard, change its layout in plain language, and follow a chart back to individual deals. The SQL exercises use five synthetic closed-won opportunities totaling **$49.50**. They work in the Grasp release with **Edit with AI**.
 
 | If you are…                          | Start here                                                            | What you need                                                                 |
 | ------------------------------------ | --------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| An author with a spreadsheet | [Try the sample file](#try-the-sample-file) | Dashboard design access |
 | A first-time author                  | [Build a chart with the wizard](#build-a-chart-with-the-wizard)       | Dashboard design access and the tested **Sales reporting rows** dataset       |
 | An author using AI                   | [Design or edit in plain language](#design-or-edit-in-plain-language) | Design access and a configured chat model on the team's harness               |
 | A dashboard reader                   | [Inspect a published number](#inspect-a-published-number)             | View access, the team link, and inclusion in its audience                     |
 | A SQL analyst preparing the exercise | [Prepare the practice dataset](#prepare-the-practice-dataset)         | SQL dataset author permission and an approved read-only PostgreSQL connection |
+
+## Try the sample file
+
+1. Open **Dashflows → Use my data → Try sample sales data**. The file has six fictional sales. Change **Internal** to **Exclude**. Check that the selection shows six rows and three columns.
+2. Keep **Sales**, **Total** and **Region**. Set **Compare with** to **Donut chart**, leave **Date** as the trend, then select **Preview charts**.
+3. Check the sales total of **9,231.00** across six records. Save the personal dashboard. Select **Europe** in the legend and check that 630, 1,900 and 800 add up to **3,330**.
+4. Go back to Dashflows. Choose **Use my data** and reopen **Quarterly sales** under your saved datasets. Choose **Median** to compare a typical sale across regions. Europe's median is **800**. You can close the preview without changing the first dashboard.
+
+For your own file, see [file formats and limits](./dashflows.md#start-with-your-data).
 
 ## Lead a renewal review
 

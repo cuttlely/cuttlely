@@ -29,7 +29,7 @@ const starters = {
     'Pipeline review': 'Show open deals for the next 30 days and break down their risk.'
 }
 
-function CardSample({ card, preview }) {
+export function CardSample({ card, preview }) {
     const [selected, inspect] = useState(null)
     if (!preview) return null
     if (!preview.count) return <small>No matching rows</small>

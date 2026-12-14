@@ -1,6 +1,6 @@
 # Dashflows
 
-Dashflows turns a harness's tested PostgreSQL queries into a draggable dashboard. It calls the existing PostgreSQL MCP pinned-tool execution path, stores complete typed rows in a table, and renders later reads without a model or database-source call. It does not parse numbers from an agent answer.
+Build a dashboard from your own file or from a harness's tested PostgreSQL queries. For harness data, Dashflows calls the existing PostgreSQL MCP pinned-tool execution path, stores complete typed rows in a table, and renders later reads without a model or database-source call. It does not parse numbers from an agent answer.
 
 In **1.6.1**, Dashflows was an opt-in beta. Evidence inspection in that release led with account names and executive hover summaries, pipeline date/region presets reused a six-hour durable cache, and **Publish & share** could create an optional public tokenized link for frozen snapshots and account-scoped health reports. Team-only publication was the default. That beta is historical. In Cuttlely 2.1, Dashflows is on by default.
 
@@ -11,6 +11,19 @@ In **1.6.1**, Dashflows was an opt-in beta. Evidence inspection in that release 
 Dashflows is on by default in Cuttlely 2.1. Open **Grasp → Open Dashflows** or **Dashflows** in the classic sidebar. Your team role determines which dashboards and authoring tools you can use.
 
 Administrators manage it under **Admin → Server Settings → Advanced → Dashflows**, then save and restart. An existing explicit off setting stays off. The startup setting `CUTTLELY_DASH_FLOWS` still applies. Unset, empty, `1`, and `true` enable it. Other explicit values disable it. A disabled instance hides the sidebar entry, refuses dashboard API requests, suspends scheduled refreshes and hides public links while retaining stored dashboards.
+
+## Start with your data
+
+Open **Dashflows → Use my data** and drop a CSV, TSV, Excel workbook (.xlsx) or JSON array of flat records. You can also choose **Try sample sales data** or reopen one of your saved datasets. Dashboard editors can do this in their signed-in workspace without a harness or chat model.
+
+1. Choose a sheet and check the first few rows. Use **Category** for IDs, **Number** for values you can calculate with and **Date** for calendar dates. Choose **Exclude** before previewing to leave a column on your device.
+2. Choose a measure, calculation, breakdown and optional trend. **Record count** works even when there are no numeric columns. Use a bar chart to compare regions or a donut to show shares of a nonnegative total.
+3. Optional **Design with AI** uses your chosen harness or a chat provider, model name and compatible credential from this workspace. Only the question and selected field names and types go to the model. Check these for sensitive details. Suggestions change the design controls and you can revise them.
+4. **Preview charts** sends selected columns and rows to the server to calculate the charts. Check the results and untick unwanted cards. **Save personal dashboard** saves a private dataset and dashboard in this workspace. Select a chart segment to see its source rows.
+
+The saved dataset is a fixed copy. **Refresh** recalculates the saved values. Import a new file for newer figures. You can reuse your saved copy in a new dashboard. Remove dependent dashboards before deleting a dataset. Private file dashboards do not support publication, email delivery or scheduled updates.
+
+Use a single header row with distinct names. Choose files up to 5 MB with up to 5,000 records and 40 columns. The selected data including its headings must fit in 500 KB. Use ISO dates such as `2026-03-01` and plain numbers such as `1250.75`. Export formulas as values first. For larger or frequently updated sources use a tested SQL dataset. The **Guide me** attachment option suggests a design from clues in a file. Use **Use my data** for calculations on your actual rows.
 
 ## Start with a question
 

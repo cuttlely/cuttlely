@@ -1,10 +1,14 @@
-import { proposeDashboard } from './proposal'
-import harnesses from '../harnesses'
+import { proposeDashboard, suggestFileDesign } from './proposal'
+import harnesses, { contextFor } from '../harnesses'
 import { withDatasetVersions } from './datasets'
 import { chatModelAsk } from '../builder/model'
 jest.mock('../builder/model', () => ({ chatModelAsk: jest.fn() }))
 const mockAssertCredential = jest.fn()
-jest.mock('../credentials', () => ({ __esModule: true, default: { assertCredentialInWorkspace: mockAssertCredential } }))
+const mockListKeys = jest.fn()
+jest.mock('../credentials', () => ({
+    __esModule: true,
+    default: { assertCredentialInWorkspace: mockAssertCredential, getAllCredentials: mockListKeys }
+}))
 jest.mock('./datasets', () => ({ withDatasetVersions: jest.fn(), datasetSchema: jest.fn(), datasetEditor: jest.fn() }))
 jest.mock('../harnesses', () => ({
     __esModule: true,
@@ -399,4 +403,35 @@ describe('Explore a measure', () => {
             expect(mockEngine.materialize).not.toHaveBeenCalled()
         }
     )
+})
+
+describe('private file design', () => {
+    const file = {
+        question: 'Group by region',
+        columns: source.columns.map((c) => ({ ...c, sample: 'excluded example' })),
+        rows: [['private cell']]
+    }
+    const design = { title: 'Sales by region', operation: 'SUM', measure: 'acv', group: 'region', date: null, chart: 'bar' }
+    const model = { nodeName: 'fixtureChat', credential: 'team-model', modelName: 'test-model' }
+    const nodes = { componentNodes: { fixtureChat: { category: 'Chat Models', credential: { credentialNames: ['localKey'] } } } }
+    it('sends only the question and typed headings using a compatible workspace model without a harness', async () => {
+        ;(contextFor as jest.Mock).mockResolvedValueOnce(nodes)
+        mockListKeys.mockResolvedValueOnce([{ id: model.credential, credentialName: 'localKey' }])
+        const ask = response(design)
+        expect(await suggestFileDesign({ ...file, model }, 'A')).toEqual(design)
+        expect(mockAssertCredential).toHaveBeenCalledWith(model.credential, 'A')
+        expect(mockListKeys).toHaveBeenCalledWith(undefined, 'A')
+        expect(JSON.stringify(ask.mock.calls)).not.toMatch(/private cell|excluded example|team-model/)
+        expect(harnesses.getHarness).not.toHaveBeenCalled()
+    })
+    it('rejects incompatible credentials before asking a model', async () => {
+        ;(contextFor as jest.Mock).mockResolvedValueOnce(nodes)
+        mockListKeys.mockResolvedValueOnce([{ id: model.credential, credentialName: 'otherKey' }])
+        await expect(suggestFileDesign({ ...file, model }, 'A')).rejects.toThrow(/compatible workspace/)
+        expect(chatModelAsk).not.toHaveBeenCalled()
+    })
+    it('checks a harness proposal against the selected columns', async () => {
+        response({ ...design, measure: 'missing' })
+        await expect(suggestFileDesign({ ...file, harness: 'fixture' }, 'A')).rejects.toThrow(/selected columns/)
+    })
 })

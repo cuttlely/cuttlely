@@ -53,6 +53,7 @@ import PrepareSource from './PrepareSource'
 import { dashSourceName, supremeCommandTemplate } from './supreme'
 import EditWithAI from './EditWithAI'
 import Attention from './Attention'
+import FileDashboard from './FileDashboard'
 import DashboardLaunch from './DashboardLaunch'
 import AssistedDashboard from './AssistedDashboard'
 import GuidedCard, { chartLabels } from './GuidedCard'
@@ -331,6 +332,8 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
     const [wizard, setWizard] = useState(false)
     const [loadOnSave, setLoadOnSave] = useState(false)
     const [assisted, setAssisted] = useState(false)
+    const [fileOpen, setFileOpen] = useState(false)
+    const fileBoard = definition.harness?.startsWith('upload:')
     const [importingLayout, setImportingLayout] = useState(false)
     const [history, setHistory] = useState(null)
     const [evidence, setEvidence] = useState(null)
@@ -381,7 +384,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
         revision: record?.revision,
         restore
     })
-    const canPrepare = editable && hasPermission('dashflows:author-sql')
+    const canPrepare = editable && !fileBoard && hasPermission('dashflows:author-sql')
     const resetDrafts = drafts.reset
     const adopt = useCallback(
         (value) => {
@@ -434,6 +437,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
         setPageName(null)
         setBrief(false)
         setPresent(false)
+        setFileOpen(false)
         setPrepare(null)
         setIntent('')
         setFilters({})
@@ -515,7 +519,12 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     if (active) setSources(data.sources)
                 })
                 .catch(() => {
-                    if (active) setError('Could not load the harness’s tested sources.')
+                    if (active)
+                        setError(
+                            definition.harness.startsWith('upload:')
+                                ? 'Unable to open your private dataset in this workspace.'
+                                : 'Could not load the harness’s tested sources.'
+                        )
                 })
         return () => {
             active = false
@@ -594,6 +603,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                 !card.lookup &&
                 !card.rowsPath &&
                 !card.selectionCountPath &&
+                !fileBoard &&
                 !viewKey &&
                 !Object.values(filters).some(Boolean)
                     ? () => setAssisted({ breakdown: card, question: '' })
@@ -644,7 +654,8 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             y: Math.max(0, Math.min(5000, position?.y ?? Math.floor(pageCards.length / 2) * 370)),
             ...initial
         }
-        if (initial.source) setEditor(placement)
+        if (fileBoard) setEditor({ ...placement, scope: placement.scope || 'All imported records' })
+        else if (initial.source) setEditor(placement)
         else setAssisted({ placement })
     }
     useEffect(() => {
@@ -899,7 +910,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     Unsaved work from this tab is available.
                 </Alert>
             )}
-            {intent && (
+            {intent && !fileBoard && (
                 <Alert
                     severity='info'
                     action={
@@ -939,7 +950,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                             : dirty
                             ? 'Unsaved draft'
                             : 'Dashboard draft'}
-                        {definition.harness && !publicLink && <> · {definition.harness}</>}
+                        {definition.harness && !publicLink && <> · {fileBoard ? 'Private dataset' : definition.harness}</>}
                     </p>
                 </div>
                 {!launch && (
@@ -949,7 +960,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                                 Add card with wizard
                             </Button>
                         )}
-                        {editable && (
+                        {editable && !fileBoard && (
                             <Button
                                 startIcon={<IconSparkles size={17} />}
                                 disabled={busy || !definition.harness || (!definition.cards.length && !sources.length && !canPrepare)}
@@ -1073,6 +1084,11 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             </Menu>
             {launch && (
                 <DashboardLaunch
+                    openFile={() =>
+                        drafts.backup
+                            ? setError('Recover or discard your backed-up draft before starting a file import.')
+                            : setFileOpen(true)
+                    }
                     key={JSON.stringify([workspaceId, user, intent])}
                     harnesses={harnesses}
                     selected={suggestedHarness}
@@ -1216,11 +1232,12 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                         <TextField
                             size='small'
                             select
-                            label='Harness'
+                            label={fileBoard ? 'Data source' : 'Harness'}
                             value={definition.harness}
                             disabled={!editable || busy || !!definition.cards.length}
                             onChange={(e) => change({ harness: e.target.value })}
                         >
+                            {fileBoard && <MenuItem value={definition.harness}>{sources[0]?.name || 'Private dataset'}</MenuItem>}
                             {harnesses.map((h) => (
                                 <MenuItem key={h.name} value={h.name}>
                                     {h.name}
@@ -1241,7 +1258,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                                     Open source SQL editor
                                 </Button>
                             )}
-                        {hasPermission('dashflows:author-sql') && (
+                        {!fileBoard && hasPermission('dashflows:author-sql') && (
                             <Button href={'/dashflows-sql?harness=' + encodeURIComponent(definition.harness || '')}>SQL datasets</Button>
                         )}
                         <TextField
@@ -1249,7 +1266,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                             select
                             label='Refresh draft'
                             value={definition.intervalSeconds}
-                            disabled={!editable || busy}
+                            disabled={fileBoard || !editable || busy}
                             onChange={(e) => change({ intervalSeconds: e.target.value, delivery: undefined })}
                         >
                             {REFRESH_OPTIONS.map((option) => (
@@ -1277,7 +1294,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                             select
                             label='Refresh on opening draft'
                             value={definition.refreshOnOpenSeconds || 0}
-                            disabled={!editable || busy}
+                            disabled={fileBoard || !editable || busy}
                             onChange={(e) => change({ refreshOnOpenSeconds: e.target.value })}
                         >
                             <MenuItem value={0}>Off</MenuItem>
@@ -1298,7 +1315,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     />
                 </label>
             )}
-            {!launch && editable && !busy && definition.harness && (!definition.cards.length || !pageCards.length) && (
+            {!fileBoard && !launch && editable && !busy && definition.harness && (!definition.cards.length || !pageCards.length) && (
                 <section className='df-start'>
                     <div>
                         <small>GRASP / START HERE</small>
@@ -1491,7 +1508,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     title={definition.title}
                     filters={filters}
                     onClose={() => setBrief(false)}
-                    harness={editable ? definition.harness : null}
+                    harness={editable && !fileBoard ? definition.harness : null}
                     canExport={!publicLink && hasPermission('dashflows:export')}
                     onInspect={(card, snapshot) => {
                         setBrief(false)
@@ -1776,8 +1793,9 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             </footer>
             {!published && (
                 <p className='df-footnote'>
-                    Team links require sign-in; public links are an explicit publishing option. Scheduled refreshes update the draft;
-                    publish again to release a new snapshot.
+                    {fileBoard
+                        ? 'Private dataset · Refresh recalculates the saved copy. Changes to your original file stay on your device.'
+                        : 'Team links require sign-in. Publish explicitly to share a public snapshot. Scheduled refreshes update the draft.'}
                 </p>
             )}
             {scoping && (
@@ -1852,6 +1870,19 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     <Button onClick={() => setHistory(null)}>Close</Button>
                 </DialogActions>
             </Dialog>
+            {launch && fileOpen && (
+                <FileDashboard
+                    key={JSON.stringify([workspaceId, user])}
+                    harnesses={harnesses}
+                    client={client}
+                    onClose={() => setFileOpen(false)}
+                    onSave={async (draft) => {
+                        if (drafts.backup) throw new Error('Recover or discard your backed-up draft before saving a new dashboard.')
+                        await save(draft, true)
+                        setFileOpen(false)
+                    }}
+                />
+            )}
             {importingLayout && editable && (
                 <LayoutImport
                     client={client}
@@ -2272,7 +2303,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                         key={`${evidence.card.id}:${evidence.row ?? 'all'}`}
                         evidence={evidence}
                         harness={definition.harness}
-                        canRun={!!publicToken || hasPermission('chatflows:create,chatflows:update,agentflows:create')}
+                        canRun={!fileBoard && (!!publicToken || hasPermission('chatflows:create,chatflows:update,agentflows:create'))}
                         publicToken={publicToken}
                         onClose={() => setEvidence(null)}
                     />

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
-import { IconArrowUpRight, IconSparkles } from '@tabler/icons-react'
+import { IconArrowUpRight, IconSparkles, IconUpload } from '@tabler/icons-react'
 import AiProposalProgress from './AiProposalProgress'
 import './launch.css'
 
@@ -88,7 +88,7 @@ function Sketch({ index }) {
 }
 Sketch.propTypes = { index: PropTypes.number.isRequired }
 
-export default function DashboardLaunch({ harnesses, selected, choose, preview, onReview, prepare, initial }) {
+export default function DashboardLaunch({ harnesses, selected, choose, preview, onReview, prepare, initial, openFile }) {
     const [text, setText] = useState(initial)
     const [error, setError] = useState('')
     const [pending, setPending] = useState(false)
@@ -123,6 +123,11 @@ export default function DashboardLaunch({ harnesses, selected, choose, preview, 
                 What do you want to <em>track?</em>
             </h2>
             <p>Describe the decisions you need to make. Review the data behind each card before you save.</p>
+            {!harnesses.length && (
+                <div className='df-no-model'>
+                    Start from a CSV, Excel sheet or saved dataset with <strong>Use my data</strong>. No model needed.
+                </div>
+            )}
             <form onSubmit={submit}>
                 <textarea
                     ref={input}
@@ -138,6 +143,10 @@ export default function DashboardLaunch({ harnesses, selected, choose, preview, 
                     }}
                 />
                 <div className='df-compose'>
+                    <button type='button' className='df-upload-trigger' disabled={pending} onClick={openFile}>
+                        <IconUpload size={16} />
+                        Use my data
+                    </button>
                     <label>
                         Harness
                         <select
@@ -221,5 +230,6 @@ DashboardLaunch.propTypes = {
     preview: PropTypes.func.isRequired,
     onReview: PropTypes.func.isRequired,
     prepare: PropTypes.func,
+    openFile: PropTypes.func.isRequired,
     initial: PropTypes.string.isRequired
 }

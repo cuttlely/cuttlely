@@ -1,0 +1,262 @@
+.df-launch .df-upload-trigger,
+.df-file button:not(.MuiButton-root, .MuiIconButton-root) {
+    display: inline-flex;
+    gap: 9px;
+    align-items: center;
+    justify-content: center;
+    font: inherit;
+    font-weight: 550;
+    font-size: 14px;
+    cursor: pointer;
+    color: #dcd6ff;
+    background: #262840;
+    border: 1px solid #484e71;
+    padding: 10px 14px;
+    border-radius: 12px;
+}
+.df-file button:not(.MuiButton-root):hover:enabled,
+.df-launch .df-upload-trigger:hover:enabled {
+    border-color: #b4aaff;
+    color: white;
+    background: #303457;
+}
+.df-launch .df-upload-trigger {
+    color: #9ff2d8;
+    border-color: #457d77;
+    background: #143031;
+}
+.df-no-model {
+    border-left: 3px solid #87e5cc;
+    color: #dceee9;
+    padding: 6px 16px;
+    margin-bottom: 24px;
+}
+.df-file.MuiPaper-root {
+    background: radial-gradient(ellipse at top right, #28234e, transparent 56%), #101728;
+    color: #f2f6ff;
+    border: 1px solid #464366;
+    border-radius: 23px;
+    --df-accent: #b2a5ff;
+}
+.df-file .MuiDialogTitle-root {
+    color: inherit;
+    font-size: clamp(23px, 3vw, 32px);
+    letter-spacing: -1px;
+    font-weight: 600;
+    padding: 24px;
+}
+.df-file .MuiDialogTitle-root small {
+    color: #9ae7d4;
+    letter-spacing: 2px;
+    font-weight: 600;
+    font-size: 11px;
+}
+.df-file .MuiDialogTitle-root div,
+.df-file-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    align-items: center;
+}
+.df-file .MuiDialogContent-root {
+    padding: 0 24px 12px;
+}
+.df-file .MuiDialogActions-root {
+    border-top: 1px solid #323851;
+    padding: 14px 22px;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.df-file .MuiDialogActions-root .MuiButton-text {
+    color: #dce1ff;
+}
+.df-file .MuiDialogActions-root .MuiButton-contained {
+    background: #c6b7ff;
+    color: #11152c;
+    text-transform: none;
+}
+.df-file :disabled {
+    opacity: 0.58;
+    cursor: default;
+}
+.df-file h3 {
+    color: #e5edff;
+    font-size: 16px;
+    margin: 22px 0 12px;
+}
+.df-file p,
+.df-file small {
+    color: #b5c2da;
+    line-height: 1.55;
+}
+.df-file button.df-drop-file:not(.MuiButton-root) {
+    display: flex;
+    flex-direction: column;
+    border: 1px dashed #857cc9;
+    min-height: 232px;
+    width: 100%;
+    background: linear-gradient(138deg, #172f38, #252444);
+    padding: 24px;
+    gap: 12px;
+}
+.df-file button.df-drop-file[data-over='true']:not(.MuiButton-root) {
+    background: #214145;
+    border-color: #7ef1d4;
+}
+.df-drop-file svg {
+    color: #9df0dc;
+}
+.df-drop-file strong {
+    font-size: 23px;
+    color: #fff;
+    letter-spacing: -0.5px;
+}
+.df-file label {
+    display: flex;
+    gap: 7px;
+    flex-direction: column;
+    color: #d5dbfa;
+    font-size: 13px;
+    font-weight: 500;
+    min-width: 0;
+}
+.df-file-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 142px), 1fr));
+    gap: 14px;
+}
+.df-file select,
+.df-file input:not([type='checkbox']),
+.df-file textarea {
+    color: #f7f6ff;
+    background: #11182a;
+    border: 1px solid #46516e;
+    padding: 11px 9px;
+    border-radius: 9px;
+    font: inherit;
+    width: 100%;
+    min-width: 0;
+}
+.df-file :is(button, input, select, textarea):focus-visible {
+    outline: 2px solid #97edd9;
+    outline-offset: 2px;
+}
+.df-file-table {
+    max-height: 222px;
+    overflow: auto;
+    border-radius: 12px;
+    border: 1px solid #373f60;
+}
+.df-file table {
+    color: #d6e1f9;
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 13px;
+}
+.df-file th,
+.df-file td {
+    padding: 9px 12px;
+    max-width: 260px;
+    word-break: break-word;
+    border-bottom: 1px solid #303750;
+}
+.df-file th {
+    background: #1c2840;
+    color: #eff2ff;
+    position: sticky;
+    top: 0;
+    min-width: 138px;
+}
+.df-file th select {
+    display: block;
+    padding: 6px 8px;
+    font-size: 12px;
+    font-weight: 500;
+    margin-top: 8px;
+    color: #b7e9da;
+}
+.df-file td[data-excluded='true'] {
+    opacity: 0.45;
+    text-decoration: line-through;
+}
+.df-file-row {
+    margin-bottom: 9px;
+}
+.df-file-row button:first-child {
+    flex: 1;
+    justify-content: flex-start !important;
+    flex-wrap: wrap;
+    word-break: break-word;
+}
+.df-file-row small {
+    margin-left: auto;
+}
+.df-file-assist {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 18px;
+}
+.df-file-assist button {
+    align-self: flex-start;
+}
+.df-file-gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+    gap: 14px;
+}
+.df-file-gallery article {
+    padding: 16px;
+    border-radius: 16px;
+    background: #1c233d;
+    border: 1px solid #374267;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow: auto;
+    color: #f1f5ff;
+}
+.df-file-gallery label {
+    flex-direction: row;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    align-items: center;
+}
+.df-file-gallery input {
+    accent-color: #a2e6d3;
+    width: 17px;
+    height: 17px;
+}
+.df-file-gallery .df-bar-row,
+.df-file-gallery .df-chart-legend button,
+.df-file-gallery .df-trend span {
+    color: #f2f5ff !important;
+}
+.df-file-gallery .df-bar-row i {
+    background: #baacff;
+}
+.df-file-gallery article:has(input:not(:checked)) {
+    opacity: 0.6;
+}
+.df-file-gallery article:has(table) {
+    grid-column: 1/-1;
+}
+.df-file .MuiDialogActions-root .MuiTypography-root {
+    color: #dce1ff;
+}
+@media (max-width: 600px) {
+    .df-file.MuiPaper-root {
+        margin: 10px;
+        width: calc(100% - 20px);
+        max-height: calc(100% - 24px);
+    }
+    .df-file .MuiDialogContent-root {
+        padding: 0 16px;
+    }
+    .df-file .MuiDialogActions-root {
+        padding: 12px;
+    }
+}

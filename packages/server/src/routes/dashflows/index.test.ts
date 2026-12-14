@@ -261,3 +261,12 @@ it('requires design access to request an assisted dashboard proposal', async () 
     const designer = await request(app(editor)).post('/dashflows/proposal').send({})
     expect(designer.status).toBe(400)
 })
+
+it('keeps private data and design endpoints behind signed-in editor access',async()=>{
+    for (const actor of [undefined,viewer,{...editor,apiKeyId:'key'}]){
+        const user=request(app(actor))
+        for (const call of [user.get('/dashflows/uploads'),user.get('/dashflows/uploads/demo'),user.post('/dashflows/uploads'),user.post('/dashflows/uploads/design'),user.post('/dashflows/uploads/preview'),user.delete('/dashflows/uploads/demo')]) {
+            await call.expect(403)
+        }
+    }
+})

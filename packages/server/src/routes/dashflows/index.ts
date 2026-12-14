@@ -7,13 +7,21 @@ import { readWorkspaceUserByUserId, requireWorkspaceIdFromReq } from '../../iden
 import { harnessRunRateLimit } from '../../services/harnesses/apiAccess'
 import { WorkspaceUserStatus } from '../../database/entities/identity/enums'
 import { auditDashboard } from '../../services/dashflows/audit'
-import { runtime, previewCard, saveDashboard, sources, startDashboardRefresh } from '../../services/dashflows'
+import { runtime, previewUpload, previewCard, saveDashboard, sources, startDashboardRefresh } from '../../services/dashflows'
 import { dashFlowsEnabled } from '../../services/dashflows/enabled'
 import harnessesService from '../../services/harnesses'
 import { AppError } from '../../errors/appError'
 import { publishedCardCsv } from '../../services/dashflows/export'
-import { proposeDashboard, suggestSource } from '../../services/dashflows/proposal'
-import { datasetEditor, testDataset, datasetSchema } from '../../services/dashflows/datasets'
+import { suggestFileDesign, proposeDashboard, suggestSource } from '../../services/dashflows/proposal'
+import {
+    listUploads,
+    storeUpload,
+    openUpload,
+    removeUpload,
+    datasetEditor,
+    testDataset,
+    datasetSchema
+} from '../../services/dashflows/datasets'
 import { dashFlowsBusy } from '../../services/dashflows/busy'
 
 const router = express.Router()
@@ -112,10 +120,46 @@ router.get(
         return res.json(records.filter((record) => !record.orphaned).map((record) => ({ name: record.name, canvasId: record.chatflowId })))
     })
 )
+router.use(
+    '/uploads',
+    (req, res, next) => (req.user?.apiKeyId ? next(new AppError(403, 'Sign in to manage private datasets.')) : next()),
+    edit
+)
+router.get(
+    '/uploads',
+    action(async (req, res, ws) => res.json(await listUploads(ws, req.user?.id)))
+)
+router.post(
+    '/uploads',
+    harnessRunRateLimit('start'),
+    action(async (req, res, ws) => res.json(await storeUpload(ws, req.user?.id, req.body)))
+)
+router.post(
+    '/uploads/preview',
+    harnessRunRateLimit('start'),
+    action(async (req, res) => res.json(await previewUpload(req.body)))
+)
+router.post(
+    '/uploads/design',
+    harnessRunRateLimit('start'),
+    action(async (req, res, ws) => res.json(await suggestFileDesign(req.body, ws)))
+)
+router.get(
+    '/uploads/:fileId',
+    action(async (req, res, ws) => {
+        res.setHeader('Cache-Control', 'no-store')
+        const { item, rows } = await openUpload(ws, req.user?.id, 'upload:' + req.params.fileId)
+        return res.json({ item, rows })
+    })
+)
+router.delete(
+    '/uploads/:fileId',
+    action(async (req, res, ws) => res.json(await removeUpload(ws, req.user?.id, req.params.fileId)))
+)
 router.get(
     '/sources/:name',
     edit,
-    action(async (req, res, ws) => res.json(await sources(req.params.name, ws)))
+    action(async (req, res, ws) => res.json(await sources(req.params.name, ws, req.user?.apiKeyId ? undefined : req.user?.id)))
 )
 router.post(
     '/',
@@ -137,7 +181,7 @@ router.post(
     harnessRunRateLimit('start', 3),
     action(async (req, res, ws) => {
         if (req.user?.apiKeyId) throw new AppError(403, 'Sign in to preview a dataset.')
-        return res.json(await previewCard(req.body?.harness, req.body?.card, ws))
+        return res.json(await previewCard(req.body?.harness, req.body?.card, ws, req.user?.apiKeyId ? undefined : req.user?.id))
     })
 )
 router.post('/:id/accounts/:accountId/report', edit, harnessRunRateLimit('start', 3), bearerDashboardReport)
