@@ -15054,7 +15054,7 @@
                     "nullable": true,
                     "default": null,
                     "extra": "",
-                    "collation": "utf8mb4_bin"
+                    "collation": "utf8mb4_unicode_520_ci"
                 },
                 {
                     "name": "migratedCount",
@@ -21007,7 +21007,7 @@
                     "nullable": true,
                     "default": null,
                     "extra": "",
-                    "collation": "utf8mb4_bin"
+                    "collation": "utf8mb4_0900_ai_ci"
                 },
                 {
                     "name": "migratedCount",
