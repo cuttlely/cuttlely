@@ -1,10 +1,13 @@
 import { Box, Button, List, ListItemButton, ListItemIcon, ListItemText, Stack, Typography } from '@mui/material'
-import { alpha, lighten } from '@mui/material/styles'
+import { alpha } from '@mui/material/styles'
 import { IconHome2, IconSettings } from '@tabler/icons-react'
 import { Link, useLocation } from 'react-router-dom'
 import PropTypes from 'prop-types'
 import { useAuth } from '@/hooks/useAuth'
 import { useConfig } from '@/store/context/ConfigContext'
+import { accentText, mutedText } from './accent'
+import { toolIcon } from './WorkspaceTools'
+import { groupTools } from './toolGroups'
 import { activeArea, areas, home, settings, visibleTool } from './navigation'
 
 const focus = { '&.Mui-focusVisible, &:focus-visible': { outline: '2px solid currentColor', outlineOffset: 2 } }
@@ -43,17 +46,19 @@ export function useWorkspaceNavigation() {
     }
 }
 
-export function accentText(theme, accent) {
-    return theme.palette.mode === 'dark' ? lighten(accent, 0.56) : accent
-}
-
 export default function WorkspaceNavigation({ onNavigate }) {
     const { pathname } = useLocation()
     const active = activeArea(pathname)
     const navigation = useWorkspaceNavigation()
     const selected = active && navigation.areas.find((area) => area.slug === active.slug)
+    const groups = selected
+        ? groupTools(
+              selected.slug,
+              selected.tools.filter((tool) => tool.url !== selected.path)
+          )
+        : []
     return (
-        <Box sx={{ p: 1.5 }}>
+        <Box component='nav' aria-label='Workspace' sx={{ p: 1.5 }}>
             <List disablePadding>
                 {[home, ...navigation.areas].map((area) => {
                     const isActive = active?.slug === area.slug
@@ -71,39 +76,67 @@ export default function WorkspaceNavigation({ onNavigate }) {
                                 borderInlineStart: '3px solid',
                                 borderColor: isActive ? area.accent : 'transparent',
                                 '&.Mui-selected': { bgcolor: alpha(area.accent, theme.palette.mode === 'dark' ? 0.23 : 0.09) },
-                                mb: 0.5
+                                mb: 0.4,
+                                py: 0.8,
+                                minHeight: 46,
+                                px: 1.35
                             })}
                         >
-                            <ListItemIcon sx={(theme) => ({ minWidth: 38, color: accentText(theme, area.accent) })}>
-                                <BrandIcon area={area} />
+                            <ListItemIcon sx={(theme) => ({ minWidth: 34, color: accentText(theme, area.accent) })}>
+                                <BrandIcon area={area} size={20} />
                             </ListItemIcon>
-                            <ListItemText
-                                primary={area.title}
-                                secondary={area.action}
-                                primaryTypographyProps={{ fontWeight: 700 }}
-                                secondaryTypographyProps={{ sx: { color: 'text.primary', opacity: 0.76 } }}
-                            />
+                            <ListItemText primary={area.title} primaryTypographyProps={{ fontWeight: isActive ? 700 : 550 }} />
+                            <Typography variant='caption' sx={{ color: mutedText, fontSize: 12 }}>
+                                {area.action}
+                            </Typography>
                         </ListItemButton>
                     )
                 })}
             </List>
-            {selected && (
-                <Stack aria-label={`${selected.title} features`} sx={{ borderTop: 1, borderColor: 'divider', mt: 1, pt: 1 }}>
-                    {selected.tools
-                        .filter((tool) => tool.url !== selected.path)
-                        .map((tool) => (
-                            <ListItemButton
-                                key={tool.id}
-                                component={Link}
-                                to={tool.url}
-                                onClick={onNavigate}
-                                selected={pathname === tool.url}
-                                aria-current={pathname === tool.url ? 'page' : undefined}
-                                sx={{ ...focus, borderRadius: 1.5, py: 0.5 }}
+            {groups.length > 0 && (
+                <Stack aria-label={`${selected.title} features`} sx={{ borderTop: 1, borderColor: 'divider', my: 1.25 }}>
+                    {groups.map(({ title, items }) => (
+                        <Box key={title}>
+                            <Typography
+                                component='h2'
+                                sx={{
+                                    px: 1.6,
+                                    mt: 1.75,
+                                    mb: 0.5,
+                                    color: mutedText,
+                                    fontSize: 11,
+                                    fontWeight: 650,
+                                    letterSpacing: '0.07em',
+                                    textTransform: 'uppercase'
+                                }}
                             >
-                                <ListItemText primary={tool.title} secondary={tool.isBeta ? 'Experimental BETA' : undefined} />
-                            </ListItemButton>
-                        ))}
+                                {title}
+                            </Typography>
+                            {items.map((tool) => {
+                                const Icon = toolIcon(tool)
+                                return (
+                                    <ListItemButton
+                                        key={tool.id}
+                                        component={Link}
+                                        to={tool.url}
+                                        onClick={onNavigate}
+                                        selected={pathname === tool.url}
+                                        aria-current={pathname === tool.url ? 'page' : undefined}
+                                        sx={{ ...focus, borderRadius: 1.5, px: 1.6, py: 0.4, minHeight: 36 }}
+                                    >
+                                        <ListItemIcon sx={{ minWidth: 29, color: mutedText }}>
+                                            <Icon size={17} aria-hidden='true' />
+                                        </ListItemIcon>
+                                        <ListItemText
+                                            primary={tool.title}
+                                            secondaryTypographyProps={{ sx: { color: mutedText } }}
+                                            secondary={tool.isBeta ? 'Experimental BETA' : undefined}
+                                        />
+                                    </ListItemButton>
+                                )
+                            })}
+                        </Box>
+                    ))}
                 </Stack>
             )}
             <Button
@@ -111,7 +144,7 @@ export default function WorkspaceNavigation({ onNavigate }) {
                 to='/workspace/settings'
                 onClick={onNavigate}
                 startIcon={<IconSettings size={19} />}
-                sx={{ ...focus, mt: 1 }}
+                sx={{ ...focus, mt: 0.5, px: 1.75 }}
             >
                 Settings
             </Button>
@@ -121,28 +154,39 @@ export default function WorkspaceNavigation({ onNavigate }) {
 
 WorkspaceNavigation.propTypes = { onNavigate: PropTypes.func }
 
+const introductions = {
+    studio: 'Build agent teams, connect data and design workflows.',
+    chromata: 'Inspect runs, specialist activity and execution history.',
+    anchor: 'Test answers, compare evaluations and inspect evidence.',
+    grasp: 'Explore dashboards, prepare data and review analyst results.',
+    sqwd: 'Monitor services, inspect logs and manage your installation.'
+}
 export function AreaHeading({ area, children }) {
+    const detail = children && children !== area.title
     return (
-        <Stack direction='row' sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1.5, mb: 2 }}>
+        <Stack direction='row' sx={{ alignItems: 'center', gap: 1.75, mb: 2.75, mt: 0.5 }}>
             <Box
                 sx={(theme) => ({
                     display: 'inline-flex',
-                    p: 1,
-                    borderRadius: 2,
-                    bgcolor: alpha(area.accent, 0.14),
+                    p: 1.35,
+                    borderRadius: 2.75,
+                    bgcolor: alpha(area.accent, 0.13),
                     color: accentText(theme, area.accent)
                 })}
             >
-                <BrandIcon area={area} size={25} />
+                <BrandIcon area={area} size={28} />
             </Box>
-            <Typography component='h1' variant='h2' sx={{ flex: '1 1 auto' }}>
-                {children || area.title}
-                <Typography component='span' sx={{ display: 'block', color: 'text.secondary' }}>
-                    {area.action}
+            <Box sx={{ minWidth: 0 }}>
+                <Typography
+                    component='h1'
+                    variant='h2'
+                    sx={{ fontSize: { xs: 23, sm: 28 }, letterSpacing: '-0.03em', overflowWrap: 'anywhere' }}
+                >
+                    {children || area.title}
                 </Typography>
-            </Typography>
+                <Typography sx={{ mt: 0.35, color: mutedText }}>{detail ? area.title : introductions[area.slug] || area.action}</Typography>
+            </Box>
         </Stack>
     )
 }
-
 AreaHeading.propTypes = { area: PropTypes.object.isRequired, children: PropTypes.node }

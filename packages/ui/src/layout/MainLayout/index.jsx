@@ -13,6 +13,7 @@ import { drawerWidth, headerHeight } from '@/store/constant'
 import { SET_MENU } from '@/store/actions'
 import { useWorkspaceUi } from '@/views/workspace-ui/preference'
 import { activeArea } from '@/views/workspace-ui/navigation'
+import { mutedText } from '@/views/workspace-ui/accent'
 import RecoveryWarningBanner from '@/views/authentication/RecoveryWarningBanner'
 
 // styles
@@ -113,7 +114,7 @@ const MainLayout = () => {
                               mx: { xs: 0, md: undefined },
                               px: { xs: 1.5, md: 2.5 },
                               '& .MuiTypography-colorTextSecondary, & .MuiListItemText-secondary': {
-                                  color: theme.palette.mode === 'dark' ? '#bac7dc' : '#475569'
+                                  color: mutedText(theme)
                               },
                               '& :focus-visible': { outline: '2px solid currentColor', outlineOffset: 2 },
                               ...(accent && {
