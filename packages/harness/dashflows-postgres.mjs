@@ -12,6 +12,7 @@ import {
     defaultDashFile,
     ensureSqliteDashSchema,
     setDashStore,
+    publicationLayout,
     validateDefinition
 } from './dashflows.mjs'
 
@@ -338,7 +339,7 @@ function postgresDashStore(source) {
                 )
                     fail('Refresh once to prepare every period and region before publishing.', 409)
                 const publication = {
-                    definition,
+                    definition: publicationLayout(definition),
                     snapshot,
                     publicToken: makePublic === true ? (row.published && JSON.parse(row.published).publicToken) || randomUUID() : null,
                     publishedAt: new Date().toISOString()

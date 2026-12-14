@@ -4,20 +4,6 @@
             "name": "awsChatBedrock",
             "models": [
                 {
-                    "label": "ai21.jamba-1-5-large-v1:0 (Legacy)",
-                    "name": "ai21.jamba-1-5-large-v1:0",
-                    "description": "AI21 Jamba 1.5 Large - Text generation - Legacy, end of life November 26, 2026",
-                    "input_cost": 2e-6,
-                    "output_cost": 8e-6
-                },
-                {
-                    "label": "ai21.jamba-1-5-mini-v1:0 (Legacy)",
-                    "name": "ai21.jamba-1-5-mini-v1:0",
-                    "description": "AI21 Jamba 1.5 Mini - Text generation - Legacy, end of life November 26, 2026",
-                    "input_cost": 2e-7,
-                    "output_cost": 4e-7
-                },
-                {
                     "label": "amazon.nova-micro-v1:0",
                     "name": "amazon.nova-micro-v1:0",
                     "description": "Amazon Nova Micro - Text-only, fastest and most cost-effective",
@@ -156,7 +142,7 @@
                 {
                     "label": "anthropic.claude-sonnet-4-5-20250929-v1:0 (Legacy)",
                     "name": "anthropic.claude-sonnet-4-5-20250929-v1:0",
-                    "description": "Claude 4.5 Sonnet - Enhanced reasoning, multimodal - Legacy, end of life April 8, 2027",
+                    "description": "Claude 4.5 Sonnet - Enhanced reasoning, multimodal - Legacy, end of life April 8, 2027 in listed commercial Regions; April 27, 2027 in us-gov-east-1 and us-gov-west-1",
                     "input_cost": 3e-6,
                     "output_cost": 1.5e-5,
                     "inference_profile_geos": ["us", "eu", "jp", "au", "global"]
@@ -178,9 +164,9 @@
                     "inference_profile_geos": ["us"]
                 },
                 {
-                    "label": "anthropic.claude-opus-4-5-20251101-v1:0",
+                    "label": "anthropic.claude-opus-4-5-20251101-v1:0 (Legacy)",
                     "name": "anthropic.claude-opus-4-5-20251101-v1:0",
-                    "description": "Claude 4.5 Opus - Advanced reasoning, multimodal",
+                    "description": "Claude 4.5 Opus - Advanced reasoning, multimodal - Legacy, end of life May 23, 2027",
                     "input_cost": 5e-6,
                     "output_cost": 2.5e-5,
                     "inference_profile_geos": ["us", "eu", "global"]
@@ -242,14 +228,14 @@
                 {
                     "label": "meta.llama3-8b-instruct-v1:0 (Legacy)",
                     "name": "meta.llama3-8b-instruct-v1:0",
-                    "description": "Meta Llama 3 8B - Text generation, classification - Legacy, end of life March 30, 2027",
+                    "description": "Meta Llama 3 8B - Text generation, classification - Legacy, end of life March 30, 2027 in listed commercial Regions; May 9, 2027 in us-gov-west-1",
                     "input_cost": 3e-7,
                     "output_cost": 6e-7
                 },
                 {
                     "label": "meta.llama3-70b-instruct-v1:0 (Legacy)",
                     "name": "meta.llama3-70b-instruct-v1:0",
-                    "description": "Meta Llama 3 70B - Advanced text generation, code generation - Legacy, end of life March 30, 2027",
+                    "description": "Meta Llama 3 70B - Advanced text generation, code generation - Legacy, end of life March 30, 2027 in listed commercial Regions; May 9, 2027 in us-gov-west-1",
                     "input_cost": 2.65e-6,
                     "output_cost": 3.5e-6
                 },
@@ -502,17 +488,17 @@
                     "output_cost": 1.2e-6
                 },
                 {
-                    "label": "writer.palmyra-x4-v1:0",
+                    "label": "writer.palmyra-x4-v1:0 (Legacy)",
                     "name": "writer.palmyra-x4-v1:0",
-                    "description": "Writer Palmyra X4 - Text generation",
+                    "description": "Writer Palmyra X4 - Text generation - Legacy, end of life March 9, 2027",
                     "input_cost": 2.5e-6,
                     "output_cost": 1e-5,
                     "inference_profile_geos": ["us"]
                 },
                 {
-                    "label": "writer.palmyra-x5-v1:0",
+                    "label": "writer.palmyra-x5-v1:0 (Legacy)",
                     "name": "writer.palmyra-x5-v1:0",
-                    "description": "Writer Palmyra X5 - Enhanced text generation",
+                    "description": "Writer Palmyra X5 - Enhanced text generation - Legacy, end of life March 21, 2027",
                     "input_cost": 6e-7,
                     "output_cost": 6e-6,
                     "inference_profile_geos": ["us"]
@@ -845,40 +831,6 @@
                     "name": "gpt-4o-mini",
                     "input_cost": 1.5e-7,
                     "output_cost": 6e-7
-                },
-                {
-                    "label": "o4-mini",
-                    "name": "o4-mini",
-                    "input_cost": 1.1e-6,
-                    "output_cost": 4.4e-6
-                },
-                {
-                    "label": "o3",
-                    "name": "o3",
-                    "input_cost": 2e-6,
-                    "output_cost": 8e-6
-                },
-                {
-                    "label": "o3-pro",
-                    "name": "o3-pro",
-                    "input_cost": 2e-5,
-                    "output_cost": 8e-5
-                },
-                {
-                    "label": "o3-mini",
-                    "name": "o3-mini",
-                    "input_cost": 1.1e-6,
-                    "output_cost": 4.4e-6
-                },
-                {
-                    "label": "o1",
-                    "name": "o1",
-                    "input_cost": 1.5e-5,
-                    "output_cost": 6e-5
-                },
-                {
-                    "label": "codex-mini",
-                    "name": "codex-mini"
                 }
             ]
         },
@@ -988,6 +940,13 @@
         {
             "name": "chatGoogleGenerativeAI",
             "models": [
+                {
+                    "label": "gemini-nano-banana-3",
+                    "name": "gemini-nano-banana-3",
+                    "description": "Stable image generation; text/thinking output rates (image output: $30 per million tokens)",
+                    "input_cost": 1.5e-6,
+                    "output_cost": 7.5e-6
+                },
                 {
                     "label": "gemini-4-neon",
                     "name": "gemini-4-neon",
@@ -1110,6 +1069,13 @@
             "name": "chatAlibabaTongyi",
             "models": [
                 {
+                    "label": "qwen4-max",
+                    "name": "qwen4-max",
+                    "description": "Singapore international deployment rates",
+                    "input_cost": 1.5e-6,
+                    "output_cost": 4.5e-6
+                },
+                {
                     "label": "qwen3.8-max",
                     "name": "qwen3.8-max",
                     "input_cost": 2e-6,
@@ -1136,6 +1102,7 @@
                 {
                     "label": "qwen3.5-plus",
                     "name": "qwen3.5-plus",
+                    "description": "Retires Jan 19, 2027 at 10:00 UTC+8",
                     "input_cost": 4e-7,
                     "output_cost": 2.4e-6
                 },
@@ -1148,32 +1115,30 @@
                 {
                     "label": "qwen3.5-flash",
                     "name": "qwen3.5-flash",
+                    "description": "Retires Mar 1, 2027 (UTC+8)",
                     "input_cost": 1e-7,
                     "output_cost": 4e-7
                 },
                 {
                     "label": "qwen-max",
                     "name": "qwen-max",
+                    "description": "Retires Mar 1, 2027 (UTC+8)",
                     "input_cost": 1.6e-6,
                     "output_cost": 6.4e-6
                 },
                 {
                     "label": "qwen-plus",
                     "name": "qwen-plus",
+                    "description": "Retires Mar 1, 2027 (UTC+8)",
                     "input_cost": 4e-7,
                     "output_cost": 1.2e-6
                 },
                 {
                     "label": "qwen-flash",
                     "name": "qwen-flash",
+                    "description": "Retires Mar 1, 2027 (UTC+8)",
                     "input_cost": 5e-8,
                     "output_cost": 4e-7
-                },
-                {
-                    "label": "qwen-turbo",
-                    "name": "qwen-turbo",
-                    "input_cost": 5e-8,
-                    "output_cost": 2e-7
                 }
             ]
         },
@@ -1330,16 +1295,9 @@
                 {
                     "label": "claude-opus-4-5@20251101",
                     "name": "claude-opus-4-5@20251101",
-                    "description": "Claude 4.5 Opus",
+                    "description": "Claude 4.5 Opus - Deprecated, existing customers only; shuts down Jan 22, 2027",
                     "input_cost": 5e-6,
                     "output_cost": 2.5e-5
-                },
-                {
-                    "label": "claude-sonnet-4-5@20250929",
-                    "name": "claude-sonnet-4-5@20250929",
-                    "description": "Claude 4.5 Sonnet",
-                    "input_cost": 3e-6,
-                    "output_cost": 1.5e-5
                 },
                 {
                     "label": "claude-haiku-4-5@20251001",
@@ -1656,14 +1614,14 @@
                 {
                     "label": "deepseek-flash",
                     "name": "deepseek-flash",
-                    "description": "DeepSeek V4.1 Flash (standard-time price)",
+                    "description": "DeepSeek V4.1 Flash 1214 (peak-hour, cache-miss rates)",
                     "input_cost": 3e-7,
                     "output_cost": 1.2e-6
                 },
                 {
                     "label": "deepseek-v4-pro",
                     "name": "deepseek-v4-pro",
-                    "description": "DeepSeek V4 Pro (standard-time price)",
+                    "description": "DeepSeek V4 Pro (peak-hour, cache-miss rates)",
                     "input_cost": 1.32e-6,
                     "output_cost": 3.96e-6
                 }
@@ -1723,6 +1681,13 @@
         {
             "name": "chatOpenAI",
             "models": [
+                {
+                    "label": "gpt-6.3-astra",
+                    "name": "gpt-6.3-astra",
+                    "description": "GPT-6.3 Astra - Standard short-context rates",
+                    "input_cost": 8e-6,
+                    "output_cost": 4e-5
+                },
                 {
                     "label": "gpt-6.2-astra",
                     "name": "gpt-6.2-astra",
@@ -1852,30 +1817,6 @@
                     "description": "Deprecated, scheduled to retire Apr 1, 2027"
                 },
                 {
-                    "label": "gpt-5",
-                    "name": "gpt-5",
-                    "input_cost": 1.25e-6,
-                    "output_cost": 1e-5
-                },
-                {
-                    "label": "gpt-5-mini",
-                    "name": "gpt-5-mini",
-                    "input_cost": 2.5e-7,
-                    "output_cost": 2e-6
-                },
-                {
-                    "label": "gpt-5-nano",
-                    "name": "gpt-5-nano",
-                    "input_cost": 5e-8,
-                    "output_cost": 4e-7
-                },
-                {
-                    "label": "gpt-5-pro",
-                    "name": "gpt-5-pro",
-                    "input_cost": 1.5e-5,
-                    "output_cost": 0.00012
-                },
-                {
                     "label": "chat-latest",
                     "name": "chat-latest",
                     "input_cost": 5e-6,
@@ -1908,18 +1849,6 @@
                     "input_cost": 1.5e-7,
                     "output_cost": 6e-7,
                     "description": "Deprecated, scheduled to retire Jan 14, 2027"
-                },
-                {
-                    "label": "o3",
-                    "name": "o3",
-                    "input_cost": 2e-6,
-                    "output_cost": 8e-6
-                },
-                {
-                    "label": "o3-pro",
-                    "name": "o3-pro",
-                    "input_cost": 2e-5,
-                    "output_cost": 8e-5
                 }
             ]
         },
@@ -1928,25 +1857,36 @@
             "models": [
                 {
                     "label": "sonar",
-                    "name": "sonar"
+                    "name": "sonar",
+                    "description": "Sonar support ended Sep 27, 2026; synchronous/streaming requests continue through Agent API compatibility"
                 },
                 {
                     "label": "sonar-pro",
-                    "name": "sonar-pro"
+                    "name": "sonar-pro",
+                    "description": "Sonar support ended Sep 27, 2026; synchronous/streaming requests continue through Agent API compatibility"
                 },
                 {
                     "label": "sonar-reasoning-pro",
-                    "name": "sonar-reasoning-pro"
+                    "name": "sonar-reasoning-pro",
+                    "description": "Sonar support ended Sep 27, 2026; synchronous/streaming requests continue through Agent API compatibility"
                 },
                 {
                     "label": "sonar-deep-research",
-                    "name": "sonar-deep-research"
+                    "name": "sonar-deep-research",
+                    "description": "Sonar support ended Sep 27, 2026; synchronous/streaming requests continue through Agent API compatibility"
                 }
             ]
         },
         {
             "name": "chatMistralAI",
             "models": [
+                {
+                    "label": "zai-glm-5-4",
+                    "name": "zai-glm-5-4",
+                    "description": "GLM 5.4 - Standard rates",
+                    "input_cost": 1.4e-6,
+                    "output_cost": 4.4e-6
+                },
                 {
                     "label": "mistral-large-latest",
                     "name": "mistral-large-latest",
@@ -2031,6 +1971,13 @@
         {
             "name": "chatOpenRouter",
             "models": [
+                {
+                    "label": "openai/gpt-6.3-astra",
+                    "name": "openai/gpt-6.3-astra",
+                    "description": "OpenAI GPT-6.3 Astra - Standard short-context rates",
+                    "input_cost": 8e-6,
+                    "output_cost": 4e-5
+                },
                 {
                     "label": "openai/gpt-6.2-astra",
                     "name": "openai/gpt-6.2-astra",
@@ -2118,8 +2065,8 @@
                 {
                     "label": "google/gemini-3.8-flash",
                     "name": "google/gemini-3.8-flash",
-                    "input_cost": 7.5e-7,
-                    "output_cost": 3.75e-6
+                    "input_cost": 8.25e-7,
+                    "output_cost": 4.125e-6
                 },
                 {
                     "label": "google/gemini-3.1-pro-preview",
@@ -2142,14 +2089,14 @@
                 {
                     "label": "deepseek/deepseek-v4.1-flash",
                     "name": "deepseek/deepseek-v4.1-flash",
-                    "input_cost": 3e-7,
-                    "output_cost": 1.2e-6
+                    "input_cost": 5e-8,
+                    "output_cost": 4.8e-7
                 },
                 {
                     "label": "deepseek/deepseek-v4-pro-0813",
                     "name": "deepseek/deepseek-v4-pro-0813",
-                    "input_cost": 6.6e-7,
-                    "output_cost": 1.98e-6
+                    "input_cost": 5.5e-7,
+                    "output_cost": 2e-6
                 },
                 {
                     "label": "mistralai/mistral-large-4-0",
@@ -2178,14 +2125,14 @@
                 {
                     "label": "moonshotai/kimi-k3",
                     "name": "moonshotai/kimi-k3",
-                    "input_cost": 8e-7,
-                    "output_cost": 1.35e-5
+                    "input_cost": 1.5e-6,
+                    "output_cost": 7.5e-6
                 },
                 {
                     "label": "z-ai/glm-5.3",
                     "name": "z-ai/glm-5.3",
-                    "input_cost": 3.9e-8,
-                    "output_cost": 6e-6
+                    "input_cost": 6.97e-8,
+                    "output_cost": 1.4e-6
                 },
                 {
                     "label": "minimax/minimax-m3",
@@ -2196,14 +2143,28 @@
                 {
                     "label": "meta-llama/llama-4-maverick",
                     "name": "meta-llama/llama-4-maverick",
-                    "input_cost": 1.875e-7,
-                    "output_cost": 6.525e-7
+                    "input_cost": 3.5e-7,
+                    "output_cost": 1e-6
                 }
             ]
         },
         {
             "name": "chatFireworks",
             "models": [
+                {
+                    "label": "accounts/fireworks/models/kimi-k3p1-pro",
+                    "name": "accounts/fireworks/models/kimi-k3p1-pro",
+                    "description": "Kimi K3.1 Pro",
+                    "input_cost": 2e-6,
+                    "output_cost": 1e-5
+                },
+                {
+                    "label": "accounts/fireworks/models/qwen4-max",
+                    "name": "accounts/fireworks/models/qwen4-max",
+                    "description": "Qwen 4 Max",
+                    "input_cost": 1.5e-6,
+                    "output_cost": 4.5e-6
+                },
                 {
                     "label": "accounts/fireworks/models/gpt-oss-120b",
                     "name": "accounts/fireworks/models/gpt-oss-120b",
@@ -2266,6 +2227,25 @@
             "name": "chatTogetherAI",
             "models": [
                 {
+                    "label": "moonshotai/Kimi-K3.1-Pro",
+                    "name": "moonshotai/Kimi-K3.1-Pro",
+                    "input_cost": 2e-6,
+                    "output_cost": 1e-5
+                },
+                {
+                    "label": "Qwen/Qwen4-Max",
+                    "name": "Qwen/Qwen4-Max",
+                    "description": "Passthrough: streaming required; org admin must enable Prompt storage and Passthrough models (ZDR off; prompts/responses stored and sent to a third-party provider)",
+                    "input_cost": 1.5e-6,
+                    "output_cost": 4.5e-6
+                },
+                {
+                    "label": "MiniMaxAI/MiniMax-M3.1-Flash",
+                    "name": "MiniMaxAI/MiniMax-M3.1-Flash",
+                    "input_cost": 1.5e-7,
+                    "output_cost": 6e-7
+                },
+                {
                     "label": "moonshotai/Kimi-K3",
                     "name": "moonshotai/Kimi-K3",
                     "input_cost": 3e-6,
@@ -2278,32 +2258,30 @@
                     "output_cost": 1.2e-6
                 },
                 {
-                    "label": "deepseek-ai/DeepSeek-V4-Pro-0813",
-                    "name": "deepseek-ai/DeepSeek-V4-Pro-0813",
-                    "input_cost": 1.32e-6,
-                    "output_cost": 3.96e-6
-                },
-                {
                     "label": "Qwen/Qwen3.7-Plus",
                     "name": "Qwen/Qwen3.7-Plus",
+                    "description": "Passthrough: streaming required; org admin must enable Prompt storage and Passthrough models (ZDR off; prompts/responses stored and sent to a third-party provider)",
                     "input_cost": 3.2e-7,
                     "output_cost": 1.28e-6
                 },
                 {
                     "label": "Qwen/Qwen3.8-Flash",
                     "name": "Qwen/Qwen3.8-Flash",
+                    "description": "Passthrough: streaming required; org admin must enable Prompt storage and Passthrough models (ZDR off; prompts/responses stored and sent to a third-party provider)",
                     "input_cost": 1.5e-7,
                     "output_cost": 4.7e-7
                 },
                 {
                     "label": "Qwen/Qwen3.7-Max",
                     "name": "Qwen/Qwen3.7-Max",
+                    "description": "Passthrough: streaming required; org admin must enable Prompt storage and Passthrough models (ZDR off; prompts/responses stored and sent to a third-party provider)",
                     "input_cost": 2.5e-6,
                     "output_cost": 7.5e-6
                 },
                 {
                     "label": "Qwen/Qwen3.6-Plus",
                     "name": "Qwen/Qwen3.6-Plus",
+                    "description": "Passthrough: streaming required; org admin must enable Prompt storage and Passthrough models (ZDR off; prompts/responses stored and sent to a third-party provider)",
                     "input_cost": 5e-7,
                     "output_cost": 3e-6
                 },
@@ -2316,8 +2294,8 @@
                 {
                     "label": "zai-org/GLM-5.3",
                     "name": "zai-org/GLM-5.3",
-                    "input_cost": 1.4e-6,
-                    "output_cost": 4.4e-6
+                    "input_cost": 1.26e-6,
+                    "output_cost": 3.96e-6
                 },
                 {
                     "label": "zai-org/GLM-5.3-Flash",
@@ -2326,28 +2304,10 @@
                     "output_cost": 5e-7
                 },
                 {
-                    "label": "MiniMaxAI/MiniMax-M3",
-                    "name": "MiniMaxAI/MiniMax-M3",
-                    "input_cost": 3e-7,
-                    "output_cost": 1.2e-6
-                },
-                {
-                    "label": "openai/gpt-oss-120b",
-                    "name": "openai/gpt-oss-120b",
-                    "input_cost": 1.5e-7,
-                    "output_cost": 6e-7
-                },
-                {
                     "label": "meta-models/Muse-Glimmer-30B",
                     "name": "meta-models/Muse-Glimmer-30B",
                     "input_cost": 3.5e-7,
                     "output_cost": 1.5e-6
-                },
-                {
-                    "label": "thinkingmachines/Inkling",
-                    "name": "thinkingmachines/Inkling",
-                    "input_cost": 1e-6,
-                    "output_cost": 4.05e-6
                 }
             ]
         },
@@ -2806,6 +2766,25 @@
             "name": "togetherAI",
             "models": [
                 {
+                    "label": "moonshotai/Kimi-K3.1-Pro",
+                    "name": "moonshotai/Kimi-K3.1-Pro",
+                    "input_cost": 2e-6,
+                    "output_cost": 1e-5
+                },
+                {
+                    "label": "Qwen/Qwen4-Max",
+                    "name": "Qwen/Qwen4-Max",
+                    "description": "Passthrough: streaming required; org admin must enable Prompt storage and Passthrough models (ZDR off; prompts/responses stored and sent to a third-party provider)",
+                    "input_cost": 1.5e-6,
+                    "output_cost": 4.5e-6
+                },
+                {
+                    "label": "MiniMaxAI/MiniMax-M3.1-Flash",
+                    "name": "MiniMaxAI/MiniMax-M3.1-Flash",
+                    "input_cost": 1.5e-7,
+                    "output_cost": 6e-7
+                },
+                {
                     "label": "moonshotai/Kimi-K3",
                     "name": "moonshotai/Kimi-K3",
                     "input_cost": 3e-6,
@@ -2818,32 +2797,30 @@
                     "output_cost": 1.2e-6
                 },
                 {
-                    "label": "deepseek-ai/DeepSeek-V4-Pro-0813",
-                    "name": "deepseek-ai/DeepSeek-V4-Pro-0813",
-                    "input_cost": 1.32e-6,
-                    "output_cost": 3.96e-6
-                },
-                {
                     "label": "Qwen/Qwen3.7-Plus",
                     "name": "Qwen/Qwen3.7-Plus",
+                    "description": "Passthrough: streaming required; org admin must enable Prompt storage and Passthrough models (ZDR off; prompts/responses stored and sent to a third-party provider)",
                     "input_cost": 3.2e-7,
                     "output_cost": 1.28e-6
                 },
                 {
                     "label": "Qwen/Qwen3.8-Flash",
                     "name": "Qwen/Qwen3.8-Flash",
+                    "description": "Passthrough: streaming required; org admin must enable Prompt storage and Passthrough models (ZDR off; prompts/responses stored and sent to a third-party provider)",
                     "input_cost": 1.5e-7,
                     "output_cost": 4.7e-7
                 },
                 {
                     "label": "Qwen/Qwen3.7-Max",
                     "name": "Qwen/Qwen3.7-Max",
+                    "description": "Passthrough: streaming required; org admin must enable Prompt storage and Passthrough models (ZDR off; prompts/responses stored and sent to a third-party provider)",
                     "input_cost": 2.5e-6,
                     "output_cost": 7.5e-6
                 },
                 {
                     "label": "Qwen/Qwen3.6-Plus",
                     "name": "Qwen/Qwen3.6-Plus",
+                    "description": "Passthrough: streaming required; org admin must enable Prompt storage and Passthrough models (ZDR off; prompts/responses stored and sent to a third-party provider)",
                     "input_cost": 5e-7,
                     "output_cost": 3e-6
                 },
@@ -2856,8 +2833,8 @@
                 {
                     "label": "zai-org/GLM-5.3",
                     "name": "zai-org/GLM-5.3",
-                    "input_cost": 1.4e-6,
-                    "output_cost": 4.4e-6
+                    "input_cost": 1.26e-6,
+                    "output_cost": 3.96e-6
                 },
                 {
                     "label": "zai-org/GLM-5.3-Flash",
@@ -2866,34 +2843,30 @@
                     "output_cost": 5e-7
                 },
                 {
-                    "label": "MiniMaxAI/MiniMax-M3",
-                    "name": "MiniMaxAI/MiniMax-M3",
-                    "input_cost": 3e-7,
-                    "output_cost": 1.2e-6
-                },
-                {
-                    "label": "openai/gpt-oss-120b",
-                    "name": "openai/gpt-oss-120b",
-                    "input_cost": 1.5e-7,
-                    "output_cost": 6e-7
-                },
-                {
                     "label": "meta-models/Muse-Glimmer-30B",
                     "name": "meta-models/Muse-Glimmer-30B",
                     "input_cost": 3.5e-7,
                     "output_cost": 1.5e-6
-                },
-                {
-                    "label": "thinkingmachines/Inkling",
-                    "name": "thinkingmachines/Inkling",
-                    "input_cost": 1e-6,
-                    "output_cost": 4.05e-6
                 }
             ]
         },
         {
             "name": "fireworks",
             "models": [
+                {
+                    "label": "accounts/fireworks/models/kimi-k3p1-pro",
+                    "name": "accounts/fireworks/models/kimi-k3p1-pro",
+                    "description": "Kimi K3.1 Pro",
+                    "input_cost": 2e-6,
+                    "output_cost": 1e-5
+                },
+                {
+                    "label": "accounts/fireworks/models/qwen4-max",
+                    "name": "accounts/fireworks/models/qwen4-max",
+                    "description": "Qwen 4 Max",
+                    "input_cost": 1.5e-6,
+                    "output_cost": 4.5e-6
+                },
                 {
                     "label": "accounts/fireworks/models/gpt-oss-120b",
                     "name": "accounts/fireworks/models/gpt-oss-120b",
@@ -3195,7 +3168,8 @@
                 },
                 {
                     "label": "text-embedding-005",
-                    "name": "text-embedding-005"
+                    "name": "text-embedding-005",
+                    "description": "Retires Apr 1, 2027"
                 },
                 {
                     "label": "text-embedding-004",
@@ -3473,14 +3447,9 @@
                     "description": "Cohere Embed V4 - Multimodal (text, image)"
                 },
                 {
-                    "label": "twelvelabs.marengo-embed-2-7-v1:0",
-                    "name": "twelvelabs.marengo-embed-2-7-v1:0",
-                    "description": "TwelveLabs Marengo Embed 2.7 - Video embeddings"
-                },
-                {
-                    "label": "twelvelabs.marengo-embed-3-0-v1:0",
+                    "label": "twelvelabs.marengo-embed-3-0-v1:0 (Legacy in ap-northeast-2 only)",
                     "name": "twelvelabs.marengo-embed-3-0-v1:0",
-                    "description": "TwelveLabs Marengo Embed 3.0 - Video embeddings"
+                    "description": "TwelveLabs Marengo Embed 3.0 - Video embeddings - Legacy in ap-northeast-2 only, end of life March 22, 2027; Active in other Regions"
                 }
             ],
             "regions": [

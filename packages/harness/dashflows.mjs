@@ -126,13 +126,28 @@ export function sourcePath(row, fieldPath) {
     }
     return value
 }
+// Only annotations intended for readers can be published. Draft review threads stay with editors.
+export function publicationLayout(definition) {
+    return { ...definition, cards: definition.cards.map(({ review: _review, ...card }) => card) }
+}
+
 export function validateDefinition(value) {
-    if (!object(value) || !text(value.title) || !text(value.harness) || !Array.isArray(value.cards) || value.cards.length > 12)
-        fail('Choose a title, harness and up to 12 cards.')
+    if (!object(value) || !text(value.title) || !text(value.harness) || !Array.isArray(value.cards) || value.cards.length > 36)
+        fail('Choose a title, harness and up to 36 cards.')
     if (![0, 604800].includes(value.intervalSeconds)) fail('Choose on-demand or weekly refresh.')
-    if (value.theme !== undefined && !['light', 'dark', 'high-visibility', 'office'].includes(value.theme))
+    if (
+        value.delivery !== undefined &&
+        (!['weekly', 'threshold'].includes(value.delivery) || value.intervalSeconds !== 604800 || value.visibility !== 'personal')
+    )
+        fail('Email delivery requires a personal weekly dashboard.')
+    if (
+        value.theme !== undefined &&
+        !['light', 'dark', 'high-visibility', 'office', 'executive', 'midnight', 'paper', 'cuttlely', 'brand'].includes(value.theme)
+    )
         fail('Choose a supported dashboard theme.')
     const ids = new Set()
+    const pageCounts = new Map()
+    const requests = new Set()
     const cards = value.cards.map((c) => {
         if (
             !object(c) ||
@@ -177,6 +192,16 @@ export function validateDefinition(value) {
         }
         if (c.columns && (!Array.isArray(c.columns) || c.columns.length > 12 || c.columns.some((field) => !safeField(field))))
             fail('Invalid table columns.')
+        if (
+            (c.width !== undefined || c.height !== undefined) &&
+            (!Number.isInteger(c.width) ||
+                c.width < 280 ||
+                c.width > 1200 ||
+                !Number.isInteger(c.height) ||
+                c.height < 200 ||
+                c.height > 960)
+        )
+            fail('Choose a card width of 280–1200 and a height of 200–960 pixels.')
         if (c.size !== undefined && !['wide', 'full'].includes(c.size)) fail('Choose standard, wide or full card width.')
         if (c.sort && !['source', 'value-desc', 'value-asc'].includes(c.sort)) fail('Invalid display sort.')
         if (c.aggregateSql !== undefined && (!text(c.aggregateSql, 2000) || c.rowsPath || c.selectionCountPath || c.completePath))
@@ -214,9 +239,50 @@ export function validateDefinition(value) {
                 fail(error.message)
             }
         }
+        if (c.page !== undefined && !text(c.page, 48)) fail('Choose a page name of up to 48 characters.')
+        const page = c.page?.trim() || 'Overview'
+        pageCounts.set(page, (pageCounts.get(page) || 0) + 1)
+        if (pageCounts.get(page) > 12 || pageCounts.size > 12) fail('Use up to 12 cards per page and 12 pages.')
+        for (const item of c.lookup ? [c, c.lookup] : [c])
+            requests.add(JSON.stringify([item.source, Object.entries(item.params).sort(([a], [b]) => a.localeCompare(b))]))
+        if (value.cards.length > 12 && requests.size > 12) fail('Reuse up to 12 distinct source requests on large dashboards.')
+        const views = {
+            metric: ['goal', 'bullet', 'variance', 'countdown', 'scenario', 'threshold'],
+            bar: ['waterfall', 'treemap', 'pareto', 'map', 'scorecard', 'distribution', 'outliers', 'opportunities'],
+            trend: ['sparkline', 'calendar', 'change', 'outliers'],
+            stacked: ['heatmap', 'cohort', 'small', 'sankey'],
+            scatter: ['bubble', 'correlation'],
+            table: ['watchlist', 'actions']
+        }
+        if (c.view !== undefined && !views[c.kind]?.includes(c.view)) fail('Choose a compatible business view.')
+        if (c.target !== undefined && !Number.isFinite(c.target)) fail('Enter a numeric target.')
+        if (
+            c.review !== undefined &&
+            (!object(c.review) ||
+                typeof c.review.resolved !== 'boolean' ||
+                !Array.isArray(c.review.messages) ||
+                !c.review.messages.length ||
+                c.review.messages.length > 12 ||
+                c.review.messages.some((m) => !text(m, 500)))
+        )
+            fail('Use up to 12 review comments of 500 characters each.')
+        if (c.note !== undefined && !text(c.note, 500)) fail('Annotations can have up to 500 characters.')
+        if (
+            c.due !== undefined &&
+            (!/^\d{4}-\d{2}-\d{2}$/.test(c.due) ||
+                !Number.isFinite(Date.parse(c.due)) ||
+                new Date(c.due).toISOString().slice(0, 10) !== c.due)
+        )
+            fail('Choose a valid target date.')
         ids.add(c.id)
         return {
             id: c.id,
+            ...(c.page ? { page } : {}),
+            ...(c.view ? { view: c.view } : {}),
+            ...(c.target !== undefined ? { target: c.target } : {}),
+            ...(c.due ? { due: c.due } : {}),
+            ...(c.review ? { review: { resolved: c.review.resolved, messages: c.review.messages.map((m) => m.trim()) } } : {}),
+            ...(c.note ? { note: c.note.trim() } : {}),
             ...(comparison ? { comparison } : {}),
             ...(c.lookup
                 ? {
@@ -226,6 +292,7 @@ export function validateDefinition(value) {
                   }
                 : {}),
             title: c.title.trim(),
+            ...(c.width !== undefined ? { width: c.width, height: c.height } : {}),
             ...(c.size ? { size: c.size } : {}),
             source: c.source,
             hash: c.hash,
@@ -246,6 +313,8 @@ export function validateDefinition(value) {
             y: c.y
         }
     })
+    if (value.accent !== undefined && (typeof value.accent !== 'string' || !/^#[\da-f]{6}$/i.test(value.accent)))
+        fail('Choose a six-digit accent color.')
     if (value.audience !== undefined && (!validAudience(value.audience) || cards.some((c) => c.kind === 'table' && !c.columns?.length)))
         fail('Restricted audiences require named readers, allowed values and explicit columns for tables.')
     if (value.refreshOnOpenSeconds !== undefined && ![0, 3600, 86400].includes(value.refreshOnOpenSeconds))
@@ -253,6 +322,8 @@ export function validateDefinition(value) {
     if (value.visibility !== undefined && !['team', 'personal'].includes(value.visibility)) fail('Invalid dashboard visibility.')
     return {
         title: value.title.trim(),
+        ...(value.delivery ? { delivery: value.delivery } : {}),
+        ...(value.accent ? { accent: value.accent } : {}),
         ...(value.theme ? { theme: value.theme } : {}),
         harness: value.harness,
         intervalSeconds: value.intervalSeconds,
@@ -1104,7 +1175,7 @@ function sqliteDashStore(file) {
                 )
                     fail('Refresh once to prepare every period and region before publishing.', 409)
                 const publication = {
-                    definition,
+                    definition: publicationLayout(definition),
                     snapshot,
                     publicToken: makePublic === true ? (row.published && JSON.parse(row.published).publicToken) || randomUUID() : null,
                     publishedAt: new Date().toISOString()

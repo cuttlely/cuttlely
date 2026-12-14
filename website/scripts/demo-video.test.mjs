@@ -467,7 +467,7 @@ test('the homepage demonstrates the product before the five towers and retains t
     const sales = readFileSync(new URL('../src/components/RegionalSalesExample.astro', import.meta.url), 'utf8')
     assert.deepEqual(
         [...(sales + home).matchAll(/<section id="([^"]+)"/g)].map((match) => match[1]),
-        ['business-intelligence', 'bakery-run', 'test-every-change-before-it-goes-live', 'anatomy-of-intelligence', 'start-in-minutes']
+        ['business-intelligence', 'renewal-run', 'test-every-change-before-it-goes-live', 'anatomy-of-intelligence', 'start-in-minutes']
     )
     const integration = home.indexOf('<FlowIntegrations compact />')
     const towerSection = home.slice(home.indexOf('<section id="anatomy-of-intelligence"'), integration)
@@ -683,7 +683,7 @@ test('one Integrations section follows MCP, keeps the Orchestrate video, and nam
 test('the home page uses the Cuttlely 2.0 registry and keeps the stable install separate', () => {
     const hero = readFileSync(new URL('../src/components/Hero.astro', import.meta.url), 'utf8')
     const page = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8')
-    assert.match(hero, /<h1 id="_top" class="cl-display cl-hero-title">Build AI agents/)
+    assert.match(hero, /<h1 id="_top" class="cl-display cl-hero-title">Which renewals/)
     assert.match(page, /\{platform.positioning\}/)
     assert.match(page, /\{platform.promise\}/)
     assert.match(page, /\{lifecycleActions\}/)
@@ -695,7 +695,7 @@ test('the home page uses the Cuttlely 2.0 registry and keeps the stable install 
     const platformPage = readFileSync(new URL('../src/pages/platform.astro', import.meta.url), 'utf8')
     assert.match(platformPage, /<PlatformMap \/>/)
     const primary = hero.indexOf('cl-button cl-button-primary" href="/quickstart/?ref=home-hero"')
-    const secondary = hero.indexOf('href="/platform-tour/#watch-a-team-resolve-a-complaint"')
+    const secondary = hero.indexOf('href="#guided-tour"')
     const npx = hero.indexOf('npx cuttlely start</code>')
     assert.ok(primary > 0 && primary < secondary && secondary < npx)
     assert.match(hero, /<CopyButton target="cl-hero-npx" label="Copy the command npx cuttlely start" \/>/)

@@ -85,6 +85,16 @@ describe('model list source', () => {
 describe('model list shape', () => {
     it('accepts the bundled models.json', () => assert.equal(isModelList(BUNDLED), true))
 
+    for (const [node, retired] of [
+        ['chatGoogleVertexAI', 'claude-sonnet-4-5@20250929'],
+        ['chatAlibabaTongyi', 'qwen-turbo']
+    ]) {
+        it(`${node} excludes its retired endpoint ${retired}`, () => {
+            const models = BUNDLED.chat.find((entry) => entry.name === node).models
+            assert.ok(!models.some((model) => model.name === retired))
+        })
+    }
+
     it('rejects anything else', () => {
         for (const bad of [
             null,
@@ -307,6 +317,24 @@ describe('model dropdowns on nodes', () => {
             {}
         )
         assert.equal(router.model, 'bakery/sourdough-7b')
+    })
+
+    it('Together defaults remain available after retirement, and saved selections keep their IDs', async () => {
+        const retired = 'openai/gpt-oss-120b' // Together serverless removal: Dec 9, 2026
+        for (const [category, name, file, key] of [
+            ['chat', 'chatTogetherAI', 'packages/components/dist/nodes/chatmodels/ChatTogetherAI/ChatTogetherAI.js', 'togetherAIApiKey'],
+            ['llm', 'togetherAI', 'packages/node-pack-legacy-chains/dist/nodes/llms/TogetherAI/TogetherAI.js', 'togetherAIApiKey']
+        ]) {
+            const models = BUNDLED[category].find((entry) => entry.name === name).models
+            assert.ok(!models.some((model) => model.name === retired), `${name}: retired serverless model is still offered`)
+            const { nodeClass } = await import(path.join(ROOT, file))
+            const node = new nodeClass()
+            const field = node.inputs.find((input) => input.loadMethod === 'listModels')
+            assert.notEqual(field.default, retired)
+            assert.ok(models.some((model) => model.name === field.default))
+            const saved = await node.init({ id: `${name}_0`, inputs: { modelName: retired, [key]: 'not-a-real-key' } }, '', {})
+            assert.equal(saved.model ?? saved.modelName, retired)
+        }
     })
 
     it('the xAI Grok node offers its models with no network, and when the fetch answers 404', async () => {

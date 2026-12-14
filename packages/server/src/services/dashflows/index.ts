@@ -1,3 +1,4 @@
+import { previewFileCards, isUpload, fileSnapshot } from './uploadedData'
 import { Request } from 'express'
 import harnessesService, { loadHarness } from '../harnesses'
 import { auditDashboard } from './audit'
@@ -6,15 +7,27 @@ import { isDraining, isShuttingDown, onDrainStart, trackBackgroundRun } from '..
 import { AppError } from '../../errors/appError'
 import logger from '../../utils/logger'
 import { designReader, dashboardReader, resolveBindings } from './discovery'
-import { withDatasetVersions } from './datasets'
+import { openUpload, withDatasetVersions } from './datasets'
 import { dashFlowsEnabled } from './enabled'
 
 export const runtime = () => loadHarness('./dashflows.mjs')
 
-export async function sources(name: string, workspace: string) {
+export async function sources(name: string, workspace: string, actor?: string) {
+    if (isUpload(name)) return { harness: name, sources: [(await openUpload(workspace, actor, name)).item] }
     const record = await withDatasetVersions(await harnessesService.getHarness(name, workspace), workspace)
     const mod = await runtime()
     return { harness: name, sources: mod.catalog(record) }
+}
+
+async function uploadedSnapshot(definition: any, workspace: string, actor?: string) {
+    const mod = await runtime()
+    const source = await openUpload(workspace, actor, definition.harness)
+    const math = await loadHarness('./dashflow-aggregate.mjs')
+    try {
+        return fileSnapshot(definition, source, mod, math)
+    } catch (e) {
+        throw new AppError(422, (e as Error).message)
+    }
 }
 
 async function checkedDashboard(input: unknown, workspace: string) {
@@ -42,7 +55,18 @@ async function checkedDashboard(input: unknown, workspace: string) {
 }
 
 export async function saveDashboard(req: Request, workspace: string) {
-    const { mod, definition } = await checkedDashboard(req.body.definition, workspace)
+    const file = isUpload(req.body.definition?.harness)
+    const mod = await runtime()
+    const definition = file
+        ? mod.validateDefinition(req.body.definition)
+        : (await checkedDashboard(req.body.definition, workspace)).definition
+    if (file) await uploadedSnapshot(definition, workspace, req.user?.apiKeyId ? undefined : req.user?.id)
+    if (definition.delivery) {
+        if (req.user?.apiKeyId) throw new AppError(403, 'Sign in to schedule email.')
+        const { smtpReady } = await import('../../identity/actionLink')
+        if (!smtpReady())
+            throw new AppError(422, 'Email is not configured. Disable the email option or ask the administrator to configure SMTP.')
+    }
     const store = mod.dashStore()
     const before = req.params.id ? (await store.get(req.params.id, workspace)).definition.audience : undefined
     const saved = await store.save(req.params.id || null, workspace, req.user!.id, definition, req.body.revision)
@@ -51,7 +75,19 @@ export async function saveDashboard(req: Request, workspace: string) {
 }
 
 // Preview uses the same pin, typed parameters and completeness checks as a refresh.
-export async function previewCard(harness: string, card: unknown, workspace: string) {
+export async function previewCard(harness: string, card: unknown, workspace: string, actor?: string) {
+    if (isUpload(harness)) {
+        const def = (await runtime()).validateDefinition({
+            title: 'Preview',
+            harness,
+            visibility: 'personal',
+            cards: [card],
+            intervalSeconds: 0
+        })
+        const snap = await uploadedSnapshot(def, workspace, actor)
+        const { source, rows } = snap.cards[0]
+        return { source: source.pin, count: rows.length, rows: rows.slice(0, 20) }
+    }
     const { mod, record, definition, read } = await checkedDashboard(
         { title: 'Preview', harness, intervalSeconds: 0, cards: [card] },
         workspace
@@ -135,6 +171,11 @@ export async function refreshDashboard(id: string, workspace: string, started?: 
     let progressChain: Promise<unknown> = Promise.resolve()
     try {
         await assertActive()
+        if (isUpload(claim.definition?.harness)) {
+            const snapshot = await uploadedSnapshot(claim.definition, workspace, claim.owner)
+            await assertActive()
+            return await store.settle(id, workspace, claim, snapshot, null)
+        }
         // Access-key admission may pin the authorized canvas. Prefer that record so a same-name
         // recreation between the pin check and materialization cannot substitute an ungranted id.
         const record = await withDatasetVersions(
@@ -165,7 +206,24 @@ export async function refreshDashboard(id: string, workspace: string, started?: 
                 })),
             claim.resumeSince
         )
-        return await store.settle(id, workspace, claim, snapshot, null)
+        const result = await store.settle(id, workspace, claim, snapshot, null)
+        if (
+            !started &&
+            claim.definition.delivery &&
+            claim.owner &&
+            claim.revision === result?.revision &&
+            snapshot?.id &&
+            result.snapshot?.id === snapshot.id &&
+            !result.error
+        ) {
+            try {
+                const { notifyOwner } = await import('./delivery')
+                await notifyOwner(id, workspace, claim.owner, claim.definition, snapshot)
+            } catch {
+                logger.warn('[dashflows] Could not deliver the scheduled dashboard link.')
+            }
+        }
+        return result
     } catch (error) {
         // Raw database errors can contain source data or infrastructure details. Keep them off shared reads.
         await store.settle(
@@ -257,4 +315,14 @@ export function startDashflowScheduler(initError: unknown) {
         timer = undefined
     })
     tick()
+}
+
+export async function previewUpload(input: any) {
+    const mod = await runtime()
+    const math = await loadHarness('./dashflow-aggregate.mjs')
+    try {
+        return previewFileCards(input, mod, math)
+    } catch (e) {
+        throw new AppError(422, e instanceof TypeError ? 'Choose valid cards and columns.' : (e as Error).message)
+    }
 }

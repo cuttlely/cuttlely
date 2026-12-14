@@ -72,17 +72,31 @@ main:has(.home-intro) .content-panel:has(.home-intro) {
     position: relative;
     isolation: isolate;
     display: grid;
-    justify-items: center;
-    text-align: center;
-    padding-block: clamp(3rem, 4.5vw, 5rem) max(15vw, 9rem);
-    min-height: max(46vw, min(49vw, 56rem));
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 4vw;
+    align-items: center;
+    text-align: left;
+    padding-block: clamp(5rem, 7vw, 8rem) clamp(3rem, 6vw, 6rem);
     width: 100vw;
     margin-left: calc(50% - 50vw);
-    padding-inline: 1rem;
+    padding-inline: max(5vw, (100vw - 80rem) / 2);
     background: var(--sl-color-black);
     overflow: clip;
 }
+.home-renewals {
+    position: relative;
+}
+.home-sql {
+    margin: 2rem 0 4rem;
+    border-block: 1px solid var(--cuttlely-border);
+}
+.home-sql summary {
+    cursor: pointer;
+    padding: 1.25rem 0;
+    font-weight: 600;
+}
 .home-stage .home-engraving {
+    opacity: 0.12;
     position: absolute;
     z-index: -1;
     width: 100vw;
@@ -101,9 +115,9 @@ main:has(.home-intro) .content-panel:has(.home-intro) {
 .home-stage .home-mascot {
     position: absolute;
     pointer-events: none;
-    left: 11.7%;
-    bottom: 9.25vw;
-    width: 16vw;
+    right: 5%;
+    bottom: calc(100% - 1.2rem);
+    width: clamp(6rem, 8vw, 8.5rem);
     height: auto;
     filter: drop-shadow(0 0.45rem 0.35rem #06175726);
 }
@@ -120,7 +134,7 @@ main:has(.home-intro) .content-panel:has(.home-intro) {
 .home-intro h1#_top {
     margin: 0;
     color: var(--sl-color-white);
-    font: 730 clamp(3.3rem, 6.2vw, 6.45rem) / 1 var(--cuttlely-font-display);
+    font: 730 clamp(2.95rem, 5.25vw, 5.4rem) / 1 var(--cuttlely-font-display);
     letter-spacing: -0.055em;
 }
 .home-stage em {
@@ -131,7 +145,7 @@ main:has(.home-intro) .content-panel:has(.home-intro) {
 }
 .home-pitch p {
     max-width: min(44vw, 34rem);
-    margin: 1.65rem auto 1.85rem;
+    margin: 1.65rem 0 1.85rem;
     line-height: 1.52;
     font-size: clamp(1rem, 1.28vw, 1.18rem);
     color: var(--sl-color-gray-2);
@@ -146,10 +160,11 @@ main:has(.home-intro) .content-panel:has(.home-intro) {
     align-items: center;
 }
 .home-actions {
-    justify-content: center;
+    justify-content: flex-start;
 }
 .home-setup {
-    margin-bottom: 1.4rem;
+    margin-block: 1.25rem;
+    gap: 0.5rem 1rem;
 }
 .home-contents {
     display: grid;
@@ -198,7 +213,24 @@ main:has(.home-intro) .content-panel:has(.home-intro) {
 }
 @media (max-width: 60rem) {
     .home-stage {
-        padding-bottom: 21vw;
+        grid-template-columns: minmax(0, 35rem);
+        justify-content: center;
+        text-align: center;
+        gap: 5rem;
+        padding-block: 3rem;
+    }
+    .home-pitch p {
+        max-width: 32rem;
+        margin-inline: auto;
+    }
+    .home-actions,
+    .home-setup,
+    .home-news {
+        justify-content: center;
+    }
+    .home-stage .home-mascot {
+        width: 6rem;
+        right: 0;
     }
     .home-contents a {
         justify-content: center;
@@ -211,9 +243,6 @@ main:has(.home-intro) .content-panel:has(.home-intro) {
     }
 }
 @media (max-width: 47.99rem) {
-    .home-stage {
-        padding-block: 2.5rem 39vw;
-    }
     .home-intro h1#_top {
         font-size: clamp(1.92rem, 10.2vw, 4rem);
     }
@@ -227,10 +256,7 @@ main:has(.home-intro) .content-panel:has(.home-intro) {
         padding: 1rem 0;
         white-space: nowrap;
     }
-    .home-stage .home-mascot {
-        left: 14%;
-        width: 23vw;
-    }
+
     .home-stage .home-engraving {
         mask-image: linear-gradient(transparent, black 26%);
     }
@@ -303,13 +329,12 @@ main:has(.home-intro) .content-panel:has(.home-intro) {
 }
 
 .home-news {
-    grid-column: 1 / -1;
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 0.5rem 1.15rem;
-    padding-block: 1.25rem;
-    border-block: 1px solid var(--home-rule);
+    padding-top: 1rem;
+    border-top: 1px solid var(--home-rule);
     color: var(--sl-color-gray-2);
     font-size: 0.9rem;
 }
@@ -318,7 +343,8 @@ main:has(.home-intro) .content-panel:has(.home-intro) {
     color: var(--sl-color-text-accent);
 }
 .home-news span {
-    flex: 1 1 30rem;
+    flex-basis: 100%;
+    text-wrap: pretty;
 }
 .home-news a,
 .home-links a {
@@ -624,9 +650,6 @@ main:has(.home-intro) .content-panel:has(.home-intro) {
     }
     .home-directory li a svg:last-child {
         grid-row: auto;
-    }
-    .home-news span {
-        flex-basis: 100%;
     }
 }
 @media (max-width: 54rem) {

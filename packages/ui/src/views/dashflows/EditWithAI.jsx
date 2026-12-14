@@ -2,6 +2,7 @@ import { useState } from 'react'
 import PropTypes from 'prop-types'
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField } from '@mui/material'
 import client from '@/api/client'
+import AiProposalProgress from './AiProposalProgress'
 import { chartLabels } from './GuidedCard'
 
 function outline(definition) {
@@ -26,7 +27,12 @@ function applyEdits(definition, edits) {
         } else if (field === 'remove') cards[target] = null
         else {
             const card = { ...cards[target], [field]: value }
-            if (field === 'size' && value === 'standard') delete card.size
+            if (field === 'kind' && value !== cards[target].kind) delete card.view
+            if (field === 'size') {
+                delete card.width
+                delete card.height
+                if (value === 'standard') delete card.size
+            }
             cards[target] = card
         }
     }
@@ -111,7 +117,8 @@ export default function EditWithAI({ definition, onClose, onUse, onAdd }) {
                     )
                 )}
             </DialogContent>
-            <DialogActions>
+            <DialogActions disableSpacing sx={{ flexWrap: 'wrap', gap: 1 }}>
+                {busy && <AiProposalProgress label='Preparing your edits' />}
                 <Button onClick={onClose}>Cancel</Button>
                 <Button disabled={busy || !question.trim()} onClick={suggest}>
                     {busy ? 'Preparing preview…' : 'Preview edits'}

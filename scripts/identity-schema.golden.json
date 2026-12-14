@@ -946,6 +946,75 @@
                 }
             ]
         },
+        "dash_upload": {
+            "columns": [
+                {
+                    "name": "workspaceId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 1
+                },
+                {
+                    "name": "ownerId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 2
+                },
+                {
+                    "name": "id",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 3
+                },
+                {
+                    "name": "title",
+                    "type": "varchar(120)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "hash",
+                    "type": "varchar(64)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "importedAt",
+                    "type": "varchar(32)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "rowCount",
+                    "type": "INT",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "content",
+                    "type": "TEXT",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "sqlite_autoindex_dash_upload_1",
+                    "unique": true,
+                    "columns": ["workspaceId", "ownerId", "id"],
+                    "origin": "pk"
+                }
+            ]
+        },
         "dataset": {
             "columns": [
                 {
@@ -6067,6 +6136,66 @@
                 }
             ]
         },
+        "dash_upload": {
+            "columns": [
+                {
+                    "name": "workspaceId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "ownerId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "id",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "title",
+                    "type": "varchar(120)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "hash",
+                    "type": "varchar(64)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "importedAt",
+                    "type": "varchar(32)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "rowCount",
+                    "type": "integer",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "content",
+                    "type": "text",
+                    "nullable": false,
+                    "default": null
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "PK_f6416fc217948a2d2a1ab40edd5",
+                    "unique": true,
+                    "columns": ["workspaceId", "ownerId", "id"]
+                }
+            ]
+        },
         "dataset": {
             "columns": [
                 {
@@ -10963,6 +11092,82 @@
                 }
             ]
         },
+        "dash_upload": {
+            "columns": [
+                {
+                    "name": "workspaceId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "ownerId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "id",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "title",
+                    "type": "varchar(120)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "hash",
+                    "type": "varchar(64)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "importedAt",
+                    "type": "varchar(32)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "rowCount",
+                    "type": "int(11)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": null
+                },
+                {
+                    "name": "content",
+                    "type": "longtext",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "PRIMARY",
+                    "unique": true,
+                    "columns": ["workspaceId", "ownerId", "id"]
+                }
+            ]
+        },
         "dataset": {
             "columns": [
                 {
@@ -14849,7 +15054,7 @@
                     "nullable": true,
                     "default": null,
                     "extra": "",
-                    "collation": "utf8mb4_bin"
+                    "collation": "utf8mb4_unicode_520_ci"
                 },
                 {
                     "name": "migratedCount",
@@ -16837,6 +17042,82 @@
                     "name": "PRIMARY",
                     "unique": true,
                     "columns": ["workspaceId", "harnessId", "datasetId", "version"]
+                }
+            ]
+        },
+        "dash_upload": {
+            "columns": [
+                {
+                    "name": "workspaceId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "ownerId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "id",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "title",
+                    "type": "varchar(120)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "hash",
+                    "type": "varchar(64)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "importedAt",
+                    "type": "varchar(32)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "rowCount",
+                    "type": "int",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": null
+                },
+                {
+                    "name": "content",
+                    "type": "longtext",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "PRIMARY",
+                    "unique": true,
+                    "columns": ["workspaceId", "ownerId", "id"]
                 }
             ]
         },
@@ -20726,7 +21007,7 @@
                     "nullable": true,
                     "default": null,
                     "extra": "",
-                    "collation": "utf8mb4_bin"
+                    "collation": "utf8mb4_0900_ai_ci"
                 },
                 {
                     "name": "migratedCount",

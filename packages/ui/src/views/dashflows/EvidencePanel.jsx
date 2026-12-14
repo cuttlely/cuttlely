@@ -29,10 +29,19 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
         ? [initial]
         : snapshot.evidenceRows || snapshot.rows
     const missingGroup = initial != null && snapshot.source?.groupBy === undefined
+    const details = sourceRecords(snapshot)
+    const generic = card.kind === 'table' && !details.rows.length && !pointSelected && !card.aggregateSql
     const records =
         card.aggregateSql || pointSelected
             ? { rows: evidenceRows.slice(0, 100), available: evidenceRows.length, total: evidenceRows.length, paged: false }
-            : sourceRecords(snapshot)
+            : generic
+            ? {
+                  rows: snapshot.rows.slice(0, 100),
+                  available: snapshot.rows.length,
+                  total: details.total ?? snapshot.rows.length,
+                  paged: false
+              }
+            : details
     const risks = [...new Set(records.rows.map((r) => r.risk_radar || r.recorded_risk).filter(Boolean))]
     const visible = records.rows.filter(
         (r) =>
@@ -55,6 +64,13 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                 <Button onClick={onClose}>Close</Button>
             </div>
             <p>{card.scope}</p>
+            {card.aggregateSql && (
+                <details>
+                    <summary>Calculation and inputs</summary>
+                    <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{card.aggregateSql}</pre>
+                    {snapshot.evidenceRows && <p>{evidenceRows.length} input rows for this selection</p>}
+                </details>
+            )}
             <div className='df-evidence-freshness'>
                 {snapshot.source?.observation && (
                     <>
@@ -67,7 +83,9 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                     </>
                 )}
                 <span>Stored snapshot</span>
-                <strong>{new Date(snapshot.fetchedAt).toLocaleString()}</strong>
+                <strong>
+                    {Number.isFinite(Date.parse(snapshot.fetchedAt)) ? new Date(snapshot.fetchedAt).toLocaleString() : 'Unavailable'}
+                </strong>
                 <span>Exploring does not run a query</span>
             </div>
             {card.kind !== 'table' && (
@@ -109,6 +127,8 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                             ? 'Rows behind this measure'
                             : pointSelected
                             ? 'Selected source record'
+                            : generic
+                            ? 'Source records'
                             : 'Accounts & opportunities'}
                     </h3>
                     <span>{records.rows.length} available here · up to 100</span>
@@ -128,7 +148,7 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                         <div className='df-evidence-filters'>
                             <TextField
                                 size='small'
-                                label='Find account or opportunity'
+                                label={generic ? 'Find a record' : 'Find account or opportunity'}
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                             />

@@ -1,0 +1,67 @@
+---
+import { renewals, priority, sum, dollars } from '../data/renewal-run.mjs'
+
+const total = sum(renewals)
+const regions = [...new Set(renewals.map(row => row.region))].map(region => {
+    const rows = renewals.filter(row => row.region === region)
+    return { region, amount: sum(rows), count: rows.length }
+}).sort((a,b) => b.amount - a.amount)
+---
+<section class="review" aria-label="Interactive sample renewal dashboard">
+    <header><b>Grasp / Renewal review</b><span>Sample data</span></header>
+    <div class="total"><strong>{dollars(total)}</strong><span>Renewal ACV<br />Next 30 days</span></div>
+    <div class="distribution" aria-hidden="true">{regions.map(({amount}) => <i style={{flex:amount}}></i>)}</div>
+    <div class="legend">{regions.map(({region,amount}) => <span>{region} <b>{Math.round(amount/total*100)}%</b></span>)}</div>
+    <fieldset>
+        <legend class="sr-only">Explore the six renewals</legend>
+        {['Priority calls','By region','All deals'].map((label,i) => (
+            <Fragment>
+                <input type="radio" id={'review-'+i} name="review" checked={i===0} />
+                <label for={'review-'+i}>{label}</label>
+            </Fragment>
+        ))}
+        <div class="calls">
+            {priority.map(({account,owner,risk,action,acv}) => (
+                <div class="line"><div><strong>{account}</strong> <small>{risk}</small><br />{owner} · {action}</div><b>{dollars(acv)}</b></div>
+            ))}
+        </div>
+        <div class="regions">
+            {regions.map(({region,amount,count}) => <div class="line"><strong>{region}</strong><span>{count} {count===1?'deal':'deals'}</span><b>{dollars(amount)}</b></div>)}
+        </div>
+        <div class="deals">
+            {renewals.map(({account,acv,risk}) => <div class="line"><strong>{account}</strong><span>{risk}</span><b>{dollars(acv)}</b></div>)}
+        </div>
+    </fieldset>
+    <footer><span>{priority.length} of {renewals.length} high or critical</span><b>{dollars(sum(priority))} at risk</b></footer>
+</section>
+<style>
+.review { color: #c4d3e8; background: #0e1a31; border: 1px solid #34496a; border-radius: 1.2rem; padding: clamp(1rem,2vw,1.7rem); font-size: .9rem; text-align: left; box-shadow: 0 1.8rem 3rem -1.3rem #0e20485c; font-variant-numeric: tabular-nums; }
+header,footer,.line,.legend,.total { display:flex; align-items:center; justify-content:space-between; gap:.35rem }
+header b,.line strong,.line b,.total strong { color:#fff; }
+header span, .legend {font-size:.78rem}
+.total { justify-content:start; gap:1.2rem; margin:1.5rem 0 1rem; line-height:1.35; }
+.total strong {font: 700 clamp(2.8rem,4.4vw,4.6rem)/1 var(--cuttlely-font-display); letter-spacing:-.05em}
+.distribution {display:flex;gap:4px;height:12px;overflow:hidden;border-radius:3px;margin-bottom:.55rem}
+i,.legend span { --key:#62e4ce }
+i:nth-child(2),.legend span:nth-child(2){--key:#9f97ff}
+i:last-child,.legend span:last-child{--key:#72baff}
+i{background:var(--key)}
+.legend b {color:var(--key)}
+fieldset { min-width:0; margin:1.5rem 0 .6rem; padding:0; border:0; display:grid; grid-template-columns: repeat(3,1fr) }
+input {position:absolute; width:1px;height:1px;opacity:0}
+label {padding:.55rem 0;text-align:center;cursor:pointer;border-bottom:2px solid #334561;font-size:clamp(.74rem,1.1vw,.9rem)}
+input:focus-visible + label {outline:2px solid white}
+input:checked + label,label:hover {color:#62e4ce;border-color:currentColor;background:#172840}
+fieldset>div { grid-column:1/-1;display:none;min-height:9.5rem }
+fieldset:has(#review-0:checked) .calls,fieldset:has(#review-1:checked) .regions,fieldset:has(#review-2:checked) .deals { display:grid }
+.line {font-size:.88rem;line-height:1.6;padding:.46rem 0}
+.line+.line {border-top:1px solid #23334d}
+.line strong{font-size:1rem}
+.line>strong {flex:1}
+.line>span {width:29%;font-size:.8rem}
+small {border-radius:.3rem; padding:.15rem .35rem;margin-left:.28rem;background:#502c43;color:#ffc6d3}
+.line:nth-child(2) small {color:#ffdc99;background:#493a2c}
+footer{padding-top:.85rem;border-top:1px solid #34496a;font-size:.84rem}
+footer b{color:#62e4ce}
+@media(max-width:30rem){.legend span b{display:block}.review,footer{font-size:.78rem}.line strong,.line{font-size:.84rem}}
+</style>

@@ -12,6 +12,13 @@ const updateCurrentUser = (user) => {
 }
 
 const removeCurrentUser = () => {
+    try {
+        for (const key of Object.keys(sessionStorage)) {
+            if (key.startsWith('["dashflow-draft",') || key.startsWith('["dashflow-question",')) sessionStorage.removeItem(key)
+        }
+    } catch {
+        /* Browser storage may be unavailable. */
+    }
     _removeFromStorage()
     clearAllCookies()
 }

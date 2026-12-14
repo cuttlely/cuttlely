@@ -18,6 +18,7 @@ export default function RefreshStatus({ record, onRetry, disabled, onCancel, can
     const status = progress?.status || 'running'
     const running = record?.refreshing
     const failed = status === 'failed' || status === 'interrupted' || status === 'cancelled'
+    const personal = record?.definition?.visibility === 'personal'
     const ready = Object.keys(record?.snapshot?.pipelineViews?.views || {}).length
     const titles = {
         starting: 'Connecting to your sources',
@@ -49,7 +50,11 @@ export default function RefreshStatus({ record, onRetry, disabled, onCancel, can
                                   progress.phase === 'views' ? 'period/region views ready' : 'cards validated'
                               }`
                             : !failed && !running
-                            ? `${ready ? `${ready} cached views prepared · ` : ''}Ready to publish`
+                            ? personal
+                                ? 'Personal dashboard · only you can view it'
+                                : `${ready ? `${ready} cached views prepared · ` : ''}Ready to publish`
+                            : personal
+                            ? 'Your last saved data stays available.'
                             : 'The previous published dashboard is unchanged.'}
                     </span>
                 </div>
