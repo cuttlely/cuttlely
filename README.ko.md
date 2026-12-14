@@ -28,10 +28,10 @@ Chromata는 Cuttlely 2.0.0 이후의 기반이 되는 확장 가능한 네이티
 Node.js **20 이상**과 **설치되어 실행 중인 Docker**가 필요합니다.
 
 ```bash
-npx cuttlely@2.1.3 start
+npx cuttlely@2.1.4 start
 ```
 
-[http://localhost:43117](http://localhost:43117)을 엽니다. npm CLI는 같은 버전의 Docker 이미지를 실행합니다. 데이터는 `cuttlely-data` 볼륨에 저장되며 컨테이너 안의 경로는 `/var/cuttlely`입니다. `npx cuttlely@2.1.3 logs`를 실행하고 일회용 설정 링크를 열어 이름, 이메일, 비밀번호를 입력하면 첫 계정이 만들어집니다. 중지하려면 `npx cuttlely@2.1.3 stop`을 실행하세요. 같은 `start` 명령을 다시 실행하면 저장된 데이터로 재개합니다. 비밀번호 해시(`hash-password > owner.hash`)로 첫 소유자를 설정하는 방법은 아래 설정 안내를 참고하세요.
+[http://localhost:43117](http://localhost:43117)을 엽니다. npm CLI는 같은 버전의 Docker 이미지를 실행합니다. 데이터는 `cuttlely-data` 볼륨에 저장되며 컨테이너 안의 경로는 `/var/cuttlely`입니다. `npx cuttlely@2.1.4 logs`를 실행하고 일회용 설정 링크를 열어 이름, 이메일, 비밀번호를 입력하면 첫 계정이 만들어집니다. 중지하려면 `npx cuttlely@2.1.4 stop`을 실행하세요. 같은 `start` 명령을 다시 실행하면 저장된 데이터로 재개합니다. 비밀번호 해시(`hash-password > owner.hash`)로 첫 소유자를 설정하는 방법은 아래 설정 안내를 참고하세요.
 
 [설정 안내 및 컨테이너 실행 방법(영문)](./docs/how-to/self-host.md) · [GRASP 영업 대시보드 체험(영문)](./docs/how-to/grasp-sales-demo.md)
 
@@ -64,7 +64,7 @@ Node 20+ 및 Docker
 
 [10분 만에 시작하기](https://cuttlely.com/quickstart/) · [GitHub에서 스타 주기](https://github.com/cuttlely/cuttlely) · [이미 플로우가 있나요? 가져오세요](https://cuttlely.com/flowise/)
 
-**다음 릴리스** · **2.1.4에서는 이탈 및 갱신 보고서 작성 안내와 새롭게 구성한 작업 공간을 제공합니다.** 작업별로 도구를 찾고 SQWD에서 서비스 상태를 확인하며 저장이 중단된 대시보드를 복구할 수 있습니다.
+**2.1.4에서는 이탈 및 갱신 보고서 작성 안내와 새롭게 구성한 작업 공간을 제공합니다.** 작업별로 도구를 찾고 SQWD에서 서비스 상태를 확인하며 저장이 중단된 대시보드를 복구할 수 있습니다.
 
 **2.1.3에서는 Grasp로 스프레드시트 대시보드를 만들고 계약 갱신 위험을 검토할 수 있습니다.** 질문을 입력하거나 파일을 가져온 뒤 위험 신호의 근거가 되는 거래를 확인하고 대시보드를 자연어로 수정하세요. [튜토리얼](./docs/how-to/dashflows-tutorials.md).
 
@@ -108,7 +108,7 @@ Node 20+ 및 Docker
 
 **1.7.6은 가져온 에이전트 팀 검증과 로컬 사용자 관리를 개선합니다.** **Import & verify**가 저장된 쿼리의 날짜·기간·숫자 테스트 값을 안전하게 선택하며, 아직 게시하지 않은 harness도 첫 Publish 전에 시험할 수 있습니다. **User Management**에 비밀번호 재설정 링크, Disable/Reactivate, **View team access**가 추가되었습니다. 대기 중인 초대는 실제 상태로 표시되고, 다시 초대하지 않고 팀 역할을 바꿀 수 있습니다. [가져오기와 검증](./docs/how-to/import-verify.md) · [사용자와 팀 관리](./docs/how-to/users-without-authkit.md). [모델 비용 추정치](./docs/reference/model-list.md)에는 Together AI Kimi K3의 현재 표준 요금을 반영했습니다.
 
-최신 안정 버전은 **2.1.3**입니다. 이미지 `2.1.3`를 지정하거나 `cuttlely@2.1.3`를 설치하세요. [2.1.3 릴리스 노트](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.3) · [변경 기록](./CHANGELOG.md).
+최신 안정 버전은 **2.1.4**입니다. 이미지 `2.1.4`를 지정하거나 `cuttlely@2.1.4`를 설치하세요. [2.1.4 릴리스 노트](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.4) · [변경 기록](./CHANGELOG.md).
 
 **1.7.0은 보안 예외 릴리스입니다. 이전 버전에서 업그레이드하는 경우 작업이 필요합니다.** 데이터베이스, 암호화 키, 설정을 백업한 다음, 브라우저 관리에서 잠기지 않도록 배포 전에 [운영자 지정 및 복구](./docs/how-to/instance-operator.md)를 읽으세요. 호스트 로그 일회용 코드로 하는 신청, `CUTTLELY_INSTANCE_OPERATOR`, 액세스 키 적용이 기본적으로 꺼져 있다는 점을 포함한 전체 체크리스트는 [업그레이드 주의사항](./docs/upgrading.md)("1.7.0 security-exception upgrade" 절)과 [변경 기록](./CHANGELOG.md)에 있습니다. 설정 코드는 첫 계정만 만들며, 호스트에서 로컬 로그인이 이미 켜져 있어야 합니다(Docker와 `npx cuttlely start`는 기본적으로 이를 켭니다). 이 코드로 서비스를 구성하거나 인스턴스 운영자를 지정할 수는 없습니다. [로그인](./docs/how-to/sign-in.md) · [처음 10분](#your-first-10-minutes).
 
