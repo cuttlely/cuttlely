@@ -64,6 +64,8 @@ Node 20+ and Docker
 
 [Get started in 10 minutes](https://cuttlely.com/quickstart/) · [Star on GitHub](https://github.com/cuttlely/cuttlely) · [Already have flows? Bring them over](https://cuttlely.com/flowise/)
 
+**Upcoming** · **2.1.2 improves Grasp authoring and idle memory use.** Choose a harness to describe a dashboard, or drop a card on the canvas and describe what it should show. Native servers skip the Hermes warm-up, and operators can set a server memory target. [Dashflows tutorials](./docs/how-to/dashflows-tutorials.md) · [Server settings](./docs/how-to/server-settings.md).
+
 **2.1.1 fixes in-place restarts and the documented first-owner setup.** A stopped Docker container or `npx cuttlely` install starts again without crash-looping, and `hash-password > owner.hash` writes only the hash. It also adds SQWD Server Metrics and a Box connector, and updates glob, minimatch and the MongoDB driver for security advisories. [Changelog](./CHANGELOG.md).
 
 **2.1.0 expands Grasp with visual dashboards, tested SQL datasets and AI-assisted design.** Build, edit and publish team dashboards with inspectable evidence. [Dashflows tutorials](./docs/how-to/dashflows-tutorials.md).
