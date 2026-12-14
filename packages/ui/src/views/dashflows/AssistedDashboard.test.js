@@ -1,6 +1,6 @@
 /** @jest-environment <rootDir>/src/__mocks__/jsdomCanvasEnvironment.js */
 import { createElement } from 'react'
-import { render, fireEvent, screen } from '@testing-library/react'
+import { act, render, fireEvent, screen } from '@testing-library/react'
 import AssistedDashboard from './AssistedDashboard'
 import client from '@/api/client'
 jest.mock('@/api/client', () => ({ __esModule: true, default: { post: jest.fn() } }))
@@ -61,6 +61,30 @@ it('can suggest an editable dashboard with just the harness and a question', asy
         discover: true
     })
     expect(onUse).not.toHaveBeenCalled()
+})
+
+it('keeps progress visible in the dialog actions until the dashboard preview is ready', async () => {
+    jest.useFakeTimers()
+    try {
+        let finish
+        client.post.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+        fireEvent.click(screen.getByText('GTM overview'))
+        const suggest = screen.getByRole('button', { name: 'Suggest dashboard' })
+        fireEvent.click(suggest)
+
+        const progress = screen.getByRole('progressbar', { name: 'Preparing your dashboard preview' })
+        expect(suggest.parentElement.contains(progress)).toBe(true)
+        expect(progress.hasAttribute('aria-valuenow')).toBe(false)
+        expect(suggest.disabled).toBe(true)
+        act(() => jest.advanceTimersByTime(2500))
+        expect(screen.getByText('2s elapsed')).toBeTruthy()
+
+        await act(async () => finish({ data: { definition } }))
+        expect(screen.queryByRole('progressbar')).toBeNull()
+        expect(screen.getByRole('button', { name: 'Use editable draft' })).toBeTruthy()
+    } finally {
+        jest.useRealTimers()
+    }
 })
 
 it('shows verified zero and missing results separately and invalidates edited previews', async () => {

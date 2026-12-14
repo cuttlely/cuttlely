@@ -1,6 +1,6 @@
 /** @jest-environment <rootDir>/src/__mocks__/jsdomCanvasEnvironment.js */
 import { createElement } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import EditWithAI from './EditWithAI'
 import client from '@/api/client'
 jest.mock('@/api/client', () => ({ __esModule: true, default: { post: jest.fn() } }))
@@ -55,4 +55,21 @@ it('requires another preview if the draft changes, and Cancel discards the propo
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(onUse).not.toHaveBeenCalled()
+})
+
+it('shows progress while preparing edits and lets the author retry after a failure', async () => {
+    let fail
+    client.post.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+    render(createElement(EditWithAI, { definition, onClose: jest.fn(), onUse: jest.fn() }))
+    fireEvent.change(screen.getByLabelText('What would you like to change?'), { target: { value: 'Make it light' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Preview edits' }))
+    expect(screen.getByRole('progressbar', { name: 'Preparing your edits' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Preparing preview…' }).disabled).toBe(true)
+
+    await act(async () => fail(new Error('Provider unavailable')))
+    expect(screen.queryByRole('progressbar')).toBeNull()
+    expect(screen.getByRole('alert').textContent).toMatch(/Could not prepare edits/)
+    expect(screen.getByRole('button', { name: 'Preview edits' }).disabled).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Preview edits' }))
+    expect(await screen.findByRole('button', { name: 'Apply to draft' })).toBeTruthy()
 })

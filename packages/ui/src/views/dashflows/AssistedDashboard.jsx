@@ -5,7 +5,6 @@ import {
     Box,
     Chip,
     Checkbox,
-    LinearProgress,
     Autocomplete,
     Button,
     Dialog,
@@ -14,6 +13,7 @@ import {
     DialogContent,
     TextField
 } from '@mui/material'
+import AiProposalProgress from './AiProposalProgress'
 import { compactMoney, fieldLabel, formatValue } from './presentation'
 import Chart from './Charts'
 import GroupedChart from './GroupedChart'
@@ -247,12 +247,6 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
                             helperText={s.params.map((p) => p.name + ' (' + p.type + ')').join(', ')}
                         />
                     ))}
-                {busy && (
-                    <Box role='status'>
-                        <LinearProgress sx={{ mb: 1 }} />
-                        {picked.length ? 'Designing your dashboard…' : harness + ' is finding sources and checking your cards…'}
-                    </Box>
-                )}
                 {error && <Alert severity='error'>{error}</Alert>}
                 {proposal?.clarification && <Alert severity='info'>{proposal.clarification}</Alert>}
                 {proposal?.definition && (
@@ -343,7 +337,17 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
                     </>
                 )}
             </DialogContent>
-            <DialogActions sx={{ flexWrap: 'wrap', gap: 1 }}>
+            <DialogActions disableSpacing sx={{ flexWrap: 'wrap', gap: 1 }}>
+                {busy && (
+                    <AiProposalProgress
+                        label={cardKind ? 'Preparing your card preview' : 'Preparing your dashboard preview'}
+                        detail={
+                            picked.length
+                                ? 'Designing from the datasets you selected.'
+                                : `${harness} will look up sources and check the results.`
+                        }
+                    />
+                )}
                 {onManual && (
                     <Button sx={{ mr: 'auto' }} disabled={busy} onClick={onManual}>
                         Set up manually
