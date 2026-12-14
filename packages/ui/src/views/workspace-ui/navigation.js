@@ -1,5 +1,6 @@
 import { platform, towers } from '../../../../../website/src/data/brands.mjs'
 import dashboard from '@/menu-items/dashboard'
+export { mutedText } from './accent'
 
 const areaTools = {
     studio: ['harnesses', 'chatflows', 'agentflows', 'etl', 'marketplaces', 'versionHistory', 'assistants', 'tools', 'variables'],

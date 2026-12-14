@@ -12,8 +12,7 @@ import Sidebar from './Sidebar'
 import { drawerWidth, headerHeight } from '@/store/constant'
 import { SET_MENU } from '@/store/actions'
 import { useWorkspaceUi } from '@/views/workspace-ui/preference'
-import { activeArea } from '@/views/workspace-ui/navigation'
-import { mutedText } from '@/views/workspace-ui/accent'
+import { activeArea, mutedText } from '@/views/workspace-ui/navigation'
 import RecoveryWarningBanner from '@/views/authentication/RecoveryWarningBanner'
 
 // styles
