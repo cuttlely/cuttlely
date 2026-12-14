@@ -25,7 +25,7 @@ export const platform = {
     learn: '/learn/',
     release: '2.1',
     status: 'Released',
-    publishedVersion: '2.1.1',
+    publishedVersion: '2.1.2',
     availability:
         'One interconnected platform for agent development, execution, trusted intelligence, business insight and infrastructure. Compose the capabilities your application needs.'
 }
