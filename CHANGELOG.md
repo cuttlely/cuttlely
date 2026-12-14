@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Changed
+
+-   The root `pnpm.overrides` drops `canvas` (`"canvas": "-"`); it was only an unbuilt optional peer of jsdom that nothing imports, and it pulled `@mapbox/node-pre-gyp` into installs (#707).
+
 ## [2.1.4] - 2026-12-14
 
 ### Added
