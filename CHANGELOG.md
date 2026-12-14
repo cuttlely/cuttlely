@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Changed
+
+-   Refresh the bundled model catalog for December 14, 2026: add current public models, update provider prices and retirement notes, remove retired endpoints, and select an available Together model for new nodes. Saved flows keep their selected model IDs.
+
 ## [2.1.3] - 2026-12-14
 
 ### Added

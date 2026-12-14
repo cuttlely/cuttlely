@@ -44,7 +44,7 @@ class ChatTogetherAI_ChatModels implements INode {
                 name: 'modelName',
                 type: 'asyncOptions',
                 loadMethod: 'listModels',
-                default: 'openai/gpt-oss-120b',
+                default: 'MiniMaxAI/MiniMax-M3.1-Flash',
                 description: 'Pick a popular model, or type any model id your Together AI account offers.',
                 freeSolo: true
             },
