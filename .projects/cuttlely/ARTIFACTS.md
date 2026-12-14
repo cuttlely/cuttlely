@@ -60,6 +60,7 @@
 ## Prebuilt Render deployment
 
 -   `render.yaml` selects the published stable application image with `runtime: image` and explicit deployment, retaining the existing service, database, disk, environment and health settings.
+-   `scripts/version-consistency.mjs` updates the pinned start, logs and stop examples in the English, Japanese and Korean READMEs. The platform introduction reads the same stable version as the website hero through `website/scripts/release-version.mjs`.
 -   `scripts/version-consistency.mjs`, its fixtures and `scripts/release.test.mjs` promote the image pin during canonical stable release preparation while preserving it for prereleases. `scripts/render-blueprint.mjs` validates the standard pin and deployment settings without requiring a local Dockerfile. These are structural checks, not publication or runtime evidence.
 -   `docs/how-to/render.md`, the native runtime/from-source guides, `docs/upgrading.md` and `CHANGELOG.md` cover version/digest selection, existing-service source conversion, retained state and execution verification. Controlled linked-pin updates require Blueprint Auto Sync disabled and reviewed Manual sync after image qualification; service auto-deploy settings do not gate Blueprint sync. Custom operator digest deployments remain separate from the repository’s standard version pin.
 
