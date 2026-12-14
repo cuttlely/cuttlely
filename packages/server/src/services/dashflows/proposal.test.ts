@@ -3,7 +3,8 @@ import harnesses from '../harnesses'
 import { withDatasetVersions } from './datasets'
 import { chatModelAsk } from '../builder/model'
 jest.mock('../builder/model', () => ({ chatModelAsk: jest.fn() }))
-jest.mock('../credentials', () => ({ __esModule: true, default: { assertCredentialInWorkspace: jest.fn() } }))
+const mockAssertCredential = jest.fn()
+jest.mock('../credentials', () => ({ __esModule: true, default: { assertCredentialInWorkspace: mockAssertCredential } }))
 jest.mock('./datasets', () => ({ withDatasetVersions: jest.fn(), datasetSchema: jest.fn(), datasetEditor: jest.fn() }))
 jest.mock('../harnesses', () => ({
     __esModule: true,
@@ -351,13 +352,11 @@ describe('Chromata guided exploration', () => {
             .mockResolvedValueOnce(JSON.stringify({ sources: [{ source: 0 }] }))
             .mockResolvedValueOnce(JSON.stringify({ title: 'Report', cards: [plan], uncovered: ['Outstanding renewals'] }))
         ;(chatModelAsk as jest.Mock).mockResolvedValue(ask)
-        const credentials = (await import('../credentials')).default
-        const { AppError } = await import('../../errors/appError')
-        ;(credentials.assertCredentialInWorkspace as jest.Mock)
+        mockAssertCredential
             .mockResolvedValueOnce(undefined)
             .mockResolvedValueOnce(undefined)
-            .mockRejectedValueOnce(new AppError(403, 'Denied'))
-        await expect(proposeDashboard(auto, 'A')).rejects.toMatchObject({ statusCode: 403 })
+            .mockRejectedValueOnce(new mockEngine.DashFlowError('Denied', 403))
+        await expect(proposeDashboard(auto, 'A')).rejects.toMatchObject({ status: 403 })
     })
 })
 
