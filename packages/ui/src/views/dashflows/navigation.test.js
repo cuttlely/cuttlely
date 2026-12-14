@@ -231,7 +231,11 @@ it('keeps unsaved edits in the dashboard view and asks before leaving them behin
     openDashboard('/dashflows/renewals')
     await screen.findByRole('heading', { name: 'Renewal dashboard' })
     fireEvent.click(screen.getByRole('button', { name: 'Edit canvas' }))
+    expect(screen.queryByRole('textbox', { name: 'Title' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Dashboard settings' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), { target: { value: 'Unfinished dashboard' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Hide settings' }))
+    expect(screen.getByRole('heading', { name: 'Unfinished dashboard' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'View dashboard' }))
     expect(confirm).not.toHaveBeenCalled()
 

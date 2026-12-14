@@ -33,7 +33,7 @@ export default function PrepareSource({ client, harness, question, onClose, onSa
         return () => {
             active = false
         }
-    }, [path])
+    }, [path, client])
     const request = async (operation) => {
         setError('')
         setBusy(

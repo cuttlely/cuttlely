@@ -192,6 +192,16 @@ export function validateDefinition(value) {
         }
         if (c.columns && (!Array.isArray(c.columns) || c.columns.length > 12 || c.columns.some((field) => !safeField(field))))
             fail('Invalid table columns.')
+        if (
+            (c.width !== undefined || c.height !== undefined) &&
+            (!Number.isInteger(c.width) ||
+                c.width < 280 ||
+                c.width > 1200 ||
+                !Number.isInteger(c.height) ||
+                c.height < 200 ||
+                c.height > 960)
+        )
+            fail('Choose a card width of 280–1200 and a height of 200–960 pixels.')
         if (c.size !== undefined && !['wide', 'full'].includes(c.size)) fail('Choose standard, wide or full card width.')
         if (c.sort && !['source', 'value-desc', 'value-asc'].includes(c.sort)) fail('Invalid display sort.')
         if (c.aggregateSql !== undefined && (!text(c.aggregateSql, 2000) || c.rowsPath || c.selectionCountPath || c.completePath))
@@ -282,6 +292,7 @@ export function validateDefinition(value) {
                   }
                 : {}),
             title: c.title.trim(),
+            ...(c.width !== undefined ? { width: c.width, height: c.height } : {}),
             ...(c.size ? { size: c.size } : {}),
             source: c.source,
             hash: c.hash,

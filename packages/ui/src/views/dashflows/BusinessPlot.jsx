@@ -287,7 +287,12 @@ export default function BusinessPlot({ card, data, inspect }) {
         <>
             {viewDetails(card, data)}
             {error && <p role='alert'>{error}</p>}
-            <div ref={el} role='img' aria-label={card.title} style={{ height: error ? 0 : 210, width: '100%' }} />
+            <div
+                ref={el}
+                role='img'
+                aria-label={card.title}
+                style={{ height: error ? 0 : 'var(--df-plot-height, 210px)', width: '100%' }}
+            />
         </>
     )
 }

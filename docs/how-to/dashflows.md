@@ -32,6 +32,12 @@ The fingerprint identifies the executed statement, not the business meaning of a
 5. Choose **Polish page** to resize tables, turn ordered daily breakdowns into trends and arrange the page. **Auto-arrange** changes positions alone. **Undo** and **Redo** keep up to 40 changes during editing. Choose a theme or **Custom brand** to set an accent color.
 6. Open **Review insights** after refreshing. Read **Data checks** for missing observations, incomplete targets, source dates and partial selections. Inspect the supporting rows before presenting. **Present** expands the reading view. Exit with **Exit presentation** or Escape.
 
+### Resize and arrange cards
+
+Open **Edit canvas**. Choose **Dashboard settings** to change the theme or refresh schedule of an existing dashboard. Drag the lower-right grip of a card to set its width and height. A size label follows the pointer, including at different zoom levels. Focus the grip and use the arrow keys to change the size in 8-pixel steps, or hold Shift for 40-pixel steps. Double-click the grip or press Home to return to automatic sizing. A drag counts as one change for **Undo**.
+
+Choose **Auto-arrange** to space cards after resizing. The canvas preserves the dimensions in pixels. Reading and presentation views adapt widths to their grids, with wider cards spanning more columns. Small screens stack the cards. **Save draft** keeps your layout. Exported layouts include the dimensions and require new source bindings on import.
+
 ### Other ways to start
 
 -   In a signed-in harness conversation, **Add to Dashflow** carries the question into the builder for up to ten minutes in the same tab. Choose the destination and review the question. The harness rebuilds the result against approved sources. A prior chat answer is never stored as a measurement.

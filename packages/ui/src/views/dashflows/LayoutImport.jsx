@@ -36,7 +36,7 @@ function parseLayout(contents) {
 
     const ids = new Set()
     const layoutCards = cards.map((card) => {
-        const { id, kind, title: cardTitle, x, y, size, page, view } = card ?? {}
+        const { id, kind, title: cardTitle, x, y, size, page, view, width, height } = card ?? {}
         if (
             !validText(id, 80) ||
             (page !== undefined && !validText(page, 48)) ||
@@ -46,11 +46,23 @@ function parseLayout(contents) {
             !validText(cardTitle) ||
             !validCoordinate(x) ||
             !validCoordinate(y) ||
+            ((width !== undefined || height !== undefined) &&
+                (!Number.isInteger(width) || width < 280 || width > 1200 || !Number.isInteger(height) || height < 200 || height > 960)) ||
             (size !== undefined && !['wide', 'full'].includes(size))
         )
             throw new Error('Each card needs a unique ID, supported chart type, title and valid canvas position.')
         ids.add(id)
-        return { id, kind, title: cardTitle, x, y, ...(page ? { page } : {}), ...(view ? { view } : {}), ...(size ? { size } : {}) }
+        return {
+            id,
+            kind,
+            title: cardTitle,
+            x,
+            y,
+            ...(width !== undefined ? { width, height } : {}),
+            ...(page ? { page } : {}),
+            ...(view ? { view } : {}),
+            ...(size ? { size } : {})
+        }
     })
     return { format, title, ...(theme ? { theme } : {}), cards: layoutCards }
 }
@@ -213,7 +225,7 @@ export default function LayoutImport({ client, harnesses, onClose, onImported })
                 if (!controller.signal.aborted) setLoading(false)
             })
         return () => controller.abort()
-    }, [harness])
+    }, [harness, client])
 
     const resetBindings = (cards) => setBindings(cards.map(({ id }) => ({ id, params: {} })))
     async function chooseFile(event) {

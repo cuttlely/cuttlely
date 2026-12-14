@@ -44,6 +44,7 @@ import './dashflows.css'
 import './studio.css'
 import BusinessView from './BusinessView'
 import ReviewThread from './ReviewThread'
+import ResizeHandle from './ResizeHandle'
 import ReuseCards from './ReuseCards'
 import { PAGE, arrange, views, themes, designPage } from './business'
 import { useDraftTools } from './useDraftTools'
@@ -70,7 +71,7 @@ export { default as SourceTable } from './SourceTable'
 import Chart from './Charts'
 import GroupedChart from './GroupedChart'
 
-const blank = { title: 'Untitled dashboard', harness: '', intervalSeconds: 0, cards: [] }
+const blank = { title: 'Untitled dashboard', theme: 'cuttlely', harness: '', intervalSeconds: 0, cards: [] }
 const cell = (v) => (v === null || v === undefined ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v))
 const date = (v) => (v ? new Date(v).toLocaleString() : 'Not refreshed')
 const path = (id) => `/dashflows/${encodeURIComponent(id)}`
@@ -130,91 +131,110 @@ const cardTypes = {
 export function DashboardCard({ data }) {
     const { card, snapshot, inspect, remove, edit } = data
     const rows = snapshot?.rows || []
+    const [resizing, setResizing] = useState(null)
+    const dimensions = (data.resize && resizing) || card
+    const custom = dimensions.width !== undefined
     const [Glyph, kindLabel] = cardTypes[card.kind] || [IconLayoutDashboard, card.kind]
     return (
-        <article className={`df-card df-card-${card.kind}`} data-size={card.size}>
-            <div className='df-card-top'>
-                <span>
-                    <Glyph size={16} aria-hidden='true' /> {views[card.view]?.[1] || kindLabel}
-                </span>
-                {data.duplicate && (
-                    <button className='nodrag df-edit' aria-label={'Duplicate ' + card.title} onClick={() => data.duplicate(card)}>
-                        ＋
-                    </button>
+        <>
+            <article
+                className={`df-card df-card-${card.kind}${custom ? ' df-custom-card' : ''}`}
+                data-size={card.size}
+                style={custom ? { '--df-card-w': dimensions.width + 'px', '--df-card-h': dimensions.height + 'px' } : undefined}
+            >
+                <div className='df-card-top'>
+                    <span>
+                        <Glyph size={16} aria-hidden='true' /> {views[card.view]?.[1] || kindLabel}
+                    </span>
+                    {data.duplicate && (
+                        <button className='nodrag df-edit' aria-label={'Duplicate ' + card.title} onClick={() => data.duplicate(card)}>
+                            ＋
+                        </button>
+                    )}
+                    {edit && (
+                        <button className='nodrag df-edit' aria-label={`Filters and settings for ${card.title}`} onClick={() => edit(card)}>
+                            <IconSettings size={15} aria-hidden='true' />
+                        </button>
+                    )}
+                    {remove && (
+                        <button className='nodrag df-remove' aria-label={`Remove ${card.title}`} onClick={() => remove(card.id)}>
+                            ×
+                        </button>
+                    )}
+                </div>
+                <h3>{card.title}</h3>
+                {card.scope && <p className='df-scope'>{card.scope}</p>}
+                {card.comparison && rows.length === 2 && snapshot?.source?.periodChange != null && (
+                    <p>
+                        Change from earlier period ·{' '}
+                        {compactMoney(snapshot.source.periodChange, card.valueField) ??
+                            formatValue(snapshot.source.periodChange, card.valueField)}
+                    </p>
                 )}
-                {edit && (
-                    <button className='nodrag df-edit' aria-label={`Filters and settings for ${card.title}`} onClick={() => edit(card)}>
-                        <IconSettings size={15} aria-hidden='true' />
-                    </button>
+                {snapshot?.source?.selection && (
+                    <p className='df-selection'>
+                        Previewing {Math.min(10, snapshot.source.selection.shown)} of {snapshot.source.selection.shown} stored opportunities
+                        · {snapshot.source.selection.total} in scope
+                    </p>
                 )}
-                {remove && (
-                    <button className='nodrag df-remove' aria-label={`Remove ${card.title}`} onClick={() => remove(card.id)}>
-                        ×
-                    </button>
+                {!snapshot ? (
+                    <div className='df-await'>Ready for its first refresh</div>
+                ) : rows.length === 0 ? (
+                    <div className='df-await'>No rows in this scope</div>
+                ) : card.view && views[card.view]?.[0] === card.kind && card.kind !== 'table' ? (
+                    <BusinessView card={card} rows={rows} inspect={(i) => inspect(card, snapshot, i)} />
+                ) : card.kind === 'metric' ? (
+                    <ExecutiveTooltip card={card} row={rows[0]} snapshot={snapshot}>
+                        <button
+                            className='df-value df-metric-button nodrag'
+                            onClick={() => inspect(card, snapshot)}
+                            aria-label={`View evidence for ${card.title}`}
+                        >
+                            <span data-exact-value={cell(rows[0][card.valueField])}>
+                                {compactMoney(rows[0][card.valueField], card.valueField) ??
+                                    formatValue(rows[0][card.valueField], card.valueField)}
+                            </span>
+                        </button>
+                    </ExecutiveTooltip>
+                ) : card.kind === 'table' ? (
+                    <SourceTable
+                        card={card}
+                        snapshot={snapshot}
+                        limit={10}
+                        rows={rows}
+                        selectedColumns={card.columns}
+                        onAccount={(_row, i) => inspect(card, snapshot, i)}
+                    />
+                ) : ['pivot', 'stacked'].includes(card.kind) ? (
+                    <GroupedChart card={card} rows={rows} snapshot={snapshot} inspect={(index) => inspect(card, snapshot, index)} />
+                ) : (
+                    <Chart card={card} rows={rows} snapshot={snapshot} inspect={(index) => inspect(card, snapshot, index)} />
                 )}
-            </div>
-            <h3>{card.title}</h3>
-            {card.scope && <p className='df-scope'>{card.scope}</p>}
-            {card.comparison && rows.length === 2 && snapshot?.source?.periodChange != null && (
-                <p>
-                    Change from earlier period ·{' '}
-                    {compactMoney(snapshot.source.periodChange, card.valueField) ??
-                        formatValue(snapshot.source.periodChange, card.valueField)}
-                </p>
+                {edit && card.review && (
+                    <Button className='nodrag' onClick={() => edit(card)}>
+                        {card.review.messages.length} review comments · {card.review.resolved ? 'Resolved' : 'Open'}
+                    </Button>
+                )}
+                {card.note && <p className='df-note'>{card.note}</p>}
+                {snapshot?.source?.observation?.last && (
+                    <small className='df-observed'>Source data through {date(snapshot.source.observation.last)}</small>
+                )}
+                {data.exportRows && snapshot && <Button onClick={data.exportRows}>Export card CSV</Button>}
+                <button className='df-evidence nodrag' disabled={!snapshot} onClick={() => inspect(card, snapshot)}>
+                    <IconShieldCheck size={16} /> {snapshot ? 'Inspect evidence' : 'Source not yet checked'} <IconArrowUpRight size={15} />
+                </button>
+            </article>
+            {data.resize && (
+                <>
+                    <ResizeHandle title={card.title} preview={setResizing} commit={data.resize} />
+                    {resizing && (
+                        <output className='df-size-readout'>
+                            {resizing.width} × {resizing.height}
+                        </output>
+                    )}
+                </>
             )}
-            {snapshot?.source?.selection && (
-                <p className='df-selection'>
-                    Previewing {Math.min(10, snapshot.source.selection.shown)} of {snapshot.source.selection.shown} stored opportunities ·{' '}
-                    {snapshot.source.selection.total} in scope
-                </p>
-            )}
-            {!snapshot ? (
-                <div className='df-await'>Ready for its first refresh</div>
-            ) : rows.length === 0 ? (
-                <div className='df-await'>No rows in this scope</div>
-            ) : card.view && views[card.view]?.[0] === card.kind && card.kind !== 'table' ? (
-                <BusinessView card={card} rows={rows} inspect={(i) => inspect(card, snapshot, i)} />
-            ) : card.kind === 'metric' ? (
-                <ExecutiveTooltip card={card} row={rows[0]} snapshot={snapshot}>
-                    <button
-                        className='df-value df-metric-button nodrag'
-                        onClick={() => inspect(card, snapshot)}
-                        aria-label={`View evidence for ${card.title}`}
-                    >
-                        <span data-exact-value={cell(rows[0][card.valueField])}>
-                            {compactMoney(rows[0][card.valueField], card.valueField) ??
-                                formatValue(rows[0][card.valueField], card.valueField)}
-                        </span>
-                    </button>
-                </ExecutiveTooltip>
-            ) : card.kind === 'table' ? (
-                <SourceTable
-                    card={card}
-                    snapshot={snapshot}
-                    limit={10}
-                    rows={rows}
-                    selectedColumns={card.columns}
-                    onAccount={(_row, i) => inspect(card, snapshot, i)}
-                />
-            ) : ['pivot', 'stacked'].includes(card.kind) ? (
-                <GroupedChart card={card} rows={rows} snapshot={snapshot} inspect={(index) => inspect(card, snapshot, index)} />
-            ) : (
-                <Chart card={card} rows={rows} snapshot={snapshot} inspect={(index) => inspect(card, snapshot, index)} />
-            )}
-            {edit && card.review && (
-                <Button className='nodrag' onClick={() => edit(card)}>
-                    {card.review.messages.length} review comments · {card.review.resolved ? 'Resolved' : 'Open'}
-                </Button>
-            )}
-            {card.note && <p className='df-note'>{card.note}</p>}
-            {snapshot?.source?.observation?.last && (
-                <small className='df-observed'>Source data through {date(snapshot.source.observation.last)}</small>
-            )}
-            {data.exportRows && snapshot && <Button onClick={data.exportRows}>Export card CSV</Button>}
-            <button className='df-evidence nodrag' disabled={!snapshot} onClick={() => inspect(card, snapshot)}>
-                <IconShieldCheck size={16} /> {snapshot ? 'Inspect evidence' : 'Source not yet checked'} <IconArrowUpRight size={15} />
-            </button>
-        </article>
+        </>
     )
 }
 DashboardCard.propTypes = { data: PropTypes.object.isRequired }
@@ -315,6 +335,8 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
     const [newPage, setNewPage] = useState('')
     const [reuse, setReuse] = useState(false)
     const [brief, setBrief] = useState(false)
+    const canvasRef = useRef(null)
+    const [settingsOpen, setSettingsOpen] = useState(!id)
     const [present, setPresent] = useState(false)
     useEffect(() => {
         if (!present) return
@@ -568,6 +590,17 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                 }
                 inspect(c, snapshot, i)
             },
+            resize:
+                editable && building && !present && !busy
+                    ? (dimensions) => {
+                          const size = dimensions?.width >= 800 ? 'full' : dimensions?.width >= 500 ? 'wide' : undefined
+                          change({
+                              cards: definition.cards.map((c) =>
+                                  c.id !== card.id ? c : { ...c, size, width: dimensions?.width, height: dimensions?.height }
+                              )
+                          })
+                      }
+                    : null,
             remove: editable && !busy ? remove : null,
             edit: editable && !present && !busy ? (card) => setEditor({ ...card, paramsText: JSON.stringify(card.params, null, 2) }) : null
         },
@@ -783,6 +816,15 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     )}
                     {editable && (
                         <Button onClick={() => setBuilding((editing) => !editing)}>{building ? 'View dashboard' : 'Edit canvas'}</Button>
+                    )}
+                    {building && editable && id && (
+                        <Button
+                            aria-expanded={settingsOpen}
+                            startIcon={<IconSettings size={16} />}
+                            onClick={() => setSettingsOpen(!settingsOpen)}
+                        >
+                            {settingsOpen ? 'Hide settings' : 'Dashboard settings'}
+                        </Button>
                     )}
                 </Box>
             )}
@@ -1032,7 +1074,10 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     Start with a GTM command center: pipeline, bookings, retention, forecast churn, risk signals and actionable accounts.
                 </Alert>
             )}
-            <section className={`df-toolbar ${!building && id ? 'df-toolbar-collapsed' : ''}`}>
+            <section
+                hidden={!!id && building && editable && !settingsOpen}
+                className={`df-toolbar ${!building && id ? 'df-toolbar-collapsed' : ''}`}
+            >
                 {published ? (
                     <span className='df-tag'>Team access · published {date(record?.publishedAt)}</span>
                 ) : (
@@ -1519,7 +1564,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     {editable && (
                         <aside className='df-palette'>
                             <h2>Card library</h2>
-                            <p>Drag or select a card, then describe what it should show.</p>
+                            <p>Drag a card onto the canvas or select one. Resize it from the lower-right corner.</p>
                             <input
                                 type='search'
                                 aria-label='Find a module'
@@ -1568,6 +1613,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                         </aside>
                     )}
                     <div
+                        ref={canvasRef}
                         className={`df-canvas ${published && compact ? 'df-stacked' : ''}`}
                         onDragOver={(e) => {
                             e.preventDefault()
@@ -1590,6 +1636,9 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                                 edges={[]}
                                 nodeTypes={nodeTypes}
                                 onInit={setFlow}
+                                onMove={(_event, { zoom }) =>
+                                    canvasRef.current?.style.setProperty('--df-grip', String(Math.max(1, Math.min(2.5, 1 / zoom))))
+                                }
                                 fitView
                                 minZoom={0.25}
                                 maxZoom={1.5}
@@ -1933,9 +1982,16 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                             <TextField
                                 label='Card width'
                                 select
-                                value={editor.size || ''}
-                                onChange={(e) => setEditor({ ...editor, size: e.target.value || undefined })}
+                                value={editor.width ? 'custom' : editor.size || ''}
+                                onChange={(e) =>
+                                    setEditor({ ...editor, width: undefined, height: undefined, size: e.target.value || undefined })
+                                }
                             >
+                                {editor.width && (
+                                    <MenuItem disabled value='custom'>
+                                        Custom · {editor.width} × {editor.height}
+                                    </MenuItem>
+                                )}
                                 <MenuItem value=''>Standard</MenuItem>
                                 <MenuItem value='wide'>Wide</MenuItem>
                                 <MenuItem value='full'>Full width</MenuItem>

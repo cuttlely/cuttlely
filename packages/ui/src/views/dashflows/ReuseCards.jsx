@@ -73,7 +73,7 @@ export default function ReuseCards({ dashboards, harness, capacity, personal, on
             <DialogActions>
                 <Button onClick={onClose}>Cancel</Button>
                 <Button variant='contained' disabled={!chosen.length || chosen.length > capacity} onClick={() => onApply(chosen)}>
-                    Copy {chosen.length} cards
+                    Copy {chosen.length} {chosen.length === 1 ? 'card' : 'cards'}
                 </Button>
             </DialogActions>
         </Dialog>

@@ -42,17 +42,23 @@ export const journeys = {
     'Explore my data': 'Suggest complementary metrics and breakdowns from the available sources, including an evidence table.'
 }
 export function arrange(cards, page) {
+    const group = cards.filter((c) => (c.page || PAGE) === page)
+    const width = (c) => c.width || (c.size === 'full' ? 860 : c.size === 'wide' ? 580 : 360)
+    // Bound the number of rows to keep even twelve tall cards within the canvas.
+    const limit = Math.max(1216, Math.ceil(group.length / 5) * (Math.max(0, ...group.map(width)) + 32))
     let y = 0,
-        x = 0
+        x = 0,
+        rowHeight = 0
     return cards.map((card) => {
         if ((card.page || PAGE) !== page) return card
-        const width = card.size === 'full' ? 3 : card.size === 'wide' ? 2 : 1
-        if (x + width > 3) {
+        if (x && x + width(card) > limit) {
             x = 0
-            y += 480
+            y += rowHeight + 32
+            rowHeight = 0
         }
-        const positioned = { ...card, x: x * 416, y }
-        x += width
+        const positioned = { ...card, x, y }
+        x += width(card) + 32
+        rowHeight = Math.max(rowHeight, card.height || 448)
         return positioned
     })
 }
@@ -160,7 +166,7 @@ export function designPage(cards, page, snapshots = []) {
                 rows.every((r, i) => /^\d{4}-\d{2}-\d{2}/.test(r[c.labelField]) && (!i || r[c.labelField] > rows[i - 1][c.labelField]))
             const kind = c.kind === 'bar' && !c.view && !c.comparison && temporal ? 'trend' : c.kind
             const size = kind === 'table' ? 'full' : kind === 'pivot' || rows.length > 12 ? 'wide' : undefined
-            return { ...c, kind, size }
+            return { ...c, kind, size: c.width ? c.size : size }
         }),
         page
     )

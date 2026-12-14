@@ -102,3 +102,13 @@ it('compares month pairs by group without treating missing rows as zeros or addi
     expect(movementByGroup(grouped, [...pairs, pairs[0]])).toBeNull()
     expect(movementByGroup(grouped, [pairs[0], { ...pairs[1], month: '2025-12' }])).toBeNull()
 })
+
+it('keeps large custom cards apart and within canvas bounds on a crowded page', () => {
+    const tiles = Array.from({ length: 12 }, (_, i) => ({ ...card, id: String(i), width: 1200, height: 960 }))
+    const grid = designPage(tiles, 'Overview')
+    for (const a of grid) {
+        expect(a.x).toBeLessThanOrEqual(5000)
+        expect(a.y).toBeLessThanOrEqual(5000)
+        for (const b of grid) if (a !== b) expect(Math.abs(a.x - b.x) >= 1200 || Math.abs(a.y - b.y) >= 960).toBe(true)
+    }
+})

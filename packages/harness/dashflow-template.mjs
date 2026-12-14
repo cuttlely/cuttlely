@@ -6,12 +6,13 @@ export function layoutTemplate(definition) {
         format: 'cuttlely.dashflow-layout.v1',
         title: definition.title,
         ...(definition.theme ? { theme: definition.theme } : {}),
-        cards: definition.cards.map(({ id, kind, title, x, y, size, page, view }) => ({
+        cards: definition.cards.map(({ id, kind, title, x, y, size, page, view, width, height }) => ({
             id,
             kind,
             title,
             x,
             y,
+            ...(width !== undefined || height !== undefined ? { width, height } : {}),
             ...(page ? { page } : {}),
             ...(view ? { view } : {}),
             ...(size ? { size } : {})
@@ -31,7 +32,7 @@ export function bindLayoutTemplate(layout, harness, bindings, sources) {
     const ids = new Set()
     const bound = new Map(bindings.map((b) => [b?.id, b]))
     const catalog = new Map(sources.map((s) => [s.key, s]))
-    const cards = layout.cards.map(({ id, kind, title, x, y, size, page, view }) => {
+    const cards = layout.cards.map(({ id, kind, title, x, y, size, page, view, width, height }) => {
         const binding = bound.get(id)
         const source = catalog.get(binding?.source)
         if (!source || ids.has(id) || !kinds.has(kind) || !coordinate(x) || !coordinate(y))
@@ -43,6 +44,7 @@ export function bindLayoutTemplate(layout, harness, bindings, sources) {
             title,
             x,
             y,
+            ...(width !== undefined || height !== undefined ? { width, height } : {}),
             ...(page ? { page } : {}),
             ...(view ? { view } : {}),
             ...(size ? { size } : {}),

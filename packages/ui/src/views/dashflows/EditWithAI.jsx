@@ -28,7 +28,11 @@ function applyEdits(definition, edits) {
         else {
             const card = { ...cards[target], [field]: value }
             if (field === 'kind' && value !== cards[target].kind) delete card.view
-            if (field === 'size' && value === 'standard') delete card.size
+            if (field === 'size') {
+                delete card.width
+                delete card.height
+                if (value === 'standard') delete card.size
+            }
             cards[target] = card
         }
     }
