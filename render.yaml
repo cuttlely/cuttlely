@@ -70,7 +70,8 @@ services:
             value: 0.0.0.0
           - key: CUTTLELY_NATIVE_ROLE_POLICY
             value: on-demand
-          # Runtime heap only. The image build uses a larger heap, then resets it.
+          # Runtime heap only. Remove NODE_OPTIONS to use CUTTLELY_MEMORY_TARGET_MB
+          # or auto (65% of container memory). The image build has its own heap.
           - key: NODE_OPTIONS
             value: --max-old-space-size=4096
           - key: DATABASE_TYPE

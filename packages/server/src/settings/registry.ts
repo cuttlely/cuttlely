@@ -199,6 +199,20 @@ export const SETTINGS: SettingDef[] = [
         risk: 'medium'
     },
 
+    {
+        key: 'CUTTLELY_MEMORY_TARGET_MB',
+        section: 'advanced',
+        group: 'Memory',
+        label: 'Server heap memory target',
+        help: 'Restart to apply. Auto uses about 65% of container or machine memory; the harness, executor broker and Python children share that memory. Enter a whole number of MB at least 512. A host NODE_OPTIONS heap wins; explicit targets are clamped to the detected memory limit.',
+        type: 'select',
+        options: [{ value: 'auto', label: 'Auto (65% of available memory)' }],
+        custom: { label: 'Memory in MB', placeholder: 'At least 512' },
+        defaultLabel: 'Auto (65% of available memory)',
+        defaultValue: 'auto',
+        risk: 'medium'
+    },
+
     // Sign-in & identity
     {
         key: 'CUTTLELY_LOCAL_ADMIN',

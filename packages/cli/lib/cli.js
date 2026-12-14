@@ -373,8 +373,6 @@ export function containerRunArgs({ image, port, envFile }) {
         '-e',
         `PORT=${port}`,
         '-e',
-        'NODE_OPTIONS=--max-old-space-size=2048',
-        '-e',
         `DATABASE_PATH=${DATA_DIR}/data`,
         '-e',
         `SECRETKEY_PATH=${DATA_DIR}/data`,

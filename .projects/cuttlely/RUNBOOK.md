@@ -1,3 +1,9 @@
+## Server heap memory target
+
+Use **Admin → Server Settings → Advanced → Memory** to save `CUTTLELY_MEMORY_TARGET_MB` (`auto` or whole MB at least 512), then restart to apply. The host target wins over a saved value; a host `NODE_OPTIONS` heap flag wins over both and remains untouched. Auto uses about 65% of detected container or machine memory with a 512 MB floor; explicit targets are clamped to the detected limit. The log records chosen MB and source. Invalid settings use auto with a warning; helper failure leaves Node options unchanged. Render's Blueprint still sets a host heap, so removing that declaration is an operator action. Each worker has its own ceiling: budget for all worker processes plus native allocations in a shared container. See [Docker heap sizing](../../docs/how-to/docker.md#server-heap-memory).
+
+Focused checks: `node --test scripts/memory-target.test.mjs scripts/memory-target-launch.test.mjs`, server Jest `src/settings/memory-target.test.ts` and `src/settings/startup-options.test.ts`, and UI Jest `src/views/serversettings/SettingField.test.js`. The launcher fixtures use stand-in processes and establish no built-image boot or memory soak. Follow D137/D138 for exact-head CI and separate merge integration.
+
 ## Checking self-host setup and the GRASP sales sample
 
 The published `cuttlely` npm package is a Docker launcher. With Node 20 or newer and Docker running, use `npx cuttlely@2.1.1 start`, read the first-account setup link with `npx cuttlely@2.1.1 logs`, and stop with `npx cuttlely@2.1.1 stop`. Start again with the same command and volume. A host without Docker can follow the Node 24 source guide. The new self-host guide also documents first-owner hash redirection; merge these instructions after the restart and hash-password fixes for [#651](https://github.com/cuttlely/cuttlely/issues/651) and [#650](https://github.com/cuttlely/cuttlely/issues/650).

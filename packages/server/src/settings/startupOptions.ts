@@ -28,12 +28,14 @@ function whereOf(setting: SettingDef): string {
 }
 
 function rangeOf(setting: SettingDef): string {
+    if (setting.key === 'CUTTLELY_MEMORY_TARGET_MB') return 'auto or >= 512'
     if (hidden(setting)) return '—'
     if (setting.type === 'number' && setting.min !== undefined && setting.max !== undefined) return `${setting.min} to ${setting.max}`
     return '—'
 }
 
 function unitOf(setting: SettingDef): string {
+    if (setting.key === 'CUTTLELY_MEMORY_TARGET_MB') return 'MB'
     if (hidden(setting)) return '—'
     if (setting.runtime && setting.type === 'switch') return 'boolean'
     if (setting.type === 'number' && setting.unit) return setting.unit
@@ -101,6 +103,8 @@ export function renderStartupOptionsDoc(): string {
         'A secret setting and every host-only key are named here and marked **not shown**. The table does not include the value, a default that would be the value, a length, a hash, a token, a key, or a connection string. The API follows the same rule: a secret is omitted from the response, and a host-only row is `key`, `set`, `source`, and `readOnly`.',
         '',
         '**Where it can be set** is the host and then Server settings, except time limits marked `limit`, `CUTTLELY_HISTORY_KEEP`, and invite and mail settings, where a saved value wins over the host. Fixed display fields read no environment variable and cannot be saved. `SMTP_PASSWORD` and the other host-only keys can be set only on the host. **Restart** is No for live limits, runtime settings that apply on the next use, and fixed display fields. Restart limits say “Restart to apply.” in their help and appear in the pending restart banner; saving never stops running work. Every other option applies at the next start.',
+        '',
+        'The server heap target is `CUTTLELY_MEMORY_TARGET_MB`: `auto` (default) or a whole number of MB at least 512, applied on restart. A host `NODE_OPTIONS` heap flag wins; otherwise explicit targets are clamped to detected memory and auto uses about 65% with a 512 MB floor. [Server heap memory](../how-to/server-settings.md#server-heap-memory-target).',
         '',
         'Publish checks on chatflows and agentflows use `CUTTLELY_CHECK_CONCURRENCY` (1 to 8, default 2). Harness checks always run one question at a time because the questions share a Try profile.',
         '',

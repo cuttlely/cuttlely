@@ -208,6 +208,10 @@ test('start pulls the version tag, publishes the README port, and opens the brow
     assert.ok(calls[4].args.includes(`${VOLUME_NAME}:${DATA_DIR}`))
     assert.ok(calls[4].args.includes(`${DEFAULT_PORT}:${DEFAULT_PORT}`))
     assert.ok(calls[4].args.includes('CUTTLELY_INSTALL=docker'))
+    assert.equal(
+        calls[4].args.some((arg) => arg.startsWith('NODE_OPTIONS=')),
+        false
+    )
     assert.equal(fetched.length, 1)
     assert.equal(fetched[0].url, `http://127.0.0.1:${DEFAULT_PORT}/api/v1/ping`)
     assert.equal(fetched[0].init.redirect, 'manual')
