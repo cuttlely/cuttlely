@@ -157,12 +157,20 @@ test('the regional example reconciles to the tutorial and retains the zero-value
     assert.equal((demo.match(/<li\b/g) || []).length, 5)
 })
 
-test('the product preview comes before installation on mobile, and example code retains its copy targets', (t) => {
+test('the hero keeps setup and release links below Get Started, and example code retains its copy targets', (t) => {
     const file = path.join(site, 'dist/index.html')
     if (!fs.existsSync(file)) return t.skip('build the website to check the homepage')
     const html = fs.readFileSync(file, 'utf8')
-    const preview = html.indexOf('name="product-screen"')
-    assert.ok(preview > 0 && preview < html.indexOf('id="cl-hero-npx"'))
+    const pitch = html.match(/class="home-pitch"([\s\S]*?)class="home-renewals"/)?.[1]
+    assert.ok(pitch)
+    const start = pitch.indexOf('href="/quickstart/?ref=home-hero"')
+    const install = pitch.indexOf('id="cl-hero-npx"')
+    const release = pitch.indexOf('data-release-version=')
+    assert.ok(start >= 0 && start < install && install < release)
+    assert.ok(pitch.includes('data-copy-target="cl-hero-npx"'))
+    assert.ok(pitch.includes('href="/changelog/"'))
+    assert.ok(pitch.includes('href="/docs/upgrading/"'))
+    assert.equal(html.match(/id="cl-hero-npx"/g)?.length, 1)
     for (const label of ['Request', 'Response']) {
         assert.ok(html.includes(`data-copy-target="code-${label}"`))
         assert.ok(html.includes(`id="code-${label}"`))

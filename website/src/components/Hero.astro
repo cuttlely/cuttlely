@@ -35,6 +35,19 @@ const chapters = [
                     Watch the walkthroughs
                 </a>
             </div>
+            <div class="home-setup">
+                <div class="home-install" role="group" aria-label="Start Cuttlely with one command">
+                    <code id="cl-hero-npx"><span aria-hidden="true">$ </span>npx cuttlely start</code>
+                    <CopyButton target="cl-hero-npx" label="Copy the command npx cuttlely start" />
+                </div>
+                <small>Node 20+ and Docker · <a href="/quickstart/?ref=home-hero#docker-not-running">Docker not running?</a></small>
+                {Number(version.split('.')[0]) < 2 && <p>The command installs the published release.</p>}
+            </div>
+            <div class="home-news">
+                <span><strong data-release-version={version}>New in {version}:</strong> {releaseHeadline(version)}</span>
+                <a href="/changelog/">Release notes</a>
+                <a href="/docs/upgrading/">Upgrade guide</a>
+            </div>
         </div>
         <div class="home-renewals">
             <RenewalReview />
@@ -52,18 +65,4 @@ const chapters = [
         <RegionalSalesExample />
     </details>
     <ProductPreview />
-    <div class="home-setup">
-        <div class="home-install" role="group" aria-label="Start Cuttlely with one command">
-            <code id="cl-hero-npx"><span aria-hidden="true">$ </span>npx cuttlely start</code>
-            <CopyButton target="cl-hero-npx" label="Copy the command npx cuttlely start" />
-        </div>
-        <small>Node 20+ and Docker · <a href="/quickstart/?ref=home-hero#docker-not-running">Docker not running?</a></small>
-        {Number(version.split('.')[0]) < 2 && <p>The command installs the published release.</p>}
-    </div>
-    <div class="home-news">
-        <strong data-release-version={version}>New in {version}:</strong>
-        <span>{releaseHeadline(version)}</span>
-        <a href="/changelog/">Release notes</a>
-        <a href="/docs/upgrading/">Upgrade guide</a>
-    </div>
 </section>
