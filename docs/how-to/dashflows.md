@@ -116,9 +116,17 @@ Draft recovery uses tab storage for up to 24 hours, scoped to the signed-in user
 
 With export permission, use **Print / PDF** or **PowerPoint** in the meeting brief. Each slide contains a finding and its scope. For a personal dashboard with weekly refresh, **Email my account** can send a sign-in link after successful scheduled refreshes. Threshold delivery requires a numeric metric at or above the configured limit. Email requires server SMTP and goes only to the owner. It contains no data rows. Manual refresh does not send a scheduled email.
 
+## Add a chart in your own words
+
+On a harness dashboard, choose **Add card** and enter “Show revenue at risk by region as a donut chart.” Choose **Preview card**. You can also ask for the chart in **Edit with AI** and choose **Preview edits**. Either path shows one proposed card.
+
+Grasp uses the harness’s default chat model to interpret the request. The model sees page titles and approved source descriptions and field names. Source rows, SQL and existing input values stay out of the model prompt. If the page already has a matching measure, Grasp can reuse its calculation and inputs. It can also check another approved query. A watchlist of the top deals is insufficient to establish total exposure.
+
+If the time window is unclear, enter the period in **Your answer** and preview again. Check the chart and expand **How this is calculated**. Choose **Add to dashboard** to keep the card in the current draft. **Save & load data** refreshes it and makes the supporting records available. A draft preview is temporary and stays out of publications.
+
 ## Build with a wizard, a visual measure, or SQL
 
-Choose **Add card with wizard**, find a tested dataset by name or specialist, name the card, and select its scope and display. **Preview data** returns up to 20 rows and the total returned row count after validation. An editor with harness editing access can open the source SQL editor to test and publish a parameterized PostgreSQL query through the existing harness workflow.
+On a harness dashboard, choose **Add card** → **Set up manually**. On a file dashboard choose **Add card with wizard**. Find a tested dataset by name or specialist, name the card, and select its scope and display. **Preview data** returns up to 20 rows and the total returned row count after validation. An editor with harness editing access can open the source SQL editor to test and publish a parameterized PostgreSQL query through the existing harness workflow.
 
 ### Reusable SQL datasets
 
@@ -269,7 +277,7 @@ Check the preview, including any omitted items. Expand **How this is calculated*
 
 **Use GTM command center** checks the template before adding cards. For an approved query saved without column metadata, the server reads the field names and types from PostgreSQL during preview, save and refresh. The original approval stays unchanged. If no card can be verified, check the connection and query inputs. A changed or expired approval still needs review by the harness owner.
 
-For a dashboard with cards, choose **Edit with AI**. Describe the change, for example “Make Sales by region full width and switch to the Office theme.” You can rename the dashboard or cards, resize or remove a card, and switch compatible charts to a bar chart or trend line. **Preview edits** shows each affected card and its proposed change. **Apply to draft** updates the open editor. Use **Save draft** to keep the edits. To propose additional cards from tested datasets, choose **Add cards with AI** inside the same dialog.
+For a dashboard with cards, choose **Edit with AI**. Describe the change, for example “Make Sales by region full width and switch to the Office theme.” You can rename the dashboard or cards, resize or remove a card, and switch compatible charts to a bar chart or trend line. **Preview edits** shows each affected card and its proposed change. **Apply to draft** updates the open editor. Use **Save draft** to keep the edits. To propose additional cards from tested datasets, choose **Plan multiple cards** inside the same dialog.
 
 For manual design, choose **Scatter plot** and bind two numeric axes, or **Pipeline stages** with a stage label and a nonnegative measure in the desired source order. A pipeline displays observed values at each stage. For a median trend, choose a trend line, select **MEDIAN**, and group by a period column such as an ISO month. Each point uses the median of the non-null observations in its period. Hover or focus a chart mark for details and select it to open the evidence flyout.
 

@@ -43,6 +43,7 @@ const source = {
     specialist: 'analyst',
     columns: [
         { name: 'acv', type: 'numeric' },
+        { name: 'risk_acv', type: 'numeric' },
         { name: 'region', type: 'text' }
     ]
 }
@@ -116,11 +117,21 @@ const grouped = {
     scope: 'SUM(acv) by region over the selected dataset and parameters',
     aggregateSql: 'SELECT region, SUM(acv) AS sum_acv FROM source GROUP BY region'
 }
+const atRisk = {
+    ...grouped,
+    id: 'at-risk',
+    kind: 'donut',
+    title: 'Revenue at risk by region',
+    scope: 'At-risk renewal ACV by region',
+    valueField: 'sum_risk_acv',
+    aggregateSql: 'SELECT region, SUM(risk_acv) AS sum_risk_acv FROM source GROUP BY region'
+}
 const accounts = ['Larkspur', 'Orchard', 'Northwind', 'Silverpine', 'Beacon', 'Wildwood']
 const records = accounts.map((account, i) => ({
     account,
     region: ['Americas', 'Europe', 'Americas', 'Asia Pacific', 'Europe', 'Americas'][i],
     acv: [960000, 640000, 575000, 445000, 380000, 200000][i],
+    risk_acv: [960000, 640000, 0, 0, 0, 0][i],
     risk_radar: ['High', 'Critical', 'Moderate', 'Low', 'Low', 'Low'][i],
     next_step: ['Confirm scope', 'Escalate review', 'Verify timeline', 'Prepare quote', 'Schedule call', 'Issue terms'][i],
     owner: ['Alex', 'Sam', 'Robin', 'Cameron', 'Jordan', 'Casey'][i]
@@ -142,7 +153,10 @@ function snapshot(card) {
                   const matching = input.filter((r) => r[card.labelField] === region)
                   return {
                       ...(region ? { region } : {}),
-                      [card.valueField]: card.valueField === 'row_count' ? matching.length : matching.reduce((a, r) => a + r.acv, 0)
+                      [card.valueField]:
+                          card.valueField === 'row_count'
+                              ? matching.length
+                              : matching.reduce((a, r) => a + (card.valueField === 'sum_risk_acv' ? r.risk_acv : r.acv), 0)
                   }
               })
     return {
@@ -211,7 +225,8 @@ await page.route('**/api/v1/**', async (route) => {
         const body = req.postDataJSON()
         requests.push(body)
         const breakdown = body.mode === 'breakdown'
-        const chosen = breakdown ? [grouped] : cards
+        const adding = body.mode === 'card'
+        const chosen = adding ? [atRisk] : breakdown ? [grouped] : cards
         await wait(breakdown ? 900 : 1750)
         json = {
             definition: {
@@ -222,7 +237,7 @@ await page.route('**/api/v1/**', async (route) => {
             },
             previews: previews(chosen),
             schemas: [source, monthly],
-            ...(!breakdown
+            ...(!breakdown && !adding
                 ? {
                       assistedBy: 'exploratory_analyst',
                       unavailable: ['Legacy risk feed'],
@@ -329,6 +344,34 @@ try {
         .getByRole('heading', { name: 'Total ACV by region' })
         .evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'smooth' }))
     await beat('finish', 'Compare the regional totals and inspect any bar to verify its inputs.', 3800)
+    if (!output) {
+        await click(button('Add card'))
+        const prompt = 'Add a donut graph of revenue at risk by region'
+        await page.getByLabel('What should this card show?').fill(prompt)
+        await click(button('Preview card'))
+        const donutChart = page.getByRole('group', { name: atRisk.title })
+        await donutChart.waitFor()
+        assert.equal(requests.at(-1).question, prompt)
+        assert.equal(requests.at(-1).page.cards.length, 6)
+        assert.doesNotMatch(JSON.stringify(requests.at(-1)), /Larkspur|evidenceRows/)
+        await page.getByRole('dialog').locator('.df-chart-legend button').last().hover()
+        const tip = page.getByRole('tooltip').filter({ hasText: 'Asia Pacific' })
+        await tip.waitFor()
+        assert.equal(await tip.evaluate((el) => getComputedStyle(el).pointerEvents), 'none')
+        await click(button('Add to dashboard'))
+        await page.getByText(/Draft preview · Save/).waitFor()
+        assert.equal(writes.length, 4)
+        assert.match(await donutChart.textContent(), /\$1\.6m/)
+        const refreshed = page.waitForResponse((r) => r.url().endsWith('/review/refresh'))
+        await click(button('Save & load data'))
+        await refreshed
+        await page.reload()
+        await donutChart.waitFor()
+        assert.equal(draft.definition.cards.length, 7)
+        assert.equal(draft.definition.cards.at(-1).aggregateSql, atRisk.aggregateSql)
+        assert.doesNotMatch(JSON.stringify(draft.definition), /Larkspur|previews|evidenceRows/)
+        assert.deepEqual(writes.slice(4), ['/dashflows/review', '/dashflows/review/refresh'])
+    }
     assert.deepEqual(errors, [])
     process.stdout.write('Passed discovery, specialist review, revision, restore, personal save, evidence, alerts and pinned breakdown.\n')
 } finally {

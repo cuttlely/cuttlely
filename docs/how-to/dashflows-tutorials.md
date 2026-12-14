@@ -4,7 +4,7 @@ Build a regional sales dashboard, change its layout in plain language, and follo
 
 | If you are…                          | Start here                                                            | What you need                                                                 |
 | ------------------------------------ | --------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| An author with a spreadsheet | [Try the sample file](#try-the-sample-file) | Dashboard design access |
+| An author with a spreadsheet         | [Try the sample file](#try-the-sample-file)                           | Dashboard design access                                                       |
 | A first-time author                  | [Build a chart with the wizard](#build-a-chart-with-the-wizard)       | Dashboard design access and the tested **Sales reporting rows** dataset       |
 | An author using AI                   | [Design or edit in plain language](#design-or-edit-in-plain-language) | Design access and a configured chat model on the team's harness               |
 | A dashboard reader                   | [Inspect a published number](#inspect-a-published-number)             | View access, the team link, and inclusion in its audience                     |
@@ -36,7 +36,7 @@ Use a harness with an approved renewal list, monthly exposure, recorded risk and
 ## Build a chart with the wizard
 
 1. Open **Grasp → Open Dashflows**. In the classic sidebar choose **Dashflows**. Start a new dashboard, choose **Edit canvas**, select the harness containing **Sales reporting rows**, and give the dashboard a title such as **Regional sales**. Keep team ownership if you intend to publish to your team.
-2. Choose **Add card with wizard**, select **Sales reporting rows · v1**, and choose **Next**. Enter **Guided regional totals** as the card title, **Won new ACV from January through September 2026** as the business scope, and **Bar chart** as the display. The dataset below supplies the date and stage filters. The scope label describes them.
+2. Choose **Add card** → **Set up manually**, select **Sales reporting rows · v1**, and choose **Next**. Enter **Guided regional totals** as the card title, **Won new ACV from January through September 2026** as the business scope, and **Bar chart** as the display. The dataset below supplies the date and stage filters. The scope label describes them.
 3. Choose **Configure fields and filters**. Under **Calculate a measure**, select **SUM** for Calculation, **new_acv** for Measure column, and **region** for Group by. Choose **Apply calculation**, then **Add to canvas**.
 4. Choose **Save draft**, then **Refresh**. When the refresh finishes, choose **View dashboard** if the canvas is open. Check the four values below. The bars can appear in a different order.
 
@@ -61,7 +61,7 @@ To add a headline total, repeat the wizard with **Key metric**, **SUM**, and **n
 
 ![AI edit preview showing a card resize, rename and theme change before application](../images/dashflows-edit-preview.png)
 
-Choose **Cancel** to discard the proposal, or **Apply to draft** to see it in your editor. **Save draft** keeps the changes after reload. For a new calculation, use the card editor or **Add cards with AI**. For layout edits, the model receives your request, titles and display settings.
+Choose **Cancel** to discard the proposal, or **Apply to draft** to see it in your editor. **Save draft** keeps the changes after reload. For one new chart, type the request directly into **Edit with AI** or [choose **Add card**](./dashflows.md#add-a-chart-in-your-own-words). For several, choose **Plan multiple cards**. For layout edits, the model receives your request, titles and display settings.
 
 ## Inspect a published number
 

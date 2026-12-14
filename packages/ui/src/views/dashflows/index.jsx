@@ -46,7 +46,7 @@ import BusinessView from './BusinessView'
 import ReviewThread from './ReviewThread'
 import ResizeHandle from './ResizeHandle'
 import ReuseCards from './ReuseCards'
-import { PAGE, arrange, views, themes, designPage } from './business'
+import { PAGE, arrange, cardPosition, views, themes, designPage } from './business'
 import { useDraftTools } from './useDraftTools'
 import Briefing from './Briefing'
 import PrepareSource from './PrepareSource'
@@ -55,7 +55,7 @@ import EditWithAI from './EditWithAI'
 import Attention from './Attention'
 import FileDashboard from './FileDashboard'
 import DashboardLaunch from './DashboardLaunch'
-import AssistedDashboard from './AssistedDashboard'
+import AssistedDashboard, { CardSample } from './AssistedDashboard'
 import GuidedCard, { chartLabels } from './GuidedCard'
 import LayoutImport from './LayoutImport'
 import PublishedDashboards from './PublishedDashboards'
@@ -134,6 +134,10 @@ const cardTypes = {
 
 export function DashboardCard({ data }) {
     const { card, snapshot, inspect, remove, edit } = data
+    const element = useRef(null)
+    useEffect(() => {
+        if (data.sample && !element.current?.closest('.react-flow')) element.current?.scrollIntoView?.({ block: 'center' })
+    }, [data.sample])
     const rows = snapshot?.rows || []
     const [resizing, setResizing] = useState(null)
     const dimensions = (data.resize && resizing) || card
@@ -142,6 +146,7 @@ export function DashboardCard({ data }) {
     return (
         <>
             <article
+                ref={element}
                 className={`df-card df-card-${card.kind}${custom ? ' df-custom-card' : ''}`}
                 data-size={card.size}
                 style={custom ? { '--df-card-w': dimensions.width + 'px', '--df-card-h': dimensions.height + 'px' } : undefined}
@@ -187,7 +192,12 @@ export function DashboardCard({ data }) {
                         · {snapshot.source.selection.total} in scope
                     </p>
                 )}
-                {!snapshot ? (
+                {!snapshot && data.sample ? (
+                    <div className='nodrag nowheel'>
+                        <small>Draft preview · Save &amp; load data for evidence</small>
+                        <CardSample card={card} preview={data.sample} />
+                    </div>
+                ) : !snapshot ? (
                     <div className='df-await'>Ready for its first refresh</div>
                 ) : rows.length === 0 ? (
                     <div className='df-await'>No rows in this scope</div>
@@ -230,9 +240,12 @@ export function DashboardCard({ data }) {
                     <small className='df-observed'>Source data through {date(snapshot.source.observation.last)}</small>
                 )}
                 {data.exportRows && snapshot && <Button onClick={data.exportRows}>Export card CSV</Button>}
-                <button className='df-evidence nodrag' disabled={!snapshot} onClick={() => inspect(card, snapshot)}>
-                    <IconShieldCheck size={16} /> {snapshot ? 'Inspect evidence' : 'Source not yet checked'} <IconArrowUpRight size={15} />
-                </button>
+                {(!data.sample || snapshot) && (
+                    <button className='df-evidence nodrag' disabled={!snapshot} onClick={() => inspect(card, snapshot)}>
+                        <IconShieldCheck size={16} /> {snapshot ? 'Inspect evidence' : 'Source not yet checked'}{' '}
+                        <IconArrowUpRight size={15} />
+                    </button>
+                )}
             </article>
             {data.resize && (
                 <>
@@ -344,6 +357,8 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
     const [preview, setPreview] = useState(null)
     const [scoping, setScoping] = useState(false)
     const [transferTo, setTransferTo] = useState(null)
+    // Local previews are deliberately separate from saved definitions and evidence.
+    const [samples, setSamples] = useState(new Map())
     const [wizard, setWizard] = useState(false)
     const [loadOnSave, setLoadOnSave] = useState(false)
     const [assisted, setAssisted] = useState(false)
@@ -380,6 +395,17 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
     const current = pages.includes(page) || page === newPage ? page : pages[0] || PAGE
     const pageCards = definition.cards.filter((c) => (c.page || PAGE) === current)
     const capacity = Math.min(12 - pageCards.length, 36 - definition.cards.length)
+    const cardPage = {
+        title: definition.title,
+        cards: pageCards.map((c) => ({
+            title: c.title,
+            source: c.source,
+            hash: c.hash,
+            params: c.params || {},
+            aggregateSql: c.aggregateSql,
+            nested: Boolean(c.rowsPath || c.lookup || c.comparison || c.selectionCountPath)
+        }))
+    }
     const restore = (d) => {
         setDefinition(d)
         setDirty(true)
@@ -407,6 +433,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             setConflict(null)
             edited.current = false
             setRecord(value)
+            setSamples(new Map())
             setViewKey(null)
             setFilters({})
             setPublishPublic(canShare && !value.definition.audience && !!value.publicToken)
@@ -470,6 +497,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
         setSources([])
         setHarnesses([])
         setDefinition(blank)
+        setSamples(new Map())
         setAssisted(false)
         setImportingLayout(false)
         setLoadOnSave(false)
@@ -615,6 +643,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
         position: { x: card.x, y: card.y },
         data: {
             card,
+            sample: editable && !viewKey && !filters[card.filterField] ? samples.get(card) : undefined,
             snapshot: filterCardSnapshot(
                 card,
                 displayedSnapshot?.cards.find((s) => s.cardId === card.id),
@@ -1043,8 +1072,13 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                 {!launch && (
                     <div className='df-actions'>
                         {editable && (
-                            <Button disabled={busy || !sources.length || !capacity} onClick={() => setWizard(true)}>
-                                Add card with wizard
+                            <Button
+                                startIcon={<IconPlus size={17} />}
+                                variant='outlined'
+                                disabled={busy || !sources.length || !capacity}
+                                onClick={() => (fileBoard ? setWizard(true) : setAssisted({ single: true, question: '' }))}
+                            >
+                                {fileBoard ? 'Add card with wizard' : 'Add card'}
                             </Button>
                         )}
                         {editable && !fileBoard && (
@@ -1614,7 +1648,12 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                         setSources(data.sources)
                         setPrepare(null)
                         const key = 'ds_' + saved.datasetId.replaceAll('-', '') + '_v' + saved.version
-                        setAssisted({ question, placement: prepare?.placement, preferred: 'dataset_' + key + ':0:' + key })
+                        setAssisted({
+                            question,
+                            single: prepare?.single,
+                            placement: prepare?.placement,
+                            preferred: 'dataset_' + key + ':0:' + key
+                        })
                         setNotice('Tested source saved. Review your request to use it.')
                     }}
                 />
@@ -1890,7 +1929,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                                     <p>
                                         {definition.harness
                                             ? sources.length
-                                                ? 'Choose a visualization from the card library or start with the wizard.'
+                                                ? 'Choose Add card and describe the chart you want, or drag a visualization here.'
                                                 : 'Select a harness with a tested data source.'
                                             : 'Select a harness to see its available data sources.'}
                                     </p>
@@ -2028,7 +2067,9 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     key={id || definition.harness}
                     definition={definition}
                     onClose={() => setAssisted(false)}
-                    onAdd={capacity > 0 && sources.length ? () => setAssisted('create') : undefined}
+                    page={capacity > 0 && sources.length ? cardPage : undefined}
+                    onAdd={(question, proposal) => setAssisted({ single: true, question, ...proposal })}
+                    onBuild={(question) => setAssisted({ question })}
                     onUse={(patch) => {
                         change(patch)
                         setAssisted(false)
@@ -2042,6 +2083,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                 assisted?.question !== undefined) &&
                 editable && (
                     <AssistedDashboard
+                        page={assisted?.single || (assisted?.placement && pageCards.length) ? cardPage : undefined}
                         cardKind={assisted?.placement?.kind}
                         guided={assisted?.guided}
                         breakdown={assisted?.breakdown}
@@ -2052,12 +2094,17 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                             canPrepare
                                 ? (q) => {
                                       setAssisted(false)
-                                      setPrepare({ question: q, placement: assisted.placement })
+                                      setPrepare({ question: q, placement: assisted.placement, single: assisted.single })
                                   }
                                 : undefined
                         }
                         onManual={
-                            assisted?.placement
+                            assisted?.single
+                                ? () => {
+                                      setAssisted(false)
+                                      setWizard(true)
+                                  }
+                                : assisted?.placement
                                 ? () => {
                                       setEditor(assisted.placement)
                                       setAssisted(false)
@@ -2068,13 +2115,18 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                         key={definition.harness}
                         harness={definition.harness}
                         sources={sources}
-                        maxCards={assisted?.placement ? 1 : capacity}
+                        maxCards={assisted?.single || assisted?.placement ? 1 : capacity}
                         onClose={() => setAssisted(false)}
                         allowPersonalSave={launch && !drafts.backup}
                         saveError={launch ? error : undefined}
                         saving={busy}
-                        onUse={(proposal, schemas, personalSave) => {
-                            if (proposal.harness !== definition.harness || proposal.cards.length > capacity) return
+                        onUse={(proposal, schemas, personalSave, sample) => {
+                            if (
+                                proposal.harness !== definition.harness ||
+                                proposal.cards.length > capacity ||
+                                (assisted?.single && proposal.cards.length !== 1)
+                            )
+                                return
                             if (schemas) {
                                 setSources((current) =>
                                     current.map((s) => {
@@ -2092,10 +2144,15 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                                 x: assisted?.placement?.x ?? ((pageCards.length + i) % 2) * 400,
                                 y: assisted?.placement?.y ?? Math.floor((pageCards.length + i) / 2) * 370
                             }))
+                            if (assisted?.single) Object.assign(cards[0], cardPosition(pageCards))
                             const patch = {
                                 cards: [...definition.cards, ...(launch ? arrange(cards, current) : cards)],
-                                ...(!assisted?.breakdown && !assisted?.placement && proposal.theme ? { theme: proposal.theme } : {}),
-                                ...(!assisted?.breakdown && definition.title === blank.title ? { title: proposal.title } : {})
+                                ...(!assisted?.single && !assisted?.breakdown && !assisted?.placement && proposal.theme
+                                    ? { theme: proposal.theme }
+                                    : {}),
+                                ...(!assisted?.single && !assisted?.breakdown && definition.title === blank.title
+                                    ? { title: proposal.title }
+                                    : {})
                             }
                             if (personalSave && launch && !drafts.backup && !busy) {
                                 return run(async () => {
@@ -2104,8 +2161,16 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                                 })
                             }
                             change(patch)
+                            if (sample) {
+                                setSamples((previous) =>
+                                    new Map([...previous].filter(([card]) => definition.cards.includes(card))).set(cards[0], sample)
+                                )
+                                setNotice('Added “' + cards[0].title + '” to your draft. Save & load data to refresh the dashboard.')
+                                if (building)
+                                    setTimeout(() => flow?.fitView?.({ nodes: [{ id: cards[0].id }], maxZoom: 1, duration: 250 }), 100)
+                            }
                             setAssisted(false)
-                            setBuilding(true)
+                            if (!assisted?.single) setBuilding(true)
                         }}
                     />
                 )}

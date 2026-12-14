@@ -289,3 +289,87 @@ it('drops a chart, previews one card from a prompt and keeps the canvas position
     ])
     expect(mockPost).toHaveBeenCalledTimes(1)
 })
+
+it.each(['Add card', 'Edit with AI'])(
+    'previews a single requested risk donut through %s and keeps it visible on the draft',
+    async (action) => {
+        Object.defineProperty(window.crypto, 'randomUUID', { value: () => 'draft-risk', configurable: true })
+        const saved = mockDashboard.definition
+        mockDashboard.definition = {
+            ...saved,
+            harness: 'Analyst',
+            cards: [{ ...saved.cards[0], source: 'pin', hash: 'hash', params: {}, x: 0, y: 0 }]
+        }
+        try {
+            openDashboard('/dashflows/renewals')
+            await screen.findByRole('heading', { name: 'Renewal dashboard' })
+            const question = 'Add a donut graph of revenue at risk by region'
+            const card = {
+                id: 'proposed',
+                title: 'At-risk ACV by region',
+                kind: 'donut',
+                source: 'pin',
+                labelField: 'region',
+                valueField: 'sum_acv',
+                aggregateSql: 'SELECT region, SUM(acv) AS sum_acv FROM source GROUP BY region'
+            }
+            mockPost.mockResolvedValueOnce({
+                data: {
+                    definition: { harness: 'Analyst', title: 'Different', theme: 'office', cards: [card] },
+                    schemas: [],
+                    previews: [
+                        {
+                            cardId: 'proposed',
+                            count: 2,
+                            rows: [
+                                { region: 'North', sum_acv: '30000' },
+                                { region: 'South', sum_acv: '20000' }
+                            ]
+                        }
+                    ]
+                }
+            })
+            const start = await screen.findByRole('button', { name: action })
+            await waitFor(() => expect(start.disabled).toBe(false))
+            fireEvent.click(start)
+            fireEvent.change(
+                await screen.findByLabelText(action === 'Add card' ? 'What should this card show?' : 'What would you like to change?'),
+                { target: { value: question } }
+            )
+            fireEvent.click(screen.getByRole('button', { name: action === 'Add card' ? 'Preview card' : 'Preview edits' }))
+            expect(await screen.findByRole('group', { name: card.title })).toBeTruthy()
+            expect(mockPost.mock.calls[0][1]).toMatchObject({
+                question,
+                mode: action === 'Add card' ? 'card' : 'edit',
+                page: { title: saved.title, cards: [{ title: 'Renewals' }] }
+            })
+            fireEvent.click(screen.getByRole('button', { name: 'Add to dashboard' }))
+            expect(await screen.findByText(/Draft preview · Save/)).toBeTruthy()
+            expect(screen.getByRole('group', { name: card.title })).toBeTruthy()
+            expect(screen.getByText('$50k')).toBeTruthy()
+            expect(screen.getByRole('heading', { name: 'Renewals' })).toBeTruthy()
+            expect(screen.getByRole('heading', { name: saved.title })).toBeTruthy()
+            expect(mockPost).toHaveBeenCalledTimes(1)
+        } finally {
+            mockDashboard.definition = saved
+        }
+    }
+)
+
+it('asks for the missing window inline and preserves the original request when answered', async () => {
+    openDashboard('/dashflows/empty')
+    const start = await screen.findByRole('button', { name: 'Add card' })
+    await waitFor(() => expect(start.disabled).toBe(false))
+    fireEvent.click(start)
+    mockPost
+        .mockResolvedValueOnce({ data: { clarification: 'Which window?' } })
+        .mockResolvedValueOnce({ data: { clarification: 'Which measure?' } })
+    fireEvent.click(screen.getByText('Risk by region'))
+    fireEvent.click(screen.getByRole('button', { name: 'Preview card' }))
+    expect(await screen.findByText('Which window?')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'Next 30 days' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Preview card' }))
+    await screen.findByText('Which measure?')
+    expect(mockPost.mock.calls[1][1].question).toMatch(/revenue at risk by region.*donut.*\nAdditional detail: Next 30 days/)
+    expect(mockPost).toHaveBeenCalledTimes(2)
+})
