@@ -4,7 +4,14 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+-   In Grasp Dashflows, **Add card** and **Edit with AI** now accept the same chart request. The harness’s default model can reuse a measure and its filters or find an approved source. Answer follow-up questions in place and keep the checked chart visible in the draft. [Add a chart in your own words](https://cuttlely.com/docs/how-to/dashflows/#add-a-chart-in-your-own-words).
+-   Chart preview tooltips no longer block the add button. Revenue fields display as currency, and Grasp checks for a specific at-risk amount before showing regional exposure.
+
 ### Changed
+
+-   Source installs log whether SQLite uses a prebuilt binary (#719).
 
 -   The root `pnpm.overrides` drops `canvas` (`"canvas": "-"`); it was only an unbuilt optional peer of jsdom that nothing imports, and it pulled `@mapbox/node-pre-gyp` into installs (#707).
 

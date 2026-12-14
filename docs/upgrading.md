@@ -6,6 +6,10 @@ Read the release's entry in the [changelog](../CHANGELOG.md) first. Anything you
 
 On the starting page after an in-place restart, liveness can already answer 200 while sign-in and `/api` still answer 503. Wait for startup to finish before signing in or calling the API.
 
+## Upgrading to 2.1.5
+
+This patch requires no database migration or new grants. On a harness dashboard, choose **Add card** and describe a chart. Choose **Set up manually** to use the dataset wizard. [Preview a card](./how-to/dashflows.md#add-a-chart-in-your-own-words).
+
 ## Upgrading to 2.1.4
 
 Review the table selection when adding a Postgres (MCP) node to a harness. **Allow team SQL datasets in Dashflows** starts on for newly placed nodes. At publication, team SQL authors can use the approved selection with a readable saved credential. Turn the switch off before publishing if the connection is only for the harness. Upgrading alone grants no additional access on existing nodes.
