@@ -42,7 +42,7 @@ overrides:
   undici@6: 6.29.1
   undici@7: 7.30.1
   handlebars: 4.7.10
-  tar: ^7.5.22
+  tar: ^7.5.24
   sqlite3: 6.0.1
   basic-ftp: ^6.2.4
   convict: ^6.2.5
@@ -13590,8 +13590,8 @@ packages:
   tar-stream@3.1.7:
     resolution: {integrity: sha512-qJj60CXt7IU1Ffyc3NJMjh6EkuCFej46zUqJ4J7pqYlThyd9bO0XBTmcOIhSzZJVWfsLks0+nle/j538YAW9RQ==}
 
-  tar@7.5.22:
-    resolution: {integrity: sha512-MFO/QzvtAOmJbkhOaCTvbGcFN9L9b+JunIsDwaKljSOdcLMea3NJ1k9Usz/rjdfSXTq4dfzfeS7W4p4YOAAHeA==}
+  tar@7.5.24:
+    resolution: {integrity: sha512-to/OxuCk5DeVONcjjODT7aeoRq5NIPPlfPc0tNML+wLlnf6u5BcJz97Uukv3pT3jzorkFhUevylkAiBr+ZmV2w==}
     engines: {node: '>=18'}
 
   tdigest@0.1.2:
@@ -19483,7 +19483,7 @@ snapshots:
       npmlog: 5.0.1
       rimraf: 3.0.2
       semver: 7.7.1
-      tar: 7.5.22
+      tar: 7.5.24
     transitivePeerDependencies:
       - encoding
       - supports-color
@@ -23308,7 +23308,7 @@ snapshots:
       npmlog: 6.0.2
       rc: 1.2.8
       semver: 7.7.1
-      tar: 7.5.22
+      tar: 7.5.24
       url-join: 4.0.1
       which: 2.0.2
       yargs: 17.7.3
@@ -28484,7 +28484,7 @@ snapshots:
       nopt: 9.0.0
       proc-log: 6.1.0
       semver: 7.7.1
-      tar: 7.5.22
+      tar: 7.5.24
       tinyglobby: 0.2.15
       undici: 6.29.1
       which: 6.0.1
@@ -30453,7 +30453,7 @@ snapshots:
       bindings: 1.5.0
       node-addon-api: 8.2.1
       prebuild-install: 7.1.3
-      tar: 7.5.22
+      tar: 7.5.24
     optionalDependencies:
       node-gyp: 12.4.0
     transitivePeerDependencies:
@@ -30848,7 +30848,7 @@ snapshots:
       fast-fifo: 1.3.2
       streamx: 2.22.1
 
-  tar@7.5.22:
+  tar@7.5.24:
     dependencies:
       '@isaacs/fs-minipass': 4.0.1
       chownr: 3.0.0
