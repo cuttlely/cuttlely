@@ -411,7 +411,7 @@ Answer table sorting: `packages/chat-widget/src/tables.js` owns the shared row-i
 -   `packages/server/src/services/dashflows/` and `routes/dashflows/`: authenticated workspace API and schedule polling.
 -   `packages/ui/src/views/dashflows/`: canvas, source binding, evidence, team view and source-field preset.
 
--   `scripts/live-e2e/dashflows-ui.mjs`: Chromium acceptance with synthetic fixtures, including account report action and period filtering.
+-   `scripts/live-e2e/dashflows-ui.mjs`: Chromium acceptance with synthetic fixtures, including the account report button contrast check, signed-in and public report runs, and period filtering.
 -   `docs/images/dashflows/supreme-showcase.png`: synthetic-data showcase of the implemented canvas.
 
 ## Access keys

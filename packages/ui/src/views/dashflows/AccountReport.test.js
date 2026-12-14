@@ -32,6 +32,21 @@ it('does not run on viewing, then runs a full health report using only the exact
     expect(container.textContent).toContain('Synthetic health report')
     expect(client.post.mock.calls[0][1].question).not.toContain(row.account_name)
 })
+it('labels a pending report and prevents a second run until it finishes', async () => {
+    let finish
+    client.post.mockResolvedValue({ data: { runId: 'run-2' } })
+    client.get.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+    await act(async () => root.render(createElement(AccountReport, { row, harness: 'test', canRun: true })))
+    const button = container.querySelector('button')
+    await act(async () => button.click())
+    expect(button.disabled).toBe(true)
+    expect(button.textContent).toBe('Running health report…')
+    button.click()
+    expect(client.post).toHaveBeenCalledTimes(1)
+    await act(async () => finish({ data: { finished: true, status: 'succeeded', result: { text: 'Report' } } }))
+    expect(button.disabled).toBe(false)
+    expect(button.textContent).toBe('Run full health report')
+})
 it('offers no run action to a snapshot-only viewer', () => {
     act(() => root.render(createElement(AccountReport, { row, harness: 'honeybadger-supreme', canRun: false })))
     expect(container.querySelector('button')).toBeNull()

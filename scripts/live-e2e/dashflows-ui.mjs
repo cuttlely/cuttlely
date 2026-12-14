@@ -14,6 +14,24 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: 1600, height: 1200 } })
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
+async function runHealthReport() {
+    const button = page.getByRole('button', { name: 'Run full health report', exact: true })
+    const contrast = await button.evaluate((element) => {
+        const luminance = (rgb) => {
+            const [r, g, b] = rgb.match(/\d+/g).map((n) => {
+                const channel = Number(n) / 255
+                return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+            })
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b
+        }
+        const style = getComputedStyle(element)
+        const ink = luminance(style.color)
+        const fill = luminance(style.backgroundColor)
+        return (Math.max(ink, fill) + 0.05) / (Math.min(ink, fill) + 0.05)
+    })
+    if (contrast < 4.5) throw new Error(`Health report button contrast is only ${contrast.toFixed(2)}:1`)
+    await button.click()
+}
 const sources = [
     {
         key: 'risk',
@@ -308,7 +326,7 @@ try {
     await page.goto(`${base}/dashflows/demo`)
     await page.getByRole('heading', { name: 'Supreme · GTM command center' }).waitFor()
     await page.getByRole('button', { name: 'Inspect Account Demo account 01' }).click()
-    await page.getByRole('button', { name: 'Run full health report', exact: true }).click()
+    await runHealthReport()
     await page.getByRole('heading', { name: 'Synthetic account health' }).waitFor()
     if (reports !== 1) throw new Error('Health report was not executed exactly once')
     await page.screenshot({ path: path.join(output, 'supreme-account-health.png'), fullPage: true })
@@ -343,7 +361,7 @@ try {
     if (!(await page.locator('.df-value').first().innerText()).includes('1.2m')) throw new Error('Prepared region data did not change')
     if (dashboardRequests !== requestsBeforeSwitch) throw new Error('Public range selection made a dashboard API request')
     await page.getByRole('button', { name: 'Inspect Account Demo account 01' }).click()
-    await page.getByRole('button', { name: 'Run full health report', exact: true }).click()
+    await runHealthReport()
     await page.getByRole('heading', { name: 'Synthetic account health' }).waitFor()
     if (reports !== 2) throw new Error('Anonymous public report did not use the scoped endpoint')
     await page.getByRole('button', { name: 'Close', exact: true }).click()
