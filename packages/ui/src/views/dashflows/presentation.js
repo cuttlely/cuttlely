@@ -139,7 +139,7 @@ export function sourceRecords(snapshot) {
 // A business amount carries the dashboard reporting symbol. Retain raw decimal strings for evidence and sorting.
 function monetaryField(field) {
     return (
-        /(?:^|_)(?:arr|[nrt]?acv|tcv|amount|churn)(?:_|$)/i.test(field) &&
+        /(?:^|_)(?:arr|[nrt]?acv|tcv|amount|churn|revenue)(?:_|$)/i.test(field) &&
         !/(?:^|_)(?:id|count|counts|pct|percent|percentage|ratio|rate|score|flag|date|reason|source|days|year|bucket|band|events|records|rows|tickets|accounts|opportunities|has|is)(?:_|$)/i.test(
             field
         )

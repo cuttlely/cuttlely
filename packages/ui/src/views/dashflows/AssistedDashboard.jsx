@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { IconChartDonut, IconChartLine, IconListCheck } from '@tabler/icons-react'
 import PropTypes from 'prop-types'
 import {
     Alert,
@@ -126,6 +127,7 @@ const examples = {
 }
 export default function AssistedDashboard({
     harness,
+    page,
     sources,
     maxCards,
     onClose,
@@ -143,6 +145,7 @@ export default function AssistedDashboard({
     businessView,
     preferred
 }) {
+    const single = Boolean(page || cardKind)
     const [showGuide, setGuide] = useState(Boolean(guided))
     const [goal, setGoal] = useState(false)
     const [target, setTarget] = useState('')
@@ -166,7 +169,14 @@ export default function AssistedDashboard({
     const kept = proposal?.definition?.cards.filter((card) => !excluded.includes(card.id)) || []
     const applySelected = (personal = false) => {
         const draft = { ...proposal.definition, cards: kept.map(decorate) }
-        if (personal) onUse(draft, proposal.schemas, true)
+        if (single && proposal.previews)
+            onUse(
+                draft,
+                proposal.schemas,
+                false,
+                proposal.previews.find((p) => p.cardId === draft.cards[0]?.id)
+            )
+        else if (personal) onUse(draft, proposal.schemas, true)
         else if (proposal.previews) onUse(draft, proposal.schemas)
         else onUse(draft)
     }
@@ -175,8 +185,14 @@ export default function AssistedDashboard({
     const label = (s) => s.displayName || s.name + ' · ' + s.specialist
     const [revision, setRevision] = useState('')
     const [previous, setPrevious] = useState(null)
-    const refining = Boolean(proposal?.definition && (proposal?.review || proposal?.fromReport) && !cardKind)
-    const request = refining ? question + '\nRevision: ' + revision.trim() : question
+    const refining = Boolean(proposal?.definition && (proposal?.review || proposal?.fromReport) && !single)
+    const [answer, setAnswer] = useState('')
+    const answering = page && proposal?.clarification && answer.trim()
+    const request = answering
+        ? question + '\nAdditional detail: ' + answer.trim()
+        : refining
+        ? question + '\nRevision: ' + revision.trim()
+        : question
     async function suggest() {
         setBusy(true)
         setError('')
@@ -185,6 +201,15 @@ export default function AssistedDashboard({
                 '/dashflows/proposal',
                 breakdown
                     ? { harness, mode: 'breakdown', card: breakdown, question }
+                    : page
+                    ? {
+                          mode: 'card',
+                          page,
+                          harness,
+                          question: request,
+                          ...(preferred ? { preferred } : {}),
+                          ...(cardKind ? { cardKind } : {})
+                      }
                     : {
                           harness,
                           ...(cardKind ? { cardKind } : {}),
@@ -193,13 +218,15 @@ export default function AssistedDashboard({
                           ...(preferred && !picked.length ? { preferred } : {}),
                           ...(!picked.length ? { discover: true } : {}),
                           sources: picked.map((s) => ({ source: s.key, hash: s.hash, params: JSON.parse(parameters[s.key] || '{}') }))
-                      }
+                      },
+                ...(page ? [{ timeout: 240000 }] : [])
             )
             if (refining && !data.definition) {
                 setError(data.clarification || 'Try changing one detail at a time.')
                 return
             }
             if (refining) setPrevious({ proposal, question, excluded })
+            setAnswer('')
             setQuestion(request)
             setRevision('')
             setExcluded([])
@@ -211,18 +238,18 @@ export default function AssistedDashboard({
         }
     }
     return (
-        <Dialog open fullWidth maxWidth='md' onClose={saving ? undefined : onClose}>
-            <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+        <Dialog open fullWidth maxWidth={single ? 'sm' : 'md'} onClose={saving ? undefined : onClose}>
+            <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 2, ...(single ? { fontSize: 20, fontWeight: 650 } : {}) }}>
                 {breakdown
                     ? 'Explore ' + breakdown.title
-                    : views[businessView]?.[1] || (cardKind ? chartLabels[cardKind] : 'Build with AI')}{' '}
+                    : views[businessView]?.[1] || (cardKind ? chartLabels[cardKind] : single ? 'Add a card' : 'Build with AI')}{' '}
                 <Chip size='small' color='primary' variant='outlined' label={harness} />
             </DialogTitle>
             <DialogContent
                 className='df-form'
                 sx={{ '&&': { pt: 1.5, gap: proposal?.definition ? 1.6 : 2.5 }, '& .df-trend span': { color: 'text.secondary' } }}
             >
-                {!breakdown && !cardKind && !busy && !proposal?.definition && (
+                {!breakdown && !single && !busy && !proposal?.definition && (
                     <Button sx={{ alignSelf: 'flex-start' }} onClick={() => setGuide(!showGuide)}>
                         {showGuide ? 'Close guide' : 'Guide me'}
                     </Button>
@@ -291,7 +318,7 @@ export default function AssistedDashboard({
                         label={
                             breakdown
                                 ? 'How should I group this measure?'
-                                : cardKind
+                                : single
                                 ? 'What should this card show?'
                                 : 'Describe your dashboard'
                         }
@@ -301,17 +328,26 @@ export default function AssistedDashboard({
                         placeholder={
                             breakdown
                                 ? 'Break that down by region'
-                                : examples[cardKind] || 'For example, compare upcoming renewals and accounts at risk.'
+                                : examples[cardKind] ||
+                                  (single
+                                      ? 'Show revenue at risk by region as a donut chart'
+                                      : 'For example, compare upcoming renewals and accounts at risk.')
                         }
                         value={question}
                         disabled={busy}
                         onChange={(e) => {
                             setQuestion(e.target.value)
+                            setAnswer('')
                             setProposal(null)
+                            setError('')
                         }}
                         helperText={
-                            breakdown
+                            single && proposal?.definition
+                                ? 'Edit the request above to try a different chart.'
+                                : breakdown
                                 ? 'Keep the original source, inputs and calculation. Your question and field names go to the model.'
+                                : page
+                                ? 'The default model uses page titles and approved fields to design your chart. It never receives data rows.'
                                 : picked.length
                                 ? 'The model receives your request and selected schemas.'
                                 : harness +
@@ -337,6 +373,27 @@ export default function AssistedDashboard({
                         onChange={(e) => setDue(e.target.value)}
                     />
                 )}
+                {page && !cardKind && !proposal && (
+                    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                        {[
+                            ['Risk by region', IconChartDonut, 'Show revenue at risk by region as a donut chart'],
+                            ['Monthly trend', IconChartLine, 'Show monthly renewal ACV as a trend'],
+                            ['Next actions', IconListCheck, 'List the highest risk deals and next actions in a table']
+                        ].map(([label, Icon, text]) => (
+                            <Chip
+                                key={label}
+                                icon={<Icon size={16} />}
+                                label={label}
+                                disabled={busy}
+                                onClick={() => {
+                                    setQuestion(text)
+                                    setProposal(null)
+                                    setError('')
+                                }}
+                            />
+                        ))}
+                    </Box>
+                )}
                 {cardKind && !proposal?.definition && (
                     <Button
                         sx={{ alignSelf: 'flex-start', textAlign: 'left' }}
@@ -346,7 +403,7 @@ export default function AssistedDashboard({
                         Try “{examples[cardKind]}”
                     </Button>
                 )}
-                {!breakdown && !cardKind && !proposal?.definition && (
+                {!breakdown && !single && !proposal?.definition && (
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                         {Object.entries(starters).map(([name, text]) => (
                             <Chip
@@ -404,15 +461,28 @@ export default function AssistedDashboard({
                             helperText={s.params.map((p) => p.name + ' (' + p.type + ')').join(', ')}
                         />
                     ))}
-                {onPrepare && (error || proposal?.clarification) && (
+                {proposal?.clarification && <Alert severity='info'>{proposal.clarification}</Alert>}
+                {page && proposal?.clarification && (
+                    <TextField
+                        label='Your answer'
+                        value={answer}
+                        disabled={busy}
+                        onChange={(e) => setAnswer(e.target.value)}
+                        helperText={
+                            request.length > 2000
+                                ? 'Shorten the question or answer.'
+                                : 'Keep the original request and add the missing detail.'
+                        }
+                    />
+                )}
+                {onPrepare && (error || (!page && proposal?.clarification)) && (
                     <Button onClick={() => onPrepare(question)}>Prepare missing source</Button>
                 )}
                 {error && <Alert severity='error'>{error}</Alert>}
-                {proposal?.clarification && <Alert severity='info'>{proposal.clarification}</Alert>}
                 {proposal?.definition && (
                     <>
                         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
-                            {!cardKind && !breakdown && <h3 style={{ margin: 0 }}>{proposal.definition.title}</h3>}
+                            {!single && !breakdown && <h3 style={{ margin: 0 }}>{proposal.definition.title}</h3>}
                             {proposal.definition.cards.length > 1 && (
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                     <strong>
@@ -433,7 +503,7 @@ export default function AssistedDashboard({
                                 </Box>
                             )}
                         </Box>
-                        {proposal.review && (
+                        {proposal.review && !single && (
                             <Box role='status' sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', mb: 1 }}>
                                 <Chip
                                     color='success'
@@ -503,16 +573,18 @@ export default function AssistedDashboard({
                                             {preview && ' · ' + preview.count + ' ' + (preview.count === 1 ? 'row' : 'rows')}
                                         </Box>
                                         <Box component='label' sx={{ display: 'flex', alignItems: 'center', gap: 1, cursor: 'pointer' }}>
-                                            <Checkbox
-                                                size='small'
-                                                sx={{ p: 0 }}
-                                                checked={!excluded.includes(c.id)}
-                                                onChange={(_, checked) =>
-                                                    setExcluded((current) =>
-                                                        checked ? current.filter((id) => id !== c.id) : [...current, c.id]
-                                                    )
-                                                }
-                                            />
+                                            {!single && (
+                                                <Checkbox
+                                                    size='small'
+                                                    sx={{ p: 0 }}
+                                                    checked={!excluded.includes(c.id)}
+                                                    onChange={(_, checked) =>
+                                                        setExcluded((current) =>
+                                                            checked ? current.filter((id) => id !== c.id) : [...current, c.id]
+                                                        )
+                                                    }
+                                                />
+                                            )}
                                             <strong>{c.title}</strong>
                                         </Box>
                                         <CardSample card={decorate(c)} preview={preview} />
@@ -550,7 +622,7 @@ export default function AssistedDashboard({
                         label={
                             breakdown
                                 ? 'How should I group this measure?'
-                                : cardKind
+                                : single
                                 ? 'Preparing your card preview'
                                 : 'Preparing your dashboard preview'
                         }
@@ -561,7 +633,7 @@ export default function AssistedDashboard({
                         }
                     />
                 )}
-                {onManual && (
+                {onManual && (!single || !proposal?.definition) && (
                     <Button sx={{ mr: 'auto' }} disabled={busy} onClick={onManual}>
                         Set up manually
                     </Button>
@@ -569,20 +641,43 @@ export default function AssistedDashboard({
                 <Button disabled={saving} onClick={onClose}>
                     Cancel
                 </Button>
-                <Button
-                    variant={proposal?.definition ? 'text' : 'contained'}
-                    disabled={busy || saving || !question.trim() || request.length > 2000 || (refining && !revision.trim())}
-                    onClick={suggest}
-                >
-                    {breakdown ? 'Preview breakdown' : cardKind ? 'Preview card' : refining ? 'Update preview' : 'Suggest dashboard'}
-                </Button>
+                {(!single || !proposal?.definition) && (
+                    <Button
+                        variant={proposal?.definition ? 'text' : 'contained'}
+                        disabled={
+                            busy ||
+                            saving ||
+                            !question.trim() ||
+                            request.length > 2000 ||
+                            (refining && !revision.trim()) ||
+                            Boolean(page && proposal?.clarification && !answer.trim())
+                        }
+                        onClick={suggest}
+                    >
+                        {breakdown
+                            ? 'Preview breakdown'
+                            : single
+                            ? error
+                                ? 'Retry preview'
+                                : 'Preview card'
+                            : refining
+                            ? 'Update preview'
+                            : 'Suggest dashboard'}
+                    </Button>
+                )}
                 {proposal?.definition && (
                     <Button
                         variant={allowPersonalSave ? 'outlined' : 'contained'}
                         disabled={saving || busy || !kept.length}
                         onClick={() => applySelected()}
                     >
-                        {breakdown ? 'Add alongside original' : cardKind ? 'Add to canvas' : 'Use editable draft'}
+                        {breakdown
+                            ? 'Add alongside original'
+                            : page && !cardKind
+                            ? 'Add to dashboard'
+                            : single
+                            ? 'Add to canvas'
+                            : 'Use editable draft'}
                     </Button>
                 )}
                 {allowPersonalSave && proposal?.previews && (
@@ -595,6 +690,7 @@ export default function AssistedDashboard({
     )
 }
 AssistedDashboard.propTypes = {
+    page: PropTypes.object,
     allowPersonalSave: PropTypes.bool,
     saving: PropTypes.bool,
     saveError: PropTypes.string,
