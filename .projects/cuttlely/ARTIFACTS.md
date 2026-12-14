@@ -406,7 +406,13 @@ Answer table sorting: `packages/chat-widget/src/tables.js` owns the shared row-i
 
 -   `packages/harness/run-budget.test.mjs`: dependency-aware timeout replies, independent successes, and completed deliverables surviving handoff timeout.
 
+## Workspace navigation
+
+-   `packages/ui/src/views/workspace-ui/toolGroups.js` groups visible tools by task. `WorkspaceTools.jsx` renders the shortcuts. `SqwdOverview.jsx` separates service health, operator settings and permitted tools. The navigation, grouping, contrast and status tests live beside these files.
+
 ## Dashflows
+
+-   `packages/ui/src/utils/newNodeDefaults.js` enables team SQL datasets when placing a new PostgreSQL MCP node on a harness. `postgresPanel.js` exposes the current switch on older nodes without changing saved grants. `sqlSources.js` groups approved tables by name while retaining each node ID. The server checks each workspace credential and table selection before reading metadata.
 
 -   `packages/ui/src/views/dashflows/reportStarters.js` defines renewal risk, past churn and action reports. Its tests cover source selection, date boundaries and preview help. `scripts/live-e2e/dashflows-chromata.mjs` exercises retry after a simulated outage.
 -   `packages/ui/src/views/dashflows/SqlConnectionHelp.jsx` shows the published PostgreSQL node requirements in both SQL setup screens. `business.test.js` checks connection discovery after setup without losing the question.
