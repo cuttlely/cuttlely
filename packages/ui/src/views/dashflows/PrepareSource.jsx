@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import PropTypes from 'prop-types'
 import { Dialog, DialogTitle, DialogContent, DialogActions, TextField, Button, Alert, MenuItem } from '@mui/material'
+import SqlConnectionHelp from './SqlConnectionHelp'
 import SourceTable from './SourceTable'
 import AiProposalProgress from './AiProposalProgress'
 
 export default function PrepareSource({ client, harness, question, onClose, onSaved }) {
     const path = '/dashflows/datasets/' + encodeURIComponent(harness)
+    const [attempt, recheck] = useState(0)
     const [relations, setRelations] = useState([])
     const [selection, select] = useState('auto')
     const [ask, setAsk] = useState(question)
@@ -15,17 +17,27 @@ export default function PrepareSource({ client, harness, question, onClose, onSa
     const [error, setError] = useState('')
     useEffect(() => {
         let active = true
+        setBusy('Checking team connections')
+        setError('')
+        setDraft(null)
+        setPreview(null)
+        setRelations([])
+        select('auto')
         client
-            .get(path)
+            .get(path, { timeout: 30000 })
             .then(({ data }) => {
                 if (!active) return
                 const allowed = data.connections.flatMap(({ nodeId, relations }) => relations.map((relation) => ({ nodeId, relation })))
                 setRelations(allowed)
                 if (allowed.length === 1) select(0)
-                if (!allowed.length) setError('Ask the harness owner to enable team SQL datasets for an approved connection.')
             })
-            .catch(() => {
-                if (active) setError('Could not read approved connections.')
+            .catch((err) => {
+                if (active)
+                    setError(
+                        err.response?.status === 403
+                            ? 'Ask a workspace admin to check your SQL author permission.'
+                            : 'Could not check approved connections. Your question is still here. Try again.'
+                    )
             })
             .finally(() => {
                 if (active) setBusy('')
@@ -33,7 +45,7 @@ export default function PrepareSource({ client, harness, question, onClose, onSa
         return () => {
             active = false
         }
-    }, [path, client])
+    }, [path, client, attempt])
     const request = async (operation) => {
         setError('')
         setBusy(
@@ -85,24 +97,27 @@ export default function PrepareSource({ client, harness, question, onClose, onSa
                         setPreview(null)
                     }}
                 />
-                <TextField
-                    select
-                    label='Approved table'
-                    disabled={!!busy}
-                    value={selection}
-                    onChange={(e) => {
-                        select(e.target.value)
-                        setDraft(null)
-                        setPreview(null)
-                    }}
-                >
-                    <MenuItem value='auto'>Let the harness choose</MenuItem>
-                    {relations.map((item, i) => (
-                        <MenuItem key={i} value={i}>
-                            {item.relation} · {item.nodeId}
-                        </MenuItem>
-                    ))}
-                </TextField>
+                {!busy && !relations.length && !error && <SqlConnectionHelp harness={harness} />}
+                {!!relations.length && (
+                    <TextField
+                        select
+                        label='Approved table'
+                        disabled={!!busy}
+                        value={selection}
+                        onChange={(e) => {
+                            select(e.target.value)
+                            setDraft(null)
+                            setPreview(null)
+                        }}
+                    >
+                        <MenuItem value='auto'>Let the harness choose</MenuItem>
+                        {relations.map((item, i) => (
+                            <MenuItem key={i} value={i}>
+                                {item.relation} · {item.nodeId}
+                            </MenuItem>
+                        ))}
+                    </TextField>
+                )}
                 {draft && (
                     <>
                         <TextField
@@ -143,9 +158,13 @@ export default function PrepareSource({ client, harness, question, onClose, onSa
                 <Button onClick={onClose} disabled={busy === 'Rechecking and saving the source'}>
                     Cancel
                 </Button>
-                <Button disabled={!!busy || !ask.trim() || !relations.length} onClick={() => request('suggest')}>
-                    Suggest source
-                </Button>
+                {!busy && !relations.length ? (
+                    <Button onClick={() => recheck((n) => n + 1)}>Check connections again</Button>
+                ) : (
+                    <Button disabled={!!busy || !ask.trim() || !relations.length} onClick={() => request('suggest')}>
+                        Suggest source
+                    </Button>
+                )}
                 {draft && (
                     <Button disabled={!!busy} onClick={() => request('preview')}>
                         Test & preview

@@ -12,6 +12,18 @@ Dashflows is on by default in Cuttlely 2.1. Open **Grasp → Open Dashflows** or
 
 Administrators manage it under **Admin → Server Settings → Advanced → Dashflows**, then save and restart. An existing explicit off setting stays off. The startup setting `CUTTLELY_DASH_FLOWS` still applies. Unset, empty, `1`, and `true` enable it. Other explicit values disable it. A disabled instance hides the sidebar entry, refuses dashboard API requests, suspends scheduled refreshes and hides public links while retaining stored dashboards.
 
+## Start with a report
+
+On an empty dashboard, choose a team harness and a report, then select **Preview dashboard**.
+
+-   **Renewal risk** shows up to 20 high-risk renewals for each of the next 7, 30 and 90 days. The windows overlap. A renewal due tomorrow can appear in all three.
+-   **Past churn** uses the last completed calendar quarter at creation. The totals use the contract renewal date. The separate list of losses uses actual close dates, so those amounts can differ.
+-   **Action items** lists follow-ups and the ACV affected by each signal. One deal can trigger multiple signals.
+
+When the matching saved queries are available, the report uses them directly. Otherwise the harness looks for approved alternatives. Edit the question to customize it with AI. Check the proposed cards and any missing results. Select **Save personal draft & load**, then **Review insights** for a meeting brief. Users with export access can download a PowerPoint.
+
+If a preview stalls, **Cancel preview** keeps your question. Try a shorter period or one measure. When you see a temporary error, **Retry preview** reuses your request.
+
 ## Start with your data
 
 Open **Dashflows → Use my data** and drop a CSV, TSV, Excel workbook (.xlsx) or JSON array of flat records. You can also choose **Try sample sales data** or reopen one of your saved datasets. Dashboard editors can do this in their signed-in workspace without a harness or chat model.
@@ -110,7 +122,14 @@ Choose **Add card with wizard**, find a tested dataset by name or specialist, na
 
 ### Reusable SQL datasets
 
-A harness owner can enable **Allow team SQL datasets in Dashflows** on a PostgreSQL MCP node, select its credential and approved relations, and publish the harness. SQL authoring requires the team's **dashflows:author-sql** grant and the existing pinned-query feature.
+Existing saved queries and spreadsheet dashboards work without enabling new SQL datasets. To let team SQL authors write their own queries, the harness owner can follow these steps.
+
+1. In the same workspace, open the harness and select the specialist's **PostgreSQL MCP** node.
+2. Select a saved read-only credential in **Connect Credential**. Under **Tables and views**, explicitly select at least one approved table or view. An empty selection provides no SQL dataset connection.
+3. Enable **Allow team SQL datasets in Dashflows**. This applies to the entire selection. Use a separate node if authors need a narrower selection.
+4. Save and publish the harness. Return to **Dashflows → SQL datasets**, choose the harness and select **Check connections again** if the list was empty.
+
+SQL authoring requires the team's **dashflows:author-sql** grant and the pinned-query feature. If no tables appear, have an admin verify the published node, workspace access to the saved credential and the server setting `CUTTLELY_PINNED_QUERIES`.
 
 In **SQL datasets**, choose the harness and connection. Browse an approved table to see its columns, write a parameterized SELECT with a literal LIMIT, and preview it with sample inputs. Review the typed columns, up to 20 rows, and the source observation date when available. **Test and save version** runs the query again and saves the verified SQL and parameter definitions. Sample input values and preview rows are transient. You can describe what one row represents, identify key columns, and declare numeric measures with units. The editor checks those declarations against the output columns.
 

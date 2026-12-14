@@ -1184,7 +1184,10 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     selected={suggestedHarness}
                     choose={(name) => setDefinition((d) => ({ ...d, harness: name }))}
                     initial={intent}
-                    preview={(body, signal) => client.post('/dashflows/proposal', body, { signal })}
+                    catalog={async (name, signal) =>
+                        (await client.get('/dashflows/sources/' + encodeURIComponent(name), { signal, timeout: 30000 })).data.sources
+                    }
+                    preview={(body, signal) => client.post('/dashflows/proposal', body, { signal, timeout: 240000 })}
                     prepare={
                         canPrepare
                             ? (q) => {
@@ -2090,7 +2093,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                                 y: assisted?.placement?.y ?? Math.floor((pageCards.length + i) / 2) * 370
                             }))
                             const patch = {
-                                cards: [...definition.cards, ...cards],
+                                cards: [...definition.cards, ...(launch ? arrange(cards, current) : cards)],
                                 ...(!assisted?.breakdown && !assisted?.placement && proposal.theme ? { theme: proposal.theme } : {}),
                                 ...(!assisted?.breakdown && definition.title === blank.title ? { title: proposal.title } : {})
                             }

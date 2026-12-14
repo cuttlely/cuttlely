@@ -81,7 +81,7 @@ export default function RefreshStatus({ dirty, record, onRetry, disabled, onCanc
                               }`
                             : !failed && !running
                             ? personal
-                                ? 'Personal dashboard · only you can view it'
+                                ? 'Personal dashboard · only you can view it. Choose Review insights for a meeting brief.'
                                 : `${ready ? `${ready} cached views prepared · ` : ''}Ready to publish`
                             : personal
                             ? 'Your last saved data stays available.'

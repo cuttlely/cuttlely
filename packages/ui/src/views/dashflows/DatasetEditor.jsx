@@ -4,6 +4,7 @@ import PropTypes from 'prop-types'
 import { Alert, Button, MenuItem, TextField } from '@mui/material'
 import client from '@/api/client'
 import { useConfig } from '@/store/context/ConfigContext'
+import SqlConnectionHelp from './SqlConnectionHelp'
 import SourceTable from './SourceTable'
 import './dashflows.css'
 
@@ -12,6 +13,7 @@ const message = (error) => error.response?.data?.message || error.message
 
 function DatasetForm({ harness }) {
     const path = '/dashflows/datasets/' + encodeURIComponent(harness)
+    const [attempt, recheck] = useState(0)
     const [catalog, setCatalog] = useState(null)
     const [form, setForm] = useState(empty)
     const [schema, setSchema] = useState(null)
@@ -20,6 +22,8 @@ function DatasetForm({ harness }) {
     const [busy, setBusy] = useState(false)
     useEffect(() => {
         let active = true
+        setCatalog(null)
+        setError('')
         client
             .get(path)
             .then(({ data }) => {
@@ -31,7 +35,7 @@ function DatasetForm({ harness }) {
         return () => {
             active = false
         }
-    }, [path])
+    }, [path, attempt])
     const change = (patch) => {
         if (patch.nodeId) setSchema(null)
         setForm({ ...form, ...patch })
@@ -122,7 +126,10 @@ function DatasetForm({ harness }) {
                         ))}
                     </TextField>
                     {!catalog.connections.length ? (
-                        <Alert severity='info'>This harness has no published PostgreSQL connection enabled for SQL datasets.</Alert>
+                        <>
+                            <SqlConnectionHelp harness={harness} />
+                            <Button onClick={() => recheck((n) => n + 1)}>Check connections again</Button>
+                        </>
                     ) : (
                         <>
                             <TextField
