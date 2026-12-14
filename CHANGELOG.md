@@ -4,6 +4,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.1.4] - 2026-12-14
+
 ### Added
 
 -   Start a Grasp report with upcoming renewal risks, past churn or follow-up actions. The guided reports show which approved sources can answer the question. Follow the [narrated walkthroughs](https://cuttlely.com/platform-tour/#guided-tour).
@@ -1430,7 +1432,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.1.3...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.1.4...HEAD
+[2.1.4]: https://github.com/cuttlely/cuttlely/compare/v2.1.3...v2.1.4
 [2.1.3]: https://github.com/cuttlely/cuttlely/compare/v2.1.2...v2.1.3
 [2.1.2]: https://github.com/cuttlely/cuttlely/compare/v2.1.1...v2.1.2
 [2.1.1]: https://github.com/cuttlely/cuttlely/compare/v2.1.0...v2.1.1

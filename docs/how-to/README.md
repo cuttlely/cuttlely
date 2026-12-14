@@ -2,7 +2,7 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
-## Upcoming · New in 2.1.4
+## New in 2.1.4
 
 Use [Grasp Dashflows](./dashflows.md) to review upcoming renewals, analyze past churn or prepare a list of next actions. Check the selected sources before saving. Harness owners can review [team SQL dataset access](./dashflows.md#reusable-sql-datasets) directly on the Postgres node.
 
