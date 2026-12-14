@@ -85,6 +85,16 @@ describe('model list source', () => {
 describe('model list shape', () => {
     it('accepts the bundled models.json', () => assert.equal(isModelList(BUNDLED), true))
 
+    for (const [node, retired] of [
+        ['chatGoogleVertexAI', 'claude-sonnet-4-5@20250929'],
+        ['chatAlibabaTongyi', 'qwen-turbo']
+    ]) {
+        it(`${node} excludes its retired endpoint ${retired}`, () => {
+            const models = BUNDLED.chat.find((entry) => entry.name === node).models
+            assert.ok(!models.some((model) => model.name === retired))
+        })
+    }
+
     it('rejects anything else', () => {
         for (const bad of [
             null,

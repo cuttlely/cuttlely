@@ -83,6 +83,19 @@ describe('AWS Bedrock model catalog (models.json)', () => {
         expect(model.description).toContain('Active in other Regions')
     })
 
+    it('preserves the later GovCloud retirement dates alongside commercial dates', () => {
+        for (const [name, commercialDate, govRegion, govDate] of [
+            ['anthropic.claude-sonnet-4-5-20250929-v1:0', 'April 8, 2027', 'us-gov-east-1', 'April 27, 2027'],
+            ['meta.llama3-8b-instruct-v1:0', 'March 30, 2027', 'us-gov-west-1', 'May 9, 2027'],
+            ['meta.llama3-70b-instruct-v1:0', 'March 30, 2027', 'us-gov-west-1', 'May 9, 2027']
+        ]) {
+            const model = bedrockChat.models.find((m: any) => m.name === name)
+            expect(model.description).toContain(commercialDate)
+            expect(model.description).toContain(govRegion)
+            expect(model.description).toContain(govDate)
+        }
+    })
+
     it('contains the current Claude and GPT-6 models with their inference profiles', () => {
         for (const name of [
             'anthropic.claude-fable-5-1',

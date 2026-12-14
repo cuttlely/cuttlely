@@ -142,7 +142,7 @@
                 {
                     "label": "anthropic.claude-sonnet-4-5-20250929-v1:0 (Legacy)",
                     "name": "anthropic.claude-sonnet-4-5-20250929-v1:0",
-                    "description": "Claude 4.5 Sonnet - Enhanced reasoning, multimodal - Legacy, end of life April 8, 2027",
+                    "description": "Claude 4.5 Sonnet - Enhanced reasoning, multimodal - Legacy, end of life April 8, 2027 in listed commercial Regions; April 27, 2027 in us-gov-east-1 and us-gov-west-1",
                     "input_cost": 3e-6,
                     "output_cost": 1.5e-5,
                     "inference_profile_geos": ["us", "eu", "jp", "au", "global"]
@@ -228,14 +228,14 @@
                 {
                     "label": "meta.llama3-8b-instruct-v1:0 (Legacy)",
                     "name": "meta.llama3-8b-instruct-v1:0",
-                    "description": "Meta Llama 3 8B - Text generation, classification - Legacy, end of life March 30, 2027",
+                    "description": "Meta Llama 3 8B - Text generation, classification - Legacy, end of life March 30, 2027 in listed commercial Regions; May 9, 2027 in us-gov-west-1",
                     "input_cost": 3e-7,
                     "output_cost": 6e-7
                 },
                 {
                     "label": "meta.llama3-70b-instruct-v1:0 (Legacy)",
                     "name": "meta.llama3-70b-instruct-v1:0",
-                    "description": "Meta Llama 3 70B - Advanced text generation, code generation - Legacy, end of life March 30, 2027",
+                    "description": "Meta Llama 3 70B - Advanced text generation, code generation - Legacy, end of life March 30, 2027 in listed commercial Regions; May 9, 2027 in us-gov-west-1",
                     "input_cost": 2.65e-6,
                     "output_cost": 3.5e-6
                 },
@@ -1102,6 +1102,7 @@
                 {
                     "label": "qwen3.5-plus",
                     "name": "qwen3.5-plus",
+                    "description": "Retires Jan 19, 2027 at 10:00 UTC+8",
                     "input_cost": 4e-7,
                     "output_cost": 2.4e-6
                 },
@@ -1114,32 +1115,30 @@
                 {
                     "label": "qwen3.5-flash",
                     "name": "qwen3.5-flash",
+                    "description": "Retires Mar 1, 2027 (UTC+8)",
                     "input_cost": 1e-7,
                     "output_cost": 4e-7
                 },
                 {
                     "label": "qwen-max",
                     "name": "qwen-max",
+                    "description": "Retires Mar 1, 2027 (UTC+8)",
                     "input_cost": 1.6e-6,
                     "output_cost": 6.4e-6
                 },
                 {
                     "label": "qwen-plus",
                     "name": "qwen-plus",
+                    "description": "Retires Mar 1, 2027 (UTC+8)",
                     "input_cost": 4e-7,
                     "output_cost": 1.2e-6
                 },
                 {
                     "label": "qwen-flash",
                     "name": "qwen-flash",
+                    "description": "Retires Mar 1, 2027 (UTC+8)",
                     "input_cost": 5e-8,
                     "output_cost": 4e-7
-                },
-                {
-                    "label": "qwen-turbo",
-                    "name": "qwen-turbo",
-                    "input_cost": 5e-8,
-                    "output_cost": 2e-7
                 }
             ]
         },
@@ -1296,16 +1295,9 @@
                 {
                     "label": "claude-opus-4-5@20251101",
                     "name": "claude-opus-4-5@20251101",
-                    "description": "Claude 4.5 Opus",
+                    "description": "Claude 4.5 Opus - Deprecated, existing customers only; shuts down Jan 22, 2027",
                     "input_cost": 5e-6,
                     "output_cost": 2.5e-5
-                },
-                {
-                    "label": "claude-sonnet-4-5@20250929",
-                    "name": "claude-sonnet-4-5@20250929",
-                    "description": "Claude 4.5 Sonnet",
-                    "input_cost": 3e-6,
-                    "output_cost": 1.5e-5
                 },
                 {
                     "label": "claude-haiku-4-5@20251001",
