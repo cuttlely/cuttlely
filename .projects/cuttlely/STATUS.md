@@ -70,7 +70,7 @@ The new workspace navigation opens at the persistent sidebar breakpoint (900 px)
 
 Harness Prime has a saved [execution mode](../../docs/how-to/harness-agent-mode.md). Canvas chat and publish checks use the selected canvas. Named runs and Harness nodes use the published default, and named API requests can override it. Older canvases default to Router. Queue workers use the mode selected at admission. Existing Agent mode image validation still applies.
 
-The [bundled model list](../../docs/reference/model-list.md) includes GPT-6.2 Astra and Sol, GPT-6.1 Terra, Claude Fable 5.2 and Gemini 4 Neon, Hydrogen and Carbon on supported providers. Catalog tests cover model defaults and saved names.
+The [bundled model list](../../docs/reference/model-list.md) includes GPT-6.3 Astra, Kimi K3.1 Pro, Qwen 4 Max, MiniMax M3.1 Flash, GLM 5.4 and Gemini Nano Banana 3 on supported providers, alongside GPT-6.2 Astra and Sol, GPT-6.1 Terra, Claude Fable 5.2 and Gemini 4. The December 14, 2026 review updates Together and OpenRouter prices, removes retired OpenAI, Azure, Bedrock and Together endpoints, and records Bedrock Legacy dates and the Vertex text-embedding-005 retirement. New Together nodes use MiniMax M3.1 Flash; saved flows keep their selected IDs. Catalog tests cover model defaults and saved names. Providers whose official catalog or pricing pages could not be verified retain their existing entries.
 
 ## 2.0.2 published release and current acceptance
 

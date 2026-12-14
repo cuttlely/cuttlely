@@ -47,7 +47,9 @@ describe('AWS Bedrock model catalog (models.json)', () => {
         expect(legacyModels.length).toBeGreaterThan(0)
 
         const legacyNames = legacyModels.map((m: any) => m.name)
-        expect(legacyNames).toContain('ai21.jamba-1-5-large-v1:0')
+        expect(legacyNames).toContain('anthropic.claude-opus-4-5-20251101-v1:0')
+        expect(legacyNames).toContain('writer.palmyra-x4-v1:0')
+        expect(legacyNames).toContain('writer.palmyra-x5-v1:0')
         expect(legacyNames).toContain('meta.llama3-8b-instruct-v1:0')
         expect(legacyNames).toContain('anthropic.claude-sonnet-4-5-20250929-v1:0')
 
@@ -59,6 +61,8 @@ describe('AWS Bedrock model catalog (models.json)', () => {
 
     it('does not contain models past their end of life', () => {
         const names = bedrockChat.models.map((m: any) => m.name)
+        expect(names).not.toContain('ai21.jamba-1-5-large-v1:0')
+        expect(names).not.toContain('ai21.jamba-1-5-mini-v1:0')
         expect(names).not.toContain('anthropic.claude-3-haiku-20240307-v1:0')
         expect(names).not.toContain('anthropic.claude-sonnet-4-20250514-v1:0')
         expect(names).not.toContain('meta.llama3-2-1b-instruct-v1:0')

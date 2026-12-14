@@ -94,3 +94,9 @@ Step 2 of [Cutting a release](../releases.md#cutting-a-release) is reading `mode
 ## 1.7.6 price review
 
 The Together AI `moonshotai/Kimi-K3` entries use the standard published rates of $3 input and $15 output per million tokens in both chat and completion lists. These are token-cost estimates; billing tiers, caching, discounts and organization overrides can change the actual cost. [Together AI pricing](https://www.together.ai/pricing).
+
+## December 14, 2026 review
+
+The Together AI chat and completion nodes default to `MiniMaxAI/MiniMax-M3.1-Flash` for new nodes, at $0.15 input and $0.60 output per million tokens. Together removed the previous default, `openai/gpt-oss-120b`, from serverless inference on December 9. Dedicated deployments have separate availability, and saved flows keep their selected IDs. [Together model catalog](https://docs.together.ai/docs/serverless/models), [Together retirements](https://docs.together.ai/docs/deprecations).
+
+The new Gemini Nano Banana 3 entry stores text/thinking output rates; image output costs $30 per million tokens. DeepSeek entries use peak-hour, cache-miss rates, and `deepseek-flash` now serves V4.1 Flash 1214. OpenRouter prices reflect its public model API, which can differ from direct-provider rates. [Gemini pricing](https://aistudio.google.com/docs/pricing#gemini-nano-banana-3), [DeepSeek pricing](https://api-docs.deepseek.com/quick_start/pricing), [OpenRouter catalog](https://openrouter.ai/api/v1/models).
