@@ -76,6 +76,7 @@ function currentLines(text, currentHeading) {
 
 // These examples ship in npm tarballs or accompany the checked install pins.
 const COMPANION_PINS = {
+    ...Object.fromEntries(['README.md', 'README.ja.md', 'README.ko.md'].map((file) => [file, /npx cuttlely@[\w.-]+/g])),
     'packages/cli/README.md': /The `[^ `]+` pin below selects the [^ ]+ maintenance release|--tag [^ ]+/g,
     'packages/chat-widget/README.md': /The [^ ]+ package matches a [^ ]+ server/g,
     'docs/how-to/docker.md': /selects the `[^`]+` maintenance release|--tag [^ `]+|version such as `[^`]+` pins one/g,
