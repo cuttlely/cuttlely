@@ -23,6 +23,44 @@ Administrators manage it under **Admin → Server Settings → Advanced → Dash
 
 The fingerprint identifies the executed statement, not the business meaning of a metric. Scope labels and parameter selection are author supplied. A tested pin does not independently establish the correct account, date range, population, denominator or currency. Decimal strings retain their original bytes. Null values are unavailable, not zero. The UI does not sum rows or invent derived measures.
 
+## Build a weekly review without writing SQL
+
+1. Open a new dashboard and choose a harness available in your workspace. Choose **Guide me** and **Weekly business review**. Enter a subject, a reporting period and a measure. For example, ask for open renewals by region for the next 30 days, with renewal ACV, owners and next steps.
+2. Choose **Review my request**. Read the proposed question, correct the scope, then choose **Suggest dashboard**. Inspect the preview and keep only the cards that answer your question. **Use editable draft** opens the canvas. **Save & load data** saves the draft and requests its first refresh.
+3. Choose **+ Page** to add a detail page. Add a card before leaving it. **Reuse cards** copies selected cards from compatible dashboards in this workspace and harness. It leaves snapshots, editor discussions and annotations behind. Use a [portable layout](#teams-personal-drafts-and-portable-layouts) when the destination needs different sources.
+4. Drag **Goal gauge** onto the canvas. Ask for a single total, enter a target in the same units, and choose **Preview card**. Try **What if?** for an adjustable percentage change. Moving the slider changes only the scenario shown on screen.
+5. Choose **Polish page** to resize tables, turn ordered daily breakdowns into trends and arrange the page. **Auto-arrange** changes positions alone. **Undo** and **Redo** keep up to 40 changes during editing. Choose a theme or **Custom brand** to set an accent color.
+6. Open **Review insights** after refreshing. Read **Data checks** for missing observations, incomplete targets, source dates and partial selections. Inspect the supporting rows before presenting. **Present** expands the reading view. Exit with **Exit presentation** or Escape.
+
+### Other ways to start
+
+-   In a signed-in harness conversation, **Add to Dashflow** carries the question into the builder for up to ten minutes in the same tab. Choose the destination and review the question. The harness rebuilds the result against approved sources. A prior chat answer is never stored as a measurement.
+-   Under **Guide me**, choose a spreadsheet, PDF or screenshot up to 5 MB. The browser suggests column names and numeric hints from the first sheet, possible headings from the first PDF page, or a light/dark layout and rough card counts from an image. Images have no text recognition. Supply the actual measures. Review the text for sensitive headings before sending it. The model receives the edited request. The file stays in your browser and the dashboard still reads verified sources.
+-   If a measure is missing, a SQL author can choose **Prepare a source**. The model receives the question, approved table names and a selected schema. Review the proposed SELECT and use **Test & preview**. Confirm the grain, date, currency, access scope and completeness before **Test & save to team**. Saving creates a versioned dataset available to the team even if the dashboard is personal. The designer reopens with that source preferred. Authors without SQL access can use existing approved sources.
+
+### Choose a useful visual
+
+| Question                   | Try                                                                | Check before presenting                                                                                              |
+| -------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| Are we on plan?            | Goal gauge, bullet chart, variance, threshold or countdown         | Supply the baseline, target or UTC deadline yourself.                                                                |
+| What changed?              | KPI and sparkline, change, waterfall or calendar                   | Return ordered periods. The change card uses the final two rows. Calendar needs a unique ISO date per day.           |
+| Where should I look first? | Scorecard, top opportunities, watchlist, next actions or anomalies | A watchlist uses source ordering. Anomalies use the 1.5 × interquartile range rule.                                  |
+| How is value distributed?  | Distribution, treemap, Pareto or world map                         | Use nonnegative contributions for share charts and one exact atlas country name per map row.                         |
+| How do groups compare?     | Heatmap, cohort matrix, small multiples or flow diagram            | Return one row per pair of dimensions. Cohort calculations come from the source. Small multiples support six series. |
+| Are two measures related?  | Bubble chart or correlation                                        | Use numeric pairs. Bubble size uses absolute Y. Pearson correlation needs at least three pairs with variation.       |
+
+The advanced plots accept up to 500 values. For linked exploration, choose the same filter field on two cards. Selecting a mark with a matching field filters linked cards on that page and opens the evidence. Choose **Reset filters** to return.
+
+### Review, discuss and deliver
+
+**Ask this page** uses the question and card titles and types to select cards and a calculation. The browser computes the result from displayed records. Ask for highs, lows, ranges, changes, coverage or recorded next steps. For changes by group, use a pivot or stacked view with consecutive YYYY-MM months and a group series. Only groups observed in both months are compared. Observed changes alone cannot establish causes.
+
+Use **Draft comments** in card settings to discuss a card with other draft editors. Apply the settings and save the draft. Each discussion holds up to 12 messages of 500 characters each. These are editable design notes, with no authorship verification. Resolve or reopen the discussion in settings. A separate reader annotation appears on the published card.
+
+Draft recovery uses tab storage for up to 24 hours, scoped to the signed-in user, workspace, dashboard and saved revision. It excludes snapshots and reader-scoped definitions. Signing out clears the recovery copy. Use **Save draft** to keep work across devices.
+
+With export permission, use **Print / PDF** or **PowerPoint** in the meeting brief. Each slide contains a finding and its scope. For a personal dashboard with weekly refresh, **Email my account** can send a sign-in link after successful scheduled refreshes. Threshold delivery requires a numeric metric at or above the configured limit. Email requires server SMTP and goes only to the owner. It contains no data rows. Manual refresh does not send a scheduled email.
+
 ## Build with a wizard, a visual measure, or SQL
 
 Choose **Add card with wizard**, find a tested dataset by name or specialist, name the card, and select its scope and display. **Preview data** returns up to 20 rows and the total returned row count after validation. An editor with harness editing access can open the source SQL editor to test and publish a parameterized PostgreSQL query through the existing harness workflow.
@@ -87,7 +125,7 @@ From 1.7.15, the instance operator moves Dashflows with the other side stores in
 
 Widget **Filters** opens the source parameter form: date/date-range inputs appear only when the tested source declares them; enumerated periods, numeric limits and other filters keep their source types and bounds. Applying a filter clears the displayed stale snapshot and requires Save/Refresh before republishing. Charts can keep source order or sort by value; tables sort on their headers. These display sorts preserve the original evidence-row identity. A trend follows returned observation order; a composition is for disjoint nonnegative categories, never overlapping risk drivers. Published viewers can sort stored tables, but changing source parameters remains a builder action.
 
-The first slice allows 12 cards, 1,000 complete rows and 512 KB of row JSON per card. A query whose returned row count reaches its literal LIMIT is refused because completeness is uncertain. The explicit exception is a single-row aggregate envelope with a configured source field whose value is boolean `true` for completeness. A bounded nested row-array path can select chart rows from that envelope; the original envelope remains available in evidence. A transport truncation or cursor is still refused. Narrow its scope or aggregate at the source. Schedule times are fixed intervals after completion, not calendar-aware cron. Parameters stay fixed; a moving reporting period must be defined explicitly in the tested query. Credentials stay in the harness; neither SQL nor credentials are copied into a dashboard.
+A dashboard allows 36 cards across up to 12 pages, with at most 12 cards on each page. Dashboards with more than 12 cards can reuse up to 12 distinct source and parameter combinations, including lookups. Each card allows 1,000 complete rows and 512 KB of row JSON. A query whose returned row count reaches its literal LIMIT is refused because completeness is uncertain. The explicit exception is a single-row aggregate envelope with a configured source field whose value is boolean `true` for completeness. A bounded nested row-array path can select chart rows from that envelope; the original envelope remains available in evidence. A transport truncation or cursor is still refused. Narrow its scope or aggregate at the source. Schedule times are fixed intervals after completion, not calendar-aware cron. Parameters stay fixed; a moving reporting period must be defined explicitly in the tested query. Credentials stay in the harness; neither SQL nor credentials are copied into a dashboard.
 
 Use **Archive dashboard** to retire a dashboard. Publishing freezes a reviewed snapshot. To release later changes, save, refresh and publish the draft again.
 

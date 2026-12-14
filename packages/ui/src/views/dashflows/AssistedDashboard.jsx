@@ -13,6 +13,9 @@ import {
     DialogContent,
     TextField
 } from '@mui/material'
+import Guide from './Guide'
+import { views } from './business'
+import BusinessView from './BusinessView'
 import AiProposalProgress from './AiProposalProgress'
 import { compactMoney, fieldLabel, formatValue } from './presentation'
 import Chart from './Charts'
@@ -30,6 +33,9 @@ function CardSample({ card, preview }) {
     const [selected, inspect] = useState(null)
     if (!preview) return null
     if (!preview.count) return <small>No matching rows</small>
+    if (card.view && card.kind !== 'table' && preview.rows.length === preview.count) {
+        return <BusinessView card={card} rows={preview.rows} inspect={inspect} />
+    }
     if (card.kind === 'metric')
         return (
             <Box sx={{ fontSize: 24, fontWeight: 650, letterSpacing: '-.03em' }}>
@@ -117,8 +123,36 @@ const examples = {
     pivot: 'Booked ACV by quarter and region',
     stacked: 'Open ACV by region split by forecast category'
 }
-export default function AssistedDashboard({ harness, sources, maxCards, onClose, onUse, initialProposal, cardKind, onManual }) {
-    const [question, setQuestion] = useState(initialProposal ? 'GTM command center' : '')
+export default function AssistedDashboard({
+    harness,
+    sources,
+    maxCards,
+    onClose,
+    onUse,
+    initialProposal,
+    cardKind,
+    onManual,
+    initialQuestion,
+    guided,
+    onPrepare,
+    businessView,
+    preferred
+}) {
+    const [showGuide, setGuide] = useState(Boolean(guided))
+    const [goal, setGoal] = useState(false)
+    const [target, setTarget] = useState('')
+    const [due, setDue] = useState('')
+    const decorate = (c) => {
+        const view = businessView || (goal && c.kind === 'metric' ? 'goal' : c.view)
+        if (!view || views[view]?.[0] !== c.kind) return c
+        return {
+            ...c,
+            view,
+            ...(target !== '' && Number.isFinite(Number(target)) ? { target: Number(target) } : {}),
+            ...(due ? { due } : {})
+        }
+    }
+    const [question, setQuestion] = useState(initialQuestion || (initialProposal ? 'GTM command center' : ''))
     const [manual, setManual] = useState(false)
     const [picked, setPicked] = useState([])
     const [parameters, setParameters] = useState({})
@@ -126,7 +160,7 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
     const [excluded, setExcluded] = useState([])
     const kept = proposal?.definition?.cards.filter((card) => !excluded.includes(card.id)) || []
     const useSelected = () => {
-        const draft = { ...proposal.definition, cards: kept }
+        const draft = { ...proposal.definition, cards: kept.map(decorate) }
         if (proposal.previews) onUse(draft, proposal.schemas)
         else onUse(draft)
     }
@@ -144,6 +178,7 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
                 ...(cardKind ? { cardKind } : {}),
                 maxCards,
                 question,
+                ...(preferred && !picked.length ? { preferred } : {}),
                 ...(!picked.length ? { discover: true } : {}),
                 sources: picked.map((s) => ({ source: s.key, hash: s.hash, params: JSON.parse(parameters[s.key] || '{}') }))
             })
@@ -157,10 +192,26 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
     return (
         <Dialog open fullWidth maxWidth='md' onClose={onClose}>
             <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                {cardKind ? chartLabels[cardKind] : 'Build with AI'}{' '}
+                {views[businessView]?.[1] || (cardKind ? chartLabels[cardKind] : 'Build with AI')}{' '}
                 <Chip size='small' color='primary' variant='outlined' label={harness} />
             </DialogTitle>
             <DialogContent className='df-form' sx={{ '&&': { pt: 1.5 } }}>
+                {!cardKind && !busy && !proposal?.definition && (
+                    <Button sx={{ alignSelf: 'flex-start' }} onClick={() => setGuide(!showGuide)}>
+                        {showGuide ? 'Close guide' : 'Guide me'}
+                    </Button>
+                )}
+                {showGuide && !busy && (
+                    <Guide
+                        sources={sources}
+                        onApply={(text, choice) => {
+                            setQuestion(text)
+                            setGoal(choice === 'Goal tracker')
+                            setGuide(false)
+                            setProposal(null)
+                        }}
+                    />
+                )}
                 <TextField
                     label={cardKind ? 'What should this card show?' : 'Describe your dashboard'}
                     multiline
@@ -180,6 +231,24 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
                               ' will choose approved sources and check the results. Your request and field descriptions go to the model. Rows stay out of the prompt.'
                     }
                 />
+                {(goal || ['goal', 'bullet', 'threshold', 'variance'].includes(businessView)) && (
+                    <TextField
+                        type='number'
+                        label='Target or baseline'
+                        value={target}
+                        onChange={(e) => setTarget(e.target.value)}
+                        helperText='Use the same units as the source. You can adjust this later.'
+                    />
+                )}
+                {businessView === 'countdown' && (
+                    <TextField
+                        type='date'
+                        label='Deadline (UTC)'
+                        InputLabelProps={{ shrink: true }}
+                        value={due}
+                        onChange={(e) => setDue(e.target.value)}
+                    />
+                )}
                 {cardKind && !proposal?.definition && (
                     <Button
                         sx={{ alignSelf: 'flex-start', textAlign: 'left' }}
@@ -247,6 +316,9 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
                             helperText={s.params.map((p) => p.name + ' (' + p.type + ')').join(', ')}
                         />
                     ))}
+                {onPrepare && (error || proposal?.clarification || proposal?.unavailable?.length > 0) && (
+                    <Button onClick={() => onPrepare(question)}>Prepare missing source</Button>
+                )}
                 {error && <Alert severity='error'>{error}</Alert>}
                 {proposal?.clarification && <Alert severity='info'>{proposal.clarification}</Alert>}
                 {proposal?.definition && (
@@ -321,7 +393,7 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
                                             />
                                             <strong>{c.title}</strong>
                                         </Box>
-                                        <CardSample card={c} preview={preview} />
+                                        <CardSample card={decorate(c)} preview={preview} />
                                         <Box
                                             component='details'
                                             sx={{ fontSize: 12, color: 'text.secondary', mt: 'auto', '& summary': { cursor: 'pointer' } }}
@@ -367,6 +439,11 @@ export default function AssistedDashboard({ harness, sources, maxCards, onClose,
     )
 }
 AssistedDashboard.propTypes = {
+    businessView: PropTypes.string,
+    preferred: PropTypes.string,
+    initialQuestion: PropTypes.string,
+    guided: PropTypes.bool,
+    onPrepare: PropTypes.func,
     initialProposal: PropTypes.object,
     cardKind: PropTypes.string,
     onManual: PropTypes.func,

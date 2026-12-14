@@ -1,7 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import PropTypes from 'prop-types'
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, TextField } from '@mui/material'
-import client from '@/api/client'
 import { chartLabels } from './GuidedCard'
 
 const maxFileBytes = 128 * 1024
@@ -28,17 +27,20 @@ function parseLayout(contents) {
     if (
         format !== 'cuttlely.dashflow-layout.v1' ||
         !validText(title) ||
-        (theme !== undefined && !['dark', 'light', 'office', 'high-visibility'].includes(theme)) ||
+        (theme !== undefined &&
+            !['light', 'dark', 'high-visibility', 'office', 'executive', 'midnight', 'paper', 'cuttlely', 'brand'].includes(theme)) ||
         !Array.isArray(cards) ||
-        cards.length > 12
+        cards.length > 36
     )
-        throw new Error('Choose a Dashflow layout JSON file with up to 12 cards.')
+        throw new Error('Choose a Dashflow layout JSON file with up to 36 cards.')
 
     const ids = new Set()
     const layoutCards = cards.map((card) => {
-        const { id, kind, title: cardTitle, x, y, size } = card ?? {}
+        const { id, kind, title: cardTitle, x, y, size, page, view } = card ?? {}
         if (
             !validText(id, 80) ||
+            (page !== undefined && !validText(page, 48)) ||
+            (view !== undefined && !validText(view, 32)) ||
             ids.has(id) ||
             !Object.hasOwn(chartLabels, kind) ||
             !validText(cardTitle) ||
@@ -48,7 +50,7 @@ function parseLayout(contents) {
         )
             throw new Error('Each card needs a unique ID, supported chart type, title and valid canvas position.')
         ids.add(id)
-        return { id, kind, title: cardTitle, x, y, ...(size ? { size } : {}) }
+        return { id, kind, title: cardTitle, x, y, ...(page ? { page } : {}), ...(view ? { view } : {}), ...(size ? { size } : {}) }
     })
     return { format, title, ...(theme ? { theme } : {}), cards: layoutCards }
 }
@@ -184,7 +186,7 @@ CardBinding.propTypes = {
     onChange: PropTypes.func.isRequired
 }
 
-export default function LayoutImport({ harnesses, onClose, onImported }) {
+export default function LayoutImport({ client, harnesses, onClose, onImported }) {
     const [layout, setLayout] = useState(null)
     const [harness, setHarness] = useState('')
     const [bindings, setBindings] = useState([])
@@ -345,6 +347,7 @@ export default function LayoutImport({ harnesses, onClose, onImported }) {
     )
 }
 LayoutImport.propTypes = {
+    client: PropTypes.object.isRequired,
     harnesses: PropTypes.array.isRequired,
     onClose: PropTypes.func.isRequired,
     onImported: PropTypes.func.isRequired

@@ -4,7 +4,7 @@ import { withDatasetVersions } from './datasets'
 import { chatModelAsk } from '../builder/model'
 jest.mock('../builder/model', () => ({ chatModelAsk: jest.fn() }))
 jest.mock('../credentials', () => ({ __esModule: true, default: { assertCredentialInWorkspace: jest.fn() } }))
-jest.mock('./datasets', () => ({ withDatasetVersions: jest.fn() }))
+jest.mock('./datasets', () => ({ withDatasetVersions: jest.fn(), datasetSchema: jest.fn(), datasetEditor: jest.fn() }))
 jest.mock('../harnesses', () => ({
     __esModule: true,
     default: { getHarness: jest.fn() },
@@ -237,4 +237,46 @@ it('binds a single dropped card to its requested chart type, rejecting a mismatc
     await expect(proposeDashboard(single, 'A')).rejects.toMatchObject({ statusCode: 422 })
     expect(await proposeDashboard(single, 'A')).toMatchObject({ definition: { cards: [{ kind: 'donut' }] } })
     expect(ask.mock.calls.every(([messages]) => JSON.parse(messages[1].content).requestedKind === 'donut')).toBe(true)
+})
+
+it('restricts AI meeting priorities to actual cards and avoids sending data rows', async () => {
+    const model = response({ indices: [0, 0] })
+    const brief = { ...request, mode: 'brief', cards: [{ title: 'Revenue', kind: 'metric', rows: [{ amount: 'not-for-the-model' }] }] }
+    await expect(proposeDashboard(brief, 'A')).resolves.toEqual({ indices: [0] })
+    expect(JSON.stringify(model.mock.calls)).not.toContain('not-for-the-model')
+    response({ indices: [3] })
+    await expect(proposeDashboard(brief, 'A')).rejects.toThrow('match')
+    await expect(proposeDashboard(brief, 'B')).rejects.toThrow('Team harness')
+})
+
+it('only drafts a single bounded SQL suggestion after the approved schema is loaded', async () => {
+    const { datasetSchema } = await import('./datasets')
+    const { suggestSource } = await import('./proposal')
+    const args = { nodeId: 'node', relation: 'demo.sales', question: 'Summarize revenue' }
+    const model = response({ title: 'Revenue', sql: 'SELECT sum(amount) AS amount FROM demo.sales LIMIT 1' })
+    ;(datasetSchema as jest.Mock)
+        .mockRejectedValueOnce(new Error('Not granted'))
+        .mockResolvedValue({ name: 'demo.sales', columns: ['amount'] })
+    await expect(suggestSource('fixture', 'A', args)).rejects.toThrow('Not granted')
+    expect(model).not.toHaveBeenCalled()
+    await expect(suggestSource('fixture', 'B', args)).rejects.toThrow('Team harness')
+    await expect(suggestSource('fixture', 'A', args)).resolves.toMatchObject({ title: 'Revenue' })
+    response({ title: 'Invalid', sql: 'SELECT 1; SELECT 1 LIMIT 1' })
+    await expect(suggestSource('fixture', 'A', args)).rejects.toThrow('read-only')
+})
+it('selects a source only within the approved connection inventory and rechecks it', async () => {
+    const { datasetEditor, datasetSchema } = await import('./datasets')
+    const { suggestSource } = await import('./proposal')
+    ;(datasetEditor as jest.Mock).mockResolvedValue({ connections: [{ nodeId: 'approved', relations: ['demo.sales'] }] })
+    ;(datasetSchema as jest.Mock).mockResolvedValue({ name: 'demo.sales', columns: ['amount'] })
+    ;(chatModelAsk as jest.Mock).mockResolvedValueOnce(async () => JSON.stringify({ index: 8 }))
+    await expect(suggestSource('fixture', 'A', { question: 'Sales' })).rejects.toThrow('Select a table')
+    expect(datasetSchema).not.toHaveBeenCalled()
+    ;(chatModelAsk as jest.Mock).mockResolvedValueOnce(async () => JSON.stringify({ index: 0 }))
+    response({ title: 'Sales', sql: 'SELECT amount FROM demo.sales LIMIT 100' })
+    await expect(suggestSource('fixture', 'A', { question: 'Sales' })).resolves.toMatchObject({
+        nodeId: 'approved',
+        relation: 'demo.sales'
+    })
+    expect(datasetSchema).toHaveBeenCalledWith(teamHarness, 'A', 'approved', 'demo.sales')
 })

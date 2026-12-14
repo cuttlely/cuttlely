@@ -43,6 +43,12 @@ async function checkedDashboard(input: unknown, workspace: string) {
 
 export async function saveDashboard(req: Request, workspace: string) {
     const { mod, definition } = await checkedDashboard(req.body.definition, workspace)
+    if (definition.delivery) {
+        if (req.user?.apiKeyId) throw new AppError(403, 'Sign in to schedule email.')
+        const { smtpReady } = await import('../../identity/actionLink')
+        if (!smtpReady())
+            throw new AppError(422, 'Email is not configured. Disable the email option or ask the administrator to configure SMTP.')
+    }
     const store = mod.dashStore()
     const before = req.params.id ? (await store.get(req.params.id, workspace)).definition.audience : undefined
     const saved = await store.save(req.params.id || null, workspace, req.user!.id, definition, req.body.revision)
@@ -165,7 +171,24 @@ export async function refreshDashboard(id: string, workspace: string, started?: 
                 })),
             claim.resumeSince
         )
-        return await store.settle(id, workspace, claim, snapshot, null)
+        const result = await store.settle(id, workspace, claim, snapshot, null)
+        if (
+            !started &&
+            claim.definition.delivery &&
+            claim.owner &&
+            claim.revision === result?.revision &&
+            snapshot?.id &&
+            result.snapshot?.id === snapshot.id &&
+            !result.error
+        ) {
+            try {
+                const { notifyOwner } = await import('./delivery')
+                await notifyOwner(id, workspace, claim.owner, claim.definition, snapshot)
+            } catch {
+                logger.warn('[dashflows] Could not deliver the scheduled dashboard link.')
+            }
+        }
+        return result
     } catch (error) {
         // Raw database errors can contain source data or infrastructure details. Keep them off shared reads.
         await store.settle(

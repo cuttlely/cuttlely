@@ -1523,3 +1523,36 @@ test('reviewed wrapped GTM queries expose raw booking amounts and only full coho
     assert.equal(reviewedAggregate(pipeline, fingerprint, { input_state: 'valid' }, 'page'), false)
     assert.equal(reviewedAggregate(pipeline, 'changed', { input_state: 'valid' }, 'full_cohort_type_summary'), false)
 })
+
+test('business views survive validation, bounded pages reuse source work and reject invalid presentation settings', () => {
+    const cards = Array.from({ length: 13 }, (_, i) => ({
+        ...card,
+        id: 'sales-' + i,
+        page: i === 12 ? 'Europe' : 'Summary',
+        view: 'pareto',
+        note: 'Review',
+        target: 100
+    }))
+    const draft = { ...definition, theme: 'executive', cards }
+    assert.deepEqual(validateDefinition(draft).cards, cards)
+    for (const patch of [{ page: ' ' }, { view: 'script' }, { view: 'goal' }, { note: 'x'.repeat(501) }, { target: Infinity }])
+        assert.throws(() => validateDefinition({ ...definition, cards: [{ ...card, ...patch }] }))
+    assert.throws(() => validateDefinition({ ...draft, cards: cards.map((c) => ({ ...c, page: 'Summary' })) }))
+    assert.throws(() => validateDefinition({ ...draft, cards: cards.map((c, i) => ({ ...c, params: { i } })) }))
+})
+
+backendTest('keeps editor review comments out of team and public snapshots', async (store) => {
+    const review = { resolved: false, messages: ['Only for draft editors', 'Confirmed'] }
+    const draft = validateDefinition({ ...definition, cards: [{ ...card, review, note: 'Visible to readers' }] })
+    const saved = await store.save(null, 'team-a', 'owner', draft)
+    await store.settle(saved.id, 'team-a', await store.claim(saved.id, 'team-a'), { id: 'test', cards: [] }, null)
+    for (const open of [false, true]) {
+        const publication = await store.publish(saved.id, 'team-a', saved.revision, open)
+        assert.equal(publication.definition.cards[0].note, 'Visible to readers')
+        assert.equal('review' in publication.definition.cards[0], false)
+        assert.equal(JSON.stringify(await store.published(saved.id, 'team-a')).includes('Only for draft editors'), false)
+        if (open) assert.equal(JSON.stringify(await store.publicView(publication.publicToken)).includes('Only for draft editors'), false)
+    }
+    assert.deepEqual((await store.get(saved.id, 'team-a')).definition.cards[0].review, review)
+    assert.throws(() => validateDefinition({ ...draft, cards: [{ ...card, review: { ...review, messages: Array(13).fill('x') } }] }))
+})

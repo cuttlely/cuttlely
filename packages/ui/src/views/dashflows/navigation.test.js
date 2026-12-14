@@ -1,6 +1,6 @@
 /** @jest-environment <rootDir>/src/__mocks__/jsdomCanvasEnvironment.js */
 import { createElement } from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { createStore } from 'redux'
@@ -268,7 +268,7 @@ it('drops a chart, previews one card from a prompt and keeps the canvas position
     fireEvent.drop(container.querySelector('.df-canvas'), { dataTransfer: { getData: () => 'donut' } })
     fireEvent.change(await screen.findByLabelText('What should this card show?'), { target: { value: 'Sales by region' } })
     fireEvent.click(screen.getByRole('button', { name: 'Preview card' }))
-    const add = await screen.findByRole('button', { name: 'Add to canvas' })
+    const add = await within(screen.getByRole('dialog')).findByRole('button', { name: 'Add to canvas' }, { timeout: 5000 })
     expect(mockPost).toHaveBeenCalledWith('/dashflows/proposal', {
         maxCards: 1,
         cardKind: 'donut',

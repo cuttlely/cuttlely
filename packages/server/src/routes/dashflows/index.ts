@@ -12,7 +12,7 @@ import { dashFlowsEnabled } from '../../services/dashflows/enabled'
 import harnessesService from '../../services/harnesses'
 import { AppError } from '../../errors/appError'
 import { publishedCardCsv } from '../../services/dashflows/export'
-import { proposeDashboard } from '../../services/dashflows/proposal'
+import { proposeDashboard, suggestSource } from '../../services/dashflows/proposal'
 import { datasetEditor, testDataset, datasetSchema } from '../../services/dashflows/datasets'
 import { dashFlowsBusy } from '../../services/dashflows/busy'
 
@@ -88,6 +88,11 @@ router.get(
             )
         )
     )
+)
+router.post(
+    '/datasets/:name/suggest',
+    harnessRunRateLimit('start', 3),
+    action(async (req, res, ws) => res.json(await suggestSource(req.params.name, ws, req.body)))
 )
 for (const operation of ['preview', 'save']) {
     router.post(

@@ -358,3 +358,14 @@ describe('API client response errors without request config', () => {
         await expect(onResponseError(unauthorized)).rejects.toBe(unauthorized)
     })
 })
+
+it('clears tab-local dashboard questions and recovery copies when removing a session', () => {
+    const auth = jest.requireActual('@/utils/authUtils').default
+    const keys = ['dashflow-draft', 'dashflow-question'].map((prefix) => JSON.stringify([prefix, 'workspace', 'user']))
+    for (const key of keys) sessionStorage.setItem(key, 'private')
+    sessionStorage.setItem('unrelated', 'kept')
+    auth.removeCurrentUser()
+    for (const key of keys) expect(sessionStorage.getItem(key)).toBeNull()
+    expect(sessionStorage.getItem('unrelated')).toBe('kept')
+    sessionStorage.removeItem('unrelated')
+})
