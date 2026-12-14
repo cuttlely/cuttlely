@@ -2,7 +2,7 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
-## Upcoming · New in 2.1.3
+## New in 2.1.3
 
 [Lead a renewal review](./dashflows-tutorials.md#lead-a-renewal-review) with a Chromata team or [start with your data](./dashflows.md#start-with-your-data) in a private file dashboard. Check a risk signal, inspect the records behind a total and compare regions. The file designer works without a model and offers optional prompt assistance.
 
