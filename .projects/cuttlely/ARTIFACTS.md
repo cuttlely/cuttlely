@@ -1,3 +1,8 @@
+## Dashflow draft save and recovery checks
+
+-   `packages/harness/dashflows-route.mjs` exercises a twelve-card draft on SQLite and PostgreSQL. It counts source calls for layout edits, stale revisions, refresh locks and a changed query parameter. `packages/harness/dashflows.test.mjs` checks that presentation edits preserve the snapshot and that publication stays frozen.
+-   `packages/ui/src/views/dashflows/draftSave.test.js` covers lost replies, a single guarded retry for separate presentation edits and conflicts. `scripts/live-e2e/dashflows-ui.mjs` exercises progress, lost replies, edits in another tab, recovery as a personal copy after reload and account health button contrast with synthetic data.
+
 ## GRASP sales sample and self-host setup
 
 -   [Self-host guide](../../docs/how-to/self-host.md) documents the pinned Docker-backed npm launcher, port, volume, first account, password-hash setup, stop/start and direct container alternative. Only the opening self-host section changes in the English, Japanese and Korean READMEs.
