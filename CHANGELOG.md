@@ -4,6 +4,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-15
+
 ### Added
 
 -   Tar reach guard freezes the approved `tar` / `node-pre-gyp` / `cmake-js` reachability facts (#708, #709, #711).
@@ -1483,7 +1485,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.3.1...HEAD
+[2.3.1]: https://github.com/cuttlely/cuttlely/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/cuttlely/cuttlely/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/cuttlely/cuttlely/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/cuttlely/cuttlely/compare/v2.1.5...v2.2.0
