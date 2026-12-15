@@ -1,6 +1,6 @@
 /** @jest-environment <rootDir>/src/__mocks__/jsdomCanvasEnvironment.js */
 import { createElement } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { createStore } from 'redux'
@@ -161,6 +161,78 @@ it('shows team transfer and publish when can allows them', async () => {
     fireEvent.click(publish)
     fireEvent.mouseDown(await screen.findByRole('combobox', { name: 'Audience' }))
     expect(await screen.findByRole('option', { name: 'Anyone with the public link' })).toBeTruthy()
+})
+
+it('closes the transfer dialog and reloads the dashboard after ownership moves', async () => {
+    const owner = '00000000-0000-4000-8000-000000000002'
+    const board = {
+        ...team,
+        snapshot: { id: 'stored', cards: [] },
+        can: { view: true, edit: true, refresh: true, publish: true, publicShare: true, manageAccess: true }
+    }
+    let moved = false
+    mockGet.mockImplementation(async (url) => {
+        if (url === '/dashflows/team-board')
+            return { data: moved ? { ...board, revision: 4, snapshot: null, published: false, publicToken: null } : board }
+        if (url === '/dashflows/sources/Analyst') return { data: { sources: [] } }
+        if (url === '/dashflows/sources') return { data: [] }
+        if (url === '/dashflows') return { data: [] }
+        return { data: board }
+    })
+    mockPost.mockImplementation(async (url) => {
+        if (String(url).endsWith('/owner')) {
+            moved = true
+            return { data: { id: 'team-board', revision: 4, owner } }
+        }
+        return { data: {} }
+    })
+    open('/dashflows/team-board')
+    expect(await screen.findByRole('heading', { name: 'Team dashboard' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'More dashboard actions' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Transfer ownership' }))
+    fireEvent.change(screen.getByLabelText('New owner’s team member ID'), { target: { value: owner } })
+    fireEvent.click(screen.getByRole('button', { name: 'Transfer ownership' }))
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Transfer team dashboard' })).toBeNull())
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Team dashboard' })).toBeTruthy()
+    expect(mockPost).toHaveBeenCalledWith('/dashflows/team-board/owner', { owner, revision: 1 })
+})
+
+it('returns to the dashboard list when a transferred dashboard is no longer visible', async () => {
+    const owner = '00000000-0000-4000-8000-000000000002'
+    mockGet.mockImplementation(async (url) => {
+        if (url === '/dashflows/team-board') {
+            if (mockPost.mock.calls.some((call) => String(call[0]).endsWith('/owner'))) {
+                const error = new Error('Dashboard not found.')
+                error.response = { status: 404, data: { message: 'Dashboard not found.' } }
+                throw error
+            }
+            return {
+                data: {
+                    ...team,
+                    snapshot: { id: 'stored', cards: [] },
+                    can: { view: true, edit: true, refresh: true, publish: true, publicShare: false, manageAccess: true }
+                }
+            }
+        }
+        if (url === '/dashflows/sources/Analyst') return { data: { sources: [] } }
+        if (url === '/dashflows/sources') return { data: [] }
+        if (url === '/dashflows') return { data: [] }
+        return { data: team }
+    })
+    mockPost.mockImplementation(async (url) => {
+        if (String(url).endsWith('/owner')) return { data: { id: 'team-board', revision: 4, owner } }
+        return { data: {} }
+    })
+    open('/dashflows/team-board')
+    expect(await screen.findByRole('heading', { name: 'Team dashboard' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'More dashboard actions' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Transfer ownership' }))
+    fireEvent.change(screen.getByLabelText('New owner’s team member ID'), { target: { value: owner } })
+    fireEvent.click(screen.getByRole('button', { name: 'Transfer ownership' }))
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Transfer team dashboard' })).toBeNull())
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Team dashboard' })).toBeNull()
 })
 
 it('hides the public link when publish is allowed and public share is not', async () => {

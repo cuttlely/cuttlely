@@ -61,7 +61,7 @@ const GRANTS: Record<DashboardAction, readonly string[]> = {
     publish: PUBLISH,
     'manage-access': [MANAGE],
     readPublication: VIEW,
-    report: EDIT
+    report: ['chatflows:update']
 }
 
 function allow(): DashboardDecision {
@@ -189,7 +189,7 @@ export async function authorizeDashboard(
         if (!dashboard) return deny(403, 'Forbidden')
         if (isPersonal(dashboard)) return deny(404, 'Dashboard not found.')
         if (dashboard.audience) return deny(403, 'This publication requires a named reader.')
-        if (access.owner || hasAny(access.permissions, EDIT)) return allow()
+        if (access.owner || hasAny(access.permissions, GRANTS.report)) return allow()
         return deny(403, 'Forbidden')
     }
     if (!dashboard) return workspaceAction(access, action) ? allow() : deny(403, 'Forbidden')

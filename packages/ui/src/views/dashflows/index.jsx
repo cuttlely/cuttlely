@@ -2089,12 +2089,20 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                         disabled={busy || !transferTo?.trim()}
                         onClick={() =>
                             run(async () => {
-                                const { data } = await client.post(path(id) + '/owner', {
+                                await client.post(path(id) + '/owner', {
                                     owner: transferTo.trim(),
                                     revision: record.revision
                                 })
-                                adopt(data)
                                 setTransferTo(null)
+                                try {
+                                    adopt((await client.get(path(id))).data)
+                                } catch (error) {
+                                    if (error?.response?.status === 404) {
+                                        changeRoute('/dashflows')
+                                        return
+                                    }
+                                    throw error
+                                }
                             })
                         }
                     >

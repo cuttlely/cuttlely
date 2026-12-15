@@ -906,6 +906,15 @@ it('authorizes a team account report with the update grant and refuses the other
         expect(viewOnly.status).toBe(403)
         expect(mockDashStore.published).not.toHaveBeenCalled()
         expect(mockStartReport).not.toHaveBeenCalled()
+        mockKeys.set('fixture-token', {
+            ...key({ scopes: ['dashflow:report', 'harness:run'] }),
+            permissions: ['dashflows:design', 'agentflows:view']
+        })
+        mockDashStore.published.mockClear()
+        const designOnly = await report()
+        expect(designOnly.status).toBe(403)
+        expect(mockDashStore.published).not.toHaveBeenCalled()
+        expect(mockStartReport).not.toHaveBeenCalled()
         mockKeys.set('fixture-token', { ...key({ scopes: ['dashflow:report', 'harness:run'] }), permissions: ['chatflows:update'] })
         for (const subject of [
             { visibility: 'personal' },

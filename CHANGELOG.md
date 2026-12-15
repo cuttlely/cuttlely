@@ -7,6 +7,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 ### Fixed
 
 -   Saving a friendly Dashflows source is limited to 30 changes a minute for each signed-in person.
+-   After a dashboard ownership transfer, the page reloads that dashboard, or returns to the list when the dashboard is no longer visible.
+-   An access-key account report requires `chatflows:update`. A design-only key cannot start one.
 -   A published dashboard is opened through one publication check. Named readers can find a personal or team publication they still belong to. An access key can read a team publication that has no audience, and cannot read a personal publication or a named-reader publication. Personal dashboards are not offered as access-key grants.
 
 ### Added
