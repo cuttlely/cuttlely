@@ -136,6 +136,7 @@ function postgresDashStore(source) {
         return {
             id: row.id,
             revision: row.revision,
+            owner: row.owner,
             definition: {
                 title: definition.title,
                 harness: definition.harness,
@@ -232,7 +233,7 @@ function postgresDashStore(source) {
         async list(workspace, actor = null) {
             if (!workspace) fail('Workspace required.', 403)
             const rows = await query(
-                `SELECT id, revision, definition, published IS NOT NULL AS shared FROM ${S}.dash_flow WHERE workspace=$1 AND (COALESCE(definition::jsonb->>'visibility','team')='team' OR owner=$2) ORDER BY seq DESC LIMIT 100`,
+                `SELECT id, revision, owner, definition, published IS NOT NULL AS shared FROM ${S}.dash_flow WHERE workspace=$1 AND (COALESCE(definition::jsonb->>'visibility','team')='team' OR owner=$2) ORDER BY seq DESC LIMIT 100`,
                 [workspace, actor]
             )
             return rows.map((row) => summarize(row))
@@ -240,7 +241,7 @@ function postgresDashStore(source) {
         async listAll(workspace) {
             if (!workspace) fail('Workspace required.', 403)
             const rows = await query(
-                `SELECT id, revision, definition, published IS NOT NULL AS shared FROM ${S}.dash_flow WHERE workspace=$1 ORDER BY seq DESC LIMIT 100`,
+                `SELECT id, revision, owner, definition, published IS NOT NULL AS shared FROM ${S}.dash_flow WHERE workspace=$1 ORDER BY seq DESC LIMIT 100`,
                 [workspace]
             )
             return rows.map((row) => summarize(row))

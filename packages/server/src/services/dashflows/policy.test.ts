@@ -4,6 +4,7 @@ import { setTeamPermissionLookup } from '../../identity/rbac'
 import {
     DASHBOARD_ACTIONS,
     authorizeDashboard,
+    authorizeWorkspace,
     enforceDashboardRecord,
     personalAccess,
     type DashboardAction,
@@ -164,6 +165,18 @@ it('lets a personal owner archive and transfer with one design or update grant, 
         allowed: false,
         status: 403
     })
+})
+
+it('lets a view grant open personal-dashboard editing without a team edit grant', async () => {
+    for (const grant of ['dashflows:view', 'chatflows:view']) {
+        setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: [grant] }) })
+        const actor = { id: 'owner', workspaceId: 'team-a' }
+        await expect(authorizeWorkspace(actor, 'edit')).resolves.toMatchObject({ allowed: true })
+        await expect(authorizeDashboard(actor, dashboardFor('team'), 'edit')).resolves.toMatchObject({ allowed: false, status: 403 })
+        await expect(authorizeDashboard(actor, { ...dashboardFor('personal'), owner: 'owner' }, 'edit')).resolves.toMatchObject({
+            allowed: true
+        })
+    }
 })
 
 it('gives a workspace owner full personal use of their own dashboard and only manage-access to another', async () => {

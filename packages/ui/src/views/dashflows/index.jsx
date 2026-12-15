@@ -292,7 +292,13 @@ function TeamDashFlows({ published }) {
     const team = useSelector((state) => JSON.stringify([state.auth.user?.activeWorkspaceId, state.auth.user?.id]))
     const { id } = Router.useParams()
     const { hasPermission } = useAuth()
-    if (!published && !id && !hasPermission('dashflows:design,dashflows:publish,dashflows:manage,chatflows:update'))
+    if (
+        !published &&
+        !id &&
+        !hasPermission(
+            'dashflows:personal,dashflows:view,chatflows:view,dashflows:design,dashflows:publish,dashflows:manage,chatflows:update'
+        )
+    )
         return <PublishedDashboards key={team} />
     return <DashFlowsEnabled key={team + ':' + (id || 'new')} published={published} />
 }
@@ -309,9 +315,14 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
     const designer = !published && hasPermission('dashflows:design,chatflows:update')
     const canPublish = !published && hasPermission('dashflows:publish,chatflows:update')
     const canShare = hasPermission('dashflows:share-public,chatflows:update')
+    const opensPersonal = hasPermission('dashflows:personal,dashflows:view,chatflows:view,dashflows:design,chatflows:update')
     const [record, setRecord] = useState(null)
     const [definition, setDefinition] = useState(blank)
-    const editable = designer && !definition.archived
+    const caps = record?.can
+    const editable = !published && !definition.archived && (caps ? !!caps.edit : designer)
+    const mayRefresh = !published && !definition.archived && (caps ? !!caps.refresh : designer)
+    const mayArchive = caps ? (definition.visibility === 'personal' ? !!caps.manageAccess : !!caps.publish) : canPublish
+    const mayTransfer = definition.visibility === 'personal' ? !!caps?.manageAccess : hasPermission('dashflows:manage')
     const [dashboards, setDashboards] = useState([])
     const [harnesses, setHarnesses] = useState([])
     const [sources, setSources] = useState([])
@@ -512,7 +523,14 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     )
                     if (active) {
                         adopt(data)
-                        if (designer && !published && !publicToken && data.definition.refreshOnOpenSeconds && !data.definition.archived) {
+                        const openRefresh = data.can ? data.can.refresh : designer
+                        if (
+                            openRefresh &&
+                            !published &&
+                            !publicToken &&
+                            data.definition.refreshOnOpenSeconds &&
+                            !data.definition.archived
+                        ) {
                             const started = await client.post(path(id) + '/refresh', { ifStale: true })
                             if (active && started.data.refreshing) setRecord((current) => ({ ...current, ...started.data }))
                         }
@@ -521,11 +539,11 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                 if (!published) {
                     const [list, teams] = await Promise.all([
                         client.get('/dashflows'),
-                        designer ? client.get('/dashflows/sources') : Promise.resolve({ data: [] })
+                        designer || opensPersonal ? client.get('/dashflows/sources') : Promise.resolve({ data: [] })
                     ])
                     if (active) {
                         setDashboards(list.data)
-                        if (designer && user && workspaceId) {
+                        if ((designer || opensPersonal) && user && workspaceId) {
                             try {
                                 const key = JSON.stringify(['dashflow-question', workspaceId, user])
                                 const entry = JSON.parse(sessionStorage.getItem(key))
@@ -556,7 +574,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
         return () => {
             active = false
         }
-    }, [id, published, workspaceId, publicToken, user, designer, adopt])
+    }, [id, published, workspaceId, publicToken, user, designer, opensPersonal, adopt])
     useEffect(
         () => () => {
             saveAbort.current?.abort()
@@ -1094,7 +1112,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                                 {definition.cards.length ? 'Edit with AI' : 'Build with AI'}
                             </Button>
                         )}
-                        {editable && (
+                        {mayRefresh && (
                             <Button
                                 disabled={!id || dirty || busy || record?.refreshing || !definition.cards.length}
                                 onClick={() => run(refresh)}
@@ -1157,12 +1175,12 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                         Version history
                     </MenuItem>
                 )}
-                {!published && id && definition.visibility !== 'personal' && hasPermission('dashflows:manage') && (
+                {!published && id && mayTransfer && (
                     <MenuItem disabled={busy || dirty || record?.refreshing} onClick={() => setTransferTo('')}>
                         Transfer ownership
                     </MenuItem>
                 )}
-                {canPublish && id && (
+                {mayArchive && id && (
                     <MenuItem
                         disabled={busy || dirty || record?.refreshing}
                         onClick={() =>

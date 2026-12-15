@@ -12,7 +12,7 @@ import { resolveTeamAccess } from '../../identity/rbac'
 export const DASHBOARD_ACTIONS = ['view', 'edit', 'refresh', 'publish', 'manage-access'] as const
 export type DashboardAction = (typeof DASHBOARD_ACTIONS)[number]
 
-export type WorkspaceGate = DashboardAction | 'review' | 'share' | 'export' | 'sql' | 'archive'
+export type WorkspaceGate = DashboardAction | 'review' | 'share' | 'export' | 'sql' | 'archive' | 'design'
 
 export type DashboardRecordMode = 'draft' | 'published' | 'edit' | 'refresh' | 'publish' | 'manage' | 'archive' | 'status'
 
@@ -181,17 +181,37 @@ export async function authorizeDashboard(
     return allow()
 }
 
+export interface DashboardCapabilities {
+    view: boolean
+    edit: boolean
+    refresh: boolean
+    publish: boolean
+    manageAccess: boolean
+}
+
+/** Caller capabilities for one dashboard the caller is already allowed to see. */
+export async function dashboardCapabilities(actor: DashboardActor, dashboard: DashboardSubject): Promise<DashboardCapabilities> {
+    const names = { view: 'view', edit: 'edit', refresh: 'refresh', publish: 'publish', 'manage-access': 'manageAccess' } as const
+    const can = { view: false, edit: false, refresh: false, publish: false, manageAccess: false }
+    for (const action of DASHBOARD_ACTIONS) {
+        can[names[action]] = (await authorizeDashboard(actor, dashboard, action)).allowed
+    }
+    return can
+}
+
 export async function authorizeWorkspace(actor: DashboardActor | null, gate: WorkspaceGate): Promise<DashboardDecision> {
     if (!actor?.workspaceId) return deny(403, 'Forbidden')
     const access = await loadAccess(actor)
     if (actor.id !== null && inactive(access)) return deny(403, 'Forbidden')
     if (access.owner) return allow()
     const grants = access.permissions || []
-    const personal = personalAccess({ permissions: grants })
+    const personal = personalAccess(access)
     const allowed =
         gate === 'view'
             ? hasAny(grants, VIEW)
             : gate === 'edit'
+            ? hasAny(grants, EDIT) || personal
+            : gate === 'design'
             ? hasAny(grants, EDIT) || grants.includes(PERSONAL)
             : gate === 'refresh'
             ? hasAny(grants, EDIT) || personal

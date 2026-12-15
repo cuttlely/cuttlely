@@ -7,6 +7,7 @@ import {
     actorFrom,
     canListDashboards,
     canReviewTeamDashboards,
+    dashboardCapabilities,
     guardDashboard,
     guardRecord,
     recheckDashboardRead,
@@ -45,6 +46,7 @@ router.use((req, res, next) => {
 const view = guardDashboard('view')
 const viewRecord = guardRecord('published')
 const edit = guardDashboard('edit')
+const design = guardDashboard('design')
 const editRecord = guardRecord('edit')
 const reviewRecord = guardRecord('draft')
 const publishRecord = guardRecord('publish')
@@ -72,9 +74,25 @@ router.get(
         if (!(await canListDashboards(actor))) throw new AppError(403, 'Forbidden')
         const store = (await runtime()).dashStore()
         const admin = (await authorizeDashboard(actor, null, 'manage-access')).allowed
-        let rows = admin && typeof store.listAll === 'function' ? await store.listAll(ws) : await store.list(ws, actor.id)
-        if (!(await canReviewTeamDashboards(actor)) && !admin)
-            rows = rows.filter((row: { definition?: { visibility?: string } }) => row.definition?.visibility === 'personal')
+        const reviewsTeam = await canReviewTeamDashboards(actor)
+        const source = admin && typeof store.listAll === 'function' ? await store.listAll(ws) : await store.list(ws, actor.id)
+        const rows = []
+        for (const row of source as Array<{ owner?: string | null; definition?: { visibility?: string } }>) {
+            const personal = row.definition?.visibility === 'personal'
+            if (!personal && !reviewsTeam && !admin) continue
+            const subject = {
+                workspace: ws,
+                owner: typeof row.owner === 'string' ? row.owner : personal && !admin ? actor.id : null,
+                visibility: personal ? 'personal' : 'team'
+            }
+            if (personal) {
+                const viewDecision = await authorizeDashboard(actor, subject, 'view')
+                const manageDecision = await authorizeDashboard(actor, subject, 'manage-access')
+                if (!viewDecision.allowed && !manageDecision.allowed) continue
+            }
+            const { owner: _owner, ...listed } = row
+            rows.push({ ...listed, can: await dashboardCapabilities(actor, subject) })
+        }
         return res.json(rows)
     })
 )
@@ -143,7 +161,7 @@ router.get(
 router.use(
     '/uploads',
     (req, res, next) => (req.user?.apiKeyId ? next(new AppError(403, 'Sign in to manage private datasets.')) : next()),
-    edit
+    design
 )
 router.get(
     '/uploads',
@@ -184,11 +202,11 @@ router.get(
 router.post(
     '/',
     edit,
-    action(async (req, res, ws) => res.json(await saveDashboard(req, ws)))
+    action(async (req, res, ws) => res.json(await withCapabilities(req, ws, null, await saveDashboard(req, ws))))
 )
 router.post(
     '/proposal',
-    edit,
+    design,
     harnessRunRateLimit('start', 3),
     action(async (req, res, ws) => {
         if (req.user?.apiKeyId) throw new AppError(403, 'Sign in to propose a dashboard card.')
@@ -228,9 +246,10 @@ router.get(
     reviewRecord,
     action(async (req, res, ws) => {
         res.setHeader('Cache-Control', 'no-store')
-        const row = await (await runtime()).dashStore().get(req.params.id, ws)
+        const store = (await runtime()).dashStore()
+        const row = await store.get(req.params.id, ws)
         await recheckDashboardRead(actorFrom(req), ws, row ? { id: req.params.id, ...row } : row, 'draft')
-        return res.json(row)
+        return res.json(await withCapabilities(req, ws, req.params.id, row))
     })
 )
 router.get(
@@ -279,7 +298,7 @@ router.post(
         } catch (error) {
             throw new AppError(422, (error as Error).message)
         }
-        return res.json(await saveDashboard(req, ws))
+        return res.json(await withCapabilities(req, ws, null, await saveDashboard(req, ws)))
     })
 )
 router.get(
@@ -316,7 +335,7 @@ router.post(
 router.put(
     '/:id',
     editRecord,
-    action(async (req, res, ws) => res.json(await saveDashboard(req, ws)))
+    action(async (req, res, ws) => res.json(await withCapabilities(req, ws, req.params.id, await saveDashboard(req, ws))))
 )
 router.post(
     '/:id/refresh',
@@ -362,6 +381,24 @@ router.delete(
         res.sendStatus(204)
     })
 )
+async function withCapabilities(
+    req: Request,
+    workspace: string,
+    id: string | null,
+    row: { id?: string; definition?: { visibility?: string }; owner?: string | null } | null
+) {
+    if (!row) return row
+    const store = (await runtime()).dashStore()
+    const recordId = id || row.id
+    const record = recordId && typeof store.accessRecord === 'function' ? await store.accessRecord(recordId, workspace) : null
+    const subject = {
+        workspace,
+        owner: record?.owner ?? row.owner ?? null,
+        visibility: record?.visibility || row.definition?.visibility || 'team'
+    }
+    return { ...row, can: await dashboardCapabilities(actorFrom(req), subject) }
+}
+
 export default router
 
 export { default as publicDashflowsRouter } from './public'

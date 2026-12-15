@@ -111,9 +111,7 @@ const MainRoutes = {
                     permission={
                         path.startsWith('/dashboards')
                             ? 'dashflows:view,chatflows:view'
-                            : path === '/dashflows'
-                            ? 'dashflows:view,chatflows:view,dashflows:design,dashflows:publish,dashflows:manage,chatflows:update'
-                            : 'dashflows:design,dashflows:publish,dashflows:manage,chatflows:update'
+                            : 'dashflows:personal,dashflows:view,chatflows:view,dashflows:design,dashflows:publish,dashflows:manage,chatflows:update'
                     }
                 >
                     <DashFlows published={path.startsWith('/dashboards')} />

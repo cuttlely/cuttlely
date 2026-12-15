@@ -20,7 +20,7 @@ class mockDashFlowError extends Error {
         super(message)
     }
 }
-type ListedDashboard = { id: string; definition?: { visibility?: string; title?: string } }
+type ListedDashboard = { id: string; owner?: string; definition?: { visibility?: string; title?: string; harness?: string } }
 const saveBoard = jest.fn(async (..._args: unknown[]) => ({ id: 'demo', revision: 2 }))
 const store = {
     accessRecord: jest.fn(async (_id?: string, _workspace?: string) => ({
@@ -57,7 +57,7 @@ jest.mock('../../services/dashflows', () => ({
     runtime: async () => ({ dashStore: () => store, DashFlowError: mockDashFlowError }),
     startDashboardRefresh: (id: string, workspace: string, preferCache: boolean) => startRefresh(id, workspace, preferCache),
     saveDashboard: (...args: unknown[]) => saveBoard(...args),
-    sources: jest.fn()
+    sources: async () => ({ sources: [] })
 }))
 jest.mock('../../services/harnesses', () => ({ __esModule: true, default: { getHarness: jest.fn(async () => ({})) } }))
 import router from '.'
@@ -129,7 +129,8 @@ it('keeps drafts, source catalog and writes unavailable to viewers', async () =>
     const listed = await request(app(viewer)).get('/dashflows')
     expect(listed.status).toBe(200)
     expect(listed.body).toEqual([])
-    for (const endpoint of ['/dashflows/demo', '/dashflows/demo/refresh-status', '/dashflows/sources/synthetic-contract'])
+    expect((await request(app(viewer)).get('/dashflows/sources/synthetic-contract')).status).toBe(200)
+    for (const endpoint of ['/dashflows/demo', '/dashflows/demo/refresh-status'])
         expect((await request(app(viewer)).get(endpoint)).status).toBe(403)
     for (const endpoint of ['/dashflows/demo/refresh', '/dashflows/demo/publish', '/dashflows/demo/cancel-refresh'])
         expect((await request(app(viewer)).post(endpoint).send({})).status).toBe(403)
@@ -412,8 +413,13 @@ it('lets each personal-dashboard grant open, edit, refresh, archive and transfer
             const user = request(app(editor))
             const listed = await user.get('/dashflows')
             expect(listed.status).toBe(200)
-            const own = { id: 'demo', definition: { visibility: 'personal', title: 'Mine' } }
-            const team = { id: 'team-board', definition: { visibility: 'team', title: 'Team' } }
+            const personalCan = { view: true, edit: true, refresh: true, publish: false, manageAccess: true }
+            const own = { id: 'demo', definition: { visibility: 'personal', title: 'Mine' }, can: personalCan }
+            const teamCan =
+                grant === 'chatflows:update'
+                    ? { view: false, edit: true, refresh: true, publish: true, manageAccess: false }
+                    : { view: false, edit: true, refresh: true, publish: false, manageAccess: false }
+            const team = { id: 'team-board', definition: { visibility: 'team', title: 'Team' }, can: teamCan }
             const reviewsTeam = grant === 'dashflows:design' || grant === 'chatflows:update'
             expect(listed.body).toEqual(reviewsTeam ? [own, team] : [own])
             expect((await user.get('/dashflows/demo')).status).toBe(200)
@@ -429,9 +435,18 @@ it('lets each personal-dashboard grant open, edit, refresh, archive and transfer
         }
         setTeamPermissionLookup({ accessFor: async () => ({ owner: true, permissions: [] }) })
         const workspaceOwner = request(app(editor))
+        const personalCan = { view: true, edit: true, refresh: true, publish: false, manageAccess: true }
+        store.listAll.mockReturnValue([{ id: 'demo', owner: ownerId, definition: { visibility: 'personal', title: 'Mine' } }])
+        const ownList = await workspaceOwner.get('/dashflows')
+        expect(ownList.status).toBe(200)
+        expect(ownList.body).toEqual([{ id: 'demo', definition: { visibility: 'personal', title: 'Mine' }, can: personalCan }])
         expect((await workspaceOwner.get('/dashflows/demo')).status).toBe(200)
+        expect((await workspaceOwner.get('/dashflows/demo/history')).status).toBe(200)
         expect((await workspaceOwner.put('/dashflows/demo').send({ revision: 1 })).status).toBe(200)
         expect((await workspaceOwner.post('/dashflows/demo/refresh').send({})).status).toBe(202)
+        expect((await workspaceOwner.post('/dashflows/demo/archive').send({ archived: true, revision: 1 })).status).toBe(200)
+        expect((await workspaceOwner.post('/dashflows/demo/owner').send({ owner: recipient, revision: 1 })).status).toBe(200)
+        expect((await workspaceOwner.post('/dashflows/demo/publish').send({ revision: 1 })).status).toBe(403)
         expect((await workspaceOwner.post('/dashflows/demo/publish').send({ revision: 1, public: true })).status).toBe(403)
         store.accessRecord.mockResolvedValue({ ...personal, owner: 'someone-else' })
         store.get.mockClear()
@@ -462,8 +477,13 @@ it('lets each personal-dashboard grant open, edit, refresh, archive and transfer
         startRefresh.mockClear()
         expect((await request(app(editor)).get('/dashflows')).status).toBe(403)
         expect((await request(app(editor)).get('/dashflows/demo')).status).toBe(404)
+        expect((await request(app(editor)).get('/dashflows/demo/history')).status).toBe(404)
         expect((await request(app(editor)).put('/dashflows/demo').send({})).status).toBe(404)
         expect((await request(app(editor)).post('/dashflows/demo/refresh').send({})).status).toBe(404)
+        expect((await request(app(editor)).post('/dashflows/demo/archive').send({ archived: true, revision: 1 })).status).toBe(404)
+        expect((await request(app(editor)).post('/dashflows/demo/owner').send({ owner: recipient, revision: 1 })).status).toBe(404)
+        expect((await request(app(editor)).post('/dashflows/demo/publish').send({ revision: 1 })).status).toBe(403)
+        expect((await request(app(editor)).post('/dashflows/demo/publish').send({ revision: 1, public: true })).status).toBe(403)
         expect(store.get).not.toHaveBeenCalled()
         expect(saveBoard).not.toHaveBeenCalled()
         expect(startRefresh).not.toHaveBeenCalled()
@@ -473,6 +493,18 @@ it('lets each personal-dashboard grant open, edit, refresh, archive and transfer
         store.list.mockReturnValue([])
         store.listAll.mockReturnValue([])
     }
+})
+
+it('hides a personal dashboard from an owner who only holds dashflows:publish', async () => {
+    setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: ['dashflows:publish'] }) })
+    store.list.mockReturnValue([
+        { id: 'demo', definition: { visibility: 'personal', title: 'Mine', harness: 'Analyst' } },
+        { id: 'team-board', definition: { visibility: 'team', title: 'Team', harness: 'Analyst' } }
+    ])
+    const listed = await request(app(editor)).get('/dashflows')
+    expect(listed.status).toBe(200)
+    expect(listed.body.map((row: { id: string }) => row.id)).toEqual(['team-board'])
+    expect(JSON.stringify(listed.body)).not.toContain('Mine')
 })
 
 it('keeps team edit and refresh on the edit grants and hides unknown dashboards before loading data', async () => {

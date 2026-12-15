@@ -1,0 +1,134 @@
+/** @jest-environment <rootDir>/src/__mocks__/jsdomCanvasEnvironment.js */
+import { createElement } from 'react'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { Provider } from 'react-redux'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { createStore } from 'redux'
+
+import DashFlows, { DashFlowsEnabled } from './index'
+
+let mockGrants = ['dashflows:view']
+jest.mock('@/api/client', () => ({
+    __esModule: true,
+    default: {
+        get: (url) => mockGet(url),
+        post: (...args) => mockPost(...args)
+    }
+}))
+jest.mock('@/api/harnesses', () => ({ __esModule: true, default: {} }))
+jest.mock('@/hooks/useAuth', () => ({
+    useAuth: () => ({
+        hasPermission: (value) =>
+            String(value)
+                .split(',')
+                .some((key) => mockGrants.includes(key.trim()))
+    })
+}))
+jest.mock('@/store/context/ConfigContext', () => ({
+    useConfig: () => ({ config: { DASH_FLOWS: true }, loading: false })
+}))
+jest.mock('@/ui-component/markdown/MemoizedReactMarkdown', () => ({ MemoizedReactMarkdown: ({ children }) => children }))
+jest.mock('reactflow', () => ({
+    __esModule: true,
+    default: () => null,
+    Background: () => null,
+    Controls: () => null
+}))
+
+const mockGet = jest.fn()
+const mockPost = jest.fn()
+const personalCan = { view: true, edit: true, refresh: true, publish: false, manageAccess: true }
+const personal = {
+    id: 'mine',
+    revision: 1,
+    definition: {
+        title: 'My dashboard',
+        visibility: 'personal',
+        harness: 'Analyst',
+        intervalSeconds: 0,
+        cards: [{ id: 'total', title: 'Total', kind: 'metric', source: 'pin' }]
+    },
+    can: personalCan
+}
+const team = {
+    id: 'team-board',
+    revision: 1,
+    definition: {
+        title: 'Team dashboard',
+        visibility: 'team',
+        harness: 'Analyst',
+        intervalSeconds: 0,
+        cards: [{ id: 'total', title: 'Total', kind: 'metric', source: 'pin' }]
+    },
+    can: { view: true, edit: false, refresh: false, publish: false, manageAccess: false }
+}
+
+function open(path, view = DashFlowsEnabled) {
+    const store = createStore(() => ({ auth: { isAuthenticated: true, user: { id: 'reader', activeWorkspaceId: 'team' } } }))
+    return render(
+        createElement(
+            Provider,
+            { store },
+            createElement(
+                MemoryRouter,
+                { initialEntries: [path] },
+                createElement(
+                    Routes,
+                    null,
+                    createElement(Route, { path: '/dashflows', element: createElement(view) }),
+                    createElement(Route, { path: '/dashflows/:id', element: createElement(view) })
+                )
+            )
+        )
+    )
+}
+
+beforeEach(() => {
+    mockGrants = ['dashflows:view']
+    mockPost.mockReset()
+    mockGet.mockImplementation(async (url) => {
+        if (url === '/dashflows/mine') return { data: personal }
+        if (url === '/dashflows/team-board') return { data: team }
+        if (url === '/dashflows/sources/Analyst') return { data: { sources: [] } }
+        if (url === '/dashflows/sources') return { data: [{ name: 'Analyst' }] }
+        if (url === '/dashflows') return { data: [personal] }
+        if (url === '/dashflows/publications') return { data: [] }
+        const error = new Error('Dashboard not found.')
+        error.response = { status: 404, data: { message: 'Dashboard not found.' } }
+        throw error
+    })
+})
+
+it('lets a view-only owner edit, refresh, archive and transfer their personal dashboard', async () => {
+    open('/dashflows/mine')
+    expect(await screen.findByRole('heading', { name: 'My dashboard' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Save draft' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Publish/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'More dashboard actions' }))
+    expect(screen.getByRole('menuitem', { name: 'Transfer ownership' })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: 'Archive dashboard' })).toBeTruthy()
+})
+
+it('shows a view-only member no edit controls on a team dashboard', async () => {
+    open('/dashflows/team-board')
+    expect(await screen.findByRole('heading', { name: 'Team dashboard' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Save draft' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Publish/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'More dashboard actions' }))
+    expect(screen.queryByRole('menuitem', { name: 'Transfer ownership' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'Archive dashboard' })).toBeNull()
+})
+
+it('keeps a personal-dashboard viewer on the list instead of team publications', async () => {
+    open('/dashflows', DashFlows)
+    expect(await screen.findByRole('heading', { name: 'Untitled dashboard' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Team dashboards' })).toBeNull()
+    expect(mockGet).not.toHaveBeenCalledWith('/dashflows/publications', expect.anything())
+})
+
+it('shows the server denial when a dashboard cannot be opened', async () => {
+    open('/dashflows/missing')
+    expect(await screen.findByText('Dashboard not found.')).toBeTruthy()
+})

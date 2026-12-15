@@ -996,6 +996,7 @@ function sqliteDashStore(file) {
         return {
             id: row.id,
             revision: row.revision,
+            owner: row.owner,
             definition: {
                 title: definition.title,
                 harness: definition.harness,
@@ -1084,7 +1085,7 @@ function sqliteDashStore(file) {
             if (!workspace) fail('Workspace required.', 403)
             return db
                 .prepare(
-                    "SELECT id, revision, definition, published IS NOT NULL AS shared FROM dash_flow WHERE workspace=? AND (COALESCE(json_extract(definition, '$.visibility'),'team')='team' OR owner=?) ORDER BY rowid DESC LIMIT 100"
+                    "SELECT id, revision, owner, definition, published IS NOT NULL AS shared FROM dash_flow WHERE workspace=? AND (COALESCE(json_extract(definition, '$.visibility'),'team')='team' OR owner=?) ORDER BY rowid DESC LIMIT 100"
                 )
                 .all(workspace, actor)
                 .map((row) => summarize(row))
@@ -1093,7 +1094,7 @@ function sqliteDashStore(file) {
             if (!workspace) fail('Workspace required.', 403)
             return db
                 .prepare(
-                    'SELECT id, revision, definition, published IS NOT NULL AS shared FROM dash_flow WHERE workspace=? ORDER BY rowid DESC LIMIT 100'
+                    'SELECT id, revision, owner, definition, published IS NOT NULL AS shared FROM dash_flow WHERE workspace=? ORDER BY rowid DESC LIMIT 100'
                 )
                 .all(workspace)
                 .map((row) => summarize(row))
