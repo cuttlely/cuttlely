@@ -20,7 +20,7 @@ import { previewHelp } from './reportStarters'
 import { views } from './business'
 import BusinessView from './BusinessView'
 import AiProposalProgress from './AiProposalProgress'
-import { compactMoney, fieldLabel, formatValue } from './presentation'
+import { compactMoney, fieldLabel, formatValue, humanColumns, reportTable } from './presentation'
 import Chart from './Charts'
 import GroupedChart from './GroupedChart'
 import { chartLabels } from './GuidedCard'
@@ -72,8 +72,11 @@ export function CardSample({ card, preview }) {
             </Box>
         )
     }
-    const rows = preview.rows.slice(0, 3)
-    const fields = Object.keys(rows[0]).slice(0, 3)
+    const report = reportTable(card, preview)
+    const count = report?.rows.length ?? preview.count
+    const rows = (report?.rows || preview.rows).slice(0, 3)
+    if (!rows.length) return <small>No matching rows</small>
+    const fields = report ? humanColumns(rows).slice(0, 4) : Object.keys(rows[0]).slice(0, 3)
     return (
         <Box
             component='table'
@@ -86,9 +89,9 @@ export function CardSample({ card, preview }) {
                 '& th': { color: 'text.secondary' }
             }}
         >
-            {rows.length < preview.count && (
+            {rows.length < count && (
                 <caption>
-                    Sample · {rows.length} of {preview.count} rows
+                    Sample · {rows.length} of {count} rows
                 </caption>
             )}
             <thead>

@@ -1626,3 +1626,24 @@
         grid-column: 1 / -1;
     }
 }
+.df-report-pager {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: flex-end;
+    margin: 0 0 12px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+.df-report-pager button {
+    border: 1px solid currentColor;
+    background: transparent;
+    color: inherit;
+    padding: 6px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+}
+.df-report-pager button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}

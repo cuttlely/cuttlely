@@ -182,3 +182,64 @@ export function compareSourceValues(a, b) {
     }
     return String(a ?? '').localeCompare(String(b ?? ''), undefined, { numeric: true })
 }
+
+// A saved query can return one report with a text rendition and a typed table.
+// Never infer rows from prose, or expand a packet hidden by a column projection.
+export function reportTable(card, snapshot) {
+    if (
+        card.kind !== 'table' ||
+        card.columns ||
+        card.aggregateSql ||
+        card.lookup ||
+        card.rowsPath ||
+        card.filterField ||
+        snapshot?.rows?.length !== 1 ||
+        snapshot.evidenceRows ||
+        snapshot.source?.selection
+    )
+        return null
+    const row = snapshot.rows[0]
+    if (!row?.table_payload || Object.keys(row).some((key) => !['table_payload', 'ready_csv_report'].includes(key))) return null
+    const table = objectValue(row.table_payload)
+    const headers = table?.headers
+    const cells = table?.complete_rows
+    if (
+        !Array.isArray(headers) ||
+        !headers.length ||
+        headers.length > 12 ||
+        !Array.isArray(cells) ||
+        cells.length > 10000 ||
+        table.complete !== true ||
+        (table.truncated != null && table.truncated !== false) ||
+        (table.total_rows != null && Number(table.total_rows) !== cells.length)
+    )
+        return null
+    const fields = headers.map((label) => {
+        if (typeof label !== 'string' || label.length > 80) return ''
+        const key = label.trim().toLowerCase().replace(/[ -]+/g, '_')
+        return key === 'account' ? 'account_name' : key
+    })
+    // A report heading cannot grant a verified ID or enable an account action.
+    if (
+        new Set(fields).size !== fields.length ||
+        fields.some(
+            (key) =>
+                !/^[a-z][a-z0-9_]*$/.test(key) ||
+                ['constructor', 'prototype', 'account_id', 'original_record'].includes(key) ||
+                key.endsWith('_markdown')
+        )
+    )
+        return null
+    if (
+        !cells.every(
+            (line) =>
+                Array.isArray(line) &&
+                line.length === fields.length &&
+                line.every((v) => v === null || ['string', 'number', 'boolean'].includes(typeof v))
+        )
+    )
+        return null
+    const total = Number(table.cohort_total_rows ?? cells.length)
+    if (!Number.isSafeInteger(total) || total < cells.length) return null
+    return { rows: cells.map((line) => Object.fromEntries(fields.map((key, i) => [key, line[i]]))), total }
+}

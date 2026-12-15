@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as Router from 'react-router-dom'
 import { useSelector } from 'react-redux'
 import ReactFlow, { Background, Controls } from 'reactflow'
@@ -72,7 +72,7 @@ import { RANGE_OPTIONS, rangeDates } from './ranges'
 import { filterCardSnapshot, selectPipelineView } from './cachedViews'
 import RefreshStatus, { SaveStatus } from './RefreshStatus'
 import { createDraft, saveExisting } from './draftSave'
-import { compactMoney, formatValue } from './presentation'
+import { compactMoney, formatValue, reportTable } from './presentation'
 export { default as SourceTable } from './SourceTable'
 import Chart from './Charts'
 import GroupedChart from './GroupedChart'
@@ -140,7 +140,8 @@ export function DashboardCard({ data }) {
     useEffect(() => {
         if (data.sample && !element.current?.closest('.react-flow')) element.current?.scrollIntoView?.({ block: 'center' })
     }, [data.sample])
-    const rows = snapshot?.rows || []
+    const report = useMemo(() => (data.displayOnly ? null : reportTable(card, snapshot)), [card, snapshot, data.displayOnly])
+    const rows = report?.rows || snapshot?.rows || []
     const [resizing, setResizing] = useState(null)
     const dimensions = (data.resize && resizing) || card
     const custom = dimensions.width !== undefined
@@ -186,6 +187,11 @@ export function DashboardCard({ data }) {
                         Change from earlier period ·{' '}
                         {compactMoney(snapshot.source.periodChange, card.valueField) ??
                             formatValue(snapshot.source.periodChange, card.valueField)}
+                    </p>
+                )}
+                {report && rows.length > 10 && (
+                    <p className='df-selection'>
+                        Showing 10 of {formatValue(rows.length)} report rows · Inspect evidence to search all rows
                     </p>
                 )}
                 {snapshot?.source?.selection && (
