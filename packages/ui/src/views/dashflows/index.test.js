@@ -181,3 +181,16 @@ it('drills from a ranked regional bar to the matching input deals and exact evid
     expect(container.textContent).not.toContain('Outside group')
     expect(filterCardSnapshot(bar, snapshot, '9.25').evidenceRows).toEqual(snapshot.evidenceRows.slice(1))
 })
+
+test('a first-column critical risk stays visible and opens evidence', () => {
+    const inspect = jest.fn()
+    const data = {
+        card: { ...card, kind: 'table', columns: ['risk_radar'] },
+        snapshot: { rows: [{ risk_radar: 'Critical' }], source: {} },
+        inspect
+    }
+    act(() => root.render(createElement(DashboardCard, { data })))
+    expect(container.querySelector('.df-account-link .df-risk-high')?.textContent).toBe('Critical')
+    act(() => container.querySelector('.df-account-link').click())
+    expect(inspect).toHaveBeenCalledWith(data.card, data.snapshot, 0)
+})

@@ -1581,3 +1581,75 @@ test('custom dimensions are bounded, portable and retained on rebind', async () 
     ])
         assert.throws(() => validateDefinition({ ...definition, cards: [{ ...resized, ...invalid }] }))
 })
+
+backendTest('visual publication isolates personal drafts and restricts selected readers', async (store) => {
+    const d = await store.save(null, 'team-a', 'creator', { ...definition, visibility: 'personal', layout: 'canvas' })
+    const claim = await store.claim(d.id, 'team-a')
+    const snapshot = await materialize(d.definition, harness, async () => result())
+    await store.settle(d.id, 'team-a', claim, snapshot, null)
+    await assert.rejects(async () => store.publish(d.id, 'team-a', 1, false, { owner: 'stranger' }))
+    const audience = { readers: [{ userId: 'reader' }] }
+    const shared = await store.publish(d.id, 'team-a', 1, false, { owner: 'creator', audience })
+    assert.equal(shared.definition.layout, 'canvas')
+    assert.equal((await store.listPublications('team-a', 'stranger')).length, 0)
+    assert.equal((await store.listPublications('team-a', 'reader')).length, 1)
+    await assert.rejects(async () => store.assertVisible(d.id, 'team-a', 'reader'))
+    const { readerPublication, displayPublication } = await import('./dashflow-audience.mjs')
+    assert.equal(readerPublication(shared, 'stranger'), null)
+    assert.ok(readerPublication(shared, 'reader'))
+    await assert.rejects(async () => store.publish(d.id, 'team-a', 1, true, { owner: 'creator' }), /explicitly/)
+    const open = await store.publish(d.id, 'team-a', 1, true, { owner: 'creator', replaceAudience: true })
+    assert.equal(open.publicMode, 'display')
+    open.snapshot.cards[0].rows[0].secret = 'secret123'
+    open.snapshot.cards[0].evidenceRows = [{ amount: 1234 }]
+    const view = displayPublication(open)
+    assert.doesNotMatch(JSON.stringify(view), /secret123|evidenceRows|aggregateSql|publicToken/)
+    assert.equal(view.definition.harness, undefined)
+    assert.equal(view.snapshot.cards[0].rows.length, open.snapshot.cards[0].rows.length)
+    await store.unpublish(d.id, 'team-a')
+    await assert.rejects(async () => store.publicView(open.publicToken))
+})
+test('canvas annotations are bounded, contain no remote content and never force a data refresh', async () => {
+    const { sameDashboardData } = await import('./dashflow-revisions.mjs')
+    const original = { title: 'Launch', harness: 'Test', intervalSeconds: 0, cards: [] }
+    const block = { id: 'label', kind: 'heading', text: 'Regions', x: 20, y: 0, width: 400, height: 96 }
+    const edited = validateDefinition({ ...original, layout: 'canvas', blocks: [{ ...block, private: true }] })
+    assert.deepEqual(edited.blocks, [block])
+    assert.equal(sameDashboardData(original, edited), true)
+    for (const invalid of [{ text: '', kind: 'image', src: 'https://example.com/tracker.png' }, { width: 50000 }, { x: -1 }])
+        assert.throws(() => validateDefinition({ ...original, layout: 'canvas', blocks: [{ ...block, ...invalid }] }))
+})
+backendTest('canvas defaults stay in the active workspace and a failed refresh cannot replace an audience', async (store) => {
+    const defaults = { canvasId: 'approved', label: 'Sales', description: 'Demo' }
+    await store.saveDesignerSettings('team-a', defaults)
+    assert.deepEqual(await store.designerSettings('team-a'), defaults)
+    assert.deepEqual(await store.designerSettings('team-b'), {})
+    const draft = await store.save(null, 'team-a', 'editor', { ...definition, layout: 'canvas' })
+    const snap = await materialize(draft.definition, harness, async () => result())
+    await store.settle(draft.id, 'team-a', await store.claim(draft.id, 'team-a'), snap, null)
+    const old = await store.publish(draft.id, 'team-a', 1)
+    await store.settle(draft.id, 'team-a', await store.claim(draft.id, 'team-a'), null, 'Source unavailable')
+    await assert.rejects(async () => store.publish(draft.id, 'team-a', 1, true), /Refresh/)
+    assert.equal((await store.published(draft.id, 'team-a')).publishedAt, old.publishedAt)
+})
+test('display links include only the visible scalar cells and no identifiers or extra rows', async () => {
+    const { displayPublication } = await import('./dashflow-audience.mjs')
+    const view = {
+        definition: { title: 'Sales', harness: 'Private', cards: [{ kind: 'table', columns: ['region'], id: 'table', source: 'private' }] },
+        snapshot: {
+            cards: [
+                {
+                    cardId: 'table',
+                    rows: Array.from({ length: 15 }, (_, i) => ({ region: 'Area ' + i, secret: 'hidden', account_id: 'hidden' }))
+                }
+            ]
+        }
+    }
+    const data = displayPublication(view)
+    assert.equal(data.snapshot.cards[0].rows.length, 10)
+    assert.doesNotMatch(JSON.stringify(data), /hidden|Area 10|private/i)
+    for (const columns of [undefined, [], ['account_id'], ['opportunity_id'], ['original_record']]) {
+        view.definition.cards[0].columns = columns
+        assert.throws(() => displayPublication(view))
+    }
+})

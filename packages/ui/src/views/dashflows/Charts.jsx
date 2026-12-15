@@ -43,6 +43,21 @@ export default function Chart({ card, rows, snapshot, inspect }) {
                     {[25, 77, 130].map((y) => (
                         <line key={y} x1='20' x2='300' y1={y} y2={y} stroke='#d8e1d3' strokeDasharray='4 5' />
                     ))}
+                    {card.view === 'area' &&
+                        ordered.slice(1).map((entry, i) => {
+                            if (entry.row[card.valueField] == null || ordered[i].row[card.valueField] == null) return null
+                            const base = 130 + (low / (high - low)) * 105
+                            const a = point(ordered[i], i),
+                                b = point(entry, i + 1)
+                            return (
+                                <polygon
+                                    key={'area-' + i}
+                                    points={[a, b, b.split(',')[0] + ',' + base, a.split(',')[0] + ',' + base].join(' ')}
+                                    fill='var(--df-accent)'
+                                    opacity='.2'
+                                />
+                            )
+                        })}
                     {ordered
                         .slice(1)
                         .map((item, i) =>

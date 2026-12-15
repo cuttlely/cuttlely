@@ -1,6 +1,7 @@
+import { displayPublication } from './dashflow-audience.mjs'
 import { lookupRows, lookupColumns } from './dashflow-lookup.mjs'
 import { validAudience, scopeReady } from './dashflow-audience.mjs'
-export { readerPublication } from './dashflow-audience.mjs'
+export { validAudience, displayPublication, readerPublication } from './dashflow-audience.mjs'
 export { layoutTemplate, bindLayoutTemplate } from './dashflow-template.mjs'
 import { sourceObservation } from './dashflow-observation.mjs'
 import { sameDashboardData, currentDefinition, revisionHistory, saveRevision, needsOpenRefresh } from './dashflow-revisions.mjs'
@@ -249,7 +250,7 @@ export function validateDefinition(value) {
         const views = {
             metric: ['goal', 'bullet', 'variance', 'countdown', 'scenario', 'threshold'],
             bar: ['waterfall', 'treemap', 'pareto', 'map', 'scorecard', 'distribution', 'outliers', 'opportunities'],
-            trend: ['sparkline', 'calendar', 'change', 'outliers'],
+            trend: ['sparkline', 'calendar', 'change', 'outliers', 'area'],
             stacked: ['heatmap', 'cohort', 'small', 'sankey'],
             scatter: ['bubble', 'correlation'],
             table: ['watchlist', 'actions']
@@ -315,13 +316,51 @@ export function validateDefinition(value) {
     })
     if (value.accent !== undefined && (typeof value.accent !== 'string' || !/^#[\da-f]{6}$/i.test(value.accent)))
         fail('Choose a six-digit accent color.')
-    if (value.audience !== undefined && (!validAudience(value.audience) || cards.some((c) => c.kind === 'table' && !c.columns?.length)))
+    if (
+        value.audience !== undefined &&
+        (!value.audience?.field || !validAudience(value.audience) || cards.some((c) => c.kind === 'table' && !c.columns?.length))
+    )
         fail('Restricted audiences require named readers, allowed values and explicit columns for tables.')
     if (value.refreshOnOpenSeconds !== undefined && ![0, 3600, 86400].includes(value.refreshOnOpenSeconds))
         fail('Choose a supported refresh-on-open interval.')
     if (value.visibility !== undefined && !['team', 'personal'].includes(value.visibility)) fail('Invalid dashboard visibility.')
+    let blocks
+    if (value.blocks !== undefined) {
+        if (!Array.isArray(value.blocks) || value.blocks.length > 24) fail('Use up to 24 annotations.')
+        blocks = value.blocks.map((block) => {
+            if (!object(block)) fail('Choose an annotation.')
+            const { id, kind, text: content, x, y, width, height, src, page } = block
+            if (
+                !text(id, 80) ||
+                ids.has(id) ||
+                !['heading', 'section', 'text', 'divider', 'image'].includes(kind) ||
+                typeof content !== 'string' ||
+                content.length > 1000 ||
+                ![x, y, width, height].every(Number.isInteger) ||
+                x < 0 ||
+                x > 5000 ||
+                y < 0 ||
+                y > 5000 ||
+                width < 160 ||
+                width > 1200 ||
+                height < 32 ||
+                height > 960 ||
+                (page !== undefined && !text(page, 80))
+            )
+                fail('Check the annotation, size and position.')
+            if (
+                kind === 'image' &&
+                (typeof src !== 'string' || src.length > 64000 || !/^data:image\/(?:png|webp|jpeg);base64,[a-zA-Z0-9+/]+=*$/.test(src))
+            )
+                fail('Use a small JPEG, WebP or PNG image.')
+            ids.add(id)
+            return { id, kind, text: content, x, y, width, height, ...(page ? { page } : {}), ...(kind === 'image' ? { src } : {}) }
+        })
+    }
     return {
         title: value.title.trim(),
+        ...(blocks?.length ? { blocks } : {}),
+        ...(value.layout === 'canvas' ? { layout: 'canvas' } : {}),
         ...(value.delivery ? { delivery: value.delivery } : {}),
         ...(value.accent ? { accent: value.accent } : {}),
         ...(value.theme ? { theme: value.theme } : {}),
@@ -885,6 +924,7 @@ export async function materializeCached(
 
 export const defaultDashFile = () => path.join(dataRoot(), 'dashflows.sqlite')
 export const SQLITE_DASH_SCHEMA = `PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
+        CREATE TABLE IF NOT EXISTS dash_flow_designer(workspace TEXT PRIMARY KEY, preferences TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS dash_flow (
             id TEXT PRIMARY KEY, workspace TEXT NOT NULL, owner TEXT NOT NULL, last_editor TEXT, revision INTEGER NOT NULL,
             definition TEXT NOT NULL, snapshot TEXT, published TEXT, error TEXT,
@@ -985,6 +1025,9 @@ function sqliteDashStore(file) {
         snapshot: row.snapshot ? JSON.parse(row.snapshot) : null,
         published: Boolean(row.published),
         publicToken: row.published ? JSON.parse(row.published).publicToken || null : null,
+        ...(row.published
+            ? { publicationAudience: JSON.parse(row.published).definition?.audience, publicMode: JSON.parse(row.published).publicMode }
+            : {}),
         error: row.error,
         nextRefresh: row.next_refresh || null,
         refreshing: row.lease_until > Date.now(),
@@ -1022,6 +1065,16 @@ function sqliteDashStore(file) {
                     })
                 }
             }
+        },
+        designerSettings(workspace) {
+            return JSON.parse(
+                db.prepare('SELECT preferences FROM dash_flow_designer WHERE workspace=?').get(workspace)?.preferences || '{}'
+            )
+        },
+        saveDesignerSettings(workspace, settings) {
+            db.prepare(
+                'INSERT INTO dash_flow_designer(workspace,preferences) VALUES(?,?) ON CONFLICT(workspace) DO UPDATE SET preferences=excluded.preferences'
+            ).run(workspace, JSON.stringify(settings))
         },
         assertVisible(id, workspace, actor) {
             const row = db
@@ -1165,12 +1218,26 @@ function sqliteDashStore(file) {
                 return decode(rowFor(id, workspace))
             })
         },
-        publish(id, workspace, revision, makePublic = false) {
+        publish(id, workspace, revision, makePublic = false, options = {}) {
             return writeTransaction(() => {
                 const row = rowFor(id, workspace)
-                if (!row.snapshot || row.revision !== revision) fail('Refresh the saved draft before publishing.', 409)
+                if (!row.snapshot || row.revision !== revision || (row.error && currentDefinition(row).layout === 'canvas'))
+                    fail('Refresh the saved draft before publishing.', 409)
                 const definition = currentDefinition(row)
-                if (definition.visibility === 'personal') fail('Only team dashboards can be published.', 403)
+                if (
+                    definition.harness.startsWith('upload:') ||
+                    (definition.visibility === 'personal' && (!options.owner || row.owner !== options.owner))
+                )
+                    fail('Only team dashboards or your own supported drafts can be published.', 403)
+                if (row.lease_until > Date.now() || definition.archived)
+                    fail('Wait for refresh or restore the draft before publishing.', 409)
+                const prior = row.published && JSON.parse(row.published).definition?.audience
+                if (prior && !definition.audience && !options.audience && !options.replaceAudience)
+                    fail('Select an audience explicitly before removing reader restrictions.', 403)
+                if (options.audience) {
+                    if (definition.audience) fail('Keep the existing reader restrictions.', 403)
+                    definition.audience = options.audience
+                }
                 const snapshot = JSON.parse(row.snapshot)
                 if (definition.audience && (makePublic || !scopeReady(definition, snapshot)))
                     fail('This audience requires a signed-in publication with a verified scope on every flat result row.', 403)
@@ -1181,9 +1248,20 @@ function sqliteDashStore(file) {
                     fail('Refresh once to prepare every period and region before publishing.', 409)
                 const publication = {
                     definition: publicationLayout(definition),
+                    ...(makePublic ? { publicMode: 'display' } : {}),
                     snapshot,
                     publicToken: makePublic === true ? (row.published && JSON.parse(row.published).publicToken) || randomUUID() : null,
                     publishedAt: new Date().toISOString()
+                }
+                if (makePublic) {
+                    try {
+                        displayPublication(publication)
+                    } catch {
+                        fail(
+                            'For a public link, choose up to 12 visible, simple fields on every table. Remove hidden record identifiers.',
+                            422
+                        )
+                    }
                 }
                 db.prepare('UPDATE dash_flow SET published=? WHERE id=? AND workspace=?').run(JSON.stringify(publication), id, workspace)
                 return publication

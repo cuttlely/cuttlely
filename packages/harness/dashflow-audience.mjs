@@ -2,6 +2,18 @@
 export function validAudience(policy) {
     if (!policy || typeof policy !== 'object' || Array.isArray(policy)) return false
     const { field, readers } = policy
+    if (
+        Object.keys(policy).some((k) => !['field', 'readers'].includes(k)) ||
+        !Array.isArray(readers) ||
+        readers.some((r) => !r || Object.keys(r).some((k) => !['userId', 'values'].includes(k)))
+    )
+        return false
+    if (field === undefined && Array.isArray(readers) && readers.length && readers.length <= 500)
+        return (
+            readers.every(
+                (r) => r && typeof r.userId === 'string' && r.userId.trim() && r.userId.length <= 160 && r.values === undefined
+            ) && new Set(readers.map((r) => r.userId)).size === readers.length
+        )
     if (typeof field !== 'string' || !/^[a-z][a-z0-9_]{0,79}$/i.test(field) || ['constructor', 'prototype'].includes(field)) return false
     if (!Array.isArray(readers) || !readers.length || readers.length > 500) return false
     const ids = new Set()
@@ -19,6 +31,7 @@ export function validAudience(policy) {
 }
 export function scopeReady(definition, snapshot) {
     const field = definition.audience?.field
+    if (field === undefined) return validAudience(definition.audience)
     return (
         validAudience(definition.audience) &&
         !snapshot.pipelineViews &&
@@ -31,6 +44,8 @@ export function scopeReady(definition, snapshot) {
                 !card.completePath &&
                 !card.selectionCountPath &&
                 !card.aggregateSql &&
+                !card.comparison &&
+                (card.kind !== 'table' || card.columns?.length > 0) &&
                 data &&
                 !data.evidenceRows &&
                 data.rows.every(
@@ -50,6 +65,7 @@ export function readerPublication(publication, userId) {
     const reader = definition.audience.readers.find((r) => r.userId === userId)
     if (!reader || !scopeReady(definition, snapshot)) return null
     const { audience, ...layout } = definition
+    if (audience.field === undefined) return { ...publication, publicToken: null, definition: layout }
     const allowed = new Set(reader.values)
     // Project only bound display fields. A sibling row's hidden fields, opaque source packets,
     // filter values, query parameters and the grants of other readers never cross this boundary.
@@ -76,5 +92,75 @@ export function readerPublication(publication, userId) {
         publicToken: null,
         definition: { ...layout, cards: layout.cards.map((card) => ({ ...card, params: {} })) },
         snapshot: { id: snapshot.id, refreshedAt: snapshot.refreshedAt, cards }
+    }
+}
+
+// A public link never serializes the editor definition, source rows or arbitrary
+// provider metadata. Table authors must explicitly choose their displayed fields.
+export function displayPublication({ definition, snapshot, publishedAt }) {
+    const pick = (obj, keys) => Object.fromEntries(keys.filter((key) => Object.hasOwn(obj, key)).map((key) => [key, obj[key]]))
+    const cards = definition.cards.map((card) =>
+        pick(card, [
+            'id',
+            'title',
+            'page',
+            'kind',
+            'view',
+            'sort',
+            'width',
+            'height',
+            'size',
+            'x',
+            'y',
+            'valueField',
+            'labelField',
+            'seriesField',
+            'columns',
+            'note',
+            'target',
+            'comparisonLabel'
+        ])
+    )
+    const data = cards.map((card) => {
+        const item = snapshot.cards?.find((d) => d.cardId === card.id)
+        const columns =
+            card.kind === 'table'
+                ? card.columns
+                : [
+                      card.valueField,
+                      ...(card.kind === 'metric' ? [] : [card.labelField]),
+                      ...(['stacked', 'pivot'].includes(card.kind) ? [card.seriesField] : [])
+                  ].filter(Boolean)
+        if (!item) return { cardId: card.id, rows: [], source: {} }
+        if (
+            !columns?.length ||
+            columns.length > 12 ||
+            columns.some(
+                (key) =>
+                    [
+                        'account_id',
+                        'opportunity_id',
+                        'opp_id',
+                        'original_record',
+                        'deal_details',
+                        'inline_rows',
+                        'risk_quarter_payload'
+                    ].includes(key) || key.endsWith('_markdown')
+            )
+        )
+            throw new Error('Choose visible fields before publishing.')
+        const rows = item.rows.slice(0, card.kind === 'metric' ? 1 : card.kind === 'table' ? 10 : item.rows.length).map((row) => {
+            const projected = pick(row, columns)
+            if (Object.values(projected).some((v) => v != null && !['string', 'number', 'boolean'].includes(typeof v)))
+                throw new Error('Choose plain text or numeric columns.')
+            return projected
+        })
+        return { cardId: card.id, rows, source: {}, fetchedAt: item.fetchedAt }
+    })
+    return {
+        publishedAt,
+        publicMode: 'display',
+        definition: { ...pick(definition, ['title', 'theme', 'accent', 'layout', 'blocks']), cards },
+        snapshot: { refreshedAt: snapshot.refreshedAt, cards: data }
     }
 }

@@ -6,6 +6,12 @@ Read the release's entry in the [changelog](../CHANGELOG.md) first. Anything you
 
 On the starting page after an in-place restart, liveness can already answer 200 while sign-in and `/api` still answer 503. Wait for startup to finish before signing in or calling the API.
 
+## Upgrading to 2.2.0
+
+New Dashflows open on a visual canvas. Existing dashboards keep their editor. Workspace source preferences use an automatically created SQLite table or the existing PostgreSQL metadata store. Back up the Dashflows store before upgrading. No new role grants are required.
+
+Review any existing public links. They retain their previous access to evidence and actions until you republish or revoke them. Republish for a display-only snapshot, or revoke before republishing to generate a different URL. See [Sharing a snapshot](./how-to/dashflows.md#sharing-a-snapshot).
+
 ## Upgrading to 2.1.5
 
 This patch requires no database migration or new grants. On a harness dashboard, choose **Add card** and describe a chart. Choose **Set up manually** to use the dataset wizard. [Preview a card](./how-to/dashflows.md#add-a-chart-in-your-own-words).

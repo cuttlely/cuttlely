@@ -3,7 +3,7 @@ import { accessContext, completeAccessKeyAdmission } from '../../services/access
 import { bearerDashboardReport, bearerDashboardResult } from '../../services/accessKeys/dashflowReports'
 import express, { Request, Response, NextFunction } from 'express'
 import { requireAnyPermission } from '../../identity/rbac'
-import { readWorkspaceUserByUserId, requireWorkspaceIdFromReq } from '../../identity/workspaceScope'
+import { listActiveWorkspaceMembers, readWorkspaceUserByUserId, requireWorkspaceIdFromReq } from '../../identity/workspaceScope'
 import { harnessRunRateLimit } from '../../services/harnesses/apiAccess'
 import { WorkspaceUserStatus } from '../../database/entities/identity/enums'
 import { auditDashboard } from '../../services/dashflows/audit'
@@ -43,8 +43,13 @@ const action =
     async (req: Request, res: Response, next: NextFunction) => {
         try {
             const ws = requireWorkspaceIdFromReq(req)
-            if (req.params.id)
-                await (await runtime()).dashStore().assertVisible(req.params.id, ws, req.user?.apiKeyId ? null : req.user?.id)
+            if (req.params.id) {
+                // Published snapshots have their own reader policy. The private draft remains owner-only.
+                const publicationRead =
+                    req.method === 'GET' && !req.user?.apiKeyId && ['/:id/published', '/:id/cards/:cardId/export'].includes(req.route.path)
+                if (!publicationRead)
+                    await (await runtime()).dashStore().assertVisible(req.params.id, ws, req.user?.apiKeyId ? null : req.user?.id)
+            }
             await fn(req, res, ws)
         } catch (error) {
             // A writer waiting behind the boot-time copy of dashflows.sqlite gets a retryable conflict, never a 503.
@@ -112,12 +117,55 @@ for (const operation of ['preview', 'save']) {
         })
     )
 }
+const interactive: express.RequestHandler = (req, _res, next) =>
+    req.user?.apiKeyId ? next(new AppError(403, 'Sign in to the workspace.')) : next()
+router.get(
+    '/readers',
+    interactive,
+    publish,
+    action(async (_req, res, ws) => res.json(await listActiveWorkspaceMembers(ws)))
+)
+router.put(
+    '/designer-settings',
+    interactive,
+    requireAnyPermission('dashflows:manage'),
+    action(async (req, res, ws) => {
+        const { name, label, description } = req.body
+        if (
+            typeof name !== 'string' ||
+            !name ||
+            typeof label !== 'string' ||
+            !label.trim() ||
+            label.length > 80 ||
+            typeof description !== 'string' ||
+            description.length > 300
+        )
+            throw new AppError(400, 'Choose a source and a short display name.')
+        const record = await harnessesService.getHarness(name, ws)
+        if (!record.chatflowId || record.orphaned) throw new AppError(422, 'Publish this harness before using it as a default.')
+        await (await runtime())
+            .dashStore()
+            .saveDesignerSettings(ws, { canvasId: record.chatflowId, label: label.trim(), description: description.trim() })
+        res.sendStatus(204)
+    })
+)
 router.get(
     '/sources',
     edit,
     action(async (_req, res, ws) => {
         const records = await harnessesService.listHarnesses(ws)
-        return res.json(records.filter((record) => !record.orphaned).map((record) => ({ name: record.name, canvasId: record.chatflowId })))
+        const prefs = await (await runtime()).dashStore().designerSettings(ws)
+        return res.json(
+            records
+                .filter((record) => !record.orphaned)
+                .map((record) => ({
+                    name: record.name,
+                    canvasId: record.chatflowId,
+                    ...(prefs.canvasId && record.chatflowId === prefs.canvasId
+                        ? { isDefault: true, label: prefs.label, description: prefs.description }
+                        : {})
+                }))
+        )
     })
 )
 router.use(
@@ -324,7 +372,20 @@ router.post(
     publish,
     (req, res, next) => (req.body?.public === true ? share(req, res, next) : next()),
     action(async (req, res, ws) => {
-        const row = await (await runtime()).dashStore().publish(req.params.id, ws, req.body.revision, req.body.public === true)
+        const mod = await runtime()
+        const audience = req.body.audience
+        if (audience !== undefined) {
+            if (req.user?.apiKeyId || req.body.public || !mod.validAudience(audience))
+                throw new AppError(400, 'Choose readers in this workspace.')
+            const active = new Set((await listActiveWorkspaceMembers(ws)).map((m) => m.id))
+            if (audience.readers.some((r: { userId: string }) => !active.has(r.userId)))
+                throw new AppError(403, 'Choose active workspace members.')
+        }
+        const row = await mod.dashStore().publish(req.params.id, ws, req.body.revision, req.body.public === true, {
+            owner: req.user?.apiKeyId ? undefined : req.user?.id,
+            audience,
+            replaceAudience: !req.user?.apiKeyId && req.body.replaceAudience === true
+        })
         await auditDashboard(req, ws, req.params.id, req.body.public === true ? 'publish-public' : 'publish-team')
         return res.json(row)
     })
