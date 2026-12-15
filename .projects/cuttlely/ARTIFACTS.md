@@ -415,7 +415,9 @@ Answer table sorting: `packages/chat-widget/src/tables.js` owns the shared row-i
 
 ## Dashflows
 
--   The six `docs/images/grasp-*.png` screenshots show the canvas, prompt, risk donut, input calculation, Reading view and audience preview. Capture them using the synthetic six-contract fixture below. Check the drawer fits without horizontal scrolling. The five captioned Grasp lessons live in `website/public/media/grasp/` and are registered in `website/src/data/product-content.mjs`.
+-   `docs/images/grasp-designer-settings.png` illustrates workspace model selection with synthetic provider and credential labels. `packages/ui/src/views/serversettings/GraspDesigner.test.js` exercises test, save and reset. `packages/server/src/services/dashflows/proposal.test.ts` covers source selection, report containers and access checks. `scripts/live-e2e/dashflows-chromata.mjs` exercises inline clarification with the original question intact.
+
+-   Six of the seven `docs/images/grasp-*.png` screenshots show the canvas, prompt, risk donut, input calculation, Reading view and audience preview. Capture them using the synthetic six-contract fixture below. Check the drawer fits without horizontal scrolling. The five captioned Grasp lessons live in `website/public/media/grasp/` and are registered in `website/src/data/product-content.mjs`.
 
 -   [Your first dashboard on the canvas](../../docs/how-to/dashflows-tutorials.md#your-first-dashboard-on-the-canvas) links to the narrated `website/public/media/grasp/visual-canvas.mp4` and captions. With the UI running locally, set `DASHFLOW_UI_PORT` to its port and run `GRASP_STUDIO=1 node scripts/live-e2e/dashflows-chromata.mjs` for the visual workflow with synthetic data and in-memory SQLite. Without recording, the visual workflow clicks **Inspect evidence**, expands the calculation, checks the input count and closes the drawer in edit, preview and narrow layouts. Omit `GRASP_STUDIO` to exercise advanced authoring.
 

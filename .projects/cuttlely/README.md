@@ -51,6 +51,8 @@ These files are public. Keep them that way:
 
 ## Map of the code
 
+Grasp shares the versioned system instruction in `packages/server/src/services/dashflows/designerInstructions.ts` across design tasks. `designerModel.ts` in the same directory validates the workspace credential reference. Owners configure the model in `packages/ui/src/views/serversettings/GraspDesigner.jsx`.
+
 Grasp starts new dashboards in `packages/ui/src/views/dashflows/VisualStudio.jsx`. Existing layouts and private uploads still use the advanced editor in the same directory. See [Design on the canvas](../../docs/how-to/dashflows.md#design-on-the-canvas).
 
 `packages/server/src/settings/limits.ts` resolves saved agent team limits before the original host and default, supplies startup environment exports and synchronizes live limits after settings-file changes. The same registry, source display, operator save path, audit history and restart banner remain authoritative. The field table is in [Server settings](../../docs/how-to/server-settings.md#time-limits-and-caps).
