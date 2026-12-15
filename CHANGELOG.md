@@ -11,9 +11,14 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Added
 
+-   Personal Dashflows use one permission policy. An owner with `dashflows:personal`, a view grant, `dashflows:design`, or `chatflows:update` can manage their own dashboard. A workspace owner is checked with the built-in Owner grants on their own dashboard. That does not open another person's snapshot. The dashboard list and the open dashboard report that caller's allowed actions, and a saved dashboard follows those actions for edit, refresh, archive, transfer, publish and public share. Ownership alone is not enough. A personal owner can publish with the publish grant, and a public link also needs the share grant. Team dashboards keep their current view, edit, publish and share grants. The team publication list checks each row the same way and leaves out a personal publication the caller cannot view or manage. A public link is checked from its workspace, owner and visibility before the publication is loaded. A refresh runs as the owner and is checked again before its snapshot is saved. [Dashflows permissions](https://cuttlely.com/docs/how-to/dashflows/#who-can-use-a-dashboard).
+
+## [2.2.0] - 2026-12-15
+
+### Added
+
 -   Grasp Dashflows opens new dashboards on a visual canvas. Drag a chart and ask a question, or describe a complete dashboard. Check the evidence, undo changes and present the results in Reading view. New drafts save privately. [Design on the canvas](https://cuttlely.com/docs/how-to/dashflows/#design-on-the-canvas).
 -   Set a friendly workspace source, publish a snapshot to selected workspace members and restrict rows on supported data. New public links show only display fields and disable live actions. Revoke or republish older links to apply these limits.
--   Personal Dashflows use one permission policy. An owner with `dashflows:personal`, a view grant, `dashflows:design`, or `chatflows:update` can manage their own dashboard. A workspace owner is checked with the built-in Owner grants on their own dashboard. That does not open another person's snapshot. The dashboard list and the open dashboard report that caller's allowed actions, and a saved dashboard follows those actions for edit, refresh, archive, transfer, publish and public share. Ownership alone is not enough. A personal owner can publish with the publish grant, and a public link also needs the share grant. Team dashboards keep their current view, edit, publish and share grants. The team publication list checks each row the same way and leaves out a personal publication the caller cannot view or manage. A public link is checked from its workspace, owner and visibility before the publication is loaded. A refresh runs as the owner and is checked again before its snapshot is saved. [Dashflows permissions](https://cuttlely.com/docs/how-to/dashflows/#who-can-use-a-dashboard).
 
 ## [2.1.5] - 2026-12-14
 
@@ -1456,7 +1461,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.1.5...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/cuttlely/cuttlely/compare/v2.1.5...v2.2.0
 [2.1.5]: https://github.com/cuttlely/cuttlely/compare/v2.1.4...v2.1.5
 [2.1.4]: https://github.com/cuttlely/cuttlely/compare/v2.1.3...v2.1.4
 [2.1.3]: https://github.com/cuttlely/cuttlely/compare/v2.1.2...v2.1.3
