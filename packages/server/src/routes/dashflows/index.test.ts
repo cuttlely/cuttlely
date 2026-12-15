@@ -20,6 +20,8 @@ class mockDashFlowError extends Error {
     }
 }
 const store = {
+    designerSettings: jest.fn(),
+    saveDesignerSettings: jest.fn(),
     assertVisible: jest.fn(),
     transferOwner: jest.fn(),
     listPublications: jest.fn(() => []),
@@ -311,4 +313,30 @@ it('publishes only for named readers from the active workspace and refuses a pub
     } finally {
         members.mockRestore()
     }
+})
+
+it('keeps model details owner-only and never accepts a different active workspace', async () => {
+    const model = { credential: 'ref', nodeName: 'example', modelName: 'demo' }
+    store.designerSettings.mockResolvedValue({ designerModel: model })
+    await request(app(editor)).get('/dashflows/designer-model').expect(403)
+    await request(app(editor)).put('/dashflows/designer-model').send({ workspaceId: 'team-a', model: null }).expect(403)
+    await request(app(editor)).post('/dashflows/designer-model/test').send({}).expect(403)
+    await request(app(editor)).get('/dashflows/designer-mode').expect(200, { configured: true })
+    setTeamPermissionLookup({ accessFor: async () => ({ owner: true, permissions: [] }) })
+    const owner = { id: 'owner', activeWorkspaceId: 'team-a' }
+    const result = await request(app(owner)).get('/dashflows/designer-model').expect(200)
+    expect(result.body).toMatchObject({
+        model,
+        workspaceId: 'team-a',
+        instructions: expect.stringContaining('packaged report'),
+        instructionVersion: 1
+    })
+    await request(app(owner)).put('/dashflows/designer-model').send({ workspaceId: 'team-b', model: null }).expect(409)
+    await request(app(owner))
+        .put('/dashflows/designer-model')
+        .send({ workspaceId: 'team-a', model: { ...model, inputs: { endpoint: 'bad' } } })
+        .expect(422)
+    expect(store.saveDesignerSettings).not.toHaveBeenCalled()
+    await request(app(owner)).put('/dashflows/designer-model').send({ workspaceId: 'team-a', model: null }).expect(204)
+    expect(store.saveDesignerSettings).toHaveBeenCalledWith('team-a', { designerModel: null })
 })

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as Router from 'react-router-dom'
 import { useSelector } from 'react-redux'
 import ReactFlow, { Background, Controls } from 'reactflow'
@@ -72,7 +72,7 @@ import { RANGE_OPTIONS, rangeDates } from './ranges'
 import { filterCardSnapshot, selectPipelineView } from './cachedViews'
 import RefreshStatus, { SaveStatus } from './RefreshStatus'
 import { createDraft, saveExisting } from './draftSave'
-import { compactMoney, formatValue } from './presentation'
+import { compactMoney, formatValue, reportTable } from './presentation'
 export { default as SourceTable } from './SourceTable'
 import Chart from './Charts'
 import GroupedChart from './GroupedChart'
@@ -140,7 +140,8 @@ export function DashboardCard({ data }) {
     useEffect(() => {
         if (data.sample && !element.current?.closest('.react-flow')) element.current?.scrollIntoView?.({ block: 'center' })
     }, [data.sample])
-    const rows = snapshot?.rows || []
+    const report = useMemo(() => (data.displayOnly ? null : reportTable(card, snapshot)), [card, snapshot, data.displayOnly])
+    const rows = report?.rows || snapshot?.rows || []
     const [resizing, setResizing] = useState(null)
     const dimensions = (data.resize && resizing) || card
     const custom = dimensions.width !== undefined
@@ -186,6 +187,11 @@ export function DashboardCard({ data }) {
                         Change from earlier period ·{' '}
                         {compactMoney(snapshot.source.periodChange, card.valueField) ??
                             formatValue(snapshot.source.periodChange, card.valueField)}
+                    </p>
+                )}
+                {report && rows.length > 10 && (
+                    <p className='df-selection'>
+                        Showing 10 of {formatValue(rows.length)} report rows · Inspect evidence to search all rows
                     </p>
                 )}
                 {snapshot?.source?.selection && (
@@ -942,6 +948,20 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                 Opening Dashflows…
             </main>
         )
+    const fileDialog = !id && editable && fileOpen && (
+        <FileDashboard
+            initial={fileOpen.question}
+            key={JSON.stringify([workspaceId, user])}
+            harnesses={harnesses}
+            client={client}
+            onClose={() => setFileOpen(false)}
+            onSave={async (draft) => {
+                if (drafts.backup) throw new Error('Recover or discard your backed-up draft before saving a new dashboard.')
+                await save(draft, true)
+                setFileOpen(false)
+            }}
+        />
+    )
     if (
         !fileBoard &&
         ((record?.publicMode === 'display' && publicLink) ||
@@ -953,17 +973,21 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                       !error)))
     )
         return (
-            <VisualStudio
-                client={client}
-                initial={record}
-                definition={definition}
-                sources={harnesses}
-                Card={DashboardCard}
-                {...{ user, workspaceId, dashboards, intent, canPublish, canShare, published, publicLink }}
-                authorSql={canPrepare}
-                manage={hasPermission('dashflows:manage')}
-                canRun={hasPermission('chatflows:create,chatflows:update,agentflows:create')}
-            />
+            <>
+                <VisualStudio
+                    onFile={!id && !drafts.backup ? (question) => setFileOpen({ question }) : undefined}
+                    client={client}
+                    initial={record}
+                    definition={definition}
+                    sources={harnesses}
+                    Card={DashboardCard}
+                    {...{ user, workspaceId, dashboards, intent, canPublish, canShare, published, publicLink }}
+                    authorSql={canPrepare}
+                    manage={hasPermission('dashflows:manage')}
+                    canRun={hasPermission('chatflows:create,chatflows:update,agentflows:create')}
+                />
+                {fileDialog}
+            </>
         )
     const launch = !id && editable && !building && !definition.cards.length && !dirty
     const suggestedHarness = definition.harness || (harnesses.length === 1 ? harnesses[0].name : '')
@@ -2086,20 +2110,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     <Button onClick={() => setHistory(null)}>Close</Button>
                 </DialogActions>
             </Dialog>
-            {launch && fileOpen && (
-                <FileDashboard
-                    initial={fileOpen.question}
-                    key={JSON.stringify([workspaceId, user])}
-                    harnesses={harnesses}
-                    client={client}
-                    onClose={() => setFileOpen(false)}
-                    onSave={async (draft) => {
-                        if (drafts.backup) throw new Error('Recover or discard your backed-up draft before saving a new dashboard.')
-                        await save(draft, true)
-                        setFileOpen(false)
-                    }}
-                />
-            )}
+            {launch && fileDialog}
             {importingLayout && editable && (
                 <LayoutImport
                     client={client}

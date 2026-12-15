@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import Clarification, { useClarification } from './Clarification'
 import PropTypes from 'prop-types'
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField } from '@mui/material'
 import client from '@/api/client'
@@ -17,24 +18,33 @@ export default function EditWithAI({ definition, onClose, onUse, onAdd, page, on
     const [review, setReview] = useState(null)
     const [error, setError] = useState('')
     const [busy, setBusy] = useState(false)
+    const reply = useClarification(question)
     const pending = useRef(null)
     useEffect(() => () => pending.current?.abort(), [definition])
     async function suggest() {
         const controller = new AbortController()
         pending.current = controller
-        setReview(null)
         setError('')
+        if (!reply.turn || stale) setReview(null)
         setBusy(true)
         try {
             const dashboard = outline(definition)
             const { data } = await client.post(
                 '/dashflows/proposal',
-                { mode: 'edit', harness: definition.harness, question, dashboard, ...(page ? { page } : {}) },
+                {
+                    mode: 'edit',
+                    harness: definition.harness,
+                    question: stale ? question : reply.request,
+                    dashboard,
+                    ...(page ? { page } : {})
+                },
                 { timeout: DASHFLOW_QUERY_TIMEOUT_MS, signal: controller.signal }
             )
             if (controller.signal.aborted) return
+            if (data.clarification) reply.ask(data.clarification, undefined, stale ? question : reply.request)
+            else reply.clear()
             if (page && (data.addCard || data.definition) && onAdd) {
-                onAdd(question, data)
+                onAdd(reply.request, data)
                 return
             }
             setReview({ base: definition, dashboard, ...data })
@@ -61,10 +71,11 @@ export default function EditWithAI({ definition, onClose, onUse, onAdd, page, on
                     placeholder='Make Regional sales full width, rename it Sales by region, and use the light theme.'
                     helperText={
                         page
-                            ? 'Describe an edit or a new chart. The default model sees your request, titles, display settings and approved field descriptions. Rows stay private.'
-                            : 'The harness model sees your request, dashboard title, card titles and display settings.'
+                            ? 'Describe an edit or a new chart. The designer model sees your request, titles, display settings and approved field descriptions. Rows stay private.'
+                            : 'The designer model sees your request, dashboard title, card titles and display settings.'
                     }
                     onChange={(e) => {
+                        reply.clear()
                         setQuestion(e.target.value)
                         setReview(null)
                         setError('')
@@ -79,7 +90,15 @@ export default function EditWithAI({ definition, onClose, onUse, onAdd, page, on
                 {stale ? (
                     <Alert severity='info'>The draft changed. Preview your edits again.</Alert>
                 ) : review?.clarification ? (
-                    <Alert severity='info'>{review.clarification}</Alert>
+                    <Clarification
+                        reply={reply}
+                        busy={busy}
+                        onContinue={suggest}
+                        onDismiss={() => {
+                            reply.clear()
+                            setReview(null)
+                        }}
+                    />
                 ) : (
                     review?.edits && (
                         <section aria-label='Proposed changes'>
@@ -109,7 +128,7 @@ export default function EditWithAI({ definition, onClose, onUse, onAdd, page, on
             <DialogActions disableSpacing sx={{ flexWrap: 'wrap', gap: 1 }}>
                 {busy && <AiProposalProgress label='Preparing your edits' />}
                 <Button onClick={onClose}>Cancel</Button>
-                <Button disabled={busy || !question.trim()} onClick={suggest}>
+                <Button disabled={busy || !question.trim() || (!stale && reply.blocked)} onClick={suggest}>
                     {busy ? 'Preparing preview…' : 'Preview edits'}
                 </Button>
                 {review?.edits && !stale && (

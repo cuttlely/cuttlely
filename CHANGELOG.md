@@ -10,8 +10,23 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
--   Dashflows checks only the sources a card uses and gives other requests time to run during large source scans. Heavy previews and draft validation can now wait up to ten minutes in the editor.
 -   sqlite3 source-build extract works on tar 7 and tar 8 (#708).
+
+## [2.3.0] - 2026-12-15
+
+### Added
+
+-   Start a Grasp dashboard with **Renewal risk**, **Past churn**, **Action items**, or a spreadsheet. Edit the suggested question, then build a private draft.
+-   Open **Meeting brief** on a saved canvas to review signals, check source dates and inspect the supporting evidence. Copy the notes for your meeting. Public links keep the brief private.
+-   Workspace owners can test and save a dedicated [Grasp AI designer](https://cuttlely.com/docs/how-to/dashflows/#choose-a-workspace-ai-designer). Existing workspaces continue to use the selected harness model until an owner chooses another one. The harness still controls data access.
+
+### Fixed
+
+-   Answer follow-up questions in place without losing the original request. Grasp retains verified cards when a multi-card preview has gaps and identifies what is missing.
+-   Regional Commit ACV requests distinguish past and upcoming close dates. Account details and report tables keep their evidence attached.
+
+-   Dashflows renders complete structured reports as sortable evidence tables, including saved snapshots that previously showed one cell of report text.
+-   Dashflows checks only the sources a card uses and gives other requests time to run during large source scans. Heavy previews and draft validation can now wait up to ten minutes in the editor.
 
 ## [2.2.1] - 2026-12-15
 
@@ -1467,7 +1482,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.2.1...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/cuttlely/cuttlely/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/cuttlely/cuttlely/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/cuttlely/cuttlely/compare/v2.1.5...v2.2.0
 [2.1.5]: https://github.com/cuttlely/cuttlely/compare/v2.1.4...v2.1.5

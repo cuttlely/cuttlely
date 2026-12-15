@@ -1,35 +1,47 @@
 WEBVTT
 
-00:00:00.480 --> 00:00:02.728
-Got a spreadsheet? Let's put it to work.
+00:00:00.480 --> 00:00:02.510
+What share of our sales came from Europe?
 
-00:00:03.730 --> 00:00:05.029
-Choose Use my data.
+00:00:02.540 --> 00:00:04.680
+We can find out right from a spreadsheet.
 
-00:00:06.850 --> 00:00:09.089
-Drop in your file, or try the sample.
+00:00:05.030 --> 00:00:07.810
+Click Use my data,
+then open the sample file.
 
-00:00:10.040 --> 00:00:12.784
-Sales should be numbers, and region a category.
+00:00:09.710 --> 00:00:12.690
+Sales is a number. Region's a category.
 
-00:00:14.050 --> 00:00:17.723
-Those private notes? Choose Exclude to keep them
-on your device.
+00:00:13.240 --> 00:00:15.400
+And that column of internal notes?
 
-00:00:18.600 --> 00:00:22.042
-Pick the ring chart to compare each region's
-share of sales.
+00:00:15.540 --> 00:00:18.000
+I'll exclude it, so it stays on my device.
 
-00:00:22.970 --> 00:00:26.181
-Check the total against your file. Keep the
-charts you like.
+00:00:18.600 --> 00:00:20.890
+Let's use a donut chart
+to compare regions.
 
-00:00:27.600 --> 00:00:30.341
-Save a personal dashboard to keep this snapshot.
+00:00:20.920 --> 00:00:23.340
+Before I save anything,
+I'll check the total.
 
-00:00:31.100 --> 00:00:34.030
-Now click Europe. Let's see what's behind that
-slice.
+00:00:24.260 --> 00:00:26.760
+9,231.
 
-00:00:35.180 --> 00:00:39.067
-There they are! Three sales, totaling 3,330.
+00:00:27.300 --> 00:00:29.480
+Yep, that matches my spreadsheet!
+
+00:00:31.170 --> 00:00:33.540
+Now watch what happens
+when I click Europe.
+
+00:00:33.570 --> 00:00:36.630
+We can actually see the three
+sales behind that slice.
+
+00:00:37.070 --> 00:00:40.250
+And there's our answer, 3,330.
+
+NOTE Synthetic narration using Kyutai Pocket TTS (https://huggingface.co/kyutai/pocket-tts-without-voice-cloning), preset Jane, CSTR VCTK Corpus v0.92 p339, Yamagishi, Veaux and MacDonald (https://doi.org/10.7488/ds/2645). CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ . Original script, timing and mix by Cuttlely.

@@ -1,4 +1,4 @@
-import { proposeDashboard, suggestFileDesign } from './proposal'
+import { proposeDashboard, suggestFileDesign, testDesigner } from './proposal'
 import harnesses, { contextFor } from '../harnesses'
 import { withDatasetVersions } from './datasets'
 import { chatModelAsk } from '../builder/model'
@@ -38,7 +38,9 @@ const legacy = {
     columns: [] as typeof source.columns,
     purpose: 'Bookings'
 }
+const mockDesigner = jest.fn(async (_ws: string): Promise<any> => ({}))
 const mockEngine = {
+    dashStore: () => ({ designerSettings: mockDesigner }),
     describeAggregate: jest.fn(() => ({ field: 'acv', operation: 'SUM', alias: 'sum_acv' })),
     DashFlowError: class extends Error {
         constructor(message: string, public status: number) {
@@ -456,6 +458,17 @@ describe('private file design', () => {
     }
     const model = { nodeName: 'fixtureChat', credential: 'team-model', modelName: 'test-model' }
     const nodes = { componentNodes: { fixtureChat: { category: 'Chat Models', credential: { credentialNames: ['localKey'] } } } }
+    it('checks the model with a synthetic prompt and keeps provider errors private', async () => {
+        ;(contextFor as jest.Mock).mockResolvedValue({ ...nodes, flowOptions: {} })
+        mockListKeys.mockResolvedValue([{ id: model.credential, credentialName: 'localKey' }])
+        const ask = jest.fn().mockResolvedValueOnce('{"kind":"trend"}').mockRejectedValueOnce(new Error('private provider error'))
+        ;(chatModelAsk as jest.Mock).mockResolvedValue(ask)
+        await expect(testDesigner(model, 'A')).resolves.toBeUndefined()
+        expect(ask.mock.calls[0][0][1].content).toEqual('For a chart showing sales over time, return exactly {"kind":"trend"}.')
+        await expect(testDesigner(model, 'A')).rejects.toThrow(
+            'The model did not return a valid test chart. Check the credential and model name.'
+        )
+    })
     it('sends only the question and typed headings using a compatible workspace model without a harness', async () => {
         ;(contextFor as jest.Mock).mockResolvedValueOnce(nodes)
         mockListKeys.mockResolvedValueOnce([{ id: model.credential, credentialName: 'localKey' }])
@@ -465,6 +478,62 @@ describe('private file design', () => {
         expect(mockListKeys).toHaveBeenCalledWith(undefined, 'A')
         expect(JSON.stringify(ask.mock.calls)).not.toMatch(/private cell|excluded example|team-model/)
         expect(harnesses.getHarness).not.toHaveBeenCalled()
+    })
+    it('sends Sol High for the workspace designer and synthetic model check without changing the harness model', async () => {
+        const sol = { nodeName: 'chatOpenAI', credential: 'design-key', modelName: 'gpt-6.2-sol' }
+        const components = { chatOpenAI: nodes.componentNodes.fixtureChat }
+        ;(contextFor as jest.Mock).mockResolvedValue({ componentNodes: components, flowOptions: {} })
+        mockListKeys.mockResolvedValue([{ id: sol.credential, credentialName: 'localKey' }])
+        mockDesigner.mockResolvedValueOnce({ designerModel: sol })
+        try {
+            response({ kind: 'trend' })
+            await testDesigner(sol, 'A')
+            response({ title: 'Sales', cards: [plan] })
+            await proposeDashboard(request, 'A')
+            expect(chatModelAsk).toHaveBeenCalledTimes(2)
+            for (const [config] of (chatModelAsk as jest.Mock).mock.calls) {
+                expect(config).toEqual({
+                    name: 'chatOpenAI',
+                    credential: 'design-key',
+                    inputs: { modelName: 'gpt-6.2-sol', reasoning: true, reasoningEffort: 'high' }
+                })
+            }
+            expect(teamHarness.chief.model.credential).toBe('team-model')
+        } finally {
+            mockListKeys.mockReset()
+        }
+    })
+    it('uses the owner model for both files and harness design, rechecking access without silent fallback', async () => {
+        const override = { ...model, credential: 'design-key' }
+        const settings = { designerModel: override }
+        const options = { ...nodes, flowOptions: {} }
+        mockDesigner
+            .mockResolvedValueOnce(settings)
+            .mockResolvedValueOnce(settings)
+            .mockResolvedValueOnce(settings)
+            .mockResolvedValueOnce(settings)
+        ;(contextFor as jest.Mock).mockResolvedValue(options)
+        mockListKeys.mockResolvedValue([{ id: 'design-key', credentialName: 'localKey' }])
+        try {
+            const ask = response(design)
+            expect(await suggestFileDesign(file, 'A')).toEqual(design)
+            expect(JSON.stringify(ask.mock.calls)).not.toMatch(/design-key|private cell/)
+            expect(chatModelAsk).toHaveBeenCalledWith(
+                { name: 'fixtureChat', credential: 'design-key', inputs: { modelName: 'test-model', temperature: 0 } },
+                nodes.componentNodes,
+                {}
+            )
+            response({ title: 'Sales', cards: [plan] })
+            await proposeDashboard(request, 'A')
+            expect(chatModelAsk).toHaveBeenLastCalledWith(expect.objectContaining({ credential: 'design-key' }), nodes.componentNodes, {})
+            mockListKeys.mockResolvedValue([])
+            await expect(proposeDashboard(request, 'A')).rejects.toMatchObject({ statusCode: 403 })
+            expect(chatModelAsk).toHaveBeenCalledTimes(2)
+            expect(mockDesigner.mock.calls.every(([ws]) => ws === 'A')).toBe(true)
+        } finally {
+            ;(contextFor as jest.Mock).mockResolvedValue({ componentNodes: {}, flowOptions: {} })
+            mockListKeys.mockReset()
+        }
     })
     it('rejects incompatible credentials before asking a model', async () => {
         ;(contextFor as jest.Mock).mockResolvedValueOnce(nodes)
@@ -534,11 +603,34 @@ describe('one-card intent', () => {
         expect(await proposeDashboard(single, 'A')).toEqual({ clarification })
         expect(mockEngine.executeSpecialistTool).not.toHaveBeenCalled()
     })
+    it('keeps account disambiguation in business terms', async () => {
+        answers({ clarification: 'What is the verified Salesforce account ID?' })
+        expect(await proposeDashboard(single, 'A')).toEqual({
+            clarification: 'I could not verify the account. Which full account name or subsidiary should I use?'
+        })
+        expect(mockEngine.executeSpecialistTool).not.toHaveBeenCalled()
+    })
     it('does not pass off total sales as risk, even if the chart title says risk', async () => {
         jest.spyOn(mockEngine, 'catalog').mockReturnValue([{ ...legacy, columns: source.columns }])
         answers({ sources: [{ source: 0 }], kind: 'donut' }, layout)
         expect(await proposeDashboard(single, 'A')).toMatchObject({ clarification: expect.stringMatching(/at-risk amount/) })
         expect(mockEngine.materialize).not.toHaveBeenCalled()
+    })
+    it('shows ranked amounts as bars even when both model steps suggest a donut', async () => {
+        answers({ sources: [{ source: 0 }], kind: 'donut' }, layout)
+        const result = await proposeDashboard({ ...single, question: 'Top 5 regions ranked by ACV at risk' }, 'A')
+        expect(result).toMatchObject({ definition: { cards: [{ kind: 'bar', valueField: 'sum_acv' }] } })
+    })
+    it('can recover a failed report through a separately approved version with the same name', async () => {
+        const first = { ...legacy, columns: source.columns }
+        const other = { ...first, key: 'other', hash: 'b'.repeat(64), bindingIndex: 2 }
+        jest.spyOn(mockEngine, 'catalog').mockReturnValue([first, other])
+        mockEngine.executeSpecialistTool.mockRejectedValueOnce(new mockEngine.DashFlowError('synthetic sensitive failure detail', 422))
+        const ask = answers({ sources: [{ source: 0 }] }, { sources: [{ source: 1 }] }, { title: 'Regional sales', cards: [plan] })
+        const result = await proposeDashboard({ ...single, question: 'Sales by region' }, 'A')
+        expect(result).toMatchObject({ definition: { cards: [{ source: 'other', hash: other.hash }] }, review: { reads: 2, recovered: 1 } })
+        expect(JSON.parse(ask.mock.calls[1][0][1].content).catalog.map((c: any) => c.source)).toEqual([1])
+        expect(JSON.stringify(ask.mock.calls)).not.toContain('synthetic sensitive failure detail')
     })
     it('carries an inferred chart across a layout that omitted its optional display type', async () => {
         answers({ sources: [{ source: 0 }], kind: 'donut' }, { title: 'Revenue at risk', cards: [plan] })
@@ -594,4 +686,80 @@ describe('one-card intent', () => {
         answers({ reuse: 0, kind: 'donut' }, { ...layout, cards: [{ ...layout.cards[0], operation: 'COUNT' }] })
         await expect(proposeDashboard(single, 'A')).rejects.toMatchObject({ statusCode: 422 })
     })
+})
+
+it('suggests regional Commit only on a granted connection and reuses its exact tested version for a donut', async () => {
+    const { datasetEditor, datasetSchema } = await import('./datasets')
+    const { suggestSource } = await import('./proposal')
+    const { opportunityView } = await import('./regionalForecast')
+    const question = 'Committed ACV broken up by region over the next 90 days. Include AMER, EMEA and APJ.'
+    const body = { question, harness: 'fixture', mode: 'card', cardKind: 'donut', page: { title: 'Sales', cards: [] } }
+    ;(withDatasetVersions as jest.Mock).mockResolvedValue(teamHarness)
+    ;(datasetEditor as jest.Mock)
+        .mockResolvedValueOnce({ connections: [] })
+        .mockResolvedValue({ connections: [{ nodeId: 'granted', relations: [opportunityView] }] })
+    ;(datasetSchema as jest.Mock).mockResolvedValue({
+        name: opportunityView,
+        columns:
+            'forecast_category close_date total_acv reporting_region opportunity_theater source_deleted stage_name opportunity_name snapshot_refreshed_at opportunity_id'
+                .split(' ')
+                .map((c) => c + ' text')
+    })
+    await expect(suggestSource('fixture', 'A', { question })).rejects.toThrow('No approved tables')
+    await expect(suggestSource('fixture', 'B', { question })).rejects.toThrow('Team harness')
+    const suggestion: any = await suggestSource('fixture', 'A', { question })
+    expect(suggestion.nodeId).toBe('granted')
+    expect(datasetSchema).toHaveBeenCalledWith(teamHarness, 'A', 'granted', opportunityView)
+    const selected = {
+        ...source,
+        key: 'dataset_ds_demo:0:ds_demo',
+        columns: [
+            { name: 'region', type: 'text' },
+            { name: 'committed_acv', type: 'numeric' }
+        ]
+    }
+    const catalog = jest.spyOn(mockEngine, 'catalog').mockReturnValue([{ ...legacy, name: 'pq_gtm_dash_forecast' }])
+    const pin = jest.spyOn(mockEngine, 'sourceFor').mockReturnValue({ pin: { ...legacy, sql: suggestion.sql } as any })
+    try {
+        await expect(proposeDashboard(body, 'A')).resolves.toMatchObject({ clarification: expect.stringContaining('rolling forecast') })
+        catalog.mockReturnValue([{ ...legacy, ...selected }])
+        mockEngine.materialize.mockResolvedValueOnce({
+            cards: [
+                {
+                    rows: [
+                        { region: 'AMER', sum_committed_acv: '245' },
+                        { region: 'APJ', sum_committed_acv: '390' }
+                    ]
+                }
+            ]
+        })
+        await expect(proposeDashboard({ ...body, preferred: selected.key }, 'A')).resolves.toMatchObject({
+            definition: { cards: [{ kind: 'donut', labelField: 'region', valueField: 'sum_committed_acv', source: selected.key }] }
+        })
+        mockEngine.materialize.mockResolvedValueOnce({ cards: [{ rows: [{ region: 'EMEA', sum_committed_acv: null }] }] })
+        await expect(proposeDashboard(body, 'A')).resolves.toMatchObject({ clarification: expect.stringContaining('nonnegative') })
+        expect(chatModelAsk).not.toHaveBeenCalled()
+    } finally {
+        catalog.mockRestore()
+        pin.mockRestore()
+    }
+})
+
+it('keeps the Grasp instructions with the task contract and refuses counting report containers', async () => {
+    const catalog = jest
+        .spyOn(mockEngine, 'catalogAsync')
+        .mockResolvedValue([{ ...source, columns: [{ name: 'example_payload', type: 'jsonb' }] }])
+    const ask = response({ title: 'Deals', cards: [{ source: 0, title: 'Deals', field: '*', operation: 'COUNT', dimension: null }] })
+    try {
+        await expect(proposeDashboard(request, 'A')).rejects.toThrow('reported count')
+        expect(ask).toHaveBeenCalledWith([
+            expect.objectContaining({
+                role: 'system',
+                content: expect.stringMatching(/packaged report[\s\S]*Task contract[\s\S]*editable dashboard/)
+            }),
+            expect.objectContaining({ role: 'user' })
+        ])
+    } finally {
+        catalog.mockRestore()
+    }
 })

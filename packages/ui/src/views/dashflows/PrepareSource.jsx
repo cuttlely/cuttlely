@@ -1,3 +1,4 @@
+import Clarification, { useClarification } from './Clarification'
 import { useEffect, useMemo, useState } from 'react'
 import PropTypes from 'prop-types'
 import { Dialog, DialogTitle, DialogContent, DialogActions, TextField, Button, Alert, MenuItem, Autocomplete } from '@mui/material'
@@ -17,12 +18,14 @@ export default function PrepareSource({ client, harness, question, onClose, onSa
     const selected = relations[selection]
     const table = tables.find((item) => item.relation === selected?.relation)
     const changeSelection = (nodeId, relation) => {
+        reply.clear()
         select(relation ? relations.findIndex((r) => r.relation === relation && r.nodeId === nodeId) : 'auto')
         setDraft(null)
         setPreview(null)
         setError('')
     }
     const [ask, setAsk] = useState(question)
+    const reply = useClarification(ask)
     const [draft, setDraft] = useState(null)
     const [preview, setPreview] = useState(null)
     const [busy, setBusy] = useState('Checking team connections')
@@ -71,7 +74,7 @@ export default function PrepareSource({ client, harness, question, onClose, onSa
             const { data } = await client.post(
                 path + '/' + operation,
                 operation === 'suggest'
-                    ? { ...relations[selection], question: ask }
+                    ? { ...relations[selection], question: reply.request }
                     : { ...draft, nodeId: relations[selection].nodeId, params: [], sampleValues: {} },
                 { timeout: DASHFLOW_QUERY_TIMEOUT_MS }
             )
@@ -83,7 +86,11 @@ export default function PrepareSource({ client, harness, question, onClose, onSa
                     select(matched)
                     setDraft({ title: data.title, sql: data.sql })
                 } else setDraft(null)
-                if (data.clarification) setError(data.clarification)
+                if (data.clarification) reply.ask(data.clarification)
+                else {
+                    setAsk(reply.request)
+                    reply.clear()
+                }
             } else if (operation === 'preview') setPreview(data)
             else await onSaved(ask, data)
         } catch (e) {
@@ -107,6 +114,7 @@ export default function PrepareSource({ client, harness, question, onClose, onSa
                     inputProps={{ maxLength: 2000 }}
                     value={ask}
                     onChange={(e) => {
+                        reply.clear()
                         setAsk(e.target.value)
                         setDraft(null)
                         setPreview(null)
@@ -186,6 +194,7 @@ export default function PrepareSource({ client, harness, question, onClose, onSa
                         )}
                     </>
                 )}
+                <Clarification reply={reply} busy={!!busy} onContinue={() => request('suggest')} onDismiss={reply.clear} />
                 {error && <Alert severity='warning'>{error}</Alert>}
                 {busy && (
                     <AiProposalProgress
@@ -202,7 +211,7 @@ export default function PrepareSource({ client, harness, question, onClose, onSa
                 {!busy && !relations.length ? (
                     <Button onClick={() => recheck((n) => n + 1)}>Check connections again</Button>
                 ) : (
-                    <Button disabled={!!busy || !ask.trim() || !relations.length} onClick={() => request('suggest')}>
+                    <Button disabled={!!busy || !ask.trim() || reply.blocked || !relations.length} onClick={() => request('suggest')}>
                         Suggest source
                     </Button>
                 )}

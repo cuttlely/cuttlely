@@ -210,6 +210,19 @@ describe('ChatOpenAI request params', () => {
         expect(sent[0].body.reasoning_effort).toBeUndefined()
     })
 
+    it('passes GPT-6.2 Sol High on a designer request without tools', async () => {
+        const sent = await sendWithTool(
+            ChatOpenAINode,
+            { modelName: 'gpt-6.2-sol', reasoning: true, reasoningEffort: 'high' },
+            undefined,
+            []
+        )
+        expect(sent).toHaveLength(1)
+        expect(sent[0].api).toBe('responses')
+        expect(sent[0].body).toMatchObject({ model: 'gpt-6.2-sol', reasoning: { effort: 'high' } })
+        expect(sent[0].body.temperature).toBeUndefined()
+    })
+
     it('gpt-5.6-luna with Reasoning on and effort None stays on chat completions', async () => {
         const sent = await sendWithTool(ChatOpenAINode, { modelName: 'gpt-5.6-luna', reasoning: true, reasoningEffort: 'none' })
         expect(sent[0].api).toBe('chat')

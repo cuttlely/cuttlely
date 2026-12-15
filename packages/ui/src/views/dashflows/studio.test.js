@@ -20,3 +20,21 @@ test('first dropped donut uses the single-card recovery path and needs verified 
     expect(draft.cards).toHaveLength(0)
     expect(displayRows(definition.cards[0], result.previews[0], { field: 'region', values: ['East'] })).toEqual([])
 })
+
+test('a valid chart survives an empty sibling and exposes exactly which card was withheld', () => {
+    const cards = [
+        { id: 'a', title: 'Verified sales', kind: 'metric', valueField: 'amount' },
+        { id: 'b', title: 'No matches', kind: 'table' }
+    ]
+    const previews = [
+        { cardId: 'a', count: 1, rows: [{ amount: 0 }] },
+        { cardId: 'b', count: 0, rows: [] }
+    ]
+    const result = { definition: { title: 'Sales', cards }, previews }
+    const next = addVerified(draft, result, null, 'Overview', () => 'one')
+    expect(next.definition.cards.map((c) => c.title)).toEqual(['Verified sales'])
+    expect(next.skipped).toEqual(['No matches'])
+    expect(next.samples.one.rows[0].amount).toBe(0)
+    expect(() => addVerified(draft, { ...result, previews: [] }, null, 'Overview')).toThrow()
+    expect(() => addVerified(draft, { ...result, definition: { cards: [cards[1]] } }, { kind: 'table' }, 'Overview')).toThrow()
+})

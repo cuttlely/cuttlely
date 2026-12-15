@@ -4,15 +4,15 @@ Agentic Business Intelligence. Where intelligence becomes insight.
 
 GRASP is part of CUTTLELY, the Native Agentic Application Platform. Its visual personality is **Insightful, actionable**.
 
-## Cuttlely 2.2
+## From a business question to a meeting brief
 
-Ask a business question on the visual canvas, check the result and decide who can see it. [Try the renewal exercise](../how-to/dashflows-tutorials.md#check-the-renewal-total) or [start with a spreadsheet](../how-to/dashflows-tutorials.md#try-the-sample-file).
+Choose **Renewal risk**, **Past churn** or **Action items** on a new canvas. Edit the suggested question or write your own. Check the results and decide who can see them. [Try the renewal exercise](../how-to/dashflows-tutorials.md#check-the-renewal-total) or [start with a spreadsheet](../how-to/dashflows-tutorials.md#try-the-sample-file).
 
 ![Reading view with six renewals worth $3.2m, monthly exposure, a regional chart and the next action for each account](../images/grasp-reading-view.png)
 
 _In this sample, the largest renewal and the most urgent call belong to different accounts._
 
-Dashflows is on by default. Administrators manage it under **Server Settings → Advanced**. An existing explicit off setting stays off.
+Dashflows is on by default. Administrators manage it under **Server Settings → Advanced**. An existing explicit off setting stays off. Workspace owners can [test and choose a Grasp AI designer](../how-to/dashflows.md#choose-a-workspace-ai-designer) without changing the model used by their harness.
 
 ## What this domain brings
 
@@ -71,7 +71,8 @@ Bring an analyst, scoped database access and clear presentation together. Explor
 
 1. In **Grasp → Open Dashflows**, check the workspace source. Ask for renewals due in the next 30 days, risk by region and next steps.
 2. Compare total renewal ACV with the high and critical deals. In **Inspect evidence**, expand **Calculation and inputs** and check the supporting records.
-3. Close the panel and choose **Preview**. Before sharing, [check the audience and displayed fields](../how-to/dashflows.md#sharing-a-snapshot).
+3. Close the panel and choose **Preview → Meeting brief**. Check the source dates, then copy the notes for your meeting. The brief uses the stored snapshot.
+4. Before sharing, [check the audience and displayed fields](../how-to/dashflows.md#sharing-a-snapshot).
 
 ### Answer a question from selected business tables
 

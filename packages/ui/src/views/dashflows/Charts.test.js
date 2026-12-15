@@ -154,3 +154,29 @@ it('orders grouped ISO months chronologically without losing evidence indices', 
         ).map((r) => r.index)
     ).toEqual([1, 0])
 })
+
+it('shows regional shares with amounts and suppresses misleading incomplete donuts', () => {
+    const el = document.createElement('div'),
+        root = createRoot(el),
+        inspect = jest.fn()
+    const card = {
+        kind: 'donut',
+        valueField: 'sum_committed_acv',
+        labelField: 'region',
+        title: 'Open Commit',
+        aggregateSql: 'SELECT region, SUM(committed_acv) AS sum_committed_acv FROM source GROUP BY region'
+    }
+    const rows = ['AMER', 'APJ', 'EMEA'].map((region, i) => ({ region, sum_committed_acv: [50000, 20000, 30000][i] }))
+    act(() => root.render(createElement(Chart, { card, rows, inspect })))
+    expect(el.querySelectorAll('circle[role=button]')).toHaveLength(3)
+    expect(el.querySelector('.df-chart-legend').textContent).toContain('APJ$20k20%')
+    expect(el.querySelector('svg').textContent).toContain('$100k')
+    act(() => el.querySelectorAll('button')[1].click())
+    expect(inspect).toHaveBeenCalledWith(1)
+    for (const v of [null, -100]) {
+        act(() => root.render(createElement(Chart, { card, rows: [...rows, { region: 'Other', sum_committed_acv: v }], inspect })))
+        expect(el.querySelector('svg')).toBeNull()
+        expect(el.textContent).toContain('Inspect the evidence')
+    }
+    act(() => root.unmount())
+})

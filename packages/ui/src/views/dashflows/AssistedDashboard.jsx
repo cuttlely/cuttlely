@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import Clarification, { useClarification } from './Clarification'
 import { IconChartDonut, IconChartLine, IconListCheck } from '@tabler/icons-react'
 import PropTypes from 'prop-types'
 import {
@@ -20,7 +21,7 @@ import { previewHelp } from './reportStarters'
 import { views } from './business'
 import BusinessView from './BusinessView'
 import AiProposalProgress from './AiProposalProgress'
-import { compactMoney, fieldLabel, formatValue } from './presentation'
+import { compactMoney, fieldLabel, formatValue, humanColumns, reportTable } from './presentation'
 import Chart from './Charts'
 import GroupedChart from './GroupedChart'
 import { chartLabels } from './GuidedCard'
@@ -72,8 +73,11 @@ export function CardSample({ card, preview }) {
             </Box>
         )
     }
-    const rows = preview.rows.slice(0, 3)
-    const fields = Object.keys(rows[0]).slice(0, 3)
+    const report = reportTable(card, preview)
+    const count = report?.rows.length ?? preview.count
+    const rows = (report?.rows || preview.rows).slice(0, 3)
+    if (!rows.length) return <small>No matching rows</small>
+    const fields = report ? humanColumns(rows).slice(0, 4) : Object.keys(rows[0]).slice(0, 3)
     return (
         <Box
             component='table'
@@ -86,9 +90,9 @@ export function CardSample({ card, preview }) {
                 '& th': { color: 'text.secondary' }
             }}
         >
-            {rows.length < preview.count && (
+            {rows.length < count && (
                 <caption>
-                    Sample · {rows.length} of {preview.count} rows
+                    Sample · {rows.length} of {count} rows
                 </caption>
             )}
             <thead>
@@ -187,13 +191,8 @@ export default function AssistedDashboard({
     const [revision, setRevision] = useState('')
     const [previous, setPrevious] = useState(null)
     const refining = Boolean(proposal?.definition && (proposal?.review || proposal?.fromReport) && !single)
-    const [answer, setAnswer] = useState('')
-    const answering = page && proposal?.clarification && answer.trim()
-    const request = answering
-        ? question + '\nAdditional detail: ' + answer.trim()
-        : refining
-        ? question + '\nRevision: ' + revision.trim()
-        : question
+    const reply = useClarification(refining ? question + '\nRevision: ' + revision.trim() : question, initialProposal?.clarification)
+    const request = reply.request
     async function suggest() {
         setBusy(true)
         setError('')
@@ -201,7 +200,7 @@ export default function AssistedDashboard({
             const { data } = await client.post(
                 '/dashflows/proposal',
                 breakdown
-                    ? { harness, mode: 'breakdown', card: breakdown, question }
+                    ? { harness, mode: 'breakdown', card: breakdown, question: request }
                     : page
                     ? {
                           mode: 'card',
@@ -222,12 +221,17 @@ export default function AssistedDashboard({
                       },
                 ...(page ? [{ timeout: DASHFLOW_QUERY_TIMEOUT_MS }] : [])
             )
+            if (data.clarification) {
+                reply.ask(data.clarification)
+                if (!refining) setProposal(data)
+                return
+            }
             if (refining && !data.definition) {
                 setError(data.clarification || 'Try changing one detail at a time.')
                 return
             }
             if (refining) setPrevious({ proposal, question, excluded })
-            setAnswer('')
+            reply.clear()
             setQuestion(request)
             setRevision('')
             setExcluded([])
@@ -262,6 +266,7 @@ export default function AssistedDashboard({
                             setQuestion(text)
                             setGoal(choice === 'Goal tracker')
                             setGuide(false)
+                            reply.clear()
                             setProposal(null)
                         }}
                     />
@@ -280,7 +285,10 @@ export default function AssistedDashboard({
                             value={revision}
                             placeholder='Add a monthly comparison and move the renewal list first'
                             disabled={busy || saving}
-                            onChange={(e) => setRevision(e.target.value)}
+                            onChange={(e) => {
+                                reply.clear()
+                                setRevision(e.target.value)
+                            }}
                             helperText={
                                 request.length > 2000
                                     ? 'Shorten this change or start a new request.'
@@ -306,6 +314,7 @@ export default function AssistedDashboard({
                             disabled={busy || saving}
                             onClick={() => {
                                 setPrevious(null)
+                                reply.clear()
                                 setProposal(null)
                                 setRevision('')
                                 setError('')
@@ -338,7 +347,7 @@ export default function AssistedDashboard({
                         disabled={busy}
                         onChange={(e) => {
                             setQuestion(e.target.value)
-                            setAnswer('')
+                            reply.clear()
                             setProposal(null)
                             setError('')
                         }}
@@ -348,7 +357,7 @@ export default function AssistedDashboard({
                                 : breakdown
                                 ? 'Keep the original source, inputs and calculation. Your question and field names go to the model.'
                                 : page
-                                ? 'The default model uses page titles and approved fields to design your chart. It never receives data rows.'
+                                ? 'The designer model uses page titles and approved fields to design your chart. It never receives data rows.'
                                 : picked.length
                                 ? 'The model receives your request and selected schemas.'
                                 : harness +
@@ -388,6 +397,7 @@ export default function AssistedDashboard({
                                 disabled={busy}
                                 onClick={() => {
                                     setQuestion(text)
+                                    reply.clear()
                                     setProposal(null)
                                     setError('')
                                 }}
@@ -399,7 +409,10 @@ export default function AssistedDashboard({
                     <Button
                         sx={{ alignSelf: 'flex-start', textAlign: 'left' }}
                         disabled={busy}
-                        onClick={() => setQuestion(examples[cardKind])}
+                        onClick={() => {
+                            reply.clear()
+                            setQuestion(examples[cardKind])
+                        }}
                     >
                         Try “{examples[cardKind]}”
                     </Button>
@@ -413,6 +426,7 @@ export default function AssistedDashboard({
                                 label={name}
                                 onClick={() => {
                                     setQuestion(text)
+                                    reply.clear()
                                     setProposal(null)
                                 }}
                             />
@@ -424,6 +438,7 @@ export default function AssistedDashboard({
                                 onClick={() => {
                                     setManual(!manual)
                                     setPicked([])
+                                    reply.clear()
                                     setProposal(null)
                                 }}
                             >
@@ -441,6 +456,7 @@ export default function AssistedDashboard({
                         getOptionLabel={label}
                         onChange={(_, v) => {
                             setPicked(v)
+                            reply.clear()
                             setProposal(null)
                         }}
                         getOptionDisabled={(s) => picked.length >= 6 && !picked.includes(s)}
@@ -457,27 +473,23 @@ export default function AssistedDashboard({
                             value={parameters[s.key] || '{}'}
                             onChange={(e) => {
                                 setParameters({ ...parameters, [s.key]: e.target.value })
+                                reply.clear()
                                 setProposal(null)
                             }}
                             helperText={s.params.map((p) => p.name + ' (' + p.type + ')').join(', ')}
                         />
                     ))}
-                {proposal?.clarification && <Alert severity='info'>{proposal.clarification}</Alert>}
-                {page && proposal?.clarification && (
-                    <TextField
-                        label='Your answer'
-                        value={answer}
-                        disabled={busy}
-                        onChange={(e) => setAnswer(e.target.value)}
-                        helperText={
-                            request.length > 2000
-                                ? 'Shorten the question or answer.'
-                                : 'Keep the original request and add the missing detail.'
-                        }
-                    />
-                )}
-                {onPrepare && (error || (!page && proposal?.clarification)) && (
-                    <Button onClick={() => onPrepare(question)}>Prepare missing source</Button>
+                <Clarification
+                    reply={reply}
+                    busy={busy || !!saving}
+                    onContinue={suggest}
+                    onDismiss={() => {
+                        reply.clear()
+                        if (!refining) setProposal(null)
+                    }}
+                />
+                {onPrepare && (error || proposal?.clarification) && (
+                    <Button onClick={() => onPrepare(reply.request)}>Prepare missing source</Button>
                 )}
                 {error && <Alert severity='error'>{error}</Alert>}
                 {proposal?.definition && (
@@ -528,7 +540,7 @@ export default function AssistedDashboard({
                                 severity='warning'
                                 action={
                                     onPrepare ? (
-                                        <Button disabled={busy || saving} onClick={() => onPrepare(question)}>
+                                        <Button disabled={busy || saving} onClick={() => onPrepare(reply.request)}>
                                             Prepare missing source
                                         </Button>
                                     ) : undefined
@@ -646,12 +658,7 @@ export default function AssistedDashboard({
                     <Button
                         variant={proposal?.definition ? 'text' : 'contained'}
                         disabled={
-                            busy ||
-                            saving ||
-                            !question.trim() ||
-                            request.length > 2000 ||
-                            (refining && !revision.trim()) ||
-                            Boolean(page && proposal?.clarification && !answer.trim())
+                            busy || saving || !question.trim() || request.length > 2000 || (refining && !revision.trim()) || reply.blocked
                         }
                         onClick={suggest}
                     >
