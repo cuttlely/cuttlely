@@ -51,7 +51,11 @@ jobs:
                   cache-dependency-path: 'pnpm-lock.yaml'
             - name: boundaries
               run: node scripts/check-boundaries.mjs && node --test scripts/check-boundaries.test.mjs
+            - name: tar reach
+              run: node scripts/check-tar-reach.mjs && node --test scripts/check-tar-reach.test.mjs
             - run: pnpm install --frozen-lockfile
+            - name: tar reach ignored builds
+              run: node scripts/check-tar-reach.mjs --ignored-builds
             - run: pnpm lint
 
     # A failed diff fails the gate. Only an exclusively Markdown diff qualifies for fast verification.

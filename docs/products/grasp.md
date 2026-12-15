@@ -10,7 +10,7 @@ Choose **Renewal risk**, **Past churn** or **Action items** on a new canvas. Edi
 
 ![Reading view with six renewals worth $3.2m, monthly exposure, a regional chart and the next action for each account](../images/grasp-reading-view.png)
 
-*In this sample, the largest renewal and the most urgent call belong to different accounts.*
+_In this sample, the largest renewal and the most urgent call belong to different accounts._
 
 Dashflows is on by default. Administrators manage it under **Server Settings → Advanced**. An existing explicit off setting stays off. Workspace owners can [test and choose a Grasp AI designer](../how-to/dashflows.md#choose-a-workspace-ai-designer) without changing the model used by their harness.
 

@@ -10,7 +10,8 @@ export const demoLibrary = {
         poster: '/media/grasp/visual-canvas.webp',
         captions: '/media/grasp/visual-canvas.vtt',
         duration: '0:48',
-        summary: 'Ask which renewals are due in the next 30 days. In Reading view, check the $1.6m at risk against the two contracts and see who should call first. Copy the meeting brief for your team.',
+        summary:
+            'Ask which renewals are due in the next 30 days. In Reading view, check the $1.6m at risk against the two contracts and see who should call first. Copy the meeting brief for your team.',
         guide: '/docs/how-to/dashflows-tutorials/#your-first-dashboard-on-the-canvas'
     },
     'renewal-review': {
