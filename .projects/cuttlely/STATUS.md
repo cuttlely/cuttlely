@@ -1,3 +1,9 @@
+## Agent team delete confirmation
+
+The Agent Teams list asks for the harness name before Delete is enabled. Spaces around the typed text are ignored. Capitals matter. An incomplete canvas and an orphaned row use that same dialog. `DELETE /api/v1/harnesses/<name>` does not ask for the name. A saved name is an id and is compared as stored. [#728](https://github.com/cuttlely/cuttlely/issues/728).
+
+On Node 24.15.0, UI Jest `packages/ui/src/utils/harnessCard.test.js` and `packages/ui/src/views/harnesses/harnessDelete.test.js` passed 20 tests. Server Jest `packages/server/src/services/harnesses/delete.test.ts` and `deleteRoute.test.ts` passed 59 tests, with no server change. `pnpm build` passed after the UI Vite build was given a larger heap; the first attempt stopped at the default heap. `pnpm verify --quick` passed (lint, policy tests, boundaries, secrets, website docs, the blueprint check, the handoff test, media size and version consistency). That quick report is for this checkout and is not a committed-head full gate or a publication result.
+
 ## Grasp business dashboard authoring
 
 The visual designer uses a workspace source, checked previews, private draft autosave and revision checks. Reading view reflows cards without editing their positions. Publishing requires separate permission. Named readers belong to the active workspace and row limits require a common scalar field on every flat result. New public links project visible fields server-side and disable live actions. Older links retain their existing behavior until revoked or republished. Uploads stay private. Browser fixtures exercise synthetic responses and do not establish live model quality.
