@@ -116,7 +116,7 @@ Cuttlely 2.0.0 and later use CHROMATA and do not bundle the Hermes runtime. Cutt
 
 ## Next concrete tasks
 
-Dashboard permission checks for [#576](https://github.com/cuttlely/cuttlely/issues/576) go through `packages/server/src/services/dashflows/policy.ts`. A later change can add the key-and-end-user caller beside the session matrix. Host-application identity, preferred dashboards and the three refresh triggers beyond the existing lease stay out of this policy change.
+Dashboard permission checks for [#576](https://github.com/cuttlely/cuttlely/issues/576) go through `packages/server/src/services/dashflows/policy.ts` after the saved record loads. Archive replies stay limited to id, revision, and the archive flag. Settlement discards a refresh when a claimed source pin, statement, or binding credential changed. A later change can add the key-and-end-user caller beside the session matrix. Host-application identity, preferred dashboards and the three refresh triggers beyond the existing lease stay out of this policy change.
 
 PostgreSQL application storage includes the verified SQLite primary copy, ETL and vector stores, agent teams, settings and credentials, uploads, and current and historical flow versions. The [operator guide](../../docs/how-to/postgres-side-stores.md) covers fresh installs, existing PostgreSQL installs, SQLite migration, optional S3-compatible file storage, host-file dependencies and rollback. [PostgreSQL consolidation #516](https://github.com/cuttlely/cuttlely/issues/516)
 

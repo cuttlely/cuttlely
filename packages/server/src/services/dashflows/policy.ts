@@ -254,13 +254,9 @@ export async function enforceDashboardRecord(
     publicShare = false
 ): Promise<void> {
     const store = await loadStore()
-    if (actor.id === null && typeof store.assertVisible === 'function') await store.assertVisible(id, workspace, null)
-    if (typeof store.accessRecord !== 'function') {
-        if (actor.id !== null && mode !== 'manage' && typeof store.assertVisible === 'function')
-            await store.assertVisible(id, workspace, actor.id)
-        return
-    }
+    if (typeof store.accessRecord !== 'function') throw new AppError(404, 'Dashboard not found.')
     const record = await store.accessRecord(id, workspace)
+    if (!record) throw new AppError(404, 'Dashboard not found.')
     const subject: DashboardSubject = { ...record, workspace, publicShare: publicShare && mode === 'publish' }
     let decision: DashboardDecision
     if (mode === 'draft') {

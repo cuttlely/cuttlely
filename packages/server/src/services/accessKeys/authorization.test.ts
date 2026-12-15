@@ -1159,13 +1159,21 @@ it('lets an authorized key read refresh status with view permission alone', asyn
     app.use('/api/v1', accessKeyRouteGuard)
     app.use('/api/v1/dashflows', router)
     app.use((error: any, _req: Request, res: express.Response, _next: express.NextFunction) => res.status(error.statusCode || 500).json({}))
+    mockDashStore.accessRecord = jest.fn(async () => ({
+        id: 'dashboard',
+        workspace: flow.workspaceId,
+        owner: 'owner',
+        visibility: 'team'
+    }))
     try {
         expect(
             (await request(app).get('/api/v1/dashflows/dashboard/refresh-status').set('Authorization', 'Bearer fixture-token')).status
         ).toBe(200)
-        expect(mockDashStore.assertVisible).toHaveBeenCalledWith('dashboard', flow.workspaceId, null)
+        expect(mockDashStore.assertVisible).not.toHaveBeenCalled()
+        expect(mockDashStore.accessRecord).toHaveBeenCalledWith('dashboard', flow.workspaceId)
         expect(mockConsume).toHaveBeenCalledTimes(1)
     } finally {
+        mockDashStore.accessRecord = undefined
         if (previous === undefined) delete process.env.CUTTLELY_DASH_FLOWS
         else process.env.CUTTLELY_DASH_FLOWS = previous
     }

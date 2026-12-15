@@ -1,7 +1,26 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { setTeamPermissionLookup } from '../../identity/rbac'
-import { DASHBOARD_ACTIONS, authorizeDashboard, type DashboardAction, type DashboardActor, type DashboardSubject } from './policy'
+import {
+    DASHBOARD_ACTIONS,
+    authorizeDashboard,
+    enforceDashboardRecord,
+    type DashboardAction,
+    type DashboardActor,
+    type DashboardSubject
+} from './policy'
+
+const policyStore: { assertVisible: jest.Mock; accessRecord?: jest.Mock } = {
+    assertVisible: jest.fn()
+}
+jest.mock('./index', () => ({
+    runtime: jest.fn(async () => ({
+        dashStore: () => policyStore,
+        DashFlowError: class DashFlowError extends Error {
+            status = 404
+        }
+    }))
+}))
 
 /**
  * Session matrix. A later key-and-end-user transport can be added beside 'session'
@@ -128,18 +147,23 @@ const roots = [
     'routes/dashflows/index.ts',
     'routes/dashflows/public.ts',
     'services/dashflows/index.ts',
+    'services/dashflows/policy.ts',
     'services/dashflows/delivery.ts',
     'services/accessKeys/dashflowReports.ts',
     'services/accessKeys/routes.ts',
     'services/accessKeys/management.ts'
 ]
-const banned = [/requireAnyPermission\s*\(/, /requirePermission\s*\(/, /resolveTeamAccess\s*\(/, /\.assertVisible\s*\(/]
+const banned = [/requireAnyPermission\s*\(/, /requirePermission\s*\(/, /\.assertVisible\s*\(/]
+const outsidePolicy = [/resolveTeamAccess\s*\(/]
 
 it('routes Dashflows authorization through the policy instead of an inline check', () => {
     const sourceRoot = path.resolve(__dirname, '../..')
     for (const relative of roots) {
         const source = fs.readFileSync(path.join(sourceRoot, relative), 'utf8')
         for (const pattern of banned) expect(source).not.toMatch(pattern)
+        if (relative !== 'services/dashflows/policy.ts') {
+            for (const pattern of outsidePolicy) expect(source).not.toMatch(pattern)
+        }
         if (relative === 'services/accessKeys/routes.ts' || relative === 'services/accessKeys/management.ts') {
             expect(source).toMatch(/authorizeDashboard/)
             expect(source).not.toMatch(/hasAnyPermission\(\s*req\s*,\s*'chatflows:view'\s*\)/)
@@ -152,4 +176,29 @@ it('routes Dashflows authorization through the policy instead of an inline check
     expect(branch.indexOf('authorizeDashboard')).toBeLessThan(branch.indexOf('resolveHarnessFlow'))
     const policy = fs.readFileSync(path.join(__dirname, 'policy.ts'), 'utf8')
     expect(policy).toMatch(/export async function authorizeDashboard/)
+    expect(policy).not.toMatch(/assertVisible/)
+    const recordGate = policy.slice(policy.indexOf('export async function enforceDashboardRecord'))
+    expect(recordGate.indexOf('accessRecord')).toBeGreaterThan(-1)
+    expect(recordGate.indexOf('authorizeDashboard')).toBeGreaterThan(recordGate.indexOf('accessRecord'))
+})
+
+it('fails closed when dashboard metadata is missing and never uses the visibility shortcut', async () => {
+    delete policyStore.accessRecord
+    const key: DashboardActor = { id: null, workspaceId: 'team-a', permissions: ['dashflows:view', 'dashflows:manage'] }
+    await expect(enforceDashboardRecord(key, 'team-a', 'board', 'published')).rejects.toMatchObject({
+        statusCode: 404,
+        message: 'Dashboard not found.'
+    })
+    expect(policyStore.assertVisible).not.toHaveBeenCalled()
+    policyStore.accessRecord = jest.fn(async () => undefined)
+    await expect(enforceDashboardRecord(key, 'team-a', 'board', 'published')).rejects.toMatchObject({ statusCode: 404 })
+    policyStore.accessRecord = jest.fn(async () => ({ id: 'board', workspace: 'team-a', owner: 'owner', visibility: 'personal' }))
+    await expect(enforceDashboardRecord(key, 'team-a', 'board', 'published')).rejects.toMatchObject({
+        statusCode: 404,
+        message: 'Dashboard not found.'
+    })
+    expect(policyStore.assertVisible).not.toHaveBeenCalled()
+    policyStore.accessRecord = jest.fn(async () => ({ id: 'board', workspace: 'team-a', owner: 'someone', visibility: 'team' }))
+    await expect(enforceDashboardRecord(key, 'team-a', 'board', 'published')).resolves.toBeUndefined()
+    expect(policyStore.assertVisible).not.toHaveBeenCalled()
 })
