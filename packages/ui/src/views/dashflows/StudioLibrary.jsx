@@ -14,8 +14,61 @@ const groups = {
 const key = (item) => item.view || item.block || item.kind
 const all = Object.values(groups).flat()
 export const componentFor = (id) => all.find((item) => key(item) === id)
-function thumbnail(kind) {
+const aliases = {
+    donut: 'pie pie chart doughnut share proportion ring',
+    metric: 'kpi value number total indicator',
+    trend: 'line graph line chart trend time',
+    bar: 'column graph ranking',
+    pipeline: 'funnel stages',
+    table: 'list data grid records',
+    goal: 'progress target',
+    map: 'geography country',
+    area: 'filled line',
+    watchlist: 'risk list',
+    actions: 'to do tasks'
+}
+function thumbnail(kind, view) {
     const shapes = {
+        area: (
+            <>
+                <path d='M3 27L15 13L25 20L46 5V29H3Z' opacity='.35' />
+                <path d='M3 27L15 13L25 20L46 5' stroke='currentColor' strokeWidth='3' fill='none' />
+            </>
+        ),
+        goal: (
+            <>
+                <path d='M6 26A19 19 0 0 1 44 26' stroke='currentColor' strokeWidth='6' fill='none' opacity='.45' />
+                <path d='M6 26A19 19 0 0 1 34 9' stroke='currentColor' strokeWidth='6' fill='none' />
+                <path d='M21 25L35 13L26 28Z' />
+            </>
+        ),
+        bullet: (
+            <>
+                <rect x='3' y='6' width='44' height='20' rx='3' opacity='.25' />
+                <rect x='3' y='12' width='29' height='8' rx='2' />
+                <rect x='36' y='3' width='3' height='26' />
+            </>
+        ),
+        variance: <path d='M2 16H22M12 6V26M29 16H48' fill='none' stroke='currentColor' strokeWidth='4' />,
+        threshold: (
+            <>
+                <path d='M3 12H47' stroke='currentColor' strokeWidth='2' strokeDasharray='4 3' />
+                <path d='M4 26L16 18L26 22L39 6' stroke='currentColor' strokeWidth='3' fill='none' />
+                <circle cx='39' cy='6' r='4' />
+            </>
+        ),
+        countdown: (
+            <>
+                <circle cx='25' cy='16' r='13' fill='none' stroke='currentColor' strokeWidth='3' />
+                <path d='M25 7V16L32 21' stroke='currentColor' strokeWidth='3' fill='none' />
+            </>
+        ),
+        scenario: (
+            <>
+                <path d='M3 28L17 15L28 15L44 4' fill='none' stroke='currentColor' strokeWidth='3' />
+                <path d='M28 15L44 27' stroke='currentColor' strokeWidth='3' strokeDasharray='4 2' />
+            </>
+        ),
         donut: (
             <>
                 <circle cx='25' cy='16' r='11' stroke='#8082f6' strokeWidth='7' fill='none' />
@@ -38,7 +91,8 @@ function thumbnail(kind) {
     }
     return (
         <svg viewBox='0 0 50 32' fill='currentColor' aria-hidden='true'>
-            {shapes[kind] ||
+            {shapes[view] ||
+                shapes[kind] ||
                 (['heading', 'text', 'section'].includes(kind) ? (
                     <text x='4' y='25' fontSize='24'>
                         Aa
@@ -66,6 +120,7 @@ export default function StudioLibrary({ onAdd, storageKey, disabled }) {
             return []
         }
     })
+    const matches = (i) => [i.label, key(i), aliases[key(i)]].join(' ').toLowerCase().includes(query.trim().toLowerCase())
     function star(id) {
         const next = stars.includes(id) ? stars.filter((v) => v !== id) : [...stars, id]
         setStars(next)
@@ -86,8 +141,14 @@ export default function StudioLibrary({ onAdd, storageKey, disabled }) {
                     onChange={(e) => search(e.target.value)}
                 />
             </label>
+            {!all.some(matches) && (
+                <div role='status'>
+                    <p>No matching components. Try “bar”, “line” or “table”.</p>
+                    <button onClick={() => search('')}>Clear search</button>
+                </div>
+            )}
             {Object.entries({ Favorites: all.filter((i) => stars.includes(key(i))), ...groups }).map(([group, items]) => {
-                const shown = items.filter((i) => (i.label + ' ' + key(i)).toLowerCase().includes(query.trim().toLowerCase()))
+                const shown = items.filter(matches)
                 return shown.length ? (
                     <section key={group}>
                         <h3>{group}</h3>
@@ -106,7 +167,7 @@ export default function StudioLibrary({ onAdd, storageKey, disabled }) {
                                             }}
                                             onClick={() => onAdd(item)}
                                         >
-                                            {thumbnail(item.kind || item.block)}
+                                            {thumbnail(item.kind || item.block, item.view)}
                                             {item.label}
                                         </button>
                                         <button

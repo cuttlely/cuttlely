@@ -74,6 +74,7 @@ export default function VisualStudio(props) {
     const state = useStudioDraft(props)
     const { draft, change, move, history, dirty, record, setRecord, ready, phase, problem } = state
     const [preview, toggle] = useState(false)
+    const [reading, setReading] = useState(false)
     const editing = !published && !preview
     const displayOnly = publicLink || (record?.publicMode === 'display' && published && !draft.harness)
     const [panel, open] = useState('')
@@ -374,13 +375,22 @@ export default function VisualStudio(props) {
                 e.dataTransfer.dropEffect = 'copy'
             }}
         >
-            {small ? (
-                <div className='vs-stack'>
+            {small || (reading && !editing) ? (
+                <div key={page} className={small ? 'vs-stack' : 'vs-stack vs-reading'}>
                     {nodes
                         .sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
                         .map((n) => (
-                            <div key={n.id}>
-                                <Tile data={n.data} />
+                            <div
+                                key={n.id}
+                                data-block={!!n.data.block}
+                                data-wide={
+                                    !!n.data.block ||
+                                    n.data.card?.kind === 'table' ||
+                                    n.data.card?.size === 'full' ||
+                                    n.data.card?.width > 540
+                                }
+                            >
+                                <Tile data={editing ? n.data : { ...n.data, sample: n.data.snapshot ? undefined : n.data.sample }} />
                                 {n.data.block && editing && (
                                     <button onClick={() => inspectCard(n.data.block)}>Edit {n.data.block.kind}</button>
                                 )}
@@ -459,6 +469,9 @@ export default function VisualStudio(props) {
                                     prompt.current?.focus()
                                 }}
                             >
+                                <span aria-hidden='true' className='vs-example'>
+                                    {['◔', '▦', '▥'][i]}
+                                </span>
                                 {q}
                             </button>
                         ))}
@@ -553,6 +566,7 @@ export default function VisualStudio(props) {
                     <button
                         onClick={() => {
                             reset()
+                            setReading(false)
                             toggle(!preview)
                             fit()
                         }}
@@ -573,6 +587,12 @@ export default function VisualStudio(props) {
                     <button aria-label='Components' aria-expanded={library} onClick={() => expand(!library)}>
                         <IconLayoutGrid size={15} />
                         Components
+                    </button>
+                )}
+                {!editing && !small && (
+                    <button onClick={() => setReading(!reading)}>
+                        <IconLayoutGrid size={15} />
+                        {reading ? 'Canvas view' : 'Reading view'}
                     </button>
                 )}
                 {pages.map((p) => (
@@ -623,7 +643,7 @@ export default function VisualStudio(props) {
                     <StudioLibrary disabled={!!busy} onAdd={add} storageKey={'grasp-favorites:' + workspaceId + ':' + user} />
                 )}
                 <div className='vs-center'>
-                    {(error || problem || status) && (
+                    {editing && (error || problem || status) && (
                         <div role={problem || error ? 'alert' : 'status'} className='vs-message'>
                             {problem || error || status}
                             {problem ? (

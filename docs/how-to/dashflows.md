@@ -22,6 +22,8 @@ New dashboards open with a chart library and a question box. Describe a whole da
 -   If Grasp asks for a date or a measure, add the detail to the question and try again. If a check fails, the existing dashboard stays in place. SQL authors may be offered **Test & save an approved team query**. This explicitly creates a shared dataset version on a developer-enabled connection, even for a private draft. Use the SQL editor to review the statement first if needed.
 -   **My dashboards** opens saved work. Older dashboards keep their original editor. Choose **Open visual canvas** to use the new controls. Spreadsheet dashboards stay in their private file workflow.
 
+In **Preview**, choose **Reading view** for a meeting. The cards reflow to fit the screen at normal text size. **Canvas view** returns to your exact layout. Neither view changes the saved positions.
+
 ### Sharing a snapshot
 
 Choose **Publish**. Select **Workspace viewers**, **Selected people** or **Anyone with the link**. For selected readers, choose names within the current workspace. **Limit rows by** is available when every card returns flat records with a common text field. Pick values for each reader and check the row counts under **Preview as**. The reader also needs permission to view dashboards. The selection limits the publication, so use a personal draft to keep other designers out of the editor.

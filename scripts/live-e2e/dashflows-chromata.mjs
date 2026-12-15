@@ -306,6 +306,13 @@ async function visualJourney() {
     assert.equal(await button('Analyst ▾').count(), 1)
     await beat('canvas', 'Start with your workspace source already selected. Choose a chart or describe the whole dashboard.')
     await wait(2300)
+    if (!output) {
+        const search = page.getByLabel('Find a component')
+        await search.fill('pie')
+        assert.equal(await button('Donut chart').count(), 1)
+        await search.fill('zzzz')
+        await button('Clear search').click({ timeout: 3000 })
+    }
     await button('Donut chart').dragTo(page.locator('.vs-work'), { targetPosition: { x: 240, y: 120 } })
     await page.locator('.vs-ask b').waitFor()
     await wait(900)
@@ -377,6 +384,21 @@ async function visualJourney() {
     assert.equal(await page.locator('.df-card').count(), 5)
     await beat('board', 'One question can also build a dashboard. Review the sources and the last refresh before sharing.')
     await wait(5600)
+    if (!output) {
+        await button('Preview').click()
+        await button('Reading view').click()
+        if (process.env.GRASP_READING_CAPTURE) {
+            await page.mouse.move(0, 0)
+            await page.waitForTimeout(750)
+            await page.screenshot({ path: process.env.GRASP_READING_CAPTURE })
+        }
+        assert.equal(await page.locator('.vs-reading .df-card').count(), 5)
+        assert.equal(await page.locator('.vs-reading .df-remove').count(), 0)
+        assert.equal(await page.locator('.vs-reading').evaluate((el) => el.scrollWidth > el.clientWidth), false)
+        await button('Canvas view').click()
+        await button('Edit dashboard').click()
+        assert.equal(await page.locator('.react-flow .df-card').count(), 5)
+    }
     assert.deepEqual(errors, [])
     process.stdout.write(
         'Passed canvas drop, fallback retry, private autosave, undo, redo, preview, audiences, public display projection, reload, narrow view and five-card discovery.'

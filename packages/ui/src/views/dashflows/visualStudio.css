@@ -511,3 +511,99 @@
 .vs .df-card .df-table-scroll td {
     white-space: nowrap;
 }
+
+/* Reading mode keeps text at browser scale without rewriting canvas coordinates. */
+.vs-reading {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    align-content: start;
+    padding: clamp(16px, 2vw, 32px);
+    max-width: 1640px;
+    margin: 0 auto;
+}
+.vs-reading > div {
+    flex: 1 1 340px;
+    min-width: 0;
+    margin: 0;
+}
+.vs-reading > [data-wide='true'] {
+    flex: 2 1 700px;
+}
+.vs .vs-reading .df-card {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 20px 24px;
+    border-top: 3px solid color-mix(in srgb, var(--df-accent) 72%, var(--df-edge));
+}
+.vs-reading > [data-block='true'] {
+    flex-basis: 100%;
+}
+.vs .vs-reading .df-card-trend,
+.vs .vs-reading .df-card-donut {
+    border-top-color: #43bfb4;
+}
+.vs .vs-reading .df-card h3 {
+    margin-top: 12px;
+}
+.vs .vs-reading .df-trend svg {
+    max-height: 132px;
+}
+.vs .vs-reading .df-observed {
+    margin-top: auto;
+    padding-top: 10px;
+}
+.vs .vs-reading .df-evidence {
+    border-color: var(--df-edge);
+    margin-top: 13px;
+    padding-top: 10px;
+}
+.vs .vs-reading .df-card-metric .df-value {
+    text-align: left;
+    margin-block: 18px;
+    font-variant-numeric: tabular-nums;
+}
+.vs .vs-reading .df-scope {
+    max-width: none;
+    font-size: 14px;
+}
+.vs .vs-reading .df-card .df-table-scroll :is(td, th) {
+    font-size: 14px;
+    padding-block: 12px;
+}
+.vs .vs-reading .df-card-top > span {
+    color: var(--df-accent);
+    font-size: 11px;
+}
+.vs .vs-library section > div > div:hover button[draggable] {
+    border-color: var(--df-accent);
+}
+.vs .vs-library [role='status'] {
+    color: var(--df-muted);
+    font-size: 13px;
+}
+.vs .vs-library [role='status'] button {
+    background: var(--vs-hover);
+    color: var(--df-accent);
+}
+.vs .vs-example {
+    color: var(--df-accent);
+    font-size: 18px;
+    line-height: 1;
+}
+.vs .vs-welcome button:nth-child(2) .vs-example {
+    color: #42bcb8;
+}
+.vs .vs-welcome button:nth-child(3) .vs-example {
+    color: #ec9c52;
+}
+@media (max-width: 760px) {
+    .vs .vs-top .vs-save {
+        display: inline-block;
+        order: 5;
+        margin-left: auto;
+        padding: 0 5px;
+    }
+}
