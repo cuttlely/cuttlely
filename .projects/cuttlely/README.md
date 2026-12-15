@@ -51,7 +51,7 @@ These files are public. Keep them that way:
 
 ## Map of the code
 
-Grasp shares the versioned system instruction in `packages/server/src/services/dashflows/designerInstructions.ts` across design tasks. `designerModel.ts` in the same directory validates the workspace credential reference. Owners configure the model in `packages/ui/src/views/serversettings/GraspDesigner.jsx`.
+Grasp shares the versioned system instruction in `packages/server/src/services/dashflows/designerInstructions.ts` across design tasks. `designerModel.ts` resolves workspace preferences and model inputs. `proposal.ts` validates the credential reference for each use. Owners configure the model in `packages/ui/src/views/serversettings/GraspDesigner.jsx`.
 
 Grasp starts new dashboards in `packages/ui/src/views/dashflows/VisualStudio.jsx`. Existing layouts and private uploads still use the advanced editor in the same directory. See [Design on the canvas](../../docs/how-to/dashflows.md#design-on-the-canvas).
 
