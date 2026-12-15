@@ -32,7 +32,7 @@ const store = {
     unpublish: jest.fn()
 }
 jest.mock('../../services/dashflows', () => ({
-    runtime: async () => ({ dashStore: () => store, DashFlowError: mockDashFlowError }),
+    runtime: async () => ({ dashStore: () => store, DashFlowError: mockDashFlowError, validAudience: () => true }),
     startDashboardRefresh: (id: string, workspace: string, preferCache: boolean) => startRefresh(id, workspace, preferCache),
     saveDashboard: jest.fn(),
     sources: jest.fn()
@@ -275,5 +275,40 @@ it('keeps private data and design endpoints behind signed-in editor access', asy
         ]) {
             await call.expect(403)
         }
+    }
+})
+
+it('requires a workspace manager for friendly defaults and an interactive publisher for reader discovery', async () => {
+    await request(app(editor)).put('/dashflows/designer-settings').send({}).expect(403)
+    await request(app(viewer)).get('/dashflows/readers').expect(403)
+    await request(app({ ...editor, apiKeyId: 'key' }))
+        .get('/dashflows/readers')
+        .expect(403)
+    setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: ['dashflows:manage'] }) })
+    await request(app(editor)).put('/dashflows/designer-settings').send({ name: 'Test', label: '', description: '' }).expect(400)
+    await request(app(editor)).put('/dashflows/designer-settings').send({ name: 'Test', label: 'Sales', description: '' }).expect(422)
+})
+
+it('publishes only for named readers from the active workspace and refuses a public combination', async () => {
+    const members = jest.spyOn(scope, 'listActiveWorkspaceMembers').mockResolvedValue([{ id: 'viewer', name: 'Local reader' }])
+    try {
+        const call = (userId: string, share = false) =>
+            request(app(editor))
+                .post('/dashflows/demo/publish')
+                .send({ revision: 2, public: share, audience: { readers: [{ userId }] } })
+        await call('visitor').expect(403)
+        await call('viewer', true).expect(400)
+        expect(store.publish).not.toHaveBeenCalled()
+        await call('viewer').expect(200)
+        expect(members).toHaveBeenCalledWith('team-a')
+        expect(store.publish).toHaveBeenCalledWith(
+            'demo',
+            'team-a',
+            2,
+            false,
+            expect.objectContaining({ owner: 'editor', audience: { readers: [{ userId: 'viewer' }] } })
+        )
+    } finally {
+        members.mockRestore()
     }
 })

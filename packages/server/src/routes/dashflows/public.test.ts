@@ -18,7 +18,12 @@ const result = jest.fn(async () => ({
     result: { text: 'Synthetic health', privateMetadata: 'not public' }
 }))
 const access = jest.fn(async () => ({ owner: true, permissions: [] as string[] }))
-jest.mock('../../services/dashflows', () => ({ runtime: async () => ({ dashStore: () => store }) }))
+jest.mock('../../services/dashflows', () => ({
+    runtime: async () => ({
+        dashStore: () => store,
+        displayPublication: () => ({ publicMode: 'display', definition: { title: 'Visible' } })
+    })
+}))
 jest.mock('../../services/harnesses', () => ({
     __esModule: true,
     default: {
@@ -112,4 +117,18 @@ it('answers a busy store with a retryable 409 and the generic public message', a
     const res = await request(server).get('/public/token')
     expect(res.status).toBe(409)
     expect(res.body.message).toBe('This public dashboard action is unavailable.')
+})
+
+it('serves only the projected payload and blocks report start and polling for a display link', async () => {
+    const view = { workspace: 'team-a', owner: 'owner', publication: { ...publication, publicMode: 'display' } }
+    store.publicView.mockReturnValueOnce(view).mockReturnValueOnce(view).mockReturnValueOnce(view)
+    const response = await request(server).get('/public/token').expect(200)
+    expect(response.body).toEqual({ publicMode: 'display', definition: { title: 'Visible' } })
+    await request(server)
+        .post('/public/token/accounts/' + accountId + '/report')
+        .expect(403)
+    await request(server).get('/public/token/reports/report-one').expect(403)
+    expect(store.reservePublicReport).not.toHaveBeenCalled()
+    expect(start).not.toHaveBeenCalled()
+    expect(result).not.toHaveBeenCalled()
 })

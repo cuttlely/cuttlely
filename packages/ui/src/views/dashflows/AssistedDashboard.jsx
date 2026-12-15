@@ -35,7 +35,7 @@ export function CardSample({ card, preview }) {
     const [selected, inspect] = useState(null)
     if (!preview) return null
     if (!preview.count) return <small>No matching rows</small>
-    if (card.view && card.kind !== 'table' && preview.rows.length === preview.count) {
+    if (views[card.view] && card.kind !== 'table' && preview.rows.length === preview.count) {
         return <BusinessView card={card} rows={preview.rows} inspect={inspect} />
     }
     if (card.kind === 'metric')

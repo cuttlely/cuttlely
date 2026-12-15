@@ -1,3 +1,4 @@
+import { displayPublication } from './dashflow-audience.mjs'
 import { scopeReady } from './dashflow-audience.mjs'
 import { sameDashboardData, currentDefinition, revisionHistory, saveRevision, needsOpenRefresh } from './dashflow-revisions.mjs'
 // Dash Flows in the application's Postgres database (CUTTLELY_APP_DATABASE_STORES, #516).
@@ -125,6 +126,9 @@ function postgresDashStore(source) {
         snapshot: row.snapshot ? JSON.parse(row.snapshot) : null,
         published: Boolean(row.published),
         publicToken: row.published ? JSON.parse(row.published).publicToken || null : null,
+        ...(row.published
+            ? { publicationAudience: JSON.parse(row.published).definition?.audience, publicMode: JSON.parse(row.published).publicMode }
+            : {}),
         error: row.error,
         nextRefresh: row.next_refresh || null,
         refreshing: row.lease_until > Date.now(),
@@ -170,6 +174,16 @@ function postgresDashStore(source) {
                     })
                 }
             }
+        },
+        async designerSettings(workspace) {
+            const [row] = await query('SELECT value FROM ' + S + '.dash_flow_store_meta WHERE key=$1', ['designer:' + workspace])
+            return JSON.parse(row?.value || '{}')
+        },
+        async saveDesignerSettings(workspace, settings) {
+            await query(
+                'INSERT INTO ' + S + '.dash_flow_store_meta(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+                ['designer:' + workspace, JSON.stringify(settings)]
+            )
         },
         async assertVisible(id, workspace, actor) {
             const [row] = await query(
@@ -327,12 +341,26 @@ function postgresDashStore(source) {
                 return decode(q, await rowFor(q, target, workspace))
             })
         },
-        publish(id, workspace, revision, makePublic = false) {
+        publish(id, workspace, revision, makePublic = false, options = {}) {
             return write(lockKey(id, workspace), async (q) => {
                 const row = await rowFor(q, id, workspace)
-                if (!row.snapshot || row.revision !== revision) fail('Refresh the saved draft before publishing.', 409)
+                if (!row.snapshot || row.revision !== revision || (row.error && currentDefinition(row).layout === 'canvas'))
+                    fail('Refresh the saved draft before publishing.', 409)
                 const definition = currentDefinition(row)
-                if (definition.visibility === 'personal') fail('Only team dashboards can be published.', 403)
+                if (
+                    definition.harness.startsWith('upload:') ||
+                    (definition.visibility === 'personal' && (!options.owner || row.owner !== options.owner))
+                )
+                    fail('Only team dashboards or your own supported drafts can be published.', 403)
+                if (row.lease_until > Date.now() || definition.archived)
+                    fail('Wait for refresh or restore the draft before publishing.', 409)
+                const prior = row.published && JSON.parse(row.published).definition?.audience
+                if (prior && !definition.audience && !options.audience && !options.replaceAudience)
+                    fail('Select an audience explicitly before removing reader restrictions.', 403)
+                if (options.audience) {
+                    if (definition.audience) fail('Keep the existing reader restrictions.', 403)
+                    definition.audience = options.audience
+                }
                 const snapshot = JSON.parse(row.snapshot)
                 if (definition.audience && (makePublic || !scopeReady(definition, snapshot)))
                     fail('This audience requires a signed-in publication with a verified scope on every flat result row.', 403)
@@ -343,9 +371,20 @@ function postgresDashStore(source) {
                     fail('Refresh once to prepare every period and region before publishing.', 409)
                 const publication = {
                     definition: publicationLayout(definition),
+                    ...(makePublic ? { publicMode: 'display' } : {}),
                     snapshot,
                     publicToken: makePublic === true ? (row.published && JSON.parse(row.published).publicToken) || randomUUID() : null,
                     publishedAt: new Date().toISOString()
+                }
+                if (makePublic) {
+                    try {
+                        displayPublication(publication)
+                    } catch {
+                        fail(
+                            'For a public link, choose up to 12 visible, simple fields on every table. Remove hidden record identifiers.',
+                            422
+                        )
+                    }
                 }
                 await q(`UPDATE ${S}.dash_flow SET published=$1 WHERE id=$2 AND workspace=$3`, [JSON.stringify(publication), id, workspace])
                 return publication
@@ -517,7 +556,15 @@ function digestOf(tables, copied = COPIED, content = CONTENT) {
     const all = createHash('sha256')
         .update(copied.map((spec) => `${spec.table}:${parts[spec.table].rows}:${parts[spec.table].digest}`).join('\n'))
         .digest('hex')
-    return { all, content: tableDigest(content, tables.dash_flow), parts }
+    const contentHash = tableDigest(content, tables.dash_flow)
+    // An empty preference table must preserve pre-designer migration fingerprints.
+    if (!tables.designer?.length) return { all, content: contentHash, parts }
+    const settings = tableDigest({ key: ['workspace'], columns: ['workspace', 'preferences'] }, tables.designer)
+    const withSettings = (hash) =>
+        createHash('sha256')
+            .update(hash + ':' + settings)
+            .digest('hex')
+    return { all: withSettings(all), content: withSettings(contentHash), parts, settings }
 }
 const counts = (digest) => Object.fromEntries(Object.entries(digest.parts).map(([table, part]) => [table, part.rows]))
 
@@ -583,6 +630,7 @@ const writeMarker = (q, marker) =>
 
 function readSqlite(db) {
     return {
+        designer: db.prepare('SELECT workspace,preferences FROM dash_flow_designer ORDER BY workspace').all(),
         dash_flow: db.prepare('SELECT * FROM dash_flow ORDER BY rowid ASC').all(),
         dash_flow_refresh_status: db.prepare('SELECT * FROM dash_flow_refresh_status').all(),
         dash_flow_public_report: db.prepare('SELECT * FROM dash_flow_public_report').all()
@@ -641,10 +689,14 @@ function retire(db, file) {
 
 async function verifyCopy(q, digest) {
     const copied = digestOf({
+        designer: await q(
+            `SELECT substr(key,10) AS workspace,value AS preferences FROM ${S}.dash_flow_store_meta WHERE key LIKE 'designer:%'`
+        ),
         dash_flow: await q(`SELECT * FROM ${S}.dash_flow`),
         dash_flow_refresh_status: await q(`SELECT * FROM ${S}.dash_flow_refresh_status`),
         dash_flow_public_report: await q(`SELECT * FROM ${S}.dash_flow_public_report`)
     })
+    if (copied.settings !== digest.settings) throw new VerifyMismatch('dash_flow_designer', 0, 0)
     for (const spec of COPIED) {
         const before = digest.parts[spec.table]
         const after = copied.parts[spec.table]
@@ -717,6 +769,9 @@ export async function copyDashStoreToAppDb(file, source, { log = console, waitMs
                         row.next_refresh
                     ]
                 )
+            await q(`DELETE FROM ${S}.dash_flow_store_meta WHERE key LIKE 'designer:%'`)
+            for (const row of tables.designer)
+                await q(`INSERT INTO ${S}.dash_flow_store_meta(key,value) VALUES($1,$2)`, ['designer:' + row.workspace, row.preferences])
             for (const row of tables.dash_flow_refresh_status)
                 await q(`INSERT INTO ${S}.dash_flow_refresh_status(dashboard,workspace,token,progress) VALUES($1,$2,$3,$4)`, [
                     row.dashboard,

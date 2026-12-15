@@ -1,0 +1,513 @@
+/* Keep the same coordinate system in the designer, preview and shared viewer. */
+.df-root.vs {
+    position: fixed;
+    inset: 0;
+    z-index: 1250;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    min-height: 0;
+    border-radius: 0;
+    font-size: 14px;
+    line-height: 1.45;
+    --vs-dot: color-mix(in srgb, var(--df-muted) 26%, transparent);
+    --vs-line: color-mix(in srgb, var(--df-edge) 72%, transparent);
+    --vs-hover: color-mix(in srgb, var(--df-accent) 11%, transparent);
+    --vs-chrome: color-mix(in srgb, var(--df-bg) 52%, var(--df-surface));
+}
+.vs :is(button, input, select, a) {
+    font: inherit;
+}
+.vs :is(.vs-top, .vs-pages, .vs-message, .vs-panel, .vs-library, .vs-ask, .vs-welcome, .vs-selection) :is(button, a) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    white-space: nowrap;
+    cursor: pointer;
+    padding: 8px 11px;
+    color: var(--df-ink);
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    text-decoration: none;
+    font-weight: 550;
+    font-size: 13px;
+}
+.vs :is(.vs-top, .vs-pages, .vs-message, .vs-panel, .vs-library, .vs-ask, .vs-welcome, .vs-selection) :is(button, a):hover:not(:disabled),
+.vs button[aria-pressed='true'],
+.vs .vs-pages button[aria-current='true'] {
+    background: var(--vs-hover);
+    color: var(--df-accent);
+}
+.vs button:disabled {
+    opacity: 0.48;
+    cursor: default;
+}
+.vs input,
+.vs select {
+    min-width: 0;
+    color: var(--df-ink);
+    background: none;
+    border: none;
+}
+.vs input::placeholder {
+    color: var(--df-muted);
+    opacity: 0.9;
+}
+.vs input:focus-visible,
+.vs select:focus-visible {
+    outline: 2px solid var(--df-accent);
+    outline-offset: 1px;
+}
+.vs .vs-top,
+.vs .vs-pages,
+.vs .vs-message,
+.vs .vs-selection {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--vs-chrome);
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--vs-line);
+}
+.vs .vs-top .vs-primary,
+.vs .vs-ask .vs-primary,
+.vs .vs-panel .vs-primary {
+    color: var(--df-bg);
+    background: var(--df-accent);
+    padding-inline: 18px;
+}
+.vs .vs-primary:hover:not(:disabled) {
+    box-shadow: 0 0 0 1px var(--df-accent);
+}
+.vs .vs-top .vs-source {
+    border-color: var(--df-edge);
+    color: var(--df-accent);
+    max-width: 220px;
+    overflow: hidden;
+}
+.vs-name {
+    flex: auto;
+    min-width: 100px;
+    display: grid;
+    gap: 1px;
+}
+.vs-name small,
+.vs-library h3 {
+    letter-spacing: 1.6px;
+    font-weight: 700;
+    color: var(--df-muted);
+    font-size: 10px;
+}
+.vs-name input,
+.vs-name strong {
+    padding: 0;
+    color: var(--df-ink);
+    font-size: 18px;
+    letter-spacing: -0.45px;
+    font-weight: 650;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.vs .vs-save {
+    font-size: 12px;
+    color: var(--df-muted);
+    padding: 0 12px;
+}
+.vs .vs-pages {
+    padding: 6px 20px;
+    overflow-x: auto;
+    background: var(--df-bg);
+}
+.vs .vs-pages button {
+    color: var(--df-muted);
+    font-size: 12px;
+    padding: 6px 11px;
+}
+.vs .vs-pages small {
+    margin-left: auto;
+    white-space: nowrap;
+    color: var(--df-muted);
+}
+.vs-body,
+.vs-center {
+    min-width: 0;
+    min-height: 0;
+    flex: 1;
+    display: flex;
+    position: relative;
+}
+.vs-center {
+    flex-direction: column;
+}
+.vs-work {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    background: radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--df-accent) 5%, transparent), transparent 70%);
+}
+.vs-library,
+.vs-panel {
+    background: var(--vs-chrome);
+    flex: 0 0 218px;
+    padding: 16px;
+    overflow: auto;
+    border-right: 1px solid var(--vs-line);
+    scrollbar-width: thin;
+}
+.vs-library label,
+.vs-ask label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px;
+    background: var(--df-bg);
+    color: var(--df-muted);
+    border: 1px solid var(--df-edge);
+    border-radius: 10px;
+    font-size: 13px;
+}
+.vs-library label input,
+.vs-ask label input {
+    flex: 1;
+}
+.vs-library h3 {
+    text-transform: uppercase;
+    margin: 22px 0 10px 3px;
+}
+.vs-library section > div {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+.vs-library section > div > div {
+    position: relative;
+    min-width: 0;
+}
+.vs .vs-library button[draggable] {
+    cursor: grab;
+    display: flex;
+    width: 100%;
+    height: 86px;
+    flex-direction: column;
+    font-size: 11px;
+    gap: 7px;
+    background: var(--df-surface);
+    border-color: var(--vs-line);
+    padding: 10px 4px 6px;
+    white-space: normal;
+}
+.vs .vs-library svg[viewBox='0 0 50 32'] {
+    width: 42px;
+    min-height: 27px;
+    color: var(--df-accent);
+}
+.vs-library section > div > div:nth-child(3n) svg {
+    color: var(--df-muted);
+}
+.vs .vs-library button[aria-pressed] {
+    position: absolute;
+    padding: 2px;
+    right: 2px;
+    top: 2px;
+    color: var(--df-muted);
+    opacity: 0;
+}
+.vs .vs-library :is(div:hover > button[aria-pressed], button:focus-visible, button[aria-pressed='true']) {
+    opacity: 1;
+}
+.vs .vs-library button[aria-pressed='true'] {
+    color: var(--df-accent);
+}
+.vs-welcome {
+    position: absolute;
+    top: 45%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(620px, 90%);
+    text-align: center;
+    pointer-events: none;
+}
+.vs-emblem {
+    margin: 0 auto;
+    width: 65px;
+    height: 65px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--df-edge);
+    border-radius: 20px;
+    background: linear-gradient(135deg, var(--df-surface), var(--vs-hover));
+    box-shadow: 0 12px 50px var(--vs-hover);
+    color: var(--df-accent);
+}
+.vs-welcome h2 {
+    color: var(--df-ink);
+    font-size: clamp(26px, 3vw, 39px);
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -1.35px;
+    margin: 24px 0 10px;
+}
+.vs-welcome p {
+    font-size: 15px;
+    color: var(--df-muted);
+    margin: 0 0 24px;
+}
+.vs .vs-welcome button {
+    pointer-events: auto;
+    white-space: normal;
+    background: var(--vs-chrome);
+    border-color: var(--df-edge);
+    margin: 4px;
+    border-radius: 24px;
+    padding: 9px 16px;
+}
+.vs .vs-ask {
+    width: min(760px, 95%);
+    padding: 0 0 24px;
+    margin: auto;
+    position: relative;
+}
+.vs .vs-ask label {
+    padding: 10px 10px 10px 18px;
+    gap: 14px;
+    font-size: 16px;
+    background: var(--df-surface);
+    border-radius: 18px;
+    color: var(--df-accent);
+    box-shadow: 0 6px 24px #0002;
+}
+.vs .vs-ask label:focus-within {
+    border-color: var(--df-accent);
+}
+.vs .vs-ask label input:focus {
+    outline: none;
+}
+.vs .vs-ask .vs-primary {
+    padding: 10px;
+    border-radius: 12px;
+}
+.vs .vs-ask > div,
+.vs-message {
+    color: var(--df-muted);
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px;
+    flex-wrap: wrap;
+}
+.vs .vs-ask > div button,
+.vs-message button:last-child {
+    margin-left: auto;
+}
+.vs .vs-ask b {
+    color: var(--df-accent);
+}
+.vs .vs-message[role='alert'] {
+    border-left: 4px solid #f08761;
+    color: var(--df-ink);
+}
+.vs .vs-message button {
+    border-color: var(--df-edge);
+    white-space: normal;
+}
+.vs .vs-panel {
+    flex: 0 0 310px;
+    border-left: 1px solid var(--df-edge);
+    border-right: 0;
+    padding: 20px;
+    overflow-wrap: anywhere;
+}
+.vs-panel header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 17px;
+    font-weight: 650;
+    margin-bottom: 20px;
+}
+.vs .vs-panel button,
+.vs .vs-panel a {
+    white-space: normal;
+    border-color: var(--df-edge);
+    margin: 3px;
+    font-size: 12px;
+}
+.vs-panel fieldset {
+    border: none;
+    padding: 0;
+    min-width: 0;
+}
+.vs-panel nav {
+    display: flex;
+    flex-wrap: wrap;
+}
+.vs-panel p {
+    font-size: 13px;
+    color: var(--df-muted);
+}
+.vs-panel label {
+    display: block;
+    margin: 14px 0;
+    font-size: 13px;
+}
+.vs-panel :is(input:not([type='checkbox']), select) {
+    display: block;
+    width: 100%;
+    background: var(--df-bg);
+    border-radius: 8px;
+    border: 1px solid var(--df-edge);
+    padding: 10px;
+    margin-top: 6px;
+}
+.vs-panel input[type='checkbox'] {
+    margin-right: 8px;
+}
+.vs .vs-values {
+    padding-left: 25px;
+    max-height: 150px;
+    overflow: auto;
+}
+.vs .react-flow__node.selected {
+    outline: 2px solid var(--df-accent);
+    outline-offset: 3px;
+    border-radius: 18px;
+}
+.vs .react-flow__node .df-card.df-custom-card {
+    width: var(--df-card-w);
+    height: var(--df-card-h);
+    overflow: auto;
+    box-sizing: border-box;
+}
+.vs .react-flow__controls button {
+    background: var(--df-surface);
+    fill: var(--df-ink);
+    border-color: var(--df-edge);
+}
+.vs .vs-selection {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    top: 8px;
+    border: 1px solid var(--df-edge);
+    border-radius: 15px;
+    white-space: nowrap;
+    padding: 6px 12px;
+}
+.vs .vs-block {
+    overflow: auto;
+    padding: 10px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.vs-block img {
+    height: 100%;
+    width: 100%;
+    object-fit: contain;
+}
+.vs-heading,
+.vs-section {
+    font-size: 26px;
+    font-weight: 650;
+    letter-spacing: -0.8px;
+}
+.vs-section {
+    border-left: 4px solid var(--df-accent);
+    background: var(--vs-hover);
+}
+.vs-divider {
+    border-bottom: 2px solid var(--df-muted);
+}
+.vs-stack {
+    position: absolute;
+    inset: 0;
+    overflow: auto;
+    padding: 15px;
+}
+.vs-stack > div {
+    position: relative;
+    margin-bottom: 16px;
+}
+.vs .vs-stack :is(.df-card, .vs-block) {
+    width: 100%;
+    max-width: 100%;
+}
+@media (max-width: 1050px) {
+    .vs .vs-top {
+        flex-wrap: wrap;
+        padding: 10px;
+    }
+    .vs .vs-top button {
+        padding: 6px;
+    }
+    .vs .vs-panel {
+        position: absolute;
+        right: 0;
+        top: 0;
+        bottom: 0;
+        z-index: 10;
+        width: min(310px, 90%);
+        box-shadow: -8px 0 30px #0002;
+    }
+}
+@media (max-width: 760px) {
+    .vs .vs-library {
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        z-index: 9;
+        width: 218px;
+    }
+    .vs-name {
+        min-width: 55%;
+    }
+    .vs .vs-top .vs-save {
+        display: none;
+    }
+    .vs .vs-pages {
+        padding-inline: 6px;
+    }
+    .vs .vs-welcome {
+        max-height: 90%;
+        overflow: auto;
+        pointer-events: auto;
+        top: 50%;
+    }
+    .vs .vs-emblem {
+        display: none;
+    }
+    .vs .vs-ask {
+        padding-bottom: 10px;
+    }
+    .vs .vs-welcome h2 {
+        margin-top: 0;
+    }
+}
+.vs-placeholder {
+    width: 360px;
+    height: 270px;
+    border: 2px dashed var(--df-accent);
+    background: var(--vs-chrome);
+    border-radius: 18px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    color: var(--df-muted);
+}
+.vs-placeholder strong {
+    font-size: 20px;
+    color: var(--df-ink);
+}
+.vs-placeholder svg {
+    color: var(--df-accent);
+}
+.vs .df-card .df-table-scroll td {
+    white-space: nowrap;
+}

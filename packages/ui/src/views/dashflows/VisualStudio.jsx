@@ -1,0 +1,1047 @@
+import { useEffect, useRef, useState } from 'react'
+import { Drawer, useMediaQuery } from '@mui/material'
+import ReactFlow, { Background, Controls } from 'reactflow'
+import {
+    IconArrowLeft,
+    IconArrowUp,
+    IconArrowBackUp,
+    IconArrowForwardUp,
+    IconSparkles,
+    IconLayoutGrid,
+    IconDatabase,
+    IconEye,
+    IconAdjustments,
+    IconRefresh
+} from '@tabler/icons-react'
+import PropTypes from 'prop-types'
+import isEqual from 'lodash/isEqual'
+import { arrange, cardPosition, themes, views } from './business'
+import { previewHelp } from './reportStarters'
+import { humanColumns, fieldLabel } from './presentation'
+import EvidencePanel from './EvidencePanel'
+import { filterCardSnapshot } from './cachedViews'
+import { chartLabels } from './GuidedCard'
+import useStudioDraft, { explain } from './useStudioDraft'
+import StudioLibrary, { componentFor } from './StudioLibrary'
+import StudioShare from './StudioShare'
+import { applyEdits, addVerified, here, pageOf, questionRequest, snap } from './studio'
+import './visualStudio.css'
+
+function Tile({ data }) {
+    const { Card, block } = data
+    if (data.pending)
+        return (
+            <div role='status' className='vs-placeholder'>
+                <IconSparkles size={30} />
+                <strong>{data.pending.label}</strong>
+                {data.busy || 'Type your question below'}
+            </div>
+        )
+    if (!block) return <Card data={data} />
+    return (
+        <section className={'vs-block vs-' + block.kind} style={{ width: block.width, height: block.height }}>
+            {block.kind === 'image' ? <img alt={block.text} src={block.src} /> : block.text}
+        </section>
+    )
+}
+Tile.propTypes = { data: PropTypes.object }
+const nodeTypes = { tile: Tile }
+const examples = ['Revenue at risk by region', 'Upcoming renewals, risks and next actions', 'Compare quarterly sales by region']
+const ignore = () => {}
+const url = (id) => (id ? '/dashflows/' + encodeURIComponent(id) : '/dashflows')
+const typeOptions = { ...themes, light: 'Light', dark: 'Dark', office: 'Office', 'high-visibility': 'High visibility' }
+const sameBinding = (a, b) =>
+    a &&
+    ['source', 'hash', 'params', 'aggregateSql', 'lookup', 'rowsPath', 'comparison', 'selectionCountPath'].every((k) => isEqual(a[k], b[k]))
+
+export default function VisualStudio(props) {
+    const {
+        client,
+        sources,
+        canShare,
+        canPublish,
+        canRun,
+        manage,
+        authorSql,
+        published,
+        publicLink,
+        Card,
+        user,
+        workspaceId,
+        dashboards,
+        intent
+    } = props
+    const state = useStudioDraft(props)
+    const { draft, change, move, history, dirty, record, setRecord, ready, phase, problem } = state
+    const [preview, toggle] = useState(false)
+    const editing = !published && !preview
+    const displayOnly = publicLink || (record?.publicMode === 'display' && published && !draft.harness)
+    const [panel, open] = useState('')
+    const [tab, show] = useState('Appearance')
+    const [selected, select] = useState([])
+    const [drag, setDrag] = useState({})
+    const [slot, place] = useState(null)
+    const [question, ask] = useState(intent || '')
+    const [error, fail] = useState('')
+    const [busy, setBusy] = useState('')
+    const [samples, setSamples] = useState({})
+    const [evidence, inspect] = useState(null)
+    const [filters, filter] = useState({})
+    const [page, go] = useState(pageOf(draft.cards[0] || {}))
+    const [preferences, configure] = useState(null)
+    const [status, notify] = useState('')
+    const [recovery, recover] = useState(null)
+    const small = useMediaQuery('(max-width:760px)')
+    const [library, expand] = useState(!small)
+    const flow = useRef()
+    const prompt = useRef()
+    const image = useRef()
+    const request = useRef()
+    const cache = useRef(new Map())
+    const items = here(draft, page)
+    const active = selected.length === 1 ? items.find((c) => c.id === selected[0]) : null
+    const pages = [...new Set([...draft.cards, ...(draft.blocks || [])].map(pageOf).concat(page))]
+    const source = sources.find((s) => s.name === draft.harness)
+    const title = source?.label || source?.name || draft.harness || 'Choose a source'
+    const advanced = url(record?.id) + '?advanced=1'
+    const blocked = !!busy || !!phase || dirty
+    const noRoom = draft.cards.filter((c) => pageOf(c) === page).length >= 12 || draft.cards.length >= 36
+    const allSources = draft.cards.length > 0
+    const display = (card) => {
+        const value = cache.current.get(card.id)
+        return sameBinding(value?.card, card) ? value.item : null
+    }
+
+    useEffect(() => {
+        if (!record?.snapshot) return
+        cache.current = new Map(
+            record.snapshot.cards.map((item) => [item.cardId, { item, card: record.definition.cards.find((c) => c.id === item.cardId) }])
+        )
+        setSamples({})
+        if (!published && Object.keys(samples).length) fit()
+        // A binding refresh can expand a chart beyond its preview dimensions.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [record?.snapshot, record?.definition, published])
+    useEffect(() => () => request.current?.abort(), [])
+    function reset() {
+        place(null)
+        select([])
+        fail('')
+        recover(null)
+        notify('')
+        open('')
+        ask('')
+        filter({})
+    }
+    function update(next) {
+        change(next)
+        notify('')
+        fail('')
+        recover(null)
+    }
+    function edit(ids, fn) {
+        const map = (list) => list.map((c) => (ids.includes(c.id) ? fn(c) : c)).filter(Boolean)
+        update({ ...draft, cards: map(draft.cards), blocks: map(draft.blocks || []) })
+    }
+    function patch(card, props) {
+        edit([card.id], (c) => ({ ...c, ...props }))
+    }
+    function duplicate(card) {
+        if (card.kind && card.source && noRoom) return fail('This page is full. Add a page in Settings.')
+        const list = card.source ? 'cards' : 'blocks'
+        update({ ...draft, [list]: [...(draft[list] || []), { ...card, id: crypto.randomUUID(), ...cardPosition(items) }] })
+    }
+    function undo(back) {
+        if (!busy) {
+            reset()
+            move(back)
+        }
+    }
+    function setSlot(next) {
+        place(next)
+        ask('')
+        fail('')
+        recover(null)
+        notify('')
+        open('')
+        if (small) expand(false)
+        prompt.current?.focus()
+    }
+    function add(item, position) {
+        if (!item || busy) return
+        if (!item.block && noRoom) return fail('This page already has 12 charts. Add another page in Settings.')
+        const pos = position || cardPosition(items)
+        if (item.block) {
+            if ((draft.blocks || []).length >= 24) return fail('This dashboard already has 24 layout elements.')
+            if (item.block === 'image' && !item.src) {
+                image.current.position = pos
+                image.current.click()
+                return
+            }
+            const block = {
+                id: crypto.randomUUID(),
+                page,
+                ...pos,
+                kind: item.block,
+                text: ['image', 'divider'].includes(item.block) ? '' : item.label,
+                width: 368,
+                height: item.block === 'image' ? 224 : item.block === 'divider' ? 32 : 96,
+                ...(item.src ? { src: item.src } : {})
+            }
+            update({ ...draft, blocks: [...(draft.blocks || []), block] })
+            select([block.id])
+            show('Appearance')
+            open('inspect')
+            return
+        }
+        select([])
+        setSlot({ ...item, ...pos })
+        if (!position) fit()
+        if (!source) open('source')
+    }
+    function fit() {
+        setTimeout(() => flow.current?.fitView({ padding: 0.12, maxZoom: 1, duration: 220 }), 100)
+    }
+    async function submit(prepared) {
+        if (busy || !question.trim()) return
+        if (!source) {
+            open('source')
+            return
+        }
+        const controller = new AbortController()
+        request.current = controller
+        const options = { signal: controller.signal, timeout: 240000 }
+        let text = question.trim() + (slot?.hint ? ' ' + slot.hint : '')
+        let preferred
+        fail('')
+        notify('')
+        recover(null)
+        try {
+            if (prepared) {
+                setBusy('Checking approved tables')
+                const path = '/dashflows/datasets/' + encodeURIComponent(draft.harness)
+                const { data: plan } = await client.post(path + '/suggest', { question: text }, options)
+                if (!plan.sql) throw Error(plan.clarification || 'No approved table matches that question.')
+                setBusy('Testing the read-only query')
+                const { data: saved } = await client.post(
+                    path + '/save',
+                    { nodeId: plan.nodeId, title: plan.title, sql: plan.sql, params: [], sampleValues: {} },
+                    options
+                )
+                const key = 'ds_' + saved.datasetId.replaceAll('-', '') + '_v' + saved.version
+                preferred = 'dataset_' + key + ':0:' + key
+            }
+            setBusy('Checking sources and chart values')
+            const focus =
+                slot ||
+                (active?.source && /\b(?:it|this|that|these)\b/i.test(text) && /\b(?:break|split|group|filter|compare|only)\b/i.test(text)
+                    ? { replace: active.id, x: active.x, y: active.y }
+                    : null)
+            const changed = focus?.replace && draft.cards.find((c) => c.id === focus.replace)
+            if (changed) text = 'For the chart “' + changed.title + '”, ' + text
+            const body = questionRequest(draft, text, focus, page, preferred)
+            const { data } = await client.post('/dashflows/proposal', body, options)
+            if (controller.signal.aborted) return
+            if (data.clarification) {
+                if (
+                    authorSql &&
+                    !prepared &&
+                    /no available dashboard sources|no approved|no matching|no tested|could not find/i.test(data.clarification)
+                )
+                    recover(true)
+                throw Error(data.clarification)
+            }
+            if (data.edits) {
+                const patch = applyEdits(draft, data.edits)
+                update({ ...draft, ...patch })
+            } else {
+                const next = addVerified(draft, data, focus, page)
+                setSamples((prev) => ({ ...prev, ...next.samples }))
+                update(next.definition)
+            }
+            reset()
+            const missing = [...(data.review?.uncovered || []), ...(data.unavailable || [])]
+            notify(missing.length ? 'Some data was unavailable · ' + missing.join(', ') : 'Applied to your draft')
+            fit()
+        } catch (e) {
+            if (controller.signal.aborted) return
+            fail(e.response || e.code ? previewHelp(e) : explain(e))
+            if (authorSql && !prepared && [400, 422].includes(e.response?.status)) recover(true)
+        } finally {
+            if (request.current === controller) setBusy('')
+        }
+    }
+    function inspectCard(card) {
+        select([card.id])
+        open('inspect')
+        show('Appearance')
+    }
+    function drop(e) {
+        e.preventDefault()
+        const item = componentFor(e.dataTransfer.getData('application/x-grasp'))
+        if (!item || !flow.current || !editing) return
+        const point = flow.current.screenToFlowPosition({ x: e.clientX, y: e.clientY })
+        add(item, { x: snap(point.x), y: snap(point.y) })
+    }
+    function commitDrag(moved) {
+        const positions = new Map(moved.map((n) => [n.id, { x: snap(n.position.x), y: snap(n.position.y) }]))
+        setDrag({})
+        edit([...positions.keys()], (c) => ({ ...c, ...positions.get(c.id) }))
+    }
+    useEffect(() => {
+        if (!editing || busy) return
+        const onKey = (e) => {
+            if (e.target.closest('input,select,textarea,[contenteditable],button')) return
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+                e.preventDefault()
+                undo(!e.shiftKey)
+            } else if (e.key === 'Escape') reset()
+            else if (selected.length && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+                e.preventDefault()
+                edit(selected, (c) => ({
+                    ...c,
+                    x: snap(c.x + (e.key === 'ArrowRight' ? 16 : e.key === 'ArrowLeft' ? -16 : 0)),
+                    y: snap(c.y + (e.key === 'ArrowDown' ? 16 : e.key === 'ArrowUp' ? -16 : 0))
+                }))
+            }
+        }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+    })
+    const nodes = items.map((card) => {
+        const isCard = !!chartLabels[card.kind]
+        const snapshot = isCard ? filterCardSnapshot(card, display(card), filters[card.filterField]) : null
+        const data = isCard
+            ? {
+                  Card,
+                  card,
+                  snapshot,
+                  displayOnly,
+                  sample: samples[card.id],
+                  inspect: displayOnly
+                      ? ignore
+                      : (card, snapshot, row) => {
+                            const value = snapshot.rows[row]?.[card.filterField]
+                            if (value != null && card.filterField) filter({ ...filters, [card.filterField]: String(value) })
+                            inspect({ card, snapshot, row })
+                        },
+                  ...(editing && !busy
+                      ? {
+                            edit: inspectCard,
+                            remove: (id) => edit([id], () => null),
+                            duplicate,
+                            resize: (size) => patch(card, { width: size?.width, height: size?.height })
+                        }
+                      : {})
+              }
+            : { block: card }
+        return {
+            id: card.id,
+            type: 'tile',
+            data,
+            position: drag[card.id] || { x: card.x, y: card.y },
+            selected: editing && selected.includes(card.id),
+            dragHandle: isCard ? '.df-card-top' : undefined
+        }
+    })
+    const fields = active?.source ? humanColumns(display(active)?.rows || []) : []
+    const selectedRows = active?.source ? display(active)?.rows || [] : []
+    const saveSource = async () => {
+        try {
+            await client.put('/dashflows/designer-settings', preferences)
+            configure(null)
+            notify('Workspace default saved for new dashboards.')
+            open('')
+        } catch (e) {
+            fail(explain(e))
+        }
+    }
+    if (slot && !slot.replace && !small)
+        nodes.push({
+            id: 'pending-' + slot.label,
+            type: 'tile',
+            position: { x: slot.x, y: slot.y },
+            data: { pending: slot, busy },
+            selectable: false,
+            draggable: false
+        })
+    const board = (
+        <div
+            className='vs-work'
+            onDrop={drop}
+            onDragOver={(e) => {
+                e.preventDefault()
+                e.dataTransfer.dropEffect = 'copy'
+            }}
+        >
+            {small ? (
+                <div className='vs-stack'>
+                    {nodes
+                        .sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
+                        .map((n) => (
+                            <div key={n.id}>
+                                <Tile data={n.data} />
+                                {n.data.block && editing && (
+                                    <button onClick={() => inspectCard(n.data.block)}>Edit {n.data.block.kind}</button>
+                                )}
+                            </div>
+                        ))}
+                </div>
+            ) : (
+                <ReactFlow
+                    key={page}
+                    nodeTypes={nodeTypes}
+                    nodes={nodes}
+                    edges={[]}
+                    onInit={(v) => {
+                        flow.current = v
+                        if (items.length) fit()
+                    }}
+                    defaultViewport={{ x: 36, y: 44, zoom: 1 }}
+                    snapToGrid
+                    snapGrid={[16, 16]}
+                    nodesDraggable={editing && !busy}
+                    nodesConnectable={false}
+                    elementsSelectable={editing && !busy}
+                    deleteKeyCode={null}
+                    nodesFocusable={false}
+                    minZoom={0.13}
+                    maxZoom={1.5}
+                    onNodesChange={(changes) => {
+                        const moved = changes.filter((c) => c.type === 'position' && c.position)
+                        if (moved.length) setDrag((old) => ({ ...old, ...Object.fromEntries(moved.map((c) => [c.id, c.position])) }))
+                        const toggles = changes.filter((c) => c.type === 'select')
+                        if (toggles.length)
+                            select((old) => {
+                                const next = new Set(old)
+                                for (const c of toggles) c.selected ? next.add(c.id) : next.delete(c.id)
+                                return [...next]
+                            })
+                    }}
+                    onNodeClick={(e, node) => {
+                        if (
+                            !node.data.pending &&
+                            editing &&
+                            !busy &&
+                            !e.target.closest('button') &&
+                            !e.metaKey &&
+                            !e.ctrlKey &&
+                            !e.shiftKey
+                        )
+                            inspectCard(items.find((c) => c.id === node.id))
+                    }}
+                    onNodeDragStop={(_e, n, all) => commitDrag(all?.length ? all : [n])}
+                    onSelectionDragStop={(_e, nodes) => commitDrag(nodes)}
+                    onPaneClick={() => {
+                        open('')
+                        select([])
+                    }}
+                    proOptions={{ hideAttribution: true }}
+                >
+                    {editing && <Background gap={20} size={1.3} color='var(--vs-dot)' />}
+                    <Controls showInteractive={false} />
+                </ReactFlow>
+            )}
+            {!items.length && !slot && !busy && editing && (
+                <div className='vs-welcome'>
+                    <div className='vs-emblem'>
+                        <IconSparkles size={30} />
+                    </div>
+                    <h2>What do you want to see?</h2>
+                    <p>Describe a dashboard below, or drag in a chart and ask a question.</p>
+                    <div>
+                        {examples.map((q, i) => (
+                            <button
+                                key={q}
+                                onClick={() => {
+                                    if (!i) add(componentFor('donut'))
+                                    ask(q)
+                                    prompt.current?.focus()
+                                }}
+                            >
+                                {q}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            )}
+            {editing && selected.length > 1 && (
+                <div className='vs-selection'>
+                    {selected.length} selected{' '}
+                    <button
+                        onClick={() =>
+                            edit(selected, (c) => ({ ...c, x: Math.min(...items.filter((i) => selected.includes(i.id)).map((i) => i.x)) }))
+                        }
+                    >
+                        Align left
+                    </button>
+                    <button
+                        onClick={() =>
+                            edit(selected, (c) => ({ ...c, y: Math.min(...items.filter((i) => selected.includes(i.id)).map((i) => i.y)) }))
+                        }
+                    >
+                        Align top
+                    </button>
+                </div>
+            )}
+        </div>
+    )
+    return (
+        <main
+            className='df-root df-command vs'
+            data-df-theme={draft.theme || 'cuttlely'}
+            style={draft.theme === 'brand' ? { '--df-accent': draft.accent } : undefined}
+        >
+            <div className='vs-top'>
+                {!publicLink && (
+                    <a aria-label='Back to Dashflows' href={record || published ? '/dashflows' : '/workspace/grasp'}>
+                        <IconArrowLeft size={19} />
+                    </a>
+                )}
+                <div className='vs-name'>
+                    <small>GRASP &nbsp; / &nbsp; {published ? 'DASHBOARD' : preview ? 'PREVIEW' : 'DASHFLOWS'}</small>
+                    {editing ? (
+                        <input
+                            aria-label='Dashboard title'
+                            maxLength={120}
+                            disabled={!!busy}
+                            value={draft.title}
+                            onChange={(e) => update({ ...draft, title: e.target.value })}
+                            onBlur={() => {
+                                if (!draft.title.trim()) update({ ...draft, title: 'Untitled dashboard' })
+                            }}
+                        />
+                    ) : (
+                        <strong>{draft.title}</strong>
+                    )}
+                </div>
+                {editing && (
+                    <>
+                        <button className='vs-source' onClick={() => open('source')}>
+                            <IconDatabase size={15} />
+                            {title} ▾
+                        </button>
+                        <span className='vs-save' role='status'>
+                            {problem
+                                ? 'Save needs attention'
+                                : phase ||
+                                  (!draft.harness
+                                      ? 'Choose a source'
+                                      : dirty
+                                      ? 'Changes pending'
+                                      : record
+                                      ? draft.visibility === 'personal'
+                                          ? 'Private draft saved'
+                                          : 'Team draft saved'
+                                      : 'Private draft')}
+                        </span>
+                        <button aria-label='Undo' title='Undo' disabled={!history.past.length || !!busy} onClick={() => undo(true)}>
+                            <IconArrowBackUp />
+                        </button>
+                        <button aria-label='Redo' title='Redo' disabled={!history.future.length || !!busy} onClick={() => undo(false)}>
+                            <IconArrowForwardUp />
+                        </button>
+                        <button aria-label='Refresh data' disabled={blocked || !record || !allSources} onClick={state.refresh}>
+                            <IconRefresh size={18} />
+                        </button>
+                        <button aria-label='Settings' onClick={() => open('settings')}>
+                            <IconAdjustments size={18} />
+                        </button>
+                    </>
+                )}
+                {!published && (
+                    <button
+                        onClick={() => {
+                            reset()
+                            toggle(!preview)
+                            fit()
+                        }}
+                        disabled={!!busy}
+                    >
+                        <IconEye size={16} />
+                        {preview ? 'Edit dashboard' : 'Preview'}
+                    </button>
+                )}
+                {editing && canPublish && (
+                    <button className='vs-primary' disabled={!record || !!busy} onClick={() => open('share')}>
+                        Publish
+                    </button>
+                )}
+            </div>
+            <nav className='vs-pages'>
+                {editing && (
+                    <button aria-label='Components' aria-expanded={library} onClick={() => expand(!library)}>
+                        <IconLayoutGrid size={15} />
+                        Components
+                    </button>
+                )}
+                {pages.map((p) => (
+                    <button
+                        key={p}
+                        aria-current={page === p}
+                        disabled={!!busy}
+                        onClick={() => {
+                            go(p)
+                            reset()
+                        }}
+                    >
+                        {p}
+                    </button>
+                ))}
+                {editing && (
+                    <>
+                        <button
+                            disabled={!!busy || pages.length >= 12}
+                            onClick={() => {
+                                go('Page ' + (pages.length + 1))
+                                reset()
+                            }}
+                        >
+                            + Page
+                        </button>
+                        <button
+                            disabled={!!busy || !items.length}
+                            onClick={() => {
+                                update({ ...draft, cards: arrange(draft.cards, page) })
+                                fit()
+                            }}
+                        >
+                            Tidy layout
+                        </button>
+                        <button onClick={() => open('recent')}>My dashboards</button>
+                    </>
+                )}
+                {Object.entries(filters).map(([key, value]) => (
+                    <button key={key} onClick={() => filter({})}>
+                        {key} · {value} ×
+                    </button>
+                ))}
+                {record?.snapshot?.refreshedAt && <small>Snapshot · {new Date(record.snapshot.refreshedAt).toLocaleString()}</small>}
+            </nav>
+            <div className='vs-body'>
+                {editing && library && (
+                    <StudioLibrary disabled={!!busy} onAdd={add} storageKey={'grasp-favorites:' + workspaceId + ':' + user} />
+                )}
+                <div className='vs-center'>
+                    {(error || problem || status) && (
+                        <div role={problem || error ? 'alert' : 'status'} className='vs-message'>
+                            {problem || error || status}
+                            {problem ? (
+                                <button onClick={state.retry}>Retry</button>
+                            ) : recovery ? (
+                                <button onClick={() => submit(true)}>Test &amp; save an approved team query</button>
+                            ) : status && history.past.length ? (
+                                <button onClick={() => undo(true)}>Undo</button>
+                            ) : null}
+                            {!problem && (
+                                <button
+                                    aria-label='Dismiss'
+                                    onClick={() => {
+                                        fail('')
+                                        notify('')
+                                    }}
+                                >
+                                    ×
+                                </button>
+                            )}
+                        </div>
+                    )}
+                    {board}
+                    {editing && (
+                        <form
+                            className='vs-ask'
+                            onSubmit={(e) => {
+                                e.preventDefault()
+                                submit(false)
+                            }}
+                        >
+                            {slot && (
+                                <div>
+                                    <b>
+                                        {slot.replace ? 'Edit · ' : ''}
+                                        {slot.label}
+                                    </b>
+                                    <span>{slot.hint || 'Ask for one metric and a breakdown'}</span>
+                                    <button type='button' disabled={!!busy} onClick={reset}>
+                                        ×
+                                    </button>
+                                </div>
+                            )}
+                            {busy && (
+                                <div role='status'>
+                                    <progress />
+                                    {busy}…
+                                    <button type='button' onClick={() => request.current?.abort()}>
+                                        Cancel
+                                    </button>
+                                </div>
+                            )}
+                            <label>
+                                <IconSparkles size={21} />
+                                <input
+                                    aria-label='Ask Grasp'
+                                    ref={prompt}
+                                    disabled={!!busy}
+                                    maxLength={1800}
+                                    value={question}
+                                    onChange={(e) => ask(e.target.value)}
+                                    placeholder={
+                                        slot
+                                            ? 'e.g. Revenue at risk by region'
+                                            : allSources
+                                            ? 'Ask for another chart or describe a change…'
+                                            : 'Describe your dashboard…'
+                                    }
+                                />
+                                <button className='vs-primary' aria-label='Build' disabled={!!busy || !question.trim()}>
+                                    <IconArrowUp size={21} />
+                                </button>
+                            </label>
+                        </form>
+                    )}
+                </div>
+                {editing && panel === 'share' && record && (
+                    <StudioShare {...{ client, canShare, record, setRecord, ready }} onClose={() => open('')} />
+                )}
+                {editing && panel && panel !== 'share' && (panel !== 'inspect' || active) && (
+                    <aside className='vs-panel'>
+                        <header>
+                            {
+                                { source: 'Data source', inspect: 'Edit element', settings: 'Dashboard settings', recent: 'My dashboards' }[
+                                    panel
+                                ]
+                            }
+                            <button aria-label='Close panel' onClick={() => open('')}>
+                                ×
+                            </button>
+                        </header>
+                        {panel === 'recent' && (
+                            <>
+                                {record && <a href='/dashflows'>+ New dashboard</a>}
+                                {dashboards.map((r) => (
+                                    <a key={r.id} href={url(r.id)}>
+                                        {r.definition.title}
+                                    </a>
+                                ))}
+                                <a href='/dashflows?advanced=1'>Import or use a spreadsheet</a>
+                            </>
+                        )}
+                        {panel === 'source' && (
+                            <>
+                                <p>
+                                    {draft.cards.length
+                                        ? 'Bound charts keep their source. Start a new dashboard to use another source.'
+                                        : 'Choose which workspace data to ask about.'}
+                                </p>
+                                {sources.map((s) => (
+                                    <button
+                                        key={s.name}
+                                        disabled={!!busy || !!draft.cards.length}
+                                        aria-pressed={s.name === draft.harness}
+                                        onClick={() => {
+                                            update({ ...draft, harness: s.name })
+                                            open('')
+                                            prompt.current?.focus()
+                                        }}
+                                    >
+                                        {s.label || s.name}
+                                        {s.isDefault ? ' · Default' : ''}
+                                        {s.description && <small>{s.description}</small>}
+                                    </button>
+                                ))}
+                                {!sources.length && (
+                                    <p>No shared source is available. Ask a workspace owner to publish one, or use a spreadsheet.</p>
+                                )}
+                                {manage && source && (
+                                    <>
+                                        <button
+                                            onClick={() =>
+                                                configure({ name: source.name, label: title, description: source.description || '' })
+                                            }
+                                        >
+                                            Set workspace default
+                                        </button>
+                                        {preferences && (
+                                            <>
+                                                <label>
+                                                    Friendly name
+                                                    <input
+                                                        value={preferences.label}
+                                                        maxLength={80}
+                                                        onChange={(e) => configure({ ...preferences, label: e.target.value })}
+                                                    />
+                                                </label>
+                                                <label>
+                                                    Description
+                                                    <input
+                                                        value={preferences.description}
+                                                        maxLength={300}
+                                                        onChange={(e) => configure({ ...preferences, description: e.target.value })}
+                                                    />
+                                                </label>
+                                                <button onClick={saveSource}>Save workspace default</button>
+                                            </>
+                                        )}
+                                    </>
+                                )}
+                                <a href='/dashflows?advanced=1'>Use a spreadsheet or import</a>
+                            </>
+                        )}
+                        {panel === 'settings' && (
+                            <>
+                                <label>
+                                    Theme
+                                    <select
+                                        value={draft.theme || 'cuttlely'}
+                                        onChange={(e) =>
+                                            update({
+                                                ...draft,
+                                                theme: e.target.value,
+                                                accent: e.target.value === 'brand' ? draft.accent || '#845ce4' : undefined
+                                            })
+                                        }
+                                    >
+                                        {Object.entries(typeOptions).map(([id, label]) => (
+                                            <option value={id} key={id}>
+                                                {label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                                {draft.theme === 'brand' && (
+                                    <input
+                                        aria-label='Accent color'
+                                        type='color'
+                                        value={draft.accent}
+                                        onChange={(e) => update({ ...draft, accent: e.target.value })}
+                                    />
+                                )}
+                                <p>Shift-drag to select several charts. Drag the top edge to move one. Resize from the bottom right.</p>
+                                <a href='/dashflows?advanced=1'>Upload data or import a dashboard</a>
+                                {authorSql && <a href={'/dashflows-sql?harness=' + encodeURIComponent(draft.harness)}>SQL datasets</a>}
+                            </>
+                        )}
+                        {panel === 'inspect' && active && (
+                            <>
+                                {active.source && (
+                                    <nav>
+                                        {['Ask AI', 'Appearance', 'Data', 'Advanced'].map((t) => (
+                                            <button key={t} aria-pressed={t === tab} onClick={() => show(t)}>
+                                                {t}
+                                            </button>
+                                        ))}
+                                    </nav>
+                                )}
+                                {!active.source || tab === 'Appearance' ? (
+                                    <>
+                                        {active.kind !== 'divider' && (
+                                            <label>
+                                                {active.source ? 'Title' : active.kind === 'image' ? 'Image description' : 'Text'}
+                                                <input
+                                                    maxLength={active.source ? 120 : 1000}
+                                                    value={active.source ? active.title : active.text}
+                                                    onChange={(e) => patch(active, { [active.source ? 'title' : 'text']: e.target.value })}
+                                                />
+                                            </label>
+                                        )}
+                                        {active.source && (
+                                            <label>
+                                                Chart
+                                                <select
+                                                    value={active.kind}
+                                                    onChange={(e) => patch(active, { kind: e.target.value, view: undefined })}
+                                                >
+                                                    {Object.entries(chartLabels)
+                                                        .filter(
+                                                            ([k]) =>
+                                                                active.kind === k ||
+                                                                (['bar', 'donut', 'trend', 'pipeline'].includes(active.kind) &&
+                                                                    ['bar', 'donut', 'trend', 'pipeline'].includes(k))
+                                                        )
+                                                        .map(([k, v]) => (
+                                                            <option key={k} value={k}>
+                                                                {v}
+                                                            </option>
+                                                        ))}
+                                                </select>
+                                            </label>
+                                        )}
+                                        {views[active.view] &&
+                                            active.kind === 'metric' &&
+                                            (active.view === 'countdown' ? (
+                                                <label>
+                                                    Target date
+                                                    <input
+                                                        type='date'
+                                                        value={active.due || ''}
+                                                        onChange={(e) => patch(active, { due: e.target.value || undefined })}
+                                                    />
+                                                </label>
+                                            ) : (
+                                                <label>
+                                                    Target
+                                                    <input
+                                                        type='number'
+                                                        value={active.target ?? ''}
+                                                        onChange={(e) =>
+                                                            patch(active, {
+                                                                target: e.target.value === '' ? undefined : Number(e.target.value)
+                                                            })
+                                                        }
+                                                    />
+                                                </label>
+                                            ))}
+                                        {['width', 'height'].map((k) => (
+                                            <label key={k}>
+                                                {k === 'width' ? 'Width' : 'Height'}
+                                                <input
+                                                    type='range'
+                                                    min={active.source ? (k === 'width' ? 280 : 200) : k === 'width' ? 160 : 32}
+                                                    max={k === 'width' ? 1200 : 960}
+                                                    step='8'
+                                                    value={active[k] || (k === 'width' ? 360 : 448)}
+                                                    onChange={(e) =>
+                                                        patch(active, {
+                                                            [k]: Number(e.target.value),
+                                                            [k === 'width' ? 'height' : 'width']:
+                                                                active[k === 'width' ? 'height' : 'width'] || (k === 'width' ? 448 : 360)
+                                                        })
+                                                    }
+                                                />
+                                            </label>
+                                        ))}
+                                        <button onClick={() => duplicate(active)}>Duplicate</button>
+                                        <button
+                                            onClick={() => {
+                                                edit([active.id], () => null)
+                                                reset()
+                                            }}
+                                        >
+                                            Remove
+                                        </button>
+                                    </>
+                                ) : tab === 'Ask AI' ? (
+                                    <>
+                                        <p>Keep the current chart in place while checking a new question.</p>
+                                        <button
+                                            onClick={() => setSlot({ label: active.title, replace: active.id, x: active.x, y: active.y })}
+                                        >
+                                            Ask about this chart
+                                        </button>
+                                        <button
+                                            onClick={() => {
+                                                setSlot({
+                                                    label: active.title,
+                                                    replace: active.id,
+                                                    x: active.x,
+                                                    y: active.y,
+                                                    kind: 'donut'
+                                                })
+                                                ask('Break that down by region')
+                                            }}
+                                        >
+                                            Break down by region
+                                        </button>
+                                    </>
+                                ) : tab === 'Data' ? (
+                                    <>
+                                        <p>{active.scope}</p>
+                                        {active.kind === 'table' &&
+                                            fields.map((k) => (
+                                                <label key={k}>
+                                                    <input
+                                                        type='checkbox'
+                                                        checked={active.columns?.includes(k) || false}
+                                                        onChange={(e) => {
+                                                            const columns = e.target.checked
+                                                                ? [...(active.columns || []), k]
+                                                                : active.columns.filter((c) => c !== k)
+                                                            patch(active, { columns: columns.length ? columns : undefined })
+                                                        }}
+                                                        disabled={!active.columns?.includes(k) && active.columns?.length >= 12}
+                                                    />
+                                                    {fieldLabel(k)}
+                                                </label>
+                                            ))}
+                                        <label>
+                                            Link charts by
+                                            <select
+                                                value={active.filterField || ''}
+                                                onChange={(e) => patch(active, { filterField: e.target.value || undefined })}
+                                            >
+                                                <option value=''>No shared filter</option>
+                                                {fields.map((k) => (
+                                                    <option key={k} value={k}>
+                                                        {fieldLabel(k)}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </label>
+                                        {active.filterField && (
+                                            <label>
+                                                Filter this view
+                                                <select
+                                                    value={filters[active.filterField] || ''}
+                                                    onChange={(e) => filter({ ...filters, [active.filterField]: e.target.value })}
+                                                >
+                                                    <option value=''>All</option>
+                                                    {[...new Set(selectedRows.map((row) => row[active.filterField]))]
+                                                        .filter((v) => v != null)
+                                                        .map((v) => (
+                                                            <option key={v}>{v}</option>
+                                                        ))}
+                                                </select>
+                                            </label>
+                                        )}
+                                    </>
+                                ) : (
+                                    <p>Use the advanced editor for bindings, comparison periods, formulas and schedules.</p>
+                                )}
+                            </>
+                        )}
+                        {(panel === 'settings' || tab === 'Advanced') && !blocked && <a href={advanced}>Open advanced editor</a>}
+                    </aside>
+                )}
+            </div>
+            <input
+                type='file'
+                ref={image}
+                hidden
+                accept='image/jpeg,image/png,image/webp'
+                onChange={(e) => {
+                    const file = e.target.files[0]
+                    e.target.value = ''
+                    if (!file) return
+                    if (file.size > 47000 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
+                        return fail('Choose a PNG, JPEG or WebP smaller than 47 KB.')
+                    const reader = new FileReader()
+                    reader.onload = () => add({ block: 'image', src: reader.result }, image.current.position)
+                    reader.readAsDataURL(file)
+                }}
+            />
+            <Drawer anchor='right' open={!!evidence} onClose={() => inspect(null)} PaperProps={{ className: 'df-drawer' }}>
+                {evidence && !displayOnly && (
+                    <EvidencePanel evidence={evidence} harness={draft.harness} canRun={canRun} onClose={() => inspect(null)} />
+                )}
+            </Drawer>
+        </main>
+    )
+}
+VisualStudio.propTypes = {
+    client: PropTypes.func.isRequired,
+    sources: PropTypes.array,
+    canShare: PropTypes.bool,
+    canPublish: PropTypes.bool,
+    canRun: PropTypes.bool,
+    manage: PropTypes.bool,
+    authorSql: PropTypes.bool,
+    published: PropTypes.bool,
+    publicLink: PropTypes.bool,
+    Card: PropTypes.elementType,
+    user: PropTypes.string,
+    workspaceId: PropTypes.string,
+    dashboards: PropTypes.array,
+    intent: PropTypes.string,
+    initial: PropTypes.object,
+    definition: PropTypes.object
+}
