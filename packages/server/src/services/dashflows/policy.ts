@@ -183,7 +183,7 @@ export async function authorizeWorkspace(actor: DashboardActor | null, gate: Wor
             ? hasAny(grants, PUBLISH)
             : gate === 'share'
             ? hasAny(grants, SHARE)
-            : gate === 'manage' || gate === 'manage-access'
+            : gate === 'manage-access'
             ? grants.includes(MANAGE) || grants.includes(PERSONAL)
             : gate === 'archive'
             ? hasAny(grants, PUBLISH) || grants.includes(MANAGE) || grants.includes(PERSONAL)

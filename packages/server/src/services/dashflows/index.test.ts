@@ -95,8 +95,8 @@ it('discards a refresh when the owner loses access before settle and denies a la
     access.mockResolvedValueOnce({ owner: false, permissions: ['chatflows:update'] })
     access.mockResolvedValueOnce({ owner: false, permissions: [] })
     const kept = { id: 'kept', refreshedAt: '2026-01-01T00:00:00.000Z' }
-    store.settle.mockImplementation((_id: string, _workspace: string, _claim: unknown, snapshot: unknown) => ({
-        snapshot: snapshot || kept
+    store.settle.mockImplementation((...args: unknown[]) => ({
+        snapshot: (args[3] as { id: string } | null) || kept
     }))
     const result = await refreshDashboard('dashboard', 'team-a')
     expect(store.settle).toHaveBeenCalledWith('dashboard', 'team-a', claim, null, expect.stringContaining('Last good snapshot'))
