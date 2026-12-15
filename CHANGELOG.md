@@ -8,6 +8,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 -   Saving a friendly Dashflows source is limited to 30 changes a minute for each signed-in person.
 -   After a dashboard ownership transfer, the page reloads that dashboard, or returns to the list when the dashboard is no longer visible.
+-   A viewer keeps the team publication library and can still open their own personal dashboards. A personal publication with no reader list is readable by a session with the view grant.
 -   An access-key account report requires `chatflows:update`. A design-only key cannot start one.
 -   A published dashboard is opened through one publication check. Named readers can find a personal or team publication they still belong to. An access key can read a team publication that has no audience, and cannot read a personal publication or a named-reader publication. Personal dashboards are not offered as access-key grants.
 -   In Grasp Dashflows, **Inspect evidence** opens above the visual canvas. You can expand the calculation, review the source rows and close the panel in the editor and preview. The component library closes when the canvas switches to the narrow layout.

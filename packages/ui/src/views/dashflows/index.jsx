@@ -296,9 +296,7 @@ function TeamDashFlows({ published }) {
     if (
         !published &&
         !id &&
-        !hasPermission(
-            'dashflows:personal,dashflows:view,chatflows:view,dashflows:design,dashflows:publish,dashflows:manage,chatflows:update'
-        )
+        !hasPermission('dashflows:design,dashflows:publish,dashflows:manage,chatflows:update')
     )
         return <PublishedDashboards key={team} />
     return (

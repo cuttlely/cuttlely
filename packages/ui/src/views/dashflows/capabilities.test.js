@@ -258,11 +258,20 @@ it('hides the public link when publish is allowed and public share is not', asyn
     expect(screen.queryByRole('option', { name: 'Anyone with the public link' })).toBeNull()
 })
 
-it('keeps a personal-dashboard viewer on the list instead of team publications', async () => {
+it('keeps team publications for a view-only user and links their personal dashboards', async () => {
+    mockGet.mockImplementation(async (url) => {
+        if (url === '/dashflows/publications')
+            return { data: [{ id: 'renewal', title: 'Renewal review', publishedAt: '2026-12-01T00:00:00.000Z' }] }
+        if (url === '/dashflows') return { data: [personal, { ...team, can: { view: false } }] }
+        if (url === '/dashflows/sources') return { data: [] }
+        return { data: [] }
+    })
     open('/dashflows', DashFlows)
-    expect(await screen.findByRole('heading', { name: 'Untitled dashboard' })).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: 'Team dashboards' })).toBeNull()
-    expect(mockGet).not.toHaveBeenCalledWith('/dashflows/publications', expect.anything())
+    expect(await screen.findByRole('heading', { name: 'Team dashboards' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Renewal review/ }).getAttribute('href')).toBe('/dashboards/renewal')
+    expect(mockGet).toHaveBeenCalledWith('/dashflows/publications')
+    expect(screen.getByRole('link', { name: /My dashboard/ }).getAttribute('href')).toBe('/dashflows/mine')
+    expect(screen.queryByRole('link', { name: /Team dashboard/ })).toBeNull()
 })
 
 it('shows the server denial when a dashboard cannot be opened', async () => {

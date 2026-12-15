@@ -42,7 +42,7 @@ const expected: Record<Transport, Record<Visibility, Record<ActorKind, Record<Da
                 refresh: false,
                 publish: false,
                 'manage-access': false,
-                readPublication: false,
+                readPublication: true,
                 report: false
             },
             admin: {
@@ -51,7 +51,7 @@ const expected: Record<Transport, Record<Visibility, Record<ActorKind, Record<Da
                 refresh: false,
                 publish: false,
                 'manage-access': true,
-                readPublication: false,
+                readPublication: true,
                 report: false
             },
             'cross-workspace': {

@@ -1620,6 +1620,45 @@ test('custom dimensions are bounded, portable and retained on rebind', async () 
         assert.throws(() => validateDefinition({ ...definition, cards: [{ ...resized, ...invalid }] }))
 })
 
+test('a personal public link shows no more than the teammate publication and 404s when the link is dropped', async () => {
+    const { displayPublication } = await import('./dashflow-audience.mjs')
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dashflow-public-'))
+    const store = await openDashStore(path.join(dir, 'dash.sqlite'))
+    const draft = await store.save(null, 'team-a', 'creator', { ...definition, visibility: 'personal' })
+    const snapshot = await materialize(draft.definition, harness, async () => result())
+    snapshot.cards[0].rows[0].secret = 'hidden-row'
+    snapshot.cards[0].evidenceRows = [{ secret: 'hidden-evidence' }]
+    await store.settle(draft.id, 'team-a', await store.claim(draft.id, 'team-a'), snapshot, null)
+    const open = await store.publish(draft.id, 'team-a', draft.revision, true, { owner: 'creator' })
+    const teammate = await store.published(draft.id, 'team-a')
+    const shown = displayPublication((await store.publicView(open.publicToken)).publication)
+    const within = (value, allowed) => {
+        if (Array.isArray(value)) {
+            assert.equal(Array.isArray(allowed), true)
+            assert.ok(value.length <= allowed.length)
+            value.forEach((item, index) => within(item, allowed[index]))
+            return
+        }
+        if (value && typeof value === 'object') {
+            for (const key of Object.keys(value)) {
+                assert.equal(Object.hasOwn(allowed, key), true)
+                within(value[key], allowed[key])
+            }
+            return
+        }
+        assert.equal(value, allowed)
+    }
+    within(shown, teammate)
+    assert.equal(JSON.stringify(shown).includes('hidden-row'), false)
+    assert.equal(JSON.stringify(shown).includes('hidden-evidence'), false)
+    assert.equal(shown.definition.harness, undefined)
+    await store.unpublish(draft.id, 'team-a')
+    await assert.rejects(async () => store.publicView(open.publicToken), /not found/i)
+    const replaced = await store.publish(draft.id, 'team-a', draft.revision, true, { owner: 'creator' })
+    assert.notEqual(replaced.publicToken, open.publicToken)
+    await assert.rejects(async () => store.publicView(open.publicToken), /not found/i)
+})
+
 backendTest('visual publication isolates personal drafts and restricts selected readers', async (store) => {
     const d = await store.save(null, 'team-a', 'creator', { ...definition, visibility: 'personal', layout: 'canvas' })
     const claim = await store.claim(d.id, 'team-a')

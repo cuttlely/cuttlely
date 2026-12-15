@@ -132,7 +132,6 @@ async function publicationRead(actor: DashboardActor, access: Access, dashboard:
         if (access.owner || hasAny(access.permissions, VIEW)) return allow()
         return deny(403, 'Forbidden')
     }
-    if (isPersonal(dashboard) && !dashboard.audience && actor.id !== dashboard.owner) return deny(404, 'Dashboard not found.')
     if (!access.owner && !hasAny(access.permissions, VIEW))
         return deny(isPersonal(dashboard) ? 404 : 403, isPersonal(dashboard) ? 'Dashboard not found.' : 'Forbidden')
     if (dashboard.audience) {

@@ -28,10 +28,11 @@ const result = jest.fn(async () => ({
     result: { text: 'Synthetic health', privateMetadata: 'not public' }
 }))
 const access = jest.fn(async () => ({ owner: true, permissions: [] as string[] }))
+const projectDisplay = jest.fn(() => ({ publicMode: 'display', definition: { title: 'Visible' } }))
 jest.mock('../../services/dashflows', () => ({
     runtime: async () => ({
         dashStore: () => store,
-        displayPublication: () => ({ publicMode: 'display', definition: { title: 'Visible' } })
+        displayPublication: (...args: unknown[]) => projectDisplay(...args)
     })
 }))
 jest.mock('../../services/harnesses', () => ({
@@ -143,6 +144,71 @@ it('allows account reports from prepared published region views, never from unpu
     expect(hasPublishedAccount(snapshot, accountId)).toBe(true)
     expect(hasPublishedAccount({ cards: [] }, accountId)).toBe(false)
 })
+it('keeps a personal public link inside the teammate publication and answers 404 when the link is gone', async () => {
+    const teammate = {
+        publishedAt: '2026-12-01T00:00:00.000Z',
+        publicMode: 'display',
+        publicToken: 'hidden-token',
+        definition: {
+            title: 'Renewal',
+            harness: 'private-harness',
+            visibility: 'personal',
+            cards: [{ id: 'total', title: 'Total', kind: 'metric', valueField: 'amount', source: 'pin' }]
+        },
+        snapshot: {
+            refreshedAt: '2026-12-01T00:00:00.000Z',
+            cards: [
+                {
+                    cardId: 'total',
+                    fetchedAt: '2026-12-01T00:00:00.000Z',
+                    evidenceRows: [{ secret: 'hidden-evidence' }],
+                    source: { pin: 'secret-pin' },
+                    rows: [{ amount: 10, secret: 'hidden-row', account_id: accountId }]
+                }
+            ]
+        }
+    }
+    const projected = {
+        publicMode: 'display',
+        definition: { title: 'Renewal', cards: [{ id: 'total', title: 'Total', kind: 'metric', valueField: 'amount' }] },
+        snapshot: { cards: [{ cardId: 'total', rows: [{ amount: 10 }] }] }
+    }
+    projectDisplay.mockImplementation((publication: typeof teammate) => {
+        expect(publication.snapshot.cards[0].rows[0].secret).toBe('hidden-row')
+        return projected
+    })
+    store.publicAccess.mockReturnValue({
+        id: 'demo',
+        workspace: 'team-a',
+        owner: 'owner',
+        visibility: 'personal',
+        publicMode: 'display'
+    })
+    store.publicView.mockReturnValue({
+        workspace: 'team-a',
+        owner: 'owner',
+        draftOnly: 'not-for-the-link',
+        publication: teammate
+    })
+    try {
+        const viewed = await request(server).get('/public/token').expect(200)
+        expect(viewed.body).toEqual(projected)
+        expect(JSON.stringify(viewed.body)).not.toMatch(/hidden-row|hidden-evidence|secret-pin|hidden-token|private-harness|not-for-the-link/)
+        store.publicAccess.mockImplementation(() => {
+            throw Object.assign(new Error('Public dashboard not found.'), { status: 404 })
+        })
+        await request(server).get('/public/revoked-token').expect(404)
+        await request(server).get('/public/replaced-on-republish').expect(404)
+        expect(store.publicView).toHaveBeenCalledTimes(1)
+    } finally {
+        projectDisplay.mockReset()
+        projectDisplay.mockImplementation(() => ({ publicMode: 'display', definition: { title: 'Visible' } }))
+        store.publicAccess.mockReturnValue({ id: 'demo', workspace: 'team-a', owner: 'owner', visibility: 'team' })
+        store.publicView.mockReset()
+        store.publicView.mockImplementation(() => ({ workspace: 'team-a', owner: 'owner', publication }))
+    }
+})
+
 it('answers a busy store with a retryable 409 and the generic public message', async () => {
     store.publicView.mockImplementationOnce(() => {
         throw Object.assign(new Error('database is locked'), { code: 'ERR_SQLITE_ERROR', errcode: 5 })
