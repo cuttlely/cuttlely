@@ -1043,13 +1043,7 @@ export default function VisualStudio(props) {
                     reader.readAsDataURL(file)
                 }}
             />
-            <Drawer
-                anchor='right'
-                open={!!evidence}
-                onClose={() => inspect(null)}
-                sx={{ zIndex: 'modal' }}
-                PaperProps={{ className: 'df-drawer' }}
-            >
+            <Drawer anchor='right' open={!!evidence} onClose={() => inspect(null)} sx={{ zIndex: 'modal' }}>
                 {evidence && !displayOnly && (
                     <EvidencePanel evidence={evidence} harness={draft.harness} canRun={canRun} onClose={() => inspect(null)} />
                 )}

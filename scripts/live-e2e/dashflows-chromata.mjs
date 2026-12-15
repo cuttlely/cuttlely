@@ -304,6 +304,10 @@ async function checkCanvasEvidence() {
     // A drawer behind the full-screen canvas can still pass a visibility assertion.
     await panel.getByText('Calculation and inputs').click({ timeout: 5000 })
     await panel.getByText('6 input rows for this selection').waitFor()
+    // The panel owns its width. A second, narrower drawer can hide Close
+    // even when Playwright can auto-scroll to click it.
+    const paper = page.locator('.MuiDrawer-paper').filter({ has: panel })
+    assert.equal(await paper.evaluate((el) => el.scrollWidth > el.clientWidth + 1), false, 'Evidence must fit the drawer')
     await panel.getByRole('button', { name: 'Close' }).click({ timeout: 5000 })
     await panel.waitFor({ state: 'hidden' })
 }
