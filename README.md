@@ -64,6 +64,8 @@ Node 20+ and Docker
 
 [Get started in 10 minutes](https://cuttlely.com/quickstart/) · [Star on GitHub](https://github.com/cuttlely/cuttlely) · [Already have flows? Bring them over](https://cuttlely.com/flowise/)
 
+**Upcoming** · **2.3.1 shows full currency amounts in Grasp evidence.** Keep compact figures on cards and inspect the amount down to the cent. Choose **Display formatting** to adjust a field without running the query again.
+
 **2.3.0 turns Grasp dashboards into meeting briefs.** Start with renewal risk, churn or action items. Check the evidence behind each figure and copy your notes.
 
 **2.2.1 fixes the Grasp evidence panel.** Open a chart’s calculation and check the source rows without leaving the canvas.
