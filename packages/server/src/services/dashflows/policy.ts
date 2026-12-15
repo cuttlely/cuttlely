@@ -1,0 +1,370 @@
+import { Request, RequestHandler } from 'express'
+import { AppError } from '../../errors/appError'
+import { resolveTeamAccess } from '../../identity/rbac'
+
+/**
+ * Dashboard actions. Add a member here when a later change needs a new check;
+ * every caller should keep using authorizeDashboard instead of an inline grant list.
+ * `session` is the signed-in path. A later change can add a verified key-and-end-user transport
+ * beside it without a second policy.
+ */
+export const DASHBOARD_ACTIONS = ['view', 'edit', 'refresh', 'publish', 'manage-access'] as const
+export type DashboardAction = (typeof DASHBOARD_ACTIONS)[number]
+
+export type WorkspaceGate = DashboardAction | 'review' | 'share' | 'export' | 'sql'
+
+export type DashboardRecordMode = 'draft' | 'published' | 'edit' | 'refresh' | 'publish' | 'manage' | 'archive' | 'status'
+
+export interface DashboardActor {
+    /** Null for an access key that has no end user. Personal dashboards stay invisible to that caller. */
+    id: string | null
+    workspaceId: string
+    permissions?: readonly string[] | null
+}
+
+export interface DashboardSubject {
+    id?: string
+    workspace: string
+    owner: string | null
+    visibility?: string | null
+    /** Anonymous read of a published public link. */
+    publicLink?: boolean
+    /** Publisher recheck for a public account report. */
+    publicReport?: boolean
+    /** Publication requested a public link. */
+    publicShare?: boolean
+}
+
+export interface DashboardDecision {
+    allowed: boolean
+    status: 200 | 403 | 404
+    message: string
+}
+
+const VIEW = ['chatflows:view', 'dashflows:view']
+const EDIT = ['chatflows:update', 'dashflows:design']
+const PUBLISH = ['chatflows:update', 'dashflows:publish']
+const SHARE = ['chatflows:update', 'dashflows:share-public']
+const REVIEW = ['chatflows:update', 'dashflows:design', 'dashflows:publish', 'dashflows:manage']
+const PUBLIC_REPORT = ['chatflows:create', 'chatflows:update', 'agentflows:create']
+const PERSONAL = 'dashflows:personal'
+const MANAGE = 'dashflows:manage'
+
+const GRANTS: Record<DashboardAction, readonly string[]> = {
+    view: VIEW,
+    edit: EDIT,
+    refresh: EDIT,
+    publish: PUBLISH,
+    'manage-access': [MANAGE]
+}
+
+function allow(): DashboardDecision {
+    return { allowed: true, status: 200, message: '' }
+}
+
+function deny(status: 403 | 404, message: string): DashboardDecision {
+    return { allowed: false, status, message }
+}
+
+function grantsOf(value: unknown): string[] {
+    if (Array.isArray(value)) return value.filter((item): item is string => typeof item === 'string')
+    if (typeof value !== 'string' || !value) return []
+    try {
+        const parsed = JSON.parse(value) as unknown
+        if (Array.isArray(parsed)) return grantsOf(parsed)
+    } catch {
+        return value
+            .split(',')
+            .map((item) => item.trim())
+            .filter(Boolean)
+    }
+    return []
+}
+
+function hasAny(grants: readonly string[] | null | undefined, required: readonly string[]): boolean {
+    if (!grants) return false
+    return required.some((permission) => grants.includes(permission))
+}
+
+function isPersonal(dashboard: DashboardSubject | null | undefined): boolean {
+    return dashboard?.visibility === 'personal'
+}
+
+interface Access {
+    owner: boolean
+    permissions: string[] | null
+}
+
+async function loadAccess(actor: DashboardActor): Promise<Access> {
+    if (actor.id === null) return { owner: false, permissions: grantsOf(actor.permissions) }
+    return resolveTeamAccess(actor.id, actor.workspaceId)
+}
+
+function inactive(access: Access): boolean {
+    return !access.owner && access.permissions === null
+}
+
+function personalOwnerAllowed(access: Access, action: DashboardAction): boolean {
+    if (action === 'publish') return false
+    if (access.owner) return true
+    const grants = access.permissions || []
+    if (grants.includes(PERSONAL)) return true
+    if (action === 'view') return hasAny(grants, [...VIEW, ...EDIT, ...PUBLISH, MANAGE])
+    if (action === 'edit' || action === 'refresh') return hasAny(grants, EDIT)
+    return grants.includes(MANAGE)
+}
+
+function workspaceAction(access: Access, action: DashboardAction): boolean {
+    if (access.owner) return true
+    const grants = access.permissions || []
+    if ((action === 'edit' || action === 'refresh') && grants.includes(PERSONAL)) return true
+    return hasAny(grants, GRANTS[action])
+}
+
+/**
+ * One decision for dashboard view, edit, refresh, publish and manage-access.
+ * Pass a null actor for an anonymous public link. Pass id null for an access key with no end user.
+ * Pass a null dashboard for a workspace-level check that is not about one saved dashboard.
+ */
+export async function authorizeDashboard(
+    actor: DashboardActor | null,
+    dashboard: DashboardSubject | null,
+    action: DashboardAction
+): Promise<DashboardDecision> {
+    if (!actor) {
+        if (action === 'view' && dashboard?.publicLink && !isPersonal(dashboard)) return allow()
+        return deny(404, 'Dashboard not found.')
+    }
+    if (!actor.workspaceId) return deny(403, 'Forbidden')
+    if (dashboard && dashboard.workspace !== actor.workspaceId) return deny(404, 'Dashboard not found.')
+    const access = await loadAccess(actor)
+    if (dashboard?.publicReport) {
+        if (isPersonal(dashboard)) return deny(404, 'Dashboard not found.')
+        if (inactive(access)) return deny(403, 'Report access revoked.')
+        if (access.owner || hasAny(access.permissions, PUBLIC_REPORT)) return allow()
+        return deny(403, 'Report access revoked.')
+    }
+    if (actor.id !== null && inactive(access))
+        return deny(isPersonal(dashboard) ? 404 : 403, isPersonal(dashboard) ? 'Dashboard not found.' : 'Forbidden')
+    if (!dashboard) return workspaceAction(access, action) ? allow() : deny(403, 'Forbidden')
+    if (actor.id === null && isPersonal(dashboard)) return deny(404, 'Dashboard not found.')
+    if (isPersonal(dashboard)) {
+        if (action === 'publish' || dashboard.publicShare) return deny(403, 'Only team dashboards can be published.')
+        const owner = !!actor.id && actor.id === dashboard.owner
+        const admin = access.owner || !!access.permissions?.includes(MANAGE)
+        if (owner && personalOwnerAllowed(access, action)) return allow()
+        if (admin && action === 'manage-access') return allow()
+        return deny(404, 'Dashboard not found.')
+    }
+    if (access.owner) return allow()
+    const grants = access.permissions || []
+    if (action === 'publish' && dashboard.publicShare) {
+        if (hasAny(grants, PUBLISH) && hasAny(grants, SHARE)) return allow()
+        return deny(403, 'Forbidden')
+    }
+    if (!hasAny(grants, GRANTS[action])) return deny(403, 'Forbidden')
+    return allow()
+}
+
+export async function authorizeWorkspace(actor: DashboardActor | null, gate: WorkspaceGate): Promise<DashboardDecision> {
+    if (!actor?.workspaceId) return deny(403, 'Forbidden')
+    const access = await loadAccess(actor)
+    if (actor.id !== null && inactive(access)) return deny(403, 'Forbidden')
+    if (access.owner) return allow()
+    const grants = access.permissions || []
+    const allowed =
+        gate === 'view'
+            ? hasAny(grants, VIEW)
+            : gate === 'edit' || gate === 'refresh'
+            ? hasAny(grants, EDIT) || grants.includes(PERSONAL)
+            : gate === 'review'
+            ? hasAny(grants, REVIEW) || grants.includes(PERSONAL)
+            : gate === 'publish'
+            ? hasAny(grants, PUBLISH)
+            : gate === 'share'
+            ? hasAny(grants, SHARE)
+            : gate === 'manage' || gate === 'manage-access'
+            ? grants.includes(MANAGE)
+            : gate === 'export'
+            ? hasAny(grants, VIEW) && grants.includes('dashflows:export')
+            : grants.includes('dashflows:author-sql')
+    return allowed ? allow() : deny(403, 'Forbidden')
+}
+
+/** Team draft lists stay on the review grant set. Personal management does not open those drafts. */
+export async function canReviewTeamDashboards(actor: DashboardActor | null): Promise<boolean> {
+    if (!actor?.workspaceId) return false
+    const access = await loadAccess(actor)
+    if (actor.id !== null && inactive(access)) return false
+    if (access.owner) return true
+    return hasAny(access.permissions, REVIEW)
+}
+
+export function actorFrom(req: Request): DashboardActor {
+    const workspaceId = typeof req.user?.activeWorkspaceId === 'string' ? req.user.activeWorkspaceId : ''
+    const permissions = grantsOf(req.user?.permissions)
+    if (req.user?.apiKeyId || !req.user?.id) return { id: null, workspaceId, permissions }
+    return { id: String(req.user.id), workspaceId, permissions }
+}
+
+async function loadStore(): Promise<any> {
+    const mod = await import('./index')
+    return (await mod.runtime()).dashStore()
+}
+
+async function asHttpError(error: unknown): Promise<unknown> {
+    if (error instanceof AppError) return error
+    try {
+        const { runtime } = await import('./index')
+        const mod = await runtime()
+        if (error instanceof mod.DashFlowError) {
+            const status = (error as { status?: number }).status || 500
+            return new AppError(status, (error as Error).message)
+        }
+    } catch {
+        /* The store module failed to load; the original error still answers the request. */
+    }
+    return error
+}
+
+function rejected(decision: DashboardDecision): AppError | null {
+    if (decision.allowed) return null
+    return new AppError(decision.status, decision.message)
+}
+
+async function authorizeAny(actor: DashboardActor, dashboard: DashboardSubject, actions: DashboardAction[]): Promise<DashboardDecision> {
+    let last = deny(403, 'Forbidden')
+    for (const action of actions) {
+        const decision = await authorizeDashboard(actor, dashboard, action)
+        if (decision.allowed) return decision
+        if (decision.status === 404) return decision
+        last = decision
+    }
+    return last
+}
+
+/** Visibility and ownership for one saved dashboard, then the action policy. */
+export async function enforceDashboardRecord(
+    actor: DashboardActor,
+    workspace: string,
+    id: string,
+    mode: DashboardRecordMode,
+    publicShare = false
+): Promise<void> {
+    const store = await loadStore()
+    if (actor.id === null && typeof store.assertVisible === 'function') await store.assertVisible(id, workspace, null)
+    if (typeof store.accessRecord !== 'function') {
+        if (actor.id !== null && mode !== 'manage' && typeof store.assertVisible === 'function')
+            await store.assertVisible(id, workspace, actor.id)
+        return
+    }
+    const record = await store.accessRecord(id, workspace)
+    const subject: DashboardSubject = { ...record, workspace, publicShare: publicShare && mode === 'publish' }
+    let decision: DashboardDecision
+    if (mode === 'draft') {
+        decision = isPersonal(subject)
+            ? await authorizeDashboard(actor, subject, 'view')
+            : await authorizeAny(actor, subject, ['edit', 'publish', 'manage-access'])
+    } else if (mode === 'archive') {
+        if (isPersonal(subject)) {
+            if (actor.id && actor.id === subject.owner) return
+            throw new AppError(404, 'Dashboard not found.')
+        }
+        decision = await authorizeDashboard(actor, subject, 'publish')
+    } else if (mode === 'status') {
+        decision = await authorizeDashboard(actor, subject, actor.id === null ? 'view' : 'edit')
+    } else if (mode === 'published') {
+        decision = await authorizeDashboard(actor, subject, 'view')
+    } else if (mode === 'manage') {
+        decision = await authorizeDashboard(actor, subject, 'manage-access')
+    } else if (mode === 'refresh') {
+        decision = await authorizeDashboard(actor, subject, 'refresh')
+    } else if (mode === 'publish') {
+        decision = await authorizeDashboard(actor, subject, 'publish')
+    } else {
+        decision = await authorizeDashboard(actor, subject, 'edit')
+    }
+    const error = rejected(decision)
+    if (error) throw error
+}
+
+export function guardDashboard(gate: WorkspaceGate, record?: DashboardRecordMode): RequestHandler {
+    return (req, res, next) => {
+        void (async () => {
+            const actor = actorFrom(req)
+            const gateDecision = await authorizeWorkspace(actor, gate)
+            const denied = rejected(gateDecision)
+            if (denied) return next(denied)
+            if (record && req.params.id) {
+                const workspace = typeof req.user?.activeWorkspaceId === 'string' ? req.user.activeWorkspaceId : ''
+                await enforceDashboardRecord(actor, workspace, req.params.id, record, req.body?.public === true)
+            }
+            next()
+        })().catch(async (error) => next(await asHttpError(error)))
+    }
+}
+
+/** Snapshot and draft reads call this on every response, including a repeat read of the same id. */
+export async function recheckDashboardRead(
+    actor: DashboardActor | null,
+    workspace: string,
+    row: { id?: string; owner?: string | null; visibility?: string | null; definition?: { visibility?: string } } | null | undefined,
+    mode: 'draft' | 'published' | 'public' | 'refresh'
+): Promise<void> {
+    if (!row) return
+    let owner = row.owner ?? null
+    let visibility = row.definition?.visibility || row.visibility || null
+    if (owner == null && row.id && mode !== 'public') {
+        try {
+            const store = await loadStore()
+            if (typeof store.accessRecord === 'function') {
+                const meta = await store.accessRecord(row.id, workspace)
+                owner = meta.owner
+                visibility = visibility || meta.visibility
+            }
+        } catch (error) {
+            throw await asHttpError(error)
+        }
+    }
+    const subject: DashboardSubject = {
+        id: row.id,
+        workspace,
+        owner,
+        visibility: visibility || 'team',
+        publicLink: mode === 'public'
+    }
+    const decision =
+        mode === 'draft' && !isPersonal(subject) && actor
+            ? await authorizeAny(actor, subject, ['edit', 'publish', 'manage-access'])
+            : await authorizeDashboard(actor, subject, mode === 'refresh' ? 'refresh' : 'view')
+    const error = rejected(decision)
+    if (error) throw error
+}
+
+/** True when the owner may still run a refresh. A missing owner is not an active member. */
+export async function ownerMayRefresh(
+    workspace: string,
+    owner: string | null | undefined,
+    definition?: { visibility?: string | null } | null
+): Promise<boolean> {
+    if (!owner) return false
+    const decision = await authorizeDashboard(
+        { id: owner, workspaceId: workspace },
+        { workspace, owner, visibility: definition?.visibility || 'team' },
+        'refresh'
+    )
+    return decision.allowed
+}
+
+export async function settleIfAuthorized(
+    store: any,
+    id: string,
+    workspace: string,
+    claim: any,
+    snapshot: unknown,
+    sourceLost = false
+): Promise<any> {
+    const allowed = !sourceLost && (await ownerMayRefresh(workspace, claim?.owner, claim?.definition))
+    if (!allowed) return store.settle(id, workspace, claim, null, 'Refresh authority changed. Last good snapshot retained.')
+    return store.settle(id, workspace, claim, snapshot, null)
+}

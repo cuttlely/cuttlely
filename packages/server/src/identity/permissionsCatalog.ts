@@ -70,6 +70,7 @@ const AUTHENTICATION_KEYS = ['authentication:manage']
 
 const DASHFLOW_KEYS = [
     'dashflows:view',
+    'dashflows:personal',
     'dashflows:design',
     'dashflows:author-sql',
     'dashflows:export',

@@ -48,7 +48,7 @@ const refuse = () => {
     refusals++
     throw new DashFlowError('This refresh was cancelled, replaced or interrupted.', 409)
 }
-const claim = { token: 'lease', revision: 1, definition: { harness: 'synthetic-contract' } }
+const claim = { token: 'lease', revision: 1, owner: 'owner', definition: { harness: 'synthetic-contract' } }
 let settled
 let cachePuts = 0
 const store = {
@@ -124,7 +124,7 @@ stub('../harnesses', {
     contextFor: async () => ({ flowOptions: { appDataSource: {}, workspaceId: 'team-a' }, loadNode: async () => SourceNode }),
     loadHarness: async (name) => (name === './dashflows.mjs' ? { dashStore: () => store, materializeCached, DashFlowError } : bridge)
 })
-stub('../../identity/rbac', { resolveTeamAccess: async () => ({ owner: false, permissions: [] }) })
+stub('../../identity/rbac', { resolveTeamAccess: async () => ({ owner: false, permissions: ['chatflows:update'] }) })
 stub('../../utils/logger', { __esModule: true, default: { warn() {}, info() {}, error() {} } })
 stub('../../settings/runs', {
     isDraining: () => false,

@@ -1,7 +1,7 @@
 import { publicOrigin } from '../../identity/setupCode'
 import { userEmail, sendSmtp, smtpReady } from '../../identity/actionLink'
-import { resolveTeamAccess } from '../../identity/rbac'
 import { applicationSql } from '../../identity/production'
+import { authorizeDashboard } from './policy'
 
 // Owner-only, no custom recipients or dashboard content in outbound mail.
 export async function notifyOwner(id: string, workspace: string, owner: string, definition: any, snapshot: any) {
@@ -22,8 +22,12 @@ export async function notifyOwner(id: string, workspace: string, owner: string, 
         )
     })
     if (definition.delivery === 'threshold' && !exceeded) return
-    const access = await resolveTeamAccess(owner, workspace)
-    if (!access.owner && !access.permissions?.some((p) => ['dashflows:design', 'chatflows:update'].includes(p))) return
+    const access = await authorizeDashboard(
+        { id: owner, workspaceId: workspace },
+        { workspace, owner, visibility: definition.visibility },
+        'refresh'
+    )
+    if (!access.allowed) return
     const to = await userEmail(applicationSql(), owner)
     if (!/^[^@\s,;<>]+@[^@\s,;<>]+$/.test(to)) return
     const link = publicOrigin(process.env.PORT || 3000) + '/dashflows/' + encodeURIComponent(id)

@@ -1288,7 +1288,22 @@ backendTest('team transfer revokes the old snapshot and schedule and requires a 
     await assert.rejects(async () => store.transferOwner(made.id, 'team-a', made.revision, 'third'), /Reload/)
     assert.equal((await store.claim(made.id, 'team-a')).owner, 'second')
     const personal = await store.save(null, 'team-a', 'first', { ...definition, visibility: 'personal' })
-    await assert.rejects(async () => store.transferOwner(personal.id, 'team-a', personal.revision, 'second'), /Only team/)
+    const moved = await store.transferOwner(personal.id, 'team-a', personal.revision, 'second')
+    const claim = await store.claim(personal.id, 'team-a')
+    assert.equal(claim.owner, 'second')
+    await store.cancel(personal.id, 'team-a', claim.token)
+    await assert.rejects(async () => store.publish(personal.id, 'team-a', moved.revision), /team dashboards/i)
+})
+
+backendTest('a discarded refresh keeps the previous snapshot and its refresh time', async (store) => {
+    const draft = await store.save(null, 'team-a', 'owner', definition)
+    const refreshedAt = '2026-01-01T00:00:00.000Z'
+    await store.settle(draft.id, 'team-a', await store.claim(draft.id, 'team-a'), { id: 'kept', refreshedAt, cards: [] }, null)
+    const again = await store.claim(draft.id, 'team-a')
+    await store.settle(draft.id, 'team-a', again, null, 'Refresh authority changed. Last good snapshot retained.')
+    const row = await store.get(draft.id, 'team-a')
+    assert.equal(row.snapshot.id, 'kept')
+    assert.equal(row.snapshot.refreshedAt, refreshedAt)
 })
 
 test('period comparisons use comparable explicit UTC windows and keep evidence for each period', () => {

@@ -159,6 +159,22 @@ A card can nominate a flat output field for a dashboard-wide filter. Cards using
 
 Dashflows adds team permissions for viewing, design, publishing, CSV export and public sharing. Existing dashboard viewers and editors retain the corresponding access through their existing chatflow grants. Grant CSV export explicitly. Choose **Personal** at creation for an owner-only draft, or use **Make personal copy**. A personal draft cannot be published. The creator remains the owner after another designer edits a team dashboard.
 
+### Who can use a dashboard
+
+One policy decides view, edit, refresh, publish and manage-access for interactive sessions, scheduled refresh, delivery, public reads, access-key reports and stored snapshots. An access key with no end user is not a dashboard owner: a personal dashboard answers 404.
+
+| Action        | Personal dashboard                                                                                                                                               | Team dashboard                                                                                                      |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| View          | The owner, including someone whose only dashboard grant is `dashflows:personal`.                                                                                 | `chatflows:view` or `dashflows:view`, or the workspace owner.                                                       |
+| Edit          | The owner.                                                                                                                                                       | `chatflows:update` or `dashflows:design`, or the workspace owner.                                                   |
+| Refresh       | The owner. Every refresh runs as that owner.                                                                                                                     | Same grants as edit. The refresh still runs as the owner.                                                           |
+| Publish       | Nobody. A personal dashboard cannot be published or given a public link.                                                                                         | `chatflows:update` or `dashflows:publish`. A public link also needs `dashflows:share-public` or `chatflows:update`. |
+| Manage access | The owner, the workspace owner, or `dashflows:manage`. That allows listing metadata and transferring ownership. It does not allow reading the personal snapshot. | `dashflows:manage`, or the workspace owner.                                                                         |
+
+`dashflows:personal` is included with `dashflows:view` on the built-in roles, and a migration adds it to existing roles that already have `dashflows:view`. It does not grant team draft, publish or manage rights.
+
+Every team-dashboard viewer sees the owner's data scope. A scheduled refresh, a manual refresh and a refresh when the dashboard is opened stale all run as the owner, so the stored snapshot uses that owner's source access. When each viewer needs a different scope, use a verified-audience publication.
+
 Use **Publication audience** to restrict a flat dataset by an explicit field such as region. Assign allowed values to named team member IDs. Every row must supply the field. Tables must select their exportable columns. Protected reads project permitted rows and displayed fields on the server, including CSV. A named-reader publication refuses anonymous sharing, prepared aggregate packets, unrestricted evidence arrays, and API-key reads. Designers and publishers have draft access to the source data.
 
 To reuse a dashboard design across teams:

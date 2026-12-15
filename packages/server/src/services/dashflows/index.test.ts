@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-const claim = { token: 'lease', revision: 1, definition: { harness: 'synthetic-contract' } }
+const claim = { token: 'lease', revision: 1, owner: 'owner', definition: { harness: 'synthetic-contract' } }
 const store = {
     assertActive: jest.fn(),
     heartbeat: jest.fn(() => true),
@@ -85,9 +85,29 @@ it('keeps last-good data on failure without exposing raw source errors', async (
 it('runs a scheduled refresh as the owner when the due row also names a last editor', async () => {
     store.due.mockReturnValueOnce([{ id: 'dashboard', workspace: 'team-a', owner: 'creator-1', lastEditor: 'editor-2' }] as never[])
     await tickDashflows()
-    expect(access).toHaveBeenCalledTimes(1)
+    expect(access).toHaveBeenCalledTimes(2)
     expect(access).toHaveBeenCalledWith('creator-1', 'team-a')
     expect(track).toHaveBeenCalledTimes(1)
+})
+it('discards a refresh when the owner loses access before settle and denies a later read', async () => {
+    const { authorizeDashboard } = await import('./policy')
+    access.mockReset()
+    access.mockResolvedValueOnce({ owner: false, permissions: ['chatflows:update'] })
+    access.mockResolvedValueOnce({ owner: false, permissions: [] })
+    const kept = { id: 'kept', refreshedAt: '2026-01-01T00:00:00.000Z' }
+    store.settle.mockImplementation((_id: string, _workspace: string, _claim: unknown, snapshot: unknown) => ({
+        snapshot: snapshot || kept
+    }))
+    const result = await refreshDashboard('dashboard', 'team-a')
+    expect(store.settle).toHaveBeenCalledWith('dashboard', 'team-a', claim, null, expect.stringContaining('Last good snapshot'))
+    expect(result.snapshot).toEqual(kept)
+    access.mockResolvedValue({ owner: false, permissions: [] })
+    await expect(
+        authorizeDashboard({ id: 'owner', workspaceId: 'team-a' }, { workspace: 'team-a', owner: 'owner', visibility: 'team' }, 'view')
+    ).resolves.toMatchObject({ allowed: false, status: 403 })
+    await expect(
+        authorizeDashboard({ id: 'owner', workspaceId: 'team-a' }, { workspace: 'team-a', owner: 'owner', visibility: 'personal' }, 'view')
+    ).resolves.toMatchObject({ allowed: false, status: 404 })
 })
 it('rechecks the owner before a scheduled refresh and skips revoked update access', async () => {
     store.due.mockReturnValueOnce([{ id: 'dashboard', workspace: 'team-a', owner: 'owner' }] as never[])

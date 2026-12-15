@@ -3,7 +3,7 @@ import { runtime } from '../../services/dashflows'
 import { dashFlowsEnabled } from '../../services/dashflows/enabled'
 import harnessesService from '../../services/harnesses'
 import { harnessRunRateLimit } from '../../services/harnesses/apiAccess'
-import { resolveTeamAccess } from '../../identity/rbac'
+import { authorizeDashboard } from '../../services/dashflows/policy'
 import { isDraining, isShuttingDown, trackBackgroundRun } from '../../settings/runs'
 import { AppError } from '../../errors/appError'
 import { dashFlowsBusy } from '../../services/dashflows/busy'
@@ -38,13 +38,22 @@ const action =
             )
         }
     }
+const publicationSubject = (view: any) => ({
+    workspace: view.workspace,
+    owner: view.owner,
+    visibility: view.publication?.definition?.visibility || 'team'
+})
+const readPublic = async (view: any) => {
+    const decision = await authorizeDashboard(null, { ...publicationSubject(view), publicLink: true }, 'view')
+    if (!decision.allowed) throw new AppError(decision.status, decision.message)
+}
 const reportAccess = async (view: any) => {
-    const access = await resolveTeamAccess(view.owner, view.workspace)
-    if (
-        !access.owner &&
-        !access.permissions?.some((p: string) => ['chatflows:create', 'chatflows:update', 'agentflows:create'].includes(p))
+    const decision = await authorizeDashboard(
+        { id: view.owner, workspaceId: view.workspace },
+        { ...publicationSubject(view), publicReport: true },
+        'edit'
     )
-        throw new AppError(403, 'Report access revoked.')
+    if (!decision.allowed) throw new AppError(403, 'Report access revoked.')
 }
 export function hasPublishedAccount(snapshot: any, id: string): boolean {
     if (!/^001[A-Za-z0-9]{15}$/.test(id)) return false
@@ -68,7 +77,10 @@ export function hasPublishedAccount(snapshot: any, id: string): boolean {
 router.get(
     '/:token',
     harnessRunRateLimit('read'),
-    action(async (_req, res, _store, view) => res.json(view.publication))
+    action(async (_req, res, _store, view) => {
+        await readPublic(view)
+        return res.json(view.publication)
+    })
 )
 router.post(
     '/:token/accounts/:accountId/report',

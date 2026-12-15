@@ -1,6 +1,7 @@
 import express, { Request } from 'express'
 import request from 'supertest'
 import { setTeamPermissionLookup } from '../../identity/rbac'
+import { setAccessContext } from '../../services/accessKeys/authorization'
 import * as scope from '../../identity/workspaceScope'
 import { auditDashboard } from '../../services/dashflows/audit'
 import { AppError } from '../../errors/appError'
@@ -253,6 +254,40 @@ it('requires the separate SQL-author grant and an interactive session to author 
                 .send({})
         ).status
     ).toBe(403)
+})
+
+it('answers 404 when an access key with no end user asks for a personal dashboard', async () => {
+    const previous = process.env.INBOUND_ACCESS_V2
+    process.env.INBOUND_ACCESS_V2 = 'on'
+    store.assertVisible.mockImplementationOnce(() => {
+        throw new mockDashFlowError('Dashboard not found.', 404)
+    })
+    const key = {
+        apiKeyId: 'key',
+        activeWorkspaceId: 'team-a',
+        permissions: ['chatflows:view', 'chatflows:update', 'dashflows:view', 'dashflows:design']
+    }
+    const server = express()
+    server.use(express.json())
+    server.use((req, _res, next) => {
+        req.user = key as Express.User
+        setAccessContext(req, { id: 'key', workspaceId: 'team-a' } as never)
+        next()
+    })
+    server.use('/dashflows', router)
+    server.use((error: any, _req: Request, res: express.Response, _next: express.NextFunction) =>
+        res.status(error.statusCode || 500).json({ message: error.message })
+    )
+    try {
+        const response = await request(server).get('/dashflows/demo')
+        expect(response.status).toBe(404)
+        expect(response.body.message).toBe('Dashboard not found.')
+        expect(store.assertVisible).toHaveBeenCalledWith('demo', 'team-a', null)
+        expect(store.get).not.toHaveBeenCalled()
+    } finally {
+        if (previous === undefined) delete process.env.INBOUND_ACCESS_V2
+        else process.env.INBOUND_ACCESS_V2 = previous
+    }
 })
 
 it('requires design access to request an assisted dashboard proposal', async () => {

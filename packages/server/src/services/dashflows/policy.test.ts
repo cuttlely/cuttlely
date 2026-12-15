@@ -1,0 +1,144 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { setTeamPermissionLookup } from '../../identity/rbac'
+import { DASHBOARD_ACTIONS, authorizeDashboard, type DashboardAction, type DashboardActor, type DashboardSubject } from './policy'
+
+/**
+ * Session matrix. A later key-and-end-user transport can be added beside 'session'
+ * without changing the personal and team expectations below.
+ */
+const transports = ['session'] as const
+type Transport = (typeof transports)[number]
+type Visibility = 'personal' | 'team'
+type ActorKind = 'owner' | 'member' | 'admin' | 'cross-workspace'
+
+const expected: Record<Transport, Record<Visibility, Record<ActorKind, Record<DashboardAction, boolean>>>> = {
+    session: {
+        personal: {
+            owner: { view: true, edit: true, refresh: true, publish: false, 'manage-access': true },
+            member: { view: false, edit: false, refresh: false, publish: false, 'manage-access': false },
+            admin: { view: false, edit: false, refresh: false, publish: false, 'manage-access': true },
+            'cross-workspace': { view: false, edit: false, refresh: false, publish: false, 'manage-access': false }
+        },
+        team: {
+            owner: { view: true, edit: false, refresh: false, publish: false, 'manage-access': false },
+            member: { view: true, edit: false, refresh: false, publish: false, 'manage-access': false },
+            admin: { view: true, edit: true, refresh: true, publish: true, 'manage-access': true },
+            'cross-workspace': { view: false, edit: false, refresh: false, publish: false, 'manage-access': false }
+        }
+    }
+}
+
+function actorFor(kind: ActorKind): DashboardActor {
+    if (kind === 'admin') return { id: 'admin', workspaceId: 'team-a' }
+    if (kind === 'member') return { id: 'member', workspaceId: 'team-a' }
+    if (kind === 'cross-workspace') return { id: 'owner', workspaceId: 'team-b' }
+    return { id: 'owner', workspaceId: 'team-a' }
+}
+
+function dashboardFor(visibility: Visibility): DashboardSubject {
+    return { id: 'board', workspace: 'team-a', owner: 'owner', visibility }
+}
+
+beforeEach(() => {
+    setTeamPermissionLookup({
+        accessFor: async (userId, workspaceId) => {
+            if (workspaceId !== 'team-a') return { owner: false, permissions: null }
+            if (userId === 'admin') return { owner: true, permissions: [] }
+            if (userId === 'owner') return { owner: false, permissions: ['dashflows:personal', 'dashflows:view'] }
+            if (userId === 'member') return { owner: false, permissions: ['dashflows:view'] }
+            if (userId === 'manage') return { owner: false, permissions: ['dashflows:manage'] }
+            return { owner: false, permissions: [] }
+        }
+    })
+})
+afterEach(() => setTeamPermissionLookup(null))
+
+describe('dashboard permission matrix', () => {
+    describe.each(transports)('%s', (transport) => {
+        describe.each(['personal', 'team'] as const)('%s', (visibility) => {
+            describe.each(['owner', 'member', 'admin', 'cross-workspace'] as const)('%s', (kind) => {
+                it.each(DASHBOARD_ACTIONS)('%s', async (action) => {
+                    const decision = await authorizeDashboard(actorFor(kind), dashboardFor(visibility), action)
+                    expect(decision.allowed).toBe(expected[transport][visibility][kind][action])
+                    if (!decision.allowed && kind === 'cross-workspace') expect(decision.status).toBe(404)
+                    else if (!decision.allowed && visibility === 'personal' && action === 'publish') expect(decision.status).toBe(403)
+                    else if (!decision.allowed && visibility === 'personal') expect(decision.status).toBe(404)
+                })
+            })
+        })
+    })
+})
+
+it('returns 404 for every action when the caller is an access key with no end user', async () => {
+    const actor: DashboardActor = {
+        id: null,
+        workspaceId: 'team-a',
+        permissions: ['chatflows:view', 'chatflows:update', 'dashflows:view', 'dashflows:design', 'dashflows:manage']
+    }
+    for (const action of DASHBOARD_ACTIONS) {
+        const decision = await authorizeDashboard(actor, dashboardFor('personal'), action)
+        expect(decision).toMatchObject({ allowed: false, status: 404 })
+    }
+    const reader: DashboardActor = { id: null, workspaceId: 'team-a', permissions: ['chatflows:view'] }
+    await expect(authorizeDashboard(reader, dashboardFor('team'), 'view')).resolves.toMatchObject({ allowed: true })
+    await expect(authorizeDashboard(reader, dashboardFor('team'), 'edit')).resolves.toMatchObject({ allowed: false, status: 403 })
+    await expect(authorizeDashboard(reader, dashboardFor('personal'), 'view')).resolves.toMatchObject({ allowed: false, status: 404 })
+})
+
+it('keeps team grants on the existing view, edit, publish and share sets', async () => {
+    const grants: Record<string, string[]> = {
+        view: ['dashflows:view'],
+        edit: ['dashflows:design'],
+        update: ['chatflows:update'],
+        release: ['dashflows:publish'],
+        share: ['dashflows:share-public'],
+        manage: ['dashflows:manage']
+    }
+    setTeamPermissionLookup({
+        accessFor: async (userId) => ({ owner: false, permissions: grants[userId] || [] })
+    })
+    const team: DashboardSubject = { workspace: 'team-a', owner: 'someone', visibility: 'team' }
+    const as = (id: string) => ({ id, workspaceId: 'team-a' })
+    await expect(authorizeDashboard(as('view'), team, 'view')).resolves.toMatchObject({ allowed: true })
+    await expect(authorizeDashboard(as('view'), team, 'edit')).resolves.toMatchObject({ allowed: false })
+    await expect(authorizeDashboard(as('edit'), team, 'edit')).resolves.toMatchObject({ allowed: true })
+    await expect(authorizeDashboard(as('edit'), team, 'refresh')).resolves.toMatchObject({ allowed: true })
+    await expect(authorizeDashboard(as('edit'), team, 'publish')).resolves.toMatchObject({ allowed: false })
+    await expect(authorizeDashboard(as('update'), team, 'edit')).resolves.toMatchObject({ allowed: true })
+    await expect(authorizeDashboard(as('update'), team, 'publish')).resolves.toMatchObject({ allowed: true })
+    await expect(authorizeDashboard(as('update'), { ...team, publicShare: true }, 'publish')).resolves.toMatchObject({ allowed: true })
+    await expect(authorizeDashboard(as('release'), team, 'publish')).resolves.toMatchObject({ allowed: true })
+    await expect(authorizeDashboard(as('release'), { ...team, publicShare: true }, 'publish')).resolves.toMatchObject({ allowed: false })
+    await expect(authorizeDashboard(as('share'), { ...team, publicShare: true }, 'publish')).resolves.toMatchObject({ allowed: false })
+    await expect(authorizeDashboard(as('manage'), team, 'manage-access')).resolves.toMatchObject({ allowed: true })
+    await expect(authorizeDashboard(as('manage'), team, 'view')).resolves.toMatchObject({ allowed: false })
+    await expect(authorizeDashboard(as('manage'), dashboardFor('personal'), 'manage-access')).resolves.toMatchObject({ allowed: true })
+    await expect(authorizeDashboard(as('manage'), dashboardFor('personal'), 'view')).resolves.toMatchObject({ allowed: false, status: 404 })
+})
+
+it('denies a disabled or removed owner', async () => {
+    setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: null }) })
+    const owner = { id: 'owner', workspaceId: 'team-a' }
+    await expect(authorizeDashboard(owner, dashboardFor('personal'), 'refresh')).resolves.toMatchObject({ allowed: false, status: 404 })
+    await expect(authorizeDashboard(owner, dashboardFor('team'), 'refresh')).resolves.toMatchObject({ allowed: false, status: 403 })
+})
+
+const roots = [
+    'routes/dashflows/index.ts',
+    'routes/dashflows/public.ts',
+    'services/dashflows/index.ts',
+    'services/dashflows/delivery.ts',
+    'services/accessKeys/dashflowReports.ts'
+]
+const banned = [/requireAnyPermission\s*\(/, /requirePermission\s*\(/, /resolveTeamAccess\s*\(/, /\.assertVisible\s*\(/]
+
+it('routes Dashflows authorization through the policy instead of an inline check', () => {
+    const sourceRoot = path.resolve(__dirname, '../..')
+    for (const relative of roots) {
+        const source = fs.readFileSync(path.join(sourceRoot, relative), 'utf8')
+        for (const pattern of banned) expect(source).not.toMatch(pattern)
+    }
+    const policy = fs.readFileSync(path.join(__dirname, 'policy.ts'), 'utf8')
+    expect(policy).toMatch(/export async function authorizeDashboard/)
+})
