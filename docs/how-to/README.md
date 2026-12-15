@@ -207,6 +207,7 @@ Use **Server Settings → Database → Upgrade storage** to move supported runti
 
 ## Build flows and pipelines
 
+-   [Use the Grasp visual canvas](./dashflows-tutorials.md#your-first-dashboard-on-the-canvas). Ask for a dashboard, [verify renewal risk](./dashflows-tutorials.md#check-the-renewal-total) and [choose an audience](./dashflows.md#sharing-a-snapshot).
 -   [Import the GRASP sales dashboard](./grasp-sales-demo.md). Load Sales overview with six SQL-backed panels and synthetic training data.
 
 -   [Canvas cards](./canvas.md). Chatflows, agentflows and the cards on the canvas, compact or classic.
