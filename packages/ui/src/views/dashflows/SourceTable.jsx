@@ -1,8 +1,15 @@
 import { useState } from 'react'
+import { IconArrowUpRight } from '@tabler/icons-react'
 import PropTypes from 'prop-types'
 import ExecutiveTooltip from './ExecutiveTooltip'
 import { accountIdentity } from './AccountReport'
 import { compactMoney, compareSourceValues, fieldLabel, formatValue, humanColumns } from './presentation'
+
+function tableValue(value, field) {
+    if (!/risk_radar|recorded_risk/.test(field) || !value) return compactMoney(value, field) ?? formatValue(value, field)
+    const level = /^(high|critical)/i.test(value) ? 'df-risk-high' : /^moderate/i.test(value) ? 'df-risk-moderate' : ''
+    return <span className={'df-risk-pill ' + level}>{formatValue(value, field)}</span>
+}
 
 export default function SourceTable({ rows, selectedColumns, onAccount, card, snapshot, limit = 100 }) {
     const [sort, setSort] = useState(null)
@@ -42,27 +49,15 @@ export default function SourceTable({ rows, selectedColumns, onAccount, card, sn
                                                 onClick={() => onAccount(row, index)}
                                                 aria-label={'Inspect ' + fieldLabel(key) + ' ' + formatValue(row[key], key)}
                                             >
-                                                {compactMoney(row[key], key) ?? formatValue(row[key], key)} ↗
+                                                {tableValue(row[key], key)} <IconArrowUpRight aria-hidden='true' size={14} />
                                             </button>
                                         </ExecutiveTooltip>
                                     ) : onAccount && key === 'account_name' && accountIdentity(row) ? (
                                         <button className='df-account-link' onClick={() => onAccount(row, index)}>
-                                            {formatValue(row[key], key)} ↗
+                                            {formatValue(row[key], key)} <IconArrowUpRight aria-hidden='true' size={14} />
                                         </button>
-                                    ) : /risk_radar|recorded_risk/.test(key) && row[key] ? (
-                                        <span
-                                            className={`df-risk-pill ${
-                                                /^high/i.test(row[key])
-                                                    ? 'df-risk-high'
-                                                    : /^moderate/i.test(row[key])
-                                                    ? 'df-risk-moderate'
-                                                    : ''
-                                            }`}
-                                        >
-                                            {formatValue(row[key], key)}
-                                        </span>
                                     ) : (
-                                        compactMoney(row[key], key) ?? formatValue(row[key], key)
+                                        tableValue(row[key], key)
                                     )}
                                 </td>
                             ))}

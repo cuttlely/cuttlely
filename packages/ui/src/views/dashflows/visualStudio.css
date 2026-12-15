@@ -607,3 +607,28 @@
         padding: 0 5px;
     }
 }
+.vs .df-account-link svg {
+    vertical-align: middle;
+}
+.vs .df-account-link:has(.df-risk-pill) {
+    border: none;
+}
+.vs .df-risk-pill {
+    color: var(--df-ink);
+    font-size: 12px;
+}
+.vs .df-risk-pill::before {
+    content: '';
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--df-muted);
+    margin-right: 6px;
+}
+.vs .df-risk-high::before {
+    background: #f55776;
+}
+.vs .df-risk-moderate::before {
+    background: #e89b30;
+}
