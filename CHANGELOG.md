@@ -12,7 +12,16 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 -   Tar reach guard freezes the approved `tar` / `node-pre-gyp` / `cmake-js` reachability facts (#708, #709, #711).
 
+## [2.1.5] - 2026-12-14
+
+### Fixed
+
+-   In Grasp Dashflows, **Add card** and **Edit with AI** now accept the same chart request. The harness’s default model can reuse a measure and its filters or find an approved source. Answer follow-up questions in place and keep the checked chart visible in the draft. [Add a chart in your own words](https://cuttlely.com/docs/how-to/dashflows/#add-a-chart-in-your-own-words).
+-   Chart preview tooltips no longer block the add button. Revenue fields display as currency, and Grasp checks for a specific at-risk amount before showing regional exposure.
+
 ### Changed
+
+-   Source installs log whether SQLite uses a prebuilt binary (#719).
 
 -   The root `pnpm.overrides` drops `canvas` (`"canvas": "-"`); it was only an unbuilt optional peer of jsdom that nothing imports, and it pulled `@mapbox/node-pre-gyp` into installs (#707).
 
@@ -1444,7 +1453,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.1.4...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.1.5...HEAD
+[2.1.5]: https://github.com/cuttlely/cuttlely/compare/v2.1.4...v2.1.5
 [2.1.4]: https://github.com/cuttlely/cuttlely/compare/v2.1.3...v2.1.4
 [2.1.3]: https://github.com/cuttlely/cuttlely/compare/v2.1.2...v2.1.3
 [2.1.2]: https://github.com/cuttlely/cuttlely/compare/v2.1.1...v2.1.2

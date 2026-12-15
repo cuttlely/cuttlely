@@ -30,7 +30,14 @@ const source = {
     ],
     params: []
 }
-const legacy = { ...source, name: 'sales', specialist: 'analyst', bindingIndex: 1, columns: [], purpose: 'Bookings' }
+const legacy = {
+    ...source,
+    name: 'sales',
+    specialist: 'analyst',
+    bindingIndex: 1,
+    columns: [] as typeof source.columns,
+    purpose: 'Bookings'
+}
 const mockEngine = {
     describeAggregate: jest.fn(() => ({ field: 'acv', operation: 'SUM', alias: 'sum_acv' })),
     DashFlowError: class extends Error {
@@ -478,4 +485,110 @@ it.each([
     await expect(suggestFileDesign({ columns: source.columns, question: 'Design a dashboard', harness: 'fixture' }, 'A')).rejects.toThrow(
         /selected columns/
     )
+})
+
+describe('one-card intent', () => {
+    const question = 'Add a donut graph of revenue at risk by region'
+    const page = {
+        title: 'Renewal risk',
+        cards: [
+            {
+                title: 'At-risk ACV',
+                source: legacy.key,
+                hash: legacy.hash,
+                params: { window: 'private-window' },
+                aggregateSql: 'SELECT SUM(acv) AS sum_acv FROM source'
+            }
+        ]
+    }
+    const single = { mode: 'card', question, page, harness: 'fixture' }
+    const layout = { title: 'Risk', cards: [{ ...plan, kind: 'donut', title: 'At-risk ACV by region' }] }
+    function answers(...replies: any[]) {
+        const ask = jest.fn()
+        replies.forEach((reply) => ask.mockResolvedValueOnce(JSON.stringify(reply)))
+        ;(chatModelAsk as jest.Mock).mockResolvedValue(ask)
+        return ask
+    }
+    const originalRead = mockEngine.executeSpecialistTool.getMockImplementation()!
+    const originalMaterialize = mockEngine.materialize.getMockImplementation()!
+    beforeEach(() => {
+        ;(withDatasetVersions as jest.Mock).mockResolvedValue(teamHarness)
+        jest.spyOn(mockEngine, 'catalog').mockReturnValue([{ ...legacy, purpose: 'Only at-risk renewals', columns: source.columns }])
+        mockEngine.executeSpecialistTool.mockImplementation(async () => ({
+            rows: [{ region: 'Private example', acv: 325 }],
+            _cuttlelyTraceSql: 'private'
+        }))
+        mockEngine.materialize.mockImplementation(async () => ({ cards: [{ rows: [{ region: 'North', sum_acv: '325' }] }] }))
+    })
+    afterEach(() => {
+        mockEngine.executeSpecialistTool.mockImplementation(originalRead)
+        mockEngine.materialize.mockImplementation(originalMaterialize)
+        jest.restoreAllMocks()
+    })
+    it('requests a business decision before touching any data when the window is ambiguous', async () => {
+        const clarification = 'Should I use the next 7, 30 or 90 days?'
+        answers({ clarification })
+        expect(await proposeDashboard(single, 'A')).toEqual({ clarification })
+        expect(mockEngine.executeSpecialistTool).not.toHaveBeenCalled()
+    })
+    it('does not pass off total sales as risk, even if the chart title says risk', async () => {
+        jest.spyOn(mockEngine, 'catalog').mockReturnValue([{ ...legacy, columns: source.columns }])
+        answers({ sources: [{ source: 0 }], kind: 'donut' }, layout)
+        expect(await proposeDashboard(single, 'A')).toMatchObject({ clarification: expect.stringMatching(/at-risk amount/) })
+        expect(mockEngine.materialize).not.toHaveBeenCalled()
+    })
+    it('carries an inferred chart across a layout that omitted its optional display type', async () => {
+        answers({ sources: [{ source: 0 }], kind: 'donut' }, { title: 'Revenue at risk', cards: [plan] })
+        expect(await proposeDashboard({ ...single, question: 'What share of revenue at risk belongs to each region?' }, 'A')).toMatchObject(
+            { definition: { cards: [{ kind: 'donut' }] } }
+        )
+    })
+    it('keeps an empty source from becoming a blank chart', async () => {
+        mockEngine.materialize.mockResolvedValueOnce({ cards: [{ rows: [] }] })
+        answers({ sources: [{ source: 0 }], kind: 'donut' }, layout)
+        expect(await proposeDashboard(single, 'A')).toMatchObject({ clarification: expect.stringMatching(/no rows/) })
+    })
+    it('keeps the exact measure and inputs, using the default model without showing rows, SQL or input values', async () => {
+        const ask = answers({ reuse: 0, kind: 'donut' }, layout)
+        expect(await proposeDashboard(single, 'A')).toMatchObject({
+            definition: {
+                cards: [
+                    {
+                        kind: 'donut',
+                        params: page.cards[0].params,
+                        aggregateSql: 'SELECT region, SUM(acv) AS sum_acv FROM source GROUP BY region'
+                    }
+                ]
+            },
+            previews: [{ rows: [{ region: 'North', sum_acv: '325' }] }]
+        })
+        expect(mockEngine.executeSpecialistTool).toHaveBeenCalledWith(
+            'fixture',
+            'analyst',
+            'sales',
+            page.cards[0].params,
+            expect.anything()
+        )
+        expect(mockEngine.executeSpecialistTool).toHaveBeenCalledTimes(1)
+        expect(JSON.stringify(ask.mock.calls)).not.toMatch(/private-window|Private example|SELECT SUM|team-model/)
+        expect(JSON.parse(ask.mock.calls[0][0][1].content).page.cards[0].title).toBe('At-risk ACV')
+        expect((chatModelAsk as jest.Mock).mock.calls.every(([model]) => model.credential === 'team-model')).toBe(true)
+    })
+    it('routes additions from Edit with AI to a checked preview without a second submission', async () => {
+        answers({ addCard: true }, { sources: [{ source: 0 }], kind: 'donut' }, layout)
+        expect(await proposeDashboard({ ...editRequest, question, page }, 'A')).toMatchObject({
+            definition: { cards: [{ kind: 'donut' }] },
+            previews: [{ count: 1 }]
+        })
+    })
+    it('cannot reuse stale or unauthorized bindings, or change a pinned sum into a count', async () => {
+        await expect(proposeDashboard(single, 'B')).rejects.toMatchObject({ statusCode: 404 })
+        answers({ reuse: 0, kind: 'donut' })
+        await expect(
+            proposeDashboard({ ...single, page: { ...page, cards: [{ ...page.cards[0], hash: 'old' }] } }, 'A')
+        ).rejects.toMatchObject({ statusCode: 409 })
+        expect(mockEngine.executeSpecialistTool).not.toHaveBeenCalled()
+        answers({ reuse: 0, kind: 'donut' }, { ...layout, cards: [{ ...layout.cards[0], operation: 'COUNT' }] })
+        await expect(proposeDashboard(single, 'A')).rejects.toMatchObject({ statusCode: 422 })
+    })
 })

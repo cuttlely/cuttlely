@@ -1,4 +1,4 @@
-# Cuttlely FAQ (2.1.4)
+# Cuttlely FAQ (2.1.5)
 
 **CUTTLELY — Native Agentic Application Platform.** The Anatomy of Intelligence. Cuttlely is open source under Apache-2.0.
 
@@ -17,6 +17,8 @@ Open **SQWD** and select **Check again**. The status cards show service readines
 ## What can I build with Grasp Dashflows?
 
 Dashflows is on by default in Cuttlely 2.1. Administrators manage it under **Server Settings → Advanced**. An existing explicit off setting stays off. [Dashflows settings](./docs/how-to/dashflows.md#getting-started).
+
+On a harness dashboard, choose **Add card** or **Edit with AI** and describe the chart. For example, ask for a donut chart of revenue at risk by region. Check the preview, then choose **Add to dashboard**. [How the preview works](./docs/how-to/dashflows.md#add-a-chart-in-your-own-words).
 
 Use tested sources for charts, tables and key metrics. Create a dashboard with a visual wizard or ask the AI designer for a draft and review its changes. Publish a snapshot for the team and let readers inspect the records behind each figure. [Dashflows tutorials](./docs/how-to/dashflows-tutorials.md).
 

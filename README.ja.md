@@ -28,10 +28,10 @@ Chromata は、Cuttlely 2.0.0 以降の基盤となるスケーラブルなネ�
 Node.js **20 以降**と、**インストール済みで起動中の Docker** が必要です。
 
 ```bash
-npx cuttlely@2.1.4 start
+npx cuttlely@2.1.5 start
 ```
 
-[http://localhost:43117](http://localhost:43117) を開きます。npm CLI は同じバージョンの Docker イメージを起動します。データは `cuttlely-data` ボリュームに保存され、コンテナー内では `/var/cuttlely` にあります。`npx cuttlely@2.1.4 logs` を実行し、一回限りのセットアップリンクを開いて、名前、メールアドレス、パスワードを入力すると、最初のアカウントを作成できます。停止するには `npx cuttlely@2.1.4 stop` を実行します。同じ `start` コマンドを再実行すると、保存したデータで再開できます。パスワードハッシュ（`hash-password > owner.hash`）を使う最初のオーナーの設定は、以下の設定ガイドを参照してください。
+[http://localhost:43117](http://localhost:43117) を開きます。npm CLI は同じバージョンの Docker イメージを起動します。データは `cuttlely-data` ボリュームに保存され、コンテナー内では `/var/cuttlely` にあります。`npx cuttlely@2.1.5 logs` を実行し、一回限りのセットアップリンクを開いて、名前、メールアドレス、パスワードを入力すると、最初のアカウントを作成できます。停止するには `npx cuttlely@2.1.5 stop` を実行します。同じ `start` コマンドを再実行すると、保存したデータで再開できます。パスワードハッシュ（`hash-password > owner.hash`）を使う最初のオーナーの設定は、以下の設定ガイドを参照してください。
 
 [設定の詳細とコンテナーでの起動方法（英語）](./docs/how-to/self-host.md) · [GRASP の営業ダッシュボードを試す（英語）](./docs/how-to/grasp-sales-demo.md)
 
@@ -63,6 +63,8 @@ npx cuttlely start
 Node 20+ と Docker
 
 [10 分で始める](https://cuttlely.com/quickstart/) · [GitHub でスターを付ける](https://github.com/cuttlely/cuttlely) · [フローをお持ちですか？持ち込めます](https://cuttlely.com/flowise/)
+
+**2.1.5 では、Dashflows でカードを追加するときに同じ手順を繰り返す問題を修正します。** 作りたいグラフを一度説明するだけで、承認済みのデータでプレビューし、ダッシュボードに追加できます。
 
 **2.1.4 では、解約と契約更新のレポート作成をガイドし、ワークスペースを刷新します。** 作業別にツールを探し、SQWD でサービスの状態を確認し、保存が中断したダッシュボードを復元できます。
 
@@ -108,7 +110,7 @@ Node 20+ と Docker
 
 **1.7.6 では、インポートしたエージェントチームの検証とローカルユーザーの管理を改善しました。** **Import & verify** は保存済みクエリの日付・期間・数値のテスト値を安全に選び、未公開の harness は最初の Publish 前に試せます。**User Management** にはパスワード再設定リンク、Disable/Reactivate、**View team access** が加わりました。保留中の招待は正しい状態で表示され、再招待せずにチームのロールを変更できます。[インポートと検証](./docs/how-to/import-verify.md) · [ユーザーとチームの管理](./docs/how-to/users-without-authkit.md)。 [モデルの費用見積もり](./docs/reference/model-list.md)には Together AI Kimi K3 の現在の標準料金を反映しました。
 
-最新の安定版は **2.1.4** です。イメージ `2.1.4` を指定するか、`cuttlely@2.1.4` をインストールしてください。[2.1.4 のリリースノート](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.4) · [変更履歴](./CHANGELOG.md)。
+最新の安定版は **2.1.5** です。イメージ `2.1.5` を指定するか、`cuttlely@2.1.5` をインストールしてください。[2.1.5 のリリースノート](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.5) · [変更履歴](./CHANGELOG.md)。
 
 **1.7.0 はセキュリティ例外リリースです。以前のバージョンからアップグレードする場合は、作業が必要です。** データベース、暗号化キー、設定をバックアップし、ブラウザー管理から締め出されないように、デプロイ前に[オペレーターの指定と復旧](./docs/how-to/instance-operator.md)を読んでください。ホストログのワンタイムコードによる申請、`CUTTLELY_INSTANCE_OPERATOR`、アクセスキーの適用が既定でオフのままであることなど、チェックリストの全体は[アップグレード時の注意](./docs/upgrading.md)（「1.7.0 security-exception upgrade」の節）と[変更履歴](./CHANGELOG.md)にあります。セットアップコードが作成するのは最初のアカウントだけで、ホスト側のローカルサインインがあらかじめオンになっている必要があります（Docker と `npx cuttlely start` は既定でオンにします）。このコードでサービスを設定したり、インスタンスオペレーターを指定したりはできません。[サインイン](./docs/how-to/sign-in.md) · [最初の 10 分](#your-first-10-minutes)。
 
@@ -342,7 +344,7 @@ Harness Prime が質問を分けました。`baker` が注文の値段を出し�
     まだ何も出ませんか？まだ起動中です。数秒後にもう一度コマンドを実行してください。ホスト側でサインインがオンになっていない場合は、[サインイン](./docs/how-to/sign-in.md)を参照してください。
 
 3. リンクを開いてアカウントを作ります。パスワードは 8 文字以上で、小文字、大文字、数字、記号をそれぞれ含める必要があります。サインインした状態で **Chatflows** が開きます。これで作成されるのは最初のアカウントだけで、インスタンスオペレーターは指定されません。オペレーターの CLAIM は後で別の手順として行います：[インスタンスオペレーターを指定する](./docs/how-to/instance-operator.md)。
-4. ホームページのダッシュボードを作ります。**Grasp → Open Dashflows** を開きます。クラシックなサイドバーでは **Dashflows** を選びます。[Grasp Dashflows のチュートリアル](./docs/how-to/dashflows-tutorials.md)に従い、**Sales reporting rows** データセットを用意し、地域別の棒グラフを追加して、地域を開いて案件を確認します。チュートリアルはホームページと同じ 5 件の架空の案件を使い、記録されたゼロも含みます。
+4. ホームページのダッシュボードを作ります。**Grasp → Open Dashflows** を開きます。クラシックなサイドバーでは **Dashflows** を選びます。[Grasp Dashflows のチュートリアル](./docs/how-to/dashflows-tutorials.md)に従い、**Sales reporting rows** データセットを用意し、地域別の棒グラフを追加して、地域を開いて案件を確認します。チュートリアルはホームページと同じ 5 件の架空の案件を使い、記録されたゼロも含みます。ハーネスを使うダッシュボードでは、[**Add card**](./docs/how-to/dashflows.md#add-a-chart-in-your-own-words) を選び、作りたいグラフを説明すると、承認済みのデータでプレビューを確認できます。
 5. PostgreSQL がまだない場合はデモを試します。**Chatflows** に **Try the demo** カードが表示されています。**Add a model key** を選び、**OpenAI API** を選んで名前を付け、キーを貼り付けて **Add** を選びます。キーは暗号化して保存されます。次に **Try the demo** を選ぶと、用意されたカスタマーケアチームがチャットを開いた状態で開きます。最初のスターター質問（エスプレッソマシンの配送遅れについての苦情）を選びます。Run カードには、Harness Prime がカスタマーとオペレーションのスペシャリストに作業を送り、続いてポリシースペシャリストに送る様子が表示され、答えには判断、顧客への返信、アクション、根拠が書かれています。データはすべて架空のものです。各ステップと、同じカードにあるパン屋のクイックスタートは [Try the demo](./docs/how-to/try-the-demo.md) で説明しています。
 
     ![最初のスターター質問のあとのカスタマーケアチームのチャット。Run カードには、Harness Prime が customer、operations、policy の順に作業を送り、どれも done になったことが表示されています。判断では、遅れは Larkfield Home の責任とされ、送料の返金、2026-10-08 に届く Express での再発送、リコール、ストアクレジット、Customer Care Lead からの電話が示されています。](./docs/images/try-the-demo/customer-care-run.png)

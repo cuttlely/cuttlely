@@ -41,6 +41,20 @@ export const journeys = {
     'Weekly business review': 'Show performance, week-over-week trends and outstanding next steps.',
     'Explore my data': 'Suggest complementary metrics and breakdowns from the available sources, including an evidence table.'
 }
+// Place an addition in the first free slot without moving hand-positioned cards.
+export function cardPosition(cards) {
+    const width = (c) => c.width || (c.size === 'full' ? 860 : c.size === 'wide' ? 580 : 360)
+    const xs = [0, ...cards.map((c) => c.x + width(c) + 32)].sort((a, b) => a - b)
+    const ys = [0, ...cards.map((c) => c.y + (c.height || 448) + 32)].sort((a, b) => a - b)
+    for (const limit of [856, 5000])
+        for (const y of ys)
+            for (const x of xs) {
+                if (x > limit || y > 5000) continue
+                if (cards.every((c) => x >= c.x + width(c) + 32 || x + 392 <= c.x || y >= c.y + (c.height || 448) + 32 || y + 480 <= c.y))
+                    return { x, y }
+            }
+    return { x: 0, y: 0 }
+}
 export function arrange(cards, page) {
     const group = cards.filter((c) => (c.page || PAGE) === page)
     const width = (c) => c.width || (c.size === 'full' ? 860 : c.size === 'wide' ? 580 : 360)

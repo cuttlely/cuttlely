@@ -28,10 +28,10 @@ Chromata is the scalable native agent harness at the foundation of Cuttlely 2.0.
 With Node.js **20 or newer** and **Docker installed and running**:
 
 ```bash
-npx cuttlely@2.1.4 start
+npx cuttlely@2.1.5 start
 ```
 
-Open [http://localhost:43117](http://localhost:43117). The npm CLI launches the same-version Docker image. Data stays in the `cuttlely-data` volume at `/var/cuttlely` inside the container. Run `npx cuttlely@2.1.4 logs`, open the one-time setup link, and enter your name, email and password to create the first account. Stop with `npx cuttlely@2.1.4 stop`; run the same `start` command to resume with your saved data. For first-owner setup from a password hash (`hash-password > owner.hash`), see the setup guide below.
+Open [http://localhost:43117](http://localhost:43117). The npm CLI launches the same-version Docker image. Data stays in the `cuttlely-data` volume at `/var/cuttlely` inside the container. Run `npx cuttlely@2.1.5 logs`, open the one-time setup link, and enter your name, email and password to create the first account. Stop with `npx cuttlely@2.1.5 stop`; run the same `start` command to resume with your saved data. For first-owner setup from a password hash (`hash-password > owner.hash`), see the setup guide below.
 
 [Setup details and container alternative](./docs/how-to/self-host.md) · [Try the GRASP sales dashboard](./docs/how-to/grasp-sales-demo.md)
 
@@ -63,6 +63,8 @@ npx cuttlely start
 Node 20+ and Docker
 
 [Get started in 10 minutes](https://cuttlely.com/quickstart/) · [Star on GitHub](https://github.com/cuttlely/cuttlely) · [Already have flows? Bring them over](https://cuttlely.com/flowise/)
+
+**2.1.5 fixes the Dashflows add-card loop.** Describe a chart once, preview it against approved data and add it to your dashboard.
 
 **2.1.4 adds guided churn and renewal reports and a redesigned workspace.** Find the tools for each task, check service health in SQWD and recover interrupted dashboard saves.
 
@@ -108,7 +110,7 @@ Node 20+ and Docker
 
 **1.7.6 improves imported agent teams and local user administration.** **Import & verify** chooses safe date, calendar and numeric samples for saved queries, and you can test an unpublished harness before its first Publish. **User Management** adds password reset links, Disable/Reactivate controls and **View team access**. Pending invitations show their real status and their team role can be changed without inviting the person again. [Import and verify](./docs/how-to/import-verify.md) · [Manage users and teams](./docs/how-to/users-without-authkit.md). [Model cost estimates](./docs/reference/model-list.md) include the current Together AI Kimi K3 standard rates.
 
-Latest stable is **2.1.4**. Pin image `2.1.4` or install `cuttlely@2.1.4`. [2.1.4 release notes](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.4) · [Changelog](./CHANGELOG.md).
+Latest stable is **2.1.5**. Pin image `2.1.5` or install `cuttlely@2.1.5`. [2.1.5 release notes](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.5) · [Changelog](./CHANGELOG.md).
 
 **1.7.0 is a security-exception release. If you're upgrading from an earlier version, it needs action.** Back up the database, encryption key and settings, then read [operator onboarding and recovery](./docs/how-to/instance-operator.md) before you deploy, so you don't lock yourself out of browser administration. The full checklist, including the host-log claim, `CUTTLELY_INSTANCE_OPERATOR`, and access-key enforcement staying off by default, is in [Upgrade warnings](./docs/upgrading.md) (section "1.7.0 security-exception upgrade") and the [changelog](./CHANGELOG.md). The setup code creates only the first account, and only when local sign-in is already on at the host (Docker and `npx cuttlely start` turn this on by default). It cannot configure the service, and it does not designate the instance operator. [Sign in](./docs/how-to/sign-in.md) · [Your first 10 minutes](#your-first-10-minutes).
 
@@ -319,7 +321,7 @@ You need Docker, one model key, and a read-only PostgreSQL connection for the pr
     Nothing yet? It is still starting. Run the command again in a few seconds. `npx cuttlely logs` shows the boot log when you need to see why (Compose: `docker compose logs cuttlely`). If sign-in is not on at the host, see [Sign in](./docs/how-to/sign-in.md).
 
 3. Open the link and create your account. The password needs at least 8 characters, including a lowercase letter, an uppercase letter, a digit and a special character. You are signed in and land on **Chatflows**. This creates only that first account; it does not designate the instance operator. Claiming the operator is a later, separate step: [Designate the instance operator](./docs/how-to/instance-operator.md).
-4. Build the homepage dashboard. Open **Grasp → Open Dashflows**. In the classic sidebar choose **Dashflows**. Follow the [Grasp Dashflows tutorials](./docs/how-to/dashflows-tutorials.md): prepare the **Sales reporting rows** dataset, add the regional bar chart, and open a region to inspect its deals. The tutorial uses the same five synthetic deals as the homepage, including the recorded zero.
+4. Build the homepage dashboard. Open **Grasp → Open Dashflows**. In the classic sidebar choose **Dashflows**. Follow the [Grasp Dashflows tutorials](./docs/how-to/dashflows-tutorials.md): prepare the **Sales reporting rows** dataset, add the regional bar chart, and open a region to inspect its deals. The tutorial uses the same five synthetic deals as the homepage, including the recorded zero. On a harness dashboard, [choose **Add card**](./docs/how-to/dashflows.md#add-a-chart-in-your-own-words) and describe a chart to preview it against approved data.
 5. Or try the demo when you do not have PostgreSQL yet. **Chatflows** shows a **Try the demo** card while you have no chatflows. Once a flow is saved, that card shows only under **Harness · Agent Team**. Select **Add a model key**, choose **OpenAI API**, give it a name, paste the key, and select **Add**. The key is stored encrypted. Then select **Try the demo**: a ready-made customer care team opens with its chat open. Select the first starter question, a complaint about a late espresso machine. The run card shows Harness Prime sending the work to customer and operations at the same time, then to policy once operations has finished, and the answer gives the decision, the reply to the customer, the actions and the evidence. All the data is made up. [Try the demo](./docs/how-to/try-the-demo.md) shows each step, and the bakery quickstart on the same card.
 
     ![The customer care team's chat after the first starter question. The run card says Harness Prime sent work to customer, operations and policy, each done, and the decision says the delay is Larkfield Home's fault, with a shipping refund, an Express reship arriving 2026-10-08, a recall, a store credit and a call from the Customer Care Lead.](./docs/images/try-the-demo/customer-care-run.png)

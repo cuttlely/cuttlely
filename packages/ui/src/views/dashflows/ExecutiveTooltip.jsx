@@ -20,6 +20,8 @@ export default function ExecutiveTooltip({ card, row, snapshot, children }) {
         <Tooltip
             arrow
             enterDelay={150}
+            disableInteractive={!snapshot}
+            placement={snapshot ? 'bottom' : 'top'}
             describeChild
             componentsProps={{
                 tooltip: {
@@ -55,7 +57,7 @@ export default function ExecutiveTooltip({ card, row, snapshot, children }) {
                     {snapshot?.source?.pin && <small>Source · {snapshot.source.pin}</small>}
                     {snapshot?.source?.observation?.last && <small>Data through {String(snapshot.source.observation.last)}</small>}
                     {snapshot?.fetchedAt && <small>Snapshot refreshed {new Date(snapshot.fetchedAt).toLocaleString()}</small>}
-                    <span className='df-tooltip-action'>Click to explore evidence →</span>
+                    {snapshot && <span className='df-tooltip-action'>Click to explore evidence →</span>}
                 </div>
             }
         >

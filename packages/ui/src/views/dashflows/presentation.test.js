@@ -62,3 +62,9 @@ it('formats compact currency with raw precision at unit boundaries', () => {
     expect(compactMoney(3, 'churn_count')).toBeNull()
     expect(exactMoney('-12000.5', 'total_arr')).toBe('-$12,000.50')
 })
+
+it('formats at-risk revenue as currency and keeps counts and percentages numeric', () => {
+    expect(compactMoney('1520000', 'sum_revenue_at_risk')).toBe('$1.5m')
+    expect(compactMoney(3, 'count_revenue_at_risk')).toBeNull()
+    expect(compactMoney(33, 'revenue_pct')).toBeNull()
+})

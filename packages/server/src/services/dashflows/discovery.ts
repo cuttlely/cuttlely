@@ -84,7 +84,7 @@ export type Selection = { item: any; params: Record<string, unknown> }
 
 // Rank locally before sending a bounded inventory. Repeated specialist bindings
 // must not crowd out less common queries on large harnesses.
-export function shortlist(items: any[], question: string) {
+export function shortlist(items: any[], question: string, includeFields = false) {
     const words = (s: string) =>
         s
             .toLowerCase()
@@ -95,7 +95,9 @@ export function shortlist(items: any[], question: string) {
         .map((item) => {
             const name = words([item.displayName, item.name].join(' '))
             const description = words(String(item.purpose || ''))
+            const fields = includeFields ? words(item.columns.map((c: any) => c.name).join(' ')) : []
             const score =
+                tokens.reduce((s, t) => s + (fields.includes(t) ? 3 : 0), 0) +
                 tokens.reduce((s, t) => s + (name.includes(t) ? 5 : description.includes(t) ? 1 : 0), 0) +
                 (name.includes('dash') || name.includes('dashboard') ? 3 : 0)
             return { item, score }
@@ -113,14 +115,23 @@ export function shortlist(items: any[], question: string) {
     return candidates
 }
 
-export function inventory(candidates: any[]) {
-    let budget = 39000
+export function inventory(candidates: any[], includeFields = false) {
+    let budget = includeFields ? 32000 : 39000
     const sources = []
     for (const item of candidates) {
         const entry: { source: number; [key: string]: unknown } = {
             source: sources.length,
             name: String(item.displayName || item.name).slice(0, 120),
             specialist: String(item.specialist).slice(0, 80),
+            ...(includeFields
+                ? {
+                      fields: item.columns
+                          .slice(0, 32)
+                          .map((c: any) => c.name)
+                          .join(', ')
+                          .slice(0, 400)
+                  }
+                : {}),
             purpose: String(item.purpose || '').slice(0, 190),
             parameters: item.params.map((p: any) => ({
                 name: p.name,
