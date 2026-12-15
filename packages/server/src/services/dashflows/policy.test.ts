@@ -129,7 +129,9 @@ const roots = [
     'routes/dashflows/public.ts',
     'services/dashflows/index.ts',
     'services/dashflows/delivery.ts',
-    'services/accessKeys/dashflowReports.ts'
+    'services/accessKeys/dashflowReports.ts',
+    'services/accessKeys/routes.ts',
+    'services/accessKeys/management.ts'
 ]
 const banned = [/requireAnyPermission\s*\(/, /requirePermission\s*\(/, /resolveTeamAccess\s*\(/, /\.assertVisible\s*\(/]
 
@@ -138,7 +140,16 @@ it('routes Dashflows authorization through the policy instead of an inline check
     for (const relative of roots) {
         const source = fs.readFileSync(path.join(sourceRoot, relative), 'utf8')
         for (const pattern of banned) expect(source).not.toMatch(pattern)
+        if (relative === 'services/accessKeys/routes.ts' || relative === 'services/accessKeys/management.ts') {
+            expect(source).toMatch(/authorizeDashboard/)
+            expect(source).not.toMatch(/hasAnyPermission\(\s*req\s*,\s*'chatflows:view'\s*\)/)
+        }
     }
+    const guard = fs.readFileSync(path.join(sourceRoot, 'services/accessKeys/routes.ts'), 'utf8')
+    const branch = guard.slice(guard.indexOf("root === 'dashflows' && parts[1]"))
+    expect(branch.indexOf('authorizeDashboard')).toBeGreaterThan(-1)
+    expect(branch.indexOf('authorizeDashboard')).toBeLessThan(branch.indexOf('store.get'))
+    expect(branch.indexOf('authorizeDashboard')).toBeLessThan(branch.indexOf('resolveHarnessFlow'))
     const policy = fs.readFileSync(path.join(__dirname, 'policy.ts'), 'utf8')
     expect(policy).toMatch(/export async function authorizeDashboard/)
 })

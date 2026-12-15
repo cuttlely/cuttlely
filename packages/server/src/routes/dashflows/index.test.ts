@@ -22,6 +22,8 @@ class mockDashFlowError extends Error {
 }
 const store = {
     assertVisible: jest.fn(),
+    accessRecord: jest.fn(async () => ({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'team' })),
+    archive: jest.fn(async () => ({ id: 'demo', revision: 2 })),
     transferOwner: jest.fn(),
     listPublications: jest.fn(() => []),
     status: jest.fn(() => ({ refreshing: true, refreshProgress: { phase: 'views', completed: 12, total: 20 } })),
@@ -254,6 +256,43 @@ it('requires the separate SQL-author grant and an interactive session to author 
                 .send({})
         ).status
     ).toBe(403)
+})
+
+it('lets a personal owner transfer and archive, and lets an admin archive, without returning the private definition', async () => {
+    const ownerId = '00000000-0000-4000-8000-000000000002'
+    const lookup = jest.spyOn(scope, 'readWorkspaceUserByUserId').mockResolvedValue([{ workspaceId: 'team-a', status: 'active' }] as never)
+    store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'editor', visibility: 'personal' })
+    setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: ['dashflows:personal'] }) })
+    store.transferOwner.mockResolvedValue({
+        id: 'demo',
+        revision: 5,
+        definition: { title: 'Private', cards: [{ source: 'secret-source' }] },
+        snapshot: { cards: [] }
+    })
+    try {
+        const transferred = await request(app(editor)).post('/dashflows/demo/owner').send({ owner: ownerId, revision: 4 })
+        expect(transferred.status).toBe(200)
+        expect(transferred.body).toEqual({ id: 'demo', revision: 5, owner: ownerId })
+        expect(JSON.stringify(transferred.body)).not.toContain('secret-source')
+        const archived = await request(app(editor)).post('/dashflows/demo/archive').send({ archived: true, revision: 4 })
+        expect(archived.status).toBe(200)
+        expect(store.archive).toHaveBeenCalledWith('demo', 'team-a', 4, true)
+        store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'personal' })
+        setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: ['dashflows:manage'] }) })
+        store.archive.mockClear()
+        expect((await request(app(editor)).post('/dashflows/demo/archive').send({ archived: true, revision: 4 })).status).toBe(200)
+        setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: ['dashflows:publish'] }) })
+        store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'personal' })
+        store.archive.mockClear()
+        expect((await request(app(editor)).post('/dashflows/demo/archive').send({ archived: true, revision: 4 })).status).toBe(404)
+        expect(store.archive).not.toHaveBeenCalled()
+        store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'team' })
+        setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: ['dashflows:publish'] }) })
+        expect((await request(app(editor)).post('/dashflows/demo/archive').send({ archived: true, revision: 4 })).status).toBe(200)
+    } finally {
+        lookup.mockRestore()
+        store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'team' })
+    }
 })
 
 it('answers 404 when an access key with no end user asks for a personal dashboard', async () => {

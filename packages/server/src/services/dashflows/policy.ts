@@ -11,7 +11,7 @@ import { resolveTeamAccess } from '../../identity/rbac'
 export const DASHBOARD_ACTIONS = ['view', 'edit', 'refresh', 'publish', 'manage-access'] as const
 export type DashboardAction = (typeof DASHBOARD_ACTIONS)[number]
 
-export type WorkspaceGate = DashboardAction | 'review' | 'share' | 'export' | 'sql'
+export type WorkspaceGate = DashboardAction | 'review' | 'share' | 'export' | 'sql' | 'archive'
 
 export type DashboardRecordMode = 'draft' | 'published' | 'edit' | 'refresh' | 'publish' | 'manage' | 'archive' | 'status'
 
@@ -184,7 +184,9 @@ export async function authorizeWorkspace(actor: DashboardActor | null, gate: Wor
             : gate === 'share'
             ? hasAny(grants, SHARE)
             : gate === 'manage' || gate === 'manage-access'
-            ? grants.includes(MANAGE)
+            ? grants.includes(MANAGE) || grants.includes(PERSONAL)
+            : gate === 'archive'
+            ? hasAny(grants, PUBLISH) || grants.includes(MANAGE) || grants.includes(PERSONAL)
             : gate === 'export'
             ? hasAny(grants, VIEW) && grants.includes('dashflows:export')
             : grants.includes('dashflows:author-sql')
@@ -266,11 +268,10 @@ export async function enforceDashboardRecord(
             ? await authorizeDashboard(actor, subject, 'view')
             : await authorizeAny(actor, subject, ['edit', 'publish', 'manage-access'])
     } else if (mode === 'archive') {
-        if (isPersonal(subject)) {
-            if (actor.id && actor.id === subject.owner) return
-            throw new AppError(404, 'Dashboard not found.')
-        }
-        decision = await authorizeDashboard(actor, subject, 'publish')
+        // Personal archive follows manage-access: the owner or an admin. Team archive stays on publish.
+        decision = isPersonal(subject)
+            ? await authorizeDashboard(actor, subject, 'manage-access')
+            : await authorizeDashboard(actor, subject, 'publish')
     } else if (mode === 'status') {
         decision = await authorizeDashboard(actor, subject, actor.id === null ? 'view' : 'edit')
     } else if (mode === 'published') {

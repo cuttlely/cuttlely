@@ -21,6 +21,7 @@ class MockDashFlowError extends Error {
 }
 const mockDashStore = {
     assertVisible: jest.fn(),
+    accessRecord: undefined as jest.Mock | undefined,
     status: jest.fn(() => ({ refreshing: false })),
     get: jest.fn(() => ({ revision: 1, definition: { harness: 'draft' } })),
     published: jest.fn(() => ({ definition: { harness: 'published' }, snapshot: { accounts: ['account'] } }))
@@ -161,6 +162,8 @@ beforeEach(() => {
     mockGrants.clear()
     mockConsume.mockClear()
     mockPublishedAccount = true
+    mockDashStore.accessRecord = undefined
+    mockDashStore.get.mockClear()
     mockMetadataUpdate.mockClear()
     mockOwnerPermissions = ['chatflows:view', 'chatflows:update']
     mockOwnerStatus = 'active'
@@ -1114,6 +1117,36 @@ it('accepts uppercase flow UUIDs from a lead body', async () => {
     ).toBe(200)
     expect(seen).toEqual([id])
     expect(mockConsume).toHaveBeenCalledTimes(1)
+})
+
+it('answers 404 for a personal dashboard before reading it or resolving its harness', async () => {
+    const previousRollout = process.env.INBOUND_ACCESS_V2
+    process.env.INBOUND_ACCESS_V2 = 'on'
+    mockDashStore.accessRecord = jest.fn(async () => ({
+        id: 'dashboard',
+        workspace: 'one',
+        owner: 'person',
+        visibility: 'personal'
+    }))
+    mockDashStore.get.mockClear()
+    mockDashStore.published.mockClear()
+    mockKeys.set('fixture-token', key({ scopes: ['dashflow:report', 'harness:run'], allResources: true }))
+    const app = express()
+    app.use('/api/v1', accessKeyRouteGuard, (_req, res) => res.json({ ok: true }))
+    app.use((error: any, _req: Request, res: express.Response, _next: express.NextFunction) =>
+        res.status(error.statusCode || 500).json({ message: error.message })
+    )
+    try {
+        const response = await request(app).post('/api/v1/dashflows/dashboard/refresh').set('Authorization', 'Bearer fixture-token')
+        expect(response.status).toBe(404)
+        expect(response.body.message).toBe('Dashboard not found.')
+        expect(mockDashStore.get).not.toHaveBeenCalled()
+        expect(mockDashStore.published).not.toHaveBeenCalled()
+    } finally {
+        mockDashStore.accessRecord = undefined
+        if (previousRollout === undefined) delete process.env.INBOUND_ACCESS_V2
+        else process.env.INBOUND_ACCESS_V2 = previousRollout
+    }
 })
 
 it('lets an authorized key read refresh status with view permission alone', async () => {

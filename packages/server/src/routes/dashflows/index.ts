@@ -49,7 +49,7 @@ const publishRecord = guardDashboard('publish', 'publish')
 const share = guardDashboard('share')
 const manageRecord = guardDashboard('manage-access', 'manage')
 const refreshRecord = guardDashboard('refresh', 'refresh')
-const archiveRecord = guardDashboard('publish', 'archive')
+const archiveRecord = guardDashboard('archive', 'archive')
 const action =
     (fn: (req: Request, res: Response, workspace: string) => Promise<unknown>) =>
     async (req: Request, res: Response, next: NextFunction) => {
@@ -297,7 +297,7 @@ router.post(
             throw new AppError(400, 'Choose an active member of this team.')
         const row = await (await runtime()).dashStore().transferOwner(req.params.id, ws, req.body.revision, owner)
         await auditDashboard(req, ws, req.params.id, 'transfer-owner')
-        return res.json(row)
+        return res.json({ id: row?.id || req.params.id, revision: row?.revision, owner })
     })
 )
 router.post(

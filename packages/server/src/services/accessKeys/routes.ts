@@ -10,6 +10,7 @@ import { normalizeApiPath } from '../../identity/apiGate'
 import { accessData } from './data'
 import { accessContext, authenticateRequest, authorizeKey, flowResource } from './authorization'
 import { Operation } from './policy'
+import { authorizeDashboard } from '../dashflows/policy'
 
 /**
  * Defense in depth for workspace APIs. Public flow transports do their resource resolution in their own middleware.
@@ -109,6 +110,16 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
             const mod = await runtime()
             try {
                 const store = mod.dashStore()
+                if (typeof store.accessRecord === 'function') {
+                    const meta = await store.accessRecord(parts[1], key.workspaceId)
+                    const report = parts[2] === 'accounts' && parts[4] === 'report'
+                    const decision = await authorizeDashboard(
+                        { id: null, workspaceId: key.workspaceId, permissions: key.permissions },
+                        { id: parts[1], workspace: key.workspaceId, owner: meta.owner, visibility: meta.visibility },
+                        !read && !report ? 'refresh' : 'view'
+                    )
+                    if (!decision.allowed) throw new AppError(decision.status, decision.message)
+                }
                 if (read) {
                     if (parts[2] === 'refresh-status') await store.status(parts[1], key.workspaceId)
                     else await store.published(parts[1], key.workspaceId)
