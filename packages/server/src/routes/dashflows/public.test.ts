@@ -1,12 +1,21 @@
 import express from 'express'
 import request from 'supertest'
 const accountId = '001000000000000AAA'
-const publication = {
+const publication: {
+    definition: { harness: string }
+    snapshot: { cards: Array<{ rows: Array<{ account_id: string; account_name: string }> }> }
+    publicMode?: string
+} = {
     definition: { harness: 'test-harness' },
     snapshot: { cards: [{ rows: [{ account_id: accountId, account_name: 'Synthetic company' }] }] }
 }
 const store = {
-    publicAccess: jest.fn(() => ({ id: 'demo', workspace: 'team-a', owner: 'owner', visibility: 'team' })),
+    publicAccess: jest.fn((): { id: string; workspace: string; owner: string; visibility: string; publicMode?: string | null } => ({
+        id: 'demo',
+        workspace: 'team-a',
+        owner: 'owner',
+        visibility: 'team'
+    })),
     publicView: jest.fn(() => ({ workspace: 'team-a', owner: 'owner', publication })),
     reservePublicReport: jest.fn(() => 'slot'),
     attachPublicReport: jest.fn(),
@@ -97,16 +106,23 @@ it('rechecks publisher permissions and restricts result reads to this public lin
     })
     await request(server).get('/public/token/reports/report-one').expect(404)
 })
-it('hides a personal public token before the publication or harness is loaded', async () => {
-    store.publicAccess.mockReturnValue({ id: 'demo', workspace: 'team-a', owner: 'owner', visibility: 'personal' })
+it('serves a personal display link and refuses its reports before the publication is loaded', async () => {
+    store.publicAccess.mockReturnValue({
+        id: 'demo',
+        workspace: 'team-a',
+        owner: 'owner',
+        visibility: 'personal',
+        publicMode: 'display'
+    })
     try {
-        await request(server).get('/public/token').expect(404)
-        await request(server).post(`/public/token/accounts/${accountId}/report`).expect(404)
-        await request(server).get('/public/token/reports/report-one').expect(404)
+        await request(server).post(`/public/token/accounts/${accountId}/report`).expect(403)
+        await request(server).get('/public/token/reports/report-one').expect(403)
         expect(store.publicView).not.toHaveBeenCalled()
         expect(harnesses.getHarness).not.toHaveBeenCalled()
         expect(start).not.toHaveBeenCalled()
         expect(result).not.toHaveBeenCalled()
+        const viewed = await request(server).get('/public/token').expect(200)
+        expect(viewed.body).toEqual({ publicMode: 'display', definition: { title: 'Visible' } })
     } finally {
         store.publicAccess.mockReturnValue({ id: 'demo', workspace: 'team-a', owner: 'owner', visibility: 'team' })
     }
@@ -137,15 +153,20 @@ it('answers a busy store with a retryable 409 and the generic public message', a
 })
 
 it('serves only the projected payload and blocks report start and polling for a display link', async () => {
-    const view = { workspace: 'team-a', owner: 'owner', publication: { ...publication, publicMode: 'display' } }
-    store.publicView.mockReturnValueOnce(view).mockReturnValueOnce(view).mockReturnValueOnce(view)
-    const response = await request(server).get('/public/token').expect(200)
-    expect(response.body).toEqual({ publicMode: 'display', definition: { title: 'Visible' } })
-    await request(server)
-        .post('/public/token/accounts/' + accountId + '/report')
-        .expect(403)
-    await request(server).get('/public/token/reports/report-one').expect(403)
-    expect(store.reservePublicReport).not.toHaveBeenCalled()
-    expect(start).not.toHaveBeenCalled()
-    expect(result).not.toHaveBeenCalled()
+    store.publicAccess.mockReturnValue({ id: 'demo', workspace: 'team-a', owner: 'owner', visibility: 'team', publicMode: 'display' })
+    store.publicView.mockReturnValueOnce({ workspace: 'team-a', owner: 'owner', publication: { ...publication, publicMode: 'display' } })
+    try {
+        const response = await request(server).get('/public/token').expect(200)
+        expect(response.body).toEqual({ publicMode: 'display', definition: { title: 'Visible' } })
+        await request(server)
+            .post('/public/token/accounts/' + accountId + '/report')
+            .expect(403)
+        await request(server).get('/public/token/reports/report-one').expect(403)
+        expect(store.publicView).toHaveBeenCalledTimes(1)
+        expect(store.reservePublicReport).not.toHaveBeenCalled()
+        expect(start).not.toHaveBeenCalled()
+        expect(result).not.toHaveBeenCalled()
+    } finally {
+        store.publicAccess.mockReturnValue({ id: 'demo', workspace: 'team-a', owner: 'owner', visibility: 'team' })
+    }
 })

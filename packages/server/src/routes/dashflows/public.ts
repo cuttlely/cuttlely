@@ -23,6 +23,7 @@ const action =
             const store = (await runtime()).dashStore()
             if (typeof store.publicAccess !== 'function') throw new AppError(404, 'Public dashboard not found.')
             const meta = await store.publicAccess(req.params.token)
+            if (kind === 'report' && meta.publicMode === 'display') throw new AppError(403, 'This link is view-only.')
             const subject = { workspace: meta.workspace, owner: meta.owner, visibility: meta.visibility || 'team' }
             const decision =
                 kind === 'view'
@@ -31,8 +32,8 @@ const action =
             if (!decision.allowed) throw new AppError(decision.status, decision.message)
             const view = await store.publicView(req.params.token)
             await harnessesService.getHarness(view.publication.definition.harness, view.workspace)
-            if (view.publication.publicMode === 'display') {
-                if (req.route.path !== '/:token') throw new AppError(403, 'This link is view-only.')
+            if (meta.publicMode === 'display' || view.publication.publicMode === 'display') {
+                if (kind !== 'view') throw new AppError(403, 'This link is view-only.')
                 return res.json((await runtime()).displayPublication(view.publication))
             }
             await fn(req, res, store, view)

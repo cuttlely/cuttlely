@@ -2,7 +2,6 @@ import { accessRollout } from '../../services/accessKeys/rollout'
 import { accessContext, completeAccessKeyAdmission } from '../../services/accessKeys/authorization'
 import { bearerDashboardReport, bearerDashboardResult } from '../../services/accessKeys/dashflowReports'
 import express, { Request, Response, NextFunction } from 'express'
-import { requireAnyPermission } from '../../identity/rbac'
 import { listActiveWorkspaceMembers, readWorkspaceUserByUserId, requireWorkspaceIdFromReq } from '../../identity/workspaceScope'
 import {
     actorFrom,
@@ -13,7 +12,8 @@ import {
     guardRecord,
     recheckDashboardRead,
     authorizeDashboard,
-    memberMayOwnPersonal
+    memberMayOwnPersonal,
+    readPublication
 } from '../../services/dashflows/policy'
 import { harnessRunRateLimit } from '../../services/harnesses/apiAccess'
 import { WorkspaceUserStatus } from '../../database/entities/identity/enums'
@@ -175,7 +175,11 @@ router.get(
 router.put(
     '/designer-settings',
     interactive,
-    requireAnyPermission('dashflows:manage'),
+    (req, res, next) => {
+        void authorizeDashboard(actorFrom(req), null, 'manage-access')
+            .then((decision) => (decision.allowed ? next() : next(new AppError(decision.status, decision.message))))
+            .catch(next)
+    },
     action(async (req, res, ws) => {
         const { name, label, description } = req.body
         if (
@@ -283,18 +287,26 @@ router.post('/:id/accounts/:accountId/report', editRecord, harnessRunRateLimit('
 router.get('/:id/reports/:runId', viewRecord, harnessRunRateLimit('read'), bearerDashboardResult)
 router.get(
     '/:id/published',
-    viewRecord,
+    (req, res, next) => (req.user?.apiKeyId ? viewRecord(req, res, next) : next()),
     action(async (req, res, ws) => {
-        const result = await (await runtime()).dashStore().published(req.params.id, ws)
-        await recheckDashboardRead(actorFrom(req), ws, { id: req.params.id, ...result }, 'published')
+        const mod = await runtime()
+        const result = req.user?.apiKeyId
+            ? await mod.dashStore().published(req.params.id, ws)
+            : await readPublication(actorFrom(req), ws, req.params.id)
+        if (req.user?.apiKeyId) {
+            await recheckDashboardRead(actorFrom(req), ws, { id: req.params.id, ...result }, 'published')
+            if (result.definition.audience) {
+                const scoped = mod.readerPublication(result, null)
+                if (!scoped) throw new AppError(403, 'This account has no access to this publication.')
+                await harnessesService.getHarness(scoped.definition.harness, ws)
+                await completeAccessKeyAdmission(req)
+                res.setHeader('Cache-Control', 'no-store')
+                return res.json(scoped)
+            }
+        }
         await harnessesService.getHarness(result.definition.harness, ws)
         await completeAccessKeyAdmission(req)
         res.setHeader('Cache-Control', 'no-store')
-        if (result.definition.audience) {
-            const scoped = (await runtime()).readerPublication(result, req.user?.apiKeyId ? null : req.user?.id)
-            if (!scoped) throw new AppError(403, 'This account has no access to this publication.')
-            return res.json(scoped)
-        }
         return res.json(result)
     })
 )
@@ -320,15 +332,12 @@ router.get(
 )
 router.get(
     '/:id/cards/:cardId/export',
-    guardDashboard('export', 'published'),
+    (req, res, next) => (req.user?.apiKeyId ? next(new AppError(403, 'Sign in to export this card.')) : next()),
+    guardDashboard('export'),
     action(async (req, res, ws) => {
-        if (req.user?.apiKeyId) throw new AppError(403, 'Sign in to export this card.')
-        const publication = await (await runtime()).dashStore().published(req.params.id, ws)
-        await recheckDashboardRead(actorFrom(req), ws, { id: req.params.id, ...publication }, 'published')
+        const publication = await readPublication(actorFrom(req), ws, req.params.id)
         await harnessesService.getHarness(publication.definition.harness, ws)
-        const scoped = publication.definition.audience ? (await runtime()).readerPublication(publication, req.user!.id) : publication
-        if (!scoped) throw new AppError(403, 'This account has no access to this publication.')
-        const csv = publishedCardCsv(scoped, req.params.cardId, req.query)
+        const csv = publishedCardCsv(publication, req.params.cardId, req.query)
         await auditDashboard(req, ws, req.params.id, 'export')
         return res.attachment('dashboard-card.csv').type('text/csv').send(csv)
     })

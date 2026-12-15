@@ -2,6 +2,7 @@ import { Request, RequestHandler } from 'express'
 import { AppError } from '../../errors/appError'
 import { builtInPermissionKeys } from '../../identity/builtInRoles'
 import { resolveTeamAccess } from '../../identity/rbac'
+import { listActiveWorkspaceMembers } from '../../identity/workspaceScope'
 
 /**
  * Dashboard actions. Add a member here when a later change needs a new check;
@@ -147,7 +148,7 @@ export async function authorizeDashboard(
     action: DashboardAction
 ): Promise<DashboardDecision> {
     if (!actor) {
-        if (action === 'view' && dashboard?.publicLink && !isPersonal(dashboard)) return allow()
+        if (action === 'view' && dashboard?.publicLink) return allow()
         return deny(404, 'Dashboard not found.')
     }
     if (!actor.workspaceId) return deny(403, 'Forbidden')
@@ -164,8 +165,13 @@ export async function authorizeDashboard(
     if (!dashboard) return workspaceAction(access, action) ? allow() : deny(403, 'Forbidden')
     if (actor.id === null && isPersonal(dashboard)) return deny(404, 'Dashboard not found.')
     if (isPersonal(dashboard)) {
-        if (action === 'publish' || dashboard.publicShare) return deny(403, 'Only team dashboards can be published.')
         const owner = !!actor.id && actor.id === dashboard.owner
+        if (action === 'publish') {
+            if (!owner) return deny(404, 'Dashboard not found.')
+            const grants = grantsForPersonal(access)
+            if (!hasAny(grants, PUBLISH) || (dashboard.publicShare && !hasAny(grants, SHARE))) return deny(403, 'Forbidden')
+            return allow()
+        }
         const admin = access.owner || !!access.permissions?.includes(MANAGE)
         if (owner && personalOwnerAllowed(access, action)) return allow()
         if (admin && action === 'manage-access') return allow()
@@ -186,17 +192,57 @@ export interface DashboardCapabilities {
     edit: boolean
     refresh: boolean
     publish: boolean
+    publicShare: boolean
     manageAccess: boolean
+}
+
+/** A public link needs the share grant. On a personal dashboard only the owner can hold it. */
+export async function mayPublicShare(actor: DashboardActor | null, dashboard: DashboardSubject | null): Promise<boolean> {
+    if (!actor?.id || !dashboard) return false
+    const access = await loadAccess(actor)
+    if (inactive(access)) return false
+    if (isPersonal(dashboard)) {
+        if (actor.id !== dashboard.owner) return false
+        return hasAny(grantsForPersonal(access), SHARE)
+    }
+    if (access.owner) return true
+    return hasAny(access.permissions, SHARE)
 }
 
 /** Caller capabilities for one dashboard the caller is already allowed to see. */
 export async function dashboardCapabilities(actor: DashboardActor, dashboard: DashboardSubject): Promise<DashboardCapabilities> {
     const names = { view: 'view', edit: 'edit', refresh: 'refresh', publish: 'publish', 'manage-access': 'manageAccess' } as const
-    const can = { view: false, edit: false, refresh: false, publish: false, manageAccess: false }
+    const can = { view: false, edit: false, refresh: false, publish: false, publicShare: false, manageAccess: false }
     for (const action of DASHBOARD_ACTIONS) {
         can[names[action]] = (await authorizeDashboard(actor, dashboard, action)).allowed
     }
+    can.publicShare = await mayPublicShare(actor, dashboard)
     return can
+}
+
+/**
+ * The only session path into a published snapshot.
+ * Draft view stays separate and owner-only for a personal dashboard.
+ * A named reader must still be an active workspace member, and must still be on the publication.
+ */
+export async function readPublication(actor: DashboardActor, workspace: string, id: string): Promise<any> {
+    if (!actor.id) throw new AppError(403, 'Sign in to read this publication.')
+    const store = await loadStore()
+    const publication = await store.published(id, workspace)
+    const access = await loadAccess(actor)
+    if (inactive(access)) throw new AppError(403, 'Forbidden')
+    const audience = publication?.definition?.audience
+    if (audience) {
+        if (!access.owner && !hasAny(access.permissions, VIEW)) throw new AppError(403, 'This account has no access to this publication.')
+        const members = await listActiveWorkspaceMembers(workspace)
+        const active = members.some((member) => member.id === actor.id)
+        const { runtime } = await import('./index')
+        const scoped = active ? (await runtime()).readerPublication(publication, actor.id) : null
+        if (!scoped) throw new AppError(403, 'This account has no access to this publication.')
+        return scoped
+    }
+    if (access.owner || hasAny(access.permissions, VIEW)) return publication
+    throw new AppError(403, 'Forbidden')
 }
 
 export async function authorizeWorkspace(actor: DashboardActor | null, gate: WorkspaceGate): Promise<DashboardDecision> {

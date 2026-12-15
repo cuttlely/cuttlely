@@ -10,10 +10,25 @@ jest.mock('../../utils/logger', () => ({ __esModule: true, default: { warn: jest
 
 jest.mock('../../services/dashflows/audit', () => ({ auditDashboard: jest.fn() }))
 
-const published = jest.fn((_id: string, workspace: string) => {
-    if (workspace !== 'team-a') throw new AppError(404, 'Dashboard not found.')
-    return { definition: { harness: 'synthetic-contract' }, snapshot: { id: 'stored-data' } }
+const mockActiveMembers = jest.fn(async () => [
+    { id: 'viewer', name: 'Viewer' },
+    { id: 'editor', name: 'Editor' }
+])
+jest.mock('../../identity/workspaceScope', () => {
+    const actual = jest.requireActual('../../identity/workspaceScope')
+    return {
+        ...actual,
+        listActiveWorkspaceMembers: (...args: unknown[]) => mockActiveMembers(...(args as [])),
+        readWorkspaceUserByUserId: jest.fn(async () => [{ workspaceId: 'team-a', status: 'active' }])
+    }
 })
+
+const published = jest.fn(
+    (_id: string, workspace: string): { definition: { harness: string; audience?: unknown }; snapshot: { id: string } } => {
+        if (workspace !== 'team-a') throw new AppError(404, 'Dashboard not found.')
+        return { definition: { harness: 'synthetic-contract' }, snapshot: { id: 'stored-data' } }
+    }
+)
 const startRefresh = jest.fn(async (id: string, _workspace: string, _preferCache = false) => ({ id, refreshing: true }))
 class mockDashFlowError extends Error {
     constructor(message: string, public status = 400) {
@@ -52,11 +67,23 @@ const store = {
     history: jest.fn(async () => []),
     list: jest.fn((): ListedDashboard[] => []),
     listAll: jest.fn((): ListedDashboard[] => []),
-    publish: jest.fn(),
+    publish: jest.fn(async () => ({ id: 'demo' })),
     unpublish: jest.fn()
 }
 jest.mock('../../services/dashflows', () => ({
-    runtime: async () => ({ dashStore: () => store, DashFlowError: mockDashFlowError, validAudience: () => true }),
+    runtime: async () => ({
+        dashStore: () => store,
+        DashFlowError: mockDashFlowError,
+        validAudience: () => true,
+        readerPublication: (
+            publication: { definition?: { audience?: { readers?: Array<{ userId: string }> } } },
+            userId: string | null
+        ) => {
+            const readers = publication.definition?.audience?.readers
+            if (!readers) return publication
+            return readers.some((reader) => reader.userId === userId) ? { ...publication, scoped: true } : null
+        }
+    }),
     startDashboardRefresh: (id: string, workspace: string, preferCache: boolean) => startRefresh(id, workspace, preferCache),
     saveDashboard: (...args: unknown[]) => saveBoard(...args),
     sources: async () => ({ sources: [] })
@@ -82,6 +109,14 @@ const editor = { ...viewer, id: 'editor' }
 const previousDashFlows = process.env.CUTTLELY_DASH_FLOWS
 beforeEach(() => {
     jest.clearAllMocks()
+    published.mockImplementation((_id: string, workspace: string) => {
+        if (workspace !== 'team-a') throw new AppError(404, 'Dashboard not found.')
+        return { definition: { harness: 'synthetic-contract' }, snapshot: { id: 'stored-data' } }
+    })
+    mockActiveMembers.mockResolvedValue([
+        { id: 'viewer', name: 'Viewer' },
+        { id: 'editor', name: 'Editor' }
+    ])
     process.env.CUTTLELY_DASH_FLOWS = 'true'
     setTeamPermissionLookup({
         accessFor: async (id) => ({
@@ -125,6 +160,27 @@ it('serves only stored published data to viewers without executing the source', 
     expect(res.body.snapshot.id).toBe('stored-data')
     expect(res.headers['cache-control']).toBe('no-store')
     expect(startRefresh).not.toHaveBeenCalled()
+})
+it('denies a named reader who is no longer active and one dropped from the audience', async () => {
+    const audience = { readers: [{ userId: 'viewer' }] }
+    published.mockReturnValue({
+        definition: { harness: 'synthetic-contract', audience },
+        snapshot: { id: 'stored-data' }
+    })
+    const active = await request(app(viewer)).get('/dashflows/demo/published')
+    expect(active.status).toBe(200)
+    expect(active.body.scoped).toBe(true)
+    mockActiveMembers.mockResolvedValueOnce([])
+    const removed = await request(app(viewer)).get('/dashflows/demo/published')
+    expect(removed.status).toBe(403)
+    expect(removed.body.message).toBe('This account has no access to this publication.')
+    published.mockReturnValueOnce({
+        definition: { harness: 'synthetic-contract', audience: { readers: [{ userId: 'editor' }] } },
+        snapshot: { id: 'stored-data' }
+    })
+    const dropped = await request(app(viewer)).get('/dashflows/demo/published')
+    expect(dropped.status).toBe(403)
+    expect(dropped.body.message).toBe('This account has no access to this publication.')
 })
 it('keeps drafts, source catalog and writes unavailable to viewers', async () => {
     store.list.mockReturnValueOnce([{ id: 'team-board', definition: { visibility: 'team', title: 'Team' } }])
@@ -266,7 +322,8 @@ it('requires the manage grant and an active member of this exact team to transfe
     const transfer = () => request(app(editor)).post('/dashflows/demo/owner').send({ owner, revision: 4 })
     expect((await transfer()).status).toBe(403)
     setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: ['dashflows:manage'] }) })
-    const lookup = jest.spyOn(scope, 'readWorkspaceUserByUserId').mockResolvedValue([{ workspaceId: 'team-b', status: 'active' }] as never)
+    const lookup = scope.readWorkspaceUserByUserId as jest.Mock
+    lookup.mockResolvedValue([{ workspaceId: 'team-b', status: 'active' }])
     try {
         expect((await transfer()).status).toBe(400)
         lookup.mockResolvedValue([{ workspaceId: 'team-a', status: 'disable' }] as never)
@@ -292,7 +349,8 @@ it('requires the manage grant and an active member of this exact team to transfe
         expect(store.transferOwner).toHaveBeenCalledWith('demo', 'team-a', 4, owner)
         expect(auditDashboard).toHaveBeenCalledWith(expect.anything(), 'team-a', 'demo', 'transfer-owner')
     } finally {
-        lookup.mockRestore()
+        lookup.mockReset()
+        lookup.mockResolvedValue([{ workspaceId: 'team-a', status: 'active' }])
     }
 })
 
@@ -313,7 +371,8 @@ it('requires the separate SQL-author grant and an interactive session to author 
 
 it('lets a personal owner transfer and archive, and lets an admin archive, without returning the private definition', async () => {
     const ownerId = '00000000-0000-4000-8000-000000000002'
-    const lookup = jest.spyOn(scope, 'readWorkspaceUserByUserId').mockResolvedValue([{ workspaceId: 'team-a', status: 'active' }] as never)
+    const lookup = scope.readWorkspaceUserByUserId as jest.Mock
+    lookup.mockResolvedValue([{ workspaceId: 'team-a', status: 'active' }])
     store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'editor', visibility: 'personal' })
     setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: ['dashflows:personal'] }) })
     store.transferOwner.mockResolvedValue({
@@ -343,7 +402,8 @@ it('lets a personal owner transfer and archive, and lets an admin archive, witho
         setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: ['dashflows:publish'] }) })
         expect((await request(app(editor)).post('/dashflows/demo/archive').send({ archived: true, revision: 4 })).status).toBe(200)
     } finally {
-        lookup.mockRestore()
+        lookup.mockReset()
+        lookup.mockResolvedValue([{ workspaceId: 'team-a', status: 'active' }])
         store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'team' })
     }
 })
@@ -413,7 +473,8 @@ it('answers 404 when an access key with no end user asks for a personal dashboar
 it('lets each personal-dashboard grant open, edit, refresh, archive and transfer that owner’s dashboard', async () => {
     const ownerId = 'editor'
     const recipient = '00000000-0000-4000-8000-000000000002'
-    const lookup = jest.spyOn(scope, 'readWorkspaceUserByUserId').mockResolvedValue([{ workspaceId: 'team-a', status: 'active' }] as never)
+    const lookup = scope.readWorkspaceUserByUserId as jest.Mock
+    lookup.mockResolvedValue([{ workspaceId: 'team-a', status: 'active' }])
     const personal = { id: 'demo', workspace: 'team-a', owner: ownerId, visibility: 'personal' }
     store.accessRecord.mockResolvedValue(personal)
     store.list.mockReturnValue([
@@ -428,12 +489,20 @@ it('lets each personal-dashboard grant open, edit, refresh, archive and transfer
             const user = request(app(editor))
             const listed = await user.get('/dashflows')
             expect(listed.status).toBe(200)
-            const personalCan = { view: true, edit: true, refresh: true, publish: false, manageAccess: true }
+            const canPublish = grant === 'chatflows:update'
+            const personalCan = {
+                view: true,
+                edit: true,
+                refresh: true,
+                publish: canPublish,
+                publicShare: canPublish,
+                manageAccess: true
+            }
             const own = { id: 'demo', definition: { visibility: 'personal', title: 'Mine' }, can: personalCan }
             const teamCan =
                 grant === 'chatflows:update'
-                    ? { view: false, edit: true, refresh: true, publish: true, manageAccess: false }
-                    : { view: false, edit: true, refresh: true, publish: false, manageAccess: false }
+                    ? { view: false, edit: true, refresh: true, publish: true, publicShare: true, manageAccess: false }
+                    : { view: false, edit: true, refresh: true, publish: false, publicShare: false, manageAccess: false }
             const team = { id: 'team-board', definition: { visibility: 'team', title: 'Team' }, can: teamCan }
             const reviewsTeam = grant === 'dashflows:design' || grant === 'chatflows:update'
             expect(listed.body).toEqual(reviewsTeam ? [own, team] : [own])
@@ -444,13 +513,21 @@ it('lets each personal-dashboard grant open, edit, refresh, archive and transfer
             expect((await user.post('/dashflows/demo/archive').send({ archived: true, revision: 1 })).status).toBe(200)
             const transferred = await user.post('/dashflows/demo/owner').send({ owner: recipient, revision: 1 })
             expect(transferred.status).toBe(200)
-            expect((await user.post('/dashflows/demo/publish').send({ revision: 1 })).status).toBe(403)
-            expect((await user.post('/dashflows/demo/publish').send({ revision: 1, public: true })).status).toBe(403)
-            expect(store.publish).not.toHaveBeenCalled()
+            const publishedOwn = await user.post('/dashflows/demo/publish').send({ revision: 1 })
+            const sharedOwn = await user.post('/dashflows/demo/publish').send({ revision: 1, public: true })
+            if (canPublish) {
+                expect(publishedOwn.status).toBe(200)
+                expect(sharedOwn.status).toBe(200)
+            } else {
+                expect(publishedOwn.status).toBe(403)
+                expect(sharedOwn.status).toBe(403)
+                expect(store.publish).not.toHaveBeenCalled()
+            }
+            store.publish.mockClear()
         }
         setTeamPermissionLookup({ accessFor: async () => ({ owner: true, permissions: [] }) })
         const workspaceOwner = request(app(editor))
-        const personalCan = { view: true, edit: true, refresh: true, publish: false, manageAccess: true }
+        const personalCan = { view: true, edit: true, refresh: true, publish: true, publicShare: true, manageAccess: true }
         store.listAll.mockReturnValue([{ id: 'demo', owner: ownerId, definition: { visibility: 'personal', title: 'Mine' } }])
         const ownList = await workspaceOwner.get('/dashflows')
         expect(ownList.status).toBe(200)
@@ -461,8 +538,8 @@ it('lets each personal-dashboard grant open, edit, refresh, archive and transfer
         expect((await workspaceOwner.post('/dashflows/demo/refresh').send({})).status).toBe(202)
         expect((await workspaceOwner.post('/dashflows/demo/archive').send({ archived: true, revision: 1 })).status).toBe(200)
         expect((await workspaceOwner.post('/dashflows/demo/owner').send({ owner: recipient, revision: 1 })).status).toBe(200)
-        expect((await workspaceOwner.post('/dashflows/demo/publish').send({ revision: 1 })).status).toBe(403)
-        expect((await workspaceOwner.post('/dashflows/demo/publish').send({ revision: 1, public: true })).status).toBe(403)
+        expect((await workspaceOwner.post('/dashflows/demo/publish').send({ revision: 1 })).status).toBe(200)
+        expect((await workspaceOwner.post('/dashflows/demo/publish').send({ revision: 1, public: true })).status).toBe(200)
         store.accessRecord.mockResolvedValue({ ...personal, owner: 'someone-else' })
         store.get.mockClear()
         saveBoard.mockClear()
@@ -475,12 +552,12 @@ it('lets each personal-dashboard grant open, edit, refresh, archive and transfer
         store.history.mockClear()
         expect((await workspaceOwner.get('/dashflows/demo')).status).toBe(404)
         expect((await workspaceOwner.get('/dashflows/demo/history')).status).toBe(404)
-        expect((await workspaceOwner.get('/dashflows/demo/published')).status).toBe(404)
+        expect((await workspaceOwner.get('/dashflows/demo/published')).status).toBe(200)
         expect((await workspaceOwner.put('/dashflows/demo').send({ revision: 1 })).status).toBe(404)
         expect((await workspaceOwner.post('/dashflows/demo/refresh').send({})).status).toBe(404)
         expect(store.get).not.toHaveBeenCalled()
         expect(store.history).not.toHaveBeenCalled()
-        expect(published).not.toHaveBeenCalled()
+        expect(published).toHaveBeenCalled()
         expect(saveBoard).not.toHaveBeenCalled()
         expect(startRefresh).not.toHaveBeenCalled()
         expect((await workspaceOwner.post('/dashflows/demo/archive').send({ archived: true, revision: 1 })).status).toBe(200)
@@ -503,7 +580,8 @@ it('lets each personal-dashboard grant open, edit, refresh, archive and transfer
         expect(saveBoard).not.toHaveBeenCalled()
         expect(startRefresh).not.toHaveBeenCalled()
     } finally {
-        lookup.mockRestore()
+        lookup.mockReset()
+        lookup.mockResolvedValue([{ workspaceId: 'team-a', status: 'active' }])
         store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'team' })
         store.list.mockReturnValue([])
         store.listAll.mockReturnValue([])
@@ -582,7 +660,7 @@ it('requires a workspace manager for friendly defaults and an interactive publis
 })
 
 it('publishes only for named readers from the active workspace and refuses a public combination', async () => {
-    const members = jest.spyOn(scope, 'listActiveWorkspaceMembers').mockResolvedValue([{ id: 'viewer', name: 'Local reader' }])
+    mockActiveMembers.mockResolvedValue([{ id: 'viewer', name: 'Local reader' }])
     try {
         const call = (userId: string, share = false) =>
             request(app(editor))
@@ -592,7 +670,7 @@ it('publishes only for named readers from the active workspace and refuses a pub
         await call('viewer', true).expect(400)
         expect(store.publish).not.toHaveBeenCalled()
         await call('viewer').expect(200)
-        expect(members).toHaveBeenCalledWith('team-a')
+        expect(mockActiveMembers).toHaveBeenCalledWith('team-a')
         expect(store.publish).toHaveBeenCalledWith(
             'demo',
             'team-a',
@@ -601,6 +679,9 @@ it('publishes only for named readers from the active workspace and refuses a pub
             expect.objectContaining({ owner: 'editor', audience: { readers: [{ userId: 'viewer' }] } })
         )
     } finally {
-        members.mockRestore()
+        mockActiveMembers.mockResolvedValue([
+            { id: 'viewer', name: 'Viewer' },
+            { id: 'editor', name: 'Editor' }
+        ])
     }
 })

@@ -529,7 +529,13 @@ backendTest('an edit keeps the creator as owner, records the last editor, and re
     assert.equal(view.owner, 'creator-1')
     assert.equal('lastEditor' in view, false)
     const access = await store.publicAccess(published.publicToken)
-    assert.deepEqual(access, { id: created.id, workspace: 'team-a', owner: 'creator-1', visibility: 'team' })
+    assert.deepEqual(access, {
+        id: created.id,
+        workspace: 'team-a',
+        owner: 'creator-1',
+        visibility: 'team',
+        publicMode: 'display'
+    })
     const listed = await store.listPublications('team-a', 'creator-1')
     assert.equal(
         listed.some((row) => row.id === created.id && row.owner === 'creator-1' && row.visibility === 'team' && row.title),

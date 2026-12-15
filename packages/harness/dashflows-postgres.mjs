@@ -294,12 +294,19 @@ function postgresDashStore(source) {
         async publicAccess(token) {
             if (!/^[a-f0-9-]{36}$/.test(token || '')) fail('Public dashboard not found.', 404)
             const [row] = await query(
-                `SELECT id, workspace, owner, COALESCE(definition::jsonb->>'visibility', published::jsonb#>>'{definition,visibility}', 'team') AS visibility
+                `SELECT id, workspace, owner, COALESCE(definition::jsonb->>'visibility', published::jsonb#>>'{definition,visibility}', 'team') AS visibility,
+                published::jsonb->>'publicMode' AS "publicMode"
                 FROM ${S}.dash_flow WHERE published IS NOT NULL AND (published::jsonb->>'publicToken')=$1 LIMIT 1`,
                 [token]
             )
             if (!row) fail('Public dashboard not found.', 404)
-            return { id: row.id, workspace: row.workspace, owner: row.owner, visibility: row.visibility || 'team' }
+            return {
+                id: row.id,
+                workspace: row.workspace,
+                owner: row.owner,
+                visibility: row.visibility || 'team',
+                publicMode: row.publicMode || null
+            }
         },
         async publicView(token) {
             if (!/^[a-f0-9-]{36}$/.test(token || '')) fail('Public dashboard not found.', 404)

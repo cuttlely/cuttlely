@@ -1182,12 +1182,19 @@ function sqliteDashStore(file) {
             if (!/^[a-f0-9-]{36}$/.test(token || '')) fail('Public dashboard not found.', 404)
             const row = db
                 .prepare(
-                    `SELECT id, workspace, owner, COALESCE(json_extract(definition, '$.visibility'), json_extract(published, '$.definition.visibility'), 'team') AS visibility
+                    `SELECT id, workspace, owner, COALESCE(json_extract(definition, '$.visibility'), json_extract(published, '$.definition.visibility'), 'team') AS visibility,
+                json_extract(published, '$.publicMode') AS publicMode
                 FROM dash_flow WHERE json_extract(published, '$.publicToken')=?`
                 )
                 .get(token)
             if (!row) fail('Public dashboard not found.', 404)
-            return { id: row.id, workspace: row.workspace, owner: row.owner, visibility: row.visibility || 'team' }
+            return {
+                id: row.id,
+                workspace: row.workspace,
+                owner: row.owner,
+                visibility: row.visibility || 'team',
+                publicMode: row.publicMode || null
+            }
         },
         publicView(token) {
             if (!/^[a-f0-9-]{36}$/.test(token || '')) fail('Public dashboard not found.', 404)

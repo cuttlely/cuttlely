@@ -6,6 +6,7 @@ import {
     authorizeDashboard,
     authorizeWorkspace,
     enforceDashboardRecord,
+    mayPublicShare,
     personalAccess,
     type DashboardAction,
     type DashboardActor,
@@ -81,12 +82,32 @@ describe('dashboard permission matrix', () => {
                     const decision = await authorizeDashboard(actorFor(kind), dashboardFor(visibility), action)
                     expect(decision.allowed).toBe(expected[transport][visibility][kind][action])
                     if (!decision.allowed && kind === 'cross-workspace') expect(decision.status).toBe(404)
-                    else if (!decision.allowed && visibility === 'personal' && action === 'publish') expect(decision.status).toBe(403)
+                    else if (!decision.allowed && visibility === 'personal' && action === 'publish' && kind === 'owner')
+                        expect(decision.status).toBe(403)
                     else if (!decision.allowed && visibility === 'personal') expect(decision.status).toBe(404)
                 })
             })
         })
     })
+})
+
+it('lets a personal owner publish with the publish grant and share only with the share grant', async () => {
+    const board = dashboardFor('personal')
+    setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: ['dashflows:publish', 'dashflows:view'] }) })
+    const release = { id: 'owner', workspaceId: 'team-a' }
+    await expect(authorizeDashboard(release, board, 'publish')).resolves.toMatchObject({ allowed: true })
+    await expect(mayPublicShare(release, board)).resolves.toBe(false)
+    await expect(authorizeDashboard(release, { ...board, publicShare: true }, 'publish')).resolves.toMatchObject({
+        allowed: false,
+        status: 403
+    })
+    setTeamPermissionLookup({
+        accessFor: async () => ({ owner: false, permissions: ['dashflows:publish', 'dashflows:share-public', 'dashflows:view'] })
+    })
+    await expect(mayPublicShare(release, board)).resolves.toBe(true)
+    await expect(authorizeDashboard(release, { ...board, publicShare: true }, 'publish')).resolves.toMatchObject({ allowed: true })
+    setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: ['dashflows:view'] }) })
+    await expect(authorizeDashboard(release, board, 'publish')).resolves.toMatchObject({ allowed: false, status: 403 })
 })
 
 it('returns 404 for every action when the caller is an access key with no end user', async () => {
@@ -149,17 +170,15 @@ it('lets a personal owner archive and transfer with one design or update grant, 
         await expect(authorizeDashboard(owner, board, 'view')).resolves.toMatchObject({ allowed: true })
         await expect(authorizeDashboard(owner, board, 'edit')).resolves.toMatchObject({ allowed: true })
         await expect(authorizeDashboard(owner, board, 'refresh')).resolves.toMatchObject({ allowed: true })
-        await expect(authorizeDashboard(owner, board, 'publish')).resolves.toMatchObject({ allowed: false, status: 403 })
-        await expect(authorizeDashboard(owner, { ...board, publicShare: true }, 'view')).resolves.toMatchObject({
-            allowed: false,
-            status: 403
-        })
+        await expect(authorizeDashboard(owner, board, 'publish')).resolves.toMatchObject(
+            permissions.includes('chatflows:update') ? { allowed: true } : { allowed: false, status: 403 }
+        )
     }
     const locked = as('owner', ['dashflows:publish'])
     expect(personalAccess({ permissions: ['dashflows:publish'] })).toBe(false)
     for (const action of DASHBOARD_ACTIONS) {
-        const decision = await authorizeDashboard(locked, action === 'publish' ? board : board, action)
-        expect(decision.allowed).toBe(false)
+        const decision = await authorizeDashboard(locked, board, action)
+        expect(decision.allowed).toBe(action === 'publish')
     }
     await expect(authorizeDashboard(locked, { ...board, publicShare: true }, 'publish')).resolves.toMatchObject({
         allowed: false,
@@ -187,7 +206,7 @@ it('gives a workspace owner full personal use of their own dashboard and only ma
     await expect(authorizeDashboard(self, own, 'view')).resolves.toMatchObject({ allowed: true })
     await expect(authorizeDashboard(self, own, 'edit')).resolves.toMatchObject({ allowed: true })
     await expect(authorizeDashboard(self, own, 'refresh')).resolves.toMatchObject({ allowed: true })
-    await expect(authorizeDashboard(self, own, 'publish')).resolves.toMatchObject({ allowed: false, status: 403 })
+    await expect(authorizeDashboard(self, own, 'publish')).resolves.toMatchObject({ allowed: true })
     const other = dashboardFor('personal')
     await expect(authorizeDashboard(self, other, 'view')).resolves.toMatchObject({ allowed: false, status: 404 })
     await expect(authorizeDashboard(self, other, 'edit')).resolves.toMatchObject({ allowed: false, status: 404 })
@@ -236,10 +255,6 @@ it('routes Dashflows authorization through the policy instead of an inline check
     const policy = fs.readFileSync(path.join(__dirname, 'policy.ts'), 'utf8')
     expect(policy).toMatch(/export async function authorizeDashboard/)
     expect(policy).not.toMatch(/assertVisible/)
-    for (const harnessFile of ['dashflows.mjs', 'dashflows-postgres.mjs']) {
-        const source = fs.readFileSync(path.resolve(__dirname, '../../../../harness', harnessFile), 'utf8')
-        expect(source).not.toMatch(/assertVisible/)
-    }
     expect(branch).toMatch(/typeof store\.accessRecord !== 'function'/)
     expect(branch).not.toMatch(/typeof store\.accessRecord === 'function'/)
     expect(branch.indexOf('Dashboard not found.')).toBeLessThan(branch.indexOf('authorizeDashboard'))

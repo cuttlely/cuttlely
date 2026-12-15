@@ -145,7 +145,7 @@ it('shows team transfer and publish when can allows them', async () => {
                 data: {
                     ...team,
                     snapshot: { id: 'stored', cards: [] },
-                    can: { view: true, edit: true, refresh: true, publish: true, manageAccess: true }
+                    can: { view: true, edit: true, refresh: true, publish: true, publicShare: true, manageAccess: true }
                 }
             }
         if (url === '/dashflows/sources/Analyst') return { data: { sources: [] } }
@@ -161,6 +161,29 @@ it('shows team transfer and publish when can allows them', async () => {
     fireEvent.click(publish)
     fireEvent.mouseDown(await screen.findByRole('combobox', { name: 'Audience' }))
     expect(await screen.findByRole('option', { name: 'Anyone with the public link' })).toBeTruthy()
+})
+
+it('hides the public link when publish is allowed and public share is not', async () => {
+    mockGrants = ['dashflows:view', 'dashflows:publish', 'dashflows:share-public', 'chatflows:update']
+    mockGet.mockImplementation(async (url) => {
+        if (url === '/dashflows/team-board')
+            return {
+                data: {
+                    ...team,
+                    snapshot: { id: 'stored', cards: [] },
+                    can: { view: true, edit: true, refresh: true, publish: true, publicShare: false, manageAccess: false }
+                }
+            }
+        if (url === '/dashflows/sources/Analyst') return { data: { sources: [] } }
+        if (url === '/dashflows/sources') return { data: [] }
+        if (url === '/dashflows') return { data: [] }
+        return { data: team }
+    })
+    open('/dashflows/team-board')
+    fireEvent.click(await screen.findByRole('button', { name: /Publish/ }))
+    fireEvent.mouseDown(await screen.findByRole('combobox', { name: 'Audience' }))
+    expect(screen.getByRole('option', { name: 'Signed-in team only' })).toBeTruthy()
+    expect(screen.queryByRole('option', { name: 'Anyone with the public link' })).toBeNull()
 })
 
 it('keeps a personal-dashboard viewer on the list instead of team publications', async () => {

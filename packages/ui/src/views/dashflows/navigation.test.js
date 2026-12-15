@@ -62,7 +62,7 @@ jest.mock('reactflow', () => ({
     Controls: () => null
 }))
 
-const designerCan = { view: true, edit: true, refresh: true, publish: true, manageAccess: true }
+const designerCan = { view: true, edit: true, refresh: true, publish: true, publicShare: true, manageAccess: true }
 const mockDashboard = {
     id: 'renewals',
     can: designerCan,
