@@ -2,6 +2,10 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
+## Upcoming · New in 2.2.1
+
+On the [Grasp canvas](./dashflows-tutorials.md#your-first-dashboard-on-the-canvas), choose **Inspect evidence** to check the calculation and source rows. The panel now opens above the canvas in both editing and preview modes.
+
 ## New in 2.2.0
 
 [Create a dashboard on the canvas](./dashflows-tutorials.md#your-first-dashboard-on-the-canvas). Ask for a chart or an entire briefing, review the evidence and publish a snapshot for your audience.
