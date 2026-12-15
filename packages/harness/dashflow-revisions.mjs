@@ -6,7 +6,7 @@ function dataDefinition(definition) {
     for (const key of ['title', 'theme', 'accent', 'blocks', 'layout']) delete rest[key]
     const bindings = cards.map((card) => {
         const binding = { ...card }
-        for (const key of ['title', 'x', 'y', 'width', 'height', 'size']) delete binding[key]
+        for (const key of ['title', 'x', 'y', 'width', 'height', 'size', 'formats', 'unitHint']) delete binding[key]
         return binding
     })
     return { ...rest, cards: bindings }

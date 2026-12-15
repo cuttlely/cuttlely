@@ -10,6 +10,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
+-   Grasp shows renewal baselines and other monetary measures as currency across cards and evidence. Inspect a compact amount to see the full value with cents. Use **Display formatting** on a card to adjust units, precision, scale or dates without querying the source again.
 -   sqlite3 source-build extract works on tar 7 and tar 8 (#708).
 
 ## [2.3.0] - 2026-12-15

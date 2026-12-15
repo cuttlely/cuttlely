@@ -1,5 +1,7 @@
 ## Grasp business dashboard authoring
 
+Grasp [display formatting](../../docs/how-to/dashflows.md#format-amounts-and-dates) uses card overrides, dataset units, field semantics and bounded designer hints. Treat display changes as presentation only. Keep exact source rows available in authorized evidence and restrict public formatting metadata to visible fields.
+
 The visual designer uses a workspace source, checked previews, private draft autosave and revision checks. Reading view reflows cards without editing their positions. Publishing requires separate permission. Named readers belong to the active workspace and row limits require a common scalar field on every flat result. New public links project visible fields server-side and disable live actions. Older links retain their existing behavior until revoked or republished. Uploads stay private. Browser fixtures exercise synthetic responses and do not establish live model quality.
 
 In the working tree, **Add card** and new chart requests in **Edit with AI** share a [single-card preview](../../docs/how-to/dashflows.md#add-a-chart-in-your-own-words). The harness chief model interprets the request with bounded page and source metadata. Reusing an aggregate keeps its operation, field and inputs. Checked preview rows stay in editor state only. The synthetic Chromium scenario in `scripts/live-e2e/dashflows-chromata.mjs` includes adding, saving and reloading a regional risk donut.

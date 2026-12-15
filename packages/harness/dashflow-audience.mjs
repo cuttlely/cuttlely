@@ -59,6 +59,16 @@ export function scopeReady(definition, snapshot) {
     )
 }
 
+function visibleUnits(source, columns) {
+    if (!source?.units) return {}
+    const units = Object.fromEntries(
+        Object.entries(source.units).filter(
+            ([field, unit]) => columns.includes(field) && ['count', 'currency', 'percent', 'number'].includes(unit)
+        )
+    )
+    return Object.keys(units).length ? { units } : {}
+}
+
 export function readerPublication(publication, userId) {
     const { definition, snapshot } = publication
     if (!definition.audience) return publication
@@ -77,6 +87,7 @@ export function readerPublication(publication, userId) {
             .map((row) => Object.fromEntries(columns.filter((k) => Object.hasOwn(row, k)).map((k) => [k, row[k]])))
         const source = {
             pin: data.source.pin,
+            ...visibleUnits(data.source, columns),
             harness: data.source.harness,
             hash: data.source.hash,
             version: data.source.version,
@@ -112,6 +123,7 @@ export function displayPublication({ definition, snapshot, publishedAt }) {
             'size',
             'x',
             'y',
+            'unitHint',
             'valueField',
             'labelField',
             'seriesField',
@@ -149,13 +161,15 @@ export function displayPublication({ definition, snapshot, publishedAt }) {
             )
         )
             throw new Error('Choose visible fields before publishing.')
+        const formats = definition.cards.find((c) => c.id === card.id)?.formats
+        if (formats) card.formats = pick(formats, columns)
         const rows = item.rows.slice(0, card.kind === 'metric' ? 1 : card.kind === 'table' ? 10 : item.rows.length).map((row) => {
             const projected = pick(row, columns)
             if (Object.values(projected).some((v) => v != null && !['string', 'number', 'boolean'].includes(typeof v)))
                 throw new Error('Choose plain text or numeric columns.')
             return projected
         })
-        return { cardId: card.id, rows, source: {}, fetchedAt: item.fetchedAt }
+        return { cardId: card.id, rows, source: visibleUnits(item.source, columns), fetchedAt: item.fetchedAt }
     })
     return {
         publishedAt,

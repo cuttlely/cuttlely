@@ -11,6 +11,7 @@ import { datasetEditor, datasetSchema, sameDatasetConnection, withDatasetVersion
 const instructions = [
     'Propose an editable dashboard using only the selected tested sources.',
     'Return JSON with title and cards. Optional top-level theme is light, dark, high-visibility, executive, midnight, paper, cuttlely or office. Each card has source (the integer index), title, operation (SUM, COUNT, MIN, MAX, MEDIAN or ROW), field (column name or * for row count), dimension (one column or null).',
+    'For an ambiguous numeric measure with a clear business definition you may supply unitHint (currency, percent, integer or number). Omit it for tables or uncertain units. Percent means percentage points. Use only the given measure and source context.',
     'Optional kind is metric, bar, trend, donut, pipeline (stages in source order), scatter or table. For scatter use ROW, field=numeric Y and dimension=numeric X. For table use ROW, field=*, dimension=null. For median trends use MEDIAN grouped by an explicit period column. Use only source-defined stages or periods; ask for clarification if unavailable.',
     'For automatic chart choice prefer a metric for a single value, a trend for ordered dates, a bar chart for categorical comparisons and a table for action items. Only use a donut for nonnegative, mutually exclusive parts of the same whole.',
     'For an explicit business visualization, optionally supply view on the matching kind. Metric supports scenario, countdown, bullet, threshold, variance or goal. Bar supports waterfall, treemap, pareto, scorecard, distribution, map, opportunities or outliers. Trend supports sparkline, change or calendar. Stacked supports heatmap, cohort, small or sankey. Scatter supports bubble or correlation. Table supports watchlist or actions. Use only when requested. Do not invent targets.',
@@ -66,7 +67,10 @@ function checkedCard(plan: any, selections: any[], i: number) {
     if (
         !selected ||
         Object.keys(plan).some(
-            (key) => !['title', 'operation', 'field', 'dimension', 'source', 'kind', 'view', ...(paired ? ['series'] : [])].includes(key)
+            (key) =>
+                !['title', 'operation', 'field', 'dimension', 'source', 'kind', 'view', 'unitHint', ...(paired ? ['series'] : [])].includes(
+                    key
+                )
         ) ||
         typeof title !== 'string' ||
         !title.trim() ||
@@ -108,6 +112,9 @@ function checkedCard(plan: any, selections: any[], i: number) {
         title: title.trim(),
         kind,
         ...(plan.view !== undefined ? { view: plan.view } : {}),
+        ...(kind !== 'table' && operation !== 'COUNT' && ['currency', 'percent', 'integer', 'number'].includes(plan.unitHint)
+            ? { unitHint: plan.unitHint }
+            : {}),
         valueField: raw ? (kind === 'table' ? '' : field) : alias,
         labelField: dimension || '',
         ...(paired ? { seriesField: plan.series } : {}),
@@ -391,7 +398,9 @@ async function breakdown(body: any, workspace: string) {
     const prefix: Record<string, string> = { COUNT: 'Count of', SUM: 'Total', MEDIAN: 'Median', MIN: 'Minimum', MAX: 'Maximum' }
     const title =
         (operation === 'COUNT' && field === '*' ? 'Row count' : prefix[operation] + ' ' + name) + ' by ' + dimension.name.replace(/_/g, ' ')
-    const grouped = checkedCard({ source: 0, title, operation, field, dimension: dimension.name }, [{ item, params: card.params }], 0)
+    const grouped: any = checkedCard({ source: 0, title, operation, field, dimension: dimension.name }, [{ item, params: card.params }], 0)
+    if (card.formats?.[card.valueField]) grouped.formats = { [grouped.valueField]: card.formats[card.valueField] }
+    if (card.unitHint) grouped.unitHint = card.unitHint
     const result = mod.validateDefinition({ ...draft, cards: [grouped] })
     return previewDesign(mod, record, result, items, read)
 }

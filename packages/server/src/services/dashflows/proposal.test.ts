@@ -763,3 +763,18 @@ it('keeps the Grasp instructions with the task contract and refuses counting rep
         catalog.mockRestore()
     }
 })
+
+it('limits designer unit suggestions to typed measures and keeps counts numeric', async () => {
+    const ask = response({
+        title: 'Sales',
+        cards: [
+            { ...plan, unitHint: 'currency' },
+            { ...plan, operation: 'COUNT', title: 'Records', unitHint: 'currency' },
+            { ...plan, title: 'Other', operation: 'MAX', unitHint: '<img src=x>' }
+        ]
+    })
+    const r = await proposeDashboard(request, 'A')
+    if (!('definition' in r)) throw new Error('Expected a dashboard proposal')
+    expect(r.definition.cards.map((c: any) => c.unitHint)).toEqual(['currency', undefined, undefined])
+    expect(JSON.stringify(ask.mock.calls)).toContain('Never insert display symbols')
+})

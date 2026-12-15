@@ -18,6 +18,7 @@ const labels = {
     quarter_start: 'Quarter starting',
     total_known_deal_acv: 'Known pipeline ACV',
     total_acv: 'Booked ACV',
+    closed_baseline: 'Renewal baseline',
     gross_racv: 'Gross renewal ACV',
     retention_pct: 'Retention (%)',
     forecast_churn: 'Forecast churn',
@@ -33,24 +34,26 @@ export const fieldLabel = (key) =>
 export const isAcvAmount = (field) =>
     /(^|_)(acv|racv|nacv)(_|$)/i.test(field) &&
     !/(^|_)(count|counts|pct|percent|percentage|ratio|rate|score|band|bucket|flag)(_|$)/i.test(field)
-// Round decimal source strings directly, without losing cents through Number conversion.
-function formatAmount(text) {
-    const negative = text.startsWith('-')
+// Work from source decimals. Rounding a PostgreSQL numeric through Number can lose cents.
+function rounded(text, places, shift = 0) {
     const [whole, fraction = ''] = text.replace(/^-/, '').split('.')
-    let cents = BigInt(whole) * 100n + BigInt((fraction + '00').slice(0, 2))
-    if ((fraction[2] || '0') >= '5') cents += 1n
+    const keep = whole.length + places - shift
+    const digits = whole + fraction
+    const scaled = keep < 0 ? 0n : BigInt(digits.padEnd(keep, '0').slice(0, keep)) + (digits[keep] >= '5' ? 1n : 0n)
+    const result = scaled.toString().padStart(places + 1, '0')
+    const integer = places ? result.slice(0, -places) : result
     return (
-        (negative && cents !== 0n ? '-' : '') +
-        (cents / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',') +
-        '.' +
-        (cents % 100n).toString().padStart(2, '0')
+        (text.startsWith('-') && scaled ? '-' : '') +
+        integer.replace(/\B(?=(\d{3})+(?!\d))/g, ',') +
+        (places ? '.' + result.slice(-places) : '')
     )
 }
+const formatAmount = (text) => rounded(text, 2)
 export function formatValue(value, field = '') {
     if (value === null || value === undefined || value === '') return 'Not provided'
     if (typeof value === 'object') return 'Structured evidence'
     const text = String(value)
-    if (/date|quarter_start|window_start|window_end/.test(field) && /^\d{4}-\d{2}-\d{2}(T.*)?$/.test(text)) {
+    if (/date|quarter_start|window_start|window_end|^cohort_(start|end_exclusive)$/.test(field) && /^\d{4}-\d{2}-\d{2}(T.*)?$/.test(text)) {
         const parsed = new Date(text.slice(0, 10) + 'T00:00:00Z')
         if (!Number.isNaN(parsed.getTime()))
             return parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
@@ -64,10 +67,10 @@ export function formatValue(value, field = '') {
     }
     return text
 }
-export function rowLabel(row, field) {
+export function rowLabel(row, field, card) {
     if (field === 'account_id') return row.account_name || 'Account name unavailable'
     if (field === 'opportunity_id' || field === 'opp_id') return row.opportunity_name || row.account_name || 'Opportunity name unavailable'
-    return formatValue(row[field], field)
+    return displayValue(row[field], field, card, true, row)
 }
 const preferred = [
     'account_name',
@@ -139,35 +142,92 @@ export function sourceRecords(snapshot) {
 // A business amount carries the dashboard reporting symbol. Retain raw decimal strings for evidence and sorting.
 function monetaryField(field) {
     return (
-        /(?:^|_)(?:arr|[nrt]?acv|tcv|amount|churn|revenue)(?:_|$)/i.test(field) &&
-        !/(?:^|_)(?:id|count|counts|pct|percent|percentage|ratio|rate|score|flag|date|reason|source|days|year|bucket|band|events|records|rows|tickets|accounts|opportunities|has|is)(?:_|$)/i.test(
+        (/(?:^|_)(?:arr|mrr|[nrt]?acv|tcv|amount|churn|revenue)(?:_|$)/i.test(field) ||
+            /^(?:(?:sum|min|max|avg|median|total)_)?(?:closed|renewal)_baseline$/i.test(field)) &&
+        !/(?:^|_)(?:id|count|counts|pct|percent|percentage|ratio|rate|score|flag|date|probability|percentile|currency|reason|source|days|year|bucket|band|events|records|rows|tickets|accounts|opportunities|has|is)(?:_|$)/i.test(
             field
         )
     )
 }
 
-export function exactMoney(value, field) {
-    if (!monetaryField(field) || !/^-?\d+(?:\.\d+)?$/.test(String(value))) return null
-    return formatAmount(String(value)).replace(/^(-?)/, '$1$$')
+const scales = { thousands: 3, millions: 6, billions: 9 }
+const symbols = { USD: '$', EUR: '€', GBP: '£', JPY: '¥', CAD: 'CA$', AUD: 'A$', INR: '₹' }
+const decimal = /^-?\d+(?:\.\d+)?$/
+export const protectedField = (field) => /(?:^|_)(?:id|uuid|identifier|zip|postal_code)$/i.test(field) || /[a-z]Id$/.test(field)
+export function defaultType(card, field) {
+    const unit = card?.sourceUnits?.[field]
+    if (unit) return unit === 'count' ? 'integer' : unit
+    if (/(?:^|_)(?:pct|percentage|percent)(?:_|$)/i.test(field)) return 'percent'
+    if (/(?:^|_)(?:count|counts|score|ratio|rate|flag|probability|rank|days|year)(?:_|$)/i.test(field)) return 'number'
+    if (monetaryField(field)) return 'currency'
+    if (field === card?.valueField && card?.unitHint) return card.unitHint
+    return 'auto'
 }
 
-export function compactMoney(value, field) {
-    const exact = exactMoney(value, field)
-    if (exact === null) return null
-    const cents = BigInt(exact.replace(/[^0-9]/g, ''))
-    const prefix = exact.startsWith('-') ? '-$' : '$'
-    for (const [unit, suffix] of [
-        [10n ** 12n, 't'],
-        [10n ** 9n, 'b'],
-        [10n ** 6n, 'm'],
-        [1000n, 'k']
-    ]) {
-        const tenths = (cents + unit * 5n) / (unit * 10n)
-        if (cents >= unit * 100n || (unit > 1000n && cents >= unit * 100n - unit / 200n))
-            return prefix + tenths / 10n + (tenths % 10n ? '.' + (tenths % 10n) : '') + suffix
-    }
-    return exact.replace(/\.00$/, '')
+export function withUnits(card, snapshot) {
+    return snapshot?.source?.units ? { ...card, sourceUnits: snapshot.source.units } : card
 }
+
+function formattedDecimal(text, type, options, detail, code) {
+    const money = type === 'currency'
+    const places = options.decimals ?? (money ? (code === 'JPY' ? 0 : 2) : undefined)
+    let shift = 0
+    if (!detail && (money || type === 'number' || type === 'integer')) {
+        if (options.scale && options.scale !== 'auto') shift = scales[options.scale] || 0
+        else if (money) {
+            // Choose the scale after rounding, so 999,999.99 never becomes 1000k.
+            const digits = rounded(text, 2).split('.')[0].replace(/\D/g, '').length
+            shift = Math.min(12, Math.floor((digits - 1) / 3) * 3)
+            if (
+                shift &&
+                shift < 12 &&
+                rounded(text, options.decimals ?? 1, shift)
+                    .replace(/^-/, '')
+                    .startsWith('1,000')
+            )
+                shift += 3
+        }
+    }
+    const precision = shift ? options.decimals ?? 1 : type === 'integer' ? 0 : places
+    let value =
+        precision === undefined ? text.replace(/^-?\d+/, (n) => n.replace(/\B(?=(\d{3})+(?!\d))/g, ',')) : rounded(text, precision, shift)
+    if (!detail && options.decimals === undefined && money) value = value.replace(/\.0+$/, '')
+    const negative = value.startsWith('-')
+    const prefix = money ? symbols[code] ?? code + ' ' : ''
+    const suffix = type === 'percent' ? '%' : { 3: 'k', 6: 'm', 9: 'b', 12: 't' }[shift] || ''
+    const label = prefix + value.replace(/^-/, '') + suffix
+    return negative ? (options.accounting ? '(' + label + ')' : '-' + label) : label
+}
+
+function calendarDate(text, style) {
+    if (!/^\d{4}-\d\d-\d\d(?:[T ].*)?$/.test(text)) return text
+    const iso = text.slice(0, 10)
+    const day = new Date(iso + 'T00:00:00Z')
+    if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== iso) return text
+    if (style === 'iso') return iso
+    return day.toLocaleDateString(style === 'regional' ? undefined : 'en-US', {
+        timeZone: 'UTC',
+        year: 'numeric',
+        day: 'numeric',
+        month: style === 'long' ? 'long' : 'short'
+    })
+}
+
+export function displayValue(value, field = '', card, detail = false, row) {
+    if (value == null || value === '' || typeof value === 'object') return formatValue(value, field)
+    const text = String(value)
+    if (protectedField(field)) return text
+    const options = card?.formats?.[field] || {}
+    const type = options.type || defaultType(card, field)
+    if (type === 'date') return calendarDate(text, options.dateStyle)
+    if (!decimal.test(text) || type === 'auto') return formatValue(value, field)
+    const currency = row?.currency_iso_code ?? row?.currency_code ?? row?.currency
+    const code = typeof currency === 'string' && /^[A-Za-z]{3}$/.test(currency) ? currency.toUpperCase() : options.currency || 'USD'
+    return formattedDecimal(text, type, options, detail, code)
+}
+export const exactMoney = (value, field) =>
+    monetaryField(field) && decimal.test(String(value)) ? displayValue(value, field, null, true) : null
+export const compactMoney = (value, field) => (monetaryField(field) && decimal.test(String(value)) ? displayValue(value, field) : null)
 
 export function compareSourceValues(a, b) {
     const decimal = /^(-?)(\d+)(?:\.(\d+))?$/

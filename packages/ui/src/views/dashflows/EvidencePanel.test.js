@@ -41,7 +41,7 @@ it('shows all 100 cached details with coverage, human labels and exact account d
     expect(container.textContent).toContain('100 of 250 source records')
     expect(container.textContent).toContain('limited selection')
     expect(container.textContent).toContain('Dec 15, 2026')
-    expect(container.textContent).toContain('$12k')
+    expect(container.textContent).toContain('$12,000.50')
     act(() => container.querySelectorAll('.df-account-link')[99].click())
     expect(container.querySelector('[data-testid="selected-account"]').textContent).toBe('Demo company 99')
 })
@@ -129,4 +129,43 @@ it('keeps report names local and declines to total repeat deal IDs', () => {
     expect(container.textContent).toContain('Exact name matches only')
     expect(container.textContent).toContain('Total withheld')
     expect(container.querySelector('[data-testid="selected-account"]')).toBeNull()
+})
+
+it('shows a renewal baseline in cents and keeps the exact decimal in source verification', () => {
+    const closed_baseline = '104133920.57000000001500000'
+    const evidence = {
+        card: { title: 'Renewal baseline', kind: 'metric', valueField: 'closed_baseline' },
+        snapshot: { rows: [{ closed_baseline, cohort_start: '2026-07-01T00:00:00.000Z' }], source: { params: {} } }
+    }
+    act(() => root.render(createElement(EvidencePanel, { evidence, harness: 'example', onClose: jest.fn() })))
+    expect(container.querySelector('tbody').textContent).toContain('$104,133,920.57')
+    expect(container.querySelector('tbody').textContent).toContain('Jul 1, 2026')
+    expect(container.querySelector('details').textContent).toContain(closed_baseline)
+})
+
+test('display controls preview a source unit and emit only presentation changes for the selected field', () => {
+    const DisplaySettings = require('./DisplaySettings').default
+    const snapshot = { rows: [{ account_id: '001', amount: '1200.55' }], source: { units: { amount: 'currency' } } }
+    const onChange = jest.fn()
+    const render = (formats) =>
+        act(() => {
+            root.render(
+                createElement(DisplaySettings, { card: { kind: 'table', columns: ['account_id', 'amount'], formats }, snapshot, onChange })
+            )
+        })
+    render()
+    expect(container.querySelector('output').textContent).toContain('$1,200.55')
+    expect(container.querySelector('[aria-label="Field"]')).toBeNull()
+    const select = container.querySelector('[aria-label="Display as"]')
+    act(() => {
+        select.value = 'number'
+        select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(onChange).toHaveBeenCalledWith({ amount: { type: 'number' } })
+    render(onChange.mock.calls[0][0])
+    expect(container.querySelector('output').textContent).not.toContain('$')
+    act(() => {
+        container.querySelector('button').click()
+    })
+    expect(onChange).toHaveBeenLastCalledWith(undefined)
 })

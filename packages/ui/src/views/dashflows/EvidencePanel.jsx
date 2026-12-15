@@ -5,10 +5,11 @@ import { measureInputRows } from './cachedViews'
 import AccountReport, { accountIdentity } from './AccountReport'
 import AccountBrief from './AccountBrief'
 import SourceTable from './SourceTable'
-import { exactMoney, fieldLabel, formatValue, reportTable, sourceRecords } from './presentation'
+import { displayValue, withUnits, fieldLabel, formatValue, reportTable, sourceRecords } from './presentation'
 
 export default function EvidencePanel({ evidence, harness, canRun, publicToken, onClose }) {
-    const { card, snapshot: stored } = evidence
+    const { snapshot: stored } = evidence
+    const card = useMemo(() => withUnits(evidence.card, stored), [evidence.card, stored])
     const report = useMemo(() => reportTable(card, stored), [card, stored])
     const snapshot = report ? { ...stored, rows: report.rows } : stored
     const initial = evidence.row === undefined ? null : snapshot.rows[evidence.row]
@@ -103,6 +104,8 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                     <h3>{initial ? 'Selected insight' : 'Source summary'}</h3>
                     <SourceTable
                         rows={summaryRows}
+                        card={card}
+                        detail
                         selectedColumns={
                             card.kind === 'metric'
                                 ? [
@@ -179,7 +182,7 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                             )}
                             <span>{visible.length} matching records</span>
                         </div>
-                        <SourceTable rows={visible} paginate={!!report} allowName={!!report} onAccount={setSelected} />
+                        <SourceTable card={card} detail rows={visible} paginate={!!report} allowName={!!report} onAccount={setSelected} />
                         {!visible.length && <p>No records match these filters.</p>}
                     </>
                 ) : card.aggregateSql ? (
@@ -217,7 +220,7 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                             .map((key) => (
                                 <div key={key}>
                                     <span>{fieldLabel(key)}</span>
-                                    <strong>{exactMoney(selected[key], key) ?? formatValue(selected[key], key)}</strong>
+                                    <strong>{displayValue(selected[key], key, card, true, selected)}</strong>
                                 </div>
                             ))}
                     </div>

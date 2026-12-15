@@ -1,3 +1,4 @@
+import DisplaySettings from './DisplaySettings'
 import { useEffect, useRef, useState } from 'react'
 import Clarification, { useClarification } from './Clarification'
 import { Drawer, useMediaQuery } from '@mui/material'
@@ -1001,6 +1002,14 @@ export default function VisualStudio(props) {
                                                     onChange={(e) => patch(active, { [active.source ? 'title' : 'text']: e.target.value })}
                                                 />
                                             </label>
+                                        )}
+                                        {active.source && (
+                                            <DisplaySettings
+                                                key={active.id}
+                                                card={active}
+                                                snapshot={display(active)}
+                                                onChange={(formats) => patch(active, { formats })}
+                                            />
                                         )}
                                         {active.source && (
                                             <label>

@@ -1,3 +1,4 @@
+import DisplaySettings from './DisplaySettings'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as Router from 'react-router-dom'
 import { useSelector } from 'react-redux'
@@ -72,7 +73,7 @@ import { RANGE_OPTIONS, rangeDates } from './ranges'
 import { filterCardSnapshot, selectPipelineView } from './cachedViews'
 import RefreshStatus, { SaveStatus } from './RefreshStatus'
 import { createDraft, saveExisting } from './draftSave'
-import { compactMoney, formatValue, reportTable } from './presentation'
+import { displayValue, formatValue, reportTable, withUnits } from './presentation'
 export { default as SourceTable } from './SourceTable'
 import Chart from './Charts'
 import GroupedChart from './GroupedChart'
@@ -135,7 +136,8 @@ const cardTypes = {
 }
 
 export function DashboardCard({ data }) {
-    const { card, snapshot, inspect, remove, edit } = data
+    const { snapshot, inspect, remove, edit } = data
+    const card = useMemo(() => withUnits(data.card, snapshot), [data.card, snapshot])
     const element = useRef(null)
     useEffect(() => {
         if (data.sample && !element.current?.closest('.react-flow')) element.current?.scrollIntoView?.({ block: 'center' })
@@ -170,7 +172,11 @@ export function DashboardCard({ data }) {
                         </button>
                     )}
                     {edit && (
-                        <button className='nodrag df-edit' aria-label={`Filters and settings for ${card.title}`} onClick={() => edit(card)}>
+                        <button
+                            className='nodrag df-edit'
+                            aria-label={`Filters and settings for ${card.title}`}
+                            onClick={() => edit(data.card)}
+                        >
                             <IconSettings size={15} aria-hidden='true' />
                         </button>
                     )}
@@ -183,11 +189,7 @@ export function DashboardCard({ data }) {
                 <h3>{card.title}</h3>
                 {card.scope && <p className='df-scope'>{card.scope}</p>}
                 {card.comparison && rows.length === 2 && snapshot?.source?.periodChange != null && (
-                    <p>
-                        Change from earlier period ·{' '}
-                        {compactMoney(snapshot.source.periodChange, card.valueField) ??
-                            formatValue(snapshot.source.periodChange, card.valueField)}
-                    </p>
+                    <p>Change from earlier period · {displayValue(snapshot.source.periodChange, card.valueField, card)}</p>
                 )}
                 {report && rows.length > 10 && (
                     <p className='df-selection'>
@@ -219,8 +221,7 @@ export function DashboardCard({ data }) {
                             aria-label={`View evidence for ${card.title}`}
                         >
                             <span data-exact-value={cell(rows[0][card.valueField])}>
-                                {compactMoney(rows[0][card.valueField], card.valueField) ??
-                                    formatValue(rows[0][card.valueField], card.valueField)}
+                                {displayValue(rows[0][card.valueField], card.valueField, card, false, rows[0])}
                             </span>
                         </button>
                     </ExecutiveTooltip>
@@ -239,7 +240,7 @@ export function DashboardCard({ data }) {
                     <Chart card={card} rows={rows} snapshot={snapshot} inspect={(index) => inspect(card, snapshot, index)} />
                 )}
                 {edit && card.review && (
-                    <Button className='nodrag' onClick={() => edit(card)}>
+                    <Button className='nodrag' onClick={() => edit(data.card)}>
                         {card.review.messages.length} review comments · {card.review.resolved ? 'Resolved' : 'Open'}
                     </Button>
                 )}
@@ -2323,6 +2324,8 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                     setEditor({
                                         ...editor,
                                         source: e.target.value,
+                                        formats: undefined,
+                                        unitHint: undefined,
                                         comparison: undefined,
                                         lookup: undefined,
                                         paramsText: '{}',
@@ -2527,6 +2530,12 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                         ))}
                                 </TextField>
                             )}
+                            <DisplaySettings
+                                card={editor}
+                                snapshot={preview}
+                                columns={outputSource?.columns?.map((c) => c.name)}
+                                onChange={(formats) => setEditor({ ...editor, formats })}
+                            />
                             {preview && (
                                 <section>
                                     <h3>Dataset preview</h3>
@@ -2534,7 +2543,12 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                         {preview.rows.length} of {preview.count} rows · {preview.source}
                                         {preview.observation ? ' · source data through ' + date(preview.observation.last) : ''}
                                     </p>
-                                    <SourceTable rows={preview.rows} selectedColumns={editor.columns} limit={20} />
+                                    <SourceTable
+                                        card={withUnits(editor, preview)}
+                                        rows={preview.rows}
+                                        selectedColumns={editor.columns}
+                                        limit={20}
+                                    />
                                 </section>
                             )}
                             {error && <Alert severity='error'>{error}</Alert>}
