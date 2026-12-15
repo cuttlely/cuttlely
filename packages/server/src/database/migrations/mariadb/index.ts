@@ -1,5 +1,4 @@
 import { AddDashUpload1801800000000 } from '../AddDashUpload'
-import { AddDashflowsPersonalPermission1801900000000 } from '../AddDashflowsPersonalPermission'
 import { AddDashDatasetVersion1801600000000 } from '../AddDashDatasetVersion'
 import { AddServerTrafficHour1801700000000 } from '../AddServerTrafficHour'
 import { AccessKeys1801300000000 } from './1801300000000-AccessKeys'
@@ -188,6 +187,5 @@ export const mariadbMigrations = [
     AddDashDatasetVersion1801600000000,
     AddDashUpload1801800000000,
     AddServerTrafficHour1801700000000,
-    AddDashflowsPersonalPermission1801900000000,
     AccessKeys1801300000000
 ]

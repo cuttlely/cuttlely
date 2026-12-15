@@ -502,8 +502,6 @@
             "packages/server/src/database/entities/DashDatasetVersion.ts",
             "packages/server/src/database/migrations/AddDashUpload.ts",
             "packages/server/src/database/migrations/AddDashDatasetVersion.ts",
-            "packages/server/src/database/migrations/AddDashflowsPersonalPermission.ts",
-            "packages/server/src/database/migrations/AddDashflowsPersonalPermission.test.ts",
             "packages/ui/src/views/dashflows/**",
             "packages/server/src/services/accessKeys/**",
             "packages/server/src/services/apikey/**",
@@ -637,8 +635,6 @@
                 "packages/server/src/database/entities/DashDatasetVersion.ts",
                 "packages/server/src/database/migrations/AddDashUpload.ts",
                 "packages/server/src/database/migrations/AddDashDatasetVersion.ts",
-                "packages/server/src/database/migrations/AddDashflowsPersonalPermission.ts",
-                "packages/server/src/database/migrations/AddDashflowsPersonalPermission.test.ts",
                 "packages/ui/src/views/dashflows/**"
             ],
             "entryPoints": [
@@ -685,9 +681,7 @@
                 "packages/server/src/database/entities/DashUpload.ts",
                 "packages/server/src/database/entities/DashDatasetVersion.ts",
                 "packages/server/src/database/migrations/AddDashUpload.ts",
-                "packages/server/src/database/migrations/AddDashDatasetVersion.ts",
-                "packages/server/src/database/migrations/AddDashflowsPersonalPermission.ts",
-                "packages/server/src/database/migrations/AddDashflowsPersonalPermission.test.ts"
+                "packages/server/src/database/migrations/AddDashDatasetVersion.ts"
             ]
         },
         {
