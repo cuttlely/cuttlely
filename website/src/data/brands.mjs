@@ -1,7 +1,6 @@
 // Canonical website registry. Identities follow docs/reference/brand-architecture.md.
-import { releaseVersion } from '../../scripts/release-version.mjs'
-
-const series = releaseVersion().split('.').slice(0, 2).join('.')
+// Also imported by the workspace browser bundle. Check the stable series in the website tests.
+const series = '2.2'
 export const platform = {
     name: 'CUTTLELY',
     edition: 'CUTTLELY ' + series,
