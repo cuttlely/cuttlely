@@ -1,33 +1,28 @@
 WEBVTT
 
-00:00:00.606 --> 00:00:02.731
-Let's build two cards in one go.
+00:00:00.520 --> 00:00:02.757
+Let's make two charts with one question.
 
-00:00:03.408 --> 00:00:06.893
-Ask for median sales by region, and total
-sales.
+00:00:03.520 --> 00:00:06.875
+Ask for median sales by region, and total sales.
 
-00:00:07.371 --> 00:00:10.296
-Choose your file, or try the sample.
+00:00:07.470 --> 00:00:09.473
+Pick a file, or use the sample.
 
-00:00:11.183 --> 00:00:13.468
-You can leave out private columns here.
+00:00:11.150 --> 00:00:12.856
+Leave out any private columns.
 
-00:00:14.260 --> 00:00:16.913
-The model gets your question, column
-names and types.
+00:00:14.100 --> 00:00:19.259
+The model gets your question, column names, and
+types. Your rows stay out of the prompt.
 
-00:00:16.913 --> 00:00:19.025
-Your rows stay out of the prompt.
+00:00:19.700 --> 00:00:22.606
+Here's the regional breakdown. And there's our
+total.
 
-00:00:19.386 --> 00:00:23.031
-Here's our regional comparison, and
-there's the total.
+00:00:23.860 --> 00:00:26.631
+One quick check. Add a row count in Freestyle.
 
-00:00:23.638 --> 00:00:27.043
-Let's add a row count in Freestyle, just
-to double check.
-
-00:00:27.703 --> 00:00:31.508
-Six rows. That's what we expected, so
-we're ready to save.
+00:00:27.840 --> 00:00:31.205
+Six rows. Exactly what we expected! Let's save
+it.

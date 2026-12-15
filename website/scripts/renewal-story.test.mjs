@@ -32,3 +32,17 @@ test('the same six sample deals explain the dashboard, the priority list and the
         ['pipeline', 'accounts']
     )
 })
+
+test('the hero demonstrates the visual canvas before the story and the other walkthroughs', () => {
+    const hero = read('src/components/Hero.astro')
+    const canvas = hero.indexOf('demoId="visual-canvas"')
+    assert.ok(canvas > 0 && canvas < hero.indexOf('<RenewalStory') && hero.indexOf('<RenewalStory') < hero.indexOf('<GuidedTour'))
+    assert.match(hero, /Grasp 2\.2/)
+    const story = read('src/components/RenewalStory.astro')
+    for (const slug of ['studio', 'chromata', 'anchor', 'grasp']) assert.ok(story.includes('href="/' + slug + '/"'))
+    assert.match(story, /<RenewalReview/)
+    assert.equal(productContent.grasp.demos[0], 'visual-canvas')
+    const demo = demoLibrary['visual-canvas']
+    for (const path of [demo.file, demo.poster, demo.captions]) assert.ok(readFileSync(new URL('../public' + path, import.meta.url)).length)
+    assert.match(read('public' + demo.captions), /Larkspur[\s\S]+Orchard/)
+})

@@ -78,8 +78,8 @@ export const productScreenshots = {
     dashboard: {
         image: dashboard,
         title: 'Explore a dashboard with evidence',
-        alt: 'Sales dashboard showing pipeline value, booked ACV, retention, deal types and a quarterly trend.',
-        caption: 'Inspect the records behind a chart. This dashboard uses sample sales data.',
+        alt: 'Reading view shows six renewals worth $3.2m and the $1.6m at risk by region, alongside owners and next steps.',
+        caption: 'Check the two at-risk deals against the regional chart in Reading view.',
         href: '/docs/how-to/dashflows/'
     },
     storage: {
