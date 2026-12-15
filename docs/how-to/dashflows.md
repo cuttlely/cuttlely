@@ -12,7 +12,27 @@ Dashflows is on by default in Cuttlely 2.1. Open **Grasp → Open Dashflows** or
 
 Administrators manage it under **Admin → Server Settings → Advanced → Dashflows**, then save and restart. An existing explicit off setting stays off. The startup setting `CUTTLELY_DASH_FLOWS` still applies. Unset, empty, `1`, and `true` enable it. Other explicit values disable it. A disabled instance hides the sidebar entry, refuses dashboard API requests, suspends scheduled refreshes and hides public links while retaining stored dashboards.
 
+## Design on the canvas
+
+New dashboards open with a chart library and a question box. Describe a whole dashboard, or drag **Donut chart** onto the grid and type **Revenue at risk by region**. Clicking a component works too. Press Enter. Grasp checks approved sources, displays the preview and saves a private draft. Wait for **Private draft saved** and the snapshot time before sharing. Use **Undo** to reverse the last change.
+
+-   Choose the source beside the title. Grasp selects the workspace default or the sole available source. Managers can select **Set workspace default** and give it a familiar name. Existing cards keep their original source.
+-   Move a chart by its header. Drag the bottom corner or use the resize handle with arrow keys. Select multiple charts to align their edges. Use **Tidy layout** to arrange a page.
+-   Click a chart and choose **Ask AI** to change the question in place. **Appearance** changes the title, chart or dimensions. **Data** controls visible table columns and linked filters. The settings button in the top bar opens themes and the advanced editor.
+-   If Grasp asks for a date or a measure, add the detail to the question and try again. If a check fails, the existing dashboard stays in place. SQL authors may be offered **Test & save an approved team query**. This explicitly creates a shared dataset version on a developer-enabled connection, even for a private draft. Use the SQL editor to review the statement first if needed.
+-   **My dashboards** opens saved work. Older dashboards keep their original editor. Choose **Open visual canvas** to use the new controls. Spreadsheet dashboards stay in their private file workflow.
+
+In **Preview**, choose **Reading view** for a meeting. The cards reflow to fit the screen at normal text size. **Canvas view** returns to your exact layout. Neither view changes the saved positions.
+
+### Sharing a snapshot
+
+Choose **Publish**. Select **Workspace viewers**, **Selected people** or **Anyone with the link**. For selected readers, choose names within the current workspace. **Limit rows by** is available when every card returns flat records with a common text field. Pick values for each reader and check the row counts under **Preview as**. The reader also needs permission to view dashboards. The selection limits the publication, so use a personal draft to keep other designers out of the editor.
+
+Select **Publish snapshot** to release the refreshed version. Only explicit publication changes what readers see. **Revoke publication** removes access to that snapshot. Review all displayed labels, notes, images and table values before choosing a public link.
+
 ## Start with a report
+
+For the report templates and wizards below, use **Settings → Open advanced editor** from a blank canvas.
 
 On an empty dashboard, choose a team harness and a report, then select **Preview dashboard**.
 
@@ -157,9 +177,9 @@ A card can nominate a flat output field for a dashboard-wide filter. Cards using
 
 ## Teams, personal drafts and portable layouts
 
-Dashflows adds team permissions for viewing, design, publishing, CSV export and public sharing. Existing dashboard viewers and editors retain the corresponding access through their existing chatflow grants. Grant CSV export explicitly. Choose **Personal** at creation for an owner-only draft, or use **Make personal copy**. A personal draft cannot be published. The creator remains the owner after another designer edits a team dashboard.
+Dashflows adds team permissions for viewing, design, publishing, CSV export and public sharing. Existing dashboard viewers and editors retain the corresponding access through their existing chatflow grants. Grant CSV export explicitly. Choose **Personal** at creation for an owner-only draft, or use **Make personal copy**. An owner with publishing access can publish a frozen copy of their own harness dashboard. File dashboards remain private. The creator remains the owner after another designer edits a team dashboard.
 
-Use **Publication audience** to restrict a flat dataset by an explicit field such as region. Assign allowed values to named team member IDs. Every row must supply the field. Tables must select their exportable columns. Protected reads project permitted rows and displayed fields on the server, including CSV. A named-reader publication refuses anonymous sharing, prepared aggregate packets, unrestricted evidence arrays, and API-key reads. Designers and publishers have draft access to the source data.
+Use **Publication audience** to restrict a flat dataset by an explicit field such as region. Assign allowed values to named team member IDs. Every row must supply the field. Tables must select their exportable columns. Protected reads project permitted rows and displayed fields on the server, including CSV. Named-reader publications reject anonymous and API-key access. Row limits also exclude prepared aggregate packets and unrestricted evidence arrays. Designers and publishers have draft access to the source data.
 
 To reuse a dashboard design across teams:
 
@@ -181,7 +201,7 @@ Choose **On demand** or **Every week** under **Refresh draft**. Save and run the
 
 Older definitions that use an hourly or daily interval are not changed automatically and do not run on a schedule. The next save refuses those values and asks the builder to choose on demand or weekly.
 
-**Publish & share** releases the saved, refreshed snapshot and copies a `/dashboards/:id` team link. A viewer must sign in, select the dashboard’s team and hold a viewing grant. Designers can edit and refresh drafts, and publishers release them. Anonymous visitors cannot access private dashboard routes. New scoped keys can read published snapshots and refresh status, start refreshes/account reports, and read their own dashboard reports as described below; editing and publishing still require a signed-in session. The optional public audience creates a separate tokenized link and account-scoped report endpoints, described below.
+**Publish & share** releases the saved, refreshed snapshot and copies a `/dashboards/:id` team link. A viewer must sign in, select the dashboard’s team and hold a viewing grant. Designers can edit and refresh drafts, and publishers release them. Anonymous visitors cannot access private dashboard routes. New scoped keys can read published snapshots and refresh status, start refreshes/account reports, and read their own dashboard reports as described below; editing and publishing still require a signed-in session. The optional public audience creates a separate view-only link.
 
 Published definitions and data are frozen together. Draft edits and scheduled draft refreshes do not change a published view: explicitly publish again to release new data. **Unpublish** revokes subsequent shared reads. A person who already loaded data can still retain their copy. Published reads execute neither queries nor models. Phone-sized published views stack the cards instead of requiring canvas panning.
 
@@ -201,7 +221,7 @@ Use **Archive dashboard** to retire a dashboard. Publishing freezes a reviewed s
 
 ## First harness acceptance test
 
-**Use Supreme command center** creates a 12-card GTM view: open pipeline, YTD booked ACV, deals in motion, realized retention, forecast churn, unknown deal values, YTD gross renewal ACV, pipeline composition, quarterly booked trajectory, pipeline risk, recorded renewal drivers and the clickable watchlist. All cards bind to source fields; no hard-coded business values are included. The pipeline lens offers Next 30/60/90 days, This quarter, Next quarter and Custom dates. Refresh prepares all five periods across ALL, AMER, EMEA and APJ (20 combinations). Selecting a prepared period or region switches the pipeline cards locally in the browser, in builder, team and public views, without an API call or source execution. Custom dates remain a builder action that saves and refreshes the draft. Other cohorts retain their own periods. Compact KPI display is rounded for readability; ACV amounts display two decimal places in metrics, tables and hovers, while source evidence retains the original bytes. No currency code or conversion is inferred.
+**Use Supreme command center** creates a 12-card GTM view: open pipeline, YTD booked ACV, deals in motion, realized retention, forecast churn, unknown deal values, YTD gross renewal ACV, pipeline composition, quarterly booked trajectory, pipeline risk, recorded renewal drivers and the clickable watchlist. All cards bind to source fields; no hard-coded business values are included. The pipeline lens offers Next 30/60/90 days, This quarter, Next quarter and Custom dates. Refresh prepares all five periods across ALL, AMER, EMEA and APJ (20 combinations). Selecting a prepared period or region switches the pipeline cards locally in the browser, in the advanced builder, team views and legacy public views, without an API call or source execution. Custom dates remain a builder action that saves and refreshes the draft. Other cohorts retain their own periods. Compact KPI display is rounded for readability; ACV amounts display two decimal places in metrics, tables and hovers, while source evidence retains the original bytes. No currency code or conversion is inferred.
 
 The four reviewed single-row aggregate queries (pipeline, YTD sales, realized retention and annual forecast churn) have exact statement-fingerprint contracts in `packages/harness/dashflow-source-contracts.mjs`. SQL or parameter-definition changes invalidate the exception. Pipeline totals and risk/type summaries cover the full cohort before pagination; paged deal details are a disclosed selection and cannot independently use this exception. Aggregate completeness does not establish business semantics, freshness or currency. The quarterly trajectory includes partial buckets and is labeled accordingly; the original source comparison certificate stays in evidence. Regional booking coverage is incomplete, so regional numbers must not be presented as a reconciled global allocation. Forecast churn is distinct from realized churn and pipeline ACV.
 
@@ -249,9 +269,9 @@ The public UUID link below keeps its own transport and abuse/report limits. It d
 
 ## Public dashboard links
 
-Publishing defaults to **Signed-in team only**. Choose **Anyone with the public link** to deliberately expose the frozen snapshot and all its stored evidence. The dialog explains that public visitors can request current full account health reports using the publishing team's harness and model usage. This is not an embed or an automatic release of draft edits.
+New public links serve a frozen projection of the visible dashboard. Tables require explicit visible columns and expose the first ten rows. Public readers cannot inspect underlying evidence, export raw records, request health reports or poll report results. Signed-in workspace viewers can still open the team version under its normal grants. Use a selected audience instead of a public link when access must be restricted.
 
-The public URL uses an opaque token. Unpublish, or republish for the team only, revokes it; republishing after revocation creates a new token. Anonymous viewers can explore stored account evidence and explicitly request a health report only for exact account IDs in that published snapshot. They can switch prepared periods and regions, but cannot change source parameters, refresh, edit, supply arbitrary report prompts, or read unrelated harness runs. Report access rechecks the publisher's current permission and the token on every start and poll. Starts are limited to three per caller per minute and ten per dashboard token per hour; per-caller limits are per server process. Public reads are marked no-store/noindex. Disabling Dashflows also disables these routes.
+Older public links can still expose stored evidence, prepared periods and account-scoped reports until revoked or republished. Republish to convert an existing link to display-only access. To replace the link itself, revoke it first and publish again. Public routes return no-store and noindex headers. Turning off Dashflows disables them.
 
 ### Team publications and ownership
 

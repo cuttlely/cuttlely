@@ -6,39 +6,7 @@ import { previewHelp } from './reportStarters'
 import AiProposalProgress from './AiProposalProgress'
 import { chartLabels } from './GuidedCard'
 
-function outline(definition) {
-    return {
-        title: definition.title,
-        theme: definition.theme || 'default',
-        cards: definition.cards.map(({ title, kind, size, comparison }) => ({
-            title,
-            kind,
-            size: size || 'standard',
-            comparison: !!comparison
-        }))
-    }
-}
-
-function applyEdits(definition, edits) {
-    const patch = {}
-    const cards = [...definition.cards]
-    for (const { target, field, value } of edits) {
-        if (target === 'dashboard') {
-            patch[field] = field === 'theme' && value === 'default' ? undefined : value
-        } else if (field === 'remove') cards[target] = null
-        else {
-            const card = { ...cards[target], [field]: value }
-            if (field === 'kind' && value !== cards[target].kind) delete card.view
-            if (field === 'size') {
-                delete card.width
-                delete card.height
-                if (value === 'standard') delete card.size
-            }
-            cards[target] = card
-        }
-    }
-    return { ...patch, cards: cards.filter(Boolean) }
-}
+import { outline, applyEdits } from './studio'
 
 const labels = { title: 'Title', theme: 'Theme', size: 'Width', kind: 'Chart' }
 const display = (field, value) => (field === 'kind' ? chartLabels[value] : String(value))

@@ -258,11 +258,17 @@ pgTest('AC3 AC11 the copy keeps every dashboard, list order, publication, public
     try {
         const file = tempFile()
         const seeded = await seed(file)
+        const preferences = { canvasId: 'source-a', label: 'Field sales', description: 'Approved renewals' }
+        const local = openSqliteDashStore(file)
+        local.saveDesignerSettings('team-a', preferences)
+        local.close()
         const before = await readsOf(file, seeded)
         const { lines, log } = capture()
         const result = await init(file, log)
         assert.deepEqual(result, { backend: 'postgres', outcome: 'copied' })
         assert.equal(dashStore().backend, 'postgres')
+        assert.deepEqual(await dashStore().designerSettings('team-a'), preferences)
+        assert.deepEqual(await dashStore().designerSettings('team-b'), {})
         assert.deepEqual(await reads(dashStore(), seeded), before)
         assert.equal((await pgRows('dash_flow')).length, 4)
         assert.equal((await pgRows('dash_flow_public_report')).length, 2)

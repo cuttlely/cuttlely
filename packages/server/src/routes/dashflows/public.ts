@@ -23,6 +23,10 @@ const action =
             const store = (await runtime()).dashStore()
             const view = await store.publicView(req.params.token)
             await harnessesService.getHarness(view.publication.definition.harness, view.workspace)
+            if (view.publication.publicMode === 'display') {
+                if (req.route.path !== '/:token') throw new AppError(403, 'This link is view-only.')
+                return res.json((await runtime()).displayPublication(view.publication))
+            }
             await fn(req, res, store, view)
         } catch (error) {
             const status = dashFlowsBusy(error) ? 409 : (error as any).status || (error as any).statusCode || 500

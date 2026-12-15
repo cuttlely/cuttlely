@@ -22,6 +22,7 @@ import { DataSource, Equal, FindOperator, In, QueryRunner } from 'typeorm'
 import { Credential } from '../database/entities/Credential'
 import { CustomTemplate } from '../database/entities/CustomTemplate'
 import { WorkspaceShared } from '../database/entities/identity/WorkspaceShared'
+import { WorkspaceUserStatus } from '../database/entities/identity/enums'
 import { WorkspaceUser } from '../database/entities/identity/WorkspaceUser'
 import { AppError } from '../errors/appError'
 
@@ -147,4 +148,18 @@ export class WorkspaceService {
     getSharedItemsForWorkspace(workspaceId: string, itemType: string): Promise<Credential[] | CustomTemplate[]> {
         return getSharedItemsForWorkspace(workspaceId, itemType)
     }
+}
+
+/** Small, workspace-bound identity projection for signed-in sharing controls. */
+export async function listActiveWorkspaceMembers(workspace: string, dataSource?: DataSource) {
+    const workspaceId = requireWorkspaceId(workspace)
+    return (await resolveDataSource(dataSource))
+        .getRepository(WorkspaceUser)
+        .createQueryBuilder('member')
+        .innerJoin('member.user', 'person')
+        .select('member.userId', 'id')
+        .addSelect('person.name', 'name')
+        .where('member.workspaceId = :workspaceId AND member.status = :status', { workspaceId, status: WorkspaceUserStatus.ACTIVE })
+        .orderBy('person.name', 'ASC')
+        .getRawMany<{ id: string; name: string }>()
 }

@@ -5,10 +5,24 @@ Build a regional sales dashboard, change its layout in plain language, and follo
 | If you are…                          | Start here                                                            | What you need                                                                 |
 | ------------------------------------ | --------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | An author with a spreadsheet         | [Try the sample file](#try-the-sample-file)                           | Dashboard design access                                                       |
-| A first-time author                  | [Build a chart with the wizard](#build-a-chart-with-the-wizard)       | Dashboard design access and the tested **Sales reporting rows** dataset       |
+| A first-time author                  | [Drop a chart on the canvas](#your-first-dashboard-on-the-canvas)     | Dashboard design access and a source with renewal and risk data               |
 | An author using AI                   | [Design or edit in plain language](#design-or-edit-in-plain-language) | Design access and a configured chat model on the team's harness               |
 | A dashboard reader                   | [Inspect a published number](#inspect-a-published-number)             | View access, the team link, and inclusion in its audience                     |
 | A SQL analyst preparing the exercise | [Prepare the practice dataset](#prepare-the-practice-dataset)         | SQL dataset author permission and an approved read-only PostgreSQL connection |
+
+## Your first dashboard on the canvas
+
+[Watch the 40-second narrated walkthrough](../../website/public/media/grasp/visual-canvas.mp4) or [read the English captions](../../website/public/media/grasp/visual-canvas.vtt). The video uses sample data.
+
+1. Open **Grasp → Dashflows**. Check the source beside the title. For this exercise use a source with approved renewal and risk data.
+2. Drag **Donut chart** onto the dotted area. Type **Revenue at risk by region for renewals due in the next 30 days** and press Enter. If the source needs a date or risk definition, add that detail and retry.
+3. Choose **Inspect evidence**. Confirm the date window and check that the amounts reflect at-risk renewals. A zero and an unavailable value have different meanings.
+4. Type **Add a table of the five largest at-risk renewals with next actions**. Check the table. Drag its corner to make more room. Use **Undo** or **Redo** to change your mind.
+5. Choose **Preview** to see the layout without editing tools. Return to **Edit dashboard**. The saved draft is private until you explicitly publish a snapshot.
+
+For a whole dashboard, open a new canvas and try **Show upcoming renewals, risk by region and the most urgent next actions**. Check any coverage message for parts that could not be answered.
+
+The remaining exercises use **Settings → Open advanced editor**. To use a spreadsheet, choose **My dashboards → Import or use a spreadsheet**.
 
 ## Try the sample file
 
