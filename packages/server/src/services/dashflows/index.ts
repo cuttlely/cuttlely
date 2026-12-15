@@ -233,7 +233,14 @@ export async function refreshDashboard(id: string, workspace: string, started?: 
             const opened = await openUpload(workspace, claim.owner, claim.definition.harness)
             const snapshot = await uploadedSnapshot(claim.definition, workspace, claim.owner)
             await assertActive()
-            return await settleIfAuthorized(store, id, workspace, claim, snapshot, await sourceChanged(workspace, claim, null, opened.item.hash))
+            return await settleIfAuthorized(
+                store,
+                id,
+                workspace,
+                claim,
+                snapshot,
+                await sourceChanged(workspace, claim, null, opened.item.hash)
+            )
         }
         // Access-key admission may pin the authorized canvas. Prefer that record so a same-name
         // recreation between the pin check and materialization cannot substitute an ungranted id.
