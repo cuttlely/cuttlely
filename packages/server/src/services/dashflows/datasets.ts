@@ -274,9 +274,12 @@ export async function claimedCredentialProof(record: any, definition: any, works
     if (!stamp || stamp.split(',').some((part) => part.endsWith('@missing') || part.endsWith('@error'))) {
         throw new Error('credential unavailable')
     }
-    const { datasetCredentialReadable } = await import('../pinned-queries')
+    const readable =
+        typeof mod.credentialReadableAsync === 'function'
+            ? mod.credentialReadableAsync
+            : (await import('../pinned-queries')).datasetCredentialReadable
     for (const id of ids) {
-        if (!(await datasetCredentialReadable(id, workspaceId))) throw new Error('credential unreadable')
+        if (!(await readable(id, workspaceId))) throw new Error('credential unreadable')
     }
     return stamp
 }

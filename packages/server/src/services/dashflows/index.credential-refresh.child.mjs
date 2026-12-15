@@ -103,7 +103,10 @@ stub('../harnesses', {
     default: { getHarness: async () => record },
     loadHarness: async (name) =>
         name === 'credential-store.mjs'
-            ? { credentialStampAsync: async (ids) => stamp(ids) }
+            ? {
+                  credentialStampAsync: async (ids) => stamp(ids),
+                  credentialReadableAsync: async (id) => credentials.has(id) && phase !== 'missing'
+              }
             : name === './dashflows.mjs'
             ? dashflowsModule
             : { executeSpecialistTool: async () => 'typed-source-result' }

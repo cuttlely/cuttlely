@@ -26,7 +26,7 @@ const credentialRows = {
             .map((id) => `${id}@t1`)
             .sort()
             .join(','),
-    readable: async () => true
+    readable: async (_id?: string, _workspaceId?: string) => true
 }
 const draining = jest.fn(() => false)
 const track = jest.fn((run: Promise<unknown>) => run)
@@ -42,7 +42,10 @@ jest.mock('../harnesses', () => ({
         name === './dashflows.mjs'
             ? { dashStore: () => store, materializeCached: materialize, DashFlowError }
             : name === 'credential-store.mjs'
-            ? { credentialStampAsync: (ids: string[]) => credentialRows.stamp(ids) }
+            ? {
+                  credentialStampAsync: (ids: string[]) => credentialRows.stamp(ids),
+                  credentialReadableAsync: (id: string, workspaceId: string) => credentialRows.readable(id, workspaceId)
+              }
             : { executeSpecialistTool: execute }
 }))
 jest.mock('../../identity/rbac', () => ({ resolveTeamAccess: (...args: unknown[]) => access(...args) }))
@@ -54,9 +57,6 @@ jest.mock('../../settings/runs', () => ({
     onDrainStart: (...args: unknown[]) => drainStart(...args)
 }))
 import { refreshDashboard, sourceChanged, startDashboardRefresh, startDashflowScheduler, tickDashflows } from '.'
-import * as pinnedQueries from '../pinned-queries'
-
-jest.spyOn(pinnedQueries, 'datasetCredentialReadable').mockImplementation((...args: unknown[]) => credentialRows.readable(...(args as [])))
 
 const previousDashFlows = process.env.CUTTLELY_DASH_FLOWS
 beforeEach(() => {
