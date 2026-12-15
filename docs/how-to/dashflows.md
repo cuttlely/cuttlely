@@ -20,7 +20,7 @@ Administrators manage it under **Admin → Server Settings → Advanced → Dash
 
 A workspace owner can choose which model interprets dashboard requests. Open **Admin → Server Settings → Advanced → Dashboards → Grasp AI designer**. Owners without server-wide settings access can find the workspace card directly on **Server Settings**.
 
-1. Select **Choose a model for this workspace**. Choose a provider and a compatible saved workspace credential, then select or enter the model ID.
+1. Select **Choose a model for this workspace**. Choose a provider and a compatible saved workspace credential, then select or enter the model ID. Choosing OpenAI preselects `gpt-6.2-sol` with high reasoning for Grasp. You can choose another model before saving.
 2. Select **Test model**. This sends a sample chart request without dashboard data. Select **Save designer settings** to use the model for new design requests in this workspace. It applies immediately.
 3. Expand **View designer instructions** to read the shared, versioned rules. Each task adds its own response format. The setting stores a credential reference. The selected harness continues to control access to business data.
 

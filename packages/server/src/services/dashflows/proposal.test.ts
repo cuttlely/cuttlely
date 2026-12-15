@@ -1,5 +1,4 @@
-import { testDesigner } from './designerModel'
-import { proposeDashboard, suggestFileDesign } from './proposal'
+import { proposeDashboard, suggestFileDesign, testDesigner } from './proposal'
 import harnesses, { contextFor } from '../harnesses'
 import { withDatasetVersions } from './datasets'
 import { chatModelAsk } from '../builder/model'
@@ -479,6 +478,30 @@ describe('private file design', () => {
         expect(mockListKeys).toHaveBeenCalledWith(undefined, 'A')
         expect(JSON.stringify(ask.mock.calls)).not.toMatch(/private cell|excluded example|team-model/)
         expect(harnesses.getHarness).not.toHaveBeenCalled()
+    })
+    it('sends Sol High for the workspace designer and synthetic model check without changing the harness model', async () => {
+        const sol = { nodeName: 'chatOpenAI', credential: 'design-key', modelName: 'gpt-6.2-sol' }
+        const components = { chatOpenAI: nodes.componentNodes.fixtureChat }
+        ;(contextFor as jest.Mock).mockResolvedValue({ componentNodes: components, flowOptions: {} })
+        mockListKeys.mockResolvedValue([{ id: sol.credential, credentialName: 'localKey' }])
+        mockDesigner.mockResolvedValueOnce({ designerModel: sol })
+        try {
+            response({ kind: 'trend' })
+            await testDesigner(sol, 'A')
+            response({ title: 'Sales', cards: [plan] })
+            await proposeDashboard(request, 'A')
+            expect(chatModelAsk).toHaveBeenCalledTimes(2)
+            for (const [config] of (chatModelAsk as jest.Mock).mock.calls) {
+                expect(config).toEqual({
+                    name: 'chatOpenAI',
+                    credential: 'design-key',
+                    inputs: { modelName: 'gpt-6.2-sol', reasoning: true, reasoningEffort: 'high' }
+                })
+            }
+            expect(teamHarness.chief.model.credential).toBe('team-model')
+        } finally {
+            mockListKeys.mockReset()
+        }
     })
     it('uses the owner model for both files and harness design, rechecking access without silent fallback', async () => {
         const override = { ...model, credential: 'design-key' }

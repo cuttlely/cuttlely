@@ -2,33 +2,35 @@
 import { createElement } from 'react'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import GraspDesigner from './GraspDesigner'
-import client from '@/api/client'
+import client from '@/api/serverSettings'
 
-jest.mock('@/api/client', () => ({ __esModule: true, default: { get: jest.fn(), put: jest.fn(), post: jest.fn() } }))
-jest.mock('@/api/nodes', () => ({ __esModule: true, default: { executeNodeLoadMethod: jest.fn() } }))
+jest.mock('@/api/serverSettings', () => ({
+    __esModule: true,
+    default: { getDesigner: jest.fn(), listDesignerOptions: jest.fn(), saveDesigner: jest.fn(), testDesigner: jest.fn() }
+}))
 
 it('shows the system guide, filters credentials, tests separately and resets to the harness', async () => {
     const node = {
         category: 'Chat Models',
-        name: 'fixture',
+        name: 'chatOpenAI',
         label: 'Demo Chat',
         credential: { credentialNames: ['compatible'] },
         inputs: [{ name: 'modelName', default: 'demo-1' }]
     }
-    client.get.mockImplementation((path) =>
-        Promise.resolve({
-            data: path.endsWith('designer-model')
-                ? { workspaceId: 'A', model: null, instructions: 'Guide for chart design', instructionVersion: 1 }
-                : path.endsWith('chatmodels')
-                ? [node]
-                : [
-                      { id: 'demo', credentialName: 'compatible', name: 'Sales' },
-                      { id: 'invalid', credentialName: 'invalid', name: 'Unrelated' }
-                  ]
-        })
-    )
-    client.put.mockResolvedValue({})
-    client.post.mockResolvedValue({})
+    client.getDesigner.mockResolvedValue({
+        data: { workspaceId: 'A', model: null, instructions: 'Guide for chart design', instructionVersion: 1 }
+    })
+    client.listDesignerOptions.mockResolvedValue([
+        { data: [node] },
+        {
+            data: [
+                { id: 'demo', credentialName: 'compatible', name: 'Sales' },
+                { id: 'invalid', credentialName: 'invalid', name: 'Unrelated' }
+            ]
+        }
+    ])
+    client.saveDesigner.mockResolvedValue({})
+    client.testDesigner.mockResolvedValue({})
     render(createElement(GraspDesigner))
     expect(await screen.findByText('Guide for chart design')).toBeTruthy()
     const choose = async (field, value) => {
@@ -38,16 +40,17 @@ it('shows the system guide, filters credentials, tests separately and resets to 
     await choose('Designer model source', 'Choose a model for this workspace')
     await choose('Provider', 'Demo Chat')
     expect(await screen.findByText('Sales')).toBeTruthy()
+    expect(screen.getByText(/High reasoning/)).toBeTruthy()
     expect(screen.queryByText('Unrelated')).toBeNull()
     fireEvent.click(screen.getByText('Test model'))
     await screen.findByText(/valid chart suggestion/)
-    expect(client.put).not.toHaveBeenCalled()
-    const model = { nodeName: 'fixture', credential: 'demo', modelName: 'demo-1' }
-    expect(client.post).toHaveBeenCalledWith('/dashflows/designer-model/test', { workspaceId: 'A', model }, expect.anything())
+    expect(client.saveDesigner).not.toHaveBeenCalled()
+    const model = { nodeName: 'chatOpenAI', credential: 'demo', modelName: 'gpt-6.2-sol' }
+    expect(client.testDesigner).toHaveBeenCalledWith({ workspaceId: 'A', model })
     fireEvent.click(screen.getByText('Save designer settings'))
     await screen.findByText(/Saved for this workspace/)
-    expect(client.put).toHaveBeenCalledWith('/dashflows/designer-model', { workspaceId: 'A', model })
+    expect(client.saveDesigner).toHaveBeenCalledWith({ workspaceId: 'A', model })
     await choose('Designer model source', 'Use the selected harness model')
     fireEvent.click(screen.getByText('Save designer settings'))
-    await waitFor(() => expect(client.put).toHaveBeenLastCalledWith('/dashflows/designer-model', { workspaceId: 'A', model: null }))
+    await waitFor(() => expect(client.saveDesigner).toHaveBeenLastCalledWith({ workspaceId: 'A', model: null }))
 })

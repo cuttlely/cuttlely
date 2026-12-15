@@ -1,5 +1,4 @@
 import { designerInstructions, designerInstructionVersion } from '../../services/dashflows/designerInstructions'
-import { checkedModel, testDesigner } from '../../services/dashflows/designerModel'
 import { accessRollout } from '../../services/accessKeys/rollout'
 import { accessContext, completeAccessKeyAdmission } from '../../services/accessKeys/authorization'
 import { bearerDashboardReport, bearerDashboardResult } from '../../services/accessKeys/dashflowReports'
@@ -14,7 +13,7 @@ import { dashFlowsEnabled } from '../../services/dashflows/enabled'
 import harnessesService from '../../services/harnesses'
 import { AppError } from '../../errors/appError'
 import { publishedCardCsv } from '../../services/dashflows/export'
-import { suggestFileDesign, proposeDashboard, suggestSource } from '../../services/dashflows/proposal'
+import { checkedModel, testDesigner, suggestFileDesign, proposeDashboard, suggestSource } from '../../services/dashflows/proposal'
 import {
     listUploads,
     storeUpload,

@@ -199,7 +199,7 @@ export default function GraspDesigner() {
                                                 const next = providers.find((p) => p.name === e.target.value)
                                                 change({
                                                     nodeName: next.name,
-                                                    modelName: field(next)?.default || '',
+                                                    modelName: next.name === 'chatOpenAI' ? 'gpt-6.2-sol' : field(next)?.default || '',
                                                     credential: onlyFit(keysFor(next, inventory.keys))
                                                 })
                                             }}
@@ -243,6 +243,12 @@ export default function GraspDesigner() {
                                             />
                                         )}
                                     />
+                                    {choice.nodeName === 'chatOpenAI' && choice.modelName.trim() === 'gpt-6.2-sol' && (
+                                        <Alert severity='info'>
+                                            GPT-6.2 Sol · High reasoning. Complex dashboard requests can take longer and use more tokens.
+                                            The harness keeps its own model settings.
+                                        </Alert>
+                                    )}
                                 </>
                             )}
                         </>
