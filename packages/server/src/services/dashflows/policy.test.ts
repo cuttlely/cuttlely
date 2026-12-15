@@ -166,6 +166,22 @@ it('lets a personal owner archive and transfer with one design or update grant, 
     })
 })
 
+it('gives a workspace owner full personal use of their own dashboard and only manage-access to another', async () => {
+    setTeamPermissionLookup({ accessFor: async () => ({ owner: true, permissions: [] }) })
+    expect(personalAccess({ owner: true, permissions: [] })).toBe(true)
+    const self = { id: 'admin', workspaceId: 'team-a' }
+    const own = { ...dashboardFor('personal'), owner: 'admin' }
+    await expect(authorizeDashboard(self, own, 'view')).resolves.toMatchObject({ allowed: true })
+    await expect(authorizeDashboard(self, own, 'edit')).resolves.toMatchObject({ allowed: true })
+    await expect(authorizeDashboard(self, own, 'refresh')).resolves.toMatchObject({ allowed: true })
+    await expect(authorizeDashboard(self, own, 'publish')).resolves.toMatchObject({ allowed: false, status: 403 })
+    const other = dashboardFor('personal')
+    await expect(authorizeDashboard(self, other, 'view')).resolves.toMatchObject({ allowed: false, status: 404 })
+    await expect(authorizeDashboard(self, other, 'edit')).resolves.toMatchObject({ allowed: false, status: 404 })
+    await expect(authorizeDashboard(self, other, 'refresh')).resolves.toMatchObject({ allowed: false, status: 404 })
+    await expect(authorizeDashboard(self, other, 'manage-access')).resolves.toMatchObject({ allowed: true })
+})
+
 it('denies a disabled or removed owner', async () => {
     setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: null }) })
     const owner = { id: 'owner', workspaceId: 'team-a' }

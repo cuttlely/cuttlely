@@ -5,8 +5,10 @@ import express, { Request, Response, NextFunction } from 'express'
 import { readWorkspaceUserByUserId, requireWorkspaceIdFromReq } from '../../identity/workspaceScope'
 import {
     actorFrom,
+    canListDashboards,
     canReviewTeamDashboards,
     guardDashboard,
+    guardRecord,
     recheckDashboardRead,
     authorizeDashboard,
     memberMayOwnPersonal
@@ -41,16 +43,15 @@ router.use((req, res, next) => {
     next()
 })
 const view = guardDashboard('view')
-const viewRecord = guardDashboard('view', 'published')
+const viewRecord = guardRecord('published')
 const edit = guardDashboard('edit')
-const editRecord = guardDashboard('edit', 'edit')
-const review = guardDashboard('review')
-const reviewRecord = guardDashboard('review', 'draft')
-const publishRecord = guardDashboard('publish', 'publish')
+const editRecord = guardRecord('edit')
+const reviewRecord = guardRecord('draft')
+const publishRecord = guardRecord('publish')
 const share = guardDashboard('share')
-const manageRecord = guardDashboard('manage-access', 'manage')
-const refreshRecord = guardDashboard('refresh', 'refresh')
-const archiveRecord = guardDashboard('archive', 'archive')
+const manageRecord = guardRecord('manage')
+const refreshRecord = guardRecord('refresh')
+const archiveRecord = guardRecord('archive')
 const action =
     (fn: (req: Request, res: Response, workspace: string) => Promise<unknown>) =>
     async (req: Request, res: Response, next: NextFunction) => {
@@ -66,13 +67,13 @@ const action =
     }
 router.get(
     '/',
-    review,
     action(async (req, res, ws) => {
         const actor = actorFrom(req)
+        if (!(await canListDashboards(actor))) throw new AppError(403, 'Forbidden')
         const store = (await runtime()).dashStore()
         const admin = (await authorizeDashboard(actor, null, 'manage-access')).allowed
         let rows = admin && typeof store.listAll === 'function' ? await store.listAll(ws) : await store.list(ws, actor.id)
-        if (!(await canReviewTeamDashboards(actor)))
+        if (!(await canReviewTeamDashboards(actor)) && !admin)
             rows = rows.filter((row: { definition?: { visibility?: string } }) => row.definition?.visibility === 'personal')
         return res.json(rows)
     })
@@ -234,7 +235,7 @@ router.get(
 )
 router.get(
     '/:id/refresh-status',
-    (req, res, next) => guardDashboard(req.user?.apiKeyId ? 'view' : 'edit', 'status')(req, res, next),
+    guardRecord('status'),
     action(async (req, res, ws) => {
         const status = await (await runtime()).dashStore().status(req.params.id, ws)
         await completeAccessKeyAdmission(req)

@@ -20,8 +20,15 @@ class mockDashFlowError extends Error {
         super(message)
     }
 }
+type ListedDashboard = { id: string; definition?: { visibility?: string; title?: string } }
+const saveBoard = jest.fn(async (..._args: unknown[]) => ({ id: 'demo', revision: 2 }))
 const store = {
-    accessRecord: jest.fn(async () => ({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'team' })),
+    accessRecord: jest.fn(async (_id?: string, _workspace?: string) => ({
+        id: 'demo',
+        workspace: 'team-a',
+        owner: 'someone',
+        visibility: 'team'
+    })),
     archive: jest.fn(
         async (
             _id: string,
@@ -40,14 +47,16 @@ const store = {
     cancel: jest.fn(() => ({ refreshing: false, refreshProgress: { status: 'cancelled' } })),
     published,
     get: jest.fn(),
-    list: jest.fn(() => []),
+    history: jest.fn(async () => []),
+    list: jest.fn((): ListedDashboard[] => []),
+    listAll: jest.fn((): ListedDashboard[] => []),
     publish: jest.fn(),
     unpublish: jest.fn()
 }
 jest.mock('../../services/dashflows', () => ({
     runtime: async () => ({ dashStore: () => store, DashFlowError: mockDashFlowError }),
     startDashboardRefresh: (id: string, workspace: string, preferCache: boolean) => startRefresh(id, workspace, preferCache),
-    saveDashboard: jest.fn(),
+    saveDashboard: (...args: unknown[]) => saveBoard(...args),
     sources: jest.fn()
 }))
 jest.mock('../../services/harnesses', () => ({ __esModule: true, default: { getHarness: jest.fn(async () => ({})) } }))
@@ -116,7 +125,11 @@ it('serves only stored published data to viewers without executing the source', 
     expect(startRefresh).not.toHaveBeenCalled()
 })
 it('keeps drafts, source catalog and writes unavailable to viewers', async () => {
-    for (const endpoint of ['/dashflows', '/dashflows/demo', '/dashflows/demo/refresh-status', '/dashflows/sources/synthetic-contract'])
+    store.list.mockReturnValueOnce([{ id: 'team-board', definition: { visibility: 'team', title: 'Team' } }])
+    const listed = await request(app(viewer)).get('/dashflows')
+    expect(listed.status).toBe(200)
+    expect(listed.body).toEqual([])
+    for (const endpoint of ['/dashflows/demo', '/dashflows/demo/refresh-status', '/dashflows/sources/synthetic-contract'])
         expect((await request(app(viewer)).get(endpoint)).status).toBe(403)
     for (const endpoint of ['/dashflows/demo/refresh', '/dashflows/demo/publish', '/dashflows/demo/cancel-refresh'])
         expect((await request(app(viewer)).post(endpoint).send({})).status).toBe(403)
@@ -379,6 +392,112 @@ it('answers 404 when an access key with no end user asks for a personal dashboar
         if (previous === undefined) delete process.env.INBOUND_ACCESS_V2
         else process.env.INBOUND_ACCESS_V2 = previous
     }
+})
+
+it('lets each personal-dashboard grant open, edit, refresh, archive and transfer that owner’s dashboard', async () => {
+    const ownerId = 'editor'
+    const recipient = '00000000-0000-4000-8000-000000000002'
+    const lookup = jest.spyOn(scope, 'readWorkspaceUserByUserId').mockResolvedValue([{ workspaceId: 'team-a', status: 'active' }] as never)
+    const personal = { id: 'demo', workspace: 'team-a', owner: ownerId, visibility: 'personal' }
+    store.accessRecord.mockResolvedValue(personal)
+    store.list.mockReturnValue([
+        { id: 'demo', definition: { visibility: 'personal', title: 'Mine' } },
+        { id: 'team-board', definition: { visibility: 'team', title: 'Team' } }
+    ])
+    store.get.mockResolvedValue({ id: 'demo', revision: 1, definition: { title: 'Mine', visibility: 'personal' }, snapshot: null })
+    store.transferOwner.mockResolvedValue({ id: 'demo', revision: 3 })
+    try {
+        for (const grant of ['dashflows:personal', 'dashflows:view', 'chatflows:view', 'dashflows:design', 'chatflows:update']) {
+            setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: [grant] }) })
+            const user = request(app(editor))
+            const listed = await user.get('/dashflows')
+            expect(listed.status).toBe(200)
+            const own = { id: 'demo', definition: { visibility: 'personal', title: 'Mine' } }
+            const team = { id: 'team-board', definition: { visibility: 'team', title: 'Team' } }
+            const reviewsTeam = grant === 'dashflows:design' || grant === 'chatflows:update'
+            expect(listed.body).toEqual(reviewsTeam ? [own, team] : [own])
+            expect((await user.get('/dashflows/demo')).status).toBe(200)
+            expect((await user.get('/dashflows/demo/history')).status).toBe(200)
+            expect((await user.put('/dashflows/demo').send({ revision: 1 })).status).toBe(200)
+            expect((await user.post('/dashflows/demo/refresh').send({})).status).toBe(202)
+            expect((await user.post('/dashflows/demo/archive').send({ archived: true, revision: 1 })).status).toBe(200)
+            const transferred = await user.post('/dashflows/demo/owner').send({ owner: recipient, revision: 1 })
+            expect(transferred.status).toBe(200)
+            expect((await user.post('/dashflows/demo/publish').send({ revision: 1 })).status).toBe(403)
+            expect((await user.post('/dashflows/demo/publish').send({ revision: 1, public: true })).status).toBe(403)
+            expect(store.publish).not.toHaveBeenCalled()
+        }
+        setTeamPermissionLookup({ accessFor: async () => ({ owner: true, permissions: [] }) })
+        const workspaceOwner = request(app(editor))
+        expect((await workspaceOwner.get('/dashflows/demo')).status).toBe(200)
+        expect((await workspaceOwner.put('/dashflows/demo').send({ revision: 1 })).status).toBe(200)
+        expect((await workspaceOwner.post('/dashflows/demo/refresh').send({})).status).toBe(202)
+        expect((await workspaceOwner.post('/dashflows/demo/publish').send({ revision: 1, public: true })).status).toBe(403)
+        store.accessRecord.mockResolvedValue({ ...personal, owner: 'someone-else' })
+        store.get.mockClear()
+        saveBoard.mockClear()
+        startRefresh.mockClear()
+        store.listAll.mockReturnValue([{ id: 'demo', definition: { visibility: 'personal', title: 'Theirs' } }])
+        const others = await workspaceOwner.get('/dashflows')
+        expect(others.status).toBe(200)
+        expect(JSON.stringify(others.body)).not.toContain('snapshot')
+        published.mockClear()
+        store.history.mockClear()
+        expect((await workspaceOwner.get('/dashflows/demo')).status).toBe(404)
+        expect((await workspaceOwner.get('/dashflows/demo/history')).status).toBe(404)
+        expect((await workspaceOwner.get('/dashflows/demo/published')).status).toBe(404)
+        expect((await workspaceOwner.put('/dashflows/demo').send({ revision: 1 })).status).toBe(404)
+        expect((await workspaceOwner.post('/dashflows/demo/refresh').send({})).status).toBe(404)
+        expect(store.get).not.toHaveBeenCalled()
+        expect(store.history).not.toHaveBeenCalled()
+        expect(published).not.toHaveBeenCalled()
+        expect(saveBoard).not.toHaveBeenCalled()
+        expect(startRefresh).not.toHaveBeenCalled()
+        expect((await workspaceOwner.post('/dashflows/demo/archive').send({ archived: true, revision: 1 })).status).toBe(200)
+        expect((await workspaceOwner.post('/dashflows/demo/owner').send({ owner: recipient, revision: 1 })).status).toBe(200)
+        setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: [] }) })
+        store.accessRecord.mockResolvedValue(personal)
+        store.get.mockClear()
+        saveBoard.mockClear()
+        startRefresh.mockClear()
+        expect((await request(app(editor)).get('/dashflows')).status).toBe(403)
+        expect((await request(app(editor)).get('/dashflows/demo')).status).toBe(404)
+        expect((await request(app(editor)).put('/dashflows/demo').send({})).status).toBe(404)
+        expect((await request(app(editor)).post('/dashflows/demo/refresh').send({})).status).toBe(404)
+        expect(store.get).not.toHaveBeenCalled()
+        expect(saveBoard).not.toHaveBeenCalled()
+        expect(startRefresh).not.toHaveBeenCalled()
+    } finally {
+        lookup.mockRestore()
+        store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'team' })
+        store.list.mockReturnValue([])
+        store.listAll.mockReturnValue([])
+    }
+})
+
+it('keeps team edit and refresh on the edit grants and hides unknown dashboards before loading data', async () => {
+    setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: ['dashflows:view'] }) })
+    store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'team' })
+    store.get.mockClear()
+    saveBoard.mockClear()
+    startRefresh.mockClear()
+    const viewerOnly = { ...viewer, id: 'reader' }
+    expect((await request(app(viewerOnly)).put('/dashflows/demo').send({ revision: 1 })).status).toBe(403)
+    expect((await request(app(viewerOnly)).post('/dashflows/demo/refresh').send({})).status).toBe(403)
+    expect(saveBoard).not.toHaveBeenCalled()
+    expect(startRefresh).not.toHaveBeenCalled()
+    expect(store.get).not.toHaveBeenCalled()
+    store.accessRecord.mockImplementation(async (_id?: string, workspace?: string) => {
+        if (workspace !== 'team-a') throw new mockDashFlowError('Dashboard not found.', 404)
+        throw new mockDashFlowError('Dashboard not found.', 404)
+    })
+    store.get.mockClear()
+    published.mockClear()
+    expect((await request(app(viewerOnly)).get('/dashflows/missing')).status).toBe(404)
+    expect((await request(app({ ...viewerOnly, activeWorkspaceId: 'team-b' })).get('/dashflows/demo')).status).toBe(404)
+    expect(store.get).not.toHaveBeenCalled()
+    expect(published).not.toHaveBeenCalled()
+    store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'team' })
 })
 
 it('requires design access to request an assisted dashboard proposal', async () => {

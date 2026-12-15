@@ -1,5 +1,6 @@
 import { Request, RequestHandler } from 'express'
 import { AppError } from '../../errors/appError'
+import { builtInPermissionKeys } from '../../identity/builtInRoles'
 import { resolveTeamAccess } from '../../identity/rbac'
 
 /**
@@ -106,10 +107,16 @@ function inactive(access: Access): boolean {
 
 const PERSONAL_ACCESS = ['dashflows:personal', 'dashflows:view', 'chatflows:view', 'dashflows:design', 'chatflows:update'] as const
 
+function grantsForPersonal(user: { owner?: boolean; permissions?: readonly string[] | null }): readonly string[] {
+    // A workspace owner is stored with an empty grant list. Use the Owner role's grants for their own dashboard only.
+    if (user.owner) return builtInPermissionKeys('owner') || []
+    return user.permissions || []
+}
+
 /** An active member who holds any personal-dashboard grant. Dashboard ownership alone does not pass. */
 export function personalAccess(user: { owner?: boolean; permissions?: readonly string[] | null } | null | undefined): boolean {
     if (!user || (!user.owner && user.permissions == null)) return false
-    return hasAny(user.permissions, PERSONAL_ACCESS)
+    return hasAny(grantsForPersonal(user), PERSONAL_ACCESS)
 }
 
 function personalOwnerAllowed(access: Access, action: DashboardAction): boolean {
@@ -294,6 +301,39 @@ export async function enforceDashboardRecord(
     }
     const error = rejected(decision)
     if (error) throw error
+}
+
+async function activeMember(actor: DashboardActor): Promise<DashboardDecision> {
+    if (!actor.workspaceId) return deny(403, 'Forbidden')
+    if (actor.id === null) return allow()
+    const access = await loadAccess(actor)
+    if (inactive(access)) return deny(403, 'Forbidden')
+    return allow()
+}
+
+/** Record routes decide from the saved dashboard. The workspace grant list is not a second policy. */
+export function guardRecord(mode: DashboardRecordMode): RequestHandler {
+    return (req, res, next) => {
+        void (async () => {
+            const actor = actorFrom(req)
+            const member = rejected(await activeMember(actor))
+            if (member) return next(member)
+            if (req.params.id) {
+                await enforceDashboardRecord(actor, actor.workspaceId, req.params.id, mode, req.body?.public === true)
+            }
+            next()
+        })().catch(async (error) => next(await asHttpError(error)))
+    }
+}
+
+/** List admission: reviewers and admins keep team rows; any personal-dashboard grant lists that member's own rows. */
+export async function canListDashboards(actor: DashboardActor | null): Promise<boolean> {
+    if (!actor?.workspaceId) return false
+    const access = await loadAccess(actor)
+    if (actor.id !== null && inactive(access)) return false
+    if (access.owner || (await canReviewTeamDashboards(actor))) return true
+    if (personalAccess(access)) return true
+    return (await authorizeDashboard(actor, null, 'manage-access')).allowed
 }
 
 export function guardDashboard(gate: WorkspaceGate, record?: DashboardRecordMode): RequestHandler {
