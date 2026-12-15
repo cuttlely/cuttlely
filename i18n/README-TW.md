@@ -19,6 +19,8 @@ Node 20+ 和 Docker
 
 [10 分鐘上手](https://cuttlely.com/quickstart/) · [在 GitHub 上加星](https://github.com/cuttlely/cuttlely) · [已有流程？把它們帶過來](https://cuttlely.com/flowise/)
 
+**即將發布** · **2.3.0 支援從 Grasp 儀表板產生會議摘要。** 檢視續約風險、客戶流失和待辦事項，核對每個數字的來源。
+
 **2.2.1 修正了 Grasp 證據面板被畫布遮住的問題。** 您可以直接查看圖表的計算方式和原始資料列。
 
 **1.7.17 可在更換容器後，從 PostgreSQL 還原已儲存的對話、執行階段設定和記憶筆記。** [升級指南](../docs/upgrading.md#upgrading-to-1717).

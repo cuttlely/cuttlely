@@ -311,3 +311,12 @@ test('the release updates quick-start CLI commands without rewriting older relea
         assert.equal(releaseDocText(file, sample, '2.3.4', '2.3.5'), sample.replaceAll('@2.3.4', '@2.3.5'))
     }
 })
+
+test('the shared browser and website series follows stable minor releases only', () => {
+    const file = 'website/src/data/brands.mjs'
+    const before = "const series = '2.2'\n// Historical 2.2"
+    assert.ok(RELEASE_DOC_FILES.includes(file))
+    assert.equal(releaseDocText(file, before, '2.2.1', '2.3.0-rc.1'), before)
+    assert.equal(releaseDocText(file, before, '2.3.0-rc.1', '2.3.0', '2.2.1'), "const series = '2.3'\n// Historical 2.2")
+    assert.equal(releaseDocText(file, before, '2.2.1', '2.2.2'), before)
+})

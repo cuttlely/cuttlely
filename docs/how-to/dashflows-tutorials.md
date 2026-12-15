@@ -12,7 +12,7 @@ Start with a question or a spreadsheet. The renewal walkthrough uses six sample 
 
 ## Your first dashboard on the canvas
 
-[Watch the 40-second narrated walkthrough](../../website/public/media/grasp/visual-canvas.mp4) or [read the English captions](../../website/public/media/grasp/visual-canvas.vtt). The video uses sample data.
+[Watch the 48-second narrated walkthrough](../../website/public/media/grasp/visual-canvas.mp4) or [read the English captions](../../website/public/media/grasp/visual-canvas.vtt). The video uses sample data.
 
 1. Open **Grasp → Open Dashflows**. Check the source beside the title. For this exercise use a source with approved renewal and risk data.
 2. Drag **Donut chart** onto the dotted area. Type **Revenue at risk by region for renewals due in the next 30 days** and press Enter. If the source needs a date or risk definition, add that detail and retry.
@@ -59,6 +59,8 @@ For your own file, see [file formats and limits](./dashflows.md#start-with-your-
 Use a harness with an approved renewal list, monthly exposure, recorded risk and assigned actions. The examples below use fictional figures. Your team will see its own available sources and results.
 
 **On the canvas**, choose **Renewal risk**. Review the 7, 30 and 90-day windows, then choose **Build**. The windows overlap, so adding the three lists would double count renewals. Once the snapshot time appears, open **Meeting brief**. Pick a finding and check which contracts support it. If the brief lists only row counts, open the evidence table to review the risk drivers. Copy your notes when ready.
+
+![Grasp meeting brief beside the sample renewal dashboard, with source dates and links to inspect the evidence](../images/grasp-meeting-brief.png)
 
 **For a custom report in the advanced editor**, follow these steps.
 

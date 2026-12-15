@@ -6,6 +6,12 @@ Read the release's entry in the [changelog](../CHANGELOG.md) first. Anything you
 
 On the starting page after an in-place restart, liveness can already answer 200 while sign-in and `/api` still answer 503. Wait for startup to finish before signing in or calling the API.
 
+## Upgrading to 2.3.0
+
+Back up the application and dashboard stores and keep the installation key. Existing dashboards retain their access rules. Grasp continues to use the harness model unless a workspace owner [configures a designer](./how-to/dashflows.md#choose-a-workspace-ai-designer). Review the provider’s data policy before sending questions, source descriptions and dashboard context. Test with the built-in sample before saving a model.
+
+After the upgrade, open a saved dashboard and check **Inspect evidence**. On a new canvas, choose **Renewal risk**, review the time windows and choose **Build**. Once the snapshot loads, open **Meeting brief** and compare a figure with its evidence. A public viewer should have no meeting brief control.
+
 ## Upgrading to 2.2.1
 
 This patch needs no new grants or database migration from 2.2.0. Wait for a private draft to finish saving before reloading. Open a calculated chart and choose **Inspect evidence → Calculation and inputs**. Check the input count, close the panel and repeat in **Preview**. On a narrow screen, use **Components** to show or hide the chart library.
