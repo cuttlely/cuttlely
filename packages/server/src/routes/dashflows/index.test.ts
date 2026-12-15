@@ -295,12 +295,39 @@ it('lets a personal owner transfer and archive, and lets an admin archive, witho
     }
 })
 
+it('returns only archive metadata for a personal dashboard an admin does not own', async () => {
+    store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'personal' })
+    setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: ['dashflows:manage'] }) })
+    const privateRow = {
+        id: 'demo',
+        revision: 4,
+        definition: { title: 'Private', cards: [{ source: 'secret-source' }] },
+        snapshot: { id: 'private-snapshot', cards: [{ rows: [{ amount: 1 }] }] }
+    }
+    try {
+        store.archive.mockResolvedValue({ ...privateRow, archived: false })
+        const unchanged = await request(app(editor)).post('/dashflows/demo/archive').send({ archived: false, revision: 4 })
+        expect(unchanged.status).toBe(200)
+        expect(store.archive).toHaveBeenCalledWith('demo', 'team-a', 4, false)
+        expect(unchanged.body).toEqual({ id: 'demo', revision: 4, archived: false })
+        expect(JSON.stringify(unchanged.body)).not.toContain('secret-source')
+        expect(JSON.stringify(unchanged.body)).not.toContain('private-snapshot')
+        store.archive.mockResolvedValue({ ...privateRow, revision: 5, archived: true, snapshot: null })
+        const archived = await request(app(editor)).post('/dashflows/demo/archive').send({ archived: true, revision: 4 })
+        expect(archived.status).toBe(200)
+        expect(store.archive).toHaveBeenCalledWith('demo', 'team-a', 4, true)
+        expect(archived.body).toEqual({ id: 'demo', revision: 5, archived: true })
+        expect(JSON.stringify(archived.body)).not.toContain('secret-source')
+        expect(JSON.stringify(archived.body)).not.toContain('private-snapshot')
+    } finally {
+        store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'team' })
+    }
+})
+
 it('answers 404 when an access key with no end user asks for a personal dashboard', async () => {
     const previous = process.env.INBOUND_ACCESS_V2
     process.env.INBOUND_ACCESS_V2 = 'on'
-    store.assertVisible.mockImplementationOnce(() => {
-        throw new mockDashFlowError('Dashboard not found.', 404)
-    })
+    store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'personal' })
     const key = {
         apiKeyId: 'key',
         activeWorkspaceId: 'team-a',
@@ -321,9 +348,11 @@ it('answers 404 when an access key with no end user asks for a personal dashboar
         const response = await request(server).get('/dashflows/demo')
         expect(response.status).toBe(404)
         expect(response.body.message).toBe('Dashboard not found.')
-        expect(store.assertVisible).toHaveBeenCalledWith('demo', 'team-a', null)
+        expect(store.assertVisible).not.toHaveBeenCalled()
+        expect(store.accessRecord).toHaveBeenCalledWith('demo', 'team-a')
         expect(store.get).not.toHaveBeenCalled()
     } finally {
+        store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'team' })
         if (previous === undefined) delete process.env.INBOUND_ACCESS_V2
         else process.env.INBOUND_ACCESS_V2 = previous
     }

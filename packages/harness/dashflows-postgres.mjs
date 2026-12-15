@@ -216,14 +216,15 @@ function postgresDashStore(source) {
                 if (row.revision !== revision || row.lease_until > Date.now())
                     fail('Reload this dashboard before changing its archive state.', 409)
                 const definition = currentDefinition(row)
-                if (!!definition.archived === archived) return decode(q, row)
+                const meta = (saved) => ({ id: saved.id, revision: saved.revision, archived: !!archived })
+                if (!!definition.archived === archived) return meta(row)
                 if (archived) definition.archived = true
                 else delete definition.archived
                 await q(
                     `UPDATE ${S}.dash_flow SET definition=$1, revision=revision+1, published=NULL,snapshot=NULL,next_refresh=0,error=NULL WHERE id=$2 AND workspace=$3`,
                     [saveRevision(row, definition), id, workspace]
                 )
-                return decode(q, await rowFor(q, id, workspace))
+                return meta(await rowFor(q, id, workspace))
             })
         },
         async listPublications(workspace, actor) {

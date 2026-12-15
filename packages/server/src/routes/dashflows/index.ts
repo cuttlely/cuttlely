@@ -307,7 +307,7 @@ router.post(
         if (typeof req.body?.archived !== 'boolean') throw new AppError(400, 'Select archive or restore.')
         const row = await (await runtime()).dashStore().archive(req.params.id, ws, req.body.revision, req.body.archived)
         await auditDashboard(req, ws, req.params.id, req.body.archived ? 'archive' : 'restore')
-        return res.json(row)
+        return res.json({ id: row?.id || req.params.id, revision: row?.revision, archived: req.body.archived })
     })
 )
 router.put(

@@ -1171,8 +1171,27 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                                     revision: record.revision,
                                     archived: !definition.archived
                                 })
-                                adopt(data)
-                                setDashboards((items) => items.map((item) => (item.id === id ? data : item)))
+                                const nextDefinition = { ...definition }
+                                if (data.archived) nextDefinition.archived = true
+                                else delete nextDefinition.archived
+                                adopt({
+                                    ...record,
+                                    id: data.id || id,
+                                    revision: data.revision,
+                                    definition: nextDefinition,
+                                    snapshot: null,
+                                    published: false,
+                                    publicToken: null
+                                })
+                                setDashboards((items) =>
+                                    items.map((item) => {
+                                        if (item.id !== id) return item
+                                        const itemDefinition = { ...item.definition }
+                                        if (data.archived) itemDefinition.archived = true
+                                        else delete itemDefinition.archived
+                                        return { ...item, revision: data.revision, definition: itemDefinition }
+                                    })
+                                )
                             })
                         }
                     >

@@ -1066,13 +1066,14 @@ function sqliteDashStore(file) {
                 if (row.revision !== revision || row.lease_until > Date.now())
                     fail('Reload this dashboard before changing its archive state.', 409)
                 const definition = currentDefinition(row)
-                if (!!definition.archived === archived) return decode(row)
+                const meta = (saved) => ({ id: saved.id, revision: saved.revision, archived: !!archived })
+                if (!!definition.archived === archived) return meta(row)
                 if (archived) definition.archived = true
                 else delete definition.archived
                 db.prepare(
                     'UPDATE dash_flow SET definition=?, revision=revision+1, published=NULL,snapshot=NULL,next_refresh=0,error=NULL WHERE id=? AND workspace=?'
                 ).run(saveRevision(row, definition), id, workspace)
-                return decode(rowFor(id, workspace))
+                return meta(rowFor(id, workspace))
             })
         },
         listPublications(workspace, actor) {
