@@ -42,7 +42,13 @@ const store = {
         async (
             _id?: string,
             _workspace?: string
-        ): Promise<{ id: string; workspace: string; owner: string; visibility: string; audience?: boolean }> => ({
+        ): Promise<{
+            id: string
+            workspace: string
+            owner: string
+            visibility: string
+            audience?: boolean | { field?: string; readers?: Array<{ userId: string; values?: string[] }> }
+        }> => ({
             id: 'demo',
             workspace: 'team-a',
             owner: 'someone',
@@ -207,7 +213,7 @@ it('denies a named reader who is no longer active and one dropped from the audie
         store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'team' })
     }
 })
-it('lets an access key read a team publication and refuses a personal one before it is loaded', async () => {
+it('lets an access key read only a team publication with no audience', async () => {
     const previous = process.env.INBOUND_ACCESS_V2
     process.env.INBOUND_ACCESS_V2 = 'on'
     const key = {
@@ -246,10 +252,20 @@ it('lets an access key read a team publication and refuses a personal one before
             workspace: 'team-a',
             owner: 'someone',
             visibility: 'team',
-            audience: true
+            audience: { readers: [{ userId: 'viewer' }] }
         })
-        const audience = await request(server).get('/dashflows/demo/published')
-        expect(audience.status).toBe(403)
+        const named = await request(server).get('/dashflows/demo/published')
+        expect(named.status).toBe(403)
+        expect(published).not.toHaveBeenCalled()
+        store.accessRecord.mockResolvedValue({
+            id: 'demo',
+            workspace: 'team-a',
+            owner: 'someone',
+            visibility: 'team',
+            audience: { field: 'region', readers: [{ userId: 'viewer', values: ['North'] }] }
+        })
+        const fieldScoped = await request(server).get('/dashflows/demo/published')
+        expect(fieldScoped.status).toBe(403)
         expect(published).not.toHaveBeenCalled()
     } finally {
         store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'team' })
