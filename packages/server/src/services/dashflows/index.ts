@@ -372,10 +372,19 @@ export async function tickDashflows() {
             const allowed = await ownerMayRefresh(row.workspace, row.owner, { visibility: row.visibility })
             if (isDraining() || isShuttingDown()) break
             if (!allowed) {
-                const claim = await mod.dashStore().claim(row.id, row.workspace)
-                await mod
-                    .dashStore()
-                    .settle(row.id, row.workspace, claim, null, 'Scheduled refresh requires the owner’s current team access.')
+                const store = mod.dashStore()
+                const claim = await store.claim(row.id, row.workspace)
+                if (!claim) continue
+                const stillAllowed = await ownerMayRefresh(row.workspace, claim.owner, claim.definition)
+                if (stillAllowed) {
+                    try {
+                        await trackBackgroundRun(refreshDashboard(row.id, row.workspace, { mod, store, claim }))
+                    } catch {
+                        /* The durable error is shown beside the last good snapshot. */
+                    }
+                    continue
+                }
+                await store.settle(row.id, row.workspace, claim, null, 'Scheduled refresh requires the owner’s current team access.')
                 continue
             }
             try {

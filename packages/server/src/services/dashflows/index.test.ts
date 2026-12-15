@@ -4,7 +4,7 @@ const claim: {
     token: string
     revision: number
     owner: string
-    definition: { harness: string; cards?: { source: string }[] }
+    definition: { harness: string; visibility?: string; cards?: { source: string }[] }
 } = { token: 'lease', revision: 1, owner: 'owner', definition: { harness: 'synthetic-contract' } }
 const store = {
     assertActive: jest.fn(),
@@ -146,11 +146,28 @@ it('authorizes the owner again after the scheduled claim so a revocation cannot 
 })
 it('rechecks the owner before a scheduled refresh and skips revoked update access', async () => {
     store.due.mockReturnValueOnce([{ id: 'dashboard', workspace: 'team-a', owner: 'owner' }] as never[])
-    access.mockResolvedValueOnce({ owner: false, permissions: ['chatflows:view'] })
+    access.mockResolvedValue({ owner: false, permissions: ['dashflows:view'] })
     await tickDashflows()
     expect(access).toHaveBeenCalledWith('owner', 'team-a')
     expect(execute).not.toHaveBeenCalled()
     expect(store.settle.mock.calls[0][4]).toContain('current team access')
+})
+it('runs the claimed refresh when access is denied before the claim and allowed after it', async () => {
+    store.due.mockReturnValueOnce([{ id: 'dashboard', workspace: 'team-a', owner: 'former', visibility: 'team' }] as never[])
+    store.claim.mockReturnValueOnce({
+        ...claim,
+        owner: 'owner',
+        definition: { harness: 'synthetic-contract', visibility: 'team' }
+    })
+    access.mockImplementation(async (userId: unknown) =>
+        userId === 'former' ? { owner: false, permissions: [] } : { owner: false, permissions: ['chatflows:update'] }
+    )
+    await tickDashflows()
+    expect(store.claim).toHaveBeenCalledWith('dashboard', 'team-a')
+    expect(access).toHaveBeenCalledWith('former', 'team-a')
+    expect(access).toHaveBeenCalledWith('owner', 'team-a')
+    expect(execute).toHaveBeenCalled()
+    expect(store.settle.mock.calls.some((call) => String(call[4] || '').includes('current team access'))).toBe(false)
 })
 it('does not start scheduled work while draining', async () => {
     draining.mockReturnValue(true)
