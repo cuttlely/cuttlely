@@ -293,6 +293,85 @@ it('discards an upload refresh when the private dataset changes or disappears be
     await expect(sourceChanged('team-a', claimUpload, null, 'first')).resolves.toBe(true)
     spy.mockRestore()
 })
+const ordinaryPin = {
+    id: 'sample-pin',
+    name: 'pq_monthly',
+    version: 1,
+    hash: 'pin-hash',
+    statementHash: 'statement-hash',
+    sql: 'SELECT region FROM demo',
+    testedStamp: 'stamp'
+}
+const ordinaryClaim = {
+    ...claim,
+    definition: { harness: 'synthetic-contract', cards: [{ source: 'analyst:0:sample-pin', lookup: { source: 'analyst:0:sample-pin' } }] }
+}
+function ordinaryCanvas(pin: typeof ordinaryPin, binding: Record<string, unknown> = {}) {
+    return {
+        name: 'synthetic-contract',
+        workspaceId: 'team-a',
+        chatflowId: 'harness-canvas-1',
+        specialists: [
+            {
+                name: 'analyst',
+                modules: [
+                    {
+                        nodeName: 'postgreSQLMCP',
+                        nodeId: 'node-1',
+                        credential: 'cred-a',
+                        inputs: { pinnedQueries: [pin], analystRelations: ['public.demo'] },
+                        ...binding
+                    }
+                ]
+            }
+        ]
+    }
+}
+function restoreHarness() {
+    const harnesses = jest.requireMock('../harnesses').default
+    harnesses.getHarness.mockReset()
+    harnesses.getHarness.mockImplementation(async () => ({
+        name: 'synthetic-contract',
+        workspaceId: 'team-a',
+        chatflowId: 'harness-canvas-1'
+    }))
+}
+
+it('discards a same-canvas refresh when an ordinary pin or its credential changes before settle', async () => {
+    const harnesses = jest.requireMock('../harnesses').default
+    const pinned = ordinaryCanvas(ordinaryPin)
+    const saved = claim.definition
+    claim.definition = ordinaryClaim.definition
+    try {
+        harnesses.getHarness
+            .mockResolvedValueOnce(pinned)
+            .mockResolvedValue(ordinaryCanvas({ ...ordinaryPin, sql: 'SELECT other FROM demo', statementHash: 'next' }))
+        await refreshDashboard('dashboard', 'team-a')
+        expect(materialize.mock.calls[0][1]).toEqual(pinned)
+        expect(store.settle).toHaveBeenCalledWith('dashboard', 'team-a', claim, null, expect.stringContaining('Last good snapshot'))
+        store.settle.mockClear()
+        materialize.mockClear()
+        harnesses.getHarness.mockResolvedValueOnce(pinned).mockResolvedValue(ordinaryCanvas(ordinaryPin, { credential: 'cred-b' }))
+        await refreshDashboard('dashboard', 'team-a')
+        expect(materialize.mock.calls[0][1]).toEqual(pinned)
+        expect(store.settle).toHaveBeenCalledWith('dashboard', 'team-a', claim, null, expect.stringContaining('Last good snapshot'))
+        store.settle.mockClear()
+        materialize.mockClear()
+        harnesses.getHarness
+            .mockResolvedValueOnce(pinned)
+            .mockResolvedValue(ordinaryCanvas(ordinaryPin, { nodeData: { credential: 'cred-b' } }))
+        await refreshDashboard('dashboard', 'team-a')
+        expect(store.settle).toHaveBeenCalledWith('dashboard', 'team-a', claim, null, expect.stringContaining('Last good snapshot'))
+        store.settle.mockClear()
+        harnesses.getHarness.mockResolvedValue(pinned)
+        await expect(sourceChanged('team-a', ordinaryClaim, pinned)).resolves.toBe(false)
+        harnesses.getHarness.mockRejectedValueOnce(new Error('harness unreadable'))
+        await expect(sourceChanged('team-a', ordinaryClaim, pinned)).resolves.toBe(true)
+    } finally {
+        claim.definition = saved
+        restoreHarness()
+    }
+})
 it('discards a settled refresh when the harness is orphaned after execution starts', async () => {
     const harnesses = jest.requireMock('../harnesses').default
     const pinned = { name: 'synthetic-contract', workspaceId: 'team-a', chatflowId: 'harness-canvas-1' }
