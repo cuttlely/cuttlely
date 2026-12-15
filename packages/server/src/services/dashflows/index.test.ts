@@ -20,6 +20,14 @@ const materialize = jest.fn(async (_definition, _record, invoke, _cache, _prefer
     return { id: 'new' }
 })
 const access = jest.fn(async (..._args: unknown[]) => ({ owner: false, permissions: ['chatflows:update'] }))
+const credentialRows = {
+    stamp: async (ids: string[]) =>
+        ids
+            .map((id) => `${id}@t1`)
+            .sort()
+            .join(','),
+    readable: async () => true
+}
 const draining = jest.fn(() => false)
 const track = jest.fn((run: Promise<unknown>) => run)
 const drainStart = jest.fn()
@@ -33,6 +41,8 @@ jest.mock('../harnesses', () => ({
     loadHarness: async (name: string) =>
         name === './dashflows.mjs'
             ? { dashStore: () => store, materializeCached: materialize, DashFlowError }
+            : name === 'credential-store.mjs'
+            ? { credentialStampAsync: (ids: string[]) => credentialRows.stamp(ids) }
             : { executeSpecialistTool: execute }
 }))
 jest.mock('../../identity/rbac', () => ({ resolveTeamAccess: (...args: unknown[]) => access(...args) }))
@@ -44,6 +54,9 @@ jest.mock('../../settings/runs', () => ({
     onDrainStart: (...args: unknown[]) => drainStart(...args)
 }))
 import { refreshDashboard, sourceChanged, startDashboardRefresh, startDashflowScheduler, tickDashflows } from '.'
+import * as pinnedQueries from '../pinned-queries'
+
+jest.spyOn(pinnedQueries, 'datasetCredentialReadable').mockImplementation((...args: unknown[]) => credentialRows.readable(...(args as [])))
 
 const previousDashFlows = process.env.CUTTLELY_DASH_FLOWS
 beforeEach(() => {
@@ -52,6 +65,12 @@ beforeEach(() => {
     store.due.mockReturnValue([])
     draining.mockReturnValue(false)
     access.mockResolvedValue({ owner: false, permissions: ['chatflows:update'] })
+    credentialRows.stamp = async (ids: string[]) =>
+        ids
+            .map((id) => `${id}@t1`)
+            .sort()
+            .join(',')
+    credentialRows.readable = async () => true
 })
 afterAll(() => {
     if (previousDashFlows === undefined) delete process.env.CUTTLELY_DASH_FLOWS
@@ -372,6 +391,48 @@ it('discards a same-canvas refresh when an ordinary pin or its credential change
         restoreHarness()
     }
 })
+it('keeps the previous snapshot when the claimed credential rotates or disappears before settle', async () => {
+    const harnesses = jest.requireMock('../harnesses').default
+    const pinned = ordinaryCanvas(ordinaryPin)
+    const saved = claim.definition
+    claim.definition = ordinaryClaim.definition
+    const kept = { id: 'kept', refreshedAt: '2026-01-01T00:00:00.000Z' }
+    store.settle.mockImplementation((...args: unknown[]) => ({ snapshot: (args[3] as { id: string } | null) || kept }))
+    let reads = 0
+    try {
+        harnesses.getHarness.mockResolvedValue(pinned)
+        credentialRows.stamp = async (ids: string[]) => {
+            reads += 1
+            const mark = reads > 2 ? '2026-02-02T00:00:00.000Z' : '2026-01-01T00:00:00.000Z'
+            return ids
+                .map((id) => `${id}@${mark}`)
+                .sort()
+                .join(',')
+        }
+        const rotated = await refreshDashboard('dashboard', 'team-a')
+        expect(materialize).toHaveBeenCalled()
+        expect(rotated.snapshot).toEqual(kept)
+        expect(store.settle).toHaveBeenCalledWith('dashboard', 'team-a', claim, null, expect.stringContaining('Last good snapshot'))
+        store.settle.mockClear()
+        materialize.mockClear()
+        reads = 0
+        credentialRows.stamp = async (ids: string[]) => {
+            reads += 1
+            return ids
+                .map((id) => `${id}@${reads > 2 ? 'missing' : '2026-01-01T00:00:00.000Z'}`)
+                .sort()
+                .join(',')
+        }
+        const removed = await refreshDashboard('dashboard', 'team-a')
+        expect(materialize).toHaveBeenCalled()
+        expect(removed.snapshot).toEqual(kept)
+        expect(store.settle).toHaveBeenCalledWith('dashboard', 'team-a', claim, null, expect.stringContaining('Last good snapshot'))
+    } finally {
+        claim.definition = saved
+        store.settle.mockImplementation((..._args: unknown[]) => ({ snapshot: { id: 'new' } }))
+        restoreHarness()
+    }
+})
 it('discards a settled refresh when the harness is orphaned after execution starts', async () => {
     const harnesses = jest.requireMock('../harnesses').default
     const pinned = { name: 'synthetic-contract', workspaceId: 'team-a', chatflowId: 'harness-canvas-1' }
@@ -384,6 +445,27 @@ it('discards a settled refresh when the harness is orphaned after execution star
 // Runs the refresh against the real tool bridge in a child Node process (see index.cancel-bridge.child.mjs), once per
 // store: switch off (SQLite store, synchronous check behind an async method) and switch on (application-database store,
 // awaited query).
+const credentialRefresh = (mode: string) => {
+    const child = path.join(__dirname, 'index.credential-refresh.child.mjs')
+    const result = spawnSync(process.execPath, [child, mode], { encoding: 'utf8', env: process.env })
+    if (result.status !== 0) throw new Error(`child exited ${result.status}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`)
+    return JSON.parse(result.stdout.trim().split('\n').pop() as string)
+}
+it.each(['sqlite', 'postgres'])(
+    'keeps the saved snapshot and its refresh time when a credential rotates or disappears, %s store',
+    (mode) => {
+        const outcome = credentialRefresh(mode)
+        if (outcome.skipped) {
+            if (process.env.CUTTLELY_TEST_PG_REQUIRED === '1') throw new Error(outcome.reason)
+            return
+        }
+        for (const name of ['rotate', 'delete'] as const) {
+            expect(outcome[name].snapshotId).toBe('kept')
+            expect(outcome[name].refreshedAt).toBe('2026-01-01T00:00:00.000Z')
+        }
+    }
+)
+
 const refreshThroughBridge = (mode: string, scenario: string) => {
     const child = path.join(__dirname, 'index.cancel-bridge.child.mjs')
     const result = spawnSync(process.execPath, [child, mode, scenario], { encoding: 'utf8', env: process.env })

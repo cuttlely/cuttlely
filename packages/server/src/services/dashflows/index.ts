@@ -7,7 +7,7 @@ import { isDraining, isShuttingDown, onDrainStart, trackBackgroundRun } from '..
 import { AppError } from '../../errors/appError'
 import logger from '../../utils/logger'
 import { designReader, dashboardReader, resolveBindings } from './discovery'
-import { openUpload, sourceFingerprint, withDatasetVersions } from './datasets'
+import { claimedCredentialProof, openUpload, sourceFingerprint, withDatasetVersions } from './datasets'
 import { dashFlowsEnabled } from './enabled'
 
 export const runtime = () => loadHarness('./dashflows.mjs')
@@ -127,7 +127,13 @@ export async function previewCard(harness: string, card: unknown, workspace: str
 type StartedRefresh = { mod: any; store: any; claim: any; harnessRecord?: any }
 
 /** Reload the source after execution. Any identity or access change discards the new snapshot. */
-export async function sourceChanged(workspace: string, claim: any, pinned: any, uploadHash?: string): Promise<boolean> {
+export async function sourceChanged(
+    workspace: string,
+    claim: any,
+    pinned: any,
+    uploadHash?: string,
+    credentialProof?: string
+): Promise<boolean> {
     if (isUpload(claim?.definition?.harness)) {
         try {
             const again = await openUpload(workspace, claim.owner, claim.definition.harness)
@@ -146,7 +152,10 @@ export async function sourceChanged(workspace: string, claim: any, pinned: any, 
     if ((pinned?.chatflowId || fresh.chatflowId) && pinned?.chatflowId !== fresh.chatflowId) return true
     try {
         const versioned = await withDatasetVersions(fresh, workspace, claim.definition?.cards)
-        return sourceFingerprint(versioned, claim.definition) !== sourceFingerprint(pinned, claim.definition)
+        if (sourceFingerprint(versioned, claim.definition) !== sourceFingerprint(pinned, claim.definition)) return true
+        const again = await claimedCredentialProof(versioned, claim.definition, workspace)
+        const baseline = credentialProof ?? (await claimedCredentialProof(pinned, claim.definition, workspace))
+        return again !== baseline
     } catch {
         return true
     }
@@ -234,11 +243,18 @@ export async function refreshDashboard(id: string, workspace: string, started?: 
         }
         // Access-key admission may pin the authorized canvas. Prefer that record so a same-name
         // recreation between the pin check and materialization cannot substitute an ungranted id.
-        const record = await withDatasetVersions(
-            started?.harnessRecord ?? (await harnessesService.getHarness(claim.definition.harness, workspace)),
-            workspace,
-            claim.definition.cards
-        )
+        let record: any
+        let credentialProof = ''
+        try {
+            record = await withDatasetVersions(
+                started?.harnessRecord ?? (await harnessesService.getHarness(claim.definition.harness, workspace)),
+                workspace,
+                claim.definition.cards
+            )
+            credentialProof = await claimedCredentialProof(record, claim.definition, workspace)
+        } catch {
+            return settleIfAuthorized(store, id, workspace, claim, null, true)
+        }
         const read = dashboardReader(mod, record)
         const snapshot = await mod.materializeCached(
             claim.definition,
@@ -262,7 +278,14 @@ export async function refreshDashboard(id: string, workspace: string, started?: 
                 })),
             claim.resumeSince
         )
-        const result = await settleIfAuthorized(store, id, workspace, claim, snapshot, await sourceChanged(workspace, claim, record))
+        const result = await settleIfAuthorized(
+            store,
+            id,
+            workspace,
+            claim,
+            snapshot,
+            await sourceChanged(workspace, claim, record, undefined, credentialProof)
+        )
         if (
             !started &&
             claim.definition.delivery &&

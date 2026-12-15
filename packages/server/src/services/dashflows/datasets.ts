@@ -249,8 +249,41 @@ export function sourceFingerprint(record: any, definition: any): string {
     return JSON.stringify(parts)
 }
 
+function claimedCredentialIds(record: any, definition: any): string[] {
+    const ids = new Set<string>()
+    for (const key of claimedSourceKeys(definition)) {
+        const parsed = /^([^:]+):(\d+):(.+)$/.exec(key)
+        if (!parsed) throw new Error('Unreadable dashboard source.')
+        const specialist = (record?.specialists || []).find((item: any) => item?.name === parsed[1])
+        const bindings = [...(specialist?.modules || []), ...(specialist?.mcpServers || [])]
+        const binding = bindings[Number(parsed[2])]
+        for (const value of [binding?.credential, binding?.nodeData?.credential]) {
+            if (typeof value === 'string' && value.trim()) ids.add(value)
+        }
+    }
+    return [...ids].sort()
+}
+
+/** Opaque credential revision for the claimed bindings. Missing or unreadable credentials fail closed. */
+export async function claimedCredentialProof(record: any, definition: any, workspaceId: string): Promise<string> {
+    const ids = claimedCredentialIds(record, definition)
+    if (!ids.length) return ''
+    const { loadHarness } = await import('../harnesses')
+    const mod = await loadHarness('credential-store.mjs')
+    const stamp = String(await mod.credentialStampAsync(ids))
+    if (!stamp || stamp.split(',').some((part) => part.endsWith('@missing') || part.endsWith('@error'))) {
+        throw new Error('credential unavailable')
+    }
+    const { datasetCredentialReadable } = await import('../pinned-queries')
+    for (const id of ids) {
+        if (!(await datasetCredentialReadable(id, workspaceId))) throw new Error('credential unreadable')
+    }
+    return stamp
+}
+
 // Rehydrate on each request or scheduled refresh. The normal pinned runner verifies the signature again.
 export async function withDatasetVersions(record: any, workspaceId: string, cards?: { source: string; lookup?: { source: string } }[]) {
+    if (cards?.length) await claimedCredentialProof(record, { cards }, workspaceId)
     const requested = cards && new Set(cards.flatMap((c) => [c.source, c.lookup?.source].filter(Boolean)))
     if (requested && !Array.from(requested).some((key) => key?.startsWith('dataset_ds_'))) return record
     const granted = bindings(record)
