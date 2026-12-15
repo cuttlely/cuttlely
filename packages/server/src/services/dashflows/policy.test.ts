@@ -35,29 +35,63 @@ type ActorKind = 'owner' | 'member' | 'admin' | 'cross-workspace'
 const expected: Record<Transport, Record<Visibility, Record<ActorKind, Record<DashboardAction, boolean>>>> = {
     session: {
         personal: {
-            owner: { view: true, edit: true, refresh: true, publish: false, 'manage-access': true, readPublication: true },
-            member: { view: false, edit: false, refresh: false, publish: false, 'manage-access': false, readPublication: false },
-            admin: { view: false, edit: false, refresh: false, publish: false, 'manage-access': true, readPublication: false },
+            owner: { view: true, edit: true, refresh: true, publish: false, 'manage-access': true, readPublication: true, report: true },
+            member: {
+                view: false,
+                edit: false,
+                refresh: false,
+                publish: false,
+                'manage-access': false,
+                readPublication: false,
+                report: false
+            },
+            admin: {
+                view: false,
+                edit: false,
+                refresh: false,
+                publish: false,
+                'manage-access': true,
+                readPublication: false,
+                report: false
+            },
             'cross-workspace': {
                 view: false,
                 edit: false,
                 refresh: false,
                 publish: false,
                 'manage-access': false,
-                readPublication: false
+                readPublication: false,
+                report: false
             }
         },
         team: {
-            owner: { view: true, edit: false, refresh: false, publish: false, 'manage-access': false, readPublication: true },
-            member: { view: true, edit: false, refresh: false, publish: false, 'manage-access': false, readPublication: true },
-            admin: { view: true, edit: true, refresh: true, publish: true, 'manage-access': true, readPublication: true },
+            owner: {
+                view: true,
+                edit: false,
+                refresh: false,
+                publish: false,
+                'manage-access': false,
+                readPublication: true,
+                report: false
+            },
+            member: {
+                view: true,
+                edit: false,
+                refresh: false,
+                publish: false,
+                'manage-access': false,
+                readPublication: true,
+                report: false
+            },
+            admin: { view: true, edit: true, refresh: true, publish: true, 'manage-access': true, readPublication: true, report: true },
             'cross-workspace': {
                 view: false,
                 edit: false,
                 refresh: false,
                 publish: false,
                 'manage-access': false,
-                readPublication: false
+                readPublication: false,
+                report: false
             }
         }
     }

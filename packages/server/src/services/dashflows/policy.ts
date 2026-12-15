@@ -10,7 +10,7 @@ import { listActiveWorkspaceMembers } from '../../identity/workspaceScope'
  * `session` is the signed-in path. A later change can add a verified key-and-end-user transport
  * beside it without a second policy.
  */
-export const DASHBOARD_ACTIONS = ['view', 'edit', 'refresh', 'publish', 'manage-access', 'readPublication'] as const
+export const DASHBOARD_ACTIONS = ['view', 'edit', 'refresh', 'publish', 'manage-access', 'readPublication', 'report'] as const
 export type DashboardAction = (typeof DASHBOARD_ACTIONS)[number]
 
 export type WorkspaceGate = DashboardAction | 'review' | 'share' | 'export' | 'sql' | 'archive' | 'design'
@@ -60,7 +60,8 @@ const GRANTS: Record<DashboardAction, readonly string[]> = {
     refresh: EDIT,
     publish: PUBLISH,
     'manage-access': [MANAGE],
-    readPublication: VIEW
+    readPublication: VIEW,
+    report: EDIT
 }
 
 function allow(): DashboardDecision {
@@ -184,6 +185,13 @@ export async function authorizeDashboard(
     if (actor.id !== null && inactive(access))
         return deny(isPersonal(dashboard) ? 404 : 403, isPersonal(dashboard) ? 'Dashboard not found.' : 'Forbidden')
     if (action === 'readPublication') return publicationRead(actor, access, dashboard)
+    if (action === 'report' && actor.id === null) {
+        if (!dashboard) return deny(403, 'Forbidden')
+        if (isPersonal(dashboard)) return deny(404, 'Dashboard not found.')
+        if (dashboard.audience) return deny(403, 'This publication requires a named reader.')
+        if (access.owner || hasAny(access.permissions, EDIT)) return allow()
+        return deny(403, 'Forbidden')
+    }
     if (!dashboard) return workspaceAction(access, action) ? allow() : deny(403, 'Forbidden')
     if (actor.id === null && isPersonal(dashboard)) return deny(404, 'Dashboard not found.')
     if (isPersonal(dashboard)) {

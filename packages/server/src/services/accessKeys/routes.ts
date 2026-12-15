@@ -124,7 +124,7 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
                         visibility: meta.visibility,
                         audience: !!meta.audience
                     },
-                    publicationRead ? 'readPublication' : !read && !report ? 'refresh' : 'view'
+                    publicationRead ? 'readPublication' : report ? 'report' : !read ? 'refresh' : 'view'
                 )
                 if (!decision.allowed) throw new AppError(decision.status, decision.message)
                 if (read) {

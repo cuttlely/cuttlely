@@ -863,6 +863,68 @@ it('authorizes the published Harness for account reports and the editable Harnes
     }
 })
 
+it('authorizes a team account report with the update grant and refuses the other key cases before loading', async () => {
+    const { bearerDashboardReport } = await import('./dashflowReports')
+    const { setHarnessKeyLookup } = await import('../harnesses/apiAccess')
+    const published = { id: HARNESS, name: 'published', type: 'HARNESS', workspaceId: 'one' }
+    mockFlows.set(published.id, published)
+    grant('dashboard', 'DASHFLOW')
+    grant(published.id, 'HARNESS')
+    setHarnessKeyLookup(async () => mockKeys.get('fixture-token')!)
+    const app = express()
+    app.use('/api/v1', accessKeyRouteGuard)
+    app.post('/api/v1/dashflows/:id/accounts/:accountId/report', bearerDashboardReport)
+    app.use((error: any, _req: Request, res: express.Response, _next: express.NextFunction) =>
+        res.status(error.statusCode || 500).json({ message: error.message })
+    )
+    const report = () =>
+        request(app).post('/api/v1/dashflows/dashboard/accounts/account/report').set('Authorization', 'Bearer fixture-token')
+    const record = (visibility: string, audience?: { field?: string; readers: Array<{ userId: string; values?: string[] }> }) => {
+        mockDashStore.accessRecord = jest.fn(async () => ({
+            id: 'dashboard',
+            workspace: 'one',
+            owner: 'owner',
+            visibility,
+            audience
+        }))
+    }
+    try {
+        mockKeys.set('fixture-token', {
+            ...key({ scopes: ['dashflow:report', 'harness:run'] }),
+            permissions: ['chatflows:update', 'agentflows:view']
+        })
+        record('team')
+        mockDashStore.published.mockClear()
+        mockStartReport.mockClear()
+        expect((await report()).status).toBe(202)
+        expect(mockDashStore.published).toHaveBeenCalled()
+        expect(mockStartReport).toHaveBeenCalledTimes(1)
+        mockKeys.set('fixture-token', { ...key({ scopes: ['dashflow:report', 'harness:run'] }), permissions: ['chatflows:view'] })
+        mockDashStore.published.mockClear()
+        mockStartReport.mockClear()
+        const viewOnly = await report()
+        expect(viewOnly.status).toBe(403)
+        expect(mockDashStore.published).not.toHaveBeenCalled()
+        expect(mockStartReport).not.toHaveBeenCalled()
+        mockKeys.set('fixture-token', { ...key({ scopes: ['dashflow:report', 'harness:run'] }), permissions: ['chatflows:update'] })
+        for (const subject of [
+            { visibility: 'personal' },
+            { visibility: 'team', audience: { readers: [{ userId: 'reader' }] } },
+            { visibility: 'team', audience: { field: 'region', readers: [{ userId: 'reader', values: ['North'] }] } }
+        ]) {
+            record(subject.visibility, subject.audience)
+            mockDashStore.published.mockClear()
+            const refused = await report()
+            expect(refused.status).toBe(subject.visibility === 'personal' ? 404 : 403)
+            expect(mockDashStore.published).not.toHaveBeenCalled()
+            expect(mockStartReport).not.toHaveBeenCalled()
+        }
+    } finally {
+        mockDashStore.accessRecord = undefined
+        setHarnessKeyLookup(null)
+    }
+})
+
 it.each(['run scope', 'owner run permission'])(
     'rechecks uncharged Harness prerequisites when %s changes before admission',
     async (removed) => {
