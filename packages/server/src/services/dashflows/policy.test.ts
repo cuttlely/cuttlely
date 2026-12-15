@@ -105,6 +105,24 @@ describe('dashboard permission matrix', () => {
     })
 })
 
+it('refuses a publication read for a personal owner who does not hold a view grant', async () => {
+    const board = dashboardFor('personal')
+    for (const grant of ['dashflows:personal', 'dashflows:design', 'chatflows:update']) {
+        setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: [grant] }) })
+        await expect(authorizeDashboard({ id: 'owner', workspaceId: 'team-a' }, board, 'readPublication')).resolves.toMatchObject({
+            allowed: false,
+            status: 404
+        })
+        await expect(authorizeDashboard({ id: 'owner', workspaceId: 'team-a' }, board, 'edit')).resolves.toMatchObject({
+            allowed: true
+        })
+    }
+    setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: ['dashflows:view'] }) })
+    await expect(authorizeDashboard({ id: 'owner', workspaceId: 'team-a' }, board, 'readPublication')).resolves.toMatchObject({
+        allowed: true
+    })
+})
+
 it('lets a personal owner publish with the publish grant and share only with the share grant', async () => {
     const board = dashboardFor('personal')
     setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: ['dashflows:publish', 'dashflows:view'] }) })

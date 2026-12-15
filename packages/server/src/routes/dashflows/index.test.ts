@@ -24,7 +24,10 @@ jest.mock('../../identity/workspaceScope', () => {
 })
 
 const published = jest.fn(
-    (_id: string, workspace: string): { definition: { harness: string; audience?: unknown }; snapshot: { id: string } } => {
+    (
+        _id: string,
+        workspace: string
+    ): { definition?: { harness?: string; audience?: unknown }; snapshot?: { id?: string; secret?: string } } => {
         if (workspace !== 'team-a') throw new AppError(404, 'Dashboard not found.')
         return { definition: { harness: 'synthetic-contract' }, snapshot: { id: 'stored-data' } }
     }
@@ -267,6 +270,51 @@ it('lets an access key read only a team publication with no audience', async () 
         const fieldScoped = await request(server).get('/dashflows/demo/published')
         expect(fieldScoped.status).toBe(403)
         expect(published).not.toHaveBeenCalled()
+    } finally {
+        store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'team' })
+        if (previous === undefined) delete process.env.INBOUND_ACCESS_V2
+        else process.env.INBOUND_ACCESS_V2 = previous
+    }
+})
+it('refuses an access key when a republish adds an audience after the metadata check', async () => {
+    const previous = process.env.INBOUND_ACCESS_V2
+    process.env.INBOUND_ACCESS_V2 = 'on'
+    const key = {
+        apiKeyId: 'key',
+        activeWorkspaceId: 'team-a',
+        permissions: ['chatflows:view']
+    }
+    const server = express()
+    server.use(express.json())
+    server.use((req, _res, next) => {
+        req.user = key as Express.User
+        setAccessContext(req, { id: 'key', workspaceId: 'team-a' } as never)
+        next()
+    })
+    server.use('/dashflows', router)
+    server.use((error: any, _req: Request, res: express.Response, _next: express.NextFunction) =>
+        res.status(error.statusCode || 500).json({ message: error.message })
+    )
+    store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'team' })
+    try {
+        for (const audience of [
+            { readers: [{ userId: 'viewer' }] },
+            { field: 'region', readers: [{ userId: 'viewer', values: ['North'] }] }
+        ]) {
+            published.mockImplementation(() => ({
+                definition: { harness: 'synthetic-contract', audience },
+                snapshot: { id: 'restricted', secret: 'not-for-a-key' }
+            }))
+            const response = await request(server).get('/dashflows/demo/published')
+            expect(response.status).toBe(403)
+            expect(JSON.stringify(response.body)).not.toContain('not-for-a-key')
+            expect(published).toHaveBeenCalled()
+            published.mockClear()
+        }
+        published.mockImplementation(() => ({ snapshot: { id: 'unconfirmed', secret: 'not-for-a-key' } }))
+        const unconfirmed = await request(server).get('/dashflows/demo/published')
+        expect(unconfirmed.status).toBe(403)
+        expect(JSON.stringify(unconfirmed.body)).not.toContain('not-for-a-key')
     } finally {
         store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'team' })
         if (previous === undefined) delete process.env.INBOUND_ACCESS_V2

@@ -132,8 +132,7 @@ async function publicationRead(actor: DashboardActor, access: Access, dashboard:
         return deny(403, 'Forbidden')
     }
     if (isPersonal(dashboard) && !dashboard.audience && actor.id !== dashboard.owner) return deny(404, 'Dashboard not found.')
-    const ownPersonal = isPersonal(dashboard) && actor.id === dashboard.owner && personalAccess(access)
-    if (!access.owner && !hasAny(access.permissions, VIEW) && !ownPersonal)
+    if (!access.owner && !hasAny(access.permissions, VIEW))
         return deny(isPersonal(dashboard) ? 404 : 403, isPersonal(dashboard) ? 'Dashboard not found.' : 'Forbidden')
     if (dashboard.audience) {
         const members = await listActiveWorkspaceMembers(dashboard.workspace)
@@ -266,7 +265,15 @@ export async function readPublication(actor: DashboardActor, workspace: string, 
     )
     if (!decision.allowed) throw new AppError(decision.status, decision.message)
     const publication = await store.published(id, workspace)
-    if (!actor.id || !publication?.definition?.audience) return publication
+    if (!actor.id) {
+        // A republish can add an audience after the metadata check. A key never receives that snapshot.
+        const definition = publication?.definition
+        if (!definition || typeof definition !== 'object' || definition.audience) {
+            throw new AppError(403, 'This account has no access to this publication.')
+        }
+        return publication
+    }
+    if (!publication?.definition?.audience) return publication
     const { runtime } = await import('./index')
     const scoped = (await runtime()).readerPublication(publication, actor.id)
     if (!scoped) throw new AppError(403, 'This account has no access to this publication.')

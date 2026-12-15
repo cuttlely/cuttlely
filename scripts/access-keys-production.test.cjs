@@ -1388,6 +1388,7 @@ for (const entry of [
                 dashflows.runtime = async () => ({
                     DashFlowError: class DashFlowError extends Error {},
                     dashStore: () => ({
+                        accessRecord: () => ({ id: 'dashboard', workspace: 'team-a', owner: 'fixture', visibility: 'team' }),
                         published: () => ({
                             definition: { harness: name },
                             revision: 1,
