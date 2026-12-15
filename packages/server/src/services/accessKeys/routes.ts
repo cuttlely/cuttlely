@@ -114,10 +114,17 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
                 const meta = await store.accessRecord(parts[1], key.workspaceId)
                 if (!meta) throw new AppError(404, 'Dashboard not found.')
                 const report = parts[2] === 'accounts' && parts[4] === 'report'
+                const publicationRead = read && parts[2] === 'published'
                 const decision = await authorizeDashboard(
                     { id: null, workspaceId: key.workspaceId, permissions: key.permissions },
-                    { id: parts[1], workspace: key.workspaceId, owner: meta.owner, visibility: meta.visibility },
-                    !read && !report ? 'refresh' : 'view'
+                    {
+                        id: parts[1],
+                        workspace: key.workspaceId,
+                        owner: meta.owner,
+                        visibility: meta.visibility,
+                        audience: !!meta.audience
+                    },
+                    publicationRead ? 'readPublication' : !read && !report ? 'refresh' : 'view'
                 )
                 if (!decision.allowed) throw new AppError(decision.status, decision.message)
                 if (read) {

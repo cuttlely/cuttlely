@@ -38,12 +38,17 @@ class mockDashFlowError extends Error {
 type ListedDashboard = { id: string; owner?: string; definition?: { visibility?: string; title?: string; harness?: string } }
 const saveBoard = jest.fn(async (..._args: unknown[]) => ({ id: 'demo', revision: 2 }))
 const store = {
-    accessRecord: jest.fn(async (_id?: string, _workspace?: string) => ({
-        id: 'demo',
-        workspace: 'team-a',
-        owner: 'someone',
-        visibility: 'team'
-    })),
+    accessRecord: jest.fn(
+        async (
+            _id?: string,
+            _workspace?: string
+        ): Promise<{ id: string; workspace: string; owner: string; visibility: string; audience?: boolean }> => ({
+            id: 'demo',
+            workspace: 'team-a',
+            owner: 'someone',
+            visibility: 'team'
+        })
+    ),
     archive: jest.fn(
         async (
             _id: string,
@@ -58,7 +63,14 @@ const store = {
     ),
     transferOwner: jest.fn(),
     listPublications: jest.fn(
-        (): Array<{ id: string; owner?: string | null; title?: string; publishedAt?: string; visibility?: string }> => []
+        (): Array<{
+            id: string
+            owner?: string | null
+            title?: string
+            publishedAt?: string
+            visibility?: string
+            audience?: boolean | number
+        }> => []
     ),
     status: jest.fn(() => ({ refreshing: true, refreshProgress: { phase: 'views', completed: 12, total: 20 } })),
     cancel: jest.fn(() => ({ refreshing: false, refreshProgress: { status: 'cancelled' } })),
@@ -163,24 +175,87 @@ it('serves only stored published data to viewers without executing the source', 
 })
 it('denies a named reader who is no longer active and one dropped from the audience', async () => {
     const audience = { readers: [{ userId: 'viewer' }] }
+    store.accessRecord.mockResolvedValue({
+        id: 'demo',
+        workspace: 'team-a',
+        owner: 'publisher',
+        visibility: 'team',
+        audience: true
+    })
     published.mockReturnValue({
         definition: { harness: 'synthetic-contract', audience },
         snapshot: { id: 'stored-data' }
     })
-    const active = await request(app(viewer)).get('/dashflows/demo/published')
-    expect(active.status).toBe(200)
-    expect(active.body.scoped).toBe(true)
-    mockActiveMembers.mockResolvedValueOnce([])
-    const removed = await request(app(viewer)).get('/dashflows/demo/published')
-    expect(removed.status).toBe(403)
-    expect(removed.body.message).toBe('This account has no access to this publication.')
-    published.mockReturnValueOnce({
-        definition: { harness: 'synthetic-contract', audience: { readers: [{ userId: 'editor' }] } },
-        snapshot: { id: 'stored-data' }
+    try {
+        const active = await request(app(viewer)).get('/dashflows/demo/published')
+        expect(active.status).toBe(200)
+        expect(active.body.scoped).toBe(true)
+        mockActiveMembers.mockResolvedValueOnce([])
+        published.mockClear()
+        const removed = await request(app(viewer)).get('/dashflows/demo/published')
+        expect(removed.status).toBe(403)
+        expect(removed.body.message).toBe('This account has no access to this publication.')
+        expect(published).not.toHaveBeenCalled()
+        published.mockReturnValueOnce({
+            definition: { harness: 'synthetic-contract', audience: { readers: [{ userId: 'editor' }] } },
+            snapshot: { id: 'stored-data' }
+        })
+        const dropped = await request(app(viewer)).get('/dashflows/demo/published')
+        expect(dropped.status).toBe(403)
+        expect(dropped.body.message).toBe('This account has no access to this publication.')
+    } finally {
+        store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'team' })
+    }
+})
+it('lets an access key read a team publication and refuses a personal one before it is loaded', async () => {
+    const previous = process.env.INBOUND_ACCESS_V2
+    process.env.INBOUND_ACCESS_V2 = 'on'
+    const key = {
+        apiKeyId: 'key',
+        activeWorkspaceId: 'team-a',
+        permissions: ['chatflows:view']
+    }
+    const server = express()
+    server.use(express.json())
+    server.use((req, _res, next) => {
+        req.user = key as Express.User
+        setAccessContext(req, { id: 'key', workspaceId: 'team-a' } as never)
+        next()
     })
-    const dropped = await request(app(viewer)).get('/dashflows/demo/published')
-    expect(dropped.status).toBe(403)
-    expect(dropped.body.message).toBe('This account has no access to this publication.')
+    server.use('/dashflows', router)
+    server.use((error: any, _req: Request, res: express.Response, _next: express.NextFunction) =>
+        res.status(error.statusCode || 500).json({ message: error.message })
+    )
+    try {
+        store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'team' })
+        const team = await request(server).get('/dashflows/demo/published')
+        expect(team.status).toBe(200)
+        expect(team.body.snapshot.id).toBe('stored-data')
+        published.mockClear()
+        store.accessRecord.mockResolvedValue({
+            id: 'demo',
+            workspace: 'team-a',
+            owner: 'someone',
+            visibility: 'personal'
+        })
+        const personal = await request(server).get('/dashflows/demo/published')
+        expect(personal.status).toBe(404)
+        expect(published).not.toHaveBeenCalled()
+        store.accessRecord.mockResolvedValue({
+            id: 'demo',
+            workspace: 'team-a',
+            owner: 'someone',
+            visibility: 'team',
+            audience: true
+        })
+        const audience = await request(server).get('/dashflows/demo/published')
+        expect(audience.status).toBe(403)
+        expect(published).not.toHaveBeenCalled()
+    } finally {
+        store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'team' })
+        if (previous === undefined) delete process.env.INBOUND_ACCESS_V2
+        else process.env.INBOUND_ACCESS_V2 = previous
+    }
 })
 it('keeps drafts, source catalog and writes unavailable to viewers', async () => {
     store.list.mockReturnValueOnce([{ id: 'team-board', definition: { visibility: 'team', title: 'Team' } }])
@@ -197,8 +272,9 @@ it('keeps drafts, source catalog and writes unavailable to viewers', async () =>
     expect(store.get).not.toHaveBeenCalled()
 })
 it('scopes published access to the current team', async () => {
+    published.mockClear()
     expect((await request(app({ ...viewer, activeWorkspaceId: 'team-b' })).get('/dashflows/demo/published')).status).toBe(404)
-    expect(published).toHaveBeenCalledWith('demo', 'team-b')
+    expect(published).not.toHaveBeenCalled()
 })
 it('allows a builder to revoke publication with the workspace scope', async () => {
     expect((await request(app(editor)).delete('/dashflows/demo/publish')).status).toBe(204)
@@ -296,6 +372,33 @@ it('separates design, publication and export grants for native roles', async () 
                 .send({ revision: 1 })
         ).status
     ).toBe(200)
+})
+
+it('lists a named reader’s personal publication and a team audience publication', async () => {
+    store.listPublications.mockReturnValueOnce([
+        { id: 'legacy', owner: 'publisher', title: 'Private draft', publishedAt: '2026-01-01T00:00:00.000Z', visibility: 'personal' },
+        {
+            id: 'named',
+            owner: 'publisher',
+            title: 'For a reader',
+            publishedAt: '2026-01-03T00:00:00.000Z',
+            visibility: 'personal',
+            audience: 1
+        },
+        {
+            id: 'team-audience',
+            owner: 'publisher',
+            title: 'Team readers',
+            publishedAt: '2026-01-04T00:00:00.000Z',
+            visibility: 'team',
+            audience: 1
+        }
+    ])
+    const res = await request(app(viewer)).get('/dashflows/publications')
+    expect(res.status).toBe(200)
+    expect(res.body.map((row: { id: string }) => row.id)).toEqual(['named', 'team-audience'])
+    expect(JSON.stringify(res.body)).not.toContain('Private draft')
+    expect(JSON.stringify(res.body)).not.toContain('publisher')
 })
 
 it('hides a legacy personal publication from a team viewer', async () => {
@@ -552,12 +655,12 @@ it('lets each personal-dashboard grant open, edit, refresh, archive and transfer
         store.history.mockClear()
         expect((await workspaceOwner.get('/dashflows/demo')).status).toBe(404)
         expect((await workspaceOwner.get('/dashflows/demo/history')).status).toBe(404)
-        expect((await workspaceOwner.get('/dashflows/demo/published')).status).toBe(200)
+        expect((await workspaceOwner.get('/dashflows/demo/published')).status).toBe(404)
         expect((await workspaceOwner.put('/dashflows/demo').send({ revision: 1 })).status).toBe(404)
         expect((await workspaceOwner.post('/dashflows/demo/refresh').send({})).status).toBe(404)
         expect(store.get).not.toHaveBeenCalled()
         expect(store.history).not.toHaveBeenCalled()
-        expect(published).toHaveBeenCalled()
+        expect(published).not.toHaveBeenCalled()
         expect(saveBoard).not.toHaveBeenCalled()
         expect(startRefresh).not.toHaveBeenCalled()
         expect((await workspaceOwner.post('/dashflows/demo/archive').send({ archived: true, revision: 1 })).status).toBe(200)

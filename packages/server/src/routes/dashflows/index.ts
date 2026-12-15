@@ -107,13 +107,16 @@ router.get(
         const actor = actorFrom(req)
         const rows = await (await runtime()).dashStore().listPublications(ws, req.user!.id)
         const visible = []
-        for (const row of rows as Array<{ owner?: string | null; visibility?: string }>) {
+        for (const row of rows as Array<{ owner?: string | null; visibility?: string; audience?: boolean | number }>) {
             const personal = row.visibility === 'personal'
-            const subject = { workspace: ws, owner: row.owner ?? null, visibility: personal ? 'personal' : 'team' }
-            const viewDecision = await authorizeDashboard(actor, subject, 'view')
-            const manageDecision = personal ? await authorizeDashboard(actor, subject, 'manage-access') : { allowed: false }
-            if (personal ? !viewDecision.allowed && !manageDecision.allowed : !viewDecision.allowed) continue
-            const { owner: _owner, visibility: _visibility, ...listed } = row
+            const subject = {
+                workspace: ws,
+                owner: row.owner ?? null,
+                visibility: personal ? 'personal' : 'team',
+                audience: !!row.audience
+            }
+            if (!(await authorizeDashboard(actor, subject, 'readPublication')).allowed) continue
+            const { owner: _owner, visibility: _visibility, audience: _audience, ...listed } = row
             visible.push({ ...listed, can: await dashboardCapabilities(actor, subject) })
         }
         return res.json(visible)
@@ -296,23 +299,8 @@ router.post('/:id/accounts/:accountId/report', editRecord, harnessRunRateLimit('
 router.get('/:id/reports/:runId', viewRecord, harnessRunRateLimit('read'), bearerDashboardResult)
 router.get(
     '/:id/published',
-    (req, res, next) => (req.user?.apiKeyId ? viewRecord(req, res, next) : next()),
     action(async (req, res, ws) => {
-        const mod = await runtime()
-        const result = req.user?.apiKeyId
-            ? await mod.dashStore().published(req.params.id, ws)
-            : await readPublication(actorFrom(req), ws, req.params.id)
-        if (req.user?.apiKeyId) {
-            await recheckDashboardRead(actorFrom(req), ws, { id: req.params.id, ...result }, 'published')
-            if (result.definition.audience) {
-                const scoped = mod.readerPublication(result, null)
-                if (!scoped) throw new AppError(403, 'This account has no access to this publication.')
-                await harnessesService.getHarness(scoped.definition.harness, ws)
-                await completeAccessKeyAdmission(req)
-                res.setHeader('Cache-Control', 'no-store')
-                return res.json(scoped)
-            }
-        }
+        const result = await readPublication(actorFrom(req), ws, req.params.id)
         await harnessesService.getHarness(result.definition.harness, ws)
         await completeAccessKeyAdmission(req)
         res.setHeader('Cache-Control', 'no-store')

@@ -35,16 +35,30 @@ type ActorKind = 'owner' | 'member' | 'admin' | 'cross-workspace'
 const expected: Record<Transport, Record<Visibility, Record<ActorKind, Record<DashboardAction, boolean>>>> = {
     session: {
         personal: {
-            owner: { view: true, edit: true, refresh: true, publish: false, 'manage-access': true },
-            member: { view: false, edit: false, refresh: false, publish: false, 'manage-access': false },
-            admin: { view: false, edit: false, refresh: false, publish: false, 'manage-access': true },
-            'cross-workspace': { view: false, edit: false, refresh: false, publish: false, 'manage-access': false }
+            owner: { view: true, edit: true, refresh: true, publish: false, 'manage-access': true, readPublication: true },
+            member: { view: false, edit: false, refresh: false, publish: false, 'manage-access': false, readPublication: false },
+            admin: { view: false, edit: false, refresh: false, publish: false, 'manage-access': true, readPublication: false },
+            'cross-workspace': {
+                view: false,
+                edit: false,
+                refresh: false,
+                publish: false,
+                'manage-access': false,
+                readPublication: false
+            }
         },
         team: {
-            owner: { view: true, edit: false, refresh: false, publish: false, 'manage-access': false },
-            member: { view: true, edit: false, refresh: false, publish: false, 'manage-access': false },
-            admin: { view: true, edit: true, refresh: true, publish: true, 'manage-access': true },
-            'cross-workspace': { view: false, edit: false, refresh: false, publish: false, 'manage-access': false }
+            owner: { view: true, edit: false, refresh: false, publish: false, 'manage-access': false, readPublication: true },
+            member: { view: true, edit: false, refresh: false, publish: false, 'manage-access': false, readPublication: true },
+            admin: { view: true, edit: true, refresh: true, publish: true, 'manage-access': true, readPublication: true },
+            'cross-workspace': {
+                view: false,
+                edit: false,
+                refresh: false,
+                publish: false,
+                'manage-access': false,
+                readPublication: false
+            }
         }
     }
 }
@@ -122,6 +136,15 @@ it('returns 404 for every action when the caller is an access key with no end us
     }
     const reader: DashboardActor = { id: null, workspaceId: 'team-a', permissions: ['chatflows:view'] }
     await expect(authorizeDashboard(reader, dashboardFor('team'), 'view')).resolves.toMatchObject({ allowed: true })
+    await expect(authorizeDashboard(reader, dashboardFor('team'), 'readPublication')).resolves.toMatchObject({ allowed: true })
+    await expect(authorizeDashboard(reader, { ...dashboardFor('team'), audience: true }, 'readPublication')).resolves.toMatchObject({
+        allowed: false,
+        status: 403
+    })
+    await expect(authorizeDashboard(reader, dashboardFor('personal'), 'readPublication')).resolves.toMatchObject({
+        allowed: false,
+        status: 404
+    })
     await expect(authorizeDashboard(reader, dashboardFor('team'), 'edit')).resolves.toMatchObject({ allowed: false, status: 403 })
     await expect(authorizeDashboard(reader, dashboardFor('personal'), 'view')).resolves.toMatchObject({ allowed: false, status: 404 })
 })

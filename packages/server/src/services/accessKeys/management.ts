@@ -127,13 +127,15 @@ async function choices(req: Request) {
             dashFlowsMidMove = true
         }
         for (const row of rows) {
+            const visibility = row.definition?.visibility || 'team'
+            if (visibility === 'personal') continue
             const decision = await authorizeDashboard(
                 actor,
                 {
                     id: row.id,
                     workspace: user.activeWorkspaceId!,
                     owner: row.owner ?? row.definition?.owner ?? null,
-                    visibility: row.definition?.visibility || 'team'
+                    visibility
                 },
                 'view'
             )

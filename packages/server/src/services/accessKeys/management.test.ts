@@ -119,6 +119,57 @@ it('refuses prediction policies missing view permission before minting a secret'
     expect(mockTransaction).not.toHaveBeenCalled()
 })
 
+it('does not offer or accept the owner’s own personal dashboard as a key grant', async () => {
+    process.env.INBOUND_ACCESS_V2 = 'on'
+    mockActorPermissions.add('dashflows:view')
+    mockActorPermissions.add('apikeys:create')
+    mockOpenDashStore.mockImplementation(() => ({
+        list: async () => [
+            { id: 'board', owner: 'actor', definition: { title: 'Board', visibility: 'team' } },
+            { id: 'mine', owner: 'actor', definition: { title: 'Mine', visibility: 'personal' } }
+        ]
+    }))
+    try {
+        const listed = await request(app).get('/keys/options')
+        expect(listed.status).toBe(200)
+        expect(
+            listed.body.resources
+                .filter((row: { resourceType: string }) => row.resourceType === 'DASHFLOW')
+                .map((row: { resourceId: string }) => row.resourceId)
+        ).toEqual(['board'])
+        const saved = await request(app)
+            .post('/keys')
+            .send({
+                keyName: 'Personal board',
+                permissions: ['chatflows:view'],
+                resources: [{ resourceType: 'DASHFLOW', resourceId: 'mine' }],
+                accessPolicy: { scopes: ['dashflow:read'] }
+            })
+        expect(saved.status).toBe(403)
+        expect(saved.body.message).toContain('cannot grant this resource')
+        expect(mockTransaction).not.toHaveBeenCalled()
+        mockActorPermissions.add('apikeys:grant-all')
+        const expanded = await request(app)
+            .post('/keys/validate')
+            .send({
+                keyName: 'Everything',
+                permissions: ['chatflows:view'],
+                resources: [],
+                confirmAllResources: true,
+                accessPolicy: { scopes: ['dashflow:read'], allResources: true }
+            })
+        expect(expanded.status).toBe(200)
+        expect(JSON.stringify(expanded.body)).not.toContain('mine')
+    } finally {
+        mockOpenDashStore.mockReset()
+        mockOpenDashStore.mockImplementation(() => ({ list: async () => [{ id: 'board', definition: { title: 'Board' } }] }))
+        mockActorPermissions.delete('dashflows:view')
+        mockActorPermissions.delete('apikeys:create')
+        mockActorPermissions.delete('apikeys:grant-all')
+        delete process.env.INBOUND_ACCESS_V2
+    }
+})
+
 it('lists dashboards for a view grant and hides a personal dashboard from another member', async () => {
     mockActorPermissions.delete('chatflows:view')
     mockActorPermissions.add('dashflows:view')

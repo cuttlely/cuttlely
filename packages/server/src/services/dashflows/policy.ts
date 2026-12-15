@@ -10,7 +10,7 @@ import { listActiveWorkspaceMembers } from '../../identity/workspaceScope'
  * `session` is the signed-in path. A later change can add a verified key-and-end-user transport
  * beside it without a second policy.
  */
-export const DASHBOARD_ACTIONS = ['view', 'edit', 'refresh', 'publish', 'manage-access'] as const
+export const DASHBOARD_ACTIONS = ['view', 'edit', 'refresh', 'publish', 'manage-access', 'readPublication'] as const
 export type DashboardAction = (typeof DASHBOARD_ACTIONS)[number]
 
 export type WorkspaceGate = DashboardAction | 'review' | 'share' | 'export' | 'sql' | 'archive' | 'design'
@@ -35,6 +35,8 @@ export interface DashboardSubject {
     publicReport?: boolean
     /** Publication requested a public link. */
     publicShare?: boolean
+    /** The saved publication names readers. */
+    audience?: boolean
 }
 
 export interface DashboardDecision {
@@ -57,7 +59,8 @@ const GRANTS: Record<DashboardAction, readonly string[]> = {
     edit: EDIT,
     refresh: EDIT,
     publish: PUBLISH,
-    'manage-access': [MANAGE]
+    'manage-access': [MANAGE],
+    readPublication: VIEW
 }
 
 function allow(): DashboardDecision {
@@ -120,6 +123,25 @@ export function personalAccess(user: { owner?: boolean; permissions?: readonly s
     return hasAny(grantsForPersonal(user), PERSONAL_ACCESS)
 }
 
+async function publicationRead(actor: DashboardActor, access: Access, dashboard: DashboardSubject | null): Promise<DashboardDecision> {
+    if (!dashboard) return deny(403, 'Forbidden')
+    if (actor.id === null) {
+        if (isPersonal(dashboard)) return deny(404, 'Dashboard not found.')
+        if (dashboard.audience) return deny(403, 'This account has no access to this publication.')
+        if (access.owner || hasAny(access.permissions, VIEW)) return allow()
+        return deny(403, 'Forbidden')
+    }
+    if (isPersonal(dashboard) && !dashboard.audience && actor.id !== dashboard.owner) return deny(404, 'Dashboard not found.')
+    const ownPersonal = isPersonal(dashboard) && actor.id === dashboard.owner && personalAccess(access)
+    if (!access.owner && !hasAny(access.permissions, VIEW) && !ownPersonal)
+        return deny(isPersonal(dashboard) ? 404 : 403, isPersonal(dashboard) ? 'Dashboard not found.' : 'Forbidden')
+    if (dashboard.audience) {
+        const members = await listActiveWorkspaceMembers(dashboard.workspace)
+        if (!members.some((member) => member.id === actor.id)) return deny(403, 'This account has no access to this publication.')
+    }
+    return allow()
+}
+
 function personalOwnerAllowed(access: Access, action: DashboardAction): boolean {
     if (action === 'publish') return false
     return personalAccess(access)
@@ -162,6 +184,7 @@ export async function authorizeDashboard(
     }
     if (actor.id !== null && inactive(access))
         return deny(isPersonal(dashboard) ? 404 : 403, isPersonal(dashboard) ? 'Dashboard not found.' : 'Forbidden')
+    if (action === 'readPublication') return publicationRead(actor, access, dashboard)
     if (!dashboard) return workspaceAction(access, action) ? allow() : deny(403, 'Forbidden')
     if (actor.id === null && isPersonal(dashboard)) return deny(404, 'Dashboard not found.')
     if (isPersonal(dashboard)) {
@@ -213,7 +236,7 @@ export async function mayPublicShare(actor: DashboardActor | null, dashboard: Da
 export async function dashboardCapabilities(actor: DashboardActor, dashboard: DashboardSubject): Promise<DashboardCapabilities> {
     const names = { view: 'view', edit: 'edit', refresh: 'refresh', publish: 'publish', 'manage-access': 'manageAccess' } as const
     const can = { view: false, edit: false, refresh: false, publish: false, publicShare: false, manageAccess: false }
-    for (const action of DASHBOARD_ACTIONS) {
+    for (const action of ['view', 'edit', 'refresh', 'publish', 'manage-access'] as const) {
         can[names[action]] = (await authorizeDashboard(actor, dashboard, action)).allowed
     }
     can.publicShare = await mayPublicShare(actor, dashboard)
@@ -226,23 +249,28 @@ export async function dashboardCapabilities(actor: DashboardActor, dashboard: Da
  * A named reader must still be an active workspace member, and must still be on the publication.
  */
 export async function readPublication(actor: DashboardActor, workspace: string, id: string): Promise<any> {
-    if (!actor.id) throw new AppError(403, 'Sign in to read this publication.')
     const store = await loadStore()
+    if (typeof store.accessRecord !== 'function') throw new AppError(404, 'Dashboard not found.')
+    const meta = await store.accessRecord(id, workspace)
+    if (!meta) throw new AppError(404, 'Dashboard not found.')
+    const decision = await authorizeDashboard(
+        actor,
+        {
+            id,
+            workspace: meta.workspace || workspace,
+            owner: meta.owner ?? null,
+            visibility: meta.visibility || 'team',
+            audience: !!meta.audience
+        },
+        'readPublication'
+    )
+    if (!decision.allowed) throw new AppError(decision.status, decision.message)
     const publication = await store.published(id, workspace)
-    const access = await loadAccess(actor)
-    if (inactive(access)) throw new AppError(403, 'Forbidden')
-    const audience = publication?.definition?.audience
-    if (audience) {
-        if (!access.owner && !hasAny(access.permissions, VIEW)) throw new AppError(403, 'This account has no access to this publication.')
-        const members = await listActiveWorkspaceMembers(workspace)
-        const active = members.some((member) => member.id === actor.id)
-        const { runtime } = await import('./index')
-        const scoped = active ? (await runtime()).readerPublication(publication, actor.id) : null
-        if (!scoped) throw new AppError(403, 'This account has no access to this publication.')
-        return scoped
-    }
-    if (access.owner || hasAny(access.permissions, VIEW)) return publication
-    throw new AppError(403, 'Forbidden')
+    if (!actor.id || !publication?.definition?.audience) return publication
+    const { runtime } = await import('./index')
+    const scoped = (await runtime()).readerPublication(publication, actor.id)
+    if (!scoped) throw new AppError(403, 'This account has no access to this publication.')
+    return scoped
 }
 
 export async function authorizeWorkspace(actor: DashboardActor | null, gate: WorkspaceGate): Promise<DashboardDecision> {
