@@ -294,7 +294,7 @@ function TeamDashFlows({ published }) {
     const { id } = Router.useParams()
     const { hasPermission } = useAuth()
     if (!published && !id && !hasPermission('dashflows:design,dashflows:publish,dashflows:manage,chatflows:update'))
-        return <PublishedDashboards key={team} />
+        return <PublishedDashboards key={team} canReadPublications={hasPermission('dashflows:view,chatflows:view')} />
     return (
         <DashFlowsEnabled
             visual={!new URLSearchParams(window.location.search).has('advanced')}

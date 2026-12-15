@@ -1,17 +1,15 @@
 import { useState, useEffect } from 'react'
+import PropTypes from 'prop-types'
 import { Link } from 'react-router-dom'
 import { Alert } from '@mui/material'
 import { IconLayoutDashboard, IconArrowUpRight } from '@tabler/icons-react'
 import client from '@/api/client'
-import { useAuth } from '@/hooks/useAuth'
 
 function personalBoards(rows) {
     return (Array.isArray(rows) ? rows : []).filter((row) => row?.definition?.visibility === 'personal' && row.can?.view)
 }
 
-export default function PublishedDashboards() {
-    const { hasPermission } = useAuth()
-    const canReadPublications = hasPermission('dashflows:view,chatflows:view')
+export default function PublishedDashboards({ canReadPublications = false }) {
     const [items, setItems] = useState(null)
     const [personal, setPersonal] = useState([])
     const [error, setError] = useState('')
@@ -95,3 +93,4 @@ export default function PublishedDashboards() {
         </main>
     )
 }
+PublishedDashboards.propTypes = { canReadPublications: PropTypes.bool }
