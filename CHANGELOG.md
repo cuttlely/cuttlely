@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+-   Saving a friendly Dashflows source is limited to 30 changes a minute for each signed-in person.
+
 ### Added
 
 -   Grasp Dashflows opens new dashboards on a visual canvas. Drag a chart and ask a question, or describe a complete dashboard. Check the evidence, undo changes and present the results in Reading view. New drafts save privately. [Design on the canvas](https://cuttlely.com/docs/how-to/dashflows/#design-on-the-canvas).

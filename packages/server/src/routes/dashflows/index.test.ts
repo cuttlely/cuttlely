@@ -648,6 +648,17 @@ it('keeps private data and design endpoints behind signed-in editor access', asy
     }
 })
 
+it('limits designer setting changes to thirty a minute for one signed-in person', async () => {
+    setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: ['dashflows:manage'] }) })
+    const user = request(app({ ...editor, id: 'designer-limit' }))
+    for (let attempt = 0; attempt < 30; attempt++) {
+        expect((await user.put('/dashflows/designer-settings').send({})).status).toBe(400)
+    }
+    const blocked = await user.put('/dashflows/designer-settings').send({})
+    expect(blocked.status).toBe(429)
+    expect(blocked.body.message).toBe('Too many designer setting changes. Try again in a minute.')
+})
+
 it('requires a workspace manager for friendly defaults and an interactive publisher for reader discovery', async () => {
     await request(app(editor)).put('/dashflows/designer-settings').send({}).expect(403)
     await request(app(viewer)).get('/dashflows/readers').expect(403)

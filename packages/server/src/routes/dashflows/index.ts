@@ -2,6 +2,7 @@ import { accessRollout } from '../../services/accessKeys/rollout'
 import { accessContext, completeAccessKeyAdmission } from '../../services/accessKeys/authorization'
 import { bearerDashboardReport, bearerDashboardResult } from '../../services/accessKeys/dashflowReports'
 import express, { Request, Response, NextFunction } from 'express'
+import { rateLimit } from 'express-rate-limit'
 import { listActiveWorkspaceMembers, readWorkspaceUserByUserId, requireWorkspaceIdFromReq } from '../../identity/workspaceScope'
 import {
     actorFrom,
@@ -15,7 +16,7 @@ import {
     memberMayOwnPersonal,
     readPublication
 } from '../../services/dashflows/policy'
-import { harnessRunRateLimit } from '../../services/harnesses/apiAccess'
+import { harnessRateKey, harnessRunRateLimit } from '../../services/harnesses/apiAccess'
 import { WorkspaceUserStatus } from '../../database/entities/identity/enums'
 import { auditDashboard } from '../../services/dashflows/audit'
 import { runtime, previewUpload, previewCard, saveDashboard, sources, startDashboardRefresh } from '../../services/dashflows'
@@ -175,6 +176,14 @@ router.get(
 router.put(
     '/designer-settings',
     interactive,
+    rateLimit({
+        windowMs: 60 * 1000,
+        max: 30,
+        standardHeaders: true,
+        legacyHeaders: false,
+        keyGenerator: harnessRateKey,
+        message: { message: 'Too many designer setting changes. Try again in a minute.' }
+    }),
     (req, res, next) => {
         void authorizeDashboard(actorFrom(req), null, 'manage-access')
             .then((decision) => (decision.allowed ? next() : next(new AppError(decision.status, decision.message))))
