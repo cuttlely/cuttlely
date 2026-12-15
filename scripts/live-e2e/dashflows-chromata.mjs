@@ -182,6 +182,7 @@ let draft
 const writes = []
 const requests = []
 let interruptFirstPreview = !output
+let clarifyDrop = !output && !!process.env.GRASP_STUDIO
 await page.addInitScript(() => {
     localStorage.setItem('isAuthenticated', 'true')
     localStorage.setItem('isDarkMode', 'true')
@@ -262,6 +263,10 @@ await page.route('**/api/v1/**', async (route) => {
             return route.fulfill({ status: 503, json: { message: 'Synthetic temporary outage' } })
         }
         const body = req.postDataJSON()
+        if (clarifyDrop && body.mode === 'card') {
+            clarifyDrop = false
+            return route.fulfill({ json: { clarification: 'Which close-date window should I use?' } })
+        }
         requests.push(body)
         const breakdown = body.mode === 'breakdown'
         const adding = body.mode === 'card'
@@ -336,10 +341,17 @@ async function visualJourney() {
         await page.locator('.vs-message[role=alert]').waitFor()
         assert.equal(writes.length, 0)
         await prompt.press('Enter')
+        const reply = page.getByLabel('Your answer')
+        await reply.waitFor()
+        assert.equal(await prompt.inputValue(), 'Revenue at risk by region')
+        assert.equal(writes.length, 0)
+        await reply.fill('Next 30 days')
+        await reply.press('Enter')
     }
     await page.getByText('Private draft saved').waitFor()
     assert.equal(requests[0].mode, 'card')
     assert.equal(requests[0].cardKind, 'donut')
+    if (!output) assert.match(requests[0].question, /Revenue at risk by region.*\nAdditional detail: Next 30 days/)
     assert.equal(draft.definition.visibility, 'personal')
     assert.equal(draft.definition.cards[0].kind, 'donut')
     assert.ok(draft.definition.cards[0].x > 0)

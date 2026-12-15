@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import Clarification, { useClarification } from './Clarification'
 import { Drawer, useMediaQuery } from '@mui/material'
 import ReactFlow, { Background, Controls } from 'reactflow'
 import {
@@ -83,7 +84,13 @@ export default function VisualStudio(props) {
     const [selected, select] = useState([])
     const [drag, setDrag] = useState({})
     const [slot, place] = useState(null)
-    const [question, ask] = useState(intent || '')
+    const [question, setQuestion] = useState(intent || '')
+    const reply = useClarification(question)
+    const ask = (value) => {
+        reply.clear()
+        recover(null)
+        setQuestion(value)
+    }
     const [error, fail] = useState('')
     const [busy, setBusy] = useState('')
     const [samples, setSamples] = useState({})
@@ -140,6 +147,7 @@ export default function VisualStudio(props) {
         filter({})
     }
     function update(next) {
+        reply.clear()
         change(next)
         notify('')
         fail('')
@@ -209,7 +217,7 @@ export default function VisualStudio(props) {
         setTimeout(() => flow.current?.fitView({ padding: 0.12, maxZoom: 1, duration: 220 }), 100)
     }
     async function submit(prepared) {
-        if (busy || !question.trim()) return
+        if (busy || !question.trim() || (!prepared && reply.blocked)) return
         if (!source) {
             open('source')
             return
@@ -217,34 +225,43 @@ export default function VisualStudio(props) {
         const controller = new AbortController()
         request.current = controller
         const options = { signal: controller.signal, timeout: DASHFLOW_QUERY_TIMEOUT_MS }
-        let text = question.trim() + (slot?.hint ? ' ' + slot.hint : '')
-        let preferred
+        const context = reply.turn?.context
+        let text = reply.request.trim() + (slot?.hint ? ' ' + slot.hint : '')
+        let preferred = context?.preferred
         fail('')
         notify('')
         recover(null)
         try {
-            if (prepared) {
+            if (authorSql && (prepared || context?.prepare)) {
                 setBusy('Checking approved tables')
                 const path = '/dashflows/datasets/' + encodeURIComponent(draft.harness)
                 const { data: plan } = await client.post(path + '/suggest', { question: text }, options)
-                if (!plan.sql) throw Error(plan.clarification || 'No approved table matches that question.')
+                if (controller.signal.aborted) return
+                if (plan.clarification) return reply.ask(plan.clarification, { ...context, prepare: true })
+                if (!plan.sql) throw Error('No approved table matches that question.')
                 setBusy('Testing the read-only query')
                 const { data: saved } = await client.post(
                     path + '/save',
                     { nodeId: plan.nodeId, title: plan.title, sql: plan.sql, params: [], sampleValues: {} },
                     options
                 )
+                if (controller.signal.aborted) return
                 const key = 'ds_' + saved.datasetId.replaceAll('-', '') + '_v' + saved.version
                 preferred = 'dataset_' + key + ':0:' + key
             }
             setBusy('Checking sources and chart values')
             const focus =
-                slot ||
-                (active?.source && /\b(?:it|this|that|these)\b/i.test(text) && /\b(?:break|split|group|filter|compare|only)\b/i.test(text)
-                    ? { replace: active.id, x: active.x, y: active.y }
-                    : null)
+                context?.focus !== undefined
+                    ? context.focus
+                    : slot ||
+                      (active?.source &&
+                      /\b(?:it|this|that|these)\b/i.test(text) &&
+                      /\b(?:break|split|group|filter|compare|only)\b/i.test(text)
+                          ? { replace: active.id, x: active.x, y: active.y }
+                          : null)
             const changed = focus?.replace && draft.cards.find((c) => c.id === focus.replace)
             if (changed) text = 'For the chart “' + changed.title + '”, ' + text
+            if (text.length > 2000) throw Error('Shorten the question or answer before continuing.')
             const body = questionRequest(draft, text, focus, page, preferred)
             const { data } = await client.post('/dashflows/proposal', body, options)
             if (controller.signal.aborted) return
@@ -252,10 +269,13 @@ export default function VisualStudio(props) {
                 if (
                     authorSql &&
                     !prepared &&
-                    /no available dashboard sources|no approved|no matching|no tested|could not find/i.test(data.clarification)
+                    !preferred &&
+                    /no available dashboard sources|no complete results|no approved|no matching|no tested|could not find/i.test(
+                        data.clarification
+                    )
                 )
                     recover(true)
-                throw Error(data.clarification)
+                return reply.ask(data.clarification, { focus, preferred })
             }
             if (data.edits) {
                 const patch = applyEdits(draft, data.edits)
@@ -654,7 +674,9 @@ export default function VisualStudio(props) {
                             {problem ? (
                                 <button onClick={state.retry}>Retry</button>
                             ) : recovery ? (
-                                <button onClick={() => submit(true)}>Test &amp; save an approved team query</button>
+                                <button disabled={!!busy} onClick={() => submit(true)}>
+                                    Test &amp; save an approved team query
+                                </button>
                             ) : status && history.past.length ? (
                                 <button onClick={() => undo(true)}>Undo</button>
                             ) : null}
@@ -667,6 +689,26 @@ export default function VisualStudio(props) {
                                     }}
                                 >
                                     ×
+                                </button>
+                            )}
+                        </div>
+                    )}
+                    {editing && !problem && reply.turn && (
+                        <div className='vs-clarification'>
+                            <Clarification
+                                reply={reply}
+                                busy={!!busy}
+                                onContinue={() => submit(false)}
+                                onDismiss={() => {
+                                    reply.clear()
+                                    recover(null)
+                                    fail('')
+                                    prompt.current?.focus()
+                                }}
+                            />
+                            {recovery && (
+                                <button className='vs-primary' disabled={!!busy || reply.tooLong} onClick={() => submit(true)}>
+                                    Test &amp; save an approved team query
                                 </button>
                             )}
                         </div>
@@ -718,7 +760,7 @@ export default function VisualStudio(props) {
                                             : 'Describe your dashboard…'
                                     }
                                 />
-                                <button className='vs-primary' aria-label='Build' disabled={!!busy || !question.trim()}>
+                                <button className='vs-primary' aria-label='Build' disabled={!!busy || !question.trim() || reply.blocked}>
                                     <IconArrowUp size={21} />
                                 </button>
                             </label>

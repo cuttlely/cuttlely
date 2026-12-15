@@ -632,3 +632,14 @@
 .vs .df-risk-moderate::before {
     background: #e89b30;
 }
+.vs-clarification {
+    max-height: 40vh;
+    overflow: auto;
+    padding: 8px 14px;
+    scrollbar-gutter: stable;
+}
+.vs-clarification > button {
+    margin-top: 8px;
+    padding: 8px 12px;
+    border-radius: 8px;
+}

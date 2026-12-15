@@ -194,6 +194,7 @@ export function matchesQuery(setting, query) {
         .toLowerCase()
     if (!q) return true
     const words = [
+        ...(setting.key === 'CUTTLELY_DASH_FLOWS' ? ['Grasp AI designer model credential provider'] : []),
         setting.label,
         setting.help,
         setting.key,

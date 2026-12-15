@@ -11,7 +11,7 @@ function tableValue(value, field) {
     return <span className={'df-risk-pill ' + level}>{formatValue(value, field)}</span>
 }
 
-export default function SourceTable({ rows, selectedColumns, onAccount, card, snapshot, limit = 100, paginate = false }) {
+export default function SourceTable({ rows, selectedColumns, onAccount, allowName, card, snapshot, limit = 100, paginate = false }) {
     const [sort, setSort] = useState(null)
     const [page, setPage] = useState(0)
     const pages = Math.ceil(rows.length / limit)
@@ -76,7 +76,9 @@ export default function SourceTable({ rows, selectedColumns, onAccount, card, sn
                                                     {tableValue(row[key], key)} <IconArrowUpRight aria-hidden='true' size={14} />
                                                 </button>
                                             </ExecutiveTooltip>
-                                        ) : onAccount && key === 'account_name' && accountIdentity(row) ? (
+                                        ) : onAccount &&
+                                          key === 'account_name' &&
+                                          (accountIdentity(row) || (allowName && row.account_name?.trim?.())) ? (
                                             <button className='df-account-link' onClick={() => onAccount(row, index)}>
                                                 {formatValue(row[key], key)} <IconArrowUpRight aria-hidden='true' size={14} />
                                             </button>
@@ -97,6 +99,7 @@ SourceTable.propTypes = {
     rows: PropTypes.array.isRequired,
     selectedColumns: PropTypes.array,
     onAccount: PropTypes.func,
+    allowName: PropTypes.bool,
     card: PropTypes.object,
     snapshot: PropTypes.object,
     paginate: PropTypes.bool,

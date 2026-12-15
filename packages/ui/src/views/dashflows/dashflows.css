@@ -1647,3 +1647,24 @@
     opacity: 0.5;
     cursor: default;
 }
+.df-account-brief {
+    margin: 1rem 0;
+    padding: 1rem;
+    background: color-mix(in srgb, currentColor 4%, transparent);
+    border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+    border-radius: 14px;
+}
+.df-account-brief p {
+    font-size: 0.88rem;
+    line-height: 1.5;
+}
+.df-account-brief summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+.df-chart-legend strong small {
+    display: block;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+}

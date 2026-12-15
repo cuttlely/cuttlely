@@ -3,15 +3,18 @@ import { Alert, Button, TextField, MenuItem } from '@mui/material'
 import PropTypes from 'prop-types'
 import { measureInputRows } from './cachedViews'
 import AccountReport, { accountIdentity } from './AccountReport'
+import AccountBrief from './AccountBrief'
 import SourceTable from './SourceTable'
-import { fieldLabel, formatValue, reportTable, sourceRecords } from './presentation'
+import { exactMoney, fieldLabel, formatValue, reportTable, sourceRecords } from './presentation'
 
 export default function EvidencePanel({ evidence, harness, canRun, publicToken, onClose }) {
     const { card, snapshot: stored } = evidence
     const report = useMemo(() => reportTable(card, stored), [card, stored])
     const snapshot = report ? { ...stored, rows: report.rows } : stored
     const initial = evidence.row === undefined ? null : snapshot.rows[evidence.row]
-    const [selected, setSelected] = useState(initial && accountIdentity(initial) ? initial : null)
+    const [selected, setSelected] = useState(
+        initial && (accountIdentity(initial) || (report && initial.account_name?.trim?.())) ? initial : null
+    )
     const [search, setSearch] = useState('')
     const [risk, setRisk] = useState('All risks')
     const selectedPanel = useRef(null)
@@ -151,7 +154,7 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                                 ? `${records.rows.length} of ${formatValue(records.total)} source records in this scope.`
                                 : `${records.rows.length} stored source records.`}{' '}
                             {records.paged ||
-                            records.available > 100 ||
+                            (!report && records.available > 100) ||
                             (records.total != null && Number(records.total) > records.rows.length)
                                 ? 'This is a limited selection, not the full population. Totals above cover the source-defined cohort.'
                                 : report && !pointSelected
@@ -176,7 +179,7 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                             )}
                             <span>{visible.length} matching records</span>
                         </div>
-                        <SourceTable rows={visible} paginate={!!report} onAccount={report ? undefined : (row) => setSelected(row)} />
+                        <SourceTable rows={visible} paginate={!!report} allowName={!!report} onAccount={setSelected} />
                         {!visible.length && <p>No records match these filters.</p>}
                     </>
                 ) : card.aggregateSql ? (
@@ -214,27 +217,50 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                             .map((key) => (
                                 <div key={key}>
                                     <span>{fieldLabel(key)}</span>
-                                    <strong>{formatValue(selected[key], key)}</strong>
+                                    <strong>{exactMoney(selected[key], key) ?? formatValue(selected[key], key)}</strong>
                                 </div>
                             ))}
                     </div>
                     {(selected.risk_drivers || selected.recorded_risk_drivers) && (
                         <p className='df-risk-context'>{selected.risk_drivers || selected.recorded_risk_drivers}</p>
                     )}
-                    <details>
-                        <summary>Record identifiers</summary>
-                        <dl>
-                            <dt>Account ID</dt>
-                            <dd>{selected.account_id}</dd>
-                            {selected.opportunity_id && (
-                                <>
-                                    <dt>Opportunity ID</dt>
-                                    <dd>{selected.opportunity_id}</dd>
-                                </>
-                            )}
-                        </dl>
-                    </details>
-                    <AccountReport key={selected.account_id} row={selected} harness={harness} canRun={canRun} publicToken={publicToken} />
+                    {!publicToken && (
+                        <AccountBrief
+                            key={'brief-' + (selected.account_id || selected.account_name)}
+                            selected={selected}
+                            rows={pointSelected && (report || details.rows.includes(initial)) ? details.rows : records.rows}
+                            fetchedAt={snapshot.fetchedAt}
+                            title={card.title}
+                        />
+                    )}
+                    {(selected.account_id || selected.opportunity_id) && (
+                        <details>
+                            <summary>Record identifiers</summary>
+                            <dl>
+                                {selected.account_id && (
+                                    <>
+                                        <dt>Account ID</dt>
+                                        <dd>{selected.account_id}</dd>
+                                    </>
+                                )}
+                                {selected.opportunity_id && (
+                                    <>
+                                        <dt>Opportunity ID</dt>
+                                        <dd>{selected.opportunity_id}</dd>
+                                    </>
+                                )}
+                            </dl>
+                        </details>
+                    )}
+                    {accountIdentity(selected) && (
+                        <AccountReport
+                            key={selected.account_id}
+                            row={selected}
+                            harness={harness}
+                            canRun={canRun}
+                            publicToken={publicToken}
+                        />
+                    )}
                 </section>
             )}
             <details className='df-technical-evidence'>

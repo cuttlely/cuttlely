@@ -18,7 +18,7 @@ import { randomUUID, createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { dataRoot } from './paths.mjs'
-import { reviewedAggregate, reportingColumns, reportingRows } from './dashflow-source-contracts.mjs'
+import { reviewedAggregate, reportingColumns, reportingRows, reviewedTable } from './dashflow-source-contracts.mjs'
 import { parsePinnedQueries, validPinnedQueryName } from './pinned-names.mjs'
 import { collectParamProblems, compilePinned, pinnedStatementLimit, validateArgs } from './runtime/pinned-query.mjs'
 
@@ -671,8 +671,10 @@ export function validateSnapshot(raw, pin, card, lookup = null) {
     let rows
     try {
         rows = reportingRows(pin.name, compiled.statementHash, result.rows)
+        const table = card.source && reviewedTable(pin.name, compiled.statementHash, rows, card)
+        if (table) rows = [table]
     } catch {
-        fail('The source returned an invalid booking summary.', 422)
+        fail('The source could not verify the report scope, freshness or values.', 422)
     }
     if (card.rowsPath) {
         if (!aggregate && !selection) fail('Nested rows need an explicit source completeness or selected-row contract.', 422)
@@ -1100,7 +1102,7 @@ function sqliteDashStore(file) {
         },
         saveDesignerSettings(workspace, settings) {
             db.prepare(
-                'INSERT INTO dash_flow_designer(workspace,preferences) VALUES(?,?) ON CONFLICT(workspace) DO UPDATE SET preferences=excluded.preferences'
+                'INSERT INTO dash_flow_designer(workspace,preferences) VALUES(?,?) ON CONFLICT(workspace) DO UPDATE SET preferences=json_patch(dash_flow_designer.preferences,excluded.preferences)'
             ).run(workspace, JSON.stringify(settings))
         },
         assertVisible(id, workspace, actor) {

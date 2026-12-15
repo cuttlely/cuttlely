@@ -16,6 +16,18 @@ Dashflows is on by default. Your workspace role determines what you can open, ed
 
 Administrators manage it under **Admin → Server Settings → Advanced → Dashflows**, then save and restart. An existing explicit off setting stays off. The startup setting `CUTTLELY_DASH_FLOWS` still applies. Unset, empty, `1`, and `true` enable it. Other explicit values disable it. A disabled instance hides the sidebar entry, refuses dashboard API requests, suspends scheduled refreshes and hides public links while retaining stored dashboards.
 
+## Choose a workspace AI designer
+
+A workspace owner can choose which model interprets dashboard requests. Open **Admin → Server Settings → Advanced → Dashboards → Grasp AI designer**. Owners without server-wide settings access can find the workspace card directly on **Server Settings**.
+
+1. Select **Choose a model for this workspace**. Choose a provider and a compatible saved workspace credential, then select or enter the model ID.
+2. Select **Test model**. This sends a sample chart request without dashboard data. Select **Save designer settings** to use the model for new design requests in this workspace. It applies immediately.
+3. Expand **View designer instructions** to read the shared, versioned rules. Each task adds its own response format. The setting stores a credential reference. The selected harness continues to control access to business data.
+
+![Grasp AI designer with a sample provider, workspace credential, model ID and instruction viewer](../images/grasp-designer-settings.png)
+
+Choose an approved provider for your questions, dashboard context and source descriptions. If the saved credential becomes unavailable, replace it or select **Use the selected harness model** and save. That is also the default for installations without a workspace model.
+
 ## Design on the canvas
 
 New dashboards open with a chart library and a question box. Describe a whole dashboard, or drag **Donut chart** onto the grid and type **Revenue at risk by region**. Clicking a component works too. Press Enter. Grasp checks approved sources, displays the preview and saves a private draft. Wait for **Private draft saved** and the snapshot time before sharing. Use **Undo** to reverse the last change.
@@ -25,7 +37,7 @@ New dashboards open with a chart library and a question box. Describe a whole da
 -   Choose the source beside the title. Grasp selects the workspace default or the sole available source. Managers can select **Set workspace default** and give it a familiar name. Existing cards keep their original source.
 -   Move a chart by its header. Drag the bottom corner or use the resize handle with arrow keys. Select multiple charts to align their edges. Use **Tidy layout** to arrange a page.
 -   Click a chart and choose **Ask AI** to change the question in place. **Appearance** changes the title, chart or dimensions. **Data** controls visible table columns and linked filters. The settings button in the top bar opens themes and the advanced editor.
--   If Grasp asks for a date or a measure, add the detail to the question and try again. If a check fails, the existing dashboard stays in place. SQL authors may be offered **Test & save an approved team query**. This explicitly creates a shared dataset version on a developer-enabled connection, even for a private draft. Use the SQL editor to review the statement first if needed.
+-   If Grasp asks a question, type in **Your answer** in the banner and press **Continue**. Your original request stays in place. If a check fails, the existing dashboard stays in place. SQL authors may be offered **Test & save an approved team query**. This explicitly creates a shared dataset version on a developer-enabled connection, even for a private draft. Use the SQL editor to review the statement first if needed.
 -   **My dashboards** opens saved work. Older dashboards keep their original editor. Choose **Open visual canvas** to use the new controls. Spreadsheet dashboards stay in their private file workflow.
 
 On wide screens, choose **Preview → Reading view** to fit the cards to the screen at normal text size. **Canvas view** returns to the original positions. Choose **Edit dashboard** to resume editing. Narrow screens stack the cards automatically. In 2.2.1 the component library closes when the window narrows. Use **Components** to reopen or hide it.
@@ -73,7 +85,7 @@ From the canvas choose **My dashboards → Import or use a spreadsheet**. Open *
 
 1. Choose a sheet and check the first few rows. Use **Category** for IDs, **Number** for values you can calculate with and **Date** for calendar dates. Choose **Exclude** before previewing to leave a column on your device.
 2. Choose a measure, calculation, breakdown and optional trend. **Record count** works even when there are no numeric columns. Use a bar chart to compare regions or a donut to show shares of a nonnegative total.
-3. Optional **Design with AI** uses your chosen harness or a chat provider, model name and compatible credential from this workspace. Only the question and selected field names and types go to the model. Check these for sensitive details. Suggestions change the design controls and you can revise them.
+3. Optional **Design with AI** uses the configured workspace designer. Otherwise you can choose a harness or a chat provider, model name and compatible workspace credential. Only the question and selected field names and types go to the model. Check these for sensitive details. Suggestions change the design controls and you can revise them.
 4. **Preview charts** sends selected columns and rows to the server to calculate the charts. Check the results and untick unwanted cards. **Save personal dashboard** saves a private dataset and dashboard in this workspace. Select a chart segment to see its source rows.
 
 The saved dataset is a fixed copy. **Refresh** recalculates the saved values. Import a new file for newer figures. You can reuse your saved copy in a new dashboard. Remove dependent dashboards before deleting a dataset. Private file dashboards do not support publication, email delivery or scheduled updates.
@@ -95,6 +107,8 @@ Type a request on the start page and choose **Use my data**. The request follows
 ## Start with a question
 
 In the advanced editor, choose a team harness, type the decision you need to make, and choose **Preview dashboard**. Try **Weekly GTM review**, **Customer health** or **Renewal outlook** to fill the request box. You can change the wording before sending. **Guide me** helps you specify the audience, scope and measures. The model receives your question and descriptions of approved fields. Stored result rows stay out of the design prompt.
+
+For a regional share, try “Donut of committed ACV by region over the next 90 days.” On supported connections the rolling view uses open deals currently in Commit, excludes #IBM opportunities and uses UTC close dates. The next window includes today. The past window ends before today and describes current classifications for earlier close dates. A historical forecast requires historical snapshots. Missing or negative amounts prevent a reliable share.
 
 Check each preview's calculation, source and row count. Preview tables show up to three rows. The model proposes visualizations and the server checks the fields against the source. If the model leaves the chart unspecified, a single aggregate becomes a metric, a date grouping becomes a trend, and a categorical grouping becomes a bar chart. A list of records becomes a table.
 
@@ -268,7 +282,7 @@ The renewal-risk source supports three cohort cards from the existing quarter ac
 
 The aggregate contract uses `risk_pattern_payload.complete` and `risk_pattern_payload.patterns`; the metrics use `total_risk_accounts` and `total_risk_opportunities`. The preset takes the statement hash from the selected harness catalog. Cards with the same source and exact parameters share one execution per refresh. A fourth card uses the renewals-at-risk source for the up to 100 current-quarter risk-ranked renewal opportunities (a ten-row overview on the dashboard). This is a disclosed selection, not the whole portfolio: its returned count and total eligible count must agree with the typed selected-row envelope. Full cohort metrics are never computed from this watchlist. The table retains returned account IDs and distinguishes renewal ACV from current account value. This pin supports current/next quarter, next week and rolling next-days scopes; the cohort metric pin stays current-quarter only.
 
-Click a returned account name for its stored evidence. **Run full health report** explicitly starts the existing harness asynchronous-run API using that exact validated 18-character account ID, then polls the recorded result. It does not guess identity from a display name or include arbitrary row text in the question. The server's existing harness run permissions apply; a view-only role sees the snapshot but cannot run a report. Closing the drawer leaves the run in harness history. The report uses current source data and is not written over the dashboard snapshot.
+Click a returned account name for its stored evidence. For supported opportunity tables, compare records within this snapshot, filter to high and critical risks, or choose **Copy brief**. Check the matching method before using the summary. A name match alone cannot start a health report. **Run full health report** explicitly starts the existing harness asynchronous-run API using that exact validated 18-character account ID, then polls the recorded result. It does not guess identity from a display name or include arbitrary row text in the question. The server's existing harness run permissions apply; a view-only role sees the snapshot but cannot run a report. Closing the drawer leaves the run in harness history. The report uses current source data and is not written over the dashboard snapshot.
 
 No SQL, customer rows, account identifiers or credentials are embedded in the preset.
 

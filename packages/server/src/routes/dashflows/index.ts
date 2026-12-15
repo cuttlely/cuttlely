@@ -1,8 +1,10 @@
+import { designerInstructions, designerInstructionVersion } from '../../services/dashflows/designerInstructions'
+import { checkedModel, testDesigner } from '../../services/dashflows/designerModel'
 import { accessRollout } from '../../services/accessKeys/rollout'
 import { accessContext, completeAccessKeyAdmission } from '../../services/accessKeys/authorization'
 import { bearerDashboardReport, bearerDashboardResult } from '../../services/accessKeys/dashflowReports'
 import express, { Request, Response, NextFunction } from 'express'
-import { requireAnyPermission } from '../../identity/rbac'
+import { requireAnyPermission, requireOwner } from '../../identity/rbac'
 import { listActiveWorkspaceMembers, readWorkspaceUserByUserId, requireWorkspaceIdFromReq } from '../../identity/workspaceScope'
 import { harnessRunRateLimit } from '../../services/harnesses/apiAccess'
 import { WorkspaceUserStatus } from '../../database/entities/identity/enums'
@@ -124,6 +126,55 @@ router.get(
     interactive,
     publish,
     action(async (_req, res, ws) => res.json(await listActiveWorkspaceMembers(ws)))
+)
+// Only the active workspace owner can manage the credential reference.
+// Designers can discover availability, never this reference via a public link.
+router.get(
+    '/designer-mode',
+    interactive,
+    edit,
+    action(async (_req, res, ws) => {
+        const settings = await (await runtime()).dashStore().designerSettings(ws)
+        res.json({ configured: !!settings.designerModel })
+    })
+)
+router.get(
+    '/designer-model',
+    interactive,
+    requireOwner(),
+    action(async (_req, res, ws) => {
+        const settings = await (await runtime()).dashStore().designerSettings(ws)
+        res.json({
+            model: settings.designerModel ?? null,
+            workspaceId: ws,
+            instructions: designerInstructions,
+            instructionVersion: designerInstructionVersion
+        })
+    })
+)
+router.put(
+    '/designer-model',
+    interactive,
+    requireOwner(),
+    action(async (req, res, ws) => {
+        if (!req.body || req.body.workspaceId !== ws || Object.keys(req.body).some((k) => !['model', 'workspaceId'].includes(k)))
+            throw new AppError(409, 'Reload the settings for the active workspace.')
+        const designerModel = req.body.model === null ? null : await checkedModel(req.body.model, ws)
+        await (await runtime()).dashStore().saveDesignerSettings(ws, { designerModel })
+        await auditDashboard(req, ws, 'workspace-designer', designerModel ? 'set-designer-model' : 'reset-designer-model')
+        res.sendStatus(204)
+    })
+)
+router.post(
+    '/designer-model/test',
+    interactive,
+    requireOwner(),
+    harnessRunRateLimit('start', 3),
+    action(async (req, res, ws) => {
+        if (req.body?.workspaceId !== ws) throw new AppError(409, 'Reload the settings for the active workspace.')
+        await testDesigner(req.body.model, ws)
+        res.sendStatus(204)
+    })
 )
 router.put(
     '/designer-settings',

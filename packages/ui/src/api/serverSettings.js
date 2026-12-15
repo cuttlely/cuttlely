@@ -1,4 +1,5 @@
 import client from './client'
+import nodes from './nodes'
 
 // Server settings: owner only. Secret values are sent, never received.
 const getSettings = () => client.get('/server-settings')
@@ -25,7 +26,13 @@ const restoreDatabase = (confirm) => client.post('/server-settings/database/rest
 const getOperator = () => client.get('/server-settings/operator')
 const operatorAction = (action, body) => client.post(`/server-settings/operator/${action}`, body)
 
+const designer = '/dashflows/designer-model'
 export default {
+    getDesigner: () => client.get(designer),
+    listDesignerOptions: () => Promise.all([client.get('/assistants/components/chatmodels'), client.get('/credentials')]),
+    loadDesignerModels: nodes.executeNodeLoadMethod,
+    saveDesigner: (body) => client.put(designer, body),
+    testDesigner: (body) => client.post(designer + '/test', body, { timeout: 90000 }),
     storagePause: () => client.get('/ping/storage-upgrade'),
     storageProgress: () => client.get('/server-settings/storage/progress', { timeout: 5000, retry: false }),
     storageStatus: () => client.get('/server-settings/storage'),
