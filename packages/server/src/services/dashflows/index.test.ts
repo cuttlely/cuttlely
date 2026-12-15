@@ -1,6 +1,11 @@
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-const claim = { token: 'lease', revision: 1, owner: 'owner', definition: { harness: 'synthetic-contract' } }
+const claim: {
+    token: string
+    revision: number
+    owner: string
+    definition: { harness: string; cards?: { source: string }[] }
+} = { token: 'lease', revision: 1, owner: 'owner', definition: { harness: 'synthetic-contract' } }
 const store = {
     assertActive: jest.fn(),
     heartbeat: jest.fn(() => true),
@@ -391,48 +396,69 @@ it('discards a same-canvas refresh when an ordinary pin or its credential change
         restoreHarness()
     }
 })
-it('keeps the previous snapshot when the claimed credential rotates or disappears before settle', async () => {
-    const harnesses = jest.requireMock('../harnesses').default
-    const pinned = ordinaryCanvas(ordinaryPin)
-    const saved = claim.definition
-    claim.definition = ordinaryClaim.definition
-    const kept = { id: 'kept', refreshedAt: '2026-01-01T00:00:00.000Z' }
-    store.settle.mockImplementation((...args: unknown[]) => ({ snapshot: (args[3] as { id: string } | null) || kept }))
-    let reads = 0
-    try {
-        harnesses.getHarness.mockResolvedValue(pinned)
-        credentialRows.stamp = async (ids: string[]) => {
-            reads += 1
-            const mark = reads > 2 ? '2026-02-02T00:00:00.000Z' : '2026-01-01T00:00:00.000Z'
-            return ids
-                .map((id) => `${id}@${mark}`)
-                .sort()
-                .join(',')
+it.each(['ordinary', 'dataset'])(
+    'keeps the previous snapshot when an %s source credential rotates, is edited, or disappears',
+    async (kind) => {
+        const harnesses = jest.requireMock('../harnesses').default
+        const dataset = kind === 'dataset'
+        const sourcePin = dataset ? { ...ordinaryPin, id: 'ds_abc_v1' } : ordinaryPin
+        const pinned = dataset
+            ? {
+                  ...ordinaryCanvas(sourcePin),
+                  specialists: [
+                      {
+                          name: 'dataset_ds_abc_v1',
+                          dashboardDataset: true,
+                          modules: [
+                              {
+                                  nodeName: 'postgreSQLMCP',
+                                  nodeId: 'node-1',
+                                  credential: 'cred-a',
+                                  inputs: { pinnedQueries: [sourcePin] }
+                              }
+                          ]
+                      }
+                  ]
+              }
+            : ordinaryCanvas(ordinaryPin)
+        const saved = claim.definition
+        claim.definition = {
+            harness: 'synthetic-contract',
+            cards: [{ source: dataset ? 'dataset_ds_abc_v1:0:ds_abc_v1' : 'analyst:0:sample-pin' }]
         }
-        const rotated = await refreshDashboard('dashboard', 'team-a')
-        expect(materialize).toHaveBeenCalled()
-        expect(rotated.snapshot).toEqual(kept)
-        expect(store.settle).toHaveBeenCalledWith('dashboard', 'team-a', claim, null, expect.stringContaining('Last good snapshot'))
-        store.settle.mockClear()
-        materialize.mockClear()
-        reads = 0
-        credentialRows.stamp = async (ids: string[]) => {
-            reads += 1
-            return ids
-                .map((id) => `${id}@${reads > 2 ? 'missing' : '2026-01-01T00:00:00.000Z'}`)
-                .sort()
-                .join(',')
+        const kept = { id: 'kept', refreshedAt: '2026-01-01T00:00:00.000Z' }
+        store.settle.mockImplementation((...args: unknown[]) => ({ snapshot: (args[3] as { id: string } | null) || kept }))
+        const phases = [
+            ['2026-02-02T00:00:00.000Z', 'rotate'],
+            ['2026-03-03T00:00:00.000Z', 'edit'],
+            ['missing', 'delete']
+        ] as const
+        try {
+            harnesses.getHarness.mockResolvedValue(pinned)
+            for (const [mark] of phases) {
+                let reads = 0
+                credentialRows.stamp = async (ids: string[]) => {
+                    reads += 1
+                    const stamp = reads > 2 ? mark : '2026-01-01T00:00:00.000Z'
+                    return ids
+                        .map((id) => `${id}@${stamp}`)
+                        .sort()
+                        .join(',')
+                }
+                store.settle.mockClear()
+                materialize.mockClear()
+                const result = await refreshDashboard('dashboard', 'team-a')
+                expect(materialize).toHaveBeenCalled()
+                expect(result.snapshot).toEqual(kept)
+                expect(store.settle).toHaveBeenCalledWith('dashboard', 'team-a', claim, null, expect.stringContaining('Last good snapshot'))
+            }
+        } finally {
+            claim.definition = saved
+            store.settle.mockImplementation((..._args: unknown[]) => ({ snapshot: { id: 'new' } }))
+            restoreHarness()
         }
-        const removed = await refreshDashboard('dashboard', 'team-a')
-        expect(materialize).toHaveBeenCalled()
-        expect(removed.snapshot).toEqual(kept)
-        expect(store.settle).toHaveBeenCalledWith('dashboard', 'team-a', claim, null, expect.stringContaining('Last good snapshot'))
-    } finally {
-        claim.definition = saved
-        store.settle.mockImplementation((..._args: unknown[]) => ({ snapshot: { id: 'new' } }))
-        restoreHarness()
     }
-})
+)
 it('discards a settled refresh when the harness is orphaned after execution starts', async () => {
     const harnesses = jest.requireMock('../harnesses').default
     const pinned = { name: 'synthetic-contract', workspaceId: 'team-a', chatflowId: 'harness-canvas-1' }

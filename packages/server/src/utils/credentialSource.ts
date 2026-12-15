@@ -8,20 +8,25 @@ import { Credential } from '../database/entities/Credential'
 // require() cannot load the ESM harness package, so keep a real dynamic import.
 const importEsm = new Function('specifier', 'return import(specifier)') as (specifier: string) => Promise<any>
 
-export function shouldRegisterCredentialSource(databaseType = process.env.DATABASE_TYPE): boolean {
-    const type = String(databaseType || '')
+export type CredentialDialect = 'sqlite' | 'postgres' | 'mysql' | 'mariadb'
+
+/** Unset and unknown types use the default SQLite application database. */
+export function credentialDialect(databaseType: unknown): CredentialDialect {
+    const type = String(databaseType ?? '')
         .trim()
         .toLowerCase()
-    return type === 'sqlite' || type === 'postgres'
+    if (type === 'postgres' || type === 'mysql' || type === 'mariadb') return type
+    return 'sqlite'
+}
+
+export function shouldRegisterCredentialSource(databaseType: unknown = process.env.DATABASE_TYPE): boolean {
+    return ['sqlite', 'postgres', 'mysql', 'mariadb'].includes(credentialDialect(databaseType))
 }
 
 export function makeSource(dataSource: DataSource, CredentialEntity: typeof Credential = Credential) {
-    const type = String(process.env.DATABASE_TYPE || '')
-        .trim()
-        .toLowerCase()
-    const dialect = type === 'postgres' ? 'postgres' : 'sqlite'
+    const dialect = credentialDialect(dataSource.options?.type)
     return {
-        dialect: dialect as 'sqlite' | 'postgres',
+        dialect,
         async readRow(id: string) {
             const row = await dataSource.getRepository(CredentialEntity).findOne({
                 where: { id },
@@ -55,7 +60,7 @@ async function loadCredentialStore() {
 }
 
 export async function registerAppCredentialSource(dataSource: DataSource): Promise<void> {
-    if (!shouldRegisterCredentialSource()) return
+    if (!shouldRegisterCredentialSource(dataSource.options?.type)) return
     const { setCredentialSource } = await loadCredentialStore()
     setCredentialSource(makeSource(dataSource))
 }
