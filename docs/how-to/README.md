@@ -2,7 +2,7 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
-## Upcoming · New in 2.3.1
+## New in 2.3.1
 
 [Format amounts and dates](./dashflows.md#format-amounts-and-dates) on a Grasp card. Open **Behind the numbers** to check the full amount and inspect the original source value.
 
