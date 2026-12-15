@@ -43,7 +43,7 @@ jest.mock('../../settings/runs', () => ({
     trackBackgroundRun: (run: Promise<unknown>) => track(run),
     onDrainStart: (...args: unknown[]) => drainStart(...args)
 }))
-import { refreshDashboard, startDashboardRefresh, startDashflowScheduler, tickDashflows } from '.'
+import { refreshDashboard, sourceChanged, startDashboardRefresh, startDashflowScheduler, tickDashflows } from '.'
 
 const previousDashFlows = process.env.CUTTLELY_DASH_FLOWS
 beforeEach(() => {
@@ -85,7 +85,7 @@ it('keeps last-good data on failure without exposing raw source errors', async (
 it('runs a scheduled refresh as the owner when the due row also names a last editor', async () => {
     store.due.mockReturnValueOnce([{ id: 'dashboard', workspace: 'team-a', owner: 'creator-1', lastEditor: 'editor-2' }] as never[])
     await tickDashflows()
-    expect(access).toHaveBeenCalledTimes(2)
+    expect(access).toHaveBeenCalledTimes(3)
     expect(access).toHaveBeenCalledWith('creator-1', 'team-a')
     expect(track).toHaveBeenCalledTimes(1)
 })
@@ -108,6 +108,17 @@ it('discards a refresh when the owner loses access before settle and denies a la
     await expect(
         authorizeDashboard({ id: 'owner', workspaceId: 'team-a' }, { workspace: 'team-a', owner: 'owner', visibility: 'personal' }, 'view')
     ).resolves.toMatchObject({ allowed: false, status: 404 })
+})
+it('authorizes the owner again after the scheduled claim so a revocation cannot start source work', async () => {
+    store.due.mockReturnValueOnce([{ id: 'dashboard', workspace: 'team-a', owner: 'owner' }] as never[])
+    access.mockResolvedValueOnce({ owner: false, permissions: ['chatflows:update'] })
+    access.mockResolvedValueOnce({ owner: false, permissions: [] })
+    await tickDashflows()
+    expect(store.claim).toHaveBeenCalledWith('dashboard', 'team-a')
+    expect(execute).not.toHaveBeenCalled()
+    expect(materialize).not.toHaveBeenCalled()
+    expect(store.settle.mock.calls[0][3]).toBeNull()
+    expect(store.settle.mock.calls[0][4]).toContain('current team access')
 })
 it('rechecks the owner before a scheduled refresh and skips revoked update access', async () => {
     store.due.mockReturnValueOnce([{ id: 'dashboard', workspace: 'team-a', owner: 'owner' }] as never[])
@@ -266,8 +277,29 @@ it('materializes the pinned Harness canvas even if the name remaps before refres
     expect(materialize).toHaveBeenCalled()
     expect(materialize.mock.calls[0][1]).toEqual(pinned)
     expect(execute).toHaveBeenCalled()
-    // Pin check consulted getHarness once; refresh must not re-resolve the remapped name.
-    expect(harnesses.getHarness).toHaveBeenCalledTimes(1)
+    // Execution keeps the pinned canvas. Settlement reloads the current harness and discards a changed identity.
+    expect(harnesses.getHarness).toHaveBeenCalledTimes(2)
+    expect(store.settle).toHaveBeenCalledWith('dashboard', 'team-a', claim, null, expect.stringContaining('Last good snapshot'))
+})
+it('discards an upload refresh when the private dataset changes or disappears before settle', async () => {
+    const datasets = jest.requireActual('./datasets') as { openUpload: (...args: unknown[]) => Promise<unknown> }
+    const spy = jest.spyOn(datasets, 'openUpload')
+    const claimUpload = { owner: 'owner', definition: { harness: 'upload:11111111-1111-4111-8111-111111111111' } }
+    spy.mockResolvedValueOnce({ item: { hash: 'first' } })
+    await expect(sourceChanged('team-a', claimUpload, null, 'first')).resolves.toBe(false)
+    spy.mockResolvedValueOnce({ item: { hash: 'second' } })
+    await expect(sourceChanged('team-a', claimUpload, null, 'first')).resolves.toBe(true)
+    spy.mockRejectedValueOnce(new Error('missing'))
+    await expect(sourceChanged('team-a', claimUpload, null, 'first')).resolves.toBe(true)
+    spy.mockRestore()
+})
+it('discards a settled refresh when the harness is orphaned after execution starts', async () => {
+    const harnesses = jest.requireMock('../harnesses').default
+    const pinned = { name: 'synthetic-contract', workspaceId: 'team-a', chatflowId: 'harness-canvas-1' }
+    harnesses.getHarness.mockResolvedValueOnce(pinned).mockResolvedValue({ ...pinned, orphaned: true })
+    await refreshDashboard('dashboard', 'team-a')
+    expect(materialize.mock.calls[0][1]).toEqual(pinned)
+    expect(store.settle).toHaveBeenCalledWith('dashboard', 'team-a', claim, null, expect.stringContaining('Last good snapshot'))
 })
 
 // Runs the refresh against the real tool bridge in a child Node process (see index.cancel-bridge.child.mjs), once per

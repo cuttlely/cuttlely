@@ -126,11 +126,48 @@ export async function previewCard(harness: string, card: unknown, workspace: str
 
 type StartedRefresh = { mod: any; store: any; claim: any; harnessRecord?: any }
 
-export async function refreshDashboard(id: string, workspace: string, started?: StartedRefresh, preferCache = false, ownerChecked = false) {
+function datasetFingerprint(record: any): string {
+    const pins = (record?.specialists || [])
+        .filter((specialist: any) => specialist.dashboardDataset)
+        .map((specialist: any) => {
+            const pin = specialist.modules?.[0]?.inputs?.pinnedQueries?.[0] || {}
+            return [specialist.name, pin.id, pin.version, pin.hash, pin.statementHash]
+        })
+    return JSON.stringify(pins)
+}
+
+/** Reload the source after execution. Any identity or access change discards the new snapshot. */
+export async function sourceChanged(workspace: string, claim: any, pinned: any, uploadHash?: string): Promise<boolean> {
+    if (isUpload(claim?.definition?.harness)) {
+        try {
+            const again = await openUpload(workspace, claim.owner, claim.definition.harness)
+            return !uploadHash || again.item.hash !== uploadHash
+        } catch {
+            return true
+        }
+    }
+    let fresh: any
+    try {
+        fresh = await harnessesService.getHarness(claim.definition.harness, workspace)
+    } catch {
+        return true
+    }
+    if (!fresh || fresh.orphaned) return true
+    if ((pinned?.chatflowId || fresh.chatflowId) && pinned?.chatflowId !== fresh.chatflowId) return true
+    try {
+        const versioned = await withDatasetVersions(fresh, workspace, claim.definition?.cards)
+        return datasetFingerprint(versioned) !== datasetFingerprint(pinned)
+    } catch {
+        return true
+    }
+}
+
+export async function refreshDashboard(id: string, workspace: string, started?: StartedRefresh, preferCache = false) {
     const mod = started?.mod ?? (await runtime())
     const store = started?.store ?? mod.dashStore()
     const claim = started?.claim ?? (await store.claim(id, workspace))
-    if (!ownerChecked && claim && !(await ownerMayRefresh(workspace, claim.owner, claim.definition))) {
+    // Every claim is authorized here, including one taken after an earlier allow.
+    if (claim && !(await ownerMayRefresh(workspace, claim.owner, claim.definition))) {
         await store.settle(id, workspace, claim, null, 'Scheduled refresh requires the owner’s current team access.')
         throw new AppError(403, 'Scheduled refresh requires the owner’s current team access.')
     }
@@ -193,9 +230,10 @@ export async function refreshDashboard(id: string, workspace: string, started?: 
     try {
         await assertActive()
         if (isUpload(claim.definition?.harness)) {
+            const opened = await openUpload(workspace, claim.owner, claim.definition.harness)
             const snapshot = await uploadedSnapshot(claim.definition, workspace, claim.owner)
             await assertActive()
-            return await settleIfAuthorized(store, id, workspace, claim, snapshot)
+            return await settleIfAuthorized(store, id, workspace, claim, snapshot, await sourceChanged(workspace, claim, null, opened.item.hash))
         }
         // Access-key admission may pin the authorized canvas. Prefer that record so a same-name
         // recreation between the pin check and materialization cannot substitute an ungranted id.
@@ -227,7 +265,7 @@ export async function refreshDashboard(id: string, workspace: string, started?: 
                 })),
             claim.resumeSince
         )
-        const result = await settleIfAuthorized(store, id, workspace, claim, snapshot, record?.orphaned === true)
+        const result = await settleIfAuthorized(store, id, workspace, claim, snapshot, await sourceChanged(workspace, claim, record))
         if (
             !started &&
             claim.definition.delivery &&
@@ -295,7 +333,7 @@ export async function startDashboardRefresh(
         await store.settle(id, workspace, claim, null, 'Scheduled refresh requires the owner’s current team access.')
         throw new AppError(403, 'Scheduled refresh requires the owner’s current team access.')
     }
-    void trackBackgroundRun(refreshDashboard(id, workspace, { mod, store, claim, harnessRecord }, preferCache, true)).catch(() => {
+    void trackBackgroundRun(refreshDashboard(id, workspace, { mod, store, claim, harnessRecord }, preferCache)).catch(() => {
         /* The durable error is returned by later reads. */
     })
     return { id, refreshing: true, refreshProgress: (await store.status(id, workspace)).refreshProgress }
@@ -321,7 +359,7 @@ export async function tickDashflows() {
                 continue
             }
             try {
-                await trackBackgroundRun(refreshDashboard(row.id, row.workspace, undefined, false, true))
+                await trackBackgroundRun(refreshDashboard(row.id, row.workspace))
             } catch {
                 /* The durable error is shown beside the last good snapshot. */
             }
