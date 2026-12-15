@@ -265,15 +265,27 @@ export async function readPublication(actor: DashboardActor, workspace: string, 
     )
     if (!decision.allowed) throw new AppError(decision.status, decision.message)
     const publication = await store.published(id, workspace)
-    if (!actor.id) {
-        // A republish can add an audience after the metadata check. A key never receives that snapshot.
-        const definition = publication?.definition
-        if (!definition || typeof definition !== 'object' || definition.audience) {
-            throw new AppError(403, 'This account has no access to this publication.')
-        }
-        return publication
+    const definition = publication?.definition
+    if (!definition || typeof definition !== 'object' || Array.isArray(definition)) {
+        throw new AppError(403, 'This account has no access to this publication.')
     }
-    if (!publication?.definition?.audience) return publication
+    // Metadata can go stale while the publication loads. The loaded snapshot is the authority.
+    const loaded = await authorizeDashboard(
+        actor,
+        {
+            id,
+            workspace: meta.workspace || workspace,
+            owner: meta.owner ?? null,
+            visibility: definition.visibility === 'personal' ? 'personal' : 'team',
+            audience: !!definition.audience
+        },
+        'readPublication'
+    )
+    if (!loaded.allowed) throw new AppError(loaded.status, loaded.message)
+    if (!definition.audience) return publication
+    if (!actor.id) throw new AppError(403, 'This account has no access to this publication.')
+    const members = await listActiveWorkspaceMembers(workspace)
+    if (!members.some((member) => member.id === actor.id)) throw new AppError(403, 'This account has no access to this publication.')
     const { runtime } = await import('./index')
     const scoped = (await runtime()).readerPublication(publication, actor.id)
     if (!scoped) throw new AppError(403, 'This account has no access to this publication.')

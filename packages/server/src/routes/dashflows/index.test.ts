@@ -321,6 +321,70 @@ it('refuses an access key when a republish adds an audience after the metadata c
         else process.env.INBOUND_ACCESS_V2 = previous
     }
 })
+it('rechecks a session publication after it loads, including card export', async () => {
+    setTeamPermissionLookup({
+        accessFor: async () => ({ owner: false, permissions: ['chatflows:view', 'dashflows:export'] })
+    })
+    const secret = 'not-for-a-former-reader'
+    const read = async (path: string) => request(app(viewer)).get(path)
+    store.accessRecord.mockResolvedValue({
+        id: 'demo',
+        workspace: 'team-a',
+        owner: 'publisher',
+        visibility: 'personal',
+        audience: true
+    })
+    try {
+        for (const path of ['/dashflows/demo/published', '/dashflows/demo/cards/a/export']) {
+            mockActiveMembers.mockResolvedValueOnce([{ id: 'viewer', name: 'Viewer' }]).mockResolvedValue([])
+            published.mockImplementation(() => ({
+                definition: {
+                    harness: 'synthetic-contract',
+                    visibility: 'team',
+                    audience: { readers: [{ userId: 'viewer' }] }
+                },
+                snapshot: { id: 'restricted', secret }
+            }))
+            const named = await read(path)
+            expect(named.status).toBe(403)
+            expect(JSON.stringify(named.body)).not.toContain(secret)
+            expect(published).toHaveBeenCalled()
+            mockActiveMembers.mockResolvedValueOnce([{ id: 'viewer', name: 'Viewer' }]).mockResolvedValue([])
+            published.mockClear()
+            published.mockImplementation(() => ({
+                definition: {
+                    harness: 'synthetic-contract',
+                    visibility: 'team',
+                    audience: { field: 'region', readers: [{ userId: 'viewer', values: ['North'] }] }
+                },
+                snapshot: { id: 'restricted', secret }
+            }))
+            const fieldScoped = await read(path)
+            expect(fieldScoped.status).toBe(403)
+            expect(JSON.stringify(fieldScoped.body)).not.toContain(secret)
+            mockActiveMembers.mockResolvedValue([
+                { id: 'viewer', name: 'Viewer' },
+                { id: 'editor', name: 'Editor' }
+            ])
+            published.mockClear()
+            published.mockImplementation(() => ({
+                definition: { harness: 'synthetic-contract', visibility: 'personal' },
+                snapshot: { id: 'opened', secret }
+            }))
+            const opened = await read(path)
+            expect(opened.status).toBe(404)
+            expect(JSON.stringify(opened.body)).not.toContain(secret)
+            expect(published).toHaveBeenCalled()
+            published.mockClear()
+        }
+    } finally {
+        store.accessRecord.mockResolvedValue({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'team' })
+        mockActiveMembers.mockResolvedValue([
+            { id: 'viewer', name: 'Viewer' },
+            { id: 'editor', name: 'Editor' }
+        ])
+    }
+})
 it('keeps drafts, source catalog and writes unavailable to viewers', async () => {
     store.list.mockReturnValueOnce([{ id: 'team-board', definition: { visibility: 'team', title: 'Team' } }])
     const listed = await request(app(viewer)).get('/dashflows')
