@@ -10,9 +10,7 @@ import {
     type DashboardSubject
 } from './policy'
 
-const policyStore: { assertVisible: jest.Mock; accessRecord?: jest.Mock } = {
-    assertVisible: jest.fn()
-}
+const policyStore: { accessRecord?: jest.Mock } = {}
 jest.mock('./index', () => ({
     runtime: jest.fn(async () => ({
         dashStore: () => policyStore,
@@ -177,6 +175,13 @@ it('routes Dashflows authorization through the policy instead of an inline check
     const policy = fs.readFileSync(path.join(__dirname, 'policy.ts'), 'utf8')
     expect(policy).toMatch(/export async function authorizeDashboard/)
     expect(policy).not.toMatch(/assertVisible/)
+    for (const harnessFile of ['dashflows.mjs', 'dashflows-postgres.mjs']) {
+        const source = fs.readFileSync(path.resolve(__dirname, '../../../../harness', harnessFile), 'utf8')
+        expect(source).not.toMatch(/assertVisible/)
+    }
+    expect(branch).toMatch(/typeof store\.accessRecord !== 'function'/)
+    expect(branch).not.toMatch(/typeof store\.accessRecord === 'function'/)
+    expect(branch.indexOf('Dashboard not found.')).toBeLessThan(branch.indexOf('authorizeDashboard'))
     const recordGate = policy.slice(policy.indexOf('export async function enforceDashboardRecord'))
     expect(recordGate.indexOf('accessRecord')).toBeGreaterThan(-1)
     expect(recordGate.indexOf('authorizeDashboard')).toBeGreaterThan(recordGate.indexOf('accessRecord'))
@@ -189,7 +194,6 @@ it('fails closed when dashboard metadata is missing and never uses the visibilit
         statusCode: 404,
         message: 'Dashboard not found.'
     })
-    expect(policyStore.assertVisible).not.toHaveBeenCalled()
     policyStore.accessRecord = jest.fn(async () => undefined)
     await expect(enforceDashboardRecord(key, 'team-a', 'board', 'published')).rejects.toMatchObject({ statusCode: 404 })
     policyStore.accessRecord = jest.fn(async () => ({ id: 'board', workspace: 'team-a', owner: 'owner', visibility: 'personal' }))
@@ -197,8 +201,6 @@ it('fails closed when dashboard metadata is missing and never uses the visibilit
         statusCode: 404,
         message: 'Dashboard not found.'
     })
-    expect(policyStore.assertVisible).not.toHaveBeenCalled()
     policyStore.accessRecord = jest.fn(async () => ({ id: 'board', workspace: 'team-a', owner: 'someone', visibility: 'team' }))
     await expect(enforceDashboardRecord(key, 'team-a', 'board', 'published')).resolves.toBeUndefined()
-    expect(policyStore.assertVisible).not.toHaveBeenCalled()
 })

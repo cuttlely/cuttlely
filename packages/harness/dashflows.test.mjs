@@ -1065,10 +1065,8 @@ backendTest('personal drafts are owner-scoped and cannot change audience in plac
     const draft = await store.save(null, 'team-a', 'creator', { ...definition, visibility: 'personal' })
     assert.ok((await store.list('team-a', 'creator')).some(({ id }) => id === draft.id))
     assert.ok(!(await store.list('team-a', 'colleague')).some(({ id }) => id === draft.id))
-    await store.assertVisible(draft.id, 'team-a', 'creator')
-    for (const actor of ['colleague', null]) {
-        await assert.rejects(async () => store.assertVisible(draft.id, 'team-a', actor), /not found/i)
-    }
+    assert.equal((await store.accessRecord(draft.id, 'team-a')).owner, 'creator')
+    assert.equal((await store.accessRecord(draft.id, 'team-a')).visibility, 'personal')
     await assert.rejects(async () => store.save(draft.id, 'team-a', 'creator', definition, draft.revision), /visibility/i)
     await assert.rejects(async () => store.save(draft.id, 'team-a', 'colleague', draft.definition, draft.revision), /not found/i)
     const claim = await store.claim(draft.id, 'team-a')

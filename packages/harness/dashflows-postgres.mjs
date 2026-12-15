@@ -185,13 +185,6 @@ function postgresDashStore(source) {
                 }
             }
         },
-        async assertVisible(id, workspace, actor) {
-            const [row] = await query(
-                `SELECT owner, definition::jsonb->>'visibility' AS visibility FROM ${S}.dash_flow WHERE id=$1 AND workspace=$2`,
-                [id, workspace]
-            )
-            if (!row || (row.visibility === 'personal' && row.owner !== actor)) fail('Dashboard not found.', 404)
-        },
         async history(id, workspace) {
             return revisionHistory(await rowFor(query, id, workspace))
         },

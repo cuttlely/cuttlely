@@ -167,7 +167,7 @@ try {
     await button('View evidence for Total sales').waitFor()
     assert.equal(board.definition.visibility, 'personal')
     assert.equal(board.definition.cards.length, 5)
-    await assert.rejects(store.assertVisible(board.id, workspace, 'different-owner'))
+    assert.ok(!(await store.list(workspace, 'different-owner')).some((row) => row.id === board.id))
     await assert.rejects(store.publish(board.id, workspace, board.revision))
     const row = await store.get(board.id, workspace)
     assert.equal(Number(row.snapshot.cards[0].rows[0].result_sales), 9231)

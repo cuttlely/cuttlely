@@ -1037,12 +1037,6 @@ function sqliteDashStore(file) {
                 }
             }
         },
-        assertVisible(id, workspace, actor) {
-            const row = db
-                .prepare("SELECT owner, json_extract(definition, '$.visibility') AS visibility FROM dash_flow WHERE id=? AND workspace=?")
-                .get(id, workspace)
-            if (!row || (row.visibility === 'personal' && row.owner !== actor)) fail('Dashboard not found.', 404)
-        },
         history(id, workspace) {
             return revisionHistory(rowFor(id, workspace))
         },

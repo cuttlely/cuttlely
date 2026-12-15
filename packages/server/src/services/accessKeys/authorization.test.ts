@@ -20,7 +20,6 @@ class MockDashFlowError extends Error {
     }
 }
 const mockDashStore = {
-    assertVisible: jest.fn(),
     accessRecord: undefined as jest.Mock | undefined,
     status: jest.fn(() => ({ refreshing: false })),
     get: jest.fn(() => ({ revision: 1, definition: { harness: 'draft' } })),
@@ -821,6 +820,12 @@ it('authorizes the published Harness for account reports and the editable Harnes
     grant('dashboard', 'DASHFLOW')
     grant(published.id, 'HARNESS')
     mockStartReport.mockClear()
+    mockDashStore.accessRecord = jest.fn(async () => ({
+        id: 'dashboard',
+        workspace: 'one',
+        owner: 'owner',
+        visibility: 'team'
+    }))
     setHarnessKeyLookup(async () => principal)
     const refresh = jest.fn((_req: Request, res: express.Response) =>
         res.status(202).json({ refreshed: true, revision: res.locals.accessKeyDashboardRevision })
@@ -853,6 +858,7 @@ it('authorizes the published Harness for account reports and the editable Harnes
         expect(accepted.body.revision).toBe(1)
         expect(refresh).toHaveBeenCalledTimes(1)
     } finally {
+        mockDashStore.accessRecord = undefined
         setHarnessKeyLookup(null)
     }
 })
@@ -1169,7 +1175,6 @@ it('lets an authorized key read refresh status with view permission alone', asyn
         expect(
             (await request(app).get('/api/v1/dashflows/dashboard/refresh-status').set('Authorization', 'Bearer fixture-token')).status
         ).toBe(200)
-        expect(mockDashStore.assertVisible).not.toHaveBeenCalled()
         expect(mockDashStore.accessRecord).toHaveBeenCalledWith('dashboard', flow.workspaceId)
         expect(mockConsume).toHaveBeenCalledTimes(1)
     } finally {
