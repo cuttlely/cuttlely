@@ -3,15 +3,25 @@ import { IconArrowUpRight } from '@tabler/icons-react'
 import PropTypes from 'prop-types'
 import ExecutiveTooltip from './ExecutiveTooltip'
 import { accountIdentity } from './AccountReport'
-import { compactMoney, compareSourceValues, fieldLabel, formatValue, humanColumns } from './presentation'
+import { displayValue, compareSourceValues, fieldLabel, formatValue, humanColumns } from './presentation'
 
-function tableValue(value, field) {
-    if (!/risk_radar|recorded_risk/.test(field) || !value) return compactMoney(value, field) ?? formatValue(value, field)
+function tableValue(value, field, card, detail, row) {
+    if (!/risk_radar|recorded_risk/.test(field) || !value) return displayValue(value, field, card, detail, row)
     const level = /^(high|critical)/i.test(value) ? 'df-risk-high' : /^moderate/i.test(value) ? 'df-risk-moderate' : ''
     return <span className={'df-risk-pill ' + level}>{formatValue(value, field)}</span>
 }
 
-export default function SourceTable({ rows, selectedColumns, onAccount, allowName, card, snapshot, limit = 100, paginate = false }) {
+export default function SourceTable({
+    rows,
+    selectedColumns,
+    onAccount,
+    allowName,
+    card,
+    snapshot,
+    detail = false,
+    limit = 100,
+    paginate = false
+}) {
     const [sort, setSort] = useState(null)
     const [page, setPage] = useState(0)
     const pages = Math.ceil(rows.length / limit)
@@ -63,17 +73,20 @@ export default function SourceTable({ rows, selectedColumns, onAccount, allowNam
                                 {columns.map((key) => (
                                     <td
                                         key={key}
-                                        title={typeof row[key] === 'object' ? '' : formatValue(row[key], key)}
+                                        title={typeof row[key] === 'object' ? '' : displayValue(row[key], key, card, true, row)}
                                         className={key.endsWith('_id') ? 'df-secondary-id' : undefined}
                                     >
-                                        {card && onAccount && key === columns[0] ? (
+                                        {!detail && card && onAccount && key === columns[0] ? (
                                             <ExecutiveTooltip card={{ ...card, valueField: key }} row={row} snapshot={snapshot}>
                                                 <button
                                                     className='df-account-link'
                                                     onClick={() => onAccount(row, index)}
-                                                    aria-label={'Inspect ' + fieldLabel(key) + ' ' + formatValue(row[key], key)}
+                                                    aria-label={
+                                                        'Inspect ' + fieldLabel(key) + ' ' + displayValue(row[key], key, card, true, row)
+                                                    }
                                                 >
-                                                    {tableValue(row[key], key)} <IconArrowUpRight aria-hidden='true' size={14} />
+                                                    {tableValue(row[key], key, card, detail, row)}{' '}
+                                                    <IconArrowUpRight aria-hidden='true' size={14} />
                                                 </button>
                                             </ExecutiveTooltip>
                                         ) : onAccount &&
@@ -83,7 +96,7 @@ export default function SourceTable({ rows, selectedColumns, onAccount, allowNam
                                                 {formatValue(row[key], key)} <IconArrowUpRight aria-hidden='true' size={14} />
                                             </button>
                                         ) : (
-                                            tableValue(row[key], key)
+                                            tableValue(row[key], key, card, detail, row)
                                         )}
                                     </td>
                                 ))}
@@ -102,6 +115,7 @@ SourceTable.propTypes = {
     allowName: PropTypes.bool,
     card: PropTypes.object,
     snapshot: PropTypes.object,
+    detail: PropTypes.bool,
     paginate: PropTypes.bool,
     limit: PropTypes.number
 }

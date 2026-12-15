@@ -38,7 +38,12 @@ export async function plotOptions(card, data, color) {
         splitLine: { lineStyle: { opacity: 0.13 } }
     }
     const cat = (labels) => ({ ...axis, type: 'category', data: labels })
-    const num = { ...axis, type: 'value' }
+    const numberAxis = (field) => ({
+        ...axis,
+        type: 'value',
+        axisLabel: { ...axis.axisLabel, formatter: (value) => display(value, field, card) }
+    })
+    const num = numberAxis(card.valueField)
     const axes = { grid: { left: 8, right: 12, top: 15, bottom: 8, containLabel: true }, xAxis: cat(data.map((p) => p.name)), yAxis: num }
     if (['sankey', 'treemap'].includes(view) && max === 0) blocked('A positive amount is needed for this view.')
     if (['sankey', 'treemap', 'pareto'].includes(view) && min < 0) blocked('Choose a non-negative measure.')
@@ -91,7 +96,7 @@ export async function plotOptions(card, data, color) {
                     data: data.map((p) => ({
                         ...p,
                         value: Math.abs(p.value),
-                        name: p.name + ' · ' + display(p.value, card.valueField),
+                        name: p.name + ' · ' + display(p.value, card.valueField, card),
                         itemStyle: { color: p.value < 0 ? '#ed846f' : '#22ae96' }
                     }))
                 }
@@ -217,7 +222,7 @@ export async function plotOptions(card, data, color) {
     if (data.some((p) => !numeric(p.raw))) blocked('Choose two numeric axes.')
     return {
         ...axes,
-        xAxis: num,
+        xAxis: numberAxis(card.labelField),
         series: [
             {
                 type: 'scatter',
@@ -257,7 +262,7 @@ export default function BusinessPlot({ card, data, inspect }) {
                             return [
                                 safe(point.name),
                                 point.group && safe(point.group),
-                                safe(display(point.value, card.valueField)),
+                                safe(display(point.value, card.valueField, card, true)),
                                 event.seriesName === 'Cumulative %' ? event.value + '% cumulative' : ''
                             ]
                                 .filter(Boolean)

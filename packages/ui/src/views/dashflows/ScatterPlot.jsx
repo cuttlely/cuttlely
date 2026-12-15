@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types'
 import ExecutiveTooltip from './ExecutiveTooltip'
-import { compactMoney, fieldLabel, formatValue } from './presentation'
+import { displayValue, fieldLabel } from './presentation'
 
 function scale(values, start, end) {
     const low = Math.min(...values)
@@ -21,7 +21,7 @@ export default function ScatterPlot({ card, rows, snapshot, inspect }) {
         ys = points.map(({ row }) => Number(row[y]))
     const xPos = scale(xs, 48, 306),
         yPos = scale(ys, 132, 16)
-    const tick = (n, field) => compactMoney(n, field) ?? formatValue(n, field)
+    const tick = (n, field) => displayValue(n, field, card)
     return (
         <div className='df-scatter nodrag'>
             <svg viewBox='0 0 330 162' aria-label={card.title} role='group'>

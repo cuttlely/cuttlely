@@ -1809,3 +1809,49 @@ test('forecast summaries use the threshold count rather than the displayed rank 
     assert.equal(reviewedTable(name, hash, rows, { kind: 'table' }).table_payload.cohort_total_rows, 5)
     assert.throws(() => reportingRows(name, hash, [{ forecast_payload: { ...packet, scope: { identity_state: 'unknown' } } }]))
 })
+
+test('card display settings persist without invalidating data or changing publication scope', async () => {
+    const { sameDashboardData, displayPublication } = await import('./dashflows.mjs')
+    const formats = { amount: { type: 'currency', decimals: 2, scale: 'millions', currency: 'EUR', accounting: true } }
+    const next = validateDefinition({ ...definition, cards: [{ ...card, formats, unitHint: 'number' }] })
+    assert.deepEqual(next.cards[0].formats, formats)
+    assert.equal(sameDashboardData(definition, next), true)
+    assert.equal(sameDashboardData(definition, { ...next, cards: [{ ...next.cards[0], valueField: 'other' }] }), false)
+    for (const invalid of [
+        { type: 'sql' },
+        { type: 'currency', currency: '$' },
+        { type: 'number', scale: 'script' },
+        { type: 'number', decimals: -1 },
+        { type: 'number', decimals: 7 },
+        { type: 'percent', raw: 'hidden' }
+    ]) {
+        assert.throws(() => validateDefinition({ ...definition, cards: [{ ...card, formats: { amount: invalid } }] }), /display format/)
+    }
+    const item = {
+        cardId: card.id,
+        rows: [{ region: 'East', amount: '123.4500000', private_value: '1' }],
+        source: { units: { amount: 'currency', private_value: 'number' } }
+    }
+    const publication = displayPublication({ definition: next, snapshot: { cards: [item] } })
+    assert.deepEqual(publication.definition.cards[0].formats, formats)
+    assert.deepEqual(publication.snapshot.cards[0].source.units, { amount: 'currency' })
+    assert.equal(JSON.stringify(publication).includes('private_value'), false)
+    assert.equal(publication.snapshot.cards[0].rows[0].amount, '123.4500000')
+})
+test('dataset units follow calculated measures but a count of amounts remains a count', () => {
+    const tagged = { ...pin, datasetMetadata: { measures: [{ field: 'amount', unit: 'currency' }] } }
+    for (const [op, unit] of [
+        ['SUM', 'currency'],
+        ['COUNT', 'count']
+    ]) {
+        const snapshot = validateSnapshot(result(), tagged, {
+            ...card,
+            kind: 'metric',
+            valueField: 'baseline',
+            labelField: '',
+            aggregateSql: 'SELECT ' + op + '(amount) AS baseline FROM source'
+        })
+        assert.equal(snapshot.source.units.baseline, unit)
+        assert.equal(snapshot.source.units.amount, 'currency')
+    }
+})

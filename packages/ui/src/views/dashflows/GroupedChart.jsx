@@ -1,6 +1,6 @@
 import ExecutiveTooltip from './ExecutiveTooltip'
 import PropTypes from 'prop-types'
-import { compactMoney, formatValue, fieldLabel } from './presentation'
+import { displayValue, fieldLabel } from './presentation'
 
 export default function GroupedChart({ card, rows, snapshot, inspect }) {
     const groups = new Map()
@@ -13,7 +13,7 @@ export default function GroupedChart({ card, rows, snapshot, inspect }) {
         series.add(category)
     })
     const labels = Array.from(series)
-    const amount = ({ row }) => compactMoney(row[card.valueField], card.valueField) ?? formatValue(row[card.valueField], card.valueField)
+    const amount = ({ row }) => displayValue(row[card.valueField], card.valueField, card, false, row)
     if (card.kind === 'pivot')
         return (
             <div className='df-table-scroll nodrag nowheel'>

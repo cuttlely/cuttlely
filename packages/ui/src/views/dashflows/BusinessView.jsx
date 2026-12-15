@@ -6,7 +6,7 @@ const Plot = lazy(() => import('./BusinessPlot'))
 function BusinessView({ card, rows, inspect }) {
     const [delta, setDelta] = useState(10)
     const { view, target, due, valueField } = card
-    const fmt = (v) => display(v, valueField)
+    const fmt = (v) => display(v, valueField, card)
     const number = rows[0][valueField]
     const actual = Number(number)
     if (card.kind === 'metric') {
@@ -111,7 +111,7 @@ function BusinessView({ card, rows, inspect }) {
         view === 'sparkline' && data.length !== rows.length
             ? rows.map((row, index) => ({
                   index,
-                  name: rowLabel(row, card.labelField),
+                  name: rowLabel(row, card.labelField, card),
                   value: numeric(row[valueField]) ? Number(row[valueField]) : null
               }))
             : data

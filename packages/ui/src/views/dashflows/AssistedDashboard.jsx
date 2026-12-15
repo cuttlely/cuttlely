@@ -21,7 +21,7 @@ import { previewHelp } from './reportStarters'
 import { views } from './business'
 import BusinessView from './BusinessView'
 import AiProposalProgress from './AiProposalProgress'
-import { compactMoney, fieldLabel, formatValue, humanColumns, reportTable } from './presentation'
+import { displayValue, fieldLabel, withUnits, humanColumns, reportTable } from './presentation'
 import Chart from './Charts'
 import GroupedChart from './GroupedChart'
 import { chartLabels } from './GuidedCard'
@@ -33,7 +33,8 @@ const starters = {
     'Pipeline review': 'Show open deals for the next 30 days and break down their risk.'
 }
 
-export function CardSample({ card, preview }) {
+export function CardSample({ card: input, preview }) {
+    const card = withUnits(input, preview)
     const [selected, inspect] = useState(null)
     if (!preview) return null
     if (!preview.count) return <small>No matching rows</small>
@@ -43,8 +44,7 @@ export function CardSample({ card, preview }) {
     if (card.kind === 'metric')
         return (
             <Box sx={{ fontSize: 24, fontWeight: 650, letterSpacing: '-.03em' }}>
-                {compactMoney(preview.rows[0][card.valueField], card.valueField) ??
-                    formatValue(preview.rows[0][card.valueField], card.valueField)}
+                {displayValue(preview.rows[0][card.valueField], card.valueField, card, false, preview.rows[0])}
             </Box>
         )
     if (card.kind && card.kind !== 'table' && preview.rows.length === preview.count) {
@@ -65,7 +65,7 @@ export function CardSample({ card, preview }) {
                     <Box role='status' sx={{ p: 1, bgcolor: 'action.hover', borderRadius: 1, fontSize: 12 }}>
                         {Object.entries(detail).map(([field, value]) => (
                             <div key={field}>
-                                {fieldLabel(field)} · {formatValue(value, field)}
+                                {fieldLabel(field)} · {displayValue(value, field, card, true)}
                             </div>
                         ))}
                     </Box>
@@ -106,8 +106,8 @@ export function CardSample({ card, preview }) {
                 {rows.map((row, i) => (
                     <tr key={i}>
                         {fields.map((f) => (
-                            <td key={f} title={formatValue(row[f], f)}>
-                                {compactMoney(row[f], f) ?? formatValue(row[f], f)}
+                            <td key={f} title={displayValue(row[f], f, card, true, row)}>
+                                {displayValue(row[f], f, card, false, row)}
                             </td>
                         ))}
                     </tr>

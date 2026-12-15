@@ -73,6 +73,16 @@ New public links show the chart values, notes, images and first ten displayed ta
 
 Select **Publish snapshot** to release the refreshed version. Only explicit publication changes what readers see. **Revoke publication** removes access to that snapshot. Review all displayed labels, notes, images and table values before choosing a public link.
 
+## Format amounts and dates
+
+Select a card and expand **Display formatting**. For tables, choose the field first. **Auto** uses the dataset unit when available and recognizes common financial fields such as renewal baseline, ARR and ACV. A dashboard can show **$104.1m** while **Behind the numbers** shows **$104,133,920.57**. Open **Source verification & exact data** to inspect the original value.
+
+-   Choose **Currency** to set a reporting symbol, scale, decimal places and how to show negative amounts. Choose **Full value** if you want every digit before the decimal on the card. A currency code on the source row takes precedence. Changing the symbol never converts amounts.
+-   Choose **Percentage** for values in percentage points. A value of 25 displays as 25%.
+-   Choose **Date** to change the date style. **YYYY-MM-DD** keeps calendar dates unambiguous.
+
+Check the example below the controls. **Reset to automatic** restores the default for that field. Formatting changes use the stored snapshot and leave the source values and calculations intact.
+
 ## Start with a report
 
 On the blank canvas, choose a report and select **Build**. To review individual cards before saving, choose **Settings → Open advanced editor**, select a team harness and a report, then choose **Preview dashboard**.
