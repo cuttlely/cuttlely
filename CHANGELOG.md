@@ -4,6 +4,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-15
+
 ### Fixed
 
 -   Saving a friendly Dashflows source is limited to 30 changes a minute for each signed-in person.
@@ -1465,7 +1467,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.2.1...HEAD
+[2.2.1]: https://github.com/cuttlely/cuttlely/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/cuttlely/cuttlely/compare/v2.1.5...v2.2.0
 [2.1.5]: https://github.com/cuttlely/cuttlely/compare/v2.1.4...v2.1.5
 [2.1.4]: https://github.com/cuttlely/cuttlely/compare/v2.1.3...v2.1.4

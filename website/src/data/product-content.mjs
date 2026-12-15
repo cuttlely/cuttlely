@@ -4,6 +4,15 @@ const guide = (title, slug, description) => ({ title, href: `/docs/how-to/${slug
 const feature = (title, text, href, status = 'Available today') => ({ title, text, href, status })
 
 export const demoLibrary = {
+    'visual-canvas': {
+        title: 'Grasp 2.2 · The visual canvas',
+        file: '/media/grasp/visual-canvas.mp4',
+        poster: '/media/grasp/visual-canvas.webp',
+        captions: '/media/grasp/visual-canvas.vtt',
+        duration: '0:40',
+        summary: 'Ask which renewals are due in the next 30 days. In Reading view, check the $1.6m at risk against the two contracts and see who should call first.',
+        guide: '/docs/how-to/dashflows-tutorials/#your-first-dashboard-on-the-canvas'
+    },
     'renewal-review': {
         title: 'Build a renewal dashboard',
         file: '/media/grasp/renewal-review.mp4',
@@ -322,11 +331,11 @@ export const productContent = {
         }
     },
     grasp: {
-        headline: 'Which deals put this quarter at risk?',
+        headline: 'Ask a question. Build a dashboard.',
         overview:
-            'Describe the review you need. Grasp builds an editable dashboard from approved sources. See the renewals coming up, find the owner of each risk and open a chart to inspect the records behind it.',
-        cta: 'Try a renewal review',
-        start: '/docs/how-to/dashflows-tutorials/#lead-a-renewal-review',
+            'On the Grasp 2.2 visual canvas, describe a whole dashboard or drag in one chart and ask a question. Check the results against your approved data, rearrange the cards and share a snapshot when you’re ready.',
+        cta: 'Try the visual canvas',
+        start: '/docs/how-to/dashflows-tutorials/#your-first-dashboard-on-the-canvas',
         highlights: ['Prompt or SQL', 'Risk and regional breakdowns', 'Calculations and source rows'],
         capabilities: [
             feature(
@@ -361,7 +370,7 @@ export const productContent = {
                 'Available by default'
             )
         ],
-        demos: ['renewal-review', 'investigate', 'file-dashboard', 'prompt-dashboard'],
+        demos: ['visual-canvas', 'renewal-review', 'investigate', 'file-dashboard', 'prompt-dashboard'],
         demoContext: 'Follow a sales team from a renewal question to a call list, or use a spreadsheet to explore pipeline and churn.',
         walkthrough: {
             title: 'Find the renewals that need a call',

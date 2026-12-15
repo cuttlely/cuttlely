@@ -2,7 +2,7 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
-## Upcoming · New in 2.2.1
+## New in 2.2.1
 
 On the [Grasp canvas](./dashflows-tutorials.md#your-first-dashboard-on-the-canvas), choose **Inspect evidence** to check the calculation and source rows. The panel now opens above the canvas in both editing and preview modes.
 
@@ -207,6 +207,7 @@ Use **Server Settings → Database → Upgrade storage** to move supported runti
 
 ## Build flows and pipelines
 
+-   [Use the Grasp visual canvas](./dashflows-tutorials.md#your-first-dashboard-on-the-canvas). Ask for a dashboard, [verify renewal risk](./dashflows-tutorials.md#check-the-renewal-total) and [choose an audience](./dashflows.md#sharing-a-snapshot).
 -   [Import the GRASP sales dashboard](./grasp-sales-demo.md). Load Sales overview with six SQL-backed panels and synthetic training data.
 
 -   [Canvas cards](./canvas.md). Chatflows, agentflows and the cards on the canvas, compact or classic.

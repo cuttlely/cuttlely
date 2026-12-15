@@ -1,8 +1,10 @@
 # Import the GRASP sales dashboard
 
-GRASP is **Agentic Business Intelligence — Where intelligence becomes insight.** This example recreates **Sales overview**, the sample dashboard illustrated on the website: four key metrics, **Open pipeline**, **YTD booked ACV**, **Deals in motion**, **Realized retention %**, plus **Pipeline composition** and **Booked ACV trajectory**.
+GRASP is **Agentic Business Intelligence — Where intelligence becomes insight.** This example recreates **Sales overview**, a standalone SQL training dashboard with four key metrics, **Open pipeline**, **YTD booked ACV**, **Deals in motion**, **Realized retention %**, plus **Pipeline composition** and **Booked ACV trajectory**.
 
-Dashflows is available by default in Cuttlely 2.1 and respects the instance setting and team permissions. SQL dataset testing also needs **Pinned queries**, which is off by default: ask the designated instance operator to enable it in Server Settings, or configure `CUTTLELY_PINNED_QUERIES=1` at the host. See [Turn the flag on](./pinned-queries.md#turn-the-flag-on). This exercise needs dashboard design and SQL dataset author permissions, a published harness with an approved PostgreSQL dataset connection, and a separate training database. No model call is needed to import or refresh these cards.
+Dashflows is available by default and respects the instance setting and team permissions. SQL dataset testing also needs **Pinned queries**, which is off by default: ask the designated instance operator to enable it in Server Settings, or configure `CUTTLELY_PINNED_QUERIES=1` at the host. See [Turn the flag on](./pinned-queries.md#turn-the-flag-on). This exercise needs dashboard design and SQL dataset author permissions, a published harness with an approved PostgreSQL dataset connection, and a separate training database. No model call is needed to import or refresh these cards.
+
+For the six-contract renewal example instead, follow [Check the renewal total](./dashflows-tutorials.md#check-the-renewal-total). To import this SQL layout from the visual canvas, open **My dashboards → Import or use a spreadsheet**.
 
 ## Pick the sample data connection
 

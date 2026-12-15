@@ -1,6 +1,6 @@
 # Grasp Dashflows tutorials
 
-Build a regional sales dashboard, change its layout in plain language, and follow a chart back to individual deals. The SQL exercises use five synthetic closed-won opportunities totaling **$49.50**. They work in the Grasp release with **Edit with AI**.
+Start with a question or a spreadsheet. The renewal walkthrough uses six sample contracts. The separate SQL exercise uses five fictional closed-won opportunities totaling **$49.50**. Each exercise has its own data and expected results.
 
 | If you are…                          | Start here                                                            | What you need                                                                 |
 | ------------------------------------ | --------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -14,19 +14,40 @@ Build a regional sales dashboard, change its layout in plain language, and follo
 
 [Watch the 40-second narrated walkthrough](../../website/public/media/grasp/visual-canvas.mp4) or [read the English captions](../../website/public/media/grasp/visual-canvas.vtt). The video uses sample data.
 
-1. Open **Grasp → Dashflows**. Check the source beside the title. For this exercise use a source with approved renewal and risk data.
+1. Open **Grasp → Open Dashflows**. Check the source beside the title. For this exercise use a source with approved renewal and risk data.
 2. Drag **Donut chart** onto the dotted area. Type **Revenue at risk by region for renewals due in the next 30 days** and press Enter. If the source needs a date or risk definition, add that detail and retry.
+
+   ![A Donut chart prompt asking for revenue at risk by region for renewals due in the next 30 days](../images/grasp-prompt.png)
+
 3. Choose **Inspect evidence**. Confirm the date window and check that the amounts reflect at-risk renewals. A zero and an unavailable value have different meanings.
+
+   ![The resulting risk donut with $960k in the Americas, $640k in Europe, $0 in Asia Pacific and Inspect evidence at the bottom](../images/grasp-risk-donut.png)
+
 4. Type **Add a table of the five largest at-risk renewals with next actions**. Check the table. Drag its corner to make more room. Use **Undo** or **Redo** to change your mind.
 5. Choose **Preview** to see the layout without editing tools. Return to **Edit dashboard**. The saved draft is private until you explicitly publish a snapshot.
 
 For a whole dashboard, open a new canvas and try **Show upcoming renewals, risk by region and the most urgent next actions**. Check any coverage message for parts that could not be answered.
 
-The remaining exercises use **Settings → Open advanced editor**. To use a spreadsheet, choose **My dashboards → Import or use a spreadsheet**.
+### Check the renewal total
+
+Ask **Which renewals are due in the next 30 days? Show risk by region and next steps.** Use a source with renewal dates, annual contract values (ACV), risk levels, regions and owners. The figures below belong to the sample team. Your workspace will return its own results.
+
+1. In **Preview**, choose **Reading view** on desktop. On a phone, scroll through the stacked cards. Compare renewal ACV with revenue at risk.
+
+   ![Reading view shows six renewals and a Next actions table with two urgent calls](../images/grasp-reading-view.png)
+
+2. Check the high and critical deals in **Next actions**. In the sample, Larkspur contributes $960k and Orchard contributes $640k. Together that is $1.6m at risk out of $3.2m due. Orchard is critical, so Sam takes the first call even though Larkspur is larger.
+3. In the signed-in dashboard, choose **Inspect evidence** on the **Next actions** table or the risk donut from the first exercise. Expand **Calculation and inputs** if available. Check the date window, risk definition and the **Risk ACV** column. Four other contracts have no at-risk amount in this example.
+
+   ![The donut’s evidence panel shows the risk measure, six input rows and the three group totals. Close is at the upper right.](../images/grasp-calculation.png)
+
+4. Choose **Close**. On a wide screen, switch back to **Canvas view** to see the original layout. Use **Edit dashboard** to change the draft.
+
+The guided templates, wizard and SQL exercises below use the advanced editor. From a blank canvas, choose **Settings → Open advanced editor**. For spreadsheets choose **My dashboards → Import or use a spreadsheet**.
 
 ## Try the sample file
 
-1. Open **Dashflows → Use my data → Try sample sales data**. The file has six fictional sales. Change **Internal** to **Exclude**. Check that the selection shows six rows and three columns.
+1. From the canvas open **My dashboards → Import or use a spreadsheet**, then **Use my data → Try sample sales data**. The file has six fictional sales. Change **Internal** to **Exclude**. Check that the selection shows six rows and three columns.
 2. Keep **Sales**, **Total** and **Region**. Set **Compare with** to **Donut chart**, leave **Date** as the trend, then select **Preview charts**.
 3. Check the sales total of **9,231.00** across six records. Save the personal dashboard. Select **Europe** in the legend and check that 630, 1,900 and 800 add up to **3,330**.
 4. Go back to Dashflows. Choose **Use my data** and reopen **Quarterly sales** under your saved datasets. Choose **Median** to compare a typical sale across regions. Europe's median is **800**. You can close the preview without changing the first dashboard.
@@ -37,7 +58,7 @@ For your own file, see [file formats and limits](./dashflows.md#start-with-your-
 
 Use a harness with an approved renewal list, monthly exposure, recorded risk and assigned actions. The examples below use fictional figures. Your team will see its own available sources and results.
 
-1. Open **Dashflows**, select the harness and choose **Weekly GTM review**. Replace the example with “Show total ACV and the count of renewals due in the next 30 days, renewal count by region, monthly at-risk ACV and each contract’s next step and owner.”
+1. In the advanced editor, select the harness and choose **Weekly GTM review**. Replace the example with “Show total ACV and the count of renewals due in the next 30 days, renewal count by region, monthly at-risk ACV and each contract’s next step and owner.”
 2. Choose **Preview dashboard**. Look for two metrics, a categorical breakdown, a time series and an action list. Open **How this is calculated**. Confirm that the amount and count refer to the same window and each contract appears once. If a source failed, review the alternate source and any uncovered topics. Do not present a partial selection as the total.
 3. Try “Call it Renewal briefing” under **Refine this preview**. Choose **Update preview**. Use **Restore previous preview** to return to the prior selection. Choose **Save personal draft & load** when satisfied. No publication is required.
 4. Review **Worth a look**. For example, three consecutive monthly observations of $570k, $710k and $865k trigger a signal for two increases. Missing months, repeated months or missing observations prevent this comparison. Other signals include a reached limit, a missed goal or rows explicitly marked high risk or worse. They summarize observed data. They do not predict a loss or explain its cause.
@@ -78,6 +99,10 @@ To add a headline total, repeat the wizard with **Key metric**, **SUM**, and **n
 Choose **Cancel** to discard the proposal, or **Apply to draft** to see it in your editor. **Save draft** keeps the changes after reload. For one new chart, type the request directly into **Edit with AI** or [choose **Add card**](./dashflows.md#add-a-chart-in-your-own-words). For several, choose **Plan multiple cards**. For layout edits, the model receives your request, titles and display settings.
 
 ## Inspect a published number
+
+For a canvas dashboard, a publisher opens **Publish** after the refresh completes. Choose **Workspace viewers** or **Selected people**, check the audience and any row limits, then choose **Publish snapshot**. A reader in that audience can open the signed-in link and choose **Inspect evidence** on a card. A new public link only shows the display snapshot. Do not use it to test access to the source records.
+
+For the regional bar chart in the advanced editor, follow these steps.
 
 1. A publisher saves and refreshes the team dashboard, opens **Publish & share**, and publishes with **Signed-in team only**. Send the team link to a reader who is in the dashboard audience.
 2. As the reader, open the link or find the dashboard under **Team dashboards**. Select the **AMER** bar with the mouse, or focus its button and press Enter. In the evidence panel, look for records **d01** and **d02**. Their amounts, **20.25** and **12.50**, explain the displayed **32.75**.
@@ -127,6 +152,9 @@ Choose **Preview SQL**. Expect five rows, **d01** through **d05**. The last thre
 
 | What you see                          | What to check                                                                                                                 |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Components cover a card | Toggle **Components** to hide the library. It closes automatically when the window narrows in 2.2.1. |
+| The evidence drawer is behind the canvas | Check that the server runs 2.2.1 or later. Once the draft has saved, reload the page to get the updated editor. |
+| No calculation appears | A plain table may have no aggregate. Check the source rows and scope. New public links omit evidence. |
 | Only published dashboards are visible | Ask the team owner about design access. A reader can inspect published evidence.                                              |
 | The dataset picker is empty           | Confirm the current team and harness, then check that the SQL author tested and saved the dataset on its approved connection. |
 | A card is waiting for data            | Save and refresh the draft. If refresh fails, open its status before interpreting an older snapshot.                          |

@@ -1,8 +1,9 @@
 // Canonical website registry. Identities follow docs/reference/brand-architecture.md.
-// Current release is 2.1. Feature-specific operating limits stay in the guides.
+// Also imported by the workspace browser bundle. Check the stable series in the website tests.
+const series = '2.2'
 export const platform = {
     name: 'CUTTLELY',
-    edition: 'CUTTLELY 2.1',
+    edition: 'CUTTLELY ' + series,
     identity: 'Native Agentic Application Platform',
     action: 'Unite',
     responsibility: 'Platform integration',
@@ -23,7 +24,7 @@ export const platform = {
     url: '/platform/',
     docs: '/docs/',
     learn: '/learn/',
-    release: '2.1',
+    release: series,
     status: 'Released',
     availability:
         'One interconnected platform for agent development, execution, trusted intelligence, business insight and infrastructure. Compose the capabilities your application needs.'
@@ -45,7 +46,7 @@ export const towers = [
         icon: { name: 'Design grid', paths: ['M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 17h6 M17 14v6'] },
         url: '/studio/',
         docs: '/docs/products/studio/',
-        release: '2.1',
+        release: series,
         status: 'Included',
         availability: 'Design agents and applications with visual canvases, Build with AI, drafts and version history.',
         description:
@@ -78,7 +79,7 @@ export const towers = [
         },
         url: '/chromata/',
         docs: '/docs/products/chromata/',
-        release: '2.1',
+        release: series,
         status: 'Included',
         availability:
             'Execute agent teams with a native harness for coordinated specialists, tools and context. Cuttlely 2.0.0 and later use CHROMATA. Cuttlely 1.8.0 and earlier use the Hermes Agent Runtime in the cuttlely-hermes repository.',
@@ -113,7 +114,7 @@ export const towers = [
         },
         url: '/anchor/',
         docs: '/docs/products/anchor/',
-        release: '2.1',
+        release: series,
         status: 'Included',
         availability:
             'Connect answers to evidence with tested queries, trusted output contracts, evaluations and pre-publication checks. Verification applies to the configured sources and contracts.',
@@ -141,12 +142,12 @@ export const towers = [
         icon: { name: 'Analytics insight', paths: ['M3 3v18h18', 'M7 17v-4 M12 17V9 M17 17V5', 'M6 8l5-4 5 1 5-3'] },
         url: '/grasp/',
         docs: '/docs/products/grasp/',
-        release: '2.1',
+        release: series,
         status: 'Included',
         availability:
-            'Analyze business data with specialists, tables, charts and exports. Dashflows is available by default in Cuttlely 2.1 and is on by default. Administrators manage it under Server Settings → Advanced. An existing explicit off setting stays off.',
+            'Dashflows is available by default. Administrators manage it under Server Settings → Advanced. An existing explicit off setting stays off.',
         description:
-            'Turn questions and business data into understandable insight. Bring agentic analysis and clear presentation together around the decisions people need to make.',
+            'Ask for a dashboard or drag a chart onto the visual canvas. Compare its numbers with the source records before you share it.',
         connections: 'Use CHROMATA agents and ANCHOR evidence in analytical experiences designed in STUDIO, on supported infrastructure.',
         guides: [
             { label: 'Analyze data with a specialist', href: '/docs/how-to/analyst/' },
@@ -170,7 +171,7 @@ export const towers = [
         },
         url: '/sqwd/',
         docs: '/docs/products/sqwd/',
-        release: '2.1',
+        release: series,
         status: 'Managed infrastructure direction',
         availability: 'SQWD is optional. You can self-host Cuttlely today. Managed hosting through SQWD is not yet available.',
         description:

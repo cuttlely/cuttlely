@@ -28,10 +28,10 @@ Chromata는 Cuttlely 2.0.0 이후의 기반이 되는 확장 가능한 네이티
 Node.js **20 이상**과 **설치되어 실행 중인 Docker**가 필요합니다.
 
 ```bash
-npx cuttlely@2.2.0 start
+npx cuttlely@2.2.1 start
 ```
 
-[http://localhost:43117](http://localhost:43117)을 엽니다. npm CLI는 같은 버전의 Docker 이미지를 실행합니다. 데이터는 `cuttlely-data` 볼륨에 저장되며 컨테이너 안의 경로는 `/var/cuttlely`입니다. `npx cuttlely@2.2.0 logs`를 실행하고 일회용 설정 링크를 열어 이름, 이메일, 비밀번호를 입력하면 첫 계정이 만들어집니다. 중지하려면 `npx cuttlely@2.2.0 stop`을 실행하세요. 같은 `start` 명령을 다시 실행하면 저장된 데이터로 재개합니다. 비밀번호 해시(`hash-password > owner.hash`)로 첫 소유자를 설정하는 방법은 아래 설정 안내를 참고하세요.
+[http://localhost:43117](http://localhost:43117)을 엽니다. npm CLI는 같은 버전의 Docker 이미지를 실행합니다. 데이터는 `cuttlely-data` 볼륨에 저장되며 컨테이너 안의 경로는 `/var/cuttlely`입니다. `npx cuttlely@2.2.1 logs`를 실행하고 일회용 설정 링크를 열어 이름, 이메일, 비밀번호를 입력하면 첫 계정이 만들어집니다. 중지하려면 `npx cuttlely@2.2.1 stop`을 실행하세요. 같은 `start` 명령을 다시 실행하면 저장된 데이터로 재개합니다. 비밀번호 해시(`hash-password > owner.hash`)로 첫 소유자를 설정하는 방법은 아래 설정 안내를 참고하세요.
 
 [설정 안내 및 컨테이너 실행 방법(영문)](./docs/how-to/self-host.md) · [GRASP 영업 대시보드 체험(영문)](./docs/how-to/grasp-sales-demo.md)
 
@@ -64,7 +64,7 @@ Node 20+ 및 Docker
 
 [10분 만에 시작하기](https://cuttlely.com/quickstart/) · [GitHub에서 스타 주기](https://github.com/cuttlely/cuttlely) · [이미 플로우가 있나요? 가져오세요](https://cuttlely.com/flowise/)
 
-**다음 릴리스** · **2.2.1에서는 Grasp 근거 패널이 캔버스 뒤에 가려지는 문제를 해결합니다.** 차트의 계산식과 원본 행을 확인할 수 있습니다.
+**2.2.1에서는 Grasp 근거 패널이 캔버스 뒤에 가려지는 문제를 해결합니다.** 차트의 계산식과 원본 행을 확인할 수 있습니다.
 
 **2.2.0에서는 Grasp에 시각적 캔버스가 추가됩니다.** 차트를 끌어다 놓고 질문하세요. 수치를 확인하고 변경 사항을 취소하거나 공유 대상을 선택할 수 있습니다.
 
@@ -114,7 +114,7 @@ Node 20+ 및 Docker
 
 **1.7.6은 가져온 에이전트 팀 검증과 로컬 사용자 관리를 개선합니다.** **Import & verify**가 저장된 쿼리의 날짜·기간·숫자 테스트 값을 안전하게 선택하며, 아직 게시하지 않은 harness도 첫 Publish 전에 시험할 수 있습니다. **User Management**에 비밀번호 재설정 링크, Disable/Reactivate, **View team access**가 추가되었습니다. 대기 중인 초대는 실제 상태로 표시되고, 다시 초대하지 않고 팀 역할을 바꿀 수 있습니다. [가져오기와 검증](./docs/how-to/import-verify.md) · [사용자와 팀 관리](./docs/how-to/users-without-authkit.md). [모델 비용 추정치](./docs/reference/model-list.md)에는 Together AI Kimi K3의 현재 표준 요금을 반영했습니다.
 
-최신 안정 버전은 **2.2.0**입니다. 이미지 `2.2.0`를 지정하거나 `cuttlely@2.2.0`를 설치하세요. [2.2.0 릴리스 노트](https://github.com/cuttlely/cuttlely/releases/tag/v2.2.0) · [변경 기록](./CHANGELOG.md).
+최신 안정 버전은 **2.2.1**입니다. 이미지 `2.2.1`를 지정하거나 `cuttlely@2.2.1`를 설치하세요. [2.2.1 릴리스 노트](https://github.com/cuttlely/cuttlely/releases/tag/v2.2.1) · [변경 기록](./CHANGELOG.md).
 
 **1.7.0은 보안 예외 릴리스입니다. 이전 버전에서 업그레이드하는 경우 작업이 필요합니다.** 데이터베이스, 암호화 키, 설정을 백업한 다음, 브라우저 관리에서 잠기지 않도록 배포 전에 [운영자 지정 및 복구](./docs/how-to/instance-operator.md)를 읽으세요. 호스트 로그 일회용 코드로 하는 신청, `CUTTLELY_INSTANCE_OPERATOR`, 액세스 키 적용이 기본적으로 꺼져 있다는 점을 포함한 전체 체크리스트는 [업그레이드 주의사항](./docs/upgrading.md)("1.7.0 security-exception upgrade" 절)과 [변경 기록](./CHANGELOG.md)에 있습니다. 설정 코드는 첫 계정만 만들며, 호스트에서 로컬 로그인이 이미 켜져 있어야 합니다(Docker와 `npx cuttlely start`는 기본적으로 이를 켭니다). 이 코드로 서비스를 구성하거나 인스턴스 운영자를 지정할 수는 없습니다. [로그인](./docs/how-to/sign-in.md) · [처음 10분](#your-first-10-minutes).
 
@@ -313,7 +313,7 @@ Harness Prime이 질문을 나눴습니다. `baker`는 주문 가격을 계산�
 <a id="your-first-10-minutes"></a>
 <a id="chat-with-a-team-in-minutes"></a>
 
-홈페이지는 Grasp 대시보드로 시작합니다. 어느 지역이 가장 많이 수주했는지, 그 차트의 SQL, 연 지역의 거래입니다. 이 설치는 그 이야기를 따릅니다. Dashflows는 Cuttlely 2.1에서 기본적으로 켜져 있습니다. 관리자는 **Server Settings → Advanced**에서 바꿉니다. 이미 명시적으로 꺼 둔 설정은 그대로입니다.
+[Grasp 시각적 캔버스](./docs/how-to/dashflows.md#design-on-the-canvas)에는 질문 입력란과 차트 목록이 있습니다. Dashflows는 기본적으로 켜져 있습니다. 관리자는 **Server Settings → Advanced**에서 설정할 수 있습니다. 이미 명시적으로 꺼 둔 설정은 그대로입니다.
 
 필요한 것은 Docker, 모델 키 하나, 연습 데이터셋을 위한 읽기 전용 PostgreSQL 연결입니다. 모델 단계에서는 OpenAI를 사용합니다. **Credentials**에 나열된 채팅 모델 제공자라면 어떤 것이든 같은 방식으로 사용할 수 있습니다. PostgreSQL이 아직 없으면 5단계에서 가상의 고객 지원 팀을 엽니다. 그 경로에는 모델 키만 필요합니다. 코드를 작성할 필요는 없습니다.
 
@@ -348,7 +348,7 @@ Harness Prime이 질문을 나눴습니다. `baker`는 주문 가격을 계산�
     아직 아무것도 없나요? 아직 시작하는 중입니다. 몇 초 뒤에 명령을 다시 실행하세요. 호스트에서 로그인이 켜져 있지 않다면 [로그인](./docs/how-to/sign-in.md)을 참고하세요.
 
 3. 링크를 열고 계정을 만듭니다. 비밀번호는 8자 이상이어야 하며 소문자, 대문자, 숫자, 특수 문자를 하나 이상 포함해야 합니다. 로그인된 상태로 **Chatflows**가 열립니다. 이 단계는 첫 계정만 만들며 인스턴스 운영자를 지정하지 않습니다. 운영자 CLAIM은 나중에 별도로 진행합니다: [인스턴스 운영자 지정하기](./docs/how-to/instance-operator.md).
-4. 홈페이지의 대시보드를 만듭니다. **Grasp → Open Dashflows**를 엽니다. 클래식 사이드바에서는 **Dashflows**를 선택합니다. [Grasp Dashflows 튜토리얼](./docs/how-to/dashflows-tutorials.md)을 따라 **Sales reporting rows** 데이터셋을 준비하고, 지역별 막대 차트를 추가한 다음, 지역을 열어 거래를 확인합니다. 튜토리얼은 홈페이지와 같은 다섯 건의 가상 거래를 쓰며, 기록된 0도 포함합니다. 하네스 기반 대시보드에서 [**Add card**](./docs/how-to/dashflows.md#add-a-chart-in-your-own-words)를 선택하고 원하는 차트를 설명하면 승인된 데이터로 미리 볼 수 있습니다.
+4. **Grasp → Open Dashflows**를 엽니다. 워크스페이스 데이터 소스로 [계약 갱신 대시보드의 합계를 확인](./docs/how-to/dashflows-tutorials.md#check-the-renewal-total)하거나 [샘플 스프레드시트](./docs/how-to/dashflows-tutorials.md#try-the-sample-file)를 사용합니다. SQL로 지역별 예제를 재현하려면 [거래 다섯 건을 사용하는 실습](./docs/how-to/dashflows-tutorials.md#prepare-the-practice-dataset)을 따라 하세요.
 5. PostgreSQL이 아직 없으면 데모를 사용해 봅니다. **Chatflows**에 **Try the demo** 카드가 보입니다. **Add a model key**를 선택하고, **OpenAI API**를 고른 뒤 이름을 붙이고 키를 붙여 넣은 다음 **Add**를 선택합니다. 키는 암호화되어 저장됩니다. 이어서 **Try the demo**를 선택하면 미리 만들어진 고객 지원 팀이 채팅이 열린 상태로 열립니다. 첫 번째 스타터 질문, 즉 늦게 도착한 에스프레소 머신에 대한 불만을 선택합니다. Run 카드에는 Harness Prime이 고객 스페셜리스트와 운영 스페셜리스트에게 작업을 보낸 다음 정책 스페셜리스트에게 보내는 과정이 나오고, 답변에는 결정, 고객에게 보낼 회신, 조치, 근거가 담깁니다. 모든 데이터는 가상의 것입니다. 각 단계와 같은 카드에 있는 빵집 퀵스타트는 [Try the demo](./docs/how-to/try-the-demo.md)에서 볼 수 있습니다.
 
     ![첫 번째 스타터 질문 뒤의 고객 지원 팀 채팅. Run 카드에는 Harness Prime이 customer, operations, policy 순으로 작업을 보냈고 모두 done이라고 표시됩니다. 결정에서는 지연이 Larkfield Home의 책임이라고 하며, 배송비 환불, 2026-10-08에 도착하는 Express 재배송, 리콜, 스토어 크레딧, Customer Care Lead의 전화를 제시합니다.](./docs/images/try-the-demo/customer-care-run.png)
