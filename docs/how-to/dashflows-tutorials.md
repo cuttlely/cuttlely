@@ -17,11 +17,11 @@ Start with a question or a spreadsheet. The renewal walkthrough uses six sample 
 1. Open **Grasp → Open Dashflows**. Check the source beside the title. For this exercise use a source with approved renewal and risk data.
 2. Drag **Donut chart** onto the dotted area. Type **Revenue at risk by region for renewals due in the next 30 days** and press Enter. If the source needs a date or risk definition, add that detail and retry.
 
-   ![A Donut chart prompt asking for revenue at risk by region for renewals due in the next 30 days](../images/grasp-prompt.png)
+    ![A Donut chart prompt asking for revenue at risk by region for renewals due in the next 30 days](../images/grasp-prompt.png)
 
 3. Choose **Inspect evidence**. Confirm the date window and check that the amounts reflect at-risk renewals. A zero and an unavailable value have different meanings.
 
-   ![The resulting risk donut with $960k in the Americas, $640k in Europe, $0 in Asia Pacific and Inspect evidence at the bottom](../images/grasp-risk-donut.png)
+    ![The resulting risk donut with $960k in the Americas, $640k in Europe, $0 in Asia Pacific and Inspect evidence at the bottom](../images/grasp-risk-donut.png)
 
 4. Type **Add a table of the five largest at-risk renewals with next actions**. Check the table. Drag its corner to make more room. Use **Undo** or **Redo** to change your mind.
 5. Choose **Preview** to see the layout without editing tools. Return to **Edit dashboard**. The saved draft is private until you explicitly publish a snapshot.
@@ -34,12 +34,12 @@ Ask **Which renewals are due in the next 30 days? Show risk by region and next s
 
 1. In **Preview**, choose **Reading view** on desktop. On a phone, scroll through the stacked cards. Compare renewal ACV with revenue at risk.
 
-   ![Reading view shows six renewals and a Next actions table with two urgent calls](../images/grasp-reading-view.png)
+    ![Reading view shows six renewals and a Next actions table with two urgent calls](../images/grasp-reading-view.png)
 
 2. Check the high and critical deals in **Next actions**. In the sample, Larkspur contributes $960k and Orchard contributes $640k. Together that is $1.6m at risk out of $3.2m due. Orchard is critical, so Sam takes the first call even though Larkspur is larger.
 3. In the signed-in dashboard, choose **Inspect evidence** on the **Next actions** table or the risk donut from the first exercise. Expand **Calculation and inputs** if available. Check the date window, risk definition and the **Risk ACV** column. Four other contracts have no at-risk amount in this example.
 
-   ![The donut’s evidence panel shows the risk measure, six input rows and the three group totals. Close is at the upper right.](../images/grasp-calculation.png)
+    ![The donut’s evidence panel shows the risk measure, six input rows and the three group totals. Close is at the upper right.](../images/grasp-calculation.png)
 
 4. Choose **Close**. On a wide screen, switch back to **Canvas view** to see the original layout. Use **Edit dashboard** to change the draft.
 
@@ -58,7 +58,11 @@ For your own file, see [file formats and limits](./dashflows.md#start-with-your-
 
 Use a harness with an approved renewal list, monthly exposure, recorded risk and assigned actions. The examples below use fictional figures. Your team will see its own available sources and results.
 
-1. In the advanced editor, select the harness and choose **Weekly GTM review**. Replace the example with “Show total ACV and the count of renewals due in the next 30 days, renewal count by region, monthly at-risk ACV and each contract’s next step and owner.”
+**On the canvas**, choose **Renewal risk**. Review the 7, 30 and 90-day windows, then choose **Build**. The windows overlap, so adding the three lists would double count renewals. Once the snapshot time appears, open **Meeting brief**. Pick a finding and check which contracts support it. If the brief lists only row counts, open the evidence table to review the risk drivers. Copy your notes when ready.
+
+**For a custom report in the advanced editor**, follow these steps.
+
+1. Select the harness and choose **Weekly GTM review**. Replace the example with “Show total ACV and the count of renewals due in the next 30 days, renewal count by region, monthly at-risk ACV and each contract’s next step and owner.”
 2. Choose **Preview dashboard**. Look for two metrics, a categorical breakdown, a time series and an action list. Open **How this is calculated**. Confirm that the amount and count refer to the same window and each contract appears once. If a source failed, review the alternate source and any uncovered topics. Do not present a partial selection as the total.
 3. Try “Call it Renewal briefing” under **Refine this preview**. Choose **Update preview**. Use **Restore previous preview** to return to the prior selection. Choose **Save personal draft & load** when satisfied. No publication is required.
 4. Review **Worth a look**. For example, three consecutive monthly observations of $570k, $710k and $865k trigger a signal for two increases. Missing months, repeated months or missing observations prevent this comparison. Other signals include a reached limit, a missed goal or rows explicitly marked high risk or worse. They summarize observed data. They do not predict a loss or explain its cause.
@@ -150,14 +154,14 @@ Choose **Preview SQL**. Expect five rows, **d01** through **d05**. The last thre
 
 ## If a step looks different
 
-| What you see                          | What to check                                                                                                                 |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Components cover a card | Toggle **Components** to hide the library. It closes automatically when the window narrows in 2.2.1. |
-| The evidence drawer is behind the canvas | Check that the server runs 2.2.1 or later. Once the draft has saved, reload the page to get the updated editor. |
-| No calculation appears | A plain table may have no aggregate. Check the source rows and scope. New public links omit evidence. |
-| Only published dashboards are visible | Ask the team owner about design access. A reader can inspect published evidence.                                              |
-| The dataset picker is empty           | Confirm the current team and harness, then check that the SQL author tested and saved the dataset on its approved connection. |
-| A card is waiting for data            | Save and refresh the draft. If refresh fails, open its status before interpreting an older snapshot.                          |
-| Your teammate sees the old layout     | Open the draft as a publisher, confirm its refreshed contents, then publish the revision.                                     |
+| What you see                             | What to check                                                                                                                 |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Components cover a card                  | Toggle **Components** to hide the library. It closes automatically when the window narrows in 2.2.1.                          |
+| The evidence drawer is behind the canvas | Check that the server runs 2.2.1 or later. Once the draft has saved, reload the page to get the updated editor.               |
+| No calculation appears                   | A plain table may have no aggregate. Check the source rows and scope. New public links omit evidence.                         |
+| Only published dashboards are visible    | Ask the team owner about design access. A reader can inspect published evidence.                                              |
+| The dataset picker is empty              | Confirm the current team and harness, then check that the SQL author tested and saved the dataset on its approved connection. |
+| A card is waiting for data               | Save and refresh the draft. If refresh fails, open its status before interpreting an older snapshot.                          |
+| Your teammate sees the old layout        | Open the draft as a publisher, confirm its refreshed contents, then publish the revision.                                     |
 
 [Dashflows reference and operating limits](./dashflows.md)

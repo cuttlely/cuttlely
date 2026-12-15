@@ -948,6 +948,20 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                 Opening Dashflows…
             </main>
         )
+    const fileDialog = !id && editable && fileOpen && (
+        <FileDashboard
+            initial={fileOpen.question}
+            key={JSON.stringify([workspaceId, user])}
+            harnesses={harnesses}
+            client={client}
+            onClose={() => setFileOpen(false)}
+            onSave={async (draft) => {
+                if (drafts.backup) throw new Error('Recover or discard your backed-up draft before saving a new dashboard.')
+                await save(draft, true)
+                setFileOpen(false)
+            }}
+        />
+    )
     if (
         !fileBoard &&
         ((record?.publicMode === 'display' && publicLink) ||
@@ -959,17 +973,21 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                       !error)))
     )
         return (
-            <VisualStudio
-                client={client}
-                initial={record}
-                definition={definition}
-                sources={harnesses}
-                Card={DashboardCard}
-                {...{ user, workspaceId, dashboards, intent, canPublish, canShare, published, publicLink }}
-                authorSql={canPrepare}
-                manage={hasPermission('dashflows:manage')}
-                canRun={hasPermission('chatflows:create,chatflows:update,agentflows:create')}
-            />
+            <>
+                <VisualStudio
+                    onFile={!id && !drafts.backup ? (question) => setFileOpen({ question }) : undefined}
+                    client={client}
+                    initial={record}
+                    definition={definition}
+                    sources={harnesses}
+                    Card={DashboardCard}
+                    {...{ user, workspaceId, dashboards, intent, canPublish, canShare, published, publicLink }}
+                    authorSql={canPrepare}
+                    manage={hasPermission('dashflows:manage')}
+                    canRun={hasPermission('chatflows:create,chatflows:update,agentflows:create')}
+                />
+                {fileDialog}
+            </>
         )
     const launch = !id && editable && !building && !definition.cards.length && !dirty
     const suggestedHarness = definition.harness || (harnesses.length === 1 ? harnesses[0].name : '')
@@ -2092,20 +2110,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     <Button onClick={() => setHistory(null)}>Close</Button>
                 </DialogActions>
             </Dialog>
-            {launch && fileOpen && (
-                <FileDashboard
-                    initial={fileOpen.question}
-                    key={JSON.stringify([workspaceId, user])}
-                    harnesses={harnesses}
-                    client={client}
-                    onClose={() => setFileOpen(false)}
-                    onSave={async (draft) => {
-                        if (drafts.backup) throw new Error('Recover or discard your backed-up draft before saving a new dashboard.')
-                        await save(draft, true)
-                        setFileOpen(false)
-                    }}
-                />
-            )}
+            {launch && fileDialog}
             {importingLayout && editable && (
                 <LayoutImport
                     client={client}

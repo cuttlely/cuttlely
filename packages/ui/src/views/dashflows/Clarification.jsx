@@ -29,6 +29,8 @@ export default function Clarification({ reply, busy, onContinue, onDismiss }) {
     }, [reply.turn, busy])
     if (!reply.turn) return null
     const disabled = busy || reply.blocked
+    const range = /past or next (\d{1,3}) days?\b/i.exec(reply.turn.prompt)
+    const choices = range ? ['Past ', 'Next '].map((direction) => direction + range[1] + (range[1] === '1' ? ' day' : ' days')) : []
     return (
         <Alert
             severity='info'
@@ -42,6 +44,24 @@ export default function Clarification({ reply, busy, onContinue, onDismiss }) {
             }}
         >
             <strong>{reply.turn.prompt}</strong>
+            {choices.length > 0 && (
+                <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
+                    {choices.map((value) => (
+                        <Button
+                            size='small'
+                            key={value}
+                            disabled={busy}
+                            variant={value === reply.answer ? 'contained' : 'outlined'}
+                            onClick={() => {
+                                reply.setAnswer(value)
+                                input.current?.focus()
+                            }}
+                        >
+                            {value}
+                        </Button>
+                    ))}
+                </Box>
+            )}
             <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, mt: 1, flexWrap: 'wrap' }}>
                 <TextField
                     inputRef={input}

@@ -1,7 +1,7 @@
 /** @jest-environment <rootDir>/src/__mocks__/jsdomCanvasEnvironment.js */
 import { fireEvent, render, screen } from '@testing-library/react'
 import DashboardLaunch from './DashboardLaunch'
-import { reportStarters, reportTemplate, previewHelp } from './reportStarters'
+import { reportStarters, reportTemplate, previewHelp, canvasProposal } from './reportStarters'
 const sources = [
     'renewals_at_risk_quarter',
     'realized_retention',
@@ -68,4 +68,28 @@ it('explains limits and source verification without claiming zero results or lea
     expect(previewHelp({ code: 'ECONNABORTED' })).toMatch(/shorter date range/i)
     expect(previewHelp({ response: { status: 422, data: { message: 'No card could be verified. SQL secret' } } })).not.toContain('secret')
     expect(previewHelp({ response: { status: 403 } })).toMatch(/access/i)
+})
+
+it('uses verified sales templates only for explicit, unedited starters and respects cancellation and authorization', async () => {
+    const starter = reportStarters[1]
+    const body = { harness: 'Sales #1', question: starter.question, discover: true, sources: [], maxCards: 12 }
+    const controller = new AbortController()
+    const options = { signal: controller.signal }
+    const client = { get: jest.fn().mockResolvedValue({ data: { sources } }), post: jest.fn().mockResolvedValue({ data: {} }) }
+    const run = (request = body) => canvasProposal(client, request, starter, options, jest.fn())
+    await run()
+    expect(client.get).toHaveBeenCalledWith('/dashflows/sources/Sales%20%231', options)
+    expect(client.post.mock.calls[0][1].mode).toBe('template')
+    const edited = { ...body, question: body.question + ' in EMEA' }
+    await run(edited)
+    expect(client.get).toHaveBeenCalledTimes(1)
+    expect(client.post).toHaveBeenLastCalledWith('/dashflows/proposal', edited, options)
+    client.post.mockRejectedValueOnce({ response: { status: 422 } })
+    await run()
+    expect(client.post).toHaveBeenLastCalledWith('/dashflows/proposal', body, options)
+    client.get.mockRejectedValueOnce({ response: { status: 403 } })
+    await expect(run()).rejects.toMatchObject({ response: { status: 403 } })
+    controller.abort()
+    await run()
+    expect(client.post).toHaveBeenCalledTimes(4)
 })

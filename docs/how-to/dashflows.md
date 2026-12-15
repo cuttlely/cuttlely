@@ -4,13 +4,13 @@ Open **Grasp → Open Dashflows**. In the classic sidebar, choose **Dashflows**.
 
 ## Getting started
 
-| What you have | Where to start |
-| --- | --- |
-| A question and a workspace source | [Build on the canvas](#design-on-the-canvas). The source name appears beside the dashboard title. |
-| A CSV or spreadsheet | Choose **My dashboards → Import or use a spreadsheet → Use my data**. [Try the sample](./dashflows-tutorials.md#try-the-sample-file). |
-| A reusable SQL query | [Test and save a dataset](#reusable-sql-datasets) on an approved connection. This requires SQL author access. |
-| An existing dashboard | Choose **My dashboards**. Older dashboards can open in the advanced editor. |
-| A team link | Sign in to the correct workspace and [inspect a published number](./dashflows-tutorials.md#inspect-a-published-number). |
+| What you have                     | Where to start                                                                                                                        |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| A question and a workspace source | [Build on the canvas](#design-on-the-canvas). The source name appears beside the dashboard title.                                     |
+| A CSV or spreadsheet              | Choose **My dashboards → Import or use a spreadsheet → Use my data**. [Try the sample](./dashflows-tutorials.md#try-the-sample-file). |
+| A reusable SQL query              | [Test and save a dataset](#reusable-sql-datasets) on an approved connection. This requires SQL author access.                         |
+| An existing dashboard             | Choose **My dashboards**. Older dashboards can open in the advanced editor.                                                           |
+| A team link                       | Sign in to the correct workspace and [inspect a published number](./dashflows-tutorials.md#inspect-a-published-number).               |
 
 Dashflows is on by default. Your workspace role determines what you can open, edit and share.
 
@@ -30,17 +30,25 @@ Choose an approved provider for your questions, dashboard context and source des
 
 ## Design on the canvas
 
-New dashboards open with a chart library and a question box. Describe a whole dashboard, or drag **Donut chart** onto the grid and type **Revenue at risk by region**. Clicking a component works too. Press Enter. Grasp checks approved sources, displays the preview and saves a private draft. Wait for **Private draft saved** and the snapshot time before sharing. Use **Undo** to reverse the last change.
+Try **Renewal risk**, **Past churn** or **Action items**. Each puts an editable question in the box. Check the date window and exclusions, then choose **Build**. Grasp looks for a matching saved report. Editing the question uses the normal search across approved sources. To practice without a workspace source, choose **Use a spreadsheet or try sample data** on a new canvas.
+
+![New dashboard with three sales reviews, quick chart ideas and the spreadsheet option](../images/grasp-sales-reviews.png)
+
+You can also start from your own question. Describe a whole dashboard, or drag **Donut chart** onto the grid and type **Revenue at risk by region**. Clicking a component works too. Press Enter. Grasp checks approved sources, displays the preview and saves a private draft. Wait for **Private draft saved** and the snapshot time before sharing. Use **Undo** to reverse the last change.
 
 ![The canvas with Donut chart selected, the component library at left and the question about risk by region at the bottom](../images/grasp-canvas.png)
 
 -   Choose the source beside the title. Grasp selects the workspace default or the sole available source. Managers can select **Set workspace default** and give it a familiar name. Existing cards keep their original source.
 -   Move a chart by its header. Drag the bottom corner or use the resize handle with arrow keys. Select multiple charts to align their edges. Use **Tidy layout** to arrange a page.
 -   Click a chart and choose **Ask AI** to change the question in place. **Appearance** changes the title, chart or dimensions. **Data** controls visible table columns and linked filters. The settings button in the top bar opens themes and the advanced editor.
--   If Grasp asks a question, type in **Your answer** in the banner and press **Continue**. Your original request stays in place. If a check fails, the existing dashboard stays in place. SQL authors may be offered **Test & save an approved team query**. This explicitly creates a shared dataset version on a developer-enabled connection, even for a private draft. Use the SQL editor to review the statement first if needed.
+-   If Grasp asks a question, type in **Your answer** in the banner and press **Continue**. Your original request stays in place. When offered, choose **Past** or **Next** to fill the answer and confirm the date range. For a temporary interruption, use **Retry preview**. When only some cards pass their checks, review the list of missing items before sharing. SQL authors may be offered **Test & save an approved team query**. This explicitly creates a shared dataset version on a developer-enabled connection, even for a private draft. Use the SQL editor to review the statement first if needed.
 -   **My dashboards** opens saved work. Older dashboards keep their original editor. Choose **Open visual canvas** to use the new controls. Spreadsheet dashboards stay in their private file workflow.
 
 On wide screens, choose **Preview → Reading view** to fit the cards to the screen at normal text size. **Canvas view** returns to the original positions. Choose **Edit dashboard** to resume editing. Narrow screens stack the cards automatically. In 2.2.1 the component library closes when the window narrows. Use **Components** to reopen or hide it.
+
+### Prepare for a meeting
+
+After a successful refresh, choose **Meeting brief** on your draft or its preview. Review how many charts were summarized and check the active filters and source dates. Select a finding to inspect its evidence. **Copy meeting brief** copies the notes for your current page. It does not include the underlying rows. The brief uses the stored snapshot and makes no new model or data request. Shared dashboards do not include this control.
 
 ### Check a number on the canvas
 
@@ -59,7 +67,7 @@ Choose **Publish**. Select **Workspace viewers**, **Selected people** or **Anyon
 
 ![Selected people sharing panel with Sample reader selected and a preview of three visible rows](../images/grasp-audience.png)
 
-*This chart already groups the six contracts into three regions. The preview counts the three displayed groups. To limit records by region for each reader, start with ungrouped rows.*
+_This chart already groups the six contracts into three regions. The preview counts the three displayed groups. To limit records by region for each reader, start with ungrouped rows._
 
 New public links show the chart values, notes, images and first ten displayed table rows. Anyone who has the link can see those values. Hidden fields, supporting records and live actions stay off. Older links can retain broader access until revoked or republished. See [public dashboard links](#public-dashboard-links).
 
@@ -67,21 +75,19 @@ Select **Publish snapshot** to release the refreshed version. Only explicit publ
 
 ## Start with a report
 
-For the report templates and wizards below, use **Settings → Open advanced editor** from a blank canvas.
-
-On an empty dashboard, choose a team harness and a report, then select **Preview dashboard**.
+On the blank canvas, choose a report and select **Build**. To review individual cards before saving, choose **Settings → Open advanced editor**, select a team harness and a report, then choose **Preview dashboard**.
 
 -   **Renewal risk** shows up to 20 high-risk renewals for each of the next 7, 30 and 90 days. The windows overlap. A renewal due tomorrow can appear in all three.
 -   **Past churn** uses the last completed calendar quarter at creation. The totals use the contract renewal date. The separate list of losses uses actual close dates, so those amounts can differ.
 -   **Action items** lists follow-ups and the ACV affected by each signal. One deal can trigger multiple signals.
 
-When the matching saved queries are available, the report uses them directly. Otherwise the harness looks for approved alternatives. Edit the question to customize it with AI. Check the proposed cards and any missing results. Select **Save personal draft & load**, then **Review insights** for a meeting brief. Users with export access can download a PowerPoint.
+When the matching saved queries are available, the report uses them directly. Otherwise the harness looks for approved alternatives. Edit the question to customize it with AI. Check the proposed cards and any missing results. The canvas saves automatically. In the advanced editor, select **Save personal draft & load**, then **Review insights** for a meeting brief. Users with export access can download a PowerPoint.
 
 If a preview stalls, **Cancel preview** keeps your question. Try a shorter period or one measure. When you see a temporary error, **Retry preview** reuses your request.
 
 ## Start with your data
 
-From the canvas choose **My dashboards → Import or use a spreadsheet**. Open **Use my data** and drop a CSV, TSV, Excel workbook (.xlsx) or JSON array of flat records. You can also choose **Try sample sales data** or reopen one of your saved datasets. Dashboard editors can do this in their signed-in workspace without a harness or chat model.
+On a new canvas choose **Use a spreadsheet or try sample data**. You can also go through **My dashboards → Import or use a spreadsheet**. Open **Use my data** and drop a CSV, TSV, Excel workbook (.xlsx) or JSON array of flat records. You can also choose **Try sample sales data** or reopen one of your saved datasets. Dashboard editors can do this in their signed-in workspace without a harness or chat model.
 
 1. Choose a sheet and check the first few rows. Use **Category** for IDs, **Number** for values you can calculate with and **Date** for calendar dates. Choose **Exclude** before previewing to leave a column on your device.
 2. Choose a measure, calculation, breakdown and optional trend. **Record count** works even when there are no numeric columns. Use a bar chart to compare regions or a donut to show shares of a nonnegative total.
