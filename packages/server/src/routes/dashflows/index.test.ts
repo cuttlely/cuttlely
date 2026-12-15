@@ -21,9 +21,19 @@ class mockDashFlowError extends Error {
     }
 }
 const store = {
-    assertVisible: jest.fn(),
     accessRecord: jest.fn(async () => ({ id: 'demo', workspace: 'team-a', owner: 'someone', visibility: 'team' })),
-    archive: jest.fn(async () => ({ id: 'demo', revision: 2 })),
+    archive: jest.fn(
+        async (
+            _id: string,
+            _workspace: string,
+            _revision: number,
+            archived: boolean
+        ): Promise<{ id: string; revision: number; archived: boolean; definition?: unknown; snapshot?: unknown }> => ({
+            id: 'demo',
+            revision: 2,
+            archived
+        })
+    ),
     transferOwner: jest.fn(),
     listPublications: jest.fn(() => []),
     status: jest.fn(() => ({ refreshing: true, refreshProgress: { phase: 'views', completed: 12, total: 20 } })),
@@ -348,7 +358,6 @@ it('answers 404 when an access key with no end user asks for a personal dashboar
         const response = await request(server).get('/dashflows/demo')
         expect(response.status).toBe(404)
         expect(response.body.message).toBe('Dashboard not found.')
-        expect(store.assertVisible).not.toHaveBeenCalled()
         expect(store.accessRecord).toHaveBeenCalledWith('demo', 'team-a')
         expect(store.get).not.toHaveBeenCalled()
     } finally {
