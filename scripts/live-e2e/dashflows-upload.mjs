@@ -144,7 +144,7 @@ await page.route('**/api/v1/**', async (route) => {
     }
 })
 try {
-    await page.goto(baseUrl)
+    await page.goto(baseUrl + '?advanced=1')
     await button('Use my data').waitFor()
     await beat('launch', 'Choose Use my data to get started without a harness.', 2500)
     await click(button('Use my data'))
@@ -191,7 +191,7 @@ try {
     await click(button('Add card with wizard'))
     await page.getByRole('dialog').waitFor()
     if (!output) {
-        await page.goto(baseUrl)
+        await page.goto(baseUrl + '?advanced=1')
         await click(button('Use my data'))
         const sales = [
             'Deal ID,Region,Stage,ACV,Close Date,Forecast Churn,Realized Churn,Renewal Date,Churn Date,Currency',
@@ -222,7 +222,7 @@ try {
         await page.getByText('$23k', { exact: true }).first().waitFor()
         process.stdout.write('Passed churn distinction, duplicate warning, multi-currency restriction, pipeline scope and exact preview.\n')
         await page.setViewportSize({ width: 390, height: 844 })
-        await page.goto(baseUrl)
+        await page.goto(baseUrl + '?advanced=1')
         await page.getByLabel('Dashboard request').fill('Show median sales by region and total sales')
         await click(button('Choose data for this request'))
         await click(button('Try sample sales data'))

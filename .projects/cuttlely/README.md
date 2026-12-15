@@ -8,7 +8,7 @@ Confirm `git status -sb` and `git log -1 --oneline`. Use `node -p "require('./pa
 
 Use [STATUS](./STATUS.md) for published and deployed evidence. The source version above follows release preparation and can be ahead of publication. For CI changes read [D138](./DECISIONS.md#d138-parallel-verification-and-local-feedback) and [D137](./DECISIONS.md#d137-verify-each-ready-pr-and-promote-the-tested-image).
 
-For Kraken's Cuttlely 2.0 docs, website and messaging, start with the [canonical brand architecture and rollout checklist](../../docs/reference/brand-architecture.md). `website/src/data/brands.mjs` is the shared brand registry; `brand-artwork.mjs` connects existing repository mascots to product splashes and cards. The five towers are composable domains united by CUTTLELY. The website uses the approved 2.0 launch presentation; artifact publication still follows the protected release process. Current-facing copy names Cuttlely 2.1.1. The registry edition is CUTTLELY 2.1. The launch article title stays Introducing Cuttlely 2.0.
+For Kraken's Cuttlely 2.0 docs, website and messaging, start with the [canonical brand architecture and rollout checklist](../../docs/reference/brand-architecture.md). `website/src/data/brands.mjs` is the shared brand registry; `brand-artwork.mjs` connects existing repository mascots to product splashes and cards. The five towers are composable domains united by CUTTLELY. The website uses the approved 2.0 launch presentation; artifact publication still follows the protected release process. Check the versioned homepage notice against the source manifests. The registry edition is CUTTLELY 2.1. The launch article title stays Introducing Cuttlely 2.0.
 
 These notes let a new contributor, or an AI agent running the `take-over` skill, pick up Cuttlely where the work stands instead of starting from zero. They describe the code on `main`, the decisions behind it, the work that is open, and how to check and ship a change.
 
@@ -28,7 +28,7 @@ CUTTLELY is the Agentic Application Platform, open source under Apache-2.0. The 
 
 ## How to resume
 
-[2.1.5](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.5) is the current stable native release, tagged at `3e428124`. Begin with the current publication, verification, deployment and remaining acceptance boundaries in [STATUS](./STATUS.md), then the remaining work in [PLAN](./PLAN.md). [1.8.0](https://github.com/cuttlely/cuttlely/releases/tag/v1.8.0) remains the Hermes-backed 1.x upgrade baseline. Match configuration and diagnostics to the runtime version. The direct chief path uses [agent mode](../../docs/how-to/harness-agent-mode.md).
+[2.1.5](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.5) is the latest verified native publication at this handoff, tagged at `3e428124`. Begin with the current publication, verification, deployment and remaining acceptance boundaries in [STATUS](./STATUS.md), then the remaining work in [PLAN](./PLAN.md). [1.8.0](https://github.com/cuttlely/cuttlely/releases/tag/v1.8.0) remains the Hermes-backed 1.x upgrade baseline. Match configuration and diagnostics to the runtime version. The direct chief path uses [agent mode](../../docs/how-to/harness-agent-mode.md).
 
 Historical 1.7.8 and 1.7.7 publication and hosted-upgrade receipts remain in STATUS. `docs/releases.md` and `scripts/release.mjs` describe the protected-main release procedure. User/team lifecycle landed in #501; its CI and deployed checks are also recorded in STATUS. Keep preparation, publication and deployment checks separate.
 
@@ -50,6 +50,8 @@ These files are public. Keep them that way:
 -   Link an issue instead of restating its status, so the notes do not go stale when it closes.
 
 ## Map of the code
+
+Grasp starts new dashboards in `packages/ui/src/views/dashflows/VisualStudio.jsx`. Existing layouts and private uploads still use the advanced editor in the same directory. See [Design on the canvas](../../docs/how-to/dashflows.md#design-on-the-canvas).
 
 `packages/server/src/settings/limits.ts` resolves saved agent team limits before the original host and default, supplies startup environment exports and synchronizes live limits after settings-file changes. The same registry, source display, operator save path, audit history and restart banner remain authoritative. The field table is in [Server settings](../../docs/how-to/server-settings.md#time-limits-and-caps).
 

@@ -42,6 +42,7 @@ import { useConfig } from '@/store/context/ConfigContext'
 import { useWorkspaceUi } from '@/views/workspace-ui/preference'
 import './dashflows.css'
 import './studio.css'
+import VisualStudio from './VisualStudio'
 import BusinessView from './BusinessView'
 import ReviewThread from './ReviewThread'
 import ResizeHandle from './ResizeHandle'
@@ -124,7 +125,7 @@ const cardTypes = {
     metric: [IconHash, 'Key metric'],
     bar: [IconChartBar, 'Bar chart'],
     trend: [IconChartLine, 'Trend line'],
-    donut: [IconChartDonut, 'Composition'],
+    donut: [IconChartDonut, 'Donut chart'],
     table: [IconTable, 'Evidence table'],
     pivot: [IconTable, 'Pivot table'],
     stacked: [IconChartBar, 'Stacked bars'],
@@ -153,7 +154,7 @@ export function DashboardCard({ data }) {
             >
                 <div className='df-card-top'>
                     <span>
-                        <Glyph size={16} aria-hidden='true' /> {views[card.view]?.[1] || kindLabel}
+                        <Glyph size={16} aria-hidden='true' /> {card.view === 'area' ? 'Area chart' : views[card.view]?.[1] || kindLabel}
                     </span>
                     {data.explore && (
                         <button className='nodrag df-explore' aria-label={'Break down ' + card.title} onClick={data.explore}>
@@ -223,7 +224,7 @@ export function DashboardCard({ data }) {
                         limit={10}
                         rows={rows}
                         selectedColumns={card.columns}
-                        onAccount={(_row, i) => inspect(card, snapshot, i)}
+                        onAccount={data.displayOnly ? undefined : (_row, i) => inspect(card, snapshot, i)}
                     />
                 ) : ['pivot', 'stacked'].includes(card.kind) ? (
                     <GroupedChart card={card} rows={rows} snapshot={snapshot} inspect={(index) => inspect(card, snapshot, index)} />
@@ -240,7 +241,7 @@ export function DashboardCard({ data }) {
                     <small className='df-observed'>Source data through {date(snapshot.source.observation.last)}</small>
                 )}
                 {data.exportRows && snapshot && <Button onClick={data.exportRows}>Export card CSV</Button>}
-                {(!data.sample || snapshot) && (
+                {!data.displayOnly && (!data.sample || snapshot) && (
                     <button className='df-evidence nodrag' disabled={!snapshot} onClick={() => inspect(card, snapshot)}>
                         <IconShieldCheck size={16} /> {snapshot ? 'Inspect evidence' : 'Source not yet checked'}{' '}
                         <IconArrowUpRight size={15} />
@@ -282,7 +283,7 @@ export function DashFlowsOff() {
 
 export default function DashFlows({ published = false, publicLink = false }) {
     const { config, loading } = useConfig() || {}
-    if (publicLink) return <DashFlowsEnabled published publicLink />
+    if (publicLink) return <DashFlowsEnabled published publicLink visual />
     if (loading) return null
     if (config?.DASH_FLOWS !== true) return <DashFlowsOff />
     return <TeamDashFlows published={published} />
@@ -300,11 +301,18 @@ function TeamDashFlows({ published }) {
         )
     )
         return <PublishedDashboards key={team} />
-    return <DashFlowsEnabled key={team + ':' + (id || 'new')} published={published} />
+    return (
+        <DashFlowsEnabled
+            visual={!new URLSearchParams(window.location.search).has('advanced')}
+            key={team + ':' + (id || 'new')}
+            published={published}
+        />
+    )
 }
 TeamDashFlows.propTypes = { published: PropTypes.bool }
 
-export function DashFlowsEnabled({ published = false, publicLink = false }) {
+export function DashFlowsEnabled({ published = false, publicLink = false, visual = false }) {
+    const [loaded, markLoaded] = useState(false)
     const { id, token } = Router.useParams()
     const publicToken = publicLink ? token : null
     const workspaceId = useSelector((state) => state.auth.user?.activeWorkspaceId)
@@ -457,7 +465,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     !!value.publicToken
             )
             setDefinition(value.definition)
-            const pipeline = value.definition.cards.find((card) => card.source.endsWith(':pq_pipeline_window'))
+            const pipeline = value.definition.cards.find((card) => card.source?.endsWith(':pq_pipeline_window'))
             if (pipeline) {
                 const params = pipeline.params
                 const dates =
@@ -576,6 +584,8 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                 }
             } catch (e) {
                 if (active) setError(e.response?.data?.message || 'Could not load this dashboard.')
+            } finally {
+                if (active) markLoaded(true)
             }
         }
         load()
@@ -858,7 +868,14 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
         }
     }
     useEffect(() => {
-        if (!id || published || busy || !record?.refreshing) return
+        if (
+            !id ||
+            published ||
+            busy ||
+            !record?.refreshing ||
+            (visual && editable && (definition.layout === 'canvas' || new URLSearchParams(window.location.search).has('visual')))
+        )
+            return
         const controller = new AbortController()
         pollDashboard(fetchRefreshStatus, undefined, controller.signal, updateRefresh)
             .then(finishRefresh)
@@ -867,7 +884,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     setError('Progress connection interrupted. Reload to reconnect; the server refresh continues.')
             })
         return () => controller.abort()
-    }, [id, workspaceId, published, busy, record?.refreshing, fetchRefreshStatus, finishRefresh])
+    }, [id, workspaceId, published, busy, record?.refreshing, fetchRefreshStatus, finishRefresh, visual, editable, definition.layout])
     const cancelRefresh = async (restart = false) => {
         const request = ++cancelSequence.current
         ++operationSequence.current
@@ -903,7 +920,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
     const pipelineSource =
         sources.find((s) => s.name === dashSourceName('pipeline_window') && definition.cards.some((c) => c.source === s.key)) ||
         (record?.snapshot?.pipelineViews
-            ? { key: definition.cards.find((card) => card.source.endsWith(':pq_pipeline_window'))?.source }
+            ? { key: definition.cards.find((card) => card.source?.endsWith(':pq_pipeline_window'))?.source }
             : null)
     const applyPipeline = async (filters) => {
         if (conflict || !id || !pipelineSource || !filters.start_date || filters.end_date <= filters.start_date) return
@@ -944,6 +961,35 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             void run(() => applyPipeline(filters))
         }
     }
+    if (visual && !loaded)
+        return (
+            <main className='df-root' role='status'>
+                Opening Dashflows…
+            </main>
+        )
+    if (
+        !fileBoard &&
+        ((record?.publicMode === 'display' && publicLink) ||
+            (visual &&
+                (published
+                    ? record?.definition?.layout === 'canvas'
+                    : editable &&
+                      (!id || (record && (definition.layout === 'canvas' || new URLSearchParams(window.location.search).has('visual')))) &&
+                      !error)))
+    )
+        return (
+            <VisualStudio
+                client={client}
+                initial={record}
+                definition={definition}
+                sources={harnesses}
+                Card={DashboardCard}
+                {...{ user, workspaceId, dashboards, intent, canPublish, canShare, published, publicLink }}
+                authorSql={canPrepare}
+                manage={hasPermission('dashflows:manage')}
+                canRun={hasPermission('chatflows:create,chatflows:update,agentflows:create')}
+            />
+        )
     const launch = !id && editable && !building && !definition.cards.length && !dirty
     const suggestedHarness = definition.harness || (harnesses.length === 1 ? harnesses[0].name : '')
     const shareUrl = id ? `${window.location.origin}/dashboards/${id}` : ''
@@ -961,6 +1007,9 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             </div>
             {!publicLink && (backPath || editable) && (
                 <Box component='nav' aria-label='Dashboard navigation' sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
+                    {editable && !fileBoard && !dirty && (
+                        <Button href={(id ? path(id) : '/dashflows') + '?visual=1'}>Open visual canvas</Button>
+                    )}
                     {backPath && (
                         <Button
                             component={Router.Link}
@@ -1337,7 +1386,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             {record?.error && !record.refreshProgress && <Alert severity='warning'>{record.error}</Alert>}
             {record?.snapshot &&
                 !record.snapshot.pipelineViews &&
-                definition.cards.some((card) => card.source.endsWith(':pq_pipeline_window')) && (
+                definition.cards.some((card) => card.source?.endsWith(':pq_pipeline_window')) && (
                     <Alert severity='info'>
                         {published
                             ? 'The owner must refresh and republish once to add prepared period and region views.'
@@ -2550,9 +2599,12 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             <Dialog open={publishDialog} onClose={() => setPublishDialog(false)} fullWidth>
                 <DialogTitle>Share a view people can trust.</DialogTitle>
                 <DialogContent>
+                    {record?.publicationAudience && !definition.audience && (
+                        <Alert severity='info'>Use the visual canvas to change or republish this selected audience.</Alert>
+                    )}
                     <p>
-                        Choose who can open this saved snapshot. Later draft edits stay private to the builder view. Public publishing
-                        includes the source evidence and account health-report action.
+                        Choose who can open this saved snapshot. Later draft edits stay private to the builder view. Public links show
+                        visible values only.
                     </p>
                     <TextField
                         select
@@ -2568,9 +2620,8 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     </TextField>
                     {publishPublic && (
                         <Alert severity='warning'>
-                            The public link shares all stored source records and evidence. Visitors can also request current full health
-                            reports for these accounts, using your harness and its model usage. Unpublish revokes the link and report
-                            access.
+                            New public links show only chart values and visible table fields. Older links may include evidence and live
+                            reports until revoked or republished.
                         </Alert>
                     )}
                     <TextField
@@ -2606,7 +2657,13 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                     <Button onClick={() => setPublishDialog(false)}>Cancel</Button>
                     <Button
                         variant='contained'
-                        disabled={busy || record?.refreshing || dirty || !record?.snapshot}
+                        disabled={
+                            busy ||
+                            record?.refreshing ||
+                            dirty ||
+                            !record?.snapshot ||
+                            (!!record?.publicationAudience && !definition.audience)
+                        }
                         onClick={() =>
                             run(async () => {
                                 const { data } = await client.post(`${path(id)}/publish`, {
@@ -2633,4 +2690,4 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
     )
 }
 DashFlows.propTypes = { published: PropTypes.bool, publicLink: PropTypes.bool }
-DashFlowsEnabled.propTypes = { published: PropTypes.bool, publicLink: PropTypes.bool }
+DashFlowsEnabled.propTypes = { visual: PropTypes.bool, published: PropTypes.bool, publicLink: PropTypes.bool }
