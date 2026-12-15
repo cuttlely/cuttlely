@@ -1369,6 +1369,11 @@
             "reason": "Dashflows reuses the existing authenticated API client, report renderer, authorization hook, server errors and logger."
         },
         {
+            "from": "packages/server/src/services/dashflows/policy.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Dashboard permission checks reuse the shared server error type."
+        },
+        {
             "from": "packages/server/src/services/dashflows/proposal.ts",
             "to": "packages/server/src/errors/appError/index.ts",
             "reason": "Grasp Dashflows integrates audited team routes, versioned SQL datasets, the existing harness model and the shared authenticated UI client."
