@@ -446,7 +446,10 @@ for (const kind of [
             process.env.CUTTLELY_DASH_FLOWS = kind === 'dashboard off' || kind.includes('after preparation') ? 'false' : 'true'
             dashflows.runtime = async () => ({
                 DashFlowError: class extends Error {},
-                dashStore: () => ({ published: () => ({ revision: 1, definition: { harness: name }, snapshot: { cards: [] } }) })
+                dashStore: () => ({
+                    accessRecord: () => ({ id: 'quota-dashboard', workspace: 'team-a', owner: 'fixture', visibility: 'team' }),
+                    published: () => ({ revision: 1, definition: { harness: name }, snapshot: { cards: [] } })
+                })
             })
             if (kind.includes('receipt'))
                 await data.getRepository(entities.ApiKeyReport).save({
