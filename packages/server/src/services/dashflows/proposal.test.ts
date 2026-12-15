@@ -46,6 +46,9 @@ const mockEngine = {
         }
     },
     catalog: () => [legacy],
+    async catalogAsync(_record: unknown, options?: { requireColumns?: boolean }) {
+        return options?.requireColumns ? this.eligibleCardSources() : this.catalog()
+    },
     sourceFor: () => ({ pin: legacy }),
     checkSourceArguments: jest.fn(),
     discoverColumns: jest.fn((_result, _pin, _ref, fields) => fields),

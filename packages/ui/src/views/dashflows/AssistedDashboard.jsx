@@ -15,6 +15,7 @@ import {
     TextField
 } from '@mui/material'
 import Guide from './Guide'
+import { DASHFLOW_QUERY_TIMEOUT_MS } from './requestLimits'
 import { previewHelp } from './reportStarters'
 import { views } from './business'
 import BusinessView from './BusinessView'
@@ -219,7 +220,7 @@ export default function AssistedDashboard({
                           ...(!picked.length ? { discover: true } : {}),
                           sources: picked.map((s) => ({ source: s.key, hash: s.hash, params: JSON.parse(parameters[s.key] || '{}') }))
                       },
-                ...(page ? [{ timeout: 240000 }] : [])
+                ...(page ? [{ timeout: DASHFLOW_QUERY_TIMEOUT_MS }] : [])
             )
             if (refining && !data.definition) {
                 setError(data.clarification || 'Try changing one detail at a time.')

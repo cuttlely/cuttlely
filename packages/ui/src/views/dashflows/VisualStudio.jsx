@@ -16,6 +16,7 @@ import {
 import PropTypes from 'prop-types'
 import isEqual from 'lodash/isEqual'
 import { arrange, cardPosition, themes, views } from './business'
+import { DASHFLOW_QUERY_TIMEOUT_MS } from './requestLimits'
 import { previewHelp } from './reportStarters'
 import { humanColumns, fieldLabel } from './presentation'
 import EvidencePanel from './EvidencePanel'
@@ -215,7 +216,7 @@ export default function VisualStudio(props) {
         }
         const controller = new AbortController()
         request.current = controller
-        const options = { signal: controller.signal, timeout: 240000 }
+        const options = { signal: controller.signal, timeout: DASHFLOW_QUERY_TIMEOUT_MS }
         let text = question.trim() + (slot?.hint ? ' ' + slot.hint : '')
         let preferred
         fail('')

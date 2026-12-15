@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+-   Dashflows checks only the sources a card uses and gives other requests time to run during large source scans. Heavy previews and draft validation can now wait up to ten minutes in the editor.
+
 ## [2.2.1] - 2026-12-15
 
 ### Fixed

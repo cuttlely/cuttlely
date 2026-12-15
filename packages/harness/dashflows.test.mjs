@@ -6,6 +6,7 @@ import path from 'node:path'
 import { after, before, test } from 'node:test'
 import {
     catalog,
+    catalogAsync,
     eligibleCardSources,
     materializeCached,
     pipelinePeriods,
@@ -143,6 +144,74 @@ test('catalog exposes tested source metadata, never SQL, credentials or secure p
     record.specialists[0].modules[0].inputs.pinnedQueries[0].params[0].secure = true
     assert.deepEqual(catalog(record), [])
 })
+test('a card compiles only its selected pin and rechecks the binding on every read', async () => {
+    let unrelated = 0
+    const other = {
+        ...pin,
+        id: 'other',
+        name: queryName('other'),
+        get sql() {
+            unrelated++
+            return pin.sql
+        }
+    }
+    const selected = { ...pin }
+    const record = structuredClone(harness)
+    record.specialists[0].modules[0].inputs.pinnedQueries = [other, selected]
+    const snapshot = await materialize(definition, record, result)
+    assert.equal(snapshot.cards.length, 1)
+    assert.equal(unrelated, 0)
+    selected.needsRetest = true
+    await assert.rejects(materialize(definition, record, result), { status: 409 })
+    selected.needsRetest = false
+    selected.sql = pin.sql.replace('100', '99')
+    await assert.rejects(materialize(definition, record, result), { status: 409 })
+})
+
+test('interactive discovery matches the synchronous catalog and filters selected cards before compilation', async () => {
+    const record = structuredClone(harness)
+    const inputs = record.specialists[0].modules[0].inputs
+    const dynamic = { ...pin, id: 'dynamic', name: queryName('dynamic'), testedColumns: [] }
+    inputs.pinnedQueries = JSON.stringify([
+        { ...pin, sql: 'invalid' },
+        pin,
+        dynamic,
+        { ...pin, id: 'secure', params: [{ ...pin.params[0], secure: true }] },
+        { ...pin, id: 'old', needsRetest: true }
+    ])
+    assert.deepEqual(await catalogAsync(record), catalog(record))
+    assert.deepEqual(await catalogAsync(record, { requireColumns: true }), eligibleCardSources(record))
+    assert.deepEqual(await catalogAsync(record, { keys: [card.source] }), [catalog(record)[0]])
+    assert.deepEqual(await catalogAsync(record, { keys: [] }), [])
+    assert.deepEqual(await catalogAsync(record, { keys: ['other:0:sample-pin'] }), [])
+    assert.deepEqual((await materialize(definition, record, result)).cards.length, 1)
+})
+
+test('large catalogs let the server handle pending work before discovery finishes', async () => {
+    const record = structuredClone(harness)
+    record.specialists[0].modules[0].inputs.pinnedQueries = Array.from({ length: 65 }, (_, i) => ({
+        ...pin,
+        id: 'id-' + i,
+        name: queryName('measure_' + i)
+    }))
+    let ran = false
+    setImmediate(() => {
+        ran = true
+    })
+    const items = await catalogAsync(record)
+    assert.equal(ran, true)
+    assert.equal(items.length, 65)
+    assert.deepEqual(items, catalog(record))
+})
+
+test('cast checks survive deep expressions, qualified types and many unrelated aliases', () => {
+    const aliases = Array.from({ length: 400 }, (_, i) => `(1 + 2) AS col_${i}`).join(', ')
+    for (const expression of ['cast((1 + (2)) as oid)', 'CAST((3) AS pg_catalog.regclass)', '4::regrole']) {
+        assert.throws(() => compilePinned({ sql: `SELECT ${aliases}, ${expression} FROM demo LIMIT 1` }), { code: 'param_cast' })
+    }
+    assert.doesNotThrow(() => compilePinned({ sql: `SELECT ${aliases}, cast((1 + 2) as numeric) AS oid FROM demo LIMIT 1` }))
+})
+
 test('materialization executes the named pin with exact parameters and retains decimal bytes and provenance', async () => {
     const calls = []
     const snapshot = await materialize(definition, harness, async (source, args) => {

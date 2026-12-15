@@ -265,7 +265,7 @@ async function breakdown(body: any, workspace: string) {
         throw new AppError(422, 'Choose a single-source measure to explore.')
     const record = await withDatasetVersions(team, workspace, [card])
     const read = designReader(mod, record)
-    const items = await resolveBindings(mod, record, draft, mod.catalog(record), read)
+    const items = await resolveBindings(mod, record, draft, await mod.catalogAsync(record, { keys: [card.source] }), read)
     const item = items.find((i: any) => i.key === card.source)
     mod.checkSourceArguments(item, card.params)
     if (mod.validateBindings(draft, items).length) throw new AppError(422, 'Recheck this measure before exploring it.')
@@ -373,7 +373,7 @@ async function discoverDashboard(body: any, workspace: string) {
     const team = await teamHarness(body.harness, workspace)
     const record = await withDatasetVersions(team, workspace)
     const mod = await loadHarness('./dashflows.mjs')
-    const items = mod.catalog(record)
+    const items = await mod.catalogAsync(record)
     const read = designReader(mod, record)
     if (body.mode === 'template') {
         const draft = mod.validateDefinition({ harness: body.harness, title: body.title, intervalSeconds: 0, cards: body.cards })
@@ -727,7 +727,10 @@ export async function proposeDashboard(body: any, workspace: string) {
         throw new AppError(400, 'Choose up to six tested datasets, enter their parameters, and describe the dashboard.')
     const record = await teamHarness(body.harness, workspace)
     const mod = await loadHarness('./dashflows.mjs')
-    const items = mod.eligibleCardSources(await withDatasetVersions(record, workspace, body.sources))
+    const items = await mod.catalogAsync(await withDatasetVersions(record, workspace, body.sources), {
+        keys: body.sources.map((s: any) => s.source),
+        requireColumns: true
+    })
     const selections = body.sources.map((s: any) => {
         const item = items.find((candidate: any) => candidate.key === s.source && candidate.hash === s.hash)
         if (!item) throw new AppError(409, 'Select a current tested dataset in this team.')

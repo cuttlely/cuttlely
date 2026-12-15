@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import PropTypes from 'prop-types'
 import { Dialog, DialogTitle, DialogContent, DialogActions, TextField, Button, Alert, MenuItem, Autocomplete } from '@mui/material'
 import SqlConnectionHelp from './SqlConnectionHelp'
+import { DASHFLOW_QUERY_TIMEOUT_MS } from './requestLimits'
 import { connectionName, groupTables, sourceHelp } from './sqlSources'
 import SourceTable from './SourceTable'
 import AiProposalProgress from './AiProposalProgress'
@@ -72,7 +73,7 @@ export default function PrepareSource({ client, harness, question, onClose, onSa
                 operation === 'suggest'
                     ? { ...relations[selection], question: ask }
                     : { ...draft, nodeId: relations[selection].nodeId, params: [], sampleValues: {} },
-                { timeout: 240000 }
+                { timeout: DASHFLOW_QUERY_TIMEOUT_MS }
             )
             if (operation === 'suggest') {
                 setPreview(null)
