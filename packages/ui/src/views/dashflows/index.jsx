@@ -373,6 +373,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const [preview, setPreview] = useState(null)
     const [scoping, setScoping] = useState(false)
     const [transferTo, setTransferTo] = useState(null)
+    const [listTarget, setListTarget] = useState(null)
     // Local previews are deliberately separate from saved definitions and evidence.
     const [samples, setSamples] = useState(new Map())
     const [wizard, setWizard] = useState(false)
@@ -1128,6 +1129,49 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     Rebuild your question from {chatSource} using tested data. Select an existing dashboard or start a personal draft.
                 </Alert>
             )}
+            {!id &&
+                !published &&
+                dashboards.some((row) => row.definition?.visibility === 'personal' && row.can && !row.can.view && row.can.manageAccess) && (
+                    <ul className='df-publications'>
+                        {dashboards
+                            .filter((row) => row.definition?.visibility === 'personal' && row.can && !row.can.view && row.can.manageAccess)
+                            .map((row) => (
+                                <li key={row.id}>
+                                    <span>{row.definition.title}</span>
+                                    <Button
+                                        onClick={() => {
+                                            setListTarget(row)
+                                            setTransferTo('')
+                                        }}
+                                    >
+                                        Transfer ownership
+                                    </Button>
+                                    <Button
+                                        disabled={busy}
+                                        onClick={() =>
+                                            run(async () => {
+                                                const { data } = await client.post(path(row.id) + '/archive', {
+                                                    revision: row.revision,
+                                                    archived: !row.definition.archived
+                                                })
+                                                setDashboards((items) =>
+                                                    items.map((item) => {
+                                                        if (item.id !== row.id) return item
+                                                        const itemDefinition = { ...item.definition }
+                                                        if (data.archived) itemDefinition.archived = true
+                                                        else delete itemDefinition.archived
+                                                        return { ...item, revision: data.revision, definition: itemDefinition }
+                                                    })
+                                                )
+                                            })
+                                        }
+                                    >
+                                        {row.definition.archived ? 'Restore dashboard' : 'Archive dashboard'}
+                                    </Button>
+                                </li>
+                            ))}
+                    </ul>
+                )}
             <header className='df-header'>
                 <div>
                     <h1>{definition.title}</h1>
@@ -2067,7 +2111,13 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     }}
                 />
             )}
-            <Dialog open={transferTo !== null} onClose={() => setTransferTo(null)}>
+            <Dialog
+                open={transferTo !== null}
+                onClose={() => {
+                    setTransferTo(null)
+                    setListTarget(null)
+                }}
+            >
                 <DialogTitle>Transfer team dashboard</DialogTitle>
                 <DialogContent className='df-form'>
                     <p>The new owner will refresh and republish the dashboard. Its current publication and schedule will end.</p>
@@ -2078,16 +2128,29 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     />
                 </DialogContent>
                 <DialogActions>
-                    <Button onClick={() => setTransferTo(null)}>Cancel</Button>
+                    <Button
+                        onClick={() => {
+                            setTransferTo(null)
+                            setListTarget(null)
+                        }}
+                    >
+                        Cancel
+                    </Button>
                     <Button
                         disabled={busy || !transferTo?.trim()}
                         onClick={() =>
                             run(async () => {
-                                await client.post(path(id) + '/owner', {
+                                const target = listTarget
+                                await client.post(path(target?.id || id) + '/owner', {
                                     owner: transferTo.trim(),
-                                    revision: record.revision
+                                    revision: target?.revision ?? record.revision
                                 })
                                 setTransferTo(null)
+                                setListTarget(null)
+                                if (target) {
+                                    setDashboards((items) => items.filter((item) => item.id !== target.id))
+                                    return
+                                }
                                 try {
                                     adopt((await client.get(path(id))).data)
                                 } catch (error) {

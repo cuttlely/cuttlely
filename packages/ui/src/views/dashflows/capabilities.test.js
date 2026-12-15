@@ -306,6 +306,45 @@ it('shows team publications and personal dashboards together for a personal and 
     expect(screen.queryByRole('alert')).toBeNull()
 })
 
+it('lets an admin transfer and archive someone else’s personal dashboard from the list', async () => {
+    const owner = '00000000-0000-4000-8000-000000000002'
+    const foreign = {
+        id: 'theirs',
+        revision: 3,
+        definition: {
+            title: 'Their dashboard',
+            visibility: 'personal',
+            harness: 'Analyst',
+            intervalSeconds: 0,
+            cards: [{ id: 'secret', title: 'Hidden' }]
+        },
+        can: { view: false, edit: false, refresh: false, publish: false, publicShare: false, manageAccess: true }
+    }
+    mockGrants = ['dashflows:manage']
+    mockGet.mockImplementation(async (url) => {
+        if (url === '/dashflows') return { data: [foreign] }
+        if (url === '/dashflows/sources') return { data: [] }
+        const error = new Error('Dashboard not found.')
+        error.response = { status: 404, data: { message: 'Dashboard not found.' } }
+        throw error
+    })
+    mockPost.mockImplementation(async (url) => {
+        if (String(url).endsWith('/archive')) return { data: { id: 'theirs', revision: 4, archived: true } }
+        if (String(url).endsWith('/owner')) return { data: { id: 'theirs', revision: 5, owner } }
+        return { data: {} }
+    })
+    open('/dashflows', DashFlows)
+    expect(await screen.findByText('Their dashboard')).toBeTruthy()
+    expect(screen.queryByText('Hidden')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Archive dashboard' }))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/dashflows/theirs/archive', { revision: 3, archived: true }))
+    fireEvent.click(screen.getByRole('button', { name: 'Transfer ownership' }))
+    fireEvent.change(screen.getByLabelText('New owner’s team member ID'), { target: { value: owner } })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Transfer ownership' }).at(-1))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/dashflows/theirs/owner', { owner, revision: 4 }))
+    expect(mockGet).not.toHaveBeenCalledWith('/dashflows/theirs')
+})
+
 it('shows the server denial when a dashboard cannot be opened', async () => {
     open('/dashflows/missing')
     expect(await screen.findByText('Dashboard not found.')).toBeTruthy()

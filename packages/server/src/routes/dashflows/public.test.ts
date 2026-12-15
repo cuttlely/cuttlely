@@ -49,10 +49,9 @@ type PublicView = {
     draftOnly?: string
     publication: PublicPublication
 }
-const projectDisplay = jest.fn((_publication?: unknown) => ({
+const projectDisplay: jest.Mock = jest.fn(() => ({
     publicMode: 'display',
-    definition: { title: 'Visible' },
-    snapshot: { cards: [] as unknown[] }
+    definition: { title: 'Visible' }
 }))
 jest.mock('../../services/dashflows', () => ({
     runtime: async () => ({
@@ -232,8 +231,7 @@ it('keeps a personal public link inside the teammate publication and answers 404
         projectDisplay.mockReset()
         projectDisplay.mockImplementation(() => ({
             publicMode: 'display',
-            definition: { title: 'Visible' },
-            snapshot: { cards: [] }
+            definition: { title: 'Visible' }
         }))
         store.publicAccess.mockReturnValue({ id: 'demo', workspace: 'team-a', owner: 'owner', visibility: 'team' })
         store.publicView.mockReset()
