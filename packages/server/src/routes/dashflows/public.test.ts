@@ -193,7 +193,9 @@ it('keeps a personal public link inside the teammate publication and answers 404
     try {
         const viewed = await request(server).get('/public/token').expect(200)
         expect(viewed.body).toEqual(projected)
-        expect(JSON.stringify(viewed.body)).not.toMatch(/hidden-row|hidden-evidence|secret-pin|hidden-token|private-harness|not-for-the-link/)
+        expect(JSON.stringify(viewed.body)).not.toMatch(
+            /hidden-row|hidden-evidence|secret-pin|hidden-token|private-harness|not-for-the-link/
+        )
         store.publicAccess.mockImplementation(() => {
             throw Object.assign(new Error('Public dashboard not found.'), { status: 404 })
         })

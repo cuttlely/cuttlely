@@ -293,11 +293,7 @@ function TeamDashFlows({ published }) {
     const team = useSelector((state) => JSON.stringify([state.auth.user?.activeWorkspaceId, state.auth.user?.id]))
     const { id } = Router.useParams()
     const { hasPermission } = useAuth()
-    if (
-        !published &&
-        !id &&
-        !hasPermission('dashflows:design,dashflows:publish,dashflows:manage,chatflows:update')
-    )
+    if (!published && !id && !hasPermission('dashflows:design,dashflows:publish,dashflows:manage,chatflows:update'))
         return <PublishedDashboards key={team} />
     return (
         <DashFlowsEnabled
