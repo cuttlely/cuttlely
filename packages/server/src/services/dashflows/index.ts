@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { previewFileCards, isUpload, fileSnapshot } from './uploadedData'
 import { Request } from 'express'
 import harnessesService, { loadHarness } from '../harnesses'
@@ -8,8 +7,7 @@ import { isDraining, isShuttingDown, onDrainStart, trackBackgroundRun } from '..
 import { AppError } from '../../errors/appError'
 import logger from '../../utils/logger'
 import { designReader, dashboardReader, resolveBindings } from './discovery'
-import { openUpload, withDatasetVersions } from './datasets'
-import { nodeGuard } from '../pinned-queries'
+import { openUpload, sourceFingerprint, withDatasetVersions } from './datasets'
 import { dashFlowsEnabled } from './enabled'
 
 export const runtime = () => loadHarness('./dashflows.mjs')
@@ -127,55 +125,6 @@ export async function previewCard(harness: string, card: unknown, workspace: str
 }
 
 type StartedRefresh = { mod: any; store: any; claim: any; harnessRecord?: any }
-
-function claimedSourceKeys(definition: any): string[] {
-    const keys = new Set<string>()
-    for (const card of definition?.cards || []) {
-        if (typeof card?.source === 'string') keys.add(card.source)
-        if (typeof card?.lookup?.source === 'string') keys.add(card.lookup.source)
-    }
-    return [...keys].sort()
-}
-
-/** Pin plus the binding credential guard for every source the claimed cards name. */
-function sourceFingerprint(record: any, definition: any): string {
-    const { readPinnedEntries, nodeGuardSettings } = nodeGuard()
-    const parts = claimedSourceKeys(definition).map((key) => {
-        const parsed = /^([^:]+):(\d+):(.+)$/.exec(key)
-        if (!parsed) throw new Error('Unreadable dashboard source.')
-        const specialist = (record?.specialists || []).find((item: any) => item?.name === parsed[1])
-        const bindings = [...(specialist?.modules || []), ...(specialist?.mcpServers || [])]
-        const binding = bindings[Number(parsed[2])]
-        const pins = readPinnedEntries(binding?.inputs?.pinnedQueries)
-        if (pins.invalid) throw new Error('Unreadable pinned source.')
-        const pin = pins.entries.find((item: any) => `${parsed[1]}:${parsed[2]}:${item.id}` === key)
-        if (!specialist || !binding || !pin) return { key, missing: true }
-        const guard = nodeGuardSettings(binding.inputs, pin)
-        const sql = typeof pin.sql === 'string' ? pin.sql : ''
-        return {
-            key,
-            pin: {
-                id: pin.id,
-                name: pin.name ?? null,
-                version: pin.version ?? null,
-                hash: pin.hash ?? null,
-                statementHash: pin.statementHash ?? null,
-                sqlDigest: sql ? createHash('sha256').update(sql).digest('hex') : null,
-                testedStamp: pin.testedStamp ?? null,
-                needsRetest: pin.needsRetest === true
-            },
-            guard: {
-                nodeId: binding.nodeId ?? null,
-                credential: binding.credential ?? null,
-                recordedCredential: binding.nodeData?.credential ?? null,
-                guardHash: createHash('sha256')
-                    .update(JSON.stringify([binding.credential ?? null, guard]))
-                    .digest('hex')
-            }
-        }
-    })
-    return JSON.stringify(parts)
-}
 
 /** Reload the source after execution. Any identity or access change discards the new snapshot. */
 export async function sourceChanged(workspace: string, claim: any, pinned: any, uploadHash?: string): Promise<boolean> {
