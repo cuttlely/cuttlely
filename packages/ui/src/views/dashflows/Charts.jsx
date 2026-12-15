@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types'
 import ScatterPlot from './ScatterPlot'
 import ExecutiveTooltip from './ExecutiveTooltip'
-import { compactMoney, compareSourceValues, formatValue, rowLabel } from './presentation'
+import { displayValue, compareSourceValues, rowLabel } from './presentation'
 
 export function sortedRows(rows, field, order) {
     const list = rows.map((row, index) => ({ row, index }))
@@ -30,8 +30,8 @@ export default function Chart({ card, rows, snapshot, inspect }) {
     const ordered = chartOrderedRows(card, rows)
     const numeric = ordered.filter(({ row }) => row[card.valueField] != null)
     const values = numeric.map(({ row }) => Number(row[card.valueField]))
-    const text = (v) => compactMoney(v, card.valueField) ?? formatValue(v, card.valueField)
-    const label = (row) => rowLabel(row, card.labelField)
+    const text = (v) => displayValue(v, card.valueField, card)
+    const label = (row) => rowLabel(row, card.labelField, card)
     if (card.kind === 'trend') {
         const low = Math.min(0, ...values),
             high = Math.max(1, ...values)

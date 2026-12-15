@@ -1668,3 +1668,62 @@
     font-variant-numeric: tabular-nums;
     font-weight: 500;
 }
+
+.df-value-settings {
+    border: 1px solid var(--df-edge, currentColor);
+    border-radius: 12px;
+    padding: 10px 12px;
+    min-width: 0;
+}
+.df-value-settings summary {
+    font-weight: 650;
+    cursor: pointer;
+}
+.df-value-inputs,
+.df-value-inputs label,
+.df-value-inputs output {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+}
+.df-value-inputs {
+    margin-top: 12px;
+    gap: 12px;
+}
+.df-value-settings .df-value-inputs label {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-width: 0;
+}
+.df-value-settings .df-value-inputs select {
+    box-sizing: border-box;
+    max-width: 100%;
+    margin: 0;
+    background: var(--df-surface, Canvas);
+    color: var(--df-ink, CanvasText);
+    width: 100%;
+    min-width: 0;
+    font: inherit;
+    border: 1px solid var(--df-edge, currentColor);
+    border-radius: 8px;
+    padding: 8px;
+}
+.df-value-inputs output {
+    padding: 12px;
+    background: color-mix(in srgb, var(--df-accent, #8066db) 10%, transparent);
+    border-radius: 8px;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+.df-value-inputs strong {
+    font-size: 1.25em;
+}
+.df-value-inputs button {
+    cursor: pointer;
+    background: transparent;
+    color: inherit;
+    border: none;
+    text-decoration: underline;
+    padding: 5px;
+}

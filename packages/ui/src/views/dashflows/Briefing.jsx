@@ -11,7 +11,8 @@ export const fact = ({ data: { card, snapshot } }, analysis = 'overview') => {
     let action = ''
     if (!rows.length) action = 'Check source coverage before making a decision.'
     else if (card.kind === 'metric' && numeric(card.target) && numeric(value))
-        action = (Number(value) >= card.target ? 'At or above' : 'Below') + ' reference of ' + display(card.target, card.valueField) + '.'
+        action =
+            (Number(value) >= card.target ? 'At or above' : 'Below') + ' reference of ' + display(card.target, card.valueField, card) + '.'
     else if (card.kind === 'table') action = 'Confirm owners and next steps for the listed records.'
     else if (card.comparison) action = 'Check the period boundaries and compare contributing records.'
     else action = 'Review supporting records before attributing causes.'

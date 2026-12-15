@@ -1,4 +1,14 @@
-import { compactMoney, exactMoney, fieldLabel, formatValue, humanColumns, rowLabel, reportTable, sourceRecords } from './presentation'
+import {
+    displayValue,
+    compactMoney,
+    exactMoney,
+    fieldLabel,
+    formatValue,
+    humanColumns,
+    rowLabel,
+    reportTable,
+    sourceRecords
+} from './presentation'
 
 it('uses account and opportunity names for ID-based chart bindings without guessing missing names', () => {
     expect(rowLabel({ account_id: '001000000000000AAA', account_name: 'Example company' }, 'account_id')).toBe('Example company')
@@ -115,5 +125,43 @@ describe('structured report evidence', () => {
         expect(reportTable(card, { rows: [{ ...rows[0], notes: 'do not hide' }] })).toBeNull()
         expect(reportTable(card, { rows, evidenceRows: [] })).toBeNull()
         expect(reportTable(card, { rows, source: { selection: { total: 1, shown: 1 } } })).toBeNull()
+    })
+})
+
+describe('display units on a saved card', () => {
+    it('applies the reporting symbol only to monetary measures', () => {
+        for (const field of ['closed_baseline', 'sum_closed_baseline', 'renewal_baseline', 'total_racv', 'mrr']) {
+            expect(displayValue('104133920.57000000001500000', field, {}, true)).toBe('$104,133,920.57')
+            expect(displayValue('104133920.57000000001500000', field)).toBe('$104.1m')
+        }
+        for (const field of [
+            'baseline',
+            'count_closed_baseline',
+            'churn_flag',
+            'risk_score',
+            'acv_count',
+            'churn_probability',
+            'acv_rate'
+        ]) {
+            expect(displayValue('12', field)).toBe('12')
+        }
+        expect(displayValue('18.40', 'churn_pct')).toBe('18.40%')
+        expect(displayValue('0', 'closed_baseline', {}, true)).toBe('$0.00')
+        expect(displayValue(null, 'closed_baseline')).toBe('Not provided')
+    })
+    it('prefers manual overrides and declared units, with no currency conversion', () => {
+        const card = { valueField: 'total', unitHint: 'currency' }
+        expect(displayValue(12000, 'total', card)).toBe('$12k')
+        card.sourceUnits = { total: 'percent' }
+        expect(displayValue(12, 'total', card)).toBe('12%')
+        card.formats = { total: { type: 'currency', currency: 'EUR', decimals: 2, scale: 'millions', accounting: true } }
+        expect(displayValue('-1234567.899', 'total', card)).toBe('(€1.23m)')
+        expect(displayValue('-1234567.899', 'total', card, true)).toBe('(€1,234,567.90)')
+        expect(displayValue('1.005', 'total', card, true, { currency_iso_code: 'GBP' })).toBe('£1.01')
+        expect(displayValue('9007199254740993.1234565', 'total', { formats: { total: { type: 'number', decimals: 6 } } })).toBe(
+            '9,007,199,254,740,993.123457'
+        )
+        expect(displayValue('00042', 'account_id', { formats: { account_id: { type: 'currency' } } })).toBe('00042')
+        expect(displayValue('2026-07-01T00:00:00Z', 'start', { formats: { start: { type: 'date', dateStyle: 'iso' } } })).toBe('2026-07-01')
     })
 })

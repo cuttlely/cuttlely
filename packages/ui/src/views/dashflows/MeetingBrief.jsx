@@ -2,13 +2,13 @@ import { useState } from 'react'
 import PropTypes from 'prop-types'
 import { IconArrowUpRight, IconCopy, IconX } from '@tabler/icons-react'
 import { attention, numeric } from './business'
-import { fieldLabel, formatValue, reportTable, exactMoney, compareSourceValues } from './presentation'
-
-const figure = (value, field) => exactMoney(value, field) ?? formatValue(value, field)
+import { fieldLabel, displayValue, reportTable, withUnits, compareSourceValues } from './presentation'
 
 // Only describe the active page's stored results. No combining cards,
 // parsing narrative reports, looking up hidden fields or calling a model.
-export function briefingItem(card, snapshot) {
+export function briefingItem(input, snapshot) {
+    const card = withUnits(input, snapshot)
+    const figure = (value, field) => displayValue(value, field, card, true)
     const rows = snapshot?.rows
     if (!rows?.length) return null
     const { kind, labelField, valueField } = card

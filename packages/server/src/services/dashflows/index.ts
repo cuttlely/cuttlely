@@ -112,6 +112,7 @@ export async function previewCard(harness: string, card: unknown, workspace: str
         return {
             source: result.source.pin,
             observation: result.source.observation,
+            ...(result.source.units ? { units: result.source.units } : {}),
             count: result.rows.length,
             rows: result.rows.slice(0, 20)
         }

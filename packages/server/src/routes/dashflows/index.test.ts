@@ -329,7 +329,7 @@ it('keeps model details owner-only and never accepts a different active workspac
         model,
         workspaceId: 'team-a',
         instructions: expect.stringContaining('packaged report'),
-        instructionVersion: 1
+        instructionVersion: 2
     })
     await request(app(owner)).put('/dashflows/designer-model').send({ workspaceId: 'team-b', model: null }).expect(409)
     await request(app(owner))

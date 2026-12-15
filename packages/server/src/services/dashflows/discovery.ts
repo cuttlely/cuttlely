@@ -262,6 +262,7 @@ export async function previewDesign(mod: any, record: any, definition: any, item
             cards.push(card)
             previews.push({
                 cardId: card.id,
+                ...(snapshot.cards[0].source?.units ? { units: snapshot.cards[0].source.units } : {}),
                 count: report?.count ?? rows.length,
                 ...(card.kind === 'donut' &&
                 (!rows.some((r: any) => Number(r[card.valueField]) > 0) ||
