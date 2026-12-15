@@ -1,0 +1,28 @@
+---
+import RenewalReview from './RenewalReview.astro'
+import { priority, sum, dollars } from '../data/renewal-run.mjs'
+const [critical, high] = priority
+---
+<section id="renewal-story" aria-labelledby="story-title">
+    <div>
+        <p class="home-label">Field notes &nbsp; / &nbsp; Sample sales team</p>
+        <h2 id="story-title">Monday’s first call.</h2>
+        <p>The biggest renewal belongs to {high.account}. So why does the sales lead put {critical.account} first?</p>
+        <p>In <a href="/studio/">Studio</a>, the team connects its approved renewal and account data. They agree to flag high and critical risks due in the next 30 days.</p>
+        <p>When the lead asks who to call, <a href="/chromata/">Chromata</a> sends one specialist to find the deals and another to check owners and next steps. Two deals qualify, worth <strong>{dollars(sum(priority))}</strong>.</p>
+        <p>A draft update would have dropped {high.account}. The team compares the answers in <a href="/anchor/">Anchor</a>, spots the missing {dollars(high.acv)} and keeps the live version.</p>
+        <p>In <a href="/grasp/">Grasp</a>, the lead checks both rows. {critical.account} is critical, so {critical.owner} escalates the review first. {high.owner} follows up with {high.account} to confirm scope.</p>
+    </div>
+    <div class="story-example">
+        <RenewalReview />
+        <a href="#renewal-run">See the API response and the test that caught the missing deal →</a>
+    </div>
+</section>
+<style>
+    section { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: center; gap: clamp(2rem,6vw,6rem); padding-block: var(--chapter-space); border-bottom: 1px solid var(--home-rule); text-align: left; }
+    h2 { font: 720 clamp(2.2rem,4.2vw,4rem)/1.08 var(--cuttlely-font-display); letter-spacing: -.045em; margin: 0; }
+    p { line-height: 1.55; margin: 1rem 0 0; color: var(--sl-color-gray-2); }
+    h2 + p { font-size: 1.2rem; color: var(--sl-color-white); }
+    .story-example > a { display: block; margin-top: 1.35rem; font-size: .93rem; }
+    @media (max-width: 54rem) { section { grid-template-columns: minmax(0,1fr); } }
+</style>

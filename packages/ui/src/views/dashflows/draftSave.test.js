@@ -13,6 +13,8 @@ it('reconciles a lost response without another write', async () => {
     const client = fixture(current(draft))
     client.put.mockRejectedValueOnce(new Error('offline'))
     expect(await save(client)).toEqual({ data: current(draft) })
+    expect(client.put.mock.calls[0][2]).toEqual({ timeout: 600000, signal: expect.any(AbortSignal) })
+    expect(client.get.mock.calls[0][1].timeout).toBe(15000)
     expect(client.put).toHaveBeenCalledTimes(1)
 })
 it('retries disjoint presentation edits with the current revision only once', async () => {
@@ -50,6 +52,7 @@ it('finds a newly created draft after a lost response without replaying POST', a
     }
     const signal = new AbortController().signal
     expect(await createDraft(client, { ...original, visibility: 'team' }, [], 'me', signal)).toEqual({ data })
+    expect(client.post.mock.calls[0][2]).toEqual({ timeout: 600000, signal })
     expect(client.post).toHaveBeenCalledTimes(1)
     client.get.mockResolvedValueOnce({ data: [record] })
     await expect(createDraft(client, original, [record], 'me', signal)).rejects.toThrow('Check Dashflows')

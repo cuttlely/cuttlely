@@ -1,5 +1,9 @@
 # Releases and support
 
+Version **2.2.1** fixes the Grasp evidence drawer in the visual canvas and keeps the component library clear of cards when the screen narrows. [Upgrade checks](./upgrading.md#upgrading-to-221).
+
+Version **2.2.0** introduces the [visual dashboard canvas](./how-to/dashflows.md#design-on-the-canvas), workspace source defaults, private autosave, Reading view and [snapshot audiences](./how-to/dashflows.md#sharing-a-snapshot).
+
 Version **2.1.2** adds prompt-driven dashboard and card authoring in Grasp. Native instances skip the legacy Hermes warm-up, and operators can configure the server heap target. [Release notes](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.2) · [Memory settings](./how-to/server-settings.md).
 
 Version **2.1.1** fixes in-place restarts and first-owner setup. A stopped Docker container or `npx cuttlely` install starts again in place, and `hash-password > owner.hash` writes only the hash. It adds SQWD Server Metrics and a Box connector, and updates glob, minimatch and the MongoDB driver. Dashflows stays on by default. [Changelog](../CHANGELOG.md#211---2026-12-13).

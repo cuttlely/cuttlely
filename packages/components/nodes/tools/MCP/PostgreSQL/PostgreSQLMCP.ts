@@ -1,5 +1,6 @@
 import fs from 'fs'
 import { createRequire } from 'module'
+import { setImmediate as yieldToServer } from 'node:timers/promises'
 import path from 'path'
 import { pathToFileURL } from 'url'
 import { tool, Tool } from '@langchain/core/tools'
@@ -766,7 +767,14 @@ class PostgreSQL_MCP implements INode {
         const stamp = await findModule<PinnedStampModule>('pinned-stamp.mjs', 'PostgreSQL MCP could not load pinned query stamps.')
         const accepted: { entry: PinnedEntry; name: string; identity: string; compiled: CompiledPin }[] = []
         const seen = new Set<string>()
+        // Compiling and validating a large tool roster is CPU-bound. Keep the
+        // server responsive to other requests during both passes.
+        let lastYield = performance.now()
         for (const entry of named) {
+            if (performance.now() - lastYield >= 12) {
+                await yieldToServer()
+                lastYield = performance.now()
+            }
             const name = entry.name as string
             if (seen.has(name)) continue
             seen.add(name)
@@ -807,6 +815,10 @@ class PostgreSQL_MCP implements INode {
         const offered: Tool[] = []
         const definitions = new Map<string, { entry: PinnedEntry; identity: string; compiled: CompiledPin }>()
         for (const { entry, name, identity, compiled } of accepted) {
+            if (performance.now() - lastYield >= 12) {
+                await yieldToServer()
+                lastYield = performance.now()
+            }
             let definition: { name: string; description: string; inputSchema: Record<string, unknown> }
             try {
                 definition = pq.pinnedToolDefinition(entry)

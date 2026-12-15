@@ -19,6 +19,8 @@ Node 20+ 和 Docker
 
 [10 分钟上手](https://cuttlely.com/quickstart/) · [在 GitHub 上加星](https://github.com/cuttlely/cuttlely) · [已有流程？把它们带过来](https://cuttlely.com/flowise/)
 
+**2.2.1 修复了 Grasp 证据面板被画布遮挡的问题。** 您可以直接查看图表的计算方式和原始数据行。
+
 **1.7.17 可在更换容器后，从 PostgreSQL 恢复已保存的对话、运行时设置和记忆笔记。** [升级指南](../docs/upgrading.md#upgrading-to-1717).
 
 **1.7.16 修复了迁移到 PostgreSQL 存储时对未经修改的内置技能发出警告的问题。** [升级指南](../docs/upgrading.md#upgrading-to-1716).
@@ -39,7 +41,7 @@ Node 20+ 和 Docker
 
 **2.0.4 修正了验证报告已交付、可选解读缺乏证据时的运行状态。** 此版本还更新了依赖项和 Gmail MIME 编码。[更新日志](../CHANGELOG.md)。
 
-最新稳定版是 **2.2.0**。请固定镜像 `2.2.0`，或安装 `cuttlely@2.2.0`。[2.2.0 发行说明](https://github.com/cuttlely/cuttlely/releases/tag/v2.2.0) · [更新日志](../CHANGELOG.md)。
+最新稳定版是 **2.2.1**。请固定镜像 `2.2.1`，或安装 `cuttlely@2.2.1`。[2.2.1 发行说明](https://github.com/cuttlely/cuttlely/releases/tag/v2.2.1) · [更新日志](../CHANGELOG.md)。
 
 **1.7.0 是安全例外版本。若你是从更早的版本升级，必须采取行动。** 请先备份数据库、加密密钥和设置，并在部署前阅读[操作员的指定与恢复](../docs/how-to/instance-operator.md)，以免被锁在浏览器管理之外。完整检查清单（包括以主机日志一次性代码提出的申请、`CUTTLELY_INSTANCE_OPERATOR`，以及访问密钥强制执行默认保持关闭）见[升级注意事项](../docs/upgrading.md)（“1.7.0 security-exception upgrade”节）和[更新日志](../CHANGELOG.md)。初始设置代码只会创建第一个账号，而且只有在主机已开启本地登录时才有效（Docker 和 `npx cuttlely start` 默认会开启）。它不能用来配置服务，也不会指定实例操作员。[登录](../docs/how-to/sign-in.md) · [快速上手（Your first 10 minutes）](../README.md#your-first-10-minutes)。
 

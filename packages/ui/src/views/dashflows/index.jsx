@@ -43,6 +43,7 @@ import { useWorkspaceUi } from '@/views/workspace-ui/preference'
 import './dashflows.css'
 import './studio.css'
 import VisualStudio from './VisualStudio'
+import { DASHFLOW_QUERY_TIMEOUT_MS } from './requestLimits'
 import BusinessView from './BusinessView'
 import ReviewThread from './ReviewThread'
 import ResizeHandle from './ResizeHandle'
@@ -1270,7 +1271,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     catalog={async (name, signal) =>
                         (await client.get('/dashflows/sources/' + encodeURIComponent(name), { signal, timeout: 30000 })).data.sources
                     }
-                    preview={(body, signal) => client.post('/dashflows/proposal', body, { signal, timeout: 240000 })}
+                    preview={(body, signal) => client.post('/dashflows/proposal', body, { signal, timeout: DASHFLOW_QUERY_TIMEOUT_MS })}
                     prepare={
                         canPrepare
                             ? (q) => {

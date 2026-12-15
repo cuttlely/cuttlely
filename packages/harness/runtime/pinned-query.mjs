@@ -186,11 +186,15 @@ export function compilePinned(entry, args) {
     const sql = String(entry.sql || ''),
         params = specs(entry),
         tokens = scan(sql)
+    // Preserve the last preceding opener at each depth. Searching the whole
+    // token array backwards for every AS made large reporting queries quadratic.
+    const openerAtDepth = new Map()
     for (let i = 0; i < tokens.length; i++) {
         const token = tokens[i]
+        if (token.text === '(') openerAtDepth.set(token.depth, i)
         if (token.text !== '::') {
             if (token.quoted || !/^as$/i.test(token.text)) continue
-            const open = tokens.findLastIndex((t, j) => j < i && t.text === '(' && t.depth === token.depth)
+            const open = openerAtDepth.get(token.depth) ?? -1
             if (open < 1 || tokens[open - 1].quoted || !/^cast$/i.test(tokens[open - 1].text)) continue
         }
         let j = i + 1

@@ -16,6 +16,7 @@ import {
 import PropTypes from 'prop-types'
 import isEqual from 'lodash/isEqual'
 import { arrange, cardPosition, themes, views } from './business'
+import { DASHFLOW_QUERY_TIMEOUT_MS } from './requestLimits'
 import { previewHelp } from './reportStarters'
 import { humanColumns, fieldLabel } from './presentation'
 import EvidencePanel from './EvidencePanel'
@@ -94,6 +95,10 @@ export default function VisualStudio(props) {
     const [recovery, recover] = useState(null)
     const small = useMediaQuery('(max-width:760px)')
     const [library, expand] = useState(!small)
+    useEffect(() => {
+        // On a narrow screen the dock becomes an overlay that covers card controls.
+        if (small) expand(false)
+    }, [small])
     const flow = useRef()
     const prompt = useRef()
     const image = useRef()
@@ -211,7 +216,7 @@ export default function VisualStudio(props) {
         }
         const controller = new AbortController()
         request.current = controller
-        const options = { signal: controller.signal, timeout: 240000 }
+        const options = { signal: controller.signal, timeout: DASHFLOW_QUERY_TIMEOUT_MS }
         let text = question.trim() + (slot?.hint ? ' ' + slot.hint : '')
         let preferred
         fail('')
@@ -1039,7 +1044,7 @@ export default function VisualStudio(props) {
                     reader.readAsDataURL(file)
                 }}
             />
-            <Drawer anchor='right' open={!!evidence} onClose={() => inspect(null)} PaperProps={{ className: 'df-drawer' }}>
+            <Drawer anchor='right' open={!!evidence} onClose={() => inspect(null)} sx={{ zIndex: 'modal' }}>
                 {evidence && !displayOnly && (
                     <EvidencePanel evidence={evidence} harness={draft.harness} canRun={canRun} onClose={() => inspect(null)} />
                 )}

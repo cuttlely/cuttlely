@@ -10,7 +10,14 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
+-   Dashflows checks only the sources a card uses and gives other requests time to run during large source scans. Heavy previews and draft validation can now wait up to ten minutes in the editor.
 -   sqlite3 source-build extract works on tar 7 and tar 8 (#708).
+
+## [2.2.1] - 2026-12-15
+
+### Fixed
+
+-   In Grasp Dashflows, **Inspect evidence** opens above the visual canvas. You can expand the calculation, review the source rows and close the panel in the editor and preview. The component library closes when the canvas switches to the narrow layout.
 
 ## [2.2.0] - 2026-12-15
 
@@ -1460,7 +1467,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.2.1...HEAD
+[2.2.1]: https://github.com/cuttlely/cuttlely/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/cuttlely/cuttlely/compare/v2.1.5...v2.2.0
 [2.1.5]: https://github.com/cuttlely/cuttlely/compare/v2.1.4...v2.1.5
 [2.1.4]: https://github.com/cuttlely/cuttlely/compare/v2.1.3...v2.1.4

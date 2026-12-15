@@ -1,14 +1,18 @@
 # Dashflows
 
-Build a dashboard from your own file or from a harness's tested PostgreSQL queries. For harness data, Dashflows calls the existing PostgreSQL MCP pinned-tool execution path, stores complete typed rows in a table, and renders later reads without a model or database-source call. It does not parse numbers from an agent answer.
-
-In **1.6.1**, Dashflows was an opt-in beta. Evidence inspection in that release led with account names and executive hover summaries, pipeline date/region presets reused a six-hour durable cache, and **Publish & share** could create an optional public tokenized link for frozen snapshots and account-scoped health reports. Team-only publication was the default. That beta is historical. In Cuttlely 2.1, Dashflows is on by default.
+Open **Grasp → Open Dashflows**. In the classic sidebar, choose **Dashflows**. A new dashboard starts with a visual canvas. Type a question for the whole dashboard, or pick a chart and ask for just that chart.
 
 ## Getting started
 
-[Follow the Dashflows tutorials](./dashflows-tutorials.md) to build a sales dashboard, edit it with AI, and inspect its underlying records. SQL authors can prepare the same practice dataset.
+| What you have                     | Where to start                                                                                                                        |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| A question and a workspace source | [Build on the canvas](#design-on-the-canvas). The source name appears beside the dashboard title.                                     |
+| A CSV or spreadsheet              | Choose **My dashboards → Import or use a spreadsheet → Use my data**. [Try the sample](./dashflows-tutorials.md#try-the-sample-file). |
+| A reusable SQL query              | [Test and save a dataset](#reusable-sql-datasets) on an approved connection. This requires SQL author access.                         |
+| An existing dashboard             | Choose **My dashboards**. Older dashboards can open in the advanced editor.                                                           |
+| A team link                       | Sign in to the correct workspace and [inspect a published number](./dashflows-tutorials.md#inspect-a-published-number).               |
 
-Dashflows is on by default in Cuttlely 2.1. Open **Grasp → Open Dashflows** or **Dashflows** in the classic sidebar. Your team role determines which dashboards and authoring tools you can use.
+Dashflows is on by default. Your workspace role determines what you can open, edit and share.
 
 Administrators manage it under **Admin → Server Settings → Advanced → Dashflows**, then save and restart. An existing explicit off setting stays off. The startup setting `CUTTLELY_DASH_FLOWS` still applies. Unset, empty, `1`, and `true` enable it. Other explicit values disable it. A disabled instance hides the sidebar entry, refuses dashboard API requests, suspends scheduled refreshes and hides public links while retaining stored dashboards.
 
@@ -16,17 +20,36 @@ Administrators manage it under **Admin → Server Settings → Advanced → Dash
 
 New dashboards open with a chart library and a question box. Describe a whole dashboard, or drag **Donut chart** onto the grid and type **Revenue at risk by region**. Clicking a component works too. Press Enter. Grasp checks approved sources, displays the preview and saves a private draft. Wait for **Private draft saved** and the snapshot time before sharing. Use **Undo** to reverse the last change.
 
+![The canvas with Donut chart selected, the component library at left and the question about risk by region at the bottom](../images/grasp-canvas.png)
+
 -   Choose the source beside the title. Grasp selects the workspace default or the sole available source. Managers can select **Set workspace default** and give it a familiar name. Existing cards keep their original source.
 -   Move a chart by its header. Drag the bottom corner or use the resize handle with arrow keys. Select multiple charts to align their edges. Use **Tidy layout** to arrange a page.
 -   Click a chart and choose **Ask AI** to change the question in place. **Appearance** changes the title, chart or dimensions. **Data** controls visible table columns and linked filters. The settings button in the top bar opens themes and the advanced editor.
 -   If Grasp asks for a date or a measure, add the detail to the question and try again. If a check fails, the existing dashboard stays in place. SQL authors may be offered **Test & save an approved team query**. This explicitly creates a shared dataset version on a developer-enabled connection, even for a private draft. Use the SQL editor to review the statement first if needed.
 -   **My dashboards** opens saved work. Older dashboards keep their original editor. Choose **Open visual canvas** to use the new controls. Spreadsheet dashboards stay in their private file workflow.
 
-In **Preview**, choose **Reading view** for a meeting. The cards reflow to fit the screen at normal text size. **Canvas view** returns to your exact layout. Neither view changes the saved positions.
+On wide screens, choose **Preview → Reading view** to fit the cards to the screen at normal text size. **Canvas view** returns to the original positions. Choose **Edit dashboard** to resume editing. Narrow screens stack the cards automatically. In 2.2.1 the component library closes when the window narrows. Use **Components** to reopen or hide it.
+
+### Check a number on the canvas
+
+1. Wait for the saved draft and snapshot time. On the card choose **Inspect evidence**. In 2.2.1 the panel opens above the canvas in both edit and preview modes.
+2. Compare the source data date, when supplied, with the stored snapshot time. A refresh today can still contain last week’s data.
+3. For a calculated card, expand **Calculation and inputs**. Check the measure, grouping and input count. Look at the available records and any coverage warning before reproducing the total. A partial list cannot establish a total for the entire population.
+4. Choose **Close** to return to the chart. If you are following a public link, ask the publisher for an authorized workspace view to inspect records.
+
+For example, in the [renewal walkthrough](./dashflows-tutorials.md#check-the-renewal-total), two flagged contracts contribute $960k and $640k. The other four contribute $0 to the at-risk amount. Summing all six contract values would answer a different question.
+
+![The expanded calculation shows six inputs and a regional summary. The source data is dated November 30 and the snapshot is dated December 1.](../images/grasp-calculation.png)
 
 ### Sharing a snapshot
 
 Choose **Publish**. Select **Workspace viewers**, **Selected people** or **Anyone with the link**. For selected readers, choose names within the current workspace. **Limit rows by** is available when every card returns flat records with a common text field. Pick values for each reader and check the row counts under **Preview as**. The reader also needs permission to view dashboards. The selection limits the publication, so use a personal draft to keep other designers out of the editor.
+
+![Selected people sharing panel with Sample reader selected and a preview of three visible rows](../images/grasp-audience.png)
+
+_This chart already groups the six contracts into three regions. The preview counts the three displayed groups. To limit records by region for each reader, start with ungrouped rows._
+
+New public links show the chart values, notes, images and first ten displayed table rows. Anyone who has the link can see those values. Hidden fields, supporting records and live actions stay off. Older links can retain broader access until revoked or republished. See [public dashboard links](#public-dashboard-links).
 
 Select **Publish snapshot** to release the refreshed version. Only explicit publication changes what readers see. **Revoke publication** removes access to that snapshot. Review all displayed labels, notes, images and table values before choosing a public link.
 
@@ -46,7 +69,7 @@ If a preview stalls, **Cancel preview** keeps your question. Try a shorter perio
 
 ## Start with your data
 
-Open **Dashflows → Use my data** and drop a CSV, TSV, Excel workbook (.xlsx) or JSON array of flat records. You can also choose **Try sample sales data** or reopen one of your saved datasets. Dashboard editors can do this in their signed-in workspace without a harness or chat model.
+From the canvas choose **My dashboards → Import or use a spreadsheet**. Open **Use my data** and drop a CSV, TSV, Excel workbook (.xlsx) or JSON array of flat records. You can also choose **Try sample sales data** or reopen one of your saved datasets. Dashboard editors can do this in their signed-in workspace without a harness or chat model.
 
 1. Choose a sheet and check the first few rows. Use **Category** for IDs, **Number** for values you can calculate with and **Date** for calendar dates. Choose **Exclude** before previewing to leave a column on your device.
 2. Choose a measure, calculation, breakdown and optional trend. **Record count** works even when there are no numeric columns. Use a bar chart to compare regions or a donut to show shares of a nonnegative total.
@@ -71,7 +94,7 @@ Type a request on the start page and choose **Use my data**. The request follows
 
 ## Start with a question
 
-Choose a team harness, type the decision you need to make, and choose **Preview dashboard**. Try **Weekly GTM review**, **Customer health** or **Renewal outlook** to fill the request box. You can change the wording before sending. **Guide me** helps you specify the audience, scope and measures. The model receives your question and descriptions of approved fields. Stored result rows stay out of the design prompt.
+In the advanced editor, choose a team harness, type the decision you need to make, and choose **Preview dashboard**. Try **Weekly GTM review**, **Customer health** or **Renewal outlook** to fill the request box. You can change the wording before sending. **Guide me** helps you specify the audience, scope and measures. The model receives your question and descriptions of approved fields. Stored result rows stay out of the design prompt.
 
 Check each preview's calculation, source and row count. Preview tables show up to three rows. The model proposes visualizations and the server checks the fields against the source. If the model leaves the chart unspecified, a single aggregate becomes a metric, a date grouping becomes a trend, and a categorical grouping becomes a bar chart. A list of records becomes a table.
 
@@ -138,7 +161,9 @@ With export permission, use **Print / PDF** or **PowerPoint** in the meeting bri
 
 ## Add a chart in your own words
 
-On a harness dashboard, choose **Add card** and enter “Show revenue at risk by region as a donut chart.” Choose **Preview card**. You can also ask for the chart in **Edit with AI** and choose **Preview edits**. Either path shows one proposed card.
+On the visual canvas, click or drag **Donut chart**, enter “Revenue at risk by region for renewals due in the next 30 days” and press Enter. A checked chart appears in your draft. Use **Undo** to remove it.
+
+In the advanced editor on a harness dashboard, choose **Add card** and enter “Show revenue at risk by region as a donut chart.” Choose **Preview card**. You can also ask for the chart in **Edit with AI** and choose **Preview edits**. Either path shows one proposed card.
 
 Grasp uses the harness’s default chat model to interpret the request. The model sees page titles and approved source descriptions and field names. Source rows, SQL and existing input values stay out of the model prompt. If the page already has a matching measure, Grasp can reuse its calculation and inputs. It can also check another approved query. A watchlist of the top deals is insufficient to establish total exposure.
 
@@ -181,10 +206,10 @@ Dashflows adds team permissions for viewing, design, publishing, CSV export and 
 
 Use **Publication audience** to restrict a flat dataset by an explicit field such as region. Assign allowed values to named team member IDs. Every row must supply the field. Tables must select their exportable columns. Protected reads project permitted rows and displayed fields on the server, including CSV. Named-reader publications reject anonymous and API-key access. Row limits also exclude prepared aggregate packets and unrestricted evidence arrays. Designers and publishers have draft access to the source data.
 
-To reuse a dashboard design across teams:
+To reuse a dashboard design across teams, use the advanced editor. From a new canvas, **My dashboards → Import or use a spreadsheet** opens the import tools.
 
 1. Save the draft and open **More dashboard actions → Export layout (JSON)**. The file contains the dashboard title, theme, and card names, types, positions and sizes.
-2. Switch to the destination team and open **Dashflows → More dashboard actions → Import layout**. Choose the file and a destination harness.
+2. Switch to the destination team and open **My dashboards → Import or use a spreadsheet**. Choose **More dashboard actions → Import layout**. Choose the file and a destination harness.
 3. Choose a tested dataset, business scope, parameter values and relevant display fields for each card. Select **Create personal draft** to validate the bindings and open the new dashboard. Use **Refresh** when you are ready to load data.
 
 The new draft starts with on-demand refresh. SQL, calculated measures, source arguments, snapshots, credentials and sharing settings stay in the original team. To restore a calculated card, configure its measure in the new draft or select a tested dataset that already supplies the calculation.
@@ -194,6 +219,8 @@ For automation, `GET /api/v1/dashflows/:id/template` exports the same layout. `P
 Use **Definition history** to inspect previous definitions and restore one as a new draft revision. Archiving revokes the publication and pauses refreshes. Restoring an archive opens it as an unpublished draft. Up to 20 prior definitions are retained. An editor can opt into refreshing the draft on opening after one hour or one day. Concurrent opens share a refresh lease.
 
 ## Refresh and publish
+
+On the visual canvas, check the save status beside the source and the snapshot time above the cards. A saved layout may still be waiting for data. **Publish** requires the saved, refreshed revision. For refresh schedules and the detailed controls below, open **Settings → Open advanced editor**.
 
 The refresh status panel shows the current stage, validated-card or prepared-view count, active period/region jobs, elapsed time and the last successful snapshot. Progress is stored with the refresh lease and survives page reloads; the builder automatically reconnects using a small status endpoint. A completed refresh shows the number of cached views ready to publish. Failures show affected combinations and a Retry action without replacing successful data. An expired lease is labeled interrupted. Retrying an interrupted refresh reuses still-valid, revalidated query results fetched since that refresh began, including across repeated restarts. Older cached data is not substituted into a fresh refresh. Prewarming runs one period/region query at a time to limit source and server load; completed published dropdowns remain local reads. **Cancel refresh** immediately releases the selected run; **Cancel & restart** releases it and starts a new refresh. Cancellation preserves the last good and published snapshots and blocks late progress, source starts, cache writes and results from the old run. It does not terminate an already-running database query, which may finish or time out; its result is discarded. A stale cancel request cannot stop a newer run. After a minute without progress, the panel says it is waiting for source results rather than inventing an ETA. Published viewers continue reading their frozen snapshot.
 
@@ -206,6 +233,10 @@ Older definitions that use an hourly or daily interval are not changed automatic
 Published definitions and data are frozen together. Draft edits and scheduled draft refreshes do not change a published view: explicitly publish again to release new data. **Unpublish** revokes subsequent shared reads. A person who already loaded data can still retain their copy. Published reads execute neither queries nor models. Phone-sized published views stack the cards instead of requiring canvas panning.
 
 ## Storage and operating limits
+
+The editor allows up to ten minutes for a card preview or a draft save that checks several sources. A query can finish sooner if its PostgreSQL node or the server sets a shorter limit. For a slow report, check the node’s timeout and the [server time limits](./server-settings.md#long-running-queries-and-tasks) together. Changing the browser wait alone cannot extend a SQL deadline.
+
+A running refresh renews its lock every 15 seconds. If the worker stops, its lock expires within 90 seconds. Check refresh status before retrying.
 
 `dashflows.sqlite` lives under the harness data directory (`CUTTLELY_DATA_DIR`, otherwise the repository's `.cuttlely` directory). The `dash_flow` table stores workspace, author, revision, definition, last-good typed snapshot, frozen publication, interval due time and refresh lease. SQLite WAL, short immediate writer transactions for claims/publication, and revision-checked settlement coordinate processes on one shared local volume. The writer lock is acquired before reading state and is released before any source query; competing saves or revocations cannot cross that read/write boundary. Back up this database alongside the harness data. Distributed replicas with separate data volumes are unsupported.
 

@@ -6,6 +6,10 @@ Read the release's entry in the [changelog](../CHANGELOG.md) first. Anything you
 
 On the starting page after an in-place restart, liveness can already answer 200 while sign-in and `/api` still answer 503. Wait for startup to finish before signing in or calling the API.
 
+## Upgrading to 2.2.1
+
+This patch needs no new grants or database migration from 2.2.0. Wait for a private draft to finish saving before reloading. Open a calculated chart and choose **Inspect evidence → Calculation and inputs**. Check the input count, close the panel and repeat in **Preview**. On a narrow screen, use **Components** to show or hide the chart library.
+
 ## Upgrading to 2.2.0
 
 New Dashflows open on a visual canvas. Existing dashboards keep their editor. Workspace source preferences use an automatically created SQLite table or the existing PostgreSQL metadata store. Back up the Dashflows store before upgrading. No new role grants are required.

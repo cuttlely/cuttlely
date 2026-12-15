@@ -2,7 +2,8 @@
 import { Image } from 'astro:assets'
 import { brandArtwork } from '../data/brand-artwork.mjs'
 import engraving from '../assets/cuttlefish-engraving.png'
-import RenewalReview from './RenewalReview.astro'
+import RenewalStory from './RenewalStory.astro'
+import ProductVideo from './ProductVideo.astro'
 import GuidedTour from './GuidedTour.astro'
 import RegionalSalesExample from './RegionalSalesExample.astro'
 import { Icon } from '@astrojs/starlight/components'
@@ -27,12 +28,12 @@ const chapters = [
         <div class="home-pitch">
             <a class="home-label source-link" href={`${REPO_URL}?ref=home-hero`}><Icon name="github" size="1.45em" /> Open source <span>/</span> Cuttlely {version}</a>
             <h1 id="_top" class="cl-display cl-hero-title">Which renewals <em>need a call today?</em></h1>
-            <p><a href="/chromata/">Chromata</a> coordinates AI specialists to check your pipeline. <a href="/grasp/">Grasp</a> turns the results into an interactive dashboard. Trace each number back to the deals behind it, all on your own infrastructure.</p>
+            <p>Ask <a href="/grasp/">Grasp 2.2</a> in plain English. <a href="/chromata/">Chromata</a> checks your approved sources. You get an editable dashboard with the deals, dollars and next steps behind each risk.</p>
             <div class="home-actions">
                 <a class="cl-button cl-button-primary" href="/quickstart/?ref=home-hero">Get Started <Icon name="right-arrow" size="1.1em" /></a>
                 <a class="home-tour" href="#guided-tour">
                     <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 2l11 7L4 16z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"/></svg>
-                    Watch the walkthroughs
+                    More walkthroughs
                 </a>
             </div>
             <div class="home-setup">
@@ -50,7 +51,7 @@ const chapters = [
             </div>
         </div>
         <div class="home-renewals">
-            <RenewalReview />
+            <ProductVideo demoId="visual-canvas" prefix="hero" featured />
             <Image class="home-mascot" src={brandArtwork['grasp-analytics'].image} alt="" width={576} height={576} widths={[120, 264]} sizes="(max-width: 60rem) 96px, 8vw" loading="eager" />
         </div>
     </div>
@@ -59,6 +60,7 @@ const chapters = [
             <a href={`#${id}`}><span>0{index+1}</span><b>{name}</b><i>{short}</i><Icon name="right-arrow" /></a>
         ))}
     </nav>
+    <RenewalStory />
     <GuidedTour />
     <details class="home-sql">
         <summary>Try a regional sales example with the agent trace and SQL</summary>
