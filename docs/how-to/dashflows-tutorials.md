@@ -14,9 +14,15 @@ Start with a question or a spreadsheet. The renewal walkthrough uses six sample 
 
 [Watch the 40-second narrated walkthrough](../../website/public/media/grasp/visual-canvas.mp4) or [read the English captions](../../website/public/media/grasp/visual-canvas.vtt). The video uses sample data.
 
-1. Open **Grasp → Dashflows**. Check the source beside the title. For this exercise use a source with approved renewal and risk data.
+1. Open **Grasp → Open Dashflows**. Check the source beside the title. For this exercise use a source with approved renewal and risk data.
 2. Drag **Donut chart** onto the dotted area. Type **Revenue at risk by region for renewals due in the next 30 days** and press Enter. If the source needs a date or risk definition, add that detail and retry.
+
+   ![A Donut chart prompt asking for revenue at risk by region for renewals due in the next 30 days](../images/grasp-prompt.png)
+
 3. Choose **Inspect evidence**. Confirm the date window and check that the amounts reflect at-risk renewals. A zero and an unavailable value have different meanings.
+
+   ![The resulting risk donut with $960k in the Americas, $640k in Europe, $0 in Asia Pacific and Inspect evidence at the bottom](../images/grasp-risk-donut.png)
+
 4. Type **Add a table of the five largest at-risk renewals with next actions**. Check the table. Drag its corner to make more room. Use **Undo** or **Redo** to change your mind.
 5. Choose **Preview** to see the layout without editing tools. Return to **Edit dashboard**. The saved draft is private until you explicitly publish a snapshot.
 
@@ -27,8 +33,14 @@ For a whole dashboard, open a new canvas and try **Show upcoming renewals, risk 
 Ask **Which renewals are due in the next 30 days? Show risk by region and next steps.** Use a source with renewal dates, annual contract values (ACV), risk levels, regions and owners. The figures below belong to the sample team. Your workspace will return its own results.
 
 1. In **Preview**, choose **Reading view** on desktop. On a phone, scroll through the stacked cards. Compare renewal ACV with revenue at risk.
+
+   ![Reading view shows six renewals and a Next actions table with two urgent calls](../images/grasp-reading-view.png)
+
 2. Check the high and critical deals in **Next actions**. In the sample, Larkspur contributes $960k and Orchard contributes $640k. Together that is $1.6m at risk out of $3.2m due. Orchard is critical, so Sam takes the first call even though Larkspur is larger.
-3. In the signed-in dashboard, choose **Inspect evidence** on the risk chart. Expand **Calculation and inputs** if available. Check the date window, risk definition and the **Risk ACV** column. Four other contracts have no at-risk amount in this example.
+3. In the signed-in dashboard, choose **Inspect evidence** on the **Next actions** table or the risk donut from the first exercise. Expand **Calculation and inputs** if available. Check the date window, risk definition and the **Risk ACV** column. Four other contracts have no at-risk amount in this example.
+
+   ![The donut’s evidence panel shows the risk measure, six input rows and the three group totals. Close is at the upper right.](../images/grasp-calculation.png)
+
 4. Choose **Close**. On a wide screen, switch back to **Canvas view** to see the original layout. Use **Edit dashboard** to change the draft.
 
 The guided templates, wizard and SQL exercises below use the advanced editor. From a blank canvas, choose **Settings → Open advanced editor**. For spreadsheets choose **My dashboards → Import or use a spreadsheet**.

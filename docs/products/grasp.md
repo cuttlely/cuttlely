@@ -8,6 +8,10 @@ GRASP is part of CUTTLELY, the Native Agentic Application Platform. Its visual p
 
 Ask a business question on the visual canvas, check the result and decide who can see it. [Try the renewal exercise](../how-to/dashflows-tutorials.md#check-the-renewal-total) or [start with a spreadsheet](../how-to/dashflows-tutorials.md#try-the-sample-file).
 
+![Reading view with six renewals worth $3.2m, monthly exposure, a regional chart and the next action for each account](../images/grasp-reading-view.png)
+
+*In this sample, the largest renewal and the most urgent call belong to different accounts.*
+
 Dashflows is on by default. Administrators manage it under **Server Settings → Advanced**. An existing explicit off setting stays off.
 
 ## What this domain brings
@@ -65,7 +69,7 @@ Bring an analyst, scoped database access and clear presentation together. Explor
 
 ### Decide who to call first
 
-1. In **Grasp → Dashflows**, check the workspace source. Ask for renewals due in the next 30 days, risk by region and next steps.
+1. In **Grasp → Open Dashflows**, check the workspace source. Ask for renewals due in the next 30 days, risk by region and next steps.
 2. Compare total renewal ACV with the high and critical deals. In **Inspect evidence**, expand **Calculation and inputs** and check the supporting records.
 3. Close the panel and choose **Preview**. Before sharing, [check the audience and displayed fields](../how-to/dashflows.md#sharing-a-snapshot).
 

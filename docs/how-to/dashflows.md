@@ -20,6 +20,8 @@ Administrators manage it under **Admin → Server Settings → Advanced → Dash
 
 New dashboards open with a chart library and a question box. Describe a whole dashboard, or drag **Donut chart** onto the grid and type **Revenue at risk by region**. Clicking a component works too. Press Enter. Grasp checks approved sources, displays the preview and saves a private draft. Wait for **Private draft saved** and the snapshot time before sharing. Use **Undo** to reverse the last change.
 
+![The canvas with Donut chart selected, the component library at left and the question about risk by region at the bottom](../images/grasp-canvas.png)
+
 -   Choose the source beside the title. Grasp selects the workspace default or the sole available source. Managers can select **Set workspace default** and give it a familiar name. Existing cards keep their original source.
 -   Move a chart by its header. Drag the bottom corner or use the resize handle with arrow keys. Select multiple charts to align their edges. Use **Tidy layout** to arrange a page.
 -   Click a chart and choose **Ask AI** to change the question in place. **Appearance** changes the title, chart or dimensions. **Data** controls visible table columns and linked filters. The settings button in the top bar opens themes and the advanced editor.
@@ -37,9 +39,15 @@ On wide screens, choose **Preview → Reading view** to fit the cards to the scr
 
 For example, in the [renewal walkthrough](./dashflows-tutorials.md#check-the-renewal-total), two flagged contracts contribute $960k and $640k. The other four contribute $0 to the at-risk amount. Summing all six contract values would answer a different question.
 
+![The expanded calculation shows six inputs and a regional summary. The source data is dated November 30 and the snapshot is dated December 1.](../images/grasp-calculation.png)
+
 ### Sharing a snapshot
 
 Choose **Publish**. Select **Workspace viewers**, **Selected people** or **Anyone with the link**. For selected readers, choose names within the current workspace. **Limit rows by** is available when every card returns flat records with a common text field. Pick values for each reader and check the row counts under **Preview as**. The reader also needs permission to view dashboards. The selection limits the publication, so use a personal draft to keep other designers out of the editor.
+
+![Selected people sharing panel with Sample reader selected and a preview of three visible rows](../images/grasp-audience.png)
+
+*This chart already groups the six contracts into three regions. The preview counts the three displayed groups. To limit records by region for each reader, start with ungrouped rows.*
 
 New public links show the chart values, notes, images and first ten displayed table rows. Anyone who has the link can see those values. Hidden fields, supporting records and live actions stay off. Older links can retain broader access until revoked or republished. See [public dashboard links](#public-dashboard-links).
 
