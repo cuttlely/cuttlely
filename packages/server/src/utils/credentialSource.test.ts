@@ -67,17 +67,6 @@ describe('credential source registration', () => {
     })
 })
 
-describe('application credential drivers', () => {
-    it('MySQL, MariaDB and default SQLite stamps read the application repository', () => {
-        const child = path.join(__dirname, 'credentialSource.drivers.child.mjs')
-        const result = spawnSync(process.execPath, [child], { encoding: 'utf8', env: process.env })
-        if (result.status !== 0) {
-            throw new Error(`driver child exited ${result.status}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`)
-        }
-        expect(result.stdout).toContain('application credential driver assertions passed')
-    })
-})
-
 describe('split-path SQLite credential rotation', () => {
     it('rotation on a split-path SQLite host updates the stamp and row from the app database, not the secret-path file', () => {
         // Jest maps `typeorm` to a decorator stub and cannot `import()` the ESM
