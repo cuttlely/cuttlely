@@ -6,13 +6,18 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Added
 
--   Grasp Dashflows opens new dashboards on a visual canvas. Drag a chart and ask a question, or describe a complete dashboard. Check the evidence, undo changes and present the results in Reading view. New drafts save privately. [Design on the canvas](https://cuttlely.com/docs/how-to/dashflows/#design-on-the-canvas).
--   Set a friendly workspace source, publish a snapshot to selected workspace members and restrict rows on supported data. New public links show only display fields and disable live actions. Revoke or republish older links to apply these limits.
 -   Tar reach guard freezes the approved `tar` / `node-pre-gyp` / `cmake-js` reachability facts (#708, #709, #711).
 
 ### Fixed
 
 -   sqlite3 source-build extract works on tar 7 and tar 8 (#708).
+
+## [2.2.0] - 2026-12-15
+
+### Added
+
+-   Grasp Dashflows opens new dashboards on a visual canvas. Drag a chart and ask a question, or describe a complete dashboard. Check the evidence, undo changes and present the results in Reading view. New drafts save privately. [Design on the canvas](https://cuttlely.com/docs/how-to/dashflows/#design-on-the-canvas).
+-   Set a friendly workspace source, publish a snapshot to selected workspace members and restrict rows on supported data. New public links show only display fields and disable live actions. Revoke or republish older links to apply these limits.
 
 ## [2.1.5] - 2026-12-14
 
@@ -1455,7 +1460,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.1.5...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/cuttlely/cuttlely/compare/v2.1.5...v2.2.0
 [2.1.5]: https://github.com/cuttlely/cuttlely/compare/v2.1.4...v2.1.5
 [2.1.4]: https://github.com/cuttlely/cuttlely/compare/v2.1.3...v2.1.4
 [2.1.3]: https://github.com/cuttlely/cuttlely/compare/v2.1.2...v2.1.3
