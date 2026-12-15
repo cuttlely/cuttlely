@@ -245,7 +245,8 @@ function postgresDashStore(source) {
         async listPublications(workspace, actor) {
             return query(
                 `SELECT id, owner, published::jsonb#>>'{definition,title}' AS title, published::jsonb->>'publishedAt' AS "publishedAt",
-                COALESCE(definition::jsonb->>'visibility', published::jsonb#>>'{definition,visibility}', 'team') AS visibility
+                COALESCE(definition::jsonb->>'visibility', published::jsonb#>>'{definition,visibility}', 'team') AS visibility,
+                (published::jsonb#>'{definition,audience}') IS NOT NULL AS audience
                 FROM ${S}.dash_flow WHERE workspace=$1 AND published IS NOT NULL AND (
                 published::jsonb#>'{definition,audience}' IS NULL OR EXISTS (SELECT 1 FROM jsonb_array_elements(published::jsonb#>'{definition,audience,readers}') r
                 WHERE r->>'userId'=$2)) ORDER BY seq DESC`,
@@ -270,11 +271,12 @@ function postgresDashStore(source) {
         },
         async accessRecord(id, workspace) {
             const [row] = await query(
-                `SELECT owner, definition::jsonb->>'visibility' AS visibility FROM ${S}.dash_flow WHERE id=$1 AND workspace=$2`,
+                `SELECT owner, definition::jsonb->>'visibility' AS visibility,
+                (published::jsonb#>'{definition,audience}') IS NOT NULL AS audience FROM ${S}.dash_flow WHERE id=$1 AND workspace=$2`,
                 [id, workspace]
             )
             if (!row) fail('Dashboard not found.', 404)
-            return { id, workspace, owner: row.owner, visibility: row.visibility || 'team' }
+            return { id, workspace, owner: row.owner, visibility: row.visibility || 'team', audience: !!row.audience }
         },
         get: async (id, workspace) => decode(query, await rowFor(query, id, workspace)),
         async status(id, workspace) {
@@ -381,14 +383,14 @@ function postgresDashStore(source) {
         publish(id, workspace, revision, makePublic = false, options = {}) {
             return write(lockKey(id, workspace), async (q) => {
                 const row = await rowFor(q, id, workspace)
-                if (!row.snapshot || row.revision !== revision || (row.error && currentDefinition(row).layout === 'canvas'))
-                    fail('Refresh the saved draft before publishing.', 409)
                 const definition = currentDefinition(row)
                 if (
                     definition.harness.startsWith('upload:') ||
                     (definition.visibility === 'personal' && (!options.owner || row.owner !== options.owner))
                 )
                     fail('Only team dashboards or your own supported drafts can be published.', 403)
+                if (!row.snapshot || row.revision !== revision || (row.error && definition.layout === 'canvas'))
+                    fail('Refresh the saved draft before publishing.', 409)
                 if (row.lease_until > Date.now() || definition.archived)
                     fail('Wait for refresh or restore the draft before publishing.', 409)
                 const prior = row.published && JSON.parse(row.published).definition?.audience

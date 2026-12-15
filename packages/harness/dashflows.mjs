@@ -1134,7 +1134,8 @@ function sqliteDashStore(file) {
             return db
                 .prepare(
                     `SELECT id, owner, json_extract(published,'$.definition.title') AS title, json_extract(published,'$.publishedAt') AS publishedAt,
-                COALESCE(json_extract(definition, '$.visibility'), json_extract(published, '$.definition.visibility'), 'team') AS visibility
+                COALESCE(json_extract(definition, '$.visibility'), json_extract(published, '$.definition.visibility'), 'team') AS visibility,
+                json_type(published, '$.definition.audience') IS NOT NULL AS audience
                 FROM dash_flow WHERE workspace=? AND published IS NOT NULL AND (
                 json_type(published,'$.definition.audience') IS NULL OR EXISTS (SELECT 1 FROM json_each(published,'$.definition.audience.readers') r
                 WHERE json_extract(r.value,'$.userId')=?)) ORDER BY rowid DESC`
@@ -1161,10 +1162,13 @@ function sqliteDashStore(file) {
         },
         accessRecord(id, workspace) {
             const row = db
-                .prepare("SELECT owner, json_extract(definition, '$.visibility') AS visibility FROM dash_flow WHERE id=? AND workspace=?")
+                .prepare(
+                    `SELECT owner, json_extract(definition, '$.visibility') AS visibility,
+                json_type(published, '$.definition.audience') IS NOT NULL AS audience FROM dash_flow WHERE id=? AND workspace=?`
+                )
                 .get(id, workspace)
             if (!row) fail('Dashboard not found.', 404)
-            return { id, workspace, owner: row.owner, visibility: row.visibility || 'team' }
+            return { id, workspace, owner: row.owner, visibility: row.visibility || 'team', audience: !!row.audience }
         },
         get: (id, workspace) => decode(rowFor(id, workspace)),
         status(id, workspace) {
@@ -1259,14 +1263,14 @@ function sqliteDashStore(file) {
         publish(id, workspace, revision, makePublic = false, options = {}) {
             return writeTransaction(() => {
                 const row = rowFor(id, workspace)
-                if (!row.snapshot || row.revision !== revision || (row.error && currentDefinition(row).layout === 'canvas'))
-                    fail('Refresh the saved draft before publishing.', 409)
                 const definition = currentDefinition(row)
                 if (
                     definition.harness.startsWith('upload:') ||
                     (definition.visibility === 'personal' && (!options.owner || row.owner !== options.owner))
                 )
                     fail('Only team dashboards or your own supported drafts can be published.', 403)
+                if (!row.snapshot || row.revision !== revision || (row.error && definition.layout === 'canvas'))
+                    fail('Refresh the saved draft before publishing.', 409)
                 if (row.lease_until > Date.now() || definition.archived)
                     fail('Wait for refresh or restore the draft before publishing.', 409)
                 const prior = row.published && JSON.parse(row.published).definition?.audience
