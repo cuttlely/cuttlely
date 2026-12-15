@@ -84,7 +84,12 @@ const COMPANION_PINS = {
     'docker-compose.yml': /pin the [^ ]+ release image/g
 }
 export const RELEASE_DOC_FILES = [
-    ...new Set([...RELEASE_SPOTS.map((spot) => spot.file), ...Object.keys(COMPANION_PINS), '.projects/cuttlely/README.md'])
+    ...new Set([
+        ...RELEASE_SPOTS.map((spot) => spot.file),
+        ...Object.keys(COMPANION_PINS),
+        '.projects/cuttlely/README.md',
+        'website/src/data/brands.mjs'
+    ])
 ]
 
 export function latestStableVersion(changelog) {
@@ -113,6 +118,12 @@ export function releaseDocText(file, source, previous, version, previousStable =
     if (prerelease && !packageDocs) return source
     const sourceVersion = packageDocs ? previous : previousStable
     if (sourceVersion === version) return source
+    if (file === 'website/src/data/brands.mjs') {
+        const series = (v) => v.split('.').slice(0, 2).join('.')
+        const marker = `const series = '${series(sourceVersion)}'`
+        if (!source.split('\n').includes(marker)) throw new Error('Check the shared website series before preparing a release.')
+        return source.replace(marker, `const series = '${series(version)}'`)
+    }
     const replaceVersion = (value) => value.replace(VERSION, (found) => (found === sourceVersion ? version : found))
     const lines = source.split('\n')
     for (const spot of RELEASE_SPOTS.filter((spot) => spot.file === file)) {

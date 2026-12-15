@@ -28,7 +28,7 @@ const chapters = [
         <div class="home-pitch">
             <a class="home-label source-link" href={`${REPO_URL}?ref=home-hero`}><Icon name="github" size="1.45em" /> Open source <span>/</span> Cuttlely {version}</a>
             <h1 id="_top" class="cl-display cl-hero-title">Which renewals <em>need a call today?</em></h1>
-            <p>Ask <a href="/grasp/">Grasp 2.2</a> in plain English. <a href="/chromata/">Chromata</a> checks your approved sources. You get an editable dashboard with the deals, dollars and next steps behind each risk.</p>
+            <p>Ask <a href="/grasp/">Grasp {version.split('.').slice(0, 2).join('.')}</a> in plain English. <a href="/chromata/">Chromata</a> checks your approved sources. You get an editable dashboard with the deals, dollars and next steps behind each risk.</p>
             <div class="home-actions">
                 <a class="cl-button cl-button-primary" href="/quickstart/?ref=home-hero">Get Started <Icon name="right-arrow" size="1.1em" /></a>
                 <a class="home-tour" href="#guided-tour">
@@ -52,7 +52,7 @@ const chapters = [
         </div>
         <div class="home-renewals">
             <ProductVideo demoId="visual-canvas" prefix="hero" featured />
-            <Image class="home-mascot" src={brandArtwork['grasp-analytics'].image} alt="" width={576} height={576} widths={[120, 264]} sizes="(max-width: 60rem) 96px, 8vw" loading="eager" />
+            <Image class="home-mascot" format="avif" quality={58} src={brandArtwork['grasp-analytics'].image} alt="" width={576} height={576} widths={[120, 264]} sizes="(max-width: 60rem) 96px, 8vw" loading="eager" />
         </div>
     </div>
     <nav aria-label="Explore Cuttlely" class="home-contents">

@@ -94,3 +94,39 @@ it('shows generic table evidence without requiring Salesforce account column nam
     expect(container.querySelector('table').textContent).toContain('Escalate review')
     expect(container.textContent).not.toContain('Invalid Date')
 })
+
+it('compares only the selected ID, preserves cents and keeps unavailable amounts out of the total', () => {
+    const a = { account_id: '001000000000000AAA', account_name: 'Example', renewal_date: '2027-02-01' }
+    const rows = [
+        { ...a, opportunity_id: 'one', renewal_acv: '100.005', risk_radar: 'High Risk' },
+        { ...a, opportunity_id: 'two', renewal_acv: '100.005', renewal_date: '2027-01-03' },
+        { ...a, opportunity_id: 'three', renewal_acv: null },
+        { ...a, account_id: '001000000000000BBB', opportunity_id: 'four', renewal_acv: '999999' }
+    ]
+    const evidence = { card: { title: 'Renewals', kind: 'table' }, snapshot: { rows, source: { params: {} } }, row: 0 }
+    act(() => root.render(createElement(EvidencePanel, { evidence, harness: 'demo', canRun: true, onClose: () => {} })))
+    const brief = container.querySelector('.df-account-brief')
+    expect(brief.textContent).toContain('$200.01')
+    expect(brief.textContent).toContain('Jan 3, 2027')
+    expect(brief.textContent).toContain('1 row without an exact amount')
+    expect(brief.textContent).toContain('Compare 3 records')
+    expect(brief.textContent).not.toContain('four')
+    act(() => brief.querySelector('[aria-pressed]').click())
+    expect(brief.querySelectorAll('tbody tr')).toHaveLength(1)
+})
+it('keeps report names local and declines to total repeat deal IDs', () => {
+    const table_payload = {
+        headers: ['Account', 'Opportunity ID', 'Renewal ACV'],
+        complete: true,
+        complete_rows: [
+            ['Demo', 'a', '150'],
+            ['Demo', 'a', '150']
+        ]
+    }
+    const evidence = { card: { title: 'Renewals', kind: 'table' }, snapshot: { rows: [{ table_payload }], source: { params: {} } } }
+    act(() => root.render(createElement(EvidencePanel, { evidence, harness: 'demo', canRun: true, onClose: () => {} })))
+    act(() => container.querySelector('.df-account-link').click())
+    expect(container.textContent).toContain('Exact name matches only')
+    expect(container.textContent).toContain('Total withheld')
+    expect(container.querySelector('[data-testid="selected-account"]')).toBeNull()
+})

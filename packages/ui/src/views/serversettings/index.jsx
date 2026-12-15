@@ -21,6 +21,7 @@ import AuthKitCard from './AuthKitCard'
 import AuthKitWizard from './AuthKitWizard'
 import StorageUpgradeCard from './StorageUpgradeCard'
 import DatabaseCard from './DatabaseCard'
+import GraspDesigner from './GraspDesigner'
 import AdvancedRestartCard from './AdvancedRestartCard'
 import GetStarted from './GetStarted'
 import SwitchDatabase from './SwitchDatabase'
@@ -98,6 +99,7 @@ const ServerSettings = () => {
     const [authKitOpen, setAuthKitOpen] = useState(false)
     const [authKitResume, setAuthKitResume] = useState(false)
     const [databaseDialog, setDatabaseDialog] = useState(null)
+    const workspaceId = useSelector((state) => state.auth?.user?.activeWorkspaceId)
     const ownerEmail = useSelector((state) => state.auth?.user?.email)
 
     // Back from a test sign-in with AuthKit: open Sign-in and show the result.
@@ -286,6 +288,7 @@ const ServerSettings = () => {
         return (
             <MainCard title='Server settings'>
                 <Alert severity='info'>Only the instance operator can change server-wide settings</Alert>
+                {workspaceId && <GraspDesigner key={workspaceId} />}
                 <OperatorPanel onChanged={load} />
             </MainCard>
         )
@@ -485,6 +488,9 @@ const ServerSettings = () => {
                                     '& > *:not(:first-of-type)': { borderTop: `1px solid ${theme.palette.divider}` }
                                 }}
                             >
+                                {group.settings.some((setting) => setting.key === 'CUTTLELY_DASH_FLOWS') && (
+                                    <GraspDesigner key={workspaceId} />
+                                )}
                                 {group.settings.map((setting) => (
                                     <SettingField
                                         key={setting.key}

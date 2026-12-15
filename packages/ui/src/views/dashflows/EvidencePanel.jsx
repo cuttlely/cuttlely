@@ -1,15 +1,20 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, TextField, MenuItem } from '@mui/material'
 import PropTypes from 'prop-types'
 import { measureInputRows } from './cachedViews'
 import AccountReport, { accountIdentity } from './AccountReport'
+import AccountBrief from './AccountBrief'
 import SourceTable from './SourceTable'
-import { fieldLabel, formatValue, sourceRecords } from './presentation'
+import { exactMoney, fieldLabel, formatValue, reportTable, sourceRecords } from './presentation'
 
 export default function EvidencePanel({ evidence, harness, canRun, publicToken, onClose }) {
-    const { card, snapshot } = evidence
+    const { card, snapshot: stored } = evidence
+    const report = useMemo(() => reportTable(card, stored), [card, stored])
+    const snapshot = report ? { ...stored, rows: report.rows } : stored
     const initial = evidence.row === undefined ? null : snapshot.rows[evidence.row]
-    const [selected, setSelected] = useState(initial && accountIdentity(initial) ? initial : null)
+    const [selected, setSelected] = useState(
+        initial && (accountIdentity(initial) || (report && initial.account_name?.trim?.())) ? initial : null
+    )
     const [search, setSearch] = useState('')
     const [risk, setRisk] = useState('All risks')
     const selectedPanel = useRef(null)
@@ -29,12 +34,17 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
         ? [initial]
         : snapshot.evidenceRows || snapshot.rows
     const missingGroup = initial != null && snapshot.source?.groupBy === undefined
-    const details = sourceRecords(snapshot)
-    const generic = card.kind === 'table' && !details.rows.length && !pointSelected && !card.aggregateSql
+    const details = report || sourceRecords(snapshot)
+    const generic =
+        card.kind === 'table' &&
+        !pointSelected &&
+        !card.aggregateSql &&
+        (!details.rows.length ||
+            (report && !['account_name', 'opportunity_name', 'opportunity_id'].some((key) => Object.hasOwn(report.rows[0], key))))
     const records =
         card.aggregateSql || pointSelected
             ? { rows: evidenceRows.slice(0, 100), available: evidenceRows.length, total: evidenceRows.length, paged: false }
-            : generic
+            : generic && !report
             ? {
                   rows: snapshot.rows.slice(0, 100),
                   available: snapshot.rows.length,
@@ -131,18 +141,24 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                             ? 'Source records'
                             : 'Accounts & opportunities'}
                     </h3>
-                    <span>{records.rows.length} available here · up to 100</span>
+                    <span>
+                        {records.rows.length} available here{report ? '' : ' · up to 100'}
+                    </span>
                 </div>
-                {records.rows.length ? (
+                {report && !records.rows.length ? (
+                    <p>No rows in this report.</p>
+                ) : records.rows.length ? (
                     <>
                         <p className='df-coverage'>
                             {records.total != null
                                 ? `${records.rows.length} of ${formatValue(records.total)} source records in this scope.`
                                 : `${records.rows.length} stored source records.`}{' '}
                             {records.paged ||
-                            records.available > 100 ||
+                            (!report && records.available > 100) ||
                             (records.total != null && Number(records.total) > records.rows.length)
                                 ? 'This is a limited selection, not the full population. Totals above cover the source-defined cohort.'
+                                : report && !pointSelected
+                                ? 'Search and sort across all stored report rows.'
                                 : 'All available records from this source snapshot are shown.'}
                         </p>
                         <div className='df-evidence-filters'>
@@ -152,16 +168,18 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                             />
-                            <TextField select size='small' label='Recorded risk' value={risk} onChange={(e) => setRisk(e.target.value)}>
-                                {['All risks', ...risks].map((v) => (
-                                    <MenuItem key={v} value={v}>
-                                        {v}
-                                    </MenuItem>
-                                ))}
-                            </TextField>
+                            {(!report || risks.length > 0) && (
+                                <TextField select size='small' label='Recorded risk' value={risk} onChange={(e) => setRisk(e.target.value)}>
+                                    {['All risks', ...risks].map((v) => (
+                                        <MenuItem key={v} value={v}>
+                                            {v}
+                                        </MenuItem>
+                                    ))}
+                                </TextField>
+                            )}
                             <span>{visible.length} matching records</span>
                         </div>
-                        <SourceTable rows={visible} onAccount={(row) => setSelected(row)} />
+                        <SourceTable rows={visible} paginate={!!report} allowName={!!report} onAccount={setSelected} />
                         {!visible.length && <p>No records match these filters.</p>}
                     </>
                 ) : card.aggregateSql ? (
@@ -199,27 +217,50 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                             .map((key) => (
                                 <div key={key}>
                                     <span>{fieldLabel(key)}</span>
-                                    <strong>{formatValue(selected[key], key)}</strong>
+                                    <strong>{exactMoney(selected[key], key) ?? formatValue(selected[key], key)}</strong>
                                 </div>
                             ))}
                     </div>
                     {(selected.risk_drivers || selected.recorded_risk_drivers) && (
                         <p className='df-risk-context'>{selected.risk_drivers || selected.recorded_risk_drivers}</p>
                     )}
-                    <details>
-                        <summary>Record identifiers</summary>
-                        <dl>
-                            <dt>Account ID</dt>
-                            <dd>{selected.account_id}</dd>
-                            {selected.opportunity_id && (
-                                <>
-                                    <dt>Opportunity ID</dt>
-                                    <dd>{selected.opportunity_id}</dd>
-                                </>
-                            )}
-                        </dl>
-                    </details>
-                    <AccountReport key={selected.account_id} row={selected} harness={harness} canRun={canRun} publicToken={publicToken} />
+                    {!publicToken && (
+                        <AccountBrief
+                            key={'brief-' + (selected.account_id || selected.account_name)}
+                            selected={selected}
+                            rows={pointSelected && (report || details.rows.includes(initial)) ? details.rows : records.rows}
+                            fetchedAt={snapshot.fetchedAt}
+                            title={card.title}
+                        />
+                    )}
+                    {(selected.account_id || selected.opportunity_id) && (
+                        <details>
+                            <summary>Record identifiers</summary>
+                            <dl>
+                                {selected.account_id && (
+                                    <>
+                                        <dt>Account ID</dt>
+                                        <dd>{selected.account_id}</dd>
+                                    </>
+                                )}
+                                {selected.opportunity_id && (
+                                    <>
+                                        <dt>Opportunity ID</dt>
+                                        <dd>{selected.opportunity_id}</dd>
+                                    </>
+                                )}
+                            </dl>
+                        </details>
+                    )}
+                    {accountIdentity(selected) && (
+                        <AccountReport
+                            key={selected.account_id}
+                            row={selected}
+                            harness={harness}
+                            canRun={canRun}
+                            publicToken={publicToken}
+                        />
+                    )}
                 </section>
             )}
             <details className='df-technical-evidence'>
@@ -244,7 +285,7 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                 </dl>
                 <details>
                     <summary>{card.aggregateSql ? 'Measure input rows' : 'Original typed source data'}</summary>
-                    <pre>{JSON.stringify(evidenceRows, null, 2)}</pre>
+                    <pre>{JSON.stringify(report && !pointSelected ? stored.rows : evidenceRows, null, 2)}</pre>
                 </details>
             </details>
         </div>

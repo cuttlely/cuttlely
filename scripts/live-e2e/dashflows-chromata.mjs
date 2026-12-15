@@ -182,6 +182,7 @@ let draft
 const writes = []
 const requests = []
 let interruptFirstPreview = !output
+let clarifyDrop = !output && !!process.env.GRASP_STUDIO
 await page.addInitScript(() => {
     localStorage.setItem('isAuthenticated', 'true')
     localStorage.setItem('isDarkMode', 'true')
@@ -262,6 +263,10 @@ await page.route('**/api/v1/**', async (route) => {
             return route.fulfill({ status: 503, json: { message: 'Synthetic temporary outage' } })
         }
         const body = req.postDataJSON()
+        if (clarifyDrop && body.mode === 'card') {
+            clarifyDrop = false
+            return route.fulfill({ json: { clarification: 'Should I use the past or next 30 days?' } })
+        }
         requests.push(body)
         const breakdown = body.mode === 'breakdown'
         const adding = body.mode === 'card'
@@ -320,6 +325,12 @@ async function visualJourney() {
     await beat('canvas', 'Start with your workspace source already selected. Choose a chart or describe the whole dashboard.')
     await wait(2300)
     if (!output) {
+        await button('Start Renewal risk').click()
+        assert.match(await prompt.inputValue(), /20 highest-risk/)
+        await button('Clear starter').click()
+        await button('Use a spreadsheet or try sample data').click()
+        await button('Close import').click()
+        await prompt.fill('Revenue at risk by region')
         const search = page.getByLabel('Find a component')
         await search.fill('pie')
         assert.equal(await button('Donut chart').count(), 1)
@@ -329,17 +340,26 @@ async function visualJourney() {
     await button('Donut chart').dragTo(page.locator('.vs-work'), { targetPosition: { x: 240, y: 120 } })
     await page.locator('.vs-ask b').waitFor()
     await wait(900)
-    await prompt.fill('Revenue at risk by region')
+    if (output) await prompt.fill('Revenue at risk by region')
+    else assert.equal(await prompt.inputValue(), 'Revenue at risk by region')
     await wait(900)
     await prompt.press('Enter')
     if (!output) {
         await page.locator('.vs-message[role=alert]').waitFor()
         assert.equal(writes.length, 0)
-        await prompt.press('Enter')
+        await button('Retry preview').click()
+        const reply = page.getByLabel('Your answer')
+        await reply.waitFor()
+        assert.equal(await prompt.inputValue(), 'Revenue at risk by region')
+        assert.equal(writes.length, 0)
+        await button('Next 30 days').click()
+        assert.equal(await reply.inputValue(), 'Next 30 days')
+        await reply.press('Enter')
     }
     await page.getByText('Private draft saved').waitFor()
     assert.equal(requests[0].mode, 'card')
     assert.equal(requests[0].cardKind, 'donut')
+    if (!output) assert.match(requests[0].question, /Revenue at risk by region.*\nAdditional detail: Next 30 days/)
     assert.equal(draft.definition.visibility, 'personal')
     assert.equal(draft.definition.cards[0].kind, 'donut')
     assert.ok(draft.definition.cards[0].x > 0)
@@ -389,12 +409,14 @@ async function visualJourney() {
     await page.goto(link)
     await page.locator('.df-card').waitFor()
     assert.equal(await page.locator('.df-evidence,.vs-ask').count(), 0)
+    assert.equal(await button('Meeting brief').count(), 0)
     await page.setViewportSize(size)
     await page.goto(baseUrl)
     await prompt.fill('Upcoming renewals, risks and next actions')
     await wait(1200)
     await prompt.press('Enter')
     await page.getByText('Private draft saved').waitFor()
+    await page.locator('.vs-pages small', { hasText: /^Snapshot/ }).waitFor()
     assert.equal(requests.at(-1).discover, true)
     assert.equal(draft.definition.cards.length, 5)
     assert.equal(await page.locator('.df-card').count(), 5)
@@ -402,6 +424,15 @@ async function visualJourney() {
     await wait(5600)
     if (!output) {
         await button('Preview').click()
+        const before = [requests.length, writes.length]
+        await button('Meeting brief').click()
+        const brief = page.locator('.vs-brief')
+        await brief.getByText('Two monthly increases').waitFor()
+        await brief.getByText(/marked high or worse/).waitFor()
+        assert.match(await brief.innerText(), /Source through 2026-11-30/)
+        await button('Inspect Renewal ACV').click()
+        await page.locator('.df-evidence-panel').getByRole('button', { name: 'Close' }).click()
+        assert.deepEqual([requests.length, writes.length], before)
         await button('Reading view').click()
         if (process.env.GRASP_READING_CAPTURE) {
             await page.mouse.move(0, 0)

@@ -181,7 +181,9 @@ function postgresDashStore(source) {
         },
         async saveDesignerSettings(workspace, settings) {
             await query(
-                'INSERT INTO ' + S + '.dash_flow_store_meta(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+                'INSERT INTO ' +
+                    S +
+                    '.dash_flow_store_meta(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=jsonb_strip_nulls(dash_flow_store_meta.value::jsonb || excluded.value::jsonb)::text',
                 ['designer:' + workspace, JSON.stringify(settings)]
             )
         },

@@ -244,6 +244,19 @@ const pgTest = (name, fn) =>
         }
     })
 
+pgTest('designer model changes preserve source preferences and stay in the workspace', async () => {
+    await init(tempFile(), capture().log)
+    const store = dashStore()
+    const designerModel = { nodeName: 'fixtureChat', credential: 'ref', modelName: 'demo' }
+    await store.saveDesignerSettings('team-a', { canvasId: 'a' })
+    await store.saveDesignerSettings('team-a', { designerModel })
+    await store.saveDesignerSettings('team-a', { canvasId: 'b' })
+    assert.deepEqual(await store.designerSettings('team-a'), { canvasId: 'b', designerModel })
+    assert.deepEqual(await store.designerSettings('team-b'), {})
+    await store.saveDesignerSettings('team-a', { designerModel: null })
+    assert.deepEqual(await store.designerSettings('team-a'), { canvasId: 'b' })
+})
+
 pgTest('AC1 switch off on a Postgres host creates no schema', async () => {
     const file = tempFile()
     await seed(file)

@@ -103,6 +103,20 @@ export default function Chart({ card, rows, snapshot, inspect }) {
     }
     if (card.kind === 'donut') {
         const total = values.reduce((a, b) => a + b, 0)
+        if (
+            numeric.length !== ordered.length ||
+            values.some((v) => !Number.isFinite(v) || v < 0) ||
+            !Number.isFinite(total) ||
+            total <= 0
+        ) {
+            return (
+                <p role='status'>
+                    A share needs known, nonnegative amounts and a positive total. Inspect the evidence to check missing or zero values.
+                </p>
+            )
+        }
+        const share = (row) =>
+            (Number(row[card.valueField]) / total).toLocaleString('en-US', { style: 'percent', maximumFractionDigits: 1 })
         const additive =
             /\b(?:COUNT|SUM)\s*\(/i.test(card.aggregateSql || '') && numeric.length === ordered.length && Number.isFinite(total)
         const center = additive ? text(total) : String(numeric.length)
@@ -131,7 +145,7 @@ export default function Chart({ card, rows, snapshot, inspect }) {
                                     transform='rotate(-90 90 90)'
                                     role='button'
                                     tabIndex={0}
-                                    aria-label={`${label(item.row)}: ${text(item.row[card.valueField])}`}
+                                    aria-label={`${label(item.row)}: ${text(item.row[card.valueField])} · ${share(item.row)}`}
                                     onClick={() => inspect(item.index)}
                                     onKeyDown={(e) => {
                                         if (e.key === 'Enter' || e.key === ' ') {
@@ -163,7 +177,10 @@ export default function Chart({ card, rows, snapshot, inspect }) {
                             <button onClick={() => inspect(item.index)}>
                                 <i style={{ background: colors[i % colors.length] }} />
                                 <span>{label(item.row)}</span>
-                                <strong>{text(item.row[card.valueField])}</strong>
+                                <strong>
+                                    {text(item.row[card.valueField])}
+                                    <small>{share(item.row)}</small>
+                                </strong>
                             </button>
                         </ExecutiveTooltip>
                     ))}
