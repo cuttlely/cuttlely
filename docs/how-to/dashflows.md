@@ -234,6 +234,10 @@ Published definitions and data are frozen together. Draft edits and scheduled dr
 
 ## Storage and operating limits
 
+The editor allows up to ten minutes for a card preview or a draft save that checks several sources. A query can finish sooner if its PostgreSQL node or the server sets a shorter limit. For a slow report, check the node’s timeout and the [server time limits](./server-settings.md#long-running-queries-and-tasks) together. Changing the browser wait alone cannot extend a SQL deadline.
+
+A running refresh renews its lock every 15 seconds. If the worker stops, its lock expires within 90 seconds. Check refresh status before retrying.
+
 `dashflows.sqlite` lives under the harness data directory (`CUTTLELY_DATA_DIR`, otherwise the repository's `.cuttlely` directory). The `dash_flow` table stores workspace, author, revision, definition, last-good typed snapshot, frozen publication, interval due time and refresh lease. SQLite WAL, short immediate writer transactions for claims/publication, and revision-checked settlement coordinate processes on one shared local volume. The writer lock is acquired before reading state and is released before any source query; competing saves or revocations cannot cross that read/write boundary. Back up this database alongside the harness data. Distributed replicas with separate data volumes are unsupported.
 
 ### Storage on Postgres (preview)

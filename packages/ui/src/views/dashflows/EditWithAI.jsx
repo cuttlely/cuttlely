@@ -3,6 +3,7 @@ import PropTypes from 'prop-types'
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField } from '@mui/material'
 import client from '@/api/client'
 import { previewHelp } from './reportStarters'
+import { DASHFLOW_QUERY_TIMEOUT_MS } from './requestLimits'
 import AiProposalProgress from './AiProposalProgress'
 import { chartLabels } from './GuidedCard'
 
@@ -29,7 +30,7 @@ export default function EditWithAI({ definition, onClose, onUse, onAdd, page, on
             const { data } = await client.post(
                 '/dashflows/proposal',
                 { mode: 'edit', harness: definition.harness, question, dashboard, ...(page ? { page } : {}) },
-                { timeout: 240000, signal: controller.signal }
+                { timeout: DASHFLOW_QUERY_TIMEOUT_MS, signal: controller.signal }
             )
             if (controller.signal.aborted) return
             if (page && (data.addCard || data.definition) && onAdd) {

@@ -1,3 +1,4 @@
+import { setImmediate as yieldToServer } from 'node:timers/promises'
 import { displayPublication } from './dashflow-audience.mjs'
 import { lookupRows, lookupColumns } from './dashflow-lookup.mjs'
 import { validAudience, scopeReady } from './dashflow-audience.mjs'
@@ -33,44 +34,73 @@ const fail = (message, status) => {
 const object = (v) => v && typeof v === 'object' && !Array.isArray(v)
 const text = (v, max = 160) => typeof v === 'string' && v.trim() && v.length <= max
 const safeField = (v) => text(v) && !['__proto__', 'constructor', 'prototype'].includes(v)
-export function catalog(record) {
-    const items = []
+// Resolve against this request's record. A card or lookup must not recompile
+// every SQL statement in every specialist or reuse a previous request's grant.
+function* sourceCandidates(record, keys) {
     for (const specialist of record.specialists || []) {
         const bindings = [...(specialist.modules || []), ...(specialist.mcpServers || [])]
-        bindings.forEach((binding, bindingIndex) => {
-            if (binding.nodeName !== 'postgreSQLMCP') return
+        for (const [bindingIndex, binding] of bindings.entries()) {
+            if (binding.nodeName !== 'postgreSQLMCP') continue
+            const prefix = `${specialist.name}:${bindingIndex}:`
+            if (keys && !keys.some((key) => typeof key === 'string' && key.startsWith(prefix))) continue
             for (const pin of parsePinnedQueries(binding.inputs?.pinnedQueries)) {
+                const key = prefix + pin.id
+                if (keys && !keys.includes(key)) continue
                 if (!validPinnedQueryName(pin.name) || !pin.testedStamp || pin.needsRetest || pin.params?.some((p) => p.secure)) continue
-                try {
-                    const compiled = compilePinned(pin)
-                    items.push({
-                        key: `${specialist.name}:${bindingIndex}:${pin.id}`,
-                        specialist: specialist.name,
-                        bindingIndex,
-                        name: pin.name,
-                        ...(specialist.dashboardDataset === true
-                            ? { displayName: pin.purpose + ' · v' + pin.version, datasetMetadata: pin.datasetMetadata }
-                            : {}),
-                        purpose: pin.purpose || pin.description || pin.name,
-                        version: pin.version,
-                        hash: compiled.statementHash,
-                        params: (pin.params || []).map(({ name, type, required, default: defaultValue, allowedValues, min, max }) => ({
-                            name,
-                            type,
-                            required,
-                            ...(defaultValue !== undefined ? { default: defaultValue } : {}),
-                            ...(allowedValues ? { allowedValues } : {}),
-                            ...(min !== undefined ? { min } : {}),
-                            ...(max !== undefined ? { max } : {})
-                        })),
-                        columns: reportingColumns(pin.name, compiled.statementHash, pin.testedColumns || []),
-                        testedAt: pin.testedAt || null
-                    })
-                } catch {
-                    /* Invalid pins cannot become dashboard sources. */
-                }
+                yield { key, specialist, bindingIndex, pin }
             }
-        })
+        }
+    }
+}
+function describeSource({ key, specialist, bindingIndex, pin }) {
+    try {
+        const compiled = compilePinned(pin)
+        return {
+            key,
+            specialist: specialist.name,
+            bindingIndex,
+            name: pin.name,
+            ...(specialist.dashboardDataset === true
+                ? { displayName: pin.purpose + ' · v' + pin.version, datasetMetadata: pin.datasetMetadata }
+                : {}),
+            purpose: pin.purpose || pin.description || pin.name,
+            version: pin.version,
+            hash: compiled.statementHash,
+            params: (pin.params || []).map(({ name, type, required, default: defaultValue, allowedValues, min, max }) => ({
+                name,
+                type,
+                required,
+                ...(defaultValue !== undefined ? { default: defaultValue } : {}),
+                ...(allowedValues ? { allowedValues } : {}),
+                ...(min !== undefined ? { min } : {}),
+                ...(max !== undefined ? { max } : {})
+            })),
+            columns: reportingColumns(pin.name, compiled.statementHash, pin.testedColumns || []),
+            testedAt: pin.testedAt || null
+        }
+    } catch {
+        // Invalid pins cannot become dashboard sources.
+        return null
+    }
+}
+export function catalog(record) {
+    return Array.from(sourceCandidates(record), describeSource).filter(Boolean)
+}
+
+// Full source discovery can involve megabytes of SQL. Let health checks,
+// cancellation and other requests run between batches, even for invalid pins.
+export async function catalogAsync(record, { keys, requireColumns = false } = {}) {
+    const items = []
+    let lastYield = performance.now()
+    let batchSize = 0
+    for (const candidate of sourceCandidates(record, keys)) {
+        const item = describeSource(candidate)
+        if (item && (!requireColumns || namedColumns(item).length)) items.push(item)
+        if (++batchSize >= 32 || performance.now() - lastYield >= 12) {
+            batchSize = 0
+            await yieldToServer()
+            lastYield = performance.now()
+        }
     }
     return items
 }
@@ -100,14 +130,11 @@ export function eligibleCardSources(record) {
     return catalog(record).filter((item) => namedColumns(item).length > 0)
 }
 export function sourceFor(record, key) {
-    const item = catalog(record).find((p) => p.key === key)
-    if (!item) fail('This tested source is no longer available. Select and test the source again.', 409)
-    const specialist = record.specialists.find((s) => s.name === item.specialist)
-    const binding = [...(specialist.modules || []), ...(specialist.mcpServers || [])][item.bindingIndex]
-    const pin = parsePinnedQueries(binding.inputs.pinnedQueries).find(
-        (p) => p.name === item.name && `${specialist.name}:${item.bindingIndex}:${p.id}` === key
-    )
-    return { item, pin }
+    for (const candidate of sourceCandidates(record, [key])) {
+        const item = describeSource(candidate)
+        if (item) return { item, pin: candidate.pin }
+    }
+    fail('This tested source is no longer available. Select and test the source again.', 409)
 }
 const safePath = (value) =>
     typeof value === 'string' && value.length <= 300 && value.split('.').every((part) => /^[A-Za-z0-9_]+$/.test(part) && safeField(part))

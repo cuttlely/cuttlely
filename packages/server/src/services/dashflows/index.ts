@@ -16,7 +16,7 @@ export async function sources(name: string, workspace: string, actor?: string) {
     if (isUpload(name)) return { harness: name, sources: [(await openUpload(workspace, actor, name)).item] }
     const record = await withDatasetVersions(await harnessesService.getHarness(name, workspace), workspace)
     const mod = await runtime()
-    return { harness: name, sources: mod.catalog(record) }
+    return { harness: name, sources: await mod.catalogAsync(record) }
 }
 
 async function uploadedSnapshot(definition: any, workspace: string, actor?: string) {
@@ -34,7 +34,8 @@ async function checkedDashboard(input: unknown, workspace: string, previous?: un
     const mod = await runtime()
     const definition = mod.validateDefinition(input)
     const record = await withDatasetVersions(await harnessesService.getHarness(definition.harness, workspace), workspace, definition.cards)
-    const items = mod.catalog(record)
+    const keys = definition.cards.flatMap((card: any) => (card.lookup ? [card.source, card.lookup.source] : [card.source]))
+    const items = await mod.catalogAsync(record, { keys })
     const read = designReader(mod, record)
     // Recheck current pins and arguments. Only unchanged dynamic bindings may
     // reuse the previous validation instead of executing SQL to discover columns.

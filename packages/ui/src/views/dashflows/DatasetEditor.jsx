@@ -5,6 +5,7 @@ import { Alert, Button, MenuItem, TextField } from '@mui/material'
 import client from '@/api/client'
 import { useConfig } from '@/store/context/ConfigContext'
 import SqlConnectionHelp from './SqlConnectionHelp'
+import { DASHFLOW_QUERY_TIMEOUT_MS } from './requestLimits'
 import { connectionName, sourceHelp } from './sqlSources'
 import AiProposalProgress from './AiProposalProgress'
 import SourceTable from './SourceTable'
@@ -97,7 +98,7 @@ function DatasetForm({ harness }) {
                     params: JSON.parse(paramsText),
                     sampleValues: JSON.parse(sampleText)
                 },
-                { timeout: 240000 }
+                { timeout: DASHFLOW_QUERY_TIMEOUT_MS }
             )
             if (save) {
                 setForm({ ...form, datasetId: data.datasetId, baseVersion: data.version })
