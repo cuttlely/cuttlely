@@ -413,6 +413,8 @@ Answer table sorting: `packages/chat-widget/src/tables.js` owns the shared row-i
 
 ## Dashflows
 
+-   [Your first dashboard on the canvas](../../docs/how-to/dashflows-tutorials.md#your-first-dashboard-on-the-canvas) links to the narrated `website/public/media/grasp/visual-canvas.mp4` and captions. With the UI running locally, set `DASHFLOW_UI_PORT` to its port and run `GRASP_STUDIO=1 node scripts/live-e2e/dashflows-chromata.mjs` for the visual workflow with synthetic data and in-memory SQLite. Omit `GRASP_STUDIO` to exercise advanced authoring.
+
 -   `packages/ui/src/utils/newNodeDefaults.js` enables team SQL datasets when placing a new PostgreSQL MCP node on a harness. `postgresPanel.js` exposes the current switch on older nodes without changing saved grants. `sqlSources.js` groups approved tables by name while retaining each node ID. The server checks each workspace credential and table selection before reading metadata.
 
 -   `packages/ui/src/views/dashflows/reportStarters.js` defines renewal risk, past churn and action reports. Its tests cover source selection, date boundaries and preview help. `scripts/live-e2e/dashflows-chromata.mjs` exercises retry after a simulated outage.
