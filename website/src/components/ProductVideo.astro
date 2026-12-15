@@ -3,8 +3,8 @@ import { releaseVersion } from '../../scripts/release-version.mjs'
 import path from 'node:path'
 import { demoLibrary } from '../data/product-content.mjs'
 import { mediaUrl as versionedMedia } from '../../scripts/media-version.mjs'
-interface Props { demoId: keyof typeof demoLibrary; prefix?: string }
-const { demoId, prefix = 'watch' } = Astro.props
+interface Props { demoId: keyof typeof demoLibrary; prefix?: string; featured?: boolean }
+const { demoId, prefix = 'watch', featured = false } = Astro.props
 const demo = demoLibrary[demoId]
 const [major, minor, patch] = releaseVersion().split('.').map(Number)
 const preview = major === 2 && minor === 1 && patch < 3
@@ -13,6 +13,7 @@ const mediaUrl = (value: string) => versionedMedia(value, path.resolve(process.c
 ---
 
 <article class="cl-learning-video" id={id} data-demo-id={demoId}>
+    {featured && <h2 class="canvas-heading">{demo.title}</h2>}
     <div class="cl-video-stage">
         <video class="cl-demo-video" data-demo-video controls muted loop playsinline preload="none" width="1280" height="720" poster={mediaUrl(demo.poster)} aria-label={demo.title} aria-describedby={`${id}-summary`}>
             <source src={mediaUrl(demo.file)} type="video/mp4" />
@@ -24,11 +25,36 @@ const mediaUrl = (value: string) => versionedMedia(value, path.resolve(process.c
     </div>
     <div class="cl-learning-video-copy">
         <p class="cl-note">{demo.file.startsWith('/media/grasp/') ? (preview ? '2.1.3 preview · Sample data · AI narration' : 'Sample data · AI narration') : 'Cuttlely walkthrough'}{'duration' in demo ? ` · ${demo.duration}` : ''}</p>
-        <h3>{demo.title}</h3>
-        <p id={`${id}-summary`}>{demo.summary}</p>
+        {!featured && <h3>{demo.title}</h3>}
+        <p class:list={{"sr-only": featured}} id={`${id}-summary`}>{demo.summary}</p>
         <div class="cl-resource-links">
             <a href={mediaUrl(demo.file)}>Open video file <span aria-hidden="true">↗</span></a>
             <a href={demo.guide}>Follow the tutorial <span aria-hidden="true">→</span></a>
         </div>
     </div>
 </article>
+<style>
+    [data-demo-id="visual-canvas"] .cl-video-stage { aspect-ratio: 8/5; }
+    .canvas-heading {
+        margin: 0;
+        padding: 1.15rem 6rem 1.15rem 1.3rem;
+        font: 650 clamp(1rem, 1.5vw, 1.25rem)/1.2 var(--cuttlely-font-display);
+        letter-spacing: -.02em;
+    }
+    #hero-visual-canvas {
+        background: #13152e;
+        --sl-color-gray-3: #c8cde3;
+        border: 1px solid #3f476e;
+        box-shadow: 0 1.6rem 3rem -1.4rem #030e3159;
+    }
+    #hero-visual-canvas .canvas-heading { color: #f5f6ff; }
+    #hero-visual-canvas .cl-learning-video-copy { padding: .9rem 1.3rem 1.1rem; gap: .5rem; }
+    #hero-visual-canvas .cl-note { margin: 0; font-size: .83rem; }
+    #hero-visual-canvas a { color: #91e9dd; font-size: .88rem; }
+    #hero-visual-canvas button { background: #86f0da; color: #13152e; width: 3.75rem; height: 3.75rem; }
+    #hero-visual-canvas button:hover { background: #b5fff3; }
+    @media (max-width: 23rem) {
+        .canvas-heading { padding-inline: .55rem 4.2rem; font-size: .89rem; }
+        #hero-visual-canvas button { width: 2.75rem; height: 2.75rem; }
+    }
+</style>

@@ -4,9 +4,15 @@ Agentic Business Intelligence. Where intelligence becomes insight.
 
 GRASP is part of CUTTLELY, the Native Agentic Application Platform. Its visual personality is **Insightful, actionable**.
 
-## Cuttlely 2.1
+## Cuttlely 2.2
 
-Analyze business data with specialists, tables, charts and exports. Dashflows is on by default. Administrators manage it under **Server Settings → Advanced**. An existing explicit off setting stays off.
+Ask a business question on the visual canvas, check the result and decide who can see it. [Try the renewal exercise](../how-to/dashflows-tutorials.md#check-the-renewal-total) or [start with a spreadsheet](../how-to/dashflows-tutorials.md#try-the-sample-file).
+
+![Reading view with six renewals worth $3.2m, monthly exposure, a regional chart and the next action for each account](../images/grasp-reading-view.png)
+
+*In this sample, the largest renewal and the most urgent call belong to different accounts.*
+
+Dashflows is on by default. Administrators manage it under **Server Settings → Advanced**. An existing explicit off setting stays off.
 
 ## What this domain brings
 
@@ -52,13 +58,20 @@ Bring an analyst, scoped database access and clear presentation together. Explor
 
 ## Watch demonstrations
 
-Watch a database analyst answer a question and a shared application present the result as a table. Explore the illustrated dashboard guide for Dashflows.
+[Watch the visual canvas walkthrough](../../website/public/media/grasp/visual-canvas.mp4) · [English captions](../../website/public/media/grasp/visual-canvas.vtt)
 
--   [Watch an agent team answer from data](https://cuttlely.com/learn/#watch-harnesses) — Harness Prime routes a bakery question to an analyst using the selected database tables.
-
--   [Share and embed an application](https://cuttlely.com/learn/#watch-share-and-embed) — Open a shared chat and an embedded widget, then inspect a returned answer table.
+-   [Build a guided renewal dashboard](https://cuttlely.com/learn/#watch-renewal-review)
+-   [Investigate a risk](https://cuttlely.com/learn/#watch-investigate)
+-   [Bring a spreadsheet](https://cuttlely.com/learn/#watch-file-dashboard)
+-   [Design cards by prompt](https://cuttlely.com/learn/#watch-prompt-dashboard)
 
 ## Start with a tutorial
+
+### Decide who to call first
+
+1. In **Grasp → Open Dashflows**, check the workspace source. Ask for renewals due in the next 30 days, risk by region and next steps.
+2. Compare total renewal ACV with the high and critical deals. In **Inspect evidence**, expand **Calculation and inputs** and check the supporting records.
+3. Close the panel and choose **Preview**. Before sharing, [check the audience and displayed fields](../how-to/dashflows.md#sharing-a-snapshot).
 
 ### Answer a question from selected business tables
 
