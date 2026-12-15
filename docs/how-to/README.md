@@ -2,7 +2,7 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
-## Upcoming · New in 2.3.0
+## New in 2.3.0
 
 [Start a sales review](./dashflows-tutorials.md#lead-a-renewal-review), inspect the evidence and [copy a meeting brief](./dashflows.md#prepare-for-a-meeting). Workspace owners can [choose a Grasp AI designer](./dashflows.md#choose-a-workspace-ai-designer).
 
