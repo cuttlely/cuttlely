@@ -319,10 +319,13 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
     const [record, setRecord] = useState(null)
     const [definition, setDefinition] = useState(blank)
     const caps = record?.can
-    const editable = !published && !definition.archived && (caps ? !!caps.edit : designer)
-    const mayRefresh = !published && !definition.archived && (caps ? !!caps.refresh : designer)
-    const mayArchive = caps ? (definition.visibility === 'personal' ? !!caps.manageAccess : !!caps.publish) : canPublish
-    const mayTransfer = definition.visibility === 'personal' ? !!caps?.manageAccess : hasPermission('dashflows:manage')
+    const unsaved = !id
+    const editable = !published && !definition.archived && (unsaved ? designer : !!caps?.edit)
+    const mayRefresh = !published && !definition.archived && (unsaved ? designer : !!caps?.refresh)
+    const mayPublish = unsaved ? canPublish : !!caps?.publish
+    const mayShare = unsaved ? canShare : !!caps?.publish
+    const mayArchive = unsaved ? canPublish : definition.visibility === 'personal' ? !!caps?.manageAccess : !!caps?.publish
+    const mayTransfer = unsaved ? hasPermission('dashflows:manage') : !!caps?.manageAccess
     const [dashboards, setDashboards] = useState([])
     const [harnesses, setHarnesses] = useState([])
     const [sources, setSources] = useState([])
@@ -447,7 +450,12 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
             setSamples(new Map())
             setViewKey(null)
             setFilters({})
-            setPublishPublic(canShare && !value.definition.audience && !!value.publicToken)
+            setPublishPublic(
+                (value.id ? !!value.can?.publish : canShare) &&
+                    value.definition?.visibility !== 'personal' &&
+                    !value.definition.audience &&
+                    !!value.publicToken
+            )
             setDefinition(value.definition)
             const pipeline = value.definition.cards.find((card) => card.source.endsWith(':pq_pipeline_window'))
             if (pipeline) {
@@ -1129,7 +1137,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                                 {saving ? 'Saving…' : loadOnSave ? 'Save & load data' : 'Save draft'}
                             </Button>
                         )}
-                        {canPublish && !definition.archived && definition.visibility !== 'personal' && (
+                        {mayPublish && !definition.archived && definition.visibility !== 'personal' && (
                             <Button
                                 variant='contained'
                                 disabled={!id || busy || record?.refreshing || (!record?.published && (dirty || !record?.snapshot))}
@@ -1216,7 +1224,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                         {definition.archived ? 'Restore dashboard' : 'Archive dashboard'}
                     </MenuItem>
                 )}
-                {editable && canPublish && definition.visibility !== 'personal' && (
+                {editable && mayPublish && definition.visibility !== 'personal' && (
                     <MenuItem disabled={busy} onClick={() => setScoping(true)}>
                         Publication audience
                     </MenuItem>
@@ -2554,7 +2562,9 @@ export function DashFlowsEnabled({ published = false, publicLink = false }) {
                         onChange={(e) => setPublishPublic(e.target.value === 'public')}
                     >
                         <MenuItem value='team'>Signed-in team only</MenuItem>
-                        {canShare && !definition.audience && <MenuItem value='public'>Anyone with the public link</MenuItem>}
+                        {mayShare && !definition.audience && definition.visibility !== 'personal' && (
+                            <MenuItem value='public'>Anyone with the public link</MenuItem>
+                        )}
                     </TextField>
                     {publishPublic && (
                         <Alert severity='warning'>

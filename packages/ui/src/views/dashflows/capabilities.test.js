@@ -121,6 +121,48 @@ it('shows a view-only member no edit controls on a team dashboard', async () => 
     expect(screen.queryByRole('menuitem', { name: 'Archive dashboard' })).toBeNull()
 })
 
+it('follows can for team transfer and publish even when the role grants differ', async () => {
+    mockGrants = ['dashflows:view', 'dashflows:publish', 'dashflows:manage', 'dashflows:share-public', 'chatflows:update']
+    mockGet.mockImplementation(async (url) => {
+        if (url === '/dashflows/team-board')
+            return { data: { ...team, can: { view: true, edit: false, refresh: false, publish: false, manageAccess: false } } }
+        if (url === '/dashflows/sources/Analyst') return { data: { sources: [] } }
+        if (url === '/dashflows/sources') return { data: [] }
+        if (url === '/dashflows') return { data: [] }
+        return { data: team }
+    })
+    open('/dashflows/team-board')
+    expect(await screen.findByRole('heading', { name: 'Team dashboard' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Publish/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'More dashboard actions' }))
+    expect(screen.queryByRole('menuitem', { name: 'Transfer ownership' })).toBeNull()
+})
+
+it('shows team transfer and publish when can allows them', async () => {
+    mockGet.mockImplementation(async (url) => {
+        if (url === '/dashflows/team-board')
+            return {
+                data: {
+                    ...team,
+                    snapshot: { id: 'stored', cards: [] },
+                    can: { view: true, edit: true, refresh: true, publish: true, manageAccess: true }
+                }
+            }
+        if (url === '/dashflows/sources/Analyst') return { data: { sources: [] } }
+        if (url === '/dashflows/sources') return { data: [] }
+        if (url === '/dashflows') return { data: [] }
+        return { data: team }
+    })
+    open('/dashflows/team-board')
+    const publish = await screen.findByRole('button', { name: /Publish/ })
+    expect(publish).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'More dashboard actions' }))
+    expect(screen.getByRole('menuitem', { name: 'Transfer ownership' })).toBeTruthy()
+    fireEvent.click(publish)
+    fireEvent.mouseDown(await screen.findByRole('combobox', { name: 'Audience' }))
+    expect(await screen.findByRole('option', { name: 'Anyone with the public link' })).toBeTruthy()
+})
+
 it('keeps a personal-dashboard viewer on the list instead of team publications', async () => {
     open('/dashflows', DashFlows)
     expect(await screen.findByRole('heading', { name: 'Untitled dashboard' })).toBeTruthy()

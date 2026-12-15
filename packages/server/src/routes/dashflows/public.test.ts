@@ -6,6 +6,7 @@ const publication = {
     snapshot: { cards: [{ rows: [{ account_id: accountId, account_name: 'Synthetic company' }] }] }
 }
 const store = {
+    publicAccess: jest.fn(() => ({ id: 'demo', workspace: 'team-a', owner: 'owner', visibility: 'team' })),
     publicView: jest.fn(() => ({ workspace: 'team-a', owner: 'owner', publication })),
     reservePublicReport: jest.fn(() => 'slot'),
     attachPublicReport: jest.fn(),
@@ -36,6 +37,7 @@ jest.mock('../../settings/runs', () => ({
     isShuttingDown: () => false,
     trackBackgroundRun: (p: Promise<any>) => p
 }))
+import harnesses from '../../services/harnesses'
 import router, { hasPublishedAccount } from './public'
 const server = express()
     .use(express.json())
@@ -90,6 +92,21 @@ it('rechecks publisher permissions and restricts result reads to this public lin
     })
     await request(server).get('/public/token/reports/report-one').expect(404)
 })
+it('hides a personal public token before the publication or harness is loaded', async () => {
+    store.publicAccess.mockReturnValue({ id: 'demo', workspace: 'team-a', owner: 'owner', visibility: 'personal' })
+    try {
+        await request(server).get('/public/token').expect(404)
+        await request(server).post(`/public/token/accounts/${accountId}/report`).expect(404)
+        await request(server).get('/public/token/reports/report-one').expect(404)
+        expect(store.publicView).not.toHaveBeenCalled()
+        expect(harnesses.getHarness).not.toHaveBeenCalled()
+        expect(start).not.toHaveBeenCalled()
+        expect(result).not.toHaveBeenCalled()
+    } finally {
+        store.publicAccess.mockReturnValue({ id: 'demo', workspace: 'team-a', owner: 'owner', visibility: 'team' })
+    }
+})
+
 it('only recognizes valid IDs in bounded published evidence rows', () => {
     expect(
         hasPublishedAccount({ cards: [{ evidenceRows: [{ deal_details: JSON.stringify([{ account_id: accountId }]) }] }] }, accountId)

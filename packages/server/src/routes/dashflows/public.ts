@@ -17,10 +17,18 @@ router.use((_req, res, next) => {
     next()
 })
 const action =
-    (fn: (req: Request, res: Response, store: any, view: any) => Promise<unknown>) =>
+    (kind: 'view' | 'report', fn: (req: Request, res: Response, store: any, view: any) => Promise<unknown>) =>
     async (req: Request, res: Response, next: NextFunction) => {
         try {
             const store = (await runtime()).dashStore()
+            if (typeof store.publicAccess !== 'function') throw new AppError(404, 'Public dashboard not found.')
+            const meta = await store.publicAccess(req.params.token)
+            const subject = { workspace: meta.workspace, owner: meta.owner, visibility: meta.visibility || 'team' }
+            const decision =
+                kind === 'view'
+                    ? await authorizeDashboard(null, { ...subject, publicLink: true }, 'view')
+                    : await authorizeDashboard({ id: meta.owner, workspaceId: meta.workspace }, { ...subject, publicReport: true }, 'edit')
+            if (!decision.allowed) throw new AppError(decision.status, decision.message)
             const view = await store.publicView(req.params.token)
             await harnessesService.getHarness(view.publication.definition.harness, view.workspace)
             await fn(req, res, store, view)
@@ -38,23 +46,6 @@ const action =
             )
         }
     }
-const publicationSubject = (view: any) => ({
-    workspace: view.workspace,
-    owner: view.owner,
-    visibility: view.publication?.definition?.visibility || 'team'
-})
-const readPublic = async (view: any) => {
-    const decision = await authorizeDashboard(null, { ...publicationSubject(view), publicLink: true }, 'view')
-    if (!decision.allowed) throw new AppError(decision.status, decision.message)
-}
-const reportAccess = async (view: any) => {
-    const decision = await authorizeDashboard(
-        { id: view.owner, workspaceId: view.workspace },
-        { ...publicationSubject(view), publicReport: true },
-        'edit'
-    )
-    if (!decision.allowed) throw new AppError(403, 'Report access revoked.')
-}
 export function hasPublishedAccount(snapshot: any, id: string): boolean {
     if (!/^001[A-Za-z0-9]{15}$/.test(id)) return false
     const unpack = (v: any) => {
@@ -77,17 +68,13 @@ export function hasPublishedAccount(snapshot: any, id: string): boolean {
 router.get(
     '/:token',
     harnessRunRateLimit('read'),
-    action(async (_req, res, _store, view) => {
-        await readPublic(view)
-        return res.json(view.publication)
-    })
+    action('view', async (_req, res, _store, view) => res.json(view.publication))
 )
 router.post(
     '/:token/accounts/:accountId/report',
     harnessRunRateLimit('start', 3),
-    action(async (req, res, store, view) => {
+    action('report', async (req, res, store, view) => {
         if (isDraining() || isShuttingDown()) throw new AppError(503, 'Restarting.')
-        await reportAccess(view)
         if (!hasPublishedAccount(view.publication.snapshot, req.params.accountId)) throw new AppError(404, 'Account not published.')
         const slot = await store.reservePublicReport(req.params.token)
         const started = await harnessesService.startBackgroundRun(
@@ -104,8 +91,7 @@ router.post(
 router.get(
     '/:token/reports/:runId',
     harnessRunRateLimit('read'),
-    action(async (req, res, store, view) => {
-        await reportAccess(view)
+    action('report', async (req, res, store, view) => {
         if (!(await store.hasPublicReport(req.params.token, req.params.runId))) throw new AppError(404, 'Report not published.')
         const result = await harnessesService.getRunResult(view.publication.definition.harness, req.params.runId, view.workspace)
         return res.json({

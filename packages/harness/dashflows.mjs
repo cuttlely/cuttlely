@@ -1074,7 +1074,8 @@ function sqliteDashStore(file) {
         listPublications(workspace, actor) {
             return db
                 .prepare(
-                    `SELECT id,json_extract(published,'$.definition.title') AS title,json_extract(published,'$.publishedAt') AS publishedAt
+                    `SELECT id, owner, json_extract(published,'$.definition.title') AS title, json_extract(published,'$.publishedAt') AS publishedAt,
+                COALESCE(json_extract(definition, '$.visibility'), json_extract(published, '$.definition.visibility'), 'team') AS visibility
                 FROM dash_flow WHERE workspace=? AND published IS NOT NULL AND (
                 json_type(published,'$.definition.audience') IS NULL OR EXISTS (SELECT 1 FROM json_each(published,'$.definition.audience.readers') r
                 WHERE json_extract(r.value,'$.userId')=?)) ORDER BY rowid DESC`
@@ -1117,6 +1118,17 @@ function sqliteDashStore(file) {
             const row = rowFor(id, workspace)
             if (!row.published) fail('This dashboard is not published.', 404)
             return { id, ...JSON.parse(row.published) }
+        },
+        publicAccess(token) {
+            if (!/^[a-f0-9-]{36}$/.test(token || '')) fail('Public dashboard not found.', 404)
+            const row = db
+                .prepare(
+                    `SELECT id, workspace, owner, COALESCE(json_extract(definition, '$.visibility'), json_extract(published, '$.definition.visibility'), 'team') AS visibility
+                FROM dash_flow WHERE json_extract(published, '$.publicToken')=?`
+                )
+                .get(token)
+            if (!row) fail('Public dashboard not found.', 404)
+            return { id: row.id, workspace: row.workspace, owner: row.owner, visibility: row.visibility || 'team' }
         },
         publicView(token) {
             if (!/^[a-f0-9-]{36}$/.test(token || '')) fail('Public dashboard not found.', 404)

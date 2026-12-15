@@ -62,8 +62,10 @@ jest.mock('reactflow', () => ({
     Controls: () => null
 }))
 
+const designerCan = { view: true, edit: true, refresh: true, publish: true, manageAccess: true }
 const mockDashboard = {
     id: 'renewals',
+    can: designerCan,
     definition: {
         title: 'Renewal dashboard',
         harness: '',
@@ -79,6 +81,7 @@ const mockLayout = {
 }
 const mockImported = {
     id: 'imported',
+    can: designerCan,
     definition: {
         title: mockLayout.title,
         harness: 'Destination',

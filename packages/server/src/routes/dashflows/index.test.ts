@@ -42,7 +42,9 @@ const store = {
         })
     ),
     transferOwner: jest.fn(),
-    listPublications: jest.fn(() => []),
+    listPublications: jest.fn(
+        (): Array<{ id: string; owner?: string | null; title?: string; publishedAt?: string; visibility?: string }> => []
+    ),
     status: jest.fn(() => ({ refreshing: true, refreshProgress: { phase: 'views', completed: 12, total: 20 } })),
     cancel: jest.fn(() => ({ refreshing: false, refreshProgress: { status: 'cancelled' } })),
     published,
@@ -238,6 +240,19 @@ it('separates design, publication and export grants for native roles', async () 
                 .send({ revision: 1 })
         ).status
     ).toBe(200)
+})
+
+it('hides a legacy personal publication from a team viewer', async () => {
+    store.listPublications.mockReturnValueOnce([
+        { id: 'legacy', owner: 'publisher', title: 'Private draft', publishedAt: '2026-01-01T00:00:00.000Z', visibility: 'personal' },
+        { id: 'shared', owner: 'publisher', title: 'Shared', publishedAt: '2026-01-02T00:00:00.000Z', visibility: 'team' }
+    ])
+    const res = await request(app(viewer)).get('/dashflows/publications')
+    expect(res.status).toBe(200)
+    expect(res.body.map((row: { id: string }) => row.id)).toEqual(['shared'])
+    expect(JSON.stringify(res.body)).not.toContain('publisher')
+    expect(JSON.stringify(res.body)).not.toContain('Private draft')
+    expect(res.body[0].can).toMatchObject({ view: true, publish: false })
 })
 
 it('lets viewers discover frozen publications under their authenticated team and identity', async () => {

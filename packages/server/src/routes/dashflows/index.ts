@@ -101,7 +101,19 @@ router.get(
     view,
     action(async (req, res, ws) => {
         if (req.user?.apiKeyId) throw new AppError(403, 'Sign in to browse team publications.')
-        return res.json(await (await runtime()).dashStore().listPublications(ws, req.user!.id))
+        const actor = actorFrom(req)
+        const rows = await (await runtime()).dashStore().listPublications(ws, req.user!.id)
+        const visible = []
+        for (const row of rows as Array<{ owner?: string | null; visibility?: string }>) {
+            const personal = row.visibility === 'personal'
+            const subject = { workspace: ws, owner: row.owner ?? null, visibility: personal ? 'personal' : 'team' }
+            const viewDecision = await authorizeDashboard(actor, subject, 'view')
+            const manageDecision = personal ? await authorizeDashboard(actor, subject, 'manage-access') : { allowed: false }
+            if (personal ? !viewDecision.allowed && !manageDecision.allowed : !viewDecision.allowed) continue
+            const { owner: _owner, visibility: _visibility, ...listed } = row
+            visible.push({ ...listed, can: await dashboardCapabilities(actor, subject) })
+        }
+        return res.json(visible)
     })
 )
 const sqlAuthor = guardDashboard('sql')

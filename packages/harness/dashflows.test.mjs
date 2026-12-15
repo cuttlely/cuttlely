@@ -528,6 +528,14 @@ backendTest('an edit keeps the creator as owner, records the last editor, and re
     const view = await store.publicView(published.publicToken)
     assert.equal(view.owner, 'creator-1')
     assert.equal('lastEditor' in view, false)
+    const access = await store.publicAccess(published.publicToken)
+    assert.deepEqual(access, { id: created.id, workspace: 'team-a', owner: 'creator-1', visibility: 'team' })
+    const listed = await store.listPublications('team-a', 'creator-1')
+    assert.equal(
+        listed.some((row) => row.id === created.id && row.owner === 'creator-1' && row.visibility === 'team' && row.title),
+        true
+    )
+    assert.equal(JSON.stringify(listed).includes('refreshed'), false)
 })
 test('sqlite backfill copies owner into last_editor on an old schema row', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dashflow-old-'))

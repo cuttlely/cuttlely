@@ -223,7 +223,8 @@ function postgresDashStore(source) {
         },
         async listPublications(workspace, actor) {
             return query(
-                `SELECT id,published::jsonb#>>'{definition,title}' AS title,published::jsonb->>'publishedAt' AS "publishedAt"
+                `SELECT id, owner, published::jsonb#>>'{definition,title}' AS title, published::jsonb->>'publishedAt' AS "publishedAt",
+                COALESCE(definition::jsonb->>'visibility', published::jsonb#>>'{definition,visibility}', 'team') AS visibility
                 FROM ${S}.dash_flow WHERE workspace=$1 AND published IS NOT NULL AND (
                 published::jsonb#>'{definition,audience}' IS NULL OR EXISTS (SELECT 1 FROM jsonb_array_elements(published::jsonb#>'{definition,audience,readers}') r
                 WHERE r->>'userId'=$2)) ORDER BY seq DESC`,
@@ -268,6 +269,16 @@ function postgresDashStore(source) {
             const row = await rowFor(query, id, workspace)
             if (!row.published) fail('This dashboard is not published.', 404)
             return { id, ...JSON.parse(row.published) }
+        },
+        async publicAccess(token) {
+            if (!/^[a-f0-9-]{36}$/.test(token || '')) fail('Public dashboard not found.', 404)
+            const [row] = await query(
+                `SELECT id, workspace, owner, COALESCE(definition::jsonb->>'visibility', published::jsonb#>>'{definition,visibility}', 'team') AS visibility
+                FROM ${S}.dash_flow WHERE published IS NOT NULL AND (published::jsonb->>'publicToken')=$1 LIMIT 1`,
+                [token]
+            )
+            if (!row) fail('Public dashboard not found.', 404)
+            return { id: row.id, workspace: row.workspace, owner: row.owner, visibility: row.visibility || 'team' }
         },
         async publicView(token) {
             if (!/^[a-f0-9-]{36}$/.test(token || '')) fail('Public dashboard not found.', 404)
