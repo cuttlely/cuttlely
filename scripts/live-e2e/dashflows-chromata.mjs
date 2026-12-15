@@ -298,6 +298,19 @@ await page.route('**/api/v1/**', async (route) => {
     return route.fulfill({ json })
 })
 const baseUrl = 'http://127.0.0.1:' + (process.env.DASHFLOW_UI_PORT || 4256) + '/dashflows'
+async function checkCanvasEvidence() {
+    const panel = page.locator('.df-evidence-panel')
+    await page.locator('.df-card .df-evidence').click({ timeout: 5000 })
+    // A drawer behind the full-screen canvas can still pass a visibility assertion.
+    await panel.getByText('Calculation and inputs').click({ timeout: 5000 })
+    await panel.getByText('6 input rows for this selection').waitFor()
+    // The panel owns its width. A second, narrower drawer can hide Close
+    // even when Playwright can auto-scroll to click it.
+    const paper = page.locator('.MuiDrawer-paper').filter({ has: panel })
+    assert.equal(await paper.evaluate((el) => el.scrollWidth > el.clientWidth + 1), false, 'Evidence must fit the drawer')
+    await panel.getByRole('button', { name: 'Close' }).click({ timeout: 5000 })
+    await panel.waitFor({ state: 'hidden' })
+}
 async function visualJourney() {
     page.setDefaultTimeout(45000)
     await page.goto(baseUrl)
@@ -332,6 +345,7 @@ async function visualJourney() {
     assert.ok(draft.definition.cards[0].x > 0)
     assert.deepEqual(writes, ['/dashflows', '/dashflows/' + draft.id + '/refresh'])
     await page.locator('.df-card .df-evidence').waitFor()
+    if (!output) await checkCanvasEvidence()
     await beat('donut', 'The answer is saved privately. Check the numbers by opening evidence.')
     await wait(3600)
     await page.locator('.vs-top button[aria-label=Undo]').click()
@@ -339,6 +353,7 @@ async function visualJourney() {
     await button('Redo').click()
     await page.locator('.df-card').waitFor()
     await button('Preview').click()
+    if (!output) await checkCanvasEvidence()
     await button('Edit dashboard').click()
     await wait(900)
     await button('Publish').click()
@@ -369,6 +384,7 @@ async function visualJourney() {
     await page.locator('.df-card .df-evidence').waitFor()
     await page.setViewportSize({ width: 390, height: 844 })
     await page.locator('.vs-stack .df-card').waitFor()
+    if (!output) await checkCanvasEvidence()
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false)
     await page.goto(link)
     await page.locator('.df-card').waitFor()
@@ -401,7 +417,7 @@ async function visualJourney() {
     }
     assert.deepEqual(errors, [])
     process.stdout.write(
-        'Passed canvas drop, fallback retry, private autosave, undo, redo, preview, audiences, public display projection, reload, narrow view and five-card discovery.'
+        'Passed canvas drop, evidence controls in edit, preview and mobile, fallback retry, private autosave, undo, redo, preview, audiences, public display projection, reload, narrow view and five-card discovery.'
     )
 }
 try {
