@@ -16,7 +16,7 @@ const store = {
         owner: 'owner',
         visibility: 'team'
     })),
-    publicView: jest.fn(() => ({ workspace: 'team-a', owner: 'owner', publication })),
+    publicView: jest.fn((): PublicView => ({ workspace: 'team-a', owner: 'owner', publication })),
     reservePublicReport: jest.fn(() => 'slot'),
     attachPublicReport: jest.fn(),
     hasPublicReport: jest.fn(() => true)
@@ -28,11 +28,36 @@ const result = jest.fn(async () => ({
     result: { text: 'Synthetic health', privateMetadata: 'not public' }
 }))
 const access = jest.fn(async () => ({ owner: true, permissions: [] as string[] }))
-const projectDisplay = jest.fn(() => ({ publicMode: 'display', definition: { title: 'Visible' } }))
+type PublicPublication = {
+    definition: {
+        harness?: string
+        title?: string
+        visibility?: string
+        cards?: unknown[]
+    }
+    snapshot: {
+        refreshedAt?: string
+        cards: unknown[]
+    }
+    publicMode?: string
+    publicToken?: string
+    publishedAt?: string
+}
+type PublicView = {
+    workspace: string
+    owner: string
+    draftOnly?: string
+    publication: PublicPublication
+}
+const projectDisplay = jest.fn((_publication?: unknown) => ({
+    publicMode: 'display',
+    definition: { title: 'Visible' },
+    snapshot: { cards: [] as unknown[] }
+}))
 jest.mock('../../services/dashflows', () => ({
     runtime: async () => ({
         dashStore: () => store,
-        displayPublication: (...args: unknown[]) => projectDisplay(...args)
+        displayPublication: (publication: unknown) => projectDisplay(publication)
     })
 }))
 jest.mock('../../services/harnesses', () => ({
@@ -173,8 +198,9 @@ it('keeps a personal public link inside the teammate publication and answers 404
         definition: { title: 'Renewal', cards: [{ id: 'total', title: 'Total', kind: 'metric', valueField: 'amount' }] },
         snapshot: { cards: [{ cardId: 'total', rows: [{ amount: 10 }] }] }
     }
-    projectDisplay.mockImplementation((publication: typeof teammate) => {
-        expect(publication.snapshot.cards[0].rows[0].secret).toBe('hidden-row')
+    projectDisplay.mockImplementation((publication) => {
+        const body = publication as typeof teammate
+        expect(body.snapshot.cards[0].rows[0].secret).toBe('hidden-row')
         return projected
     })
     store.publicAccess.mockReturnValue({
@@ -204,7 +230,11 @@ it('keeps a personal public link inside the teammate publication and answers 404
         expect(store.publicView).toHaveBeenCalledTimes(1)
     } finally {
         projectDisplay.mockReset()
-        projectDisplay.mockImplementation(() => ({ publicMode: 'display', definition: { title: 'Visible' } }))
+        projectDisplay.mockImplementation(() => ({
+            publicMode: 'display',
+            definition: { title: 'Visible' },
+            snapshot: { cards: [] }
+        }))
         store.publicAccess.mockReturnValue({ id: 'demo', workspace: 'team-a', owner: 'owner', visibility: 'team' })
         store.publicView.mockReset()
         store.publicView.mockImplementation(() => ({ workspace: 'team-a', owner: 'owner', publication }))

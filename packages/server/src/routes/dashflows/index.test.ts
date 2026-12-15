@@ -27,7 +27,10 @@ const published = jest.fn(
     (
         _id: string,
         workspace: string
-    ): { definition?: { harness?: string; audience?: unknown }; snapshot?: { id?: string; secret?: string } } => {
+    ): {
+        definition?: { harness?: string; audience?: unknown; visibility?: string; title?: string; cards?: unknown[] }
+        snapshot?: { id?: string; secret?: string; cards?: unknown[] }
+    } => {
         if (workspace !== 'team-a') throw new AppError(404, 'Dashboard not found.')
         return { definition: { harness: 'synthetic-contract' }, snapshot: { id: 'stored-data' } }
     }

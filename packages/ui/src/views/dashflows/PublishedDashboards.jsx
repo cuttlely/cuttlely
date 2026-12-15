@@ -3,25 +3,30 @@ import { Link } from 'react-router-dom'
 import { Alert } from '@mui/material'
 import { IconLayoutDashboard, IconArrowUpRight } from '@tabler/icons-react'
 import client from '@/api/client'
+import { useAuth } from '@/hooks/useAuth'
 
 function personalBoards(rows) {
     return (Array.isArray(rows) ? rows : []).filter((row) => row?.definition?.visibility === 'personal' && row.can?.view)
 }
 
 export default function PublishedDashboards() {
+    const { hasPermission } = useAuth()
+    const canReadPublications = hasPermission('dashflows:view,chatflows:view')
     const [items, setItems] = useState(null)
     const [personal, setPersonal] = useState([])
     const [error, setError] = useState('')
     useEffect(() => {
         const controller = new AbortController()
-        client
-            .get('/dashflows/publications', { signal: controller.signal })
-            .then(({ data }) => {
-                if (!controller.signal.aborted) setItems(data)
-            })
-            .catch(() => {
-                if (!controller.signal.aborted) setError('Could not load team dashboards.')
-            })
+        if (!canReadPublications) setItems([])
+        else
+            client
+                .get('/dashflows/publications', { signal: controller.signal })
+                .then(({ data }) => {
+                    if (!controller.signal.aborted) setItems(data)
+                })
+                .catch(() => {
+                    if (!controller.signal.aborted) setError('Could not load team dashboards.')
+                })
         client
             .get('/dashflows', { signal: controller.signal })
             .then(({ data }) => {
@@ -31,7 +36,7 @@ export default function PublishedDashboards() {
                 if (!controller.signal.aborted) setPersonal([])
             })
         return () => controller.abort()
-    }, [])
+    }, [canReadPublications])
     return (
         <main className='df-root df-command df-library'>
             <div className='df-eyebrow'>

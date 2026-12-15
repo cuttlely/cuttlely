@@ -86,6 +86,7 @@ function open(path, view = DashFlowsEnabled) {
 beforeEach(() => {
     mockGrants = ['dashflows:view']
     mockPost.mockReset()
+    mockGet.mockReset()
     mockGet.mockImplementation(async (url) => {
         if (url === '/dashflows/mine') return { data: personal }
         if (url === '/dashflows/team-board') return { data: team }
@@ -258,7 +259,7 @@ it('hides the public link when publish is allowed and public share is not', asyn
     expect(screen.queryByRole('option', { name: 'Anyone with the public link' })).toBeNull()
 })
 
-it('keeps team publications for a view-only user and links their personal dashboards', async () => {
+function libraryRows() {
     mockGet.mockImplementation(async (url) => {
         if (url === '/dashflows/publications')
             return { data: [{ id: 'renewal', title: 'Renewal review', publishedAt: '2026-12-01T00:00:00.000Z' }] }
@@ -266,12 +267,43 @@ it('keeps team publications for a view-only user and links their personal dashbo
         if (url === '/dashflows/sources') return { data: [] }
         return { data: [] }
     })
+}
+
+it('keeps team publications for a view-only user and links their personal dashboards', async () => {
+    mockGrants = ['dashflows:view']
+    libraryRows()
     open('/dashflows', DashFlows)
     expect(await screen.findByRole('heading', { name: 'Team dashboards' })).toBeTruthy()
     expect(screen.getByRole('link', { name: /Renewal review/ }).getAttribute('href')).toBe('/dashboards/renewal')
     expect(mockGet).toHaveBeenCalledWith('/dashflows/publications')
     expect(screen.getByRole('link', { name: /My dashboard/ }).getAttribute('href')).toBe('/dashflows/mine')
     expect(screen.queryByRole('link', { name: /Team dashboard/ })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('lists a personal-only member’s dashboards without asking for team publications', async () => {
+    mockGrants = ['dashflows:personal']
+    libraryRows()
+    open('/dashflows', DashFlows)
+    expect(await screen.findByRole('link', { name: /My dashboard/ })).toBeTruthy()
+    expect(screen.getByRole('link', { name: /My dashboard/ }).getAttribute('href')).toBe('/dashflows/mine')
+    expect(mockGet).toHaveBeenCalledWith('/dashflows')
+    expect(mockGet).not.toHaveBeenCalledWith('/dashflows/publications')
+    expect(screen.queryByRole('link', { name: /Renewal review/ })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText('Could not load team dashboards.')).toBeNull()
+})
+
+it('shows team publications and personal dashboards together for a personal and view member', async () => {
+    mockGrants = ['dashflows:personal', 'dashflows:view']
+    libraryRows()
+    open('/dashflows', DashFlows)
+    expect(await screen.findByRole('heading', { name: 'Team dashboards' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Renewal review/ }).getAttribute('href')).toBe('/dashboards/renewal')
+    expect(screen.getByRole('link', { name: /My dashboard/ }).getAttribute('href')).toBe('/dashflows/mine')
+    expect(mockGet).toHaveBeenCalledWith('/dashflows/publications')
+    expect(mockGet).toHaveBeenCalledWith('/dashflows')
+    expect(screen.queryByRole('alert')).toBeNull()
 })
 
 it('shows the server denial when a dashboard cannot be opened', async () => {
