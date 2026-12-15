@@ -244,6 +244,20 @@ it('requires the manage grant and an active member of this exact team to transfe
         expect((await transfer()).status).toBe(400)
         expect(store.transferOwner).not.toHaveBeenCalled()
         lookup.mockResolvedValue([{ workspaceId: 'team-a', status: 'active' }] as never)
+        setTeamPermissionLookup({
+            accessFor: async (userId) => ({
+                owner: false,
+                permissions: userId === owner ? ['dashflows:publish'] : ['dashflows:manage']
+            })
+        })
+        expect((await transfer()).status).toBe(422)
+        expect(store.transferOwner).not.toHaveBeenCalled()
+        setTeamPermissionLookup({
+            accessFor: async (userId) => ({
+                owner: false,
+                permissions: userId === owner ? ['dashflows:view'] : ['dashflows:manage']
+            })
+        })
         store.transferOwner.mockResolvedValue({ id: 'demo', revision: 5 })
         expect((await transfer()).status).toBe(200)
         expect(store.transferOwner).toHaveBeenCalledWith('demo', 'team-a', 4, owner)

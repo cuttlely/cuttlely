@@ -6,7 +6,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Added
 
--   Personal Dashflows use one permission policy. Owners with `dashflows:personal` can manage their own dashboards without a team editing grant. Team dashboards keep their current view, edit, publish and share grants. A refresh runs as the owner and is checked again before its snapshot is saved. [Dashflows permissions](https://cuttlely.com/docs/how-to/dashflows/#who-can-use-a-dashboard).
+-   Personal Dashflows use one permission policy. An owner with `dashflows:personal`, a view grant, `dashflows:design`, or `chatflows:update` can manage their own dashboard. Ownership alone is not enough, and publish stays unavailable. Team dashboards keep their current view, edit, publish and share grants. A refresh runs as the owner and is checked again before its snapshot is saved. [Dashflows permissions](https://cuttlely.com/docs/how-to/dashflows/#who-can-use-a-dashboard).
 
 ## [2.1.5] - 2026-12-14
 

@@ -5,6 +5,7 @@ import {
     DASHBOARD_ACTIONS,
     authorizeDashboard,
     enforceDashboardRecord,
+    personalAccess,
     type DashboardAction,
     type DashboardActor,
     type DashboardSubject
@@ -132,6 +133,37 @@ it('keeps team grants on the existing view, edit, publish and share sets', async
     await expect(authorizeDashboard(as('manage'), team, 'view')).resolves.toMatchObject({ allowed: false })
     await expect(authorizeDashboard(as('manage'), dashboardFor('personal'), 'manage-access')).resolves.toMatchObject({ allowed: true })
     await expect(authorizeDashboard(as('manage'), dashboardFor('personal'), 'view')).resolves.toMatchObject({ allowed: false, status: 404 })
+})
+
+it('lets a personal owner archive and transfer with one design or update grant, and denies an owner with none', async () => {
+    const board = dashboardFor('personal')
+    const as = (id: string, permissions: string[]) => {
+        setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions }) })
+        return { id, workspaceId: 'team-a' }
+    }
+    for (const permissions of [['dashflows:design'], ['chatflows:update']]) {
+        const owner = as('owner', permissions)
+        expect(personalAccess({ permissions })).toBe(true)
+        await expect(authorizeDashboard(owner, board, 'manage-access')).resolves.toMatchObject({ allowed: true })
+        await expect(authorizeDashboard(owner, board, 'view')).resolves.toMatchObject({ allowed: true })
+        await expect(authorizeDashboard(owner, board, 'edit')).resolves.toMatchObject({ allowed: true })
+        await expect(authorizeDashboard(owner, board, 'refresh')).resolves.toMatchObject({ allowed: true })
+        await expect(authorizeDashboard(owner, board, 'publish')).resolves.toMatchObject({ allowed: false, status: 403 })
+        await expect(authorizeDashboard(owner, { ...board, publicShare: true }, 'view')).resolves.toMatchObject({
+            allowed: false,
+            status: 403
+        })
+    }
+    const locked = as('owner', ['dashflows:publish'])
+    expect(personalAccess({ permissions: ['dashflows:publish'] })).toBe(false)
+    for (const action of DASHBOARD_ACTIONS) {
+        const decision = await authorizeDashboard(locked, action === 'publish' ? board : board, action)
+        expect(decision.allowed).toBe(false)
+    }
+    await expect(authorizeDashboard(locked, { ...board, publicShare: true }, 'publish')).resolves.toMatchObject({
+        allowed: false,
+        status: 403
+    })
 })
 
 it('denies a disabled or removed owner', async () => {

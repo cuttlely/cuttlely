@@ -104,14 +104,22 @@ function inactive(access: Access): boolean {
     return !access.owner && access.permissions === null
 }
 
+const PERSONAL_ACCESS = ['dashflows:personal', 'dashflows:view', 'chatflows:view', 'dashflows:design', 'chatflows:update'] as const
+
+/** An active member who holds any personal-dashboard grant. Dashboard ownership alone does not pass. */
+export function personalAccess(user: { owner?: boolean; permissions?: readonly string[] | null } | null | undefined): boolean {
+    if (!user || (!user.owner && user.permissions == null)) return false
+    return hasAny(user.permissions, PERSONAL_ACCESS)
+}
+
 function personalOwnerAllowed(access: Access, action: DashboardAction): boolean {
     if (action === 'publish') return false
-    if (access.owner) return true
-    const grants = access.permissions || []
-    if (grants.includes(PERSONAL)) return true
-    if (action === 'view') return hasAny(grants, [...VIEW, ...EDIT, ...PUBLISH, MANAGE])
-    if (action === 'edit' || action === 'refresh') return hasAny(grants, EDIT)
-    return grants.includes(MANAGE)
+    return personalAccess(access)
+}
+
+/** The person receiving a transferred dashboard must be able to use a personal dashboard. */
+export async function memberMayOwnPersonal(userId: string, workspaceId: string): Promise<boolean> {
+    return personalAccess(await resolveTeamAccess(userId, workspaceId))
 }
 
 function workspaceAction(access: Access, action: DashboardAction): boolean {
@@ -172,11 +180,14 @@ export async function authorizeWorkspace(actor: DashboardActor | null, gate: Wor
     if (actor.id !== null && inactive(access)) return deny(403, 'Forbidden')
     if (access.owner) return allow()
     const grants = access.permissions || []
+    const personal = personalAccess({ permissions: grants })
     const allowed =
         gate === 'view'
             ? hasAny(grants, VIEW)
-            : gate === 'edit' || gate === 'refresh'
+            : gate === 'edit'
             ? hasAny(grants, EDIT) || grants.includes(PERSONAL)
+            : gate === 'refresh'
+            ? hasAny(grants, EDIT) || personal
             : gate === 'review'
             ? hasAny(grants, REVIEW) || grants.includes(PERSONAL)
             : gate === 'publish'
@@ -184,9 +195,9 @@ export async function authorizeWorkspace(actor: DashboardActor | null, gate: Wor
             : gate === 'share'
             ? hasAny(grants, SHARE)
             : gate === 'manage-access'
-            ? grants.includes(MANAGE) || grants.includes(PERSONAL)
+            ? grants.includes(MANAGE) || personal
             : gate === 'archive'
-            ? hasAny(grants, PUBLISH) || grants.includes(MANAGE) || grants.includes(PERSONAL)
+            ? hasAny(grants, PUBLISH) || grants.includes(MANAGE) || personal
             : gate === 'export'
             ? hasAny(grants, VIEW) && grants.includes('dashflows:export')
             : grants.includes('dashflows:author-sql')

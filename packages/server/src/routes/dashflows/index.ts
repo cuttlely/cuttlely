@@ -8,7 +8,8 @@ import {
     canReviewTeamDashboards,
     guardDashboard,
     recheckDashboardRead,
-    authorizeDashboard
+    authorizeDashboard,
+    memberMayOwnPersonal
 } from '../../services/dashflows/policy'
 import { harnessRunRateLimit } from '../../services/harnesses/apiAccess'
 import { WorkspaceUserStatus } from '../../database/entities/identity/enums'
@@ -295,6 +296,7 @@ router.post(
         const membership = await readWorkspaceUserByUserId(owner)
         if (!membership.some((m) => m.workspaceId === ws && m.status === WorkspaceUserStatus.ACTIVE))
             throw new AppError(400, 'Choose an active member of this team.')
+        if (!(await memberMayOwnPersonal(owner, ws))) throw new AppError(422, 'Choose a member who can use a personal dashboard.')
         const row = await (await runtime()).dashStore().transferOwner(req.params.id, ws, req.body.revision, owner)
         await auditDashboard(req, ws, req.params.id, 'transfer-owner')
         return res.json({ id: row?.id || req.params.id, revision: row?.revision, owner })
