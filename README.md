@@ -64,6 +64,8 @@ Node 20+ and Docker
 
 [Get started in 10 minutes](https://cuttlely.com/quickstart/) · [Star on GitHub](https://github.com/cuttlely/cuttlely) · [Already have flows? Bring them over](https://cuttlely.com/flowise/)
 
+**Upcoming** · **2.2.1 fixes the Grasp evidence panel.** Open a chart’s calculation and check the source rows without leaving the canvas.
+
 **2.2.0 brings a visual canvas to Grasp.** Drag a chart onto the dashboard and ask a question. Check the numbers, undo changes and choose who can see the result.
 
 **2.1.5 fixes the Dashflows add-card loop.** Describe a chart once, preview it against approved data and add it to your dashboard.
