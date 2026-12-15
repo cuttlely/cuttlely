@@ -1,0 +1,138 @@
+# Cuttlely on Render. This file describes a stack you can apply from the
+# Dashboard. Do not deploy it from CI. Review it before you apply it.
+#
+# One web service pulls the released Cuttlely image with the CHROMATA native
+# runtime in the same container (scripts/start-cuttlely.sh). Render sets PORT.
+# The protected release builds the image; Render does not rebuild it. Update
+# the release pin and deploy the image explicitly when upgrading.
+# The process binds HOST 0.0.0.0. Do not set PORT here.
+#
+# Cuttlely does not read DATABASE_URL. packages/server/src/DataSource.ts uses
+# DATABASE_TYPE plus DATABASE_HOST, DATABASE_PORT, DATABASE_NAME, DATABASE_USER,
+# and DATABASE_PASSWORD. fromDatabase property names are host, port, database,
+# user, and password. The internal host does not require TLS, so DATABASE_SSL
+# stays false. An external URL would need DATABASE_SSL=true.
+#
+# Analyst storage is Auto when CUTTLELY_ANALYST is unset. Auto creates an
+# analyst schema in cuttlely-db and a login that cannot read application
+# tables. The database user must be allowed to create roles. If it cannot,
+# set CUTTLELY_ANALYST to off and set CUTTLELY_POSTGRES_URL to a separate
+# database. Do not point that URL at cuttlely-db. The node refuses a URL or
+# login that is this service's application database. A host that requires
+# TLS needs sslmode on that URL. Cuttlely does not append it. Do not put
+# CUTTLELY_ANALYST or CUTTLELY_POSTGRES_URL in this file. A later Blueprint
+# sync would overwrite a Dashboard value of off.
+#
+# Existing installations only. Keep CUTTLELY_APP_DATABASE_STORES=1 set on the host.
+# Verify PostgreSQL storage migration, managed files, and the installation key
+# before removing an existing disk. /var/cuttlely is disposable after cutover.
+# Keep a single writer. Review this plan manually and leave auto-sync off.
+
+previews:
+    generation: off
+
+databases:
+    # basic-1gb is the smallest current plan that can hold Cuttlely plus chat
+    # history. free expires. basic-256mb is tight once credential rows and
+    # chat messages accumulate. pro-4gb and above are the HA tier.
+    # After the first sync, name, databaseName, user, region, and
+    # postgresMajorVersion cannot change. plan can change, with downtime.
+    # region must match the web service so fromDatabase stays on the internal host.
+    - name: cuttlely-db
+      plan: basic-1gb
+      region: oregon
+      databaseName: cuttlely
+      user: cuttlely
+      postgresMajorVersion: '16'
+
+services:
+    - type: web
+      name: cuttlely
+      runtime: image
+      region: oregon
+      plan: 2c-4g
+      image:
+          url: ghcr.io/cuttlely/cuttlely:2.2.1
+      # Image-backed services require an explicit deploy; moving a tag does not deploy it.
+      autoDeployTrigger: 'off'
+      # Application liveness keeps UI traffic available during agent runtime recovery.
+      # Use /api/v1/ping separately for strict agent readiness.
+      healthCheckPath: /api/v1/ping/live
+      numInstances: 1
+      envVars:
+          - key: HOST
+            value: 0.0.0.0
+          - key: CUTTLELY_NATIVE_ROLE_POLICY
+            value: on-demand
+          # Runtime heap only. Remove NODE_OPTIONS to use CUTTLELY_MEMORY_TARGET_MB
+          # or auto (65% of container memory). The image build has its own heap.
+          - key: NODE_OPTIONS
+            value: --max-old-space-size=4096
+          - key: DATABASE_TYPE
+            value: postgres
+          - key: DATABASE_SSL
+            value: 'false'
+          - key: DATABASE_HOST
+            fromDatabase:
+                name: cuttlely-db
+                property: host
+          - key: DATABASE_PORT
+            fromDatabase:
+                name: cuttlely-db
+                property: port
+          - key: DATABASE_NAME
+            fromDatabase:
+                name: cuttlely-db
+                property: database
+          - key: DATABASE_USER
+            fromDatabase:
+                name: cuttlely-db
+                property: user
+          - key: DATABASE_PASSWORD
+            fromDatabase:
+                name: cuttlely-db
+                property: password
+          # DATABASE_PATH and SECRETKEY_PATH are directories, not the sqlite file.
+          # With DATABASE_TYPE=postgres the app data is in Postgres. The directory
+          # still holds encryption.key siblings (JWT and session files) if the
+          # overwrite below is ever cleared. Do not set CUTTLELY_FLOWISE_DB: that
+          # variable is a sqlite file path and would point credential reads at
+          # the wrong store.
+          - key: DATABASE_PATH
+            value: /var/cuttlely/data
+          - key: SECRETKEY_PATH
+            value: /var/cuttlely/data
+          - key: BLOB_STORAGE_PATH
+            value: /var/cuttlely/storage
+          - key: CUTTLELY_DATA_DIR
+            value: /var/cuttlely
+          - key: CUTTLELY_HERMES_HOME
+            value: /var/cuttlely/hermes
+          - key: HERMES_HOME
+            value: /var/cuttlely/hermes
+          - key: CUTTLELY_ETL_DIR
+            value: /var/cuttlely/etl
+          - key: LOG_PATH
+            value: /var/cuttlely/logs
+          - key: STORAGE_TYPE
+            value: local
+          # One proxy hop on Render. Unset ignores X-Forwarded-For.
+          - key: TRUST_PROXY
+            value: '1'
+          # AuthKit is optional. Enter these in the Dashboard. No values in git.
+          # WORKOS_COOKIE_PASSWORD seals the session cookie. It is not the credential key.
+          - key: WORKOS_API_KEY
+            sync: false
+          - key: WORKOS_CLIENT_ID
+            sync: false
+          - key: WORKOS_REDIRECT_URI
+            sync: false
+          - key: WORKOS_COOKIE_PASSWORD
+            sync: false
+          # Verified email allowed to become the first Super User on an empty database.
+          - key: CUTTLELY_BOOTSTRAP_EMAIL
+            sync: false
+          # Credential encryption key. Render generates it once and keeps it
+          # across deploys. Losing it makes stored credentials unreadable.
+          - key: FLOWISE_SECRETKEY_OVERWRITE
+            generateValue: true
