@@ -171,7 +171,7 @@ If a required credential is still missing, a specialist name is not an id, or tw
 
 When drafts are off on the server, an incomplete first save is refused with a clear message. Finish the roster (credentials, unique specialist ids, and the rest of the readiness list), then save again so the ready canvas can go Live and write the harness file.
 
-While drafts are on, the incomplete team stays on **Agent Teams**. Open it to finish the canvas. Delete there removes the incomplete canvas. A ready team still opens its harness page as before.
+While drafts are on, the incomplete team stays on **Agent Teams**. Open it to finish the canvas. Delete there removes the incomplete canvas. The dialog asks you to type the harness name, and Delete stays off until it matches (leading and trailing spaces are ignored, and capitals matter). A ready team still opens its harness page as before.
 
 After that first save, **Save Harness** writes a **Draft**. The header says **Draft, not live yet**, or **Live** when nothing is waiting. **Publish** puts the draft Live. **Discard draft**, in the Publish dialog, throws the draft away. The canvas chat and **Try it** run the draft when one exists, and Live otherwise. That try uses the draft roster: its specialists, tools, and models. `POST /api/v1/harnesses/:name/runs` stays on Live until you publish.
 
@@ -451,7 +451,7 @@ Sample chatflows that run a harness by name are in `samples/chatflows/`. The har
 
 ## Delete a harness
 
-Deleting a harness, from its card or by deleting its canvas, also removes its agent runtime profile, the profiles of its specialists and their workspaces. Their gateway tokens are revoked first. If that fails, nothing is deleted and the delete asks you to try again. Only profiles that belong to that exact harness name are removed: deleting `bakery` leaves `bakery-harness` and `Bakery` alone.
+Deleting a harness, from its card or by deleting its canvas, also removes its agent runtime profile, the profiles of its specialists and their workspaces. Their gateway tokens are revoked first. If that fails, nothing is deleted and the delete asks you to try again. Only profiles that belong to that exact harness name are removed: deleting `bakery` leaves `bakery-harness` and `Bakery` alone. On the Agent Teams list, the dialog asks you to type the harness name, and Delete stays off until it matches (leading and trailing spaces are ignored, and capitals matter).
 
 At startup Cuttlely looks for profiles whose harness no longer exists, for example ones left by a delete made before this cleanup existed. By default it only logs them (`orphan profile sweep (dry run): would remove profiles/<name> of harness "<id>"`). Set `CUTTLELY_HARNESS_ORPHAN_SWEEP=delete` to remove them at the next start. The sweep never removes a profile of a saved harness (in any letter case), a canvas try, or anything changed in the last 10 minutes, and it never follows a symbolic link or leaves the profiles directory.
 

@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Changed
+
+-   Deleting an agent team from the list asks you to type the harness name. Delete stays off until that name matches. Leading and trailing spaces are ignored, and capitals matter.
+
 ## [2.2.1] - 2026-12-15
 
 ### Fixed

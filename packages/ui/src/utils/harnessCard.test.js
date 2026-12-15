@@ -1,4 +1,11 @@
-import { harnessCardDescription, harnessDeleteBody, harnessDeleteTitle, harnessListPath, harnessOpenProblem } from './harnessCard'
+import {
+    harnessCardDescription,
+    harnessDeleteBody,
+    harnessDeleteConfirmed,
+    harnessDeleteTitle,
+    harnessListPath,
+    harnessOpenProblem
+} from './harnessCard'
 
 describe('agent team card text', () => {
     it('names the harness in the delete confirmation', () => {
@@ -15,6 +22,18 @@ describe('agent team card text', () => {
         expect(harnessCardDescription({ name: 'waiting', incomplete: true })).toContain('Open the canvas')
         expect(harnessListPath({ name: 'waiting', chatflowId: 'canvas 1', incomplete: true })).toBe('/harnesscanvas/canvas%201')
         expect(harnessListPath({ name: 'ready team', chatflowId: 'c1' })).toBe('/harnesses/ready%20team')
+    })
+})
+
+describe('typed name before delete', () => {
+    it('matches the harness name exactly, aside from spaces around the typed text', () => {
+        expect(harnessDeleteConfirmed('navi', 'navi')).toBe(true)
+        expect(harnessDeleteConfirmed('Navi', 'navi')).toBe(false)
+        expect(harnessDeleteConfirmed('  name  ', 'name')).toBe(true)
+        expect(harnessDeleteConfirmed('na me', 'name')).toBe(false)
+        expect(harnessDeleteConfirmed('', 'name')).toBe(false)
+        expect(harnessDeleteConfirmed('nam', 'name')).toBe(false)
+        expect(harnessDeleteConfirmed('name', undefined)).toBe(false)
     })
 })
 
