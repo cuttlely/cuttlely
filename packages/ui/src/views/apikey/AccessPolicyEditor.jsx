@@ -41,6 +41,7 @@ export default function AccessPolicyEditor({
         })
     }, [expiresAt])
     const project = policy.scopes.some((scope) => scope.startsWith('project:'))
+    const choices = [...(options.resources || []), ...(options.harnessReferences || [])]
     const types = project ? ['CHATFLOW', 'HARNESS', 'DASHFLOW', 'HARNESS_REF'] : ['CHATFLOW', 'AGENTFLOW', 'HARNESS', 'DASHFLOW']
     if (!project && resources.some((r) => r.resourceType === 'HARNESS_REF')) types.push('HARNESS_REF')
     const update = (name, value) => setPolicy((current) => ({ ...current, [name]: value }))
@@ -50,7 +51,7 @@ export default function AccessPolicyEditor({
     const unavailable = resources.filter(
         (grant) =>
             !(options.dashFlowsMidMove && grant.resourceType === 'DASHFLOW') &&
-            !(options.resources || []).some((r) => r.resourceType === grant.resourceType && r.resourceId === grant.resourceId)
+            !choices.some((r) => r.resourceType === grant.resourceType && r.resourceId === grant.resourceId)
     )
     return (
         <Stack spacing={2} sx={{ mt: 2 }}>
@@ -219,7 +220,7 @@ export default function AccessPolicyEditor({
                                 }[type]
                             }
                         </Typography>
-                        {(options.resources || [])
+                        {choices
                             .filter((r) => r.resourceType === type)
                             .map((r) => {
                                 const selected = resources.some((g) => g.resourceType === type && g.resourceId === r.resourceId)

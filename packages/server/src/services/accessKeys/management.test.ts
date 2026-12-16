@@ -297,7 +297,8 @@ it('only offers explicit project targets and keeps private Harness references di
         const options = (await request(app).get('/keys/options')).body
         expect(options.scopes).toContain('project:publish')
         expect(options.scopes).not.toContain('project:check')
-        expect(options.resources).toContainEqual(expect.objectContaining(ref))
+        expect(options.resources).not.toContainEqual(expect.objectContaining(ref))
+        expect(options.harnessReferences).toContainEqual(expect.objectContaining(ref))
         expect((await request(app).post('/keys/validate').send(body)).body.valid).toBe(true)
         for (const invalid of [
             { ...body, resources: [ref] },

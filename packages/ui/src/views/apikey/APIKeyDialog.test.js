@@ -144,10 +144,11 @@ const creatorScopes = ['flow:create', 'api:read', 'draft:write', 'draft:check']
 const creatorPermissions = ['agentflows:create', 'agentflows:view', 'agentflows:update', 'datasets:view', 'evaluators:view']
 const agent = { resourceType: 'AGENTFLOW', resourceId: 'agent', name: 'Private agent' }
 
-async function openAuthoringDialog(resources) {
+async function openAuthoringDialog(resources, harnessReferences = []) {
     apikeyApi.options.mockResolvedValue({
         data: {
             resources,
+            harnessReferences,
             scopes: [...creatorScopes, 'predict', 'draft:publish', 'project:read', 'project:check', 'project:publish'],
             rollout: 'on',
             canGrantAll: true
@@ -224,7 +225,7 @@ it('requires a specific Agentflow for the independent release preset and never s
 it('opens project access with no defaults and keeps a dependency separate from direct Harness authority', async () => {
     const ref = { ...harness, resourceType: 'HARNESS_REF' }
     const board = { name: 'Sales', resourceType: 'DASHFLOW', resourceId: 'board', requiredHarnesses: [harness.name] }
-    await openAuthoringDialog([agent, harness, ref, board])
+    await openAuthoringDialog([agent, harness, board], [ref])
     fireEvent.mouseDown(screen.getByLabelText('What will this key do?'))
     fireEvent.click(await screen.findByRole('option', { name: 'Configure CLI project access' }))
     const read = await screen.findByRole('checkbox', { name: 'project:read' })

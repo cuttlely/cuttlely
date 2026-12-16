@@ -165,7 +165,13 @@ async function choices(req: Request) {
         dashFlowsMidMove
     }
 }
-export const accessKeyOptions: RequestHandler = action(choices)
+// Keep one row per actual resource for Studio and existing API consumers.
+// A backing reference is a grant option, never a second deletable canvas.
+export const accessKeyOptions: RequestHandler = action(async (req) => {
+    const options = await choices(req)
+    const harnessReferences = options.resources.filter((r) => r.resourceType === 'HARNESS_REF')
+    return { ...options, resources: options.resources.filter((r) => r.resourceType !== 'HARNESS_REF'), harnessReferences }
+})
 
 /** Preview explicit additions; only a subsequent, confirmed save grants access. */
 async function requirements(req: Request) {
