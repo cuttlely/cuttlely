@@ -6,11 +6,11 @@ Open the extracted folder in your editor. You can try the examples with Node.js 
 
 ## Pick an example
 
-| Start with | File | What to look for |
-| --- | --- | --- |
-| An agent team | `examples/harness.json` | A chief, two specialists, a model and a calculator |
+| Start with     | File                     | What to look for                                   |
+| -------------- | ------------------------ | -------------------------------------------------- |
+| An agent team  | `examples/harness.json`  | A chief, two specialists, a model and a calculator |
 | A conversation | `examples/chatflow.json` | A prompt, memory, a model and a conversation chain |
-| A dashboard | `examples/dashflow.json` | Four cards with example source bindings |
+| A dashboard    | `examples/dashflow.json` | Four cards with example source bindings            |
 
 Each project stands alone. The `schemas` folder gives your editor and coding agent the matching JSON definitions. The included `AGENTS.md` explains how to review, test and maintain the files.
 
