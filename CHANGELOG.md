@@ -4,6 +4,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-16
+
 ### Added
 
 -   Start a [new Harness, Chatflow or Dashflow](docs/how-to/developer-cli.md#create-a-project-from-scratch) with a coding agent or the CLI. Choose approved components with `project catalog`, generate editable JSON with `project init` and save the first draft with `project create`. A saved request ID makes a lost response recoverable without creating a second project.
@@ -1502,7 +1504,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.3.1...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/cuttlely/cuttlely/compare/v2.3.1...v2.4.0
 [2.3.1]: https://github.com/cuttlely/cuttlely/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/cuttlely/cuttlely/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/cuttlely/cuttlely/compare/v2.2.0...v2.2.1
