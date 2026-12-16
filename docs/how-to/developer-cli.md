@@ -1,5 +1,7 @@
 # Create and verify Studio projects from the CLI
 
+**Already have a server?** [Connect the CLI to your workspace](./connect-cli.md) and verify your first project before editing.
+
 [New to the CLI? Download the primer and try three projects locally.](./cli-primer.md)
 
 Use Node.js 20 or newer and the Cuttlely 2.4 CLI. Remote project commands need a matching server. The following Bash commands install the CLI in a temporary directory. Keep this shell open for the walkthrough.
