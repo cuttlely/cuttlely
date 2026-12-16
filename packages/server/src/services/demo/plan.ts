@@ -13,16 +13,13 @@ export interface DemoDefinition {
     title: string
     // What the Try the demo card calls it ("the customer care team").
     noun: string
-    // The ETL sample the demo imports and runs once, and the pipeline name that sample saves. Empty when the demo has
-    // no pipeline.
-    pipelineSample: string
-    pipelineName: string
     starters: string[]
     // samples/demo/<dataDir>, and the files each specialist gets in its own folder. A .sql file is loaded into a SQLite
     // database of the same name; any other file is copied.
     dataDir: string
     files: Record<string, string[]>
-    plan: (pipelineName: string, folders: Record<string, string>) => Plan
+    playbooks: Record<string, string>
+    plan: () => Plan
 }
 
 export const DEFAULT_DEMO: DemoId = 'customer-care'
@@ -54,56 +51,13 @@ const CUSTOMER_CARE_PRIME = [
     'Use only facts, dates and amounts the specialists gave. Do not write email addresses or JSON in the answer.'
 ].join(' ')
 
-export const customerInstructions = (folder: string) =>
-    [
-        'You are the customer specialist. You read only the Larkfield Home support desk. The store and its data are made up.',
-        `Run Python with execute_code. Start your code with: import sys; sys.path.insert(0, '${folder}'); from support_desk import account_snapshot, query.`,
-        'account_snapshot(order_id=None, email=None) prints the account behind an order number or an email: the tier, every order,',
-        'every past contact with any credit given, and the late deliveries in the 120 days before the complaint.',
-        `query(sql) returns (column names, rows) from ${folder}/support.sqlite. Tables: customers(id, name, email, tier, member_since,`,
-        'city, state), orders(id, customer_id, placed_on, promised_by, delivered_on, status, total), contacts(id, customer_id,',
-        'contacted_on, channel, order_id, reason, summary, credit, credit_type).',
-        'Always run code and never guess. Only what your code prints comes back to you.',
-        'Reply in short lines: the customer, tier and member since; orders and spend; each past contact with its date, what happened',
-        'and any credit; and every late delivery in the 120 days before the complaint. Do not judge fault or remedies.'
-    ].join(' ')
+// A native specialist can read its assigned playbook. It cannot import Python
+// modules from a server workspace. Keep those fixtures out of model-generated code.
+function readFacts(name: string): string {
+    return `First call skill_view with name "${name}-facts". If it returns next_offset, continue with that offset until complete. Use only this synthetic snapshot. Report missing evidence plainly. Never invent facts or say you took an action.`
+}
 
-export const operationsInstructions = (folder: string) =>
-    [
-        "You are the operations specialist. You read only Larkfield Home's fulfillment systems: warehouse scans, carrier tracking,",
-        'stock and transit times. The store and its data are made up.',
-        `Run Python with execute_code. Start your code with: import sys; sys.path.insert(0, '${folder}'); from fulfillment import investigate, trace_order, stock, held_orders, query.`,
-        'trace_order(order_id) prints the items, every warehouse scan, the shipment and every carrier scan.',
-        'stock(sku, ship_to_state) prints the stock in each warehouse and when a reship sent today would arrive, by service.',
-        'held_orders() prints every order held at a warehouse check, by packing wave.',
-        `query(sql) returns (column names, rows) from ${folder}/fulfillment.sqlite. Tables: order_lines, warehouse_events,`,
-        'shipments, carrier_events, inventory, transit, warehouses.',
-        'investigate(order_id) prints all of that for one order in a single call: its journey, the reship dates for its items, and',
-        'the other orders held in the same packing wave. For a complaint about an order, call investigate once.',
-        'Always run code and never guess. Only what your code prints comes back to you.',
-        'Reply in short lines: the cause of the delay in one sentence; the scans that prove it, with times; whether the carrier ever',
-        'had the parcel; the item, its price and the shipping paid; other orders held for the same reason; and the fastest reship',
-        '(warehouse, service, arrival date).'
-    ].join(' ')
-
-export const policyInstructions = (folder: string) =>
-    [
-        'You are the policy specialist. You read only the Larkfield Home Service Recovery Policy. The store and the policy are made up.',
-        `Run Python with execute_code. Start your code with: import sys; sys.path.insert(0, '${folder}'); from policy_book import read_policy, remedy_table.`,
-        'read_policy() prints the whole policy; read_policy("2.3") prints one section.',
-        'remedy_table(fault, item_price, shipping_paid, orders_held) prints the remedy for every tier, with and without another late',
-        'delivery in the last 120 days, worked out from the policy tables. fault is "larkfield", "carrier" or "customer"; orders_held',
-        'counts this order and the other orders held by the same warehouse problem.',
-        'The task includes what operations found. First run read_policy() and decide whose fault the delay is under part 1, from the',
-        'warehouse and carrier scans. Then run remedy_table once with that fault and the numbers operations gave.',
-        'If the task has no result from operations with the scans, the item price and the shipping paid, say so, give the part 1',
-        'rules and the tables in 2.3 and 2.4, and do not run remedy_table or make up numbers.',
-        'Reply with: the fault, the section and the scan that decide it; then everything remedy_table printed, copied exactly; then',
-        'any other rule that applies (2.5, 3.2, 3.3, 3.4). You do not know the customer, so do not pick a line. Never work out amounts yourself.',
-        'End with one line that starts with "Source: Service Recovery Policy, sections" and lists the sections you used.'
-    ].join(' ')
-
-export function customerCarePlan(folders: Record<string, string>): Plan {
+export function customerCarePlan(): Plan {
     return {
         title: CUSTOMER_CARE_TITLE,
         nodes: [
@@ -112,34 +66,37 @@ export function customerCarePlan(folders: Record<string, string>): Plan {
                 id: 'customer',
                 name: 'harnessSpecialist',
                 label: 'Customer Specialist',
-                instructions: customerInstructions(folders[CUSTOMER]),
+                instructions: `You are the customer specialist for Larkfield Home. ${readFacts(
+                    CUSTOMER
+                )} Match on the order number. Give the tier, order history, previous contacts and any credits or late deliveries in the prior 120 days. Cite the support desk and order IDs. Omit email addresses.`,
                 inputs: {
                     specialistName: CUSTOMER,
-                    routingSummary: 'The account behind an order or email: tier, order history and past contacts, from the support desk',
-                    enableCodeExecution: true
+                    routingSummary: 'The account behind an order or email: tier, order history and past contacts, from the support desk'
                 }
             },
             {
                 id: 'operations',
                 name: 'harnessSpecialist',
                 label: 'Operations Specialist',
-                instructions: operationsInstructions(folders[OPERATIONS]),
+                instructions: `You are the operations specialist for Larkfield Home. ${readFacts(
+                    OPERATIONS
+                )} Report the order ID, item price, shipping paid, warehouse and carrier scans, held order count and wave, stock and earliest reship option. Cite the scans. Use October 6, 2026 as the complaint date.`,
                 inputs: {
                     specialistName: OPERATIONS,
-                    routingSummary: 'Where an order is and why: warehouse scans, carrier tracking, held orders, stock and reship dates',
-                    enableCodeExecution: true
+                    routingSummary: 'Where an order is and why: warehouse scans, carrier tracking, held orders, stock and reship dates'
                 }
             },
             {
                 id: 'policy',
                 name: 'harnessSpecialist',
                 label: 'Policy Specialist',
-                instructions: policyInstructions(folders[POLICY]),
+                instructions: `You are the policy specialist for Larkfield Home. ${readFacts(
+                    POLICY
+                )} Use the scans from operations to decide fault. Only use the remedy table matching the order and amounts from operations. Include every tier and repeat case so Prime can select the correct one. If evidence is missing, give the rules only. Cite policy sections including refund choices and escalation.`,
                 inputs: {
                     specialistName: POLICY,
                     routingSummary:
-                        'Whose fault a delay is, and the remedy, credit, refund and escalation the written policy allows. Always runs after operations, because it needs the scans and amounts operations finds',
-                    enableCodeExecution: true
+                        'Whose fault a delay is, and the remedy, credit, refund and escalation the written policy allows. Always runs after operations, because it needs the scans and amounts operations finds'
                 }
             }
         ],
@@ -156,7 +113,6 @@ export function customerCarePlan(folders: Record<string, string>): Plan {
 
 export const DEMO_HARNESS = 'bakery-demo'
 export const DEMO_TITLE = 'Bakery demo team'
-export const DEMO_PIPELINE_SAMPLE = 'bakery-handbook'
 export const ANALYST = 'analyst'
 
 export const DEMO_STARTERS = [
@@ -170,32 +126,18 @@ const PRIME_INSTRUCTIONS = [
     'Send questions about sales, revenue, units, trends or charts to the analyst.',
     'Send questions about the shops, opening hours, allergens, ingredients, offers or staff routines to the librarian.',
     'When a question needs both, ask both. Answer briefly, in plain words, with the numbers the analyst found.',
-    'When the analyst made a chart, say so in one line. The chart shows in the chat by itself, so never write an image link or a file name.'
+    'For a chart, copy the analyst’s labeled text bars verbatim in the answer. Do not promise an attachment.'
 ].join(' ')
 
-export const analystInstructions = (folder: string) =>
-    [
-        "You answer questions about the bakery's sales with Python (execute_code) on a SQLite database. The data is made up.",
-        `The database is ${folder}/bakery.sqlite. Tables: products(id, name, category, price), stores(id, name, address),`,
-        "weekly_sales(week_start TEXT as 'YYYY-MM-DD', the Monday of the week; store_id; product_id; units; revenue).",
-        'Weeks run from 2026-01-05 to 2026-06-29.',
-        `Start your code with: import sys; sys.path.insert(0, '${folder}'); from bakery_chart import query, bar_chart.`,
-        'query(sql) returns (column names, rows). bar_chart(sql, out_path, title, value_label) draws the first two columns of',
-        'the query as bars, in the query order, and saves a PNG.',
-        'Always run a query and never guess a number. Only what your code prints comes back to you, so print the rows you need.',
-        'When the task asks for a chart or a graph, call bar_chart and save the PNG in the image folder your task names.',
-        'Reply with the key numbers and one line that says what the chart shows, without an image link or a file path.'
-    ].join(' ')
-
 const LIBRARIAN_INSTRUCTIONS = [
-    'Search the bakery handbook with your search tool for every task, with a short query built from the task.',
+    readFacts('handbook'),
     'Answer only from the passages it returns and name the handbook page each fact came from.',
     'If the handbook does not say, reply that the handbook has no information about that.'
 ].join(' ')
 
-// The bakery plan the builder materializes: Harness Prime, an analyst with code execution, and a librarian with the
-// handbook search tool. The builder adds the person's chat model above Harness Prime.
-export function demoPlan(pipelineName: string, analystFolder: string): Plan {
+// The bakery plan the builder materializes: Harness Prime, an analyst with a sales playbook, and a librarian with the
+// handbook playbook. The builder adds the person's chat model above Harness Prime.
+export function demoPlan(): Plan {
     return {
         title: DEMO_TITLE,
         nodes: [
@@ -204,11 +146,12 @@ export function demoPlan(pipelineName: string, analystFolder: string): Plan {
                 id: 'analyst',
                 name: 'harnessSpecialist',
                 label: 'Sales Analyst',
-                instructions: analystInstructions(analystFolder),
+                instructions: `You are the bakery sales analyst. ${readFacts(
+                    'sales'
+                )} Use only the reported totals, dates and stores. For the revenue chart, copy the labeled bar chart verbatim in a fenced text block. Cite the sales snapshot.`,
                 inputs: {
                     specialistName: ANALYST,
-                    routingSummary: 'Sales numbers, trends and bar charts from the bakery database',
-                    enableCodeExecution: true
+                    routingSummary: 'Sales numbers, trends and bar charts from the bakery sales snapshot'
                 }
             },
             {
@@ -220,24 +163,11 @@ export function demoPlan(pipelineName: string, analystFolder: string): Plan {
                     specialistName: 'librarian',
                     routingSummary: 'Shops, opening hours, allergens, offers and staff routines from the bakery handbook'
                 }
-            },
-            {
-                id: 'handbook',
-                name: 'etlRetriever',
-                label: 'Bakery Handbook',
-                inputs: {
-                    pipeline: pipelineName,
-                    topK: 4,
-                    toolName: 'search_bakery_handbook',
-                    toolDescription:
-                        'Searches the made-up bakery handbook: shops, opening hours, allergens, ingredients, offers and staff routines.'
-                }
             }
         ],
         edges: [
             { from: 'analyst', to: 'prime', input: 'specialists' },
-            { from: 'librarian', to: 'prime', input: 'specialists' },
-            { from: 'handbook', to: 'librarian', input: 'attached' }
+            { from: 'librarian', to: 'prime', input: 'specialists' }
         ],
         starterQuestions: DEMO_STARTERS
     }
@@ -249,8 +179,6 @@ export const DEMOS: Record<DemoId, DemoDefinition> = {
         harness: CUSTOMER_CARE_HARNESS,
         title: CUSTOMER_CARE_TITLE,
         noun: 'customer care team',
-        pipelineSample: '',
-        pipelineName: '',
         starters: CUSTOMER_CARE_STARTERS,
         dataDir: 'customer-care',
         files: {
@@ -258,19 +186,19 @@ export const DEMOS: Record<DemoId, DemoDefinition> = {
             [OPERATIONS]: ['fulfillment.sql', 'fulfillment.py'],
             [POLICY]: ['service-policy.md', 'policy_book.py']
         },
-        plan: (_pipelineName, folders) => customerCarePlan(folders)
+        playbooks: { [CUSTOMER]: CUSTOMER, [OPERATIONS]: OPERATIONS, [POLICY]: POLICY },
+        plan: customerCarePlan
     },
     bakery: {
         id: 'bakery',
         harness: DEMO_HARNESS,
         title: DEMO_TITLE,
         noun: 'bakery team',
-        pipelineSample: DEMO_PIPELINE_SAMPLE,
-        pipelineName: 'Bakery Handbook',
         starters: DEMO_STARTERS,
         dataDir: 'bakery',
         files: { [ANALYST]: ['bakery.sql', 'bakery_chart.py'] },
-        plan: (pipelineName, folders) => demoPlan(pipelineName, folders[ANALYST])
+        playbooks: { [ANALYST]: 'sales', librarian: 'handbook' },
+        plan: demoPlan
     }
 }
 

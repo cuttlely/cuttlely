@@ -10,7 +10,6 @@ import { CredentialSummary, PartDefinition } from '../builder/recipe'
 import { harnessRecipe } from '../builder/recipes/harness'
 import chatflowsService from '../chatflows'
 import credentialsService from '../credentials'
-import etlService from '../etl'
 import { loadHarness } from '../harnesses'
 import { VersionActor } from '../flow-versions/author'
 import type { IHarnessCaller } from '../../Interface'
@@ -18,9 +17,6 @@ import { DEMOS, DemoDefinition, demoById, demoCredentialNames, demoModelFor, wit
 
 // node:sqlite is built into Node 24, which Cuttlely requires (ETL opens its database the same way).
 type SqliteModule = { DatabaseSync: new (file: string) => { exec(sql: string): void; close(): void } }
-const RUN_WAIT_MS = 120000
-const TERMINAL = new Set(['succeeded', 'partial', 'failed', 'cancelled'])
-
 // samples/demo/<name> in this checkout or image.
 function demoDataDir(name: string): string {
     let dir = __dirname
@@ -247,31 +243,6 @@ async function existingDemo(demo: DemoDefinition, workspaceId: string): Promise<
         .findOneBy({ name: demo.harness, type: EnumChatflowType.HARNESS, workspaceId })
 }
 
-// The demo's knowledge pipeline in this workspace, imported from the bundled sample and run once when it is new.
-async function demoPipeline(demo: DemoDefinition, workspaceId: string): Promise<string> {
-    const pipelines: any[] = (await etlService.listPipelines(workspaceId)) || []
-    let pipeline = pipelines.find((item) => item.name === demo.pipelineName)
-    if (!pipeline) {
-        const saved: any = await etlService.importSample(demo.pipelineSample, workspaceId)
-        pipeline = { id: saved.id, name: saved.name, lastRun: null }
-    }
-    if (pipeline.lastRun?.status !== 'succeeded') {
-        const run: any = await etlService.startRun(pipeline.id, {}, workspaceId)
-        const started = Date.now()
-        let status = run?.status
-        while (!TERMINAL.has(status) && Date.now() - started < RUN_WAIT_MS) {
-            await new Promise((resolve) => setTimeout(resolve, 500))
-            status = ((await etlService.getRun(run.id, 0, workspaceId)) as any)?.status
-        }
-        if (status !== 'succeeded' && status !== 'partial')
-            throw new AppError(
-                StatusCodes.INTERNAL_SERVER_ERROR,
-                `The ${demo.pipelineName} pipeline did not finish its first run (${status || 'no status'}). Open ETL to see why.`
-            )
-    }
-    return pipeline.name
-}
-
 const componentNodes = () => getRunningExpressApp().nodesPool.componentNodes as Record<string, PartDefinition>
 
 // What the Try the demo card needs: the credential types the demos run on, and each demo already made here, if any.
@@ -319,23 +290,26 @@ const create = async (credentialId: unknown, caller: DemoCaller, demoId?: unknow
     if (record && record.workspaceId !== workspaceId)
         throw new AppError(StatusCodes.CONFLICT, `A team named ${demo.harness} already exists in another workspace.`)
 
-    const pipelineName = demo.pipelineSample ? await demoPipeline(demo, workspaceId) : ''
-    const profile = await loadHarness('profile.mjs')
     // The name check treats a specialist workspace that is already there as a leftover. Clear it only when
     // every blocker is a directory this demo itself staged. Any other blocker is left for that check.
     await releaseIdentifiedDemoWorkspaces(demo)
-    const folders: Record<string, string> = {}
-    for (const specialist of Object.keys(demo.files)) {
-        folders[specialist] = profile.specialistWorkspace(profile.specialistProfileName(demo.harness, specialist)).split(path.sep).join('/')
-    }
-
     const chatModel = { name: model.name, credential: credentialId, inputs: model.modelName ? { modelName: model.modelName } : {} }
-    const plan = demo.plan(pipelineName, folders)
+    const plan = demo.plan()
     const built = await runBuilder(harnessRecipe, 'Try the demo', { componentNodes: nodes, chatModel, credentials }, async () =>
         JSON.stringify(plan)
     )
     if (!built.ok)
         throw new AppError(StatusCodes.INTERNAL_SERVER_ERROR, `The demo team did not pass the check: ${built.problems.join(' ')}`)
+
+    // Only trusted, bundled snapshots belong on these cards. The generic builder
+    // intentionally accepts scalar inputs only. Never load editable workspace files.
+    const source = demoDataDir(demo.dataDir)
+    for (const [role, key] of Object.entries(demo.playbooks)) {
+        const card = built.nodes.find(({ data }) => data.name === 'harnessSpecialist' && data.inputs.specialistName === role)
+        const content = fs.readFileSync(path.join(source, key + '.md'), 'utf8').trim()
+        if (!card || !content) throw new AppError(StatusCodes.INTERNAL_SERVER_ERROR, 'The demo is missing its specialist or sample data.')
+        card.data.inputs.playbooks = [{ name: key + '-facts', description: 'Read for every question about this demo.', content }]
+    }
 
     const chatflow = new ChatFlow()
     Object.assign(chatflow, {

@@ -44,7 +44,7 @@ const sampleDir = (name: string) => path.join(repoRoot, 'samples', 'demo', name)
 
 describe('Try the demo team', () => {
     it('passes the harness check and builds with the picked model key', async () => {
-        const plan = demoPlan('Bakery Handbook', '/data/workspaces/bakery-demo-analyst')
+        const plan = demoPlan()
         expect(harnessProblems(plan, ctx)).toEqual([])
         const built = await runBuilder(harnessRecipe, 'Try the demo', ctx, async () => JSON.stringify(plan))
         expect(built.ok).toBe(true)
@@ -58,12 +58,15 @@ describe('Try the demo team', () => {
         const specialists = byName('harnessSpecialist')
         expect(specialists.map((node) => node.data.inputs.specialistName).sort()).toEqual(['analyst', 'librarian'])
         const analyst = specialists.find((node) => node.data.inputs.specialistName === 'analyst')
-        expect(analyst.data.inputs.enableCodeExecution).toBe(true)
-        expect(analyst.data.inputs.instructions).toContain('/data/workspaces/bakery-demo-analyst/bakery.sqlite')
-        expect(byName('etlRetriever')[0].data.inputs.pipeline).toBe('Bakery Handbook')
-        // Prime, two specialists, the handbook search and the model, all connected.
-        expect(built.nodes).toHaveLength(5)
-        expect(built.edges).toHaveLength(4)
+        expect(analyst.data.inputs.enableCodeExecution).toBe(false)
+        expect(analyst.data.inputs.instructions).toContain('sales-facts')
+        expect(byName('etlRetriever')).toHaveLength(0)
+        const librarian = specialists.find((node) => node.data.inputs.specialistName === 'librarian')
+        expect(librarian.data.inputs.instructions).toContain('handbook-facts')
+        expect(librarian.data.inputs.enableCodeExecution).toBe(false)
+        // Prime, two specialists and the model, all connected.
+        expect(built.nodes).toHaveLength(4)
+        expect(built.edges).toHaveLength(3)
     })
 
     it('picks a chat model card for the key type, and none for a key that is not for chat', () => {
@@ -106,14 +109,8 @@ describe('Try the demo team', () => {
 })
 
 describe('Customer care demo team', () => {
-    const folders = {
-        customer: '/data/workspaces/customer-care-demo--customer',
-        operations: '/data/workspaces/customer-care-demo--operations',
-        policy: '/data/workspaces/customer-care-demo--policy'
-    }
-
     it('passes the harness check and builds three specialists with the picked model key', async () => {
-        const plan = customerCarePlan(folders)
+        const plan = customerCarePlan()
         expect(harnessProblems(plan, ctx)).toEqual([])
         const built = await runBuilder(harnessRecipe, 'Try the demo', ctx, async () => JSON.stringify(plan))
         expect(built.ok ? [] : built.problems).toEqual([])
@@ -126,17 +123,12 @@ describe('Customer care demo team', () => {
         const named = (name: string) => specialists.find((node) => node.data.inputs.specialistName === name)
         expect(specialists.map((node) => node.data.inputs.specialistName).sort()).toEqual(['customer', 'operations', 'policy'])
         // Each specialist has its own system: the support desk, the fulfillment systems, or the written policy.
-        expect(named('customer').data.inputs.enableCodeExecution).toBe(true)
-        expect(named('customer').data.inputs.instructions).toContain(`${folders.customer}/support.sqlite`)
-        expect(named('customer').data.inputs.instructions).not.toContain('fulfillment')
-        expect(named('operations').data.inputs.enableCodeExecution).toBe(true)
-        expect(named('operations').data.inputs.instructions).toContain(`${folders.operations}/fulfillment.sqlite`)
-        expect(named('operations').data.inputs.instructions).not.toContain('support')
-        expect(named('policy').data.inputs.enableCodeExecution).toBe(true)
-        expect(named('policy').data.inputs.instructions).toContain(
-            `'${folders.policy}'); from policy_book import read_policy, remedy_table`
-        )
-        for (const name of ['customer', 'operations']) expect(named(name).data.inputs.instructions).not.toContain('policy_book')
+        for (const role of ['customer', 'operations', 'policy']) {
+            const inputs = named(role).data.inputs
+            expect(inputs.enableCodeExecution).toBe(false)
+            expect(inputs.instructions).toContain(`skill_view with name "${role}-facts"`)
+            expect(inputs.instructions).not.toMatch(/execute_code|sys\.path|sqlite/)
+        }
         // Harness Prime sends policy after operations, so the policy judges the case from the operations finding.
         const prime = byName('harnessChief')[0]
         expect(prime.data.inputs.instructions).toContain('"after": "operations"')
@@ -155,15 +147,18 @@ describe('Customer care demo team', () => {
         expect(Object.values(config.starterPrompts).map((entry: any) => entry.prompt)).toEqual(CUSTOMER_CARE_STARTERS)
     })
 
-    it('ships every file the demos stage, and the pipeline sample a demo imports', () => {
+    it('keeps the native playbooks in sync with the sample databases, helpers and rules', () => {
+        const check = spawnSync('python3', [path.join(repoRoot, 'scripts/demo-playbooks.py'), '--check'], { encoding: 'utf8' })
+        expect([check.status, check.stdout, check.stderr]).toEqual([0, '', ''])
+    })
+
+    it('ships every file the demos stage, and each assigned native playbook', () => {
         for (const demo of Object.values(DEMOS)) {
             for (const files of Object.values(demo.files))
                 for (const file of files) expect(fs.existsSync(path.join(sampleDir(demo.dataDir), file))).toBe(true)
-            if (!demo.pipelineSample) continue
-            const sample = JSON.parse(
-                fs.readFileSync(path.join(repoRoot, 'samples', 'etl', `${demo.pipelineSample}.pipeline.json`), 'utf8')
-            )
-            expect(sample.name).toBe(demo.pipelineName)
+            for (const book of Object.values(demo.playbooks)) {
+                expect(fs.readFileSync(path.join(sampleDir(demo.dataDir), book + '.md'), 'utf8').length).toBeGreaterThan(0)
+            }
         }
         const policy = fs.readFileSync(path.join(sampleDir('customer-care'), 'service-policy.md'), 'utf8')
         for (const section of [
