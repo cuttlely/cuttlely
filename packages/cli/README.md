@@ -49,6 +49,8 @@ cuttlely --version
 
 ## Check a draft
 
+This command needs an existing legacy key. Newly issued scoped keys cannot call the legacy draft check. For those installations, use the signed-in Publish dialog.
+
 `check` runs the Publish check on a flow's draft and waits for it. It reads the API key from `CUTTLELY_API_KEY` and calls the server you name. It does not start Docker.
 
 ```bash

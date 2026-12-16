@@ -4,39 +4,39 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { request, setupCodeFromLogs } from './smoke-server.mjs'
 
 const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
 const base = 'http://127.0.0.1:43117/api/v1'
 const cwd = mkdtempSync(join(tmpdir(), 'cuttlely-launch-'))
 
+// Let Node process socket closures while Docker restarts. Blocking the event loop
+// here can reuse a connection from before the restart for the first readiness probe.
 function run(command, ...args) {
-    const result = spawnSync(command, args, { encoding: 'utf8', cwd, timeout: 600000, maxBuffer: 4 * 1024 * 1024 })
-    if (result.status !== 0)
-        throw new Error(
-            `${command} ${args.at(-1)} failed (exit ${result.status}, ${
-                result.signal || result.error?.code || 'check the runner and registry'
-            }).`
-        )
-    return result.stdout + result.stderr
+    return new Promise((resolve, reject) => {
+        execFile(command, args, { cwd, timeout: 600000, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
+            if (error) return reject(new Error(`${command} ${args.at(-1)} failed (exit ${error.code ?? error.signal}).`))
+            resolve(stdout + stderr)
+        })
+    })
 }
 const cli = (...args) => run('npx', '--yes', `cuttlely@${version}`, ...args)
-const docker = (...args) => run('docker', ...args).trim()
+const docker = async (...args) => (await run('docker', ...args)).trim()
 async function api(route, body, cookie) {
     const res = await request(base + route, { method: body ? 'POST' : 'GET', body, cookie })
     if (res.status !== 200) throw new Error(`${route} returned HTTP ${res.status}`)
     return res
 }
 async function verifyStart() {
-    cli('start', '--no-open')
+    await cli('start', '--no-open')
     for (const path of ['/ping/live', '/ping']) {
         if ((await api(path)).text !== 'pong') throw new Error(`Unexpected response at ${path}`)
     }
-    const image = docker('inspect', '--format', '{{.Config.Image}}', 'cuttlely')
+    const image = await docker('inspect', '--format', '{{.Config.Image}}', 'cuttlely')
     if (image !== `ghcr.io/cuttlely/cuttlely:${version}` || JSON.parse((await api('/version')).text).version !== version)
         throw new Error('Running image or server version does not match the package.')
-    console.log('Healthy', image, docker('image', 'inspect', '--format', '{{index .RepoDigests 0}}', image))
+    console.info('Healthy', image, await docker('image', 'inspect', '--format', '{{index .RepoDigests 0}}', image))
 }
 async function verifyOwner(login) {
     const { cookie } = await api('/auth/login', login)
@@ -46,19 +46,22 @@ async function verifyOwner(login) {
 }
 if (process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || !/^\d+\.\d+\.\d+$/.test(version))
     throw new Error('Requires a GitHub-hosted disposable runner and a stable release.')
-if (docker('ps', '-a', '--filter', 'name=^/cuttlely$', '-q') || docker('volume', 'ls', '--filter', 'name=^cuttlely-data$', '-q'))
+if (
+    (await docker('ps', '-a', '--filter', 'name=^/cuttlely$', '-q')) ||
+    (await docker('volume', 'ls', '--filter', 'name=^cuttlely-data$', '-q'))
+)
     throw new Error('Expected an unused Docker host.')
 const login = { email: 'first-owner@example.com', password: randomBytes(24).toString('hex') + 'Ab3!' }
-if (!cli('--version').includes(version)) throw new Error('Unexpected npm launcher version.')
+if (!(await cli('--version')).includes(version)) throw new Error('Unexpected npm launcher version.')
 await verifyStart()
-const setupCode = setupCodeFromLogs(cli('logs'))
+const setupCode = setupCodeFromLogs(await cli('logs'))
 if (!setupCode) throw new Error('No first-owner setup link in launcher logs.')
 await api('/account/register', { user: { name: 'Fresh install', email: login.email, credential: login.password }, setupCode })
 await verifyOwner(login)
-console.log('Owner created and signed in. Customer care starter available.')
-cli('stop')
-if (docker('inspect', '--format', '{{.State.Running}}', 'cuttlely') !== 'false') throw new Error('Container did not stop.')
+console.info('Owner created and signed in. Customer care starter available.')
+await cli('stop')
+if ((await docker('inspect', '--format', '{{.State.Running}}', 'cuttlely')) !== 'false') throw new Error('Container did not stop.')
 await verifyStart()
 await verifyOwner(login)
-console.log('The original owner signed in again after stop and restart.')
-cli('stop')
+console.info('The original owner signed in again after stop and restart.')
+await cli('stop')

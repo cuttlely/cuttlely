@@ -135,6 +135,7 @@ test('--help and --version', async () => {
     const help = capture()
     assert.equal(await main(['--help'], help), 0)
     assert.match(help.text(), /cuttlely start/)
+    assert.match(help.text(), /existing legacy key/)
     assert.match(help.text(), /cuttlely stop/)
     assert.match(help.text(), /cuttlely status/)
     assert.match(help.text(), /cuttlely logs/)
@@ -213,6 +214,8 @@ test('start pulls the version tag, publishes the README port, and opens the brow
         false
     )
     assert.equal(fetched.length, 1)
+    assert.match(calls[4].args[calls[4].args.indexOf('--health-cmd') + 1], /\/ping\/live"/)
+    assert.match(io.text(), /setup link.*npx cuttlely logs/)
     assert.equal(fetched[0].url, `http://127.0.0.1:${DEFAULT_PORT}/api/v1/ping`)
     assert.equal(fetched[0].init.redirect, 'manual')
     assert.ok(fetched[0].init.signal instanceof AbortSignal)
