@@ -81,18 +81,16 @@ async function snapshot(manager: EntityManager, req: Request) {
 type Snapshot = Awaited<ReturnType<typeof snapshot>>
 
 async function writeResult(manager: EntityManager, state: FlowVersionState, value: string) {
-    const result = await manager
-        .getRepository(FlowVersionState)
-        .update(
-            {
-                id: state.id,
-                chatflowId: state.chatflowId,
-                workspaceId: state.workspaceId,
-                draftGeneration: state.draftGeneration,
-                publishGate: true
-            },
-            { publishGateResult: value }
-        )
+    const result = await manager.getRepository(FlowVersionState).update(
+        {
+            id: state.id,
+            chatflowId: state.chatflowId,
+            workspaceId: state.workspaceId,
+            draftGeneration: state.draftGeneration,
+            publishGate: true
+        },
+        { publishGateResult: value }
+    )
     if (result.affected !== 1) throw stale()
 }
 

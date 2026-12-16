@@ -1530,6 +1530,21 @@
             "reason": "The publish check reads stored form lines with the same parser that restores a form from an execution."
         },
         {
+            "from": "packages/server/src/services/flow-check/portable.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-check/portable.ts",
+            "to": "packages/server/src/Interface.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-check/portable.ts",
+            "to": "packages/server/src/utils/getRunningExpressApp.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
             "from": "packages/server/src/services/flow-check/score.ts",
             "to": "packages/server/src/database/entities/Dataset.ts",
             "reason": "The publish check reads a saved dataset and scores answers with the existing evaluator runners."
@@ -1568,6 +1583,56 @@
             "from": "packages/server/src/services/flow-check/score.ts",
             "to": "packages/server/src/utils/getRunningExpressApp.ts",
             "reason": "The publish check reads a saved dataset and scores answers with the existing evaluator runners."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/checkInputs.test.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/checkInputs.test.ts",
+            "to": "packages/server/src/database/entities/Dataset.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/checkInputs.test.ts",
+            "to": "packages/server/src/database/entities/DatasetRow.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/checkInputs.test.ts",
+            "to": "packages/server/src/database/entities/Evaluator.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/checkInputs.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/checkInputs.ts",
+            "to": "packages/server/src/database/entities/Dataset.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/checkInputs.ts",
+            "to": "packages/server/src/database/entities/DatasetRow.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/checkInputs.ts",
+            "to": "packages/server/src/database/entities/Evaluator.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/checkInputs.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/checkInputs.ts",
+            "to": "packages/server/src/Interface.Evaluation.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
         },
         {
             "from": "packages/server/src/services/flow-drafts/draftChanged.ts",
@@ -1640,6 +1705,11 @@
             "from": "packages/server/src/services/flow-drafts/portable.ts",
             "to": "packages/server/src/errors/appError/index.ts",
             "reason": "Portable draft comparison uses the existing ChatFlow entity, AppError mapping and canonical validation test to keep Studio and CLI behavior aligned."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/verifiedCheck.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
         },
         {
             "from": "packages/server/src/services/flow-promote/index.test.ts",
