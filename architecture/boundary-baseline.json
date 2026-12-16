@@ -1582,6 +1582,36 @@
             "to": "packages/server/src/utils/getRunningExpressApp.ts"
         },
         {
+            "from": "packages/server/src/services/flow-drafts/plan.test.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "Portable draft comparison uses the existing ChatFlow entity, AppError mapping and canonical validation test to keep Studio and CLI behavior aligned."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/plan.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "Portable draft comparison uses the existing ChatFlow entity, AppError mapping and canonical validation test to keep Studio and CLI behavior aligned."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/plan.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Portable draft comparison uses the existing ChatFlow entity, AppError mapping and canonical validation test to keep Studio and CLI behavior aligned."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/portable.test.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Portable draft comparison uses the existing ChatFlow entity, AppError mapping and canonical validation test to keep Studio and CLI behavior aligned."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/portable.test.ts",
+            "to": "packages/server/src/services/validation/index.ts",
+            "reason": "Portable draft comparison uses the existing ChatFlow entity, AppError mapping and canonical validation test to keep Studio and CLI behavior aligned."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/portable.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Portable draft comparison uses the existing ChatFlow entity, AppError mapping and canonical validation test to keep Studio and CLI behavior aligned."
+        },
+        {
             "from": "packages/server/src/services/flow-promote/index.test.ts",
             "to": "packages/server/src/database/entities/ChatFlow.ts"
         },
