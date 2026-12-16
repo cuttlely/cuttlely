@@ -1,16 +1,16 @@
 # cuttlely
 
-Start [Cuttlely](https://cuttlely.com) in Docker. Context-aware agent orchestration. Open source, Apache-2.0.
+Run [Cuttlely](https://cuttlely.com) locally, call a published application or edit its Studio canvas in Git.
 
 This package starts the server from its Docker image. `npx cuttlely` pulls `ghcr.io/cuttlely/cuttlely` and runs it.
 
-Requires Node.js 20 or newer, and Docker.
+Use Node.js 20 or newer. Docker is needed only for the local server launcher. Remote operations use the server URL and a scoped Access Key.
 
 The launcher normally keeps SQLite and files in a Docker volume. Back up that volume and the original installation key before updating. For a host with disposable application storage, 1.7.15 can recover from PostgreSQL alone or with a private S3-compatible bucket. Migrate the original database and local files before replacing an existing SQLite installation. [Storage modes and migration procedures](https://github.com/cuttlely/cuttlely/blob/main/docs/how-to/postgres-side-stores.md).
 
 **2.0.2 restores PDF, PowerPoint, Word, Excel, CSV and PNG authoring in the versioned Docker image.** Existing Code Execution and File Access permissions apply. Standard server deployments use on-demand native role checks. Standard images also include isolated general Python and Bash execution using saved role permissions, without per-role worker enrollment. [Configuration](https://cuttlely.com/docs/reference/kraken-native-runtime/#create-downloadable-documents-and-images) · [Mixed-team checks](https://cuttlely.com/docs/reference/kraken-native-runtime/#trying-a-mixed-team-on-demand) · [Python and shell](https://cuttlely.com/docs/reference/kraken-native-runtime/#run-saved-shell-and-python-workloads-offline).
 
-## Start
+## Run a server
 
 ```bash
 npx cuttlely start
@@ -47,7 +47,7 @@ cuttlely --help
 cuttlely --version
 ```
 
-## Run a published flow on a remote server
+## Operate an existing application
 
 Remote commands need Node.js 20+ and an existing Cuttlely server. You can leave Docker off. With the CLI installed, run `cuttlely capabilities --output json` offline to check available commands. Print the [coding agent guide](./AGENTS.md) with `cuttlely agent-guide` or save a new copy with `cuttlely agent-guide --out AGENTS.md`. Existing files are protected.
 
@@ -116,6 +116,32 @@ cuttlely test --server "$CUTTLELY_URL" --flow "$FLOW_ID" --expect-draft "$DRAFT_
 ```
 
 The server rechecks authority before each replay. Every answer must match exactly. A stale, incomplete or failed check is never a pass. Keep the check ID for follow-up. Interrupting requests cancellation when the ID is known. No publication takes place.
+
+## Create a private target and verify the first publication
+
+Use this path only on a server with the scoped authoring routes, PostgreSQL application storage and PostgreSQL version history. The operator must approve the creator key and its test policy in advance. All commands here use the same explicit server. The initial Live canvas is empty and cannot run.
+
+Start with a validated local file. Choose a unique name. Generate a request UUID once with `node -p "require('node:crypto').randomUUID()"` and retain it as `REQUEST_ID` before the first attempt.
+
+```bash
+set -eu
+cuttlely flow import flow.json --kind AGENTFLOW --name support-greeting \
+  --request-id "$REQUEST_ID" --server "$CUTTLELY_URL" --output json
+```
+
+Use the returned `flowId`, `draftHash` and `liveRevision` for the Anchor test above. Alternatively, `flow create --kind AGENTFLOW --name support-greeting --request-id UUID --server ORIGIN` reserves a new empty target. Plan and apply with `--expect-draft none` before testing. Choose one path. An identical retry with the original request ID recovers the initial result while the target and policy remain unchanged. If the target has changed, inspect the existing ID and plan again. Never invent a replacement ID after losing a response. A deleted target's request ID remains reserved.
+
+### Publish a verified revision
+
+Obtain separate release approval for the exact target. Have the secret manager switch to the dedicated release principal, with an exact grant for this flow and `draft:publish`. Record `CHECK_ID` from the successful test. Keep both revisions from that test unchanged.
+
+```bash
+cuttlely deploy --flow "$FLOW_ID" --server "$CUTTLELY_URL" \
+  --expect-live "$LIVE_REVISION" --expect-draft "$DRAFT_HASH" \
+  --check-id "$CHECK_ID" --output json
+```
+
+`flow publish ID` is the same operation as `deploy --flow ID`. Use it only once. Verify the returned version against `flow versions ID` with read permission. If the response is lost, compare Live and version history before taking further action. After approval, use a granted prediction key to run `cuttlely run "$FLOW_ID" --input "Hello"` and verify the result separately. Publication leaves the flow private.
 
 ## Check a draft
 

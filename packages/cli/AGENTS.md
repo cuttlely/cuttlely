@@ -2,7 +2,7 @@
 
 Studio authors design and publish flows. Chromata runs them and coordinates Harness specialists. Anchor verifies results, Grasp presents insights, and SQWD manages operations and access.
 
-You can edit a local canvas, compare it with an existing target and run **Live**. Runs require a published target. You can save a reviewed draft with explicit write access. The canvas commands cannot create or import a server flow, publish or deploy. Never claim a deployment, use a legacy-key workaround or call undocumented APIs.
+You can edit a local canvas, compare it with an existing target and run **Live**. Runs require a published target. You can save a reviewed draft with explicit write access. Private creation, Anchor verification and publication require separate grants as described below. Never claim a deployment, use a legacy-key workaround or call undocumented APIs.
 
 ## Run a published flow
 
@@ -66,6 +66,32 @@ cuttlely test --server "$CUTTLELY_URL" --flow "$FLOW_ID" --expect-draft "$DRAFT_
 ```
 
 The server rechecks authority before each replay. Every answer must match exactly. A stale, incomplete or failed check is never a pass. Keep the check ID for follow-up. Interrupting requests cancellation when the ID is known. No publication takes place.
+
+## Create a private target and verify the first publication
+
+Use this path only on a server with the scoped authoring routes, PostgreSQL application storage and PostgreSQL version history. The operator must approve the creator key and its test policy in advance. All commands here use the same explicit server. The initial Live canvas is empty and cannot run.
+
+Start with a validated local file. Choose a unique name. Generate a request UUID once with `node -p "require('node:crypto').randomUUID()"` and retain it as `REQUEST_ID` before the first attempt.
+
+```bash
+set -eu
+cuttlely flow import flow.json --kind AGENTFLOW --name support-greeting \
+  --request-id "$REQUEST_ID" --server "$CUTTLELY_URL" --output json
+```
+
+Use the returned `flowId`, `draftHash` and `liveRevision` for the Anchor test above. Alternatively, `flow create --kind AGENTFLOW --name support-greeting --request-id UUID --server ORIGIN` reserves a new empty target. Plan and apply with `--expect-draft none` before testing. Choose one path. An identical retry with the original request ID recovers the initial result while the target and policy remain unchanged. If the target has changed, inspect the existing ID and plan again. Never invent a replacement ID after losing a response. A deleted target's request ID remains reserved.
+
+### Publish a verified revision
+
+Obtain separate release approval for the exact target. Have the secret manager switch to the dedicated release principal, with an exact grant for this flow and `draft:publish`. Record `CHECK_ID` from the successful test. Keep both revisions from that test unchanged.
+
+```bash
+cuttlely deploy --flow "$FLOW_ID" --server "$CUTTLELY_URL" \
+  --expect-live "$LIVE_REVISION" --expect-draft "$DRAFT_HASH" \
+  --check-id "$CHECK_ID" --output json
+```
+
+`flow publish ID` is the same operation as `deploy --flow ID`. Use it only once. Verify the returned version against `flow versions ID` with read permission. If the response is lost, compare Live and version history before taking further action. After approval, use a granted prediction key to run `cuttlely run "$FLOW_ID" --input "Hello"` and verify the result separately. Publication leaves the flow private.
 
 ## Commands and access
 

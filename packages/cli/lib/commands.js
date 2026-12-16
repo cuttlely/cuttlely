@@ -1,3 +1,4 @@
+import { releaseCommand } from './release.js'
 import { anchorCommand } from './anchor.js'
 import { localCanvas, remoteCanvas } from './flow.js'
 import { writeExclusive } from './canvas.js'
@@ -11,6 +12,8 @@ import { runPrediction } from './run.js'
 import { render, outputError } from './output.js'
 
 const input = ['input', 'input-file']
+const creation = ['kind', 'name', 'request-id']
+const publication = ['expect-live', 'expect-draft', 'check-id']
 const applyOptions = ['file', 'expect-live', 'expect-draft']
 const remoteOptions = ['server', 'timeout']
 const commands = {
@@ -23,6 +26,10 @@ const commands = {
     'flow pull': { args: ['ID'], flags: ['out', 'draft'], required: ['out'] },
     'flow plan': { args: ['ID'], flags: ['file'], required: ['file'] },
     'flow apply': { args: ['ID'], flags: applyOptions, required: applyOptions },
+    'flow create': { flags: creation, required: [...creation, 'server'] },
+    'flow import': { args: ['FILE'], flags: creation, required: [...creation, 'server'] },
+    'flow publish': { args: ['ID'], flags: publication, required: [...publication, 'server'] },
+    deploy: { flags: ['flow', ...publication], required: ['flow', ...publication, 'server'] },
     'flow inspect': { args: ['ID'] },
     'flow versions': { args: ['ID'] },
     run: { args: ['ID'], flags: [...input, 'stream'] },
@@ -157,6 +164,7 @@ async function execute(ctx) {
         return { server: ctx.origin, version, ready: true, bearerVerified: true, resourceAccess: 'unknown' }
     }
     if (['flow pull', 'flow plan', 'flow validate', 'flow apply'].includes(command)) return remoteCanvas(ctx)
+    if (['flow create', 'flow import', 'flow publish', 'deploy'].includes(command)) return releaseCommand(ctx)
     if (command === 'test') return anchorCommand(ctx)
     if (command === 'run') return runPrediction(ctx)
     if (command.startsWith('harness ')) return harnessCommand(ctx)

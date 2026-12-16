@@ -42,7 +42,10 @@ async function plan({ request, json }, id, flowData) {
         result.readOnly !== true ||
         typeof result.changed !== 'boolean' ||
         !revision(result.liveRevision) ||
-        !((result.source === 'live' && result.draftHash === null) || (result.source === 'draft' && revision(result.draftHash))) ||
+        !(
+            (['live', 'empty'].includes(result.source) && result.draftHash === null) ||
+            (result.source === 'draft' && revision(result.draftHash))
+        ) ||
         !result.changes?.nodes ||
         !result.changes?.edges ||
         !Array.isArray(result.unresolvedReferences) ||

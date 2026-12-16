@@ -35,6 +35,10 @@ Open [http://localhost:43117](http://localhost:43117). The npm CLI launches the 
 
 [Setup details and container alternative](./docs/how-to/self-host.md) · [Try the GRASP sales dashboard](./docs/how-to/grasp-sales-demo.md)
 
+### Developer CLI preview
+
+On this branch, you can run an existing flow, stream its answer or follow a Chromata Harness run from a terminal. The [CLI guide](./packages/cli/README.md) also walks through editing a private Agentflow in Git and verifying the exact draft with Anchor. Start with Start → Direct Reply. The client and Studio share the same canvas JSON. Private creation and verified publication require the matching server, PostgreSQL history, an approved test set and a separate release key. The published launcher above still targets the stable release.
+
 **The Anatomy of Intelligence.**
 
 _Specialized by design. United by Cuttlely._
