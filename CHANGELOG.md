@@ -4,6 +4,16 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+-   Developers and coding agents can inspect and run existing flows, recover background Harness runs and read a packaged guide with `cuttlely agent-guide`.
+-   The [private Agentflow CLI preview](docs/how-to/developer-cli.md) supports a static Start → Direct Reply canvas. Import a draft, check the exact reply through Anchor and publish on the same server with separate release authority. Creation and publication require PostgreSQL, version history and explicitly enabled scoped access. Upgrade all writers before enabling the preview.
+
+### Fixed
+
+-   Studio shows private CLI targets as read-only until first verified publication. Version history can restore reviewed Studio selection and drag metadata.
+-   Chat and webhook listeners stop repeated requests after a failed stream. Fresh starter teams use bundled playbooks for local customer care and sales examples.
+
 ## [2.3.1] - 2026-12-15
 
 ### Added

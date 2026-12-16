@@ -94,6 +94,20 @@ Harness canvas item, draft and version reads use `api:read`, the exact Harness c
 
 The registry is closed: adding a handler beneath a route prefix does not automatically expose it to scoped keys. New management operations must be explicitly registered. Management scopes do not imply prediction or Harness execution. A scoped key cannot change execution configuration, publish/restore a canvas, change a schedule, change public/private access or legacy bindings, or invoke draft test/check routes or Import & verify through a management scope. Import & verify stays a signed-in action. Metadata edits bypass the canvas-save path so an existing schedule cannot be re-enabled as a side effect.
 
+### Private Agentflow CLI preview
+
+The [CLI walkthrough](../how-to/developer-cli.md#review-the-key-permissions) lists the required workspace permissions and setup. With access-key enforcement on, the following routes under `/api/v1/flow-drafts` accept dedicated, nonlegacy keys. Only the static Start → Direct Reply Agentflow is eligible. An existing target requires an exact grant in the current workspace.
+
+| Request                                                                                      | Operation and constraint                                                                                                                         |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /cli-create`                                                                           | Operator-approved creator with exactly `flow:create`, `api:read`, `draft:write` and `draft:check`. The new target is private and cannot run yet. |
+| `POST /:id/plan`                                                                             | `api:read` for a read-only comparison.                                                                                                           |
+| `PUT /:id/cli-draft`                                                                         | `draft:write` with the expected Live and draft revisions.                                                                                        |
+| `POST /:id/cli-checks`, `GET /:id/cli-checks/:checkId`, `POST /:id/cli-checks/:checkId/stop` | `draft:check` for the approved gate and the caller's own check.                                                                                  |
+| `POST /:id/cli-publish`                                                                      | `draft:publish` with a current passing check and a release principal distinct from the creator, draft author and tester.                         |
+
+These operations grant no prediction, sharing, Studio publication or bulk import rights. An `api:write` grant alone cannot use them.
+
 ### Management requests
 
 The existing `/api/v1/apikey` path remains stable. `GET /options` lists the operations, resource choices and privileged-grant availability for the signed-in actor. `POST /validate` checks a proposed policy and returns plain-language missing prerequisites, `canFix` and a `suggested` policy/resources/permissions body without creating or changing a key. Save rechecks authority and dependencies; preview is not authorization to issue a secret. `POST /` creates a principal; `PUT /:id` replaces its policy and grants. The body includes `keyName`, `permissions`, `accessPolicy`, `resources` and `expiresAt`. Use explicit `null` for no expiry; omit it on creation for the 90-day default. Each resource contains `resourceType` and `resourceId`. `accessPolicy.allResources: true` also requires top-level `confirmAllResources: true`. Updates replace the policy and grants; send the complete desired body, including expiry. An omitted expiry uses the 90-day default on update too; it does not preserve the previous expiry.
