@@ -1,0 +1,69 @@
+---
+import playback from '../scripts/cli-demo.mjs?url&no-inline'
+import primer from '../data/cli-primer.json'
+const description = {
+    HARNESS: 'A lead agent, two specialists, a model and a calculator.',
+    CHATFLOW: 'A prompt, memory and a model connected to a chat chain.',
+    DASHFLOW: 'Four dashboard cards with sample source bindings.'
+}
+---
+<figure class="cli" aria-label="Cuttlely CLI local validation demo">
+    <div class="shell">
+        <div class="title"><i aria-hidden="true"></i> ~/studio/examples</div>
+        <div class="session">
+            <div><b>$</b> cuttlely --version</div>
+            <div class="version">{primer.version}</div>
+            {primer.results.map((result,i) => (
+                <div class="frame" hidden={i!==0}>
+                    <div class="line"><b>$</b> <span>cuttlely project validate {result.kind.toLowerCase()}.json</span></div>
+                    <div class="response">
+                        <pre>{JSON.stringify(result, null, 2).split(/("[^"]+"|\d+)/g).map((part,j,parts) => parts[j+1]?.startsWith(':') ? <span class="key">{part}</span> : <span class:list={{value: j%2===1}}>{part}</span>)}</pre>
+                        <div><b>$</b> <span class="caret"></span></div>
+                    </div>
+                </div>
+            ))}
+        </div>
+        <div class="controls" hidden>
+            {primer.results.map(({kind},i) => <button type="button" aria-pressed={i===0}>{kind[0]+kind.slice(1).toLowerCase()}</button>)}
+            <button type="button" class="play">Play</button>
+        </div>
+    </div>
+    <figcaption>
+        {primer.results.map(({kind},i) => <span hidden={i!==0}>{description[kind as keyof typeof description]}</span>)}
+        <a href="/docs/how-to/cli-primer/">Try it yourself →</a>
+    </figcaption>
+</figure>
+<script is:inline type="module" src={playback}></script>
+<style>
+    figure { margin:0; container-type:inline-size; text-align:left }
+    .shell { background:#080f22; color:#eff5ff; border:1px solid #475b84; overflow:hidden; border-radius:1rem; box-shadow:0 20px 45px #02091b55 }
+    .title, .controls { display:flex; align-items:center; background:#14203b; gap:.5em }
+    .title { padding:1.1em 1.55em; font: .86rem var(--home-mono); color:#c7d5f0 }
+    i { width:.75em; height:.75em; border-radius:50%; background:#ff8785; box-shadow:1.35em 0 #ffd57d,2.7em 0 #5ad6ae; margin-right:3.7em }
+    .session { font:clamp(12px, 2.9cqw, 19px)/1.55 var(--home-mono); padding:1.45em; min-height:17em }
+    pre { margin:.45em 0; font:inherit; color:#b7c6e1; background:transparent; border:none; padding:0 }
+    .version { margin-bottom:.65em; color:#b9cae5 }
+    .key { color:#96c6ff }
+    .value { color:#f9cf91 }
+    b, .line span { color:#74ecc7 }
+    .caret { display:inline-block; width:.58em; height:1.1em; background:#74ecc7; vertical-align:middle }
+    .controls { padding:.65em .8em; font-size:clamp(12px,2.6cqw,16px); gap:.15em }
+    button { background:transparent; border:1px solid transparent; color:#ccd8f0; cursor:pointer; padding:.45em .65em; border-radius:.42em; font:inherit }
+    button[aria-pressed=true] { background:#284269; color:white; border-color:#5376a6 }
+    button:hover { color:white; background:#253a5b }
+    .play { margin-left:auto; color:#78eec7 }
+    [hidden] { display:none }
+    figcaption { display:flex; gap:.35em 1em; flex-wrap:wrap; justify-content:space-between; font-size:.95rem; margin-top:1rem; color:var(--sl-color-gray-2) }
+    @media (prefers-reduced-motion:no-preference) {
+        .playing .line span { display:inline-block; vertical-align:top; max-width:calc(100% - 2ch); animation:type 1.35s steps(39) both }
+        .playing .response { animation:appear .18s 1.45s both }
+        .playing .caret { animation:appear .65s alternate infinite }
+    }
+    @keyframes type { from { clip-path:inset(0 100% 0 0) } to { clip-path:inset(0) } }
+    @keyframes appear { from {opacity:0} to {opacity:1} }
+    @container (max-width: 375px) {
+        .session { padding:1.05em; min-height:18em }
+        .controls {padding:.5em .2em}
+        button {padding:.4em}
+    }
+</style>
