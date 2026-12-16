@@ -107,6 +107,16 @@ cuttlely flow apply "$FLOW_ID" --file flow.json --expect-live "$LIVE_REVISION" -
 
 Reopen the draft in Studio. The revision protects the combined Live and draft state, so a save advances it even though Live stays unchanged. Runs still use Live. After a conflict or lost response, pull the current draft into a new file and compare it. Replan before deciding whether another save is needed. Never force or replay a write.
 
+## Verify a saved draft with Anchor
+
+A workspace administrator must configure a deterministic text test set with an expected output for each input, a single matching StartsWith evaluator and a 100% passing threshold. Use a scoped `draft:check` key with an exact grant, Agentflow view and update, dataset view and evaluator view. Plan again after saving and use the returned non-null draft hash and new base revision.
+
+```bash
+cuttlely test --server "$CUTTLELY_URL" --flow "$FLOW_ID" --expect-draft "$DRAFT_HASH" --expect-live "$LIVE_REVISION" --gate --output json
+```
+
+The server rechecks authority before each replay. Every answer must match exactly. A stale, incomplete or failed check is never a pass. Keep the check ID for follow-up. Interrupting requests cancellation when the ID is known. No publication takes place.
+
 ## Check a draft
 
 This command needs an existing legacy key. Newly issued scoped keys cannot call the legacy draft check. For those installations, use the signed-in Publish dialog.

@@ -200,3 +200,41 @@ it('offers draft:write only to Agentflow editors and never suggests a workspace-
         mockActorPermissions.delete('apikeys:grant-all')
     }
 })
+
+it('requires every draft:check permission during discovery, validation and issuance', async () => {
+    process.env.INBOUND_ACCESS_V2 = 'on'
+    mockGrants = [{ id: 'agent', name: 'Agent', type: 'AGENTFLOW', workspaceId: 'workspace', flowData: '{}' }]
+    const permissions = ['agentflows:view', 'agentflows:update', 'datasets:view', 'evaluators:view']
+    const body = {
+        keyName: 'Check only',
+        permissions,
+        resources: [{ resourceType: 'AGENTFLOW', resourceId: 'agent' }],
+        accessPolicy: { scopes: ['draft:check'] }
+    }
+    permissions.forEach((permission) => mockActorPermissions.add(permission))
+    try {
+        const options = await request(app).get('/keys/options')
+        expect(options.body.scopes).toContain('draft:check')
+        const allowed = await request(app).post('/keys/validate').send(body)
+        expect(allowed.body).toMatchObject({ valid: true, suggested: { permissions, accessPolicy: body.accessPolicy } })
+        const incomplete = await request(app)
+            .post('/keys/validate')
+            .send({ ...body, permissions: [] })
+        expect(incomplete.body).toMatchObject({ valid: false, canFix: true })
+        expect(incomplete.body.suggested.permissions.sort()).toEqual([...permissions].sort())
+        for (const permission of permissions) {
+            const denied = await request(app)
+                .post('/keys')
+                .send({ ...body, permissions: permissions.filter((p) => p !== permission) })
+            expect(denied.status).toBe(400)
+            expect(denied.body.message).toContain(permission)
+            mockActorPermissions.delete(permission)
+            expect((await request(app).get('/keys/options')).body.scopes).not.toContain('draft:check')
+            expect((await request(app).post('/keys').send(body)).status).toBe(403)
+            mockActorPermissions.add(permission)
+        }
+        expect(mockTransaction).not.toHaveBeenCalled()
+    } finally {
+        permissions.forEach((permission) => mockActorPermissions.delete(permission))
+    }
+})

@@ -13,6 +13,7 @@ export const OPERATIONS = {
     'dashflow:read': ['chatflows:view'],
     'dashflow:report': ['chatflows:update'],
     'draft:write': ['agentflows:update'],
+    'draft:check': ['agentflows:update', 'agentflows:view', 'datasets:view', 'evaluators:view'],
     'api:read': ['chatflows:view', 'agentflows:view'],
     'api:write': ['chatflows:update', 'agentflows:update']
 } as const
@@ -159,28 +160,38 @@ export function operationPermissions(operation: Operation, resource?: ResourceGr
     return OPERATIONS[operation]
 }
 
+/** Each group is required. Ordinary scopes accept any permission within their single group. */
+export function permissionGroups(operation: Operation, resource?: ResourceGrant): readonly (readonly string[])[] {
+    const permissions = operationPermissions(operation, resource)
+    return operation === 'draft:check' ? permissions.map((permission) => [permission]) : [permissions]
+}
+
+export function isDraftOperation(operation: Operation): operation is 'draft:write' | 'draft:check' {
+    return operation === 'draft:write' || operation === 'draft:check'
+}
+
 /** The same prerequisites apply at save time and at runtime. Scopes never grant edit rights implicitly. */
 export function requiresExactDraftGrant(policy: AccessPolicy, resources: ResourceGrant[]): boolean {
-    return policy.scopes.includes('draft:write') && (policy.allResources || !resources.some((grant) => grant.resourceType === 'AGENTFLOW'))
+    return policy.scopes.some(isDraftOperation) && (policy.allResources || !resources.some((grant) => grant.resourceType === 'AGENTFLOW'))
 }
 
 export function missingPolicyPermissions(policy: AccessPolicy, permissions: string[], resources: ResourceGrant[]): string[] {
     const missing = new Set<string>()
     if (requiresExactDraftGrant(policy, resources))
-        missing.add('draft:write needs an explicit Agentflow grant and cannot use all resources')
+        missing.add('Draft operations need an explicit Agentflow grant and cannot use all resources')
     const grants = policy.allResources ? RESOURCE_TYPES.map((resourceType) => ({ resourceType, resourceId: '*' })) : resources
     for (const operation of policy.scopes) {
         const applicable = grants.filter((grant) => operationAppliesTo(operation, grant))
         for (const grant of applicable.length ? applicable : [undefined]) {
-            const required = operationPermissions(operation, grant)
-            if (!required.some((p) => permissions.includes(p))) missing.add(`${operation} needs ${required.join(' or ')}`)
+            for (const required of permissionGroups(operation, grant))
+                if (!required.some((p) => permissions.includes(p))) missing.add(`${operation} needs ${required.join(' or ')}`)
         }
     }
     return [...missing]
 }
 
 export function operationAppliesTo(operation: Operation, grant: ResourceGrant): boolean {
-    if (operation === 'draft:write') return grant.resourceType === 'AGENTFLOW'
+    if (isDraftOperation(operation)) return grant.resourceType === 'AGENTFLOW'
     return operation.startsWith('harness:')
         ? grant.resourceType === 'HARNESS'
         : operation.startsWith('dashflow:')

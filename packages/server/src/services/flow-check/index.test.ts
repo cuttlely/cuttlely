@@ -114,7 +114,7 @@ function repository(entity: { name?: string }) {
 jest.mock('../../utils/getRunningExpressApp', () => ({
     getRunningExpressApp: () => ({
         AppDataSource: { getRepository: (entity: { name?: string }) => repository(entity) },
-        nodesPool: { componentNodes: {} }
+        nodesPool: { componentNodes: mockPortableParts }
     })
 }))
 const mockExecuteFlow = jest.fn()
@@ -127,6 +127,7 @@ jest.mock('../../utils/logger', () => ({ __esModule: true, default: { error: jes
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
+import { realParts } from '../builder/testRealParts'
 import { settingFor } from '../../settings/registry'
 import { resetRuntimeLimitsForTests } from '../../settings/runtime'
 import { writeSettingsFile } from '../../settings/store'
@@ -135,6 +136,8 @@ import {
     DEFAULT_CHECK_CONCURRENCY,
     getCheck,
     getCheckSetup,
+    getPortableCheck,
+    stopPortableCheck,
     MAX_CHECK_CONCURRENCY,
     priceHooks,
     replayHooks,
@@ -2298,5 +2301,211 @@ describe('a chatflow replay', () => {
         expect(done.cases[0]).toMatchObject({ live: { error: null }, draft: { error: null } })
         expect(mockExecuteFlow).toHaveBeenCalledTimes(2)
         for (const [params] of mockExecuteFlow.mock.calls) expect(params.harnessCaller).toEqual(keyCaller)
+    })
+})
+
+const mockPortableParts = realParts(['startAgentflow', 'directReplyAgentflow'])
+
+describe('restricted Anchor checks', () => {
+    const caller = { via: 'api_key' as const, apiKeyId: 'tester', harnesses: [] }
+    const target = flow({ type: 'AGENTFLOW', flowData: '{"nodes":[],"edges":[]}', apiAccessMode: 'private', isPublic: false })
+    const template = fs.readFileSync(path.resolve(__dirname, '../../../../cli/lib/templates/agentflow.json'), 'utf8')
+    const expected = JSON.parse(template).nodes[1].data.inputs.directReplyMessage
+    const run = jest.fn()
+    const portable = {
+        draftHash: 'hash:' + template,
+        firstPublication: true,
+        datasetId: 'approved',
+        evaluatorId: 'static',
+        contentHash: '',
+        claim: jest.fn(),
+        recheck: jest.fn(),
+        settle: jest.fn()
+    }
+    const start = () => startCheck(target, {}, 'http://x', { caller, portable })
+    const read = async (id: string) => {
+        await settle()
+        return getPortableCheck(target, id, caller.apiKeyId)
+    }
+    const refreshHash = async () => {
+        portable.contentHash = (await currentTestSetHash('approved', ['static'], 'team-a'))!
+    }
+
+    beforeEach(async () => {
+        states.get(target.id).draftFlowData = template
+        datasets.set('approved', { id: 'approved', workspaceId: 'team-a' })
+        datasetRows.push({ id: 'one', datasetId: 'approved', input: 'Hello?', output: expected, sequenceNo: 1 })
+        saveEvaluator('static', 'text', { operator: 'StartsWith', value: expected })
+        await refreshHash()
+        run.mockReset().mockResolvedValue({ text: expected })
+        replayHooks.run = run
+        for (const callback of [portable.claim, portable.recheck, portable.settle]) callback.mockReset().mockResolvedValue(undefined)
+    })
+
+    test('a first publication replays only the draft and awaits its own complete verdict', async () => {
+        let release!: () => void
+        portable.settle.mockImplementation(
+            () =>
+                new Promise<void>((resolve) => {
+                    release = resolve
+                })
+        )
+        const started = await start()
+        expect(started.cases).toEqual([])
+        for (let i = 0; i < 100 && !release; i++) await new Promise((resolve) => setTimeout(resolve, 5))
+        expect(portable.claim).toHaveBeenCalledWith(started.id)
+        expect(portable.claim.mock.invocationCallOrder[0]).toBeLessThan(run.mock.invocationCallOrder[0])
+        expect(portable.recheck).toHaveBeenCalledTimes(2)
+        expect(run).toHaveBeenCalledTimes(1)
+        expect(run).toHaveBeenCalledWith(expect.objectContaining({ flowData: template, question: 'Hello?' }))
+        expect(portable.settle).toHaveBeenCalledWith(
+            expect.objectContaining({
+                checkId: started.id,
+                draftHash: portable.draftHash,
+                contentHash: portable.contentHash,
+                datasetId: 'approved',
+                evaluatorIds: ['static'],
+                threshold: 100,
+                total: 1,
+                passed: 1,
+                failed: 0,
+                errored: 0,
+                verdict: 'passed'
+            })
+        )
+        expect((await getPortableCheck(target, started.id, caller.apiKeyId)).status).toBe('running')
+        await expect(stopPortableCheck(target, started.id, caller.apiKeyId)).rejects.toMatchObject({ statusCode: 409 })
+        release()
+        expect(await read(started.id)).toMatchObject({ status: 'done', liveEmpty: true, cases: [], verdict: { result: 'passed' } })
+        expect(settlePublishGateCheck).not.toHaveBeenCalled()
+        states.get(target.id).draftFlowData = 'changed'
+        expect(await read(started.id)).toMatchObject({ draftChanged: true, verdict: null })
+    })
+
+    test('a caller cannot select questions, settings, runtime options, a candidate or a session in restricted mode', async () => {
+        for (const body of [{ questions: ['client question'] }, { datasetId: 'approved' }, { includeRiskySteps: true }, { threshold: 0 }])
+            await expect(startCheck(target, body, 'http://x', { caller, portable })).rejects.toMatchObject({ statusCode: 400 })
+        await expect(
+            startCheck(target, {}, 'http://x', { caller, portable, given: { key: 'other', canvas: template } })
+        ).rejects.toMatchObject({ statusCode: 400 })
+        await expect(startCheck(target, {}, 'http://x', { caller: { via: 'session' }, portable })).rejects.toMatchObject({
+            statusCode: 403
+        })
+        expect(checks.size).toBe(0)
+    })
+
+    test('the gate refuses stale, unsafe, misbound or nonportable inputs before claiming', async () => {
+        for (const other of [{ draftHash: 'changed' }, { firstPublication: false }, { contentHash: '0'.repeat(64) }])
+            await expect(startCheck(target, {}, 'http://x', { caller, portable: { ...portable, ...other } })).rejects.toThrow()
+        for (const change of [
+            { flowData: '{}' },
+            { isPublic: true },
+            { apiConfig: '{}' },
+            { chatbotConfig: '{"postProcessing":{}}' },
+            { apiAccessMode: 'public' },
+            { flowData: agentCanvas('Live') }
+        ])
+            await expect(startCheck({ ...target, ...change }, {}, 'http://x', { caller, portable })).rejects.toThrow()
+        const unsafe = agentCanvas('Model')
+        states.get(target.id).draftFlowData = unsafe
+        await expect(
+            startCheck(target, {}, 'http://x', { caller, portable: { ...portable, draftHash: 'hash:' + unsafe } })
+        ).rejects.toThrow()
+        expect(portable.claim).not.toHaveBeenCalled()
+        expect(run).not.toHaveBeenCalled()
+    })
+
+    test('skipping, clipping and non-static grading are forbidden even if the comparison hash matches', async () => {
+        for (const change of [
+            { needsExpectedAnswer: true },
+            { input: ' ' },
+            { input: 'x'.repeat(2001) },
+            { output: '' },
+            { output: 'a'.repeat(4001) },
+            { output: 'other' }
+        ]) {
+            datasetRows.push({ ...datasetRows[0], id: 'two', ...change })
+            await refreshHash()
+            await expect(start()).rejects.toThrow()
+            datasetRows.pop()
+        }
+        for (const type of ['llm', 'text']) {
+            saveEvaluator('static', type, { operator: 'ContainsAny', value: expected })
+            await refreshHash()
+            await expect(start()).rejects.toThrow()
+        }
+        expect(portable.claim).not.toHaveBeenCalled()
+        expect(run).not.toHaveBeenCalled()
+    })
+
+    test('prefix matches and execution errors cannot pass a gated run', async () => {
+        datasetRows.push({ ...datasetRows[0], id: 'two', sequenceNo: 2 })
+        await refreshHash()
+        run.mockResolvedValueOnce({ text: expected + ' extra' }).mockRejectedValueOnce(new Error('failure'))
+        const done = await read((await start()).id)
+        expect(done.verdict).toMatchObject({ result: 'failed', failed: 1, errored: 1 })
+        expect(portable.settle).toHaveBeenCalledWith(expect.objectContaining({ verdict: 'failed', total: 2, failed: 1, errored: 1 }))
+    })
+
+    test('an aborted replay cannot pass even if it returns an answer', async () => {
+        replayHooks.run = async ({ signal }) => {
+            signal.abort()
+            return { text: expected }
+        }
+        const done = await read((await start()).id)
+        expect(done.verdict).toMatchObject({ result: 'failed', errored: 1 })
+        expect(portable.settle).toHaveBeenCalledWith(expect.objectContaining({ verdict: 'failed', errored: 1 }))
+    })
+
+    test('only the initiating principal in this workspace can see or stop a check', async () => {
+        let release!: () => void
+        portable.recheck.mockImplementationOnce(
+            () =>
+                new Promise<void>((resolve) => {
+                    release = resolve
+                })
+        )
+        const { id } = await start()
+        expect((await getCheckSetup(target)).check).toBeNull()
+        for (const action of [
+            getCheck(target, id),
+            stopCheck(target, id),
+            getPortableCheck(target, id, 'other'),
+            stopPortableCheck(target, id, 'other'),
+            getPortableCheck({ ...target, workspaceId: 'other' }, id, caller.apiKeyId)
+        ])
+            await expect(action).rejects.toMatchObject({ statusCode: 404 })
+        await stopPortableCheck(target, id, caller.apiKeyId)
+        release()
+        expect((await read(id)).status).toBe('stopped')
+        expect(run).not.toHaveBeenCalled()
+        expect(portable.settle).not.toHaveBeenCalled()
+    })
+
+    test('a rejected claim, recheck or settlement never yields a pass or uses legacy persistence', async () => {
+        portable.claim.mockRejectedValueOnce(new Error('lost claim'))
+        await expect(start()).rejects.toThrow('lost claim')
+        portable.recheck.mockRejectedValueOnce(new Error('revoked'))
+        expect(await read((await start()).id)).toMatchObject({ status: 'failed', verdict: null })
+        expect(run).not.toHaveBeenCalled()
+        portable.recheck.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('gate changed'))
+        expect(await read((await start()).id)).toMatchObject({ status: 'failed', verdict: null })
+        expect(portable.settle).not.toHaveBeenCalled()
+        portable.settle.mockRejectedValueOnce(new Error('lost race'))
+        expect(await read((await start()).id)).toMatchObject({ status: 'failed', verdict: null })
+        expect(settlePublishGateCheck).not.toHaveBeenCalled()
+    })
+
+    test('an existing Live canvas is validated and reauthorized separately from the draft', async () => {
+        const live = { ...target, flowData: template }
+        const options = { caller, portable: { ...portable, firstPublication: false } }
+        run.mockResolvedValueOnce({ text: 'old answer' })
+        const { id } = await startCheck(live, {}, 'http://x', options)
+        expect(await read(id)).toMatchObject({ status: 'done', liveEmpty: false, verdict: { result: 'passed' } })
+        expect(portable.recheck).toHaveBeenCalledTimes(3)
+        expect(run).toHaveBeenCalledTimes(2)
+        run.mockRejectedValueOnce(new Error('failure'))
+        expect(await read((await startCheck(live, {}, 'http://x', options)).id)).toMatchObject({ status: 'failed', verdict: null })
+        expect(portable.settle).toHaveBeenCalledTimes(1)
     })
 })

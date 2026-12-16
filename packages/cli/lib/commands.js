@@ -1,3 +1,4 @@
+import { anchorCommand } from './anchor.js'
 import { localCanvas, remoteCanvas } from './flow.js'
 import { writeExclusive } from './canvas.js'
 import { readFile } from 'node:fs/promises'
@@ -16,6 +17,7 @@ const commands = {
     capabilities: { local: true },
     'agent-guide': { local: true, flags: ['out'] },
     doctor: {},
+    test: { flags: ['flow', 'expect-live', 'expect-draft', 'gate'], required: ['flow', 'expect-live', 'expect-draft', 'gate', 'server'] },
     'flow init': { local: true, flags: ['kind', 'out'], required: ['kind', 'out'] },
     'flow validate': { args: ['FILE'], flags: ['remote', 'flow'] },
     'flow pull': { args: ['ID'], flags: ['out', 'draft'], required: ['out'] },
@@ -28,7 +30,7 @@ const commands = {
     'harness status': { args: ['NAME', 'RUN_ID'] },
     'harness result': { args: ['NAME', 'RUN_ID'], flags: ['wait'] }
 }
-const switches = new Set(['stream', 'wait', 'remote', 'draft'])
+const switches = new Set(['stream', 'wait', 'remote', 'draft', 'gate'])
 const definitions = Object.entries(commands).map(([name, spec]) => ({
     name,
     args: spec.args || [],
@@ -44,12 +46,12 @@ export const developerHelp = definitions
             name,
             ...args,
             ...flags
-                .filter((f) => ![...remoteOptions, 'output', 'input-file'].includes(f))
+                .filter((f) => required.includes(f) || ![...remoteOptions, 'output', 'input-file'].includes(f))
                 .map((f) =>
                     f === 'input'
                         ? '(--input TEXT | --input-file FILE|-)'
                         : required.includes(f)
-                        ? '--' + f + ' VALUE'
+                        ? '--' + f + (switches.has(f) ? '' : ' VALUE')
                         : '[--' + f + (switches.has(f) ? '' : ' VALUE') + ']'
                 )
         ].join(' ')
@@ -155,6 +157,7 @@ async function execute(ctx) {
         return { server: ctx.origin, version, ready: true, bearerVerified: true, resourceAccess: 'unknown' }
     }
     if (['flow pull', 'flow plan', 'flow validate', 'flow apply'].includes(command)) return remoteCanvas(ctx)
+    if (command === 'test') return anchorCommand(ctx)
     if (command === 'run') return runPrediction(ctx)
     if (command.startsWith('harness ')) return harnessCommand(ctx)
     const [id] = args
@@ -211,6 +214,7 @@ export async function developerMain(argv, io, version) {
             data = await execute({
                 ...parsed,
                 ...remote,
+                cleanupRemote: (signal) => createRemote({ server: remote.origin, key, signal, fetch: io.fetch }),
                 signal,
                 sleep,
                 input: question,

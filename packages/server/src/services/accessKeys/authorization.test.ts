@@ -1286,3 +1286,68 @@ it('admits draft:write only for the exact private Agentflow on the dedicated PUT
     expect(mockConsume).toHaveBeenCalledTimes(1)
     expect(mockConsume.mock.calls[0]).toContain('draft:write')
 })
+
+it('admits only start, status and stop with a scoped draft:check grant and all four current permissions', async () => {
+    const target = { ...flow, type: 'AGENTFLOW', isPublic: false }
+    mockFlows.set(FLOW, target)
+    const permissions = ['agentflows:update', 'agentflows:view', 'datasets:view', 'evaluators:view']
+    mockOwnerPermissions = permissions
+    const actor = { ...key({ scopes: ['draft:check'] }), ownerUserId: 'owner', permissions }
+    mockKeys.set('fixture-token', actor)
+    const app = express()
+    app.use('/api/v1', accessKeyRouteGuard, admitAccessKey, (request, response) =>
+        response.json({ operation: accessContext(request)?.routeAdmission?.operation })
+    )
+    app.use((error: any, _req: Request, res: express.Response, _next: express.NextFunction) =>
+        res.status(error.statusCode || 500).json({ message: error.message })
+    )
+    const root = '/api/v1/flow-drafts/' + FLOW
+    const checks = root + '/cli-checks'
+    const status = checks + '/5b58b413-d404-4418-b972-201807e22b7f'
+    const post = (path: string) => request(app).post(path).set('Authorization', 'Bearer fixture-token')
+    const get = (path: string) => request(app).get(path).set('Authorization', 'Bearer fixture-token')
+    expect((await post(checks)).status).toBe(403)
+    grant(FLOW, 'AGENTFLOW')
+    for (const path of [checks, status + '/stop', checks + '/other', status + '/extra', root + '/gate']) {
+        expect((await get(path)).status).toBe(403)
+    }
+    for (const path of [status, status + '/stop/extra', root + '/publish', root + '/checks', root + '/plan'])
+        expect((await post(path)).status).toBe(403)
+    expect(
+        (
+            await request(app)
+                .put(root + '/cli-draft')
+                .set('Authorization', 'Bearer fixture-token')
+        ).status
+    ).toBe(403)
+    for (const permission of permissions) {
+        const reduced = permissions.filter((p) => p !== permission)
+        mockKeys.set('fixture-token', { ...actor, permissions: reduced })
+        expect((await post(checks)).status).toBe(403)
+        mockKeys.set('fixture-token', actor)
+        mockOwnerPermissions = reduced
+        expect((await get(status)).status).toBe(403)
+        mockOwnerPermissions = permissions
+    }
+    for (const override of [
+        { accessPolicy: parsePolicy({ scopes: ['api:read', 'api:write', 'draft:write'] }) },
+        { accessPolicy: { ...actor.accessPolicy, legacy: true } },
+        { accessPolicy: { ...actor.accessPolicy, allResources: true } },
+        { ownerUserId: null }
+    ]) {
+        mockKeys.set('fixture-token', { ...actor, ...override } as ApiKey)
+        expect((await get(status)).status).toBe(403)
+        expect((await post(status + '/stop')).status).toBe(403)
+        expect((await post(checks)).status).toBe(403)
+    }
+    mockKeys.set('fixture-token', actor)
+    mockFlows.set(FLOW, { ...target, isPublic: true })
+    expect((await post(checks)).status).toBe(403)
+    mockFlows.set(FLOW, target)
+    expect(mockConsume).not.toHaveBeenCalled()
+    for (const response of [await post(checks), await get(status), await post(status + '/stop')]) {
+        expect(response.status).toBe(200)
+        expect(response.body.operation).toBe('draft:check')
+    }
+    expect(mockConsume).toHaveBeenCalledTimes(3)
+})

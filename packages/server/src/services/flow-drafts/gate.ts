@@ -240,11 +240,14 @@ export function readEvaluatorIdList(stored: string | null | undefined): string[]
     }
 }
 
-export function readGateResult(stored: string | null | undefined): GateResult | null {
+export function readGateResult(stored: string | null | undefined, channel: 'studio' | 'portable' = 'studio'): GateResult | null {
     if (!stored) return null
     try {
         const parsed = JSON.parse(stored) as Partial<GateResult>
         if (!parsed || typeof parsed !== 'object') return null
+        // A portable verdict requires an exact revision and dependency check. Never
+        // reuse it in Studio's content-only gate, including after an edit and revert.
+        if ('portable' in parsed !== (channel === 'portable')) return null
         if (typeof parsed.draftHash !== 'string' || typeof parsed.datasetId !== 'string') return null
         if (typeof parsed.threshold !== 'number' || (parsed.verdict !== 'passed' && parsed.verdict !== 'failed')) return null
         if (!Array.isArray(parsed.evaluatorIds)) return null

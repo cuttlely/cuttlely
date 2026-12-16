@@ -10,6 +10,12 @@ const router = express.Router()
 const canvasOnly = requireHarnessCanvasAccess({ idParam: 'chatflowId', body: false })
 const canvasAndDraft = requireHarnessCanvasAccess({ idParam: 'chatflowId', body: false, draft: true })
 
+const verification = ['agentflows:view', 'agentflows:update', 'datasets:view', 'evaluators:view'].map((permission) =>
+    requireAnyPermission(permission)
+)
+router.post('/:chatflowId/cli-checks', ...verification, canvasAndDraft, flowDraftsController.startVerifiedCheck)
+router.get('/:chatflowId/cli-checks/:checkId', ...verification, canvasAndDraft, flowDraftsController.readVerifiedCheck)
+router.post('/:chatflowId/cli-checks/:checkId/stop', ...verification, canvasAndDraft, flowDraftsController.stopVerifiedCheck)
 router.put('/:chatflowId/cli-draft', requireAnyPermission('agentflows:update'), canvasAndDraft, flowDraftsController.applyDraft)
 router.post('/:chatflowId/plan', requireAnyPermission('agentflows:view'), canvasAndDraft, flowDraftsController.planDraft)
 router.get('/:chatflowId', requireAnyPermission('chatflows:view,agentflows:view'), canvasAndDraft, flowDraftsController.getDraft)

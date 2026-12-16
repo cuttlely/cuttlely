@@ -14,7 +14,7 @@ import { bearerApiKey } from '../../utils/apiKey'
 import { accessData } from './data'
 import { principalActive } from './credentials'
 import { consume } from './limiter'
-import { AccessPolicy, callerPolicyAllows, Operation, operationPermissions, readPolicy, ResourceGrant } from './policy'
+import { AccessPolicy, callerPolicyAllows, isDraftOperation, Operation, permissionGroups, readPolicy, ResourceGrant } from './policy'
 import type { IHarnessCaller } from '../../Interface'
 
 interface AccessContext {
@@ -102,12 +102,17 @@ function requireOwnerCapability(
     operation: Operation,
     resource?: ResourceGrant
 ): void {
-    if (
-        ownerPermissions &&
-        !(policy.legacy && !resource && ['api:read', 'api:write'].includes(operation)) &&
-        !operationPermissions(operation, resource).some((permission) => ownerPermissions.includes(permission))
-    )
-        throw new AccessKeyPolicyError(`The key owner needs ${operationPermissions(operation, resource).join(' or ')} for ${operation}.`)
+    if (!ownerPermissions || (policy.legacy && !resource && ['api:read', 'api:write'].includes(operation))) return
+    for (const group of permissionGroups(operation, resource)) {
+        if (!group.some((permission) => ownerPermissions.includes(permission)))
+            throw new AccessKeyPolicyError(`The key owner needs ${group.join(' or ')} for ${operation}.`)
+    }
+}
+function requireKeyCapability(key: ApiKey, operation: Operation, resource?: ResourceGrant): void {
+    for (const group of permissionGroups(operation, resource)) {
+        if (!group.some((permission) => key.permissions.includes(permission)))
+            throw new AccessKeyPolicyError(`This key needs ${group.join(' or ')} permission for ${operation}.`)
+    }
 }
 async function checkKey(
     req: Request,
@@ -127,8 +132,8 @@ async function checkKey(
     if (key.workspaceId !== workspaceId) throw new AccessKeyAuthenticationError()
     const policy = key.accessPolicy ? readPolicy(key.accessPolicy) : undefined
     if (!policy) throw new AccessKeyPolicyError('Access policy unavailable. Run database migrations.')
-    if (operation === 'draft:write' && (policy.legacy || policy.allResources || !key.ownerUserId || resource?.resourceType !== 'AGENTFLOW'))
-        throw new AccessKeyPolicyError('Draft authoring requires a scoped key with a current owner and an explicit Agentflow grant.')
+    if (isDraftOperation(operation) && (policy.legacy || policy.allResources || !key.ownerUserId || resource?.resourceType !== 'AGENTFLOW'))
+        throw new AccessKeyPolicyError('Draft operations require a scoped key with a current owner and an explicit Agentflow grant.')
     const requestedResource = resource
     // Compatibility belongs to the refreshed policy, never to an earlier request snapshot.
     if (legacyManagement && policy.legacy && ['api:read', 'api:write'].includes(operation)) resource = undefined
@@ -149,10 +154,7 @@ async function checkKey(
     const data = await accessData()
     if (resource && !(await hasGrant(data, key, resource)))
         throw new AccessKeyPolicyError(`This key is missing a ${resource.resourceType} resource grant for this operation.`)
-    if (!policy.legacy && !operationPermissions(operation, resource).some((permission) => key.permissions.includes(permission)))
-        throw new AccessKeyPolicyError(
-            `This key needs ${operationPermissions(operation, resource).join(' or ')} permission for ${operation}.`
-        )
+    if (!policy.legacy) requireKeyCapability(key, operation, resource)
     if (requiredPermissions && !requiredPermissions.some((permission) => key.permissions.includes(permission)))
         throw new AccessKeyPolicyError(`This operation also needs ${requiredPermissions.join(' or ')} permission.`)
     if (!callerPolicyAllows(policy, req.headers.origin, req.ip || '')) throw new AccessKeyPolicyError('Caller policy refused this request.')
@@ -255,9 +257,7 @@ async function requireNestedCapability(
     if (!policy.scopes.includes(operation)) throw new AccessKeyPolicyError(`This key is missing the ${operation} API operation.`)
     if (!(await hasGrant(await accessData(dataSource), key, resource)))
         throw new AccessKeyPolicyError(`This key is missing a ${resource.resourceType} resource grant for this operation.`)
-    const permissions = operationPermissions(operation, resource)
-    if (!policy.legacy && !permissions.some((permission) => key.permissions.includes(permission)))
-        throw new AccessKeyPolicyError(`This key needs ${permissions.join(' or ')} permission for ${operation}.`)
+    if (!policy.legacy) requireKeyCapability(key, operation, resource)
 }
 
 /**

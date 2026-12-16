@@ -3,7 +3,7 @@ import type { Request } from 'express'
 import type { EntityManager } from 'typeorm'
 import type { ChatFlow } from '../../database/entities/ChatFlow'
 import { parsePolicy } from './policy'
-import { recheckDraftWrite } from './draftWrite'
+import { recheckDraftCheck, recheckDraftWrite } from './draftWrite'
 
 let mockMode = 'on'
 jest.mock('./authorization', () => ({ accessContext: (req: any) => req.context }))
@@ -67,7 +67,19 @@ function fixture(type = 'postgres') {
             }
         }
     } as unknown as EntityManager
-    return { run: () => recheckDraftWrite(req, manager, flow), req, context, key, credential, membership, flow, query, rows, locks }
+    return {
+        check: () => recheckDraftCheck(req, manager, flow),
+        run: () => recheckDraftWrite(req, manager, flow),
+        req,
+        context,
+        key,
+        credential,
+        membership,
+        flow,
+        query,
+        rows,
+        locks
+    }
 }
 
 it.each(['postgres', 'mysql', 'mariadb', 'sqlite'])('rechecks the granted principal with the same %s manager', async (type) => {
@@ -121,4 +133,41 @@ it('sanitizes identity store outages', async () => {
     const { run, query } = fixture()
     query.mockRejectedValueOnce(new Error('sensitive database details'))
     await expect(run()).rejects.toMatchObject({ statusCode: 503, message: 'Access key verification is unavailable.' })
+})
+
+const checkPermissions = ['agentflows:update', 'agentflows:view', 'datasets:view', 'evaluators:view']
+function checkFixture() {
+    const state = fixture()
+    state.context.routeAdmission.operation = 'draft:check'
+    state.key.accessPolicy.scopes = ['draft:check']
+    state.key.permissions = checkPermissions
+    state.membership.permissions = JSON.stringify(checkPermissions)
+    return state
+}
+
+it.each(checkPermissions)('rechecks %s on the key and owner for every check dispatch', async (permission) => {
+    const { check, key, membership, query } = checkFixture()
+    await expect(check()).resolves.toBe('principal')
+    const reduced = checkPermissions.filter((value) => value !== permission)
+    membership.permissions = JSON.stringify(reduced)
+    await expect(check()).rejects.toMatchObject({ statusCode: 403 })
+    expect(query).toHaveBeenCalledTimes(2)
+    membership.permissions = JSON.stringify(checkPermissions)
+    key.permissions = reduced
+    await expect(check()).rejects.toMatchObject({ statusCode: 403 })
+})
+
+it('does not substitute a previous check admission for a write or dispatch with a removed grant', async () => {
+    const { run, check, rows, key } = checkFixture()
+    key.accessPolicy.scopes.push('draft:write')
+    await expect(check()).resolves.toBe('principal')
+    await expect(run()).rejects.toMatchObject({ statusCode: 401 })
+    delete rows.ApiKeyResource
+    await expect(check()).rejects.toMatchObject({ statusCode: 403 })
+})
+
+it.each(changed)('refuses a queued check after %s', async (_label, change) => {
+    const state = checkFixture()
+    change(state)
+    expect([401, 403]).toContain(await state.check().catch((error) => error.statusCode))
 })

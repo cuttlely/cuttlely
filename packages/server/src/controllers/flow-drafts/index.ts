@@ -1,3 +1,4 @@
+import { verifiedCheck } from '../../services/flow-drafts/verifiedCheck'
 import { recordDraftWrite } from '../../services/accessKeys/audit'
 import { recheckDraftWrite } from '../../services/accessKeys/draftWrite'
 import { applyCanvas, previewCanvas, readDraftRequest } from '../../services/flow-drafts/plan'
@@ -472,7 +473,19 @@ const stopCheck = async (req: Request, res: Response, next: NextFunction) => {
     }
 }
 
+const checkAction = (action: 'start' | 'stop' | 'read') => async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        res.set('Cache-Control', 'no-store')
+        return res.json(await verifiedCheck(req, action))
+    } catch (error) {
+        next(error)
+    }
+}
+
 export default {
+    startVerifiedCheck: checkAction('start'),
+    readVerifiedCheck: checkAction('read'),
+    stopVerifiedCheck: checkAction('stop'),
     applyDraft,
     planDraft,
     getCheckSetup,

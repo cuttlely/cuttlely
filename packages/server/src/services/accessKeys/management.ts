@@ -20,7 +20,8 @@ import {
     missingPolicyPermissions,
     operationAppliesTo,
     OPERATIONS,
-    operationPermissions,
+    Operation,
+    permissionGroups,
     parseGrants,
     parsePolicy,
     requiresExactDraftGrant,
@@ -41,6 +42,10 @@ const action =
 function interactive(req: Request) {
     if (!req.user?.id || !req.user?.activeWorkspaceId) throw new AppError(403, 'Sign in to manage access keys.')
     return req.user
+}
+async function mayGrant(req: Request, operation: Operation, resource?: ResourceGrant): Promise<boolean> {
+    for (const group of permissionGroups(operation, resource)) if (!(await hasAnyPermission(req, ...group))) return false
+    return true
 }
 export async function target(req: Request): Promise<ApiKey> {
     const user = interactive(req)
@@ -65,7 +70,7 @@ async function assertTarget(req: Request, row: ApiKey, grants: ApiKeyResource[])
                 if (operation.startsWith('api:')) continue // endpoint-specific RBAC is already checked above
                 if (operation.startsWith('harness:') && grant.resourceType !== 'HARNESS') continue
                 if (operation.startsWith('dashflow:') !== (grant.resourceType === 'DASHFLOW')) continue
-                if (!(await hasAnyPermission(req, ...operationPermissions(operation, resource))))
+                if (!(await mayGrant(req, operation, resource)))
                     throw new AppError(403, 'Access key operations exceed your current permissions.')
             }
         }
@@ -74,12 +79,11 @@ async function assertTarget(req: Request, row: ApiKey, grants: ApiKeyResource[])
             ? RESOURCE_TYPES.map((resourceType) => ({ resourceType, resourceId: '*' }))
             : parseGrants(grants)
         for (const operation of row.accessPolicy?.scopes || []) {
-            if (!(await hasAnyPermission(req, ...OPERATIONS[operation])))
-                throw new AppError(403, 'Access key operations exceed your current permissions.')
+            if (!(await mayGrant(req, operation))) throw new AppError(403, 'Access key operations exceed your current permissions.')
             for (const grant of applicable) {
                 if (operation.startsWith('harness:') && grant.resourceType !== 'HARNESS') continue
                 if (operation.startsWith('dashflow:') !== (grant.resourceType === 'DASHFLOW')) continue
-                if (!(await hasAnyPermission(req, ...operationPermissions(operation, grant))))
+                if (!(await mayGrant(req, operation, grant)))
                     throw new AppError(403, 'Access key resource operations exceed your current permissions.')
             }
         }
@@ -130,7 +134,7 @@ async function choices(req: Request) {
             })
     }
     const scopes = []
-    for (const [scope, permissions] of Object.entries(OPERATIONS)) if (await hasAnyPermission(req, ...permissions)) scopes.push(scope)
+    for (const scope of Object.keys(OPERATIONS) as Operation[]) if (await mayGrant(req, scope)) scopes.push(scope)
     return {
         resources,
         scopes,
@@ -150,7 +154,7 @@ async function requirements(req: Request) {
     const missing: string[] = []
     let canFix = true
     if (requiresExactDraftGrant(policy, resources)) {
-        missing.push('Choose an explicit Agentflow grant for draft:write and turn off all resources.')
+        missing.push('Choose an explicit Agentflow grant for draft operations and turn off all resources.')
         canFix = false
     }
     for (const resource of resources) {
@@ -206,20 +210,21 @@ async function requirements(req: Request) {
     const grants: ResourceGrant[] = policy.allResources ? available.resources : resources
     for (const operation of policy.scopes) {
         for (const grant of grants.filter((r) => operationAppliesTo(operation, r))) {
-            const needed = operationPermissions(operation, grant)
-            if (needed.some((p) => permissions.includes(p))) continue
-            let allowed: string | undefined
-            for (const permission of needed)
-                if (await hasAnyPermission(req, permission)) {
-                    allowed = permission
-                    break
+            for (const needed of permissionGroups(operation, grant)) {
+                if (needed.some((p) => permissions.includes(p))) continue
+                let allowed: string | undefined
+                for (const permission of needed)
+                    if (await hasAnyPermission(req, permission)) {
+                        allowed = permission
+                        break
+                    }
+                if (!allowed) {
+                    missing.push(`Ask an admin for ${needed.join(' or ')} before granting ${operation}.`)
+                    canFix = false
+                } else {
+                    missing.push(`${operation} also needs ${allowed} permission. Add it?`)
+                    permissions.push(allowed)
                 }
-            if (!allowed) {
-                missing.push(`Ask an admin for ${needed.join(' or ')} before granting ${operation}.`)
-                canFix = false
-            } else {
-                missing.push(`${operation} also needs ${allowed} permission. Add it?`)
-                permissions.push(allowed)
             }
         }
     }
@@ -268,11 +273,10 @@ async function policyInput(req: Request, checkDependencies = true) {
         : resources
     for (const scope of policy.scopes) {
         if (policy.allResources) {
-            if (!(await hasAnyPermission(req, ...OPERATIONS[scope]))) throw new AppError(403, 'You cannot grant these operations.')
+            if (!(await mayGrant(req, scope))) throw new AppError(403, 'You cannot grant these operations.')
         }
         for (const grant of grants) {
-            if (!(await hasAnyPermission(req, ...operationPermissions(scope, grant))))
-                throw new AppError(403, 'You cannot grant these operations for that resource.')
+            if (!(await mayGrant(req, scope, grant))) throw new AppError(403, 'You cannot grant these operations for that resource.')
         }
     }
     const missing = missingPolicyPermissions(policy, permissions, resources)
