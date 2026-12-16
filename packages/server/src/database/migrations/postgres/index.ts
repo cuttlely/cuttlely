@@ -1,3 +1,4 @@
+import { AddCliFlowRequest1802000000000 } from '../AddCliFlowRequest'
 import { AddFlowGenerations1801900000000 } from '../AddFlowGenerations'
 import { AddDashUpload1801800000000 } from '../AddDashUpload'
 import { AddDashDatasetVersion1801600000000 } from '../AddDashDatasetVersion'
@@ -185,6 +186,7 @@ export const postgresMigrations = [
     AddDashDatasetVersion1801600000000,
     AddDashUpload1801800000000,
     AddFlowGenerations1801900000000,
+    AddCliFlowRequest1802000000000,
     AddServerTrafficHour1801700000000,
     HarnessRequestWindows1801500000000,
     AccessKeys1801300000000

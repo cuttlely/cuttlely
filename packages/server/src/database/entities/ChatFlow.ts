@@ -27,6 +27,10 @@ export class ChatFlow implements IChatFlow {
     @Column({ type: 'varchar', length: 36, nullable: true, select: false, update: false })
     liveIncarnation?: string | null
 
+    // A private CLI shell cannot serve traffic until its verified release clears this marker.
+    @Column({ type: 'boolean', default: false })
+    cliUnpublished?: boolean
+
     @Column()
     name: string
 

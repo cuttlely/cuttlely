@@ -356,6 +356,13 @@
                     "nullable": true,
                     "default": null,
                     "pk": 0
+                },
+                {
+                    "name": "cliUnpublished",
+                    "type": "boolean",
+                    "nullable": false,
+                    "default": "0",
+                    "pk": 0
                 }
             ],
             "foreignKeys": [
@@ -612,6 +619,101 @@
                     "unique": true,
                     "columns": ["id"],
                     "origin": "pk"
+                }
+            ]
+        },
+        "cli_flow_request": {
+            "columns": [
+                {
+                    "name": "id",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 1
+                },
+                {
+                    "name": "principalId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "workspaceId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "requestId",
+                    "type": "varchar(128)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "operation",
+                    "type": "varchar(16)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "digest",
+                    "type": "varchar(64)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "flowId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "liveIncarnation",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "policyHash",
+                    "type": "varchar(64)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "createdDate",
+                    "type": "datetime",
+                    "nullable": false,
+                    "default": "datetime('now')",
+                    "pk": 0
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "sqlite_autoindex_cli_flow_request_1",
+                    "unique": true,
+                    "columns": ["id"],
+                    "origin": "pk"
+                },
+                {
+                    "name": "uq_cli_flow_request_owner",
+                    "unique": true,
+                    "columns": ["workspaceId", "principalId", "requestId"],
+                    "origin": "c"
+                },
+                {
+                    "name": "uq_cli_flow_request_target",
+                    "unique": true,
+                    "columns": ["flowId", "liveIncarnation"],
+                    "origin": "c"
                 }
             ]
         },
@@ -2780,6 +2882,13 @@
                     "type": "INTEGER",
                     "nullable": false,
                     "default": "1",
+                    "pk": 0
+                },
+                {
+                    "name": "cliDraftPrincipalId",
+                    "type": "varchar(64)",
+                    "nullable": true,
+                    "default": null,
                     "pk": 0
                 }
             ],
@@ -5608,6 +5717,12 @@
                     "type": "varchar(36)",
                     "nullable": true,
                     "default": null
+                },
+                {
+                    "name": "cliUnpublished",
+                    "type": "boolean",
+                    "nullable": false,
+                    "default": "false"
                 }
             ],
             "foreignKeys": [
@@ -5855,6 +5970,88 @@
                     "name": "UQ_6352078b5a294f2d22179ea7956",
                     "unique": true,
                     "columns": ["messageId"]
+                }
+            ]
+        },
+        "cli_flow_request": {
+            "columns": [
+                {
+                    "name": "id",
+                    "type": "uuid",
+                    "nullable": false,
+                    "default": "uuid_generate_v4()"
+                },
+                {
+                    "name": "principalId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "workspaceId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "requestId",
+                    "type": "varchar(128)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "operation",
+                    "type": "varchar(16)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "digest",
+                    "type": "varchar(64)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "flowId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "liveIncarnation",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "policyHash",
+                    "type": "varchar(64)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "createdDate",
+                    "type": "timestamp",
+                    "nullable": false,
+                    "default": "now()"
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "PK_9e3ce699e02461afc7bb5bbf689",
+                    "unique": true,
+                    "columns": ["id"]
+                },
+                {
+                    "name": "uq_cli_flow_request_owner",
+                    "unique": true,
+                    "columns": ["workspaceId", "principalId", "requestId"]
+                },
+                {
+                    "name": "uq_cli_flow_request_target",
+                    "unique": true,
+                    "columns": ["flowId", "liveIncarnation"]
                 }
             ]
         },
@@ -7403,6 +7600,12 @@
                     "type": "integer",
                     "nullable": false,
                     "default": "1"
+                },
+                {
+                    "name": "cliDraftPrincipalId",
+                    "type": "varchar(64)",
+                    "nullable": true,
+                    "default": null
                 }
             ],
             "foreignKeys": [],
@@ -10472,6 +10675,14 @@
                     "default": null,
                     "extra": "",
                     "collation": "utf8mb4_unicode_520_ci"
+                },
+                {
+                    "name": "cliUnpublished",
+                    "type": "tinyint(1)",
+                    "nullable": false,
+                    "default": "0",
+                    "extra": "",
+                    "collation": null
                 }
             ],
             "foreignKeys": [
@@ -10755,6 +10966,108 @@
                     "name": "PRIMARY",
                     "unique": true,
                     "columns": ["id"]
+                }
+            ]
+        },
+        "cli_flow_request": {
+            "columns": [
+                {
+                    "name": "id",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "principalId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "workspaceId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "requestId",
+                    "type": "varchar(128)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "operation",
+                    "type": "varchar(16)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "digest",
+                    "type": "varchar(64)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "flowId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "liveIncarnation",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "policyHash",
+                    "type": "varchar(64)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "createdDate",
+                    "type": "datetime(6)",
+                    "nullable": false,
+                    "default": "current_timestamp(6)",
+                    "extra": "",
+                    "collation": null
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "PRIMARY",
+                    "unique": true,
+                    "columns": ["id"]
+                },
+                {
+                    "name": "uq_cli_flow_request_owner",
+                    "unique": true,
+                    "columns": ["workspaceId", "principalId", "requestId"]
+                },
+                {
+                    "name": "uq_cli_flow_request_target",
+                    "unique": true,
+                    "columns": ["flowId", "liveIncarnation"]
                 }
             ]
         },
@@ -12688,6 +13001,14 @@
                     "default": "1",
                     "extra": "",
                     "collation": null
+                },
+                {
+                    "name": "cliDraftPrincipalId",
+                    "type": "varchar(64)",
+                    "nullable": true,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_unicode_520_ci"
                 }
             ],
             "foreignKeys": [],
@@ -16449,6 +16770,14 @@
                     "default": null,
                     "extra": "",
                     "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "cliUnpublished",
+                    "type": "tinyint(1)",
+                    "nullable": false,
+                    "default": "0",
+                    "extra": "",
+                    "collation": null
                 }
             ],
             "foreignKeys": [
@@ -16732,6 +17061,108 @@
                     "name": "PRIMARY",
                     "unique": true,
                     "columns": ["id"]
+                }
+            ]
+        },
+        "cli_flow_request": {
+            "columns": [
+                {
+                    "name": "id",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "principalId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "workspaceId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "requestId",
+                    "type": "varchar(128)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "operation",
+                    "type": "varchar(16)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "digest",
+                    "type": "varchar(64)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "flowId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "liveIncarnation",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "policyHash",
+                    "type": "varchar(64)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "createdDate",
+                    "type": "datetime(6)",
+                    "nullable": false,
+                    "default": "CURRENT_TIMESTAMP(6)",
+                    "extra": "DEFAULT_GENERATED",
+                    "collation": null
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "PRIMARY",
+                    "unique": true,
+                    "columns": ["id"]
+                },
+                {
+                    "name": "uq_cli_flow_request_owner",
+                    "unique": true,
+                    "columns": ["workspaceId", "principalId", "requestId"]
+                },
+                {
+                    "name": "uq_cli_flow_request_target",
+                    "unique": true,
+                    "columns": ["flowId", "liveIncarnation"]
                 }
             ]
         },
@@ -18665,6 +19096,14 @@
                     "default": "1",
                     "extra": "",
                     "collation": null
+                },
+                {
+                    "name": "cliDraftPrincipalId",
+                    "type": "varchar(64)",
+                    "nullable": true,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
                 }
             ],
             "foreignKeys": [],
