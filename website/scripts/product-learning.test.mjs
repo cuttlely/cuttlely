@@ -239,12 +239,15 @@ test('the cover leads to the working examples and every chapter has a unique des
 })
 
 test('the CLI primer, replay and docs refer to the same three project examples', () => {
-    const {version, results} = JSON.parse(fs.readFileSync(path.join(site, 'src/data/cli-primer.json'), 'utf8'))
+    const { version, results } = JSON.parse(fs.readFileSync(path.join(site, 'src/data/cli-primer.json'), 'utf8'))
     const download = `/downloads/cuttlely-cli-primer-${version}.zip`
     assert.ok(fs.statSync(path.join(site, 'public', download)).size > 0)
     const guide = fs.readFileSync(path.join(repo, 'docs/how-to/cli-primer.md'), 'utf8')
     assert.ok(guide.includes(download))
-    assert.deepEqual(results.map(result => result.kind), ['HARNESS', 'CHATFLOW', 'DASHFLOW'])
+    assert.deepEqual(
+        results.map((result) => result.kind),
+        ['HARNESS', 'CHATFLOW', 'DASHFLOW']
+    )
     for (const result of results) assert.ok(guide.includes(`project validate examples/${result.kind.toLowerCase()}.json`))
     for (const file of ['docs/README.md', 'docs/how-to/README.md']) {
         assert.match(fs.readFileSync(path.join(repo, file), 'utf8'), /## Cuttlely CLI[\s\S]*cli-primer\.md/)
