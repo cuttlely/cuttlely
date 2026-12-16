@@ -8,6 +8,8 @@ In an independent guide-only exercise, a coding agent imported one greeting, obt
 
 Run the full workflow again after changes. The earlier branch run failed the website policy on section symbols and the architecture map on a UI test classification. Both were fixed and rechecked locally. Full candidate qualification, release approval, distribution and deployment remain separate. MySQL and MariaDB migration behavior is still unverified on running engines. First publication requires PostgreSQL version storage.
 
+On the follow-up branch, Chromium opened an empty CLI target and an imported two-node draft in a read-only preview. The save shortcut sent no write. A published target opened with normal Studio controls. Verified publication preserves boolean Studio selection and drag metadata for restoration. The CLI suite passed 122 tests each on Node 20 and 24, including a key split across streamed tokens. Check the current branch CI before relying on these changes. The earlier rehearsal digest predates the output fix.
+
 ## Developer CLI through scoped draft saves
 
 On the feature branch through `a6895b3b`, the [CLI contract](../../packages/cli/DESIGN.md) and [consumer guide](../../packages/cli/AGENTS.md) cover remote Live execution, owned Harness runs, offline raw Agentflow editing, read-only plans and scoped draft saves. The static Start → Direct Reply graph is the only authoring target so far. Require upgraded writers, enforced scoped keys, private API access, exact grants and draft mode. Studio and ordinary prediction still read their own draft and Live paths.
