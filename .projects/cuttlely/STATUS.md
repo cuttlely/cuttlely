@@ -1,3 +1,13 @@
+## Private Agentflow CLI rehearsal
+
+The [branch tutorial](../../docs/how-to/developer-cli.md) covers the isolated authoring path. The published npm package and server image have not advanced as part of this work. See the [packaged guide](../../packages/cli/AGENTS.md) for explicit approvals, supported commands and failure recovery.
+
+The local PostgreSQL 19 rehearsal used the [lifecycle driver](../../scripts/cli-authoring-smoke.mjs) with a disposable server and separate creator, approval, publisher and runtime principals. Both Node 20.20.2 and 24.15.0 passed 77 checks per run, including private import, empty creation followed by apply, failed checks, first publication, a second version and separate prediction. The local CLI tarball digest was `830d022e3c332786f12d405dc980be52a0a2936d2da7ec2e37e313928bb26432`. The release service later made its missing-state guard explicit. Unpublished targets are hidden from prediction. Browser inspection confirmed the published graph, version and edited layout. A restart retained the answer. The 53 scoped Anchor checks included refusals after restored content. The PostgreSQL permission rehearsal verified that concurrent changes to the nine authority tables wait for commit.
+
+In an independent guide-only exercise, a coding agent imported one greeting, obtained separate fixture approval, passed all three expected answers, published that exact draft and received the expected prediction. One operator intervention corrected a UUID comparison in the test fixture. No invalid CLI commands or duplicate targets. The retry through prediction took 14 seconds. This single exercise is not a completion-rate estimate.
+
+Run the full workflow again after changes. The earlier branch run failed the website policy on section symbols and the architecture map on a UI test classification. Both were fixed and rechecked locally. Full candidate qualification, release approval, distribution and deployment remain separate. MySQL and MariaDB migration behavior is still unverified on running engines. First publication requires PostgreSQL version storage.
+
 ## Developer CLI through scoped draft saves
 
 On the feature branch through `a6895b3b`, the [CLI contract](../../packages/cli/DESIGN.md) and [consumer guide](../../packages/cli/AGENTS.md) cover remote Live execution, owned Harness runs, offline raw Agentflow editing, read-only plans and scoped draft saves. The static Start → Direct Reply graph is the only authoring target so far. Require upgraded writers, enforced scoped keys, private API access, exact grants and draft mode. Studio and ordinary prediction still read their own draft and Live paths.
