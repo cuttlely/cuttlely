@@ -1,8 +1,10 @@
-## Studio JSON authoring preview
+## Studio JSON authoring
+
+[2.4.0](https://github.com/cuttlely/cuttlely/releases/tag/v2.4.0) was published from `864daa9e` after [release preparation](https://github.com/cuttlely/cuttlely/actions/runs/49863947757/attempts/2) and [staged image checks](https://github.com/cuttlely/cuttlely/actions/runs/49891272282). Both npm packages resolved to 2.4.0. A clean npm CLI install generated and validated the three examples in the [primer](../../docs/how-to/cli-primer.md). The website replay shows local validation output. It makes no workspace requests.
 
 The [developer CLI guide](../../docs/how-to/developer-cli.md) covers [new project creation](../../docs/how-to/developer-cli.md#create-a-project-from-scratch), local JSON and [scoped deployment](../../docs/how-to/developer-cli.md#check-and-deploy-an-existing-project) to existing private Chatflows and Harnesses and team Dashflows. `project setup` provides schemas and examples. `project discover` returns approved metadata. `project trace` covers an owned Live Harness run. A failed check or local inspection can guide a constrained local `project repair`. Changes require a new plan, save and check. Only a separate release key can publish a passing version.
 
-On the development branch, a dedicated creator can start with `project catalog`, build an editable design with `project init --catalog`, then submit `project create` with a saved request UUID. The operator approves components and Anchor policy for each canvas creator. Dashboard creators need explicit references to private published Harnesses with tested queries. PostgreSQL stores the new draft, its exact grant and its request marker together. Unpublished canvases can undergo approved draft checks. A separate release key is required for first publication.
+In 2.4, a dedicated creator can start with `project catalog`, build an editable design with `project init --catalog`, then submit `project create` with a saved request UUID. The operator approves components and Anchor policy for each canvas creator. Dashboard creators need explicit references to private published Harnesses with tested queries. PostgreSQL stores the new draft, its exact grant and its request marker together. Unpublished canvases can undergo approved draft checks. A separate release key is required for first publication.
 
 `pnpm verify --quick` passed on `9dc184f4`. Local rehearsals exercised real CLI requests and disposable PostgreSQL for all three kinds, using synthetic answers and rows. Repeated dashboard requests produced one ID. Simulated first Harness publication failure removed the staged roster, profiles and encrypted settings. The retry succeeded. These checks do not establish process-crash recovery or release readiness.
 
@@ -10,7 +12,7 @@ On branch commit `09c8f900`, 204 CLI tests passed on each of Node 20 and 24. The
 
 ## Private Agentflow CLI rehearsal
 
-The [branch tutorial](../../docs/how-to/developer-cli.md) covers the isolated authoring path. The published npm package and server image have not advanced as part of this work. See the [packaged guide](../../packages/cli/AGENTS.md) for explicit approvals, supported commands and failure recovery.
+The [Agentflow tutorial](../../docs/how-to/developer-cli.md#verify-a-private-agentflow-separately) covers the isolated preview available with 2.4. See the [packaged guide](../../packages/cli/AGENTS.md) for explicit approvals, supported commands and failure recovery.
 
 The local PostgreSQL 19 rehearsal used the [lifecycle driver](../../scripts/cli-authoring-smoke.mjs) with a disposable server and separate creator, approval, publisher and runtime principals. Both Node 20.20.2 and 24.15.0 passed 77 checks per run, including private import, empty creation followed by apply, failed checks, first publication, a second version and separate prediction. The local CLI tarball digest was `830d022e3c332786f12d405dc980be52a0a2936d2da7ec2e37e313928bb26432`. The release service later made its missing-state guard explicit. Unpublished targets are hidden from prediction. Browser inspection confirmed the published graph, version and edited layout. A restart retained the answer. The 53 scoped Anchor checks included refusals after restored content. The PostgreSQL permission rehearsal verified that concurrent changes to the nine authority tables wait for commit.
 

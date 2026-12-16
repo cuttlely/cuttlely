@@ -11,6 +11,11 @@ Cuttlely orchestrates teams of AI agents and controls what context each one sees
 
 Start with [Your first 10 minutes](../README.md#your-first-10-minutes) to get started. [Check the renewal total](./how-to/dashflows-tutorials.md#check-the-renewal-total) on the Grasp canvas or [try a sample spreadsheet](./how-to/dashflows-tutorials.md#try-the-sample-file). Follow the [customer care demo](./how-to/try-the-demo.md) when you only have a model key. To connect a published team to your application, use the [API guide](./api.md). Find setup and configuration steps in the [how-to guides](./how-to/README.md).
 
+## Cuttlely CLI
+
+-   [Start with the CLI primer](./how-to/cli-primer.md). Download three editable projects and validate them locally with your coding agent.
+-   [Create and verify Studio projects](./how-to/developer-cli.md). Discover approved components, create a private draft and test it before publication.
+
 ## The Anatomy of Intelligence
 
 Chromata is the native execution foundation for agent workloads in Cuttlely 2.0.0 and later. Cuttlely 1.8.0 and earlier use the Hermes Agent Runtime, maintained in the [cuttlely-hermes](https://github.com/cuttlely/cuttlely-hermes) repository. Applications integrate through the Cuttlely server. [Chromata architecture and deployment boundary](./reference/chromata-architecture.md).

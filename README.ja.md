@@ -70,7 +70,7 @@ Node 20+ と Docker
 
 [10 分で始める](https://cuttlely.com/quickstart/) · [GitHub でスターを付ける](https://github.com/cuttlely/cuttlely) · [フローをお持ちですか？持ち込めます](https://cuttlely.com/flowise/)
 
-**2.4.0 では、CLI で非公開の Agentflow を作成できます。** Git で固定の返信文を編集し、Anchor で検証してから、リリース専用のキーで検証済みの下書きを公開します。
+**2.4.0 では、CLI でエージェントチーム、チャット、ダッシュボードを作成できます。** [CLI 入門ガイド](./docs/how-to/cli-primer.md)に沿って JSON を編集し、ローカルで検証してから、権限を限定したキーで非公開の下書きを作成できます。
 
 **2.3.1 では、Grasp の根拠パネルに通貨記号付きで金額を省略せずに表示します。** カードには概算額を表示し、パネルで端数まで確認できます。**Display formatting** でクエリを再実行せずに表示形式を変更できます。
 

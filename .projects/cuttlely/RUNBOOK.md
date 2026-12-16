@@ -12,6 +12,8 @@ Run `node --test --test-name-pattern='Sales overview' packages/harness/dashflows
 
 ## Disposable verification services
 
+CI pulls its Docker Official Images anonymously from `mirror.gcr.io/library/` with the same tags as Docker Hub: the Postgres and Redis service containers in Node CI and release preparation, and the CI-only sqlite3 source-build image. Test Docker Build and Native distribution pull `node:24-trixie-slim` and `postgres:16-alpine` from the mirror and tag them locally, so the root `Dockerfile` keeps `FROM node:24-trixie-slim`. When a Dockerfile or storage fixture changes its base tag, keep the pull tags in `.github/workflows/test_docker_build.yml` and `.github/workflows/native-distribution.yml` in sync. Check the registry manifest digests against the corresponding Docker Hub tags. A job that fails at image pull is a registry problem, not a test failure. Release workflows and end-user images retain their own registry settings.
+
 For a disposable PostgreSQL service on a nondefault port, set `PGPORT` and `CUTTLELY_TEST_PG_PORT` to the same port. Price, usage, evaluation and identity fixtures use `PGPORT` for both their admin and TypeORM connections. Full application/recovery fixtures need normal application connection capacity; the ETL helper's six-connection temporary cluster is insufficient. Provision the pinned native verification assets and set `CUTTLELY_NATIVE_FILE_SEARCH` to the installed search executable when it differs from the image default.
 
 ## Native provider replay and caller JSON checks
@@ -105,8 +107,6 @@ Run `node scripts/ci-gate.mjs preflight` before a full verification. It checks `
 Run `gh pr view NUMBER --json headRefOid,baseRefName,isDraft` followed by `gh pr checks NUMBER --required` and `gh pr checks NUMBER`. Check the current head after reviewing any rerun. In Node CI, `verify` uses the exact head and `integration` uses the proposed merge. The build context rejects failed jobs and unexpected skips. Check the first failed dependency and the timing summary. A cancelled older attempt has no bearing on a later successful run of the same required checks.
 
 For a local report from a clean verified commit, run `SOURCE_SHA=$(git rev-parse HEAD) GATE_MODE=full node scripts/ci-gate.mjs validate`. Use `GATE_MODE=quick` to validate a quick report. The optional `--fast` profile is separate. A skipped step makes a custom run partial. Run `node --test scripts/ci-gate.test.mjs scripts/release.test.mjs` for gate changes and `node packages/etl/check/sweep-recovery.mjs` for the isolated provider crash cases. Review unresolved failures before a merge. Follow [release checks](../../docs/releases.md#qualify-a-deployment) for a separately authorized rollout.
-
-CI pulls its Docker Official Images (the Postgres and Redis service containers, `node:24-trixie-slim` and `postgres:16-alpine`) anonymously from `mirror.gcr.io/library/` with the same tags, because Docker Hub can refuse anonymous pulls from GitHub-hosted runners. The image build jobs pull the base image from the mirror and tag it locally, so the root `Dockerfile` keeps `FROM node:24-trixie-slim`. A job that fails at image pull is a registry problem, not a test failure.
 
 ## Local verify
 
