@@ -3292,6 +3292,21 @@
             "to": "packages/ui/src/ui-component/cards/MainCard.jsx"
         },
         {
+            "from": "packages/ui/src/views/webhooklistener/WebhookListenerDrawer.test.js",
+            "to": "packages/ui/src/api/webhooklistener.js",
+            "reason": "Exercise real webhook listener reconnect and cleanup in the UI test, with its API and React Flow context mocked. No new runtime imports."
+        },
+        {
+            "from": "packages/ui/src/views/webhooklistener/WebhookListenerDrawer.test.js",
+            "to": "packages/ui/src/store/context/ReactFlowContext.jsx",
+            "reason": "Exercise real webhook listener reconnect and cleanup in the UI test, with its API and React Flow context mocked. No new runtime imports."
+        },
+        {
+            "from": "packages/ui/src/views/webhooklistener/WebhookListenerDrawer.test.js",
+            "to": "packages/ui/src/views/webhooklistener/WebhookListenerDrawer.jsx",
+            "reason": "Exercise real webhook listener reconnect and cleanup in the UI test, with its API and React Flow context mocked. No new runtime imports."
+        },
+        {
             "from": "packages/ui/src/views/workspace-ui/navigation.js",
             "to": "packages/ui/src/menu-items/dashboard.js",
             "reason": "The workspace shell reuses the established navigation, role checks and feature API clients."
