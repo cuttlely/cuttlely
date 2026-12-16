@@ -13,5 +13,5 @@ const handle =
         }
     }
 
-export const createTarget = handle(createPortable)
-export const releaseTarget = handle(publishPortable)
+export const createTarget: RequestHandler = handle(createPortable)
+export const releaseTarget: RequestHandler = handle(publishPortable)
