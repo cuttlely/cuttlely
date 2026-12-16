@@ -68,6 +68,8 @@ Node 20+ と Docker
 
 [10 分で始める](https://cuttlely.com/quickstart/) · [GitHub でスターを付ける](https://github.com/cuttlely/cuttlely) · [フローをお持ちですか？持ち込めます](https://cuttlely.com/flowise/)
 
+**次回** · **2.4.0 では、CLI で非公開の Agentflow を作成できます。** Git で固定の返信文を編集し、Anchor で検証してから、リリース専用のキーで検証済みの下書きを公開します。
+
 **2.3.1 では、Grasp の根拠パネルに通貨記号付きで金額を省略せずに表示します。** カードには概算額を表示し、パネルで端数まで確認できます。**Display formatting** でクエリを再実行せずに表示形式を変更できます。
 
 **2.3.0 では、Grasp のダッシュボードから会議用の要約を作成できます。** 更新リスク、解約、対応事項を確認し、数値の根拠をたどれます。
