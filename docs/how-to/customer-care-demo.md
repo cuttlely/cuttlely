@@ -28,8 +28,8 @@ The screenshots below show an earlier run. Its tool names and timing can differ 
 
 The policy playbook includes a worked table for each complaint. Harness Prime combines the common steps for that order with one row selected by tier and whether the customer had another late delivery in the previous 120 days. The table supplies the amounts.
 
--   **LH-20417** failed a warehouse scale check before pickup (§1.2). Maya is Plus, and her earlier order arrived late 52 days ago. The repeat rule (§3.1) gives her the Premier remedy. The reship option includes a $9.95 shipping refund, $55.80 in store credit and a call from the Customer Care Lead (§§2.1, 2.3). She also has the choice of a full refund (§3.2).
--   **LH-20398** had a pickup scan before a snow closure (§1.3). Daniel is Standard with no repeat delay. His remedy is a carrier trace and a $10 goodwill credit, with no shipping refund (§§2.2, 2.4). The October 5 scan is too recent to justify a reship on October 6.
+-   **LH-20417** failed a warehouse scale check before pickup (section 1.2). Maya is Plus, and her earlier order arrived late 52 days ago. The repeat rule (section 3.1) gives her the Premier remedy. The reship option includes a $9.95 shipping refund, $55.80 in store credit and a call from the Customer Care Lead (sections 2.1, 2.3). She also has the choice of a full refund (section 3.2).
+-   **LH-20398** had a pickup scan before a snow closure (section 1.3). Daniel is Standard with no repeat delay. His remedy is a carrier trace and a $10 goodwill credit, with no shipping refund (sections 2.2, 2.4). The October 5 scan is too recent to justify a reship on October 6.
 
 If the scans, order number or amounts fail to match a worked example, the policy specialist should cite the rules and flag the missing evidence.
 
