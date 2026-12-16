@@ -105,7 +105,12 @@ test('package metadata is publishable and has no runtime dependencies', () => {
 })
 
 test('the launcher imports only Node and makes no telemetry call', () => {
-    const files = ['bin/cuttlely.js', ...readdirSync(join(ROOT, 'lib')).map((name) => `lib/${name}`)]
+    const files = [
+        'bin/cuttlely.js',
+        ...readdirSync(join(ROOT, 'lib'), { recursive: true })
+            .filter((name) => name.endsWith('.js'))
+            .map((name) => `lib/${name}`)
+    ]
     for (const file of files) {
         const text = readFileSync(join(ROOT, file), 'utf8')
         for (const line of text.split('\n')) {

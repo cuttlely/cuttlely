@@ -1,3 +1,4 @@
+import { previewCanvas } from '../../services/flow-drafts/plan'
 import { tryOwnerFor } from '../../utils/tryOwner'
 import { NextFunction, Request, Response } from 'express'
 import { accessContext, completeAccessKeyAdmission } from '../../services/accessKeys/authorization'
@@ -5,7 +6,7 @@ import { StatusCodes } from 'http-status-codes'
 import { AppError } from '../../errors/appError'
 import { ChatFlow } from '../../database/entities/ChatFlow'
 import chatflowsService, { validateReferencedHarnesses } from '../../services/chatflows'
-import flowDraftsService, { redactDraftStatus } from '../../services/flow-drafts'
+import flowDraftsService, { draftNodeRegistry, getState, redactDraftStatus } from '../../services/flow-drafts'
 import { DraftChangedError } from '../../services/flow-drafts/draftChanged'
 import flowCheckService from '../../services/flow-check'
 import { listQuestionHistory } from '../../services/flow-check/history'
@@ -43,6 +44,27 @@ async function shownStatus<T>(req: Request, status: T): Promise<T> {
         datasets: await hasAnyPermission(req, 'datasets:view'),
         evaluators: await hasAnyPermission(req, 'evaluators:view')
     })
+}
+
+const planDraft = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const admission = accessContext(req)
+        if (
+            !admission?.routeAdmission ||
+            admission.routeAdmission.operation !== 'api:read' ||
+            admission.key.accessPolicy?.legacy ||
+            req.user?.id
+        )
+            throw new AppError(403, 'Use a scoped resource key for a canvas plan.')
+        if (!req.body || Object.keys(req.body).length !== 1 || typeof req.body.flowData !== 'string')
+            throw new AppError(400, 'Supply only flowData.')
+        const flow = await flowFor(req, 'view')
+        const state = await getState(flow.id)
+        res.set('Cache-Control', 'no-store')
+        return res.json(previewCanvas(flow, state, req.body.flowData, draftNodeRegistry()))
+    } catch (error) {
+        next(error)
+    }
 }
 
 const getDraft = async (req: Request, res: Response, next: NextFunction) => {
@@ -415,6 +437,7 @@ const stopCheck = async (req: Request, res: Response, next: NextFunction) => {
 }
 
 export default {
+    planDraft,
     getCheckSetup,
     getCheckHistory,
     startCheck,

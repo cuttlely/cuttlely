@@ -39,27 +39,32 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
         const read = ['GET', 'HEAD'].includes(req.method)
         const route = '/' + parts.join('/')
         const method = req.method === 'HEAD' ? 'GET' : req.method
-        const registered = [
-            /^(GET|PUT|DELETE) \/chatflows\/[0-9a-f-]{36}$/,
-            /^GET \/chatflows\/has-changed\/[0-9a-f-]{36}\/[^/]+$/,
-            /^(GET|PUT|DELETE) \/flow-drafts\/[0-9a-f-]{36}$/,
-            /^POST \/flow-drafts\/[0-9a-f-]{36}\/(publish|rollback)$/,
-            /^GET \/flow-versions\/[0-9a-f-]{36}(\/[^/]+(\/diff)?)?$/,
-            /^POST \/flow-versions\/[0-9a-f-]{36}\/[^/]+\/restore$/,
-            /^(GET|DELETE) \/chatmessage\/[0-9a-f-]{36}$/,
-            /^PUT \/chatmessage\/abort\/[0-9a-f-]{36}\/[^/]+$/,
-            /^GET \/leads\/[0-9a-f-]{36}$/,
-            /^POST \/leads$/,
-            /^GET \/chatflows-(streaming|uploads)\/[0-9a-f-]{36}$/,
-            /^GET \/harnesses\/[^/]+\/runs(\/[^/]+(\/(result|diagnostics))?)?$/,
-            /^GET \/harnesses\/[^/]+\/runs\/run_[a-z0-9-]{8,80}\/artifacts\/[0-7]$/i,
-            /^POST \/harnesses\/[^/]+\/runs(\/async)?$/,
-            /^GET \/dashflows\/[^/]+\/(published|refresh-status)$/,
-            /^GET \/dashflows\/[^/]+\/reports\/[^/]+$/,
-            /^POST \/dashflows\/[^/]+\/refresh$/,
-            /^POST \/dashflows\/[^/]+\/accounts\/[^/]+\/report$/
-        ].some((pattern) => pattern.test(method + ' ' + route))
-        if (!key.accessPolicy?.legacy && ['chatflows', 'flow-drafts', 'flow-versions'].includes(root))
+        // POST carries the proposed canvas for read-only comparison. Admit only this
+        // exact operation as a read. Every existing Studio write remains closed.
+        const preview = req.method === 'POST' && /^\/flow-drafts\/[0-9a-f-]{36}\/plan$/.test(route)
+        const registered =
+            preview ||
+            [
+                /^(GET|PUT|DELETE) \/chatflows\/[0-9a-f-]{36}$/,
+                /^GET \/chatflows\/has-changed\/[0-9a-f-]{36}\/[^/]+$/,
+                /^(GET|PUT|DELETE) \/flow-drafts\/[0-9a-f-]{36}$/,
+                /^POST \/flow-drafts\/[0-9a-f-]{36}\/(publish|rollback)$/,
+                /^GET \/flow-versions\/[0-9a-f-]{36}(\/[^/]+(\/diff)?)?$/,
+                /^POST \/flow-versions\/[0-9a-f-]{36}\/[^/]+\/restore$/,
+                /^(GET|DELETE) \/chatmessage\/[0-9a-f-]{36}$/,
+                /^PUT \/chatmessage\/abort\/[0-9a-f-]{36}\/[^/]+$/,
+                /^GET \/leads\/[0-9a-f-]{36}$/,
+                /^POST \/leads$/,
+                /^GET \/chatflows-(streaming|uploads)\/[0-9a-f-]{36}$/,
+                /^GET \/harnesses\/[^/]+\/runs(\/[^/]+(\/(result|diagnostics))?)?$/,
+                /^GET \/harnesses\/[^/]+\/runs\/run_[a-z0-9-]{8,80}\/artifacts\/[0-7]$/i,
+                /^POST \/harnesses\/[^/]+\/runs(\/async)?$/,
+                /^GET \/dashflows\/[^/]+\/(published|refresh-status)$/,
+                /^GET \/dashflows\/[^/]+\/reports\/[^/]+$/,
+                /^POST \/dashflows\/[^/]+\/refresh$/,
+                /^POST \/dashflows\/[^/]+\/accounts\/[^/]+\/report$/
+            ].some((pattern) => pattern.test(method + ' ' + route))
+        if (!preview && !key.accessPolicy?.legacy && ['chatflows', 'flow-drafts', 'flow-versions'].includes(root))
             assertSafeManagementWrite(root, req.method, parts, req.body)
         if ((!key.accessPolicy?.legacy || root === 'dashflows') && !registered)
             throw new AccessKeyPolicyError(
@@ -67,7 +72,7 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
             )
 
         if (root === 'harnesses' && parts[4] === 'diagnostics') throw new AppError(403, 'Harness diagnostics require a signed-in author.')
-        let operation: Operation = read ? 'api:read' : 'api:write'
+        let operation: Operation = read || preview ? 'api:read' : 'api:write'
         let resource
         const harnessIds: Record<string, string> = {}
         const data = await accessData()

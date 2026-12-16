@@ -1,4 +1,6 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { localCanvas, remoteCanvas } from './flow.js'
+import { writeExclusive } from './canvas.js'
+import { readFile } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { DEFAULT_SERVER } from './check.js'
@@ -13,6 +15,10 @@ const commands = {
     capabilities: { local: true },
     'agent-guide': { local: true, flags: ['out'] },
     doctor: {},
+    'flow init': { local: true, flags: ['kind', 'out'], required: ['kind', 'out'] },
+    'flow validate': { args: ['FILE'], flags: ['remote', 'flow'] },
+    'flow pull': { args: ['ID'], flags: ['out', 'draft'], required: ['out'] },
+    'flow plan': { args: ['ID'], flags: ['file'], required: ['file'] },
     'flow inspect': { args: ['ID'] },
     'flow versions': { args: ['ID'] },
     run: { args: ['ID'], flags: [...input, 'stream'] },
@@ -20,23 +26,30 @@ const commands = {
     'harness status': { args: ['NAME', 'RUN_ID'] },
     'harness result': { args: ['NAME', 'RUN_ID'], flags: ['wait'] }
 }
-const switches = new Set(['stream', 'wait'])
+const switches = new Set(['stream', 'wait', 'remote', 'draft'])
 const definitions = Object.entries(commands).map(([name, spec]) => ({
     name,
     args: spec.args || [],
+    required: spec.required || [],
     flags: [...(spec.flags || []), ...(spec.local ? [] : remoteOptions), 'output'],
     remote: spec.local ? 'local' : 'unknown'
 }))
 
 export const developerHelp = definitions
-    .map(({ name, args, flags }) =>
+    .map(({ name, args, flags, required }) =>
         [
             '  cuttlely',
             name,
             ...args,
             ...flags
                 .filter((f) => ![...remoteOptions, 'output', 'input-file'].includes(f))
-                .map((f) => (f === 'input' ? '(--input TEXT | --input-file FILE|-)' : '[--' + f + (switches.has(f) ? '' : ' VALUE') + ']'))
+                .map((f) =>
+                    f === 'input'
+                        ? '(--input TEXT | --input-file FILE|-)'
+                        : required.includes(f)
+                        ? '--' + f + ' VALUE'
+                        : '[--' + f + (switches.has(f) ? '' : ' VALUE') + ']'
+                )
         ].join(' ')
     )
     .concat([
@@ -75,7 +88,11 @@ function parse(argv) {
         flags[key] = value
     }
     if (args.length !== def.args.length) fail('Expected: cuttlely ' + [name, ...def.args].join(' '))
-    if (def.args[0] === 'ID' && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(args[0])) fail('Use a flow UUID from Studio.')
+    for (const key of def.required) if (!flags[key]) fail('Missing --' + key)
+    if (name === 'flow validate' && ((!flags.remote && (flags.server || flags.flow || flags.timeout)) || (flags.remote && !flags.flow)))
+        fail('For server validation use --remote --flow ID.')
+    const id = def.args[0] === 'ID' ? args[0] : flags.flow
+    if (id && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)) fail('Use a flow UUID from Studio.')
     flags.output ??= 'text'
     if (!['text', 'json'].includes(flags.output) && !(flags.output === 'ndjson' && flags.stream))
         fail('Choose text or json, or ndjson with run --stream.')
@@ -114,17 +131,12 @@ async function prompt(flags, signal, stdin) {
     return value
 }
 
-async function offline(command, flags, version) {
+async function offline(command, flags, version, args) {
+    if (command.startsWith('flow ')) return localCanvas(command, flags, args)
     if (command === 'capabilities') return { version, commands: definitions }
     const guide = await readFile(new URL('../AGENTS.md', import.meta.url), 'utf8')
     if (!flags.out) return { guide }
-    try {
-        await writeFile(flags.out, guide, { flag: 'wx', mode: 0o600 })
-    } catch (error) {
-        if (error.code === 'EEXIST')
-            throw new CliError('file_exists', 'That file already exists. Print cuttlely agent-guide and merge it manually.', 5)
-        throw new CliError('file_error', 'Cannot write the guide. Check the destination directory.')
-    }
+    await writeExclusive(flags.out, guide)
     return { path: flags.out }
 }
 
@@ -140,6 +152,7 @@ async function execute(ctx) {
         if (typeof version !== 'string' || !version || (await json(await request('/verify/apikey'))) !== 'OK') malformed()
         return { server: ctx.origin, version, ready: true, bearerVerified: true, resourceAccess: 'unknown' }
     }
+    if (['flow pull', 'flow plan', 'flow validate'].includes(command)) return remoteCanvas(ctx)
     if (command === 'run') return runPrediction(ctx)
     if (command.startsWith('harness ')) return harnessCommand(ctx)
     const [id] = args
@@ -180,7 +193,8 @@ export async function developerMain(argv, io, version) {
         command = parsed.command
         format = flags.output
         let data
-        if (commands[command].local) data = await offline(command, flags, version)
+        if (commands[command].local || (command === 'flow validate' && !flags.remote))
+            data = await offline(command, flags, version, parsed.args)
         else {
             process.once('SIGINT', interrupt)
             timer = setTimeout(() => controller.abort('timeout'), Number(flags.timeout || 300) * 1000)

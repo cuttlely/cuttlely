@@ -63,6 +63,36 @@ Use `flow versions ID` for history. For streaming, add `--stream` and replace `-
 
 For a granted Harness, `cuttlely harness run NAME --input TEXT` starts work asynchronously. Use the returned ID with `cuttlely harness status NAME RUN_ID` or `cuttlely harness result NAME RUN_ID --wait`. A timeout can leave work running. Check the existing run before starting another.
 
+## Edit a local Agentflow and compare it with Studio
+
+Start in a Git checkout with a new filename. These two CLI commands work offline. The Node example edits only the reply in the bundled Start → Direct Reply template.
+
+```bash
+set -eu
+cuttlely flow init --kind AGENTFLOW --out flow.json
+node --input-type=module <<'NODE'
+import { readFileSync, writeFileSync } from 'node:fs'
+const canvas = JSON.parse(readFileSync('flow.json', 'utf8'))
+const reply = canvas.nodes.find(node => node.data.name === 'directReplyAgentflow')
+reply.data.inputs.directReplyMessage = 'Thanks for contacting support.'
+writeFileSync('flow.json', JSON.stringify(canvas, null, 2) + '\n')
+NODE
+cuttlely flow validate flow.json
+```
+
+Keep the raw Studio JSON in Git. Preserve node IDs, connections, order and coordinates. Only this deterministic two-node shape with plain reply text is supported. Review the file for sensitive text before committing.
+
+To start from an existing flow instead, use `cuttlely flow pull "$FLOW_ID" --out flow.json` in a fresh directory. Add `--draft` to pull the draft instead of Live. With the remote setup above, check the edited file against the target and review the differences.
+
+```bash
+cuttlely flow validate flow.json --remote --flow "$FLOW_ID"
+cuttlely flow plan "$FLOW_ID" --file flow.json
+```
+
+The plan compares your file with the existing draft, or Live if there is no draft. It reports changes to nodes, edges and the viewport. Neither command runs the flow, saves a draft or changes Live.
+
+Choose a private AGENTFLOW with private API access and drafts enabled. You need an exact grant, `api:read` and `agentflows:view`. For a 403 check permissions. For a 404 confirm the ID, workspace and server support for `/plan` with the owner.
+
 ## Check a draft
 
 This command needs an existing legacy key. Newly issued scoped keys cannot call the legacy draft check. For those installations, use the signed-in Publish dialog.

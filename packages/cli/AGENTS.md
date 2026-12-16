@@ -2,7 +2,7 @@
 
 Studio authors design and publish flows. Chromata runs them and coordinates Harness specialists. Anchor verifies results, Grasp presents insights, and SQWD manages operations and access.
 
-These commands inspect existing targets and run **Live**. An author must already have created and published the target in Studio. This CLI workflow cannot create, import, edit, test or deploy a new flow. Never claim a deployment, use a legacy-key workaround or call undocumented APIs.
+You can edit a local canvas, compare it with an existing target and run **Live**. Runs require a published target. The canvas commands cannot create, import or change a server flow, test a draft, publish or deploy. Never claim a deployment, use a legacy-key workaround or call undocumented APIs.
 
 ## Run a published flow
 
@@ -21,6 +21,27 @@ cuttlely doctor --output json
 cuttlely flow inspect "$FLOW_ID" --output json
 cuttlely run "$FLOW_ID" --input "Summarize the sample data." --stream --output ndjson
 ```
+
+## Edit a canvas in Git
+
+`flow init --kind AGENTFLOW --out FILE` and `flow validate FILE` run offline. Use a new path in the checkout. The starter is raw Studio JSON with one Start wired to one plain-text Direct Reply. Keep node IDs, positions, configuration, edges and array order intact. Never wrap the canvas or add credentials, tools or expressions.
+
+```bash
+set -eu
+cuttlely flow init --kind AGENTFLOW --out flow.json
+node --input-type=module <<'NODE'
+import { readFileSync, writeFileSync } from 'node:fs'
+const canvas = JSON.parse(readFileSync('flow.json', 'utf8'))
+const reply = canvas.nodes.find(node => node.data.name === 'directReplyAgentflow')
+reply.data.inputs.directReplyMessage = 'Thanks for contacting support.'
+writeFileSync('flow.json', JSON.stringify(canvas, null, 2) + '\n')
+NODE
+cuttlely flow validate flow.json
+```
+
+For an existing target, `flow pull ID --out FILE` copies Live to a new path. Add `--draft` to copy the draft. Review the file before committing it. Use `flow validate FILE --remote --flow ID` for server checks. `flow plan ID --file FILE` compares against the draft when one exists, otherwise Live. Neither runs the canvas or saves it.
+
+Remote canvas checks need a supported AGENTFLOW with drafts and private API access, a server with `/plan` support, `api:read`, `agentflows:view` and an exact grant. On 403 check permissions. On 404 confirm the target and server support with the owner. Policy can conceal targets.
 
 ## Commands and access
 

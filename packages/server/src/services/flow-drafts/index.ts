@@ -221,6 +221,10 @@ export function sameCanvas(a: string, b: string): boolean {
     }
 }
 
+export function draftNodeRegistry() {
+    return getRunningExpressApp().nodesPool.componentNodes
+}
+
 export async function getState(chatflowId: string): Promise<FlowVersionState | null> {
     return (await repo().findOneBy({ chatflowId })) || null
 }
