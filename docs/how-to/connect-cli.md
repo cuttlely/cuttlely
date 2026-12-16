@@ -10,7 +10,7 @@ Use the CLI to check an existing Studio project. Reading its revision leaves the
 
 ## Sign in with your Studio account
 
-Use a terminal on a device you trust. Start in a shell without `CUTTLELY_API_KEY` set. Replace the example server with your own HTTPS address. Leave off the path after the hostname.
+Use Cuttlely 2.5.0 or later on both the server and your terminal. Install the current CLI with `npm install --global cuttlely` and check `cuttlely --version`. Use a terminal on a device you trust. Start in a shell without `CUTTLELY_API_KEY` set. Replace the example server with your own HTTPS address. Leave off the path after the hostname.
 
 ```sh
 cuttlely login --server https://studio.example.com

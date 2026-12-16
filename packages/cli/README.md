@@ -13,7 +13,7 @@ Prefer to try it without a global install? Use the [starter ZIP and pinned comma
 
 ## Start with an example
 
-[Download the CLI primer ZIP](https://cuttlely.com/downloads/cuttlely-cli-primer-2.4.0.zip) to try three editable projects and a one-field practice patch. Or generate the examples and schemas that match this installed CLI.
+[Download the CLI primer ZIP](https://cuttlely.com/downloads/cuttlely-cli-primer-2.5.0.zip) to try three editable projects and a one-field practice patch. Or generate the examples and schemas that match this installed CLI.
 
 ```bash
 cuttlely project setup --out studio
@@ -28,7 +28,7 @@ The example team has five nodes and four connections. Open `AGENTS.md` to try a 
 
 ## Connect to an existing workspace
 
-**Check your version first.** The published 2.4.0 CLI uses [scoped access keys](https://cuttlely.com/docs/how-to/connect-cli/). Browser sign-in requires a CLI and server that support it. Check for `login` in `cuttlely --help`. Use a shell without `CUTTLELY_API_KEY` set, since that variable selects key-based project access.
+**Check your version first.** The published 2.4.0 CLI uses [scoped access keys](https://cuttlely.com/docs/how-to/connect-cli/). Browser sign-in requires version 2.5.0 or later on both the CLI and server. Check for `login` in `cuttlely --help`. Use a shell without `CUTTLELY_API_KEY` set, since that variable selects key-based project access.
 
 Replace the example origin with your server’s HTTPS address. Leave off `/api/v1` and the workspace path.
 

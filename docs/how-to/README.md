@@ -2,6 +2,10 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
+## Upcoming · New in 2.5.0
+
+[Sign in to the CLI with Studio](./connect-cli.md). Approve specific projects in a workspace and use `cuttlely whoami` to check your selection.
+
 ## New in 2.4.0
 
 Build a Harness, Chatflow or Dashflow from JSON with the Cuttlely CLI. The [private Agentflow preview](./developer-cli.md#verify-a-private-agentflow-separately) supports a simple static reply.
