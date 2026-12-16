@@ -10,6 +10,10 @@ Run the full workflow again after changes. The earlier branch run failed the web
 
 On the follow-up branch, Chromium opened an empty CLI target and an imported two-node draft in a read-only preview. The save shortcut sent no write. A published target opened with normal Studio controls. Verified publication preserves boolean Studio selection and drag metadata for restoration. The CLI suite passed 122 tests each on Node 20 and 24, including a key split across streamed tokens. Check the current branch CI before relying on these changes. The earlier rehearsal digest predates the output fix.
 
+The repacked client at `eeb6eb0f` (SHA-256 `d18bbce37fd152be19f2c41668876375b64a61dab772bde623cad78265c07363`) repeated the 77 checks per runtime against the updated server. With 2.3.0 sources, the same client passed 33 compatibility checks per runtime, including principal isolation and revocation. The old code-enabled starter returned HTTP 503 directly through the 2.3.0 API. The Harness compatibility fixture used no tools. A separate fresh candidate served all six scripted starter questions before and after restart. The saved Grasp snapshot reopened with five cards and the expected regional median.
+
+Run `bash scripts/cli-install-smoke.sh` for a local pack and offline install in a temporary project. A manual Node CI run includes this smoke on Linux, Windows and macOS. The full CLI test suite still runs on Linux. Neither smoke nor branch CI publishes anything.
+
 ## Developer CLI through scoped draft saves
 
 On the feature branch through `a6895b3b`, the [CLI contract](../../packages/cli/DESIGN.md) and [consumer guide](../../packages/cli/AGENTS.md) cover remote Live execution, owned Harness runs, offline raw Agentflow editing, read-only plans and scoped draft saves. The static Start → Direct Reply graph is the only authoring target so far. Require upgraded writers, enforced scoped keys, private API access, exact grants and draft mode. Studio and ordinary prediction still read their own draft and Live paths.
