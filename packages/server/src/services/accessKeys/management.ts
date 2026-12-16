@@ -16,18 +16,24 @@ import apikeyService, { validatePermissions } from '../apikey'
 import { referencedHarnessNames } from '../harnesses/apiAccess'
 import { mintCredential, rotateCredential } from './credentials'
 import {
+    authoringConflict,
+    creatorTarget,
+    isProjectCreation,
     expiry,
     missingPolicyPermissions,
+    isProjectOperation,
     operationAppliesTo,
     OPERATIONS,
-    operationPermissions,
+    Operation,
+    permissionGroups,
     parseGrants,
     parsePolicy,
+    requiresExactDraftGrant,
     RESOURCE_TYPES,
     ResourceGrant
 } from './policy'
 import { ACCESS_KEY_DOCS } from './errors'
-import { resolveHarnessFlow } from './resources'
+import { markedProjectShell, resolveHarnessFlow } from './resources'
 import { serial } from './limiter'
 import { EntityManager } from 'typeorm'
 
@@ -40,6 +46,18 @@ const action =
 function interactive(req: Request) {
     if (!req.user?.id || !req.user?.activeWorkspaceId) throw new AppError(403, 'Sign in to manage access keys.')
     return req.user
+}
+async function mayGrant(req: Request, operation: Operation, resource?: ResourceGrant): Promise<boolean> {
+    if (
+        isProjectOperation(operation) &&
+        !isProjectCreation(operation) &&
+        !resource &&
+        operation !== 'project:trace' &&
+        (await mayGrant(req, operation, { resourceType: 'DASHFLOW', resourceId: '' }))
+    )
+        return true
+    for (const group of permissionGroups(operation, resource)) if (!(await hasAnyPermission(req, ...group))) return false
+    return true
 }
 export async function target(req: Request): Promise<ApiKey> {
     const user = interactive(req)
@@ -64,7 +82,7 @@ async function assertTarget(req: Request, row: ApiKey, grants: ApiKeyResource[])
                 if (operation.startsWith('api:')) continue // endpoint-specific RBAC is already checked above
                 if (operation.startsWith('harness:') && grant.resourceType !== 'HARNESS') continue
                 if (operation.startsWith('dashflow:') !== (grant.resourceType === 'DASHFLOW')) continue
-                if (!(await hasAnyPermission(req, ...operationPermissions(operation, resource))))
+                if (!(await mayGrant(req, operation, resource)))
                     throw new AppError(403, 'Access key operations exceed your current permissions.')
             }
         }
@@ -73,12 +91,10 @@ async function assertTarget(req: Request, row: ApiKey, grants: ApiKeyResource[])
             ? RESOURCE_TYPES.map((resourceType) => ({ resourceType, resourceId: '*' }))
             : parseGrants(grants)
         for (const operation of row.accessPolicy?.scopes || []) {
-            if (!(await hasAnyPermission(req, ...OPERATIONS[operation])))
-                throw new AppError(403, 'Access key operations exceed your current permissions.')
+            if (!(await mayGrant(req, operation))) throw new AppError(403, 'Access key operations exceed your current permissions.')
             for (const grant of applicable) {
-                if (operation.startsWith('harness:') && grant.resourceType !== 'HARNESS') continue
-                if (operation.startsWith('dashflow:') !== (grant.resourceType === 'DASHFLOW')) continue
-                if (!(await hasAnyPermission(req, ...operationPermissions(operation, grant))))
+                if (!operationAppliesTo(operation, grant)) continue
+                if (!(await mayGrant(req, operation, grant)))
                     throw new AppError(403, 'Access key resource operations exceed your current permissions.')
             }
         }
@@ -94,8 +110,9 @@ function unavailableGrant(grant: ResourceGrant, dashFlowsMidMove: boolean, messa
 async function choices(req: Request) {
     const user = interactive(req)
     let dashFlowsMidMove = false
-    const flows = await (await accessData()).getRepository(ChatFlow).findBy({ workspaceId: user.activeWorkspaceId })
-    const resources: Array<ResourceGrant & { name: string; requiredHarnesses: string[] }> = []
+    const data = await accessData()
+    const flows = await data.getRepository(ChatFlow).findBy({ workspaceId: user.activeWorkspaceId })
+    const resources: Array<ResourceGrant & { name: string; requiredHarnesses: string[]; projectUnavailable?: boolean }> = []
     for (const flow of flows) {
         if (!['CHATFLOW', 'AGENTFLOW', 'MULTIAGENT', 'HARNESS', undefined, null].includes(flow.type)) continue
         const permission = ['AGENTFLOW', 'MULTIAGENT'].includes(flow.type || '') ? 'agentflows:view' : 'chatflows:view'
@@ -105,8 +122,22 @@ async function choices(req: Request) {
                 flow.type === 'HARNESS' ? 'HARNESS' : ['AGENTFLOW', 'MULTIAGENT'].includes(flow.type || '') ? 'AGENTFLOW' : 'CHATFLOW',
             resourceId: flow.id,
             name: flow.name,
-            requiredHarnesses: referencedHarnessNames(flow.flowData)
+            requiredHarnesses: referencedHarnessNames(flow.flowData),
+            ...(flow.apiAccessMode !== 'private' ||
+            flow.isPublic ||
+            (flow.cliUnpublished && !(await markedProjectShell(data, flow))) ||
+            !['CHATFLOW', 'HARNESS'].includes(flow.type || '')
+                ? { projectUnavailable: true }
+                : {})
         })
+        if (flow.type === 'HARNESS' && flow.apiAccessMode === 'private' && !flow.isPublic && !flow.cliUnpublished) {
+            resources.push({
+                resourceType: 'HARNESS_REF',
+                resourceId: flow.id,
+                name: flow.name,
+                requiredHarnesses: referencedHarnessNames(flow.flowData)
+            })
+        }
     }
     const { dashFlowsEnabled } = await import('../dashflows/enabled')
     if (dashFlowsEnabled() && (await hasAnyPermission(req, 'chatflows:view'))) {
@@ -129,7 +160,7 @@ async function choices(req: Request) {
             })
     }
     const scopes = []
-    for (const [scope, permissions] of Object.entries(OPERATIONS)) if (await hasAnyPermission(req, ...permissions)) scopes.push(scope)
+    for (const scope of Object.keys(OPERATIONS) as Operation[]) if (await mayGrant(req, scope)) scopes.push(scope)
     return {
         resources,
         scopes,
@@ -138,7 +169,13 @@ async function choices(req: Request) {
         dashFlowsMidMove
     }
 }
-export const accessKeyOptions: RequestHandler = action(choices)
+// Keep one row per actual resource for Studio and existing API consumers.
+// A backing reference is a grant option, never a second deletable canvas.
+export const accessKeyOptions: RequestHandler = action(async (req) => {
+    const options = await choices(req)
+    const harnessReferences = options.resources.filter((r) => r.resourceType === 'HARNESS_REF')
+    return { ...options, resources: options.resources.filter((r) => r.resourceType !== 'HARNESS_REF'), harnessReferences }
+})
 
 /** Preview explicit additions; only a subsequent, confirmed save grants access. */
 async function requirements(req: Request) {
@@ -148,6 +185,15 @@ async function requirements(req: Request) {
     const available = await choices(req)
     const missing: string[] = []
     let canFix = true
+    const conflict = authoringConflict(policy, resources)
+    if (conflict) {
+        missing.push(conflict)
+        canFix = false
+    }
+    if (requiresExactDraftGrant(policy, resources)) {
+        missing.push('Choose an explicit Agentflow grant for draft operations and turn off all resources.')
+        canFix = false
+    }
     for (const resource of resources) {
         if (!available.resources.some((r) => r.resourceType === resource.resourceType && r.resourceId === resource.resourceId))
             throw unavailableGrant(
@@ -156,7 +202,8 @@ async function requirements(req: Request) {
                 `This resource is unavailable or outside your permissions. Remove its grant. Help: ${ACCESS_KEY_DOCS}`
             )
     }
-    if (!resources.length && !policy.allResources) {
+    const future = creatorTarget(policy)
+    if (!resources.length && !policy.allResources && !policy.scopes.includes('flow:create') && !future) {
         missing.push('Choose at least one flow or resource for this key.')
         canFix = false
     }
@@ -165,12 +212,47 @@ async function requirements(req: Request) {
         canFix = false
     }
     const queue = policy.allResources
-        ? [...available.resources]
+        ? available.resources.filter((r) => r.resourceType !== 'HARNESS_REF')
         : resources.map(
               (grant) => available.resources.find((r) => r.resourceType === grant.resourceType && r.resourceId === grant.resourceId)!
           )
+    if (!conflict && policy.scopes.some(isProjectOperation)) {
+        for (const item of queue) {
+            if (item.projectUnavailable) {
+                missing.push('Choose only private Chatflows and Harnesses for projects.')
+                canFix = false
+                continue
+            }
+            let names = item.requiredHarnesses
+            if (item.resourceType === 'DASHFLOW') {
+                const { runtime } = await import('../dashflows')
+                const board = await (await runtime()).dashStore().get(item.resourceId, interactive(req).activeWorkspaceId)
+                if (
+                    board.publicToken !== null ||
+                    !board.definition?.harness ||
+                    board.definition.harness.startsWith('upload:') ||
+                    (board.definition.visibility !== undefined && board.definition.visibility !== 'team')
+                ) {
+                    missing.push('Choose a team dashboard without a public link, backed by an approved Harness.')
+                    canFix = false
+                    continue
+                }
+                names = [board.definition.harness]
+            }
+            for (const name of names) {
+                const harness = await resolveHarnessFlow(name, interactive(req).activeWorkspaceId!)
+                if (!harness || !resources.some((r) => r.resourceType === 'HARNESS_REF' && r.resourceId === harness.id)) {
+                    missing.push(
+                        'Select the backing Harness under Harness references. This does not grant permission to publish the Harness.'
+                    )
+                    canFix = false
+                    break
+                }
+            }
+        }
+    }
     const seen = new Set<string>()
-    if (policy.scopes.includes('predict')) {
+    if (policy.scopes.includes('predict') && !policy.scopes.some(isProjectOperation)) {
         while (queue.length) {
             const resource = queue.shift()!
             if (seen.has(resource.resourceType + ':' + resource.resourceId)) continue
@@ -198,23 +280,32 @@ async function requirements(req: Request) {
             }
         }
     }
-    const grants: ResourceGrant[] = policy.allResources ? available.resources : resources
+    // A creator initially has no grants. Preview permissions for the future Agentflow without issuing any grant.
+    const grants: ResourceGrant[] =
+        !resources.length && policy.scopes.includes('flow:create')
+            ? [{ resourceType: 'AGENTFLOW', resourceId: '' }]
+            : policy.allResources
+            ? available.resources
+            : future
+            ? [...resources, future]
+            : resources
     for (const operation of policy.scopes) {
         for (const grant of grants.filter((r) => operationAppliesTo(operation, r))) {
-            const needed = operationPermissions(operation, grant)
-            if (needed.some((p) => permissions.includes(p))) continue
-            let allowed: string | undefined
-            for (const permission of needed)
-                if (await hasAnyPermission(req, permission)) {
-                    allowed = permission
-                    break
+            for (const needed of permissionGroups(operation, grant)) {
+                if (needed.some((p) => permissions.includes(p))) continue
+                let allowed: string | undefined
+                for (const permission of needed)
+                    if (await hasAnyPermission(req, permission)) {
+                        allowed = permission
+                        break
+                    }
+                if (!allowed) {
+                    missing.push(`Ask an admin for ${needed.join(' or ')} before granting ${operation}.`)
+                    canFix = false
+                } else {
+                    missing.push(`${operation} also needs ${allowed} permission. Add it?`)
+                    permissions.push(allowed)
                 }
-            if (!allowed) {
-                missing.push(`Ask an admin for ${needed.join(' or ')} before granting ${operation}.`)
-                canFix = false
-            } else {
-                missing.push(`${operation} also needs ${allowed} permission. Add it?`)
-                permissions.push(allowed)
             }
         }
     }
@@ -263,17 +354,17 @@ async function policyInput(req: Request, checkDependencies = true) {
         : resources
     for (const scope of policy.scopes) {
         if (policy.allResources) {
-            if (!(await hasAnyPermission(req, ...OPERATIONS[scope]))) throw new AppError(403, 'You cannot grant these operations.')
+            if (!(await mayGrant(req, scope))) throw new AppError(403, 'You cannot grant these operations.')
         }
         for (const grant of grants) {
-            if (!(await hasAnyPermission(req, ...operationPermissions(scope, grant))))
-                throw new AppError(403, 'You cannot grant these operations for that resource.')
+            if (isProjectOperation(scope) && !operationAppliesTo(scope, grant)) continue
+            if (!(await mayGrant(req, scope, grant))) throw new AppError(403, 'You cannot grant these operations for that resource.')
         }
     }
     const missing = missingPolicyPermissions(policy, permissions, resources)
     if (missing.length)
         throw new AppError(400, `This key cannot call the selected API yet: ${missing.join('; ')}. Help: ${ACCESS_KEY_DOCS}`)
-    if (checkDependencies && policy.scopes.includes('predict')) {
+    if (checkDependencies && (policy.scopes.includes('predict') || policy.scopes.some(isProjectOperation))) {
         const ready = await requirements(req)
         if (!ready.valid) throw new AppError(400, `${ready.missing.join(' ')} Help: ${ACCESS_KEY_DOCS}`)
     }

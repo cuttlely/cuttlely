@@ -374,3 +374,22 @@ jest.mock('../../services/accessKeys/audit', () => ({ recordKeyUse: jest.fn(asyn
 beforeEach(() => {
     for (const flow of mockDb.chatflows.values()) flow.apiAccessMode = flow.apikeyid ? 'private' : 'public'
 })
+
+test.each([true, false])('external prediction cannot reveal or dispatch a private CLI shell (streaming %s)', async (streaming) => {
+    const id = '99999999-9999-4999-8999-999999999999'
+    const shell = {
+        ...canvas(id, 'private', 'AGENTFLOW', ''),
+        apiAccessMode: 'private',
+        cliUnpublished: true,
+        flowData: '{"nodes":[],"edges":[]}'
+    }
+    mockDb.chatflows.set(id, shell)
+    const response = await request(app)
+        .post(`/api/v1/prediction/${id}`)
+        .send({ question: 'hello', streaming, overrideConfig: { cliUnpublished: false }, replay: true })
+    expect(response.status).toBe(404)
+    expect(response.text).not.toContain('unpublished')
+    expect(mockBuildChatflow).not.toHaveBeenCalled()
+    expect(mockStartCanvasRun).not.toHaveBeenCalled()
+    expect(mockStreamingChecks).toHaveLength(0)
+})

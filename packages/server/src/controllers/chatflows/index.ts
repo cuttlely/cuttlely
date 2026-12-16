@@ -1,3 +1,4 @@
+import { assertPublishedFlow } from '../../utils/unpublishedFlow'
 import { ApiKey } from '../../database/entities/ApiKey'
 import { principalActive } from '../../services/accessKeys/credentials'
 import { NextFunction, Request, Response } from 'express'
@@ -195,6 +196,7 @@ const saveChatflow = async (req: Request, res: Response, next: NextFunction) => 
             const source = await chatflowsService.getChatflowById(duplicateSourceId, workspaceId)
             const permission = ['AGENTFLOW', 'MULTIAGENT'].includes(source.type || '') ? 'agentflows:view' : 'chatflows:view'
             if (!(await hasAnyPermission(req, permission))) throw new AppError(403, `Duplicating this flow needs ${permission}.`)
+            assertPublishedFlow(source)
             // Grants are deliberate, stable-ID authority. A copy gets a new ID and starts closed.
             body.apiAccessMode = 'private'
             body.apikeyid = ''
@@ -252,6 +254,7 @@ const updateChatflow = async (req: Request, res: Response, next: NextFunction) =
         if (!chatflow) {
             return res.status(404).send('Chatflow not found')
         }
+        assertPublishedFlow(chatflow)
         const orgId = req.user?.activeOrganizationId
         if (!orgId) {
             throw new AppError(StatusCodes.NOT_FOUND, `Error: chatflowsController.saveChatflow - organization ${orgId} not found!`)
@@ -284,7 +287,7 @@ const getSinglePublicChatflow = async (req: Request, res: Response, next: NextFu
             throw new AppError(StatusCodes.PRECONDITION_FAILED, `Error: chatflowsController.getSinglePublicChatflow - id not provided!`)
         }
         const chatflow = await chatflowsService.getChatflowById(req.params.id)
-        if (!chatflow) return res.status(StatusCodes.NOT_FOUND).json({ message: 'Chatflow not found' })
+        if (!chatflow || chatflow.cliUnpublished) return res.status(StatusCodes.NOT_FOUND).json({ message: 'Chatflow not found' })
         if (chatflow.isPublic) return res.status(StatusCodes.OK).json(publicChatflowSummary(chatflow))
         if (!req.user) return res.status(StatusCodes.UNAUTHORIZED).json({ message: GeneralErrorMessage.UNAUTHORIZED })
         if (typeof req.user.id !== 'string' || req.user.id.length === 0) {

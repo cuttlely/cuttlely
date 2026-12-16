@@ -2,18 +2,31 @@
 // versioned files and commits it. Local-only history runs in the background.
 // In PostgreSQL mode the server waits for durable history before acknowledging a save.
 import { VersionActor, actorFromUser, versionAuthor } from './author'
+import { createHash } from 'crypto'
+import { isDeepStrictEqual } from 'util'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import { CredentialRef, deserializeFlow, FlowFiles, HiddenSecret, hiddenSecretsIn, parseFlowData, serializeFlow } from './serialize'
+import {
+    CredentialRef,
+    deserializeFlow,
+    FlowFiles,
+    HiddenSecret,
+    hiddenSecretsIn,
+    isSecretKey,
+    isSecretValue,
+    parseFlowData,
+    serializeFlow
+} from './serialize'
 import { diffFlowFiles, isSha, listFlowVersions, previousFlowVersion, readFlowAt, VersionDiff, VersionEntry } from './history'
 import { scanForSecrets } from './secrets'
+import { redactSecrets } from './redact'
 import { summarizeChange } from './summary'
 import { VersionKind, VersionStore } from './store'
 import { GithubSync } from './github'
 import { VersioningDeps } from './ports'
 import { VersionedFlow } from './types'
-import { PostgresHistory, versionInventory, type HistorySource } from './postgresHistory'
+import { PostgresHistory, versionInventory, type HistoryManager, type HistorySource } from './postgresHistory'
 
 export type { VersionedFlow } from './types'
 export type { CredentialStorage, VersionLog, VersioningDeps } from './ports'
@@ -267,34 +280,171 @@ export function recordFlowVersion(saved: VersionedFlow, options: RecordOptions =
         flowData: saved.flowData,
         workspaceId: saved.workspaceId
     }
-    return recordRevision(flow.id, async (repo) => {
-        await repo.ensure()
-        const lookup = options.lookupCredentials || credentialNames
-        const names = await lookup(flow.flowData, flow.workspaceId)
-        const files: FlowFiles = serializeFlow({ id: flow.id, name: flow.name, type: flow.type, category: flow.category }, flow.flowData, {
-            credentialRef: (id) => names.get(id)
-        })
-        const hits = scanForSecrets(files)
-        if (hits.length) {
-            const where = hits.map((hit) => `${hit.file} (${hit.pattern})`).join(', ')
-            return fail(flow.id, `Not saved to history: secret-shaped text in ${where}. Move it to a credential.`)
-        }
-        const before = repo.readFlow(flow.id)
-        const summary = summarizeChange(before, files, flow.name)
-        const hidden = hiddenSecretsIn(files).reduce((sum, item) => sum + item.count, 0)
-        const kind: VersionKind = options.kind || (before ? 'save' : 'create')
-        const paths = repo.writeFlow(flow.id, flow.name, files)
-        return repo.commit(paths, {
-            flowId: flow.id,
-            name: flow.name,
-            kind,
-            title: options.title || withPrefix(options.titlePrefix, summary.title),
-            details: hidden ? [...summary.details, hiddenSecretNote(hidden)] : summary.details,
-            author: versionAuthor(options.author),
-            hidden,
-            promotedFrom: options.promotedFrom
-        })
+    return recordRevision(flow.id, (repo) => writeFlowRevision(repo, flow, options))
+}
+
+async function writeFlowRevision(repo: VersionStore, flow: VersionedFlow, options: RecordOptions, strict = false) {
+    await repo.ensure()
+    const lookup = options.lookupCredentials || credentialNames
+    const names = await lookup(flow.flowData, flow.workspaceId)
+    const files: FlowFiles = serializeFlow({ id: flow.id, name: flow.name, type: flow.type, category: flow.category }, flow.flowData, {
+        credentialRef: (id) => names.get(id),
+        preserveStudioFlags: strict
     })
+    const hits = scanForSecrets(files)
+    if (hits.length) {
+        if (strict) throw new Error('Publication history rejected secret-shaped content.')
+        const where = hits.map((hit) => `${hit.file} (${hit.pattern})`).join(', ')
+        return fail(flow.id, `Not saved to history: secret-shaped text in ${where}. Move it to a credential.`)
+    }
+    if (strict) verifyCandidate(files, flow, names)
+    const before = repo.readFlow(flow.id)
+    const summary = summarizeChange(before, files, flow.name)
+    const hidden = hiddenSecretsIn(files).reduce((sum, item) => sum + item.count, 0)
+    const kind: VersionKind = options.kind || (before ? 'save' : 'create')
+    const paths = repo.writeFlow(flow.id, flow.name, files)
+    return repo.commit(paths, {
+        flowId: flow.id,
+        name: flow.name,
+        kind,
+        title: options.title || withPrefix(options.titlePrefix, summary.title),
+        details: hidden ? [...summary.details, hiddenSecretNote(hidden)] : summary.details,
+        author: versionAuthor(options.author),
+        hidden,
+        promotedFrom: options.promotedFrom
+    })
+}
+
+// Ordinary saves can redact inputs and resolve credential references on restore. A
+// publication must stand alone, including inputs without a declared password type.
+function assertStandalone(flow: VersionedFlow, actor?: VersionActor | null) {
+    const unsafe = (value: unknown) =>
+        typeof value === 'string' && (isSecretValue(value) || /(?:^|[^a-z0-9])ctu_/i.test(value) || redactSecrets(value).count > 0)
+    const author = versionAuthor(actor)
+    try {
+        if ([flow.name, flow.category, author.name, author.email].some(unsafe)) throw new Error()
+        JSON.parse(flow.flowData, (key, value) => {
+            if (isSecretKey(key) || unsafe(value)) throw new Error()
+            return value
+        })
+    } catch {
+        throw new Error('Publication history rejected malformed or secret-shaped content.')
+    }
+}
+
+function verifyCandidate(files: FlowFiles | null, flow: VersionedFlow, names: Map<string, CredentialRef>) {
+    if (!files) throw new Error('The publication is missing from history.')
+    const resolved = new Map([...names].map(([id, ref]) => [refKey(ref), id]))
+    if (resolved.size !== names.size) throw new Error('Publication history found ambiguous credential references.')
+    const restored = deserializeFlow(files, { resolveCredential: (ref) => resolved.get(refKey(ref)) })
+    if (
+        restored.meta.id !== flow.id ||
+        restored.meta.name !== flow.name ||
+        restored.meta.type !== flow.type ||
+        (restored.meta.category || '') !== (flow.category || '') ||
+        restored.hiddenSecrets.length ||
+        restored.missingCredentials.length ||
+        !isDeepStrictEqual(restored.flowData, JSON.parse(flow.flowData))
+    )
+        throw new Error('History cannot recover the exact publication candidate.')
+}
+
+// Internal only. The release service must validate the portable canvas, lock the flow and
+// dependencies, recheck authority and write the same candidate and SHA in this transaction.
+// Propagate any failure to roll back. Refresh only after the outer commit has succeeded.
+export async function stageFlowPublication(
+    manager: HistoryManager,
+    saved: VersionedFlow,
+    expectedDraftHash: string,
+    author?: VersionActor | null
+) {
+    return stagePublication(manager, saved, expectedDraftHash, author, false)
+}
+
+// Use the application transaction for names and types only. Hold each credential
+// until the exact candidate and its recoverable history bundle commit together.
+export async function stageProjectPublication(
+    manager: HistoryManager,
+    saved: VersionedFlow,
+    expectedDraftHash: string,
+    author?: VersionActor | null
+) {
+    return stagePublication(manager, saved, expectedDraftHash, author, true)
+}
+
+async function publicationCredentials(manager: HistoryManager, workspace: string, ids: string[]) {
+    const names = new Map<string, CredentialRef>()
+    if (!ids.length) return names
+    const rows = await manager.query(
+        `SELECT id,name,"credentialName" FROM credential
+         WHERE "workspaceId"=$1 AND (name,"credentialName") IN (
+            SELECT name,"credentialName" FROM credential WHERE "workspaceId"=$1 AND id=ANY($2::uuid[])
+         ) ORDER BY id FOR SHARE`,
+        [workspace, ids]
+    )
+    for (const { id, name, credentialName } of rows) {
+        if (name?.trim() && credentialName?.trim()) names.set(id, { name, credentialName })
+    }
+    if (names.size > new Set(ids).size) throw new Error('Publication history found ambiguous credential references.')
+    if (ids.some((id) => !names.has(id))) throw new Error('A workspace credential cannot be resolved.')
+    return names
+}
+
+async function stagePublication(
+    manager: HistoryManager,
+    saved: VersionedFlow,
+    expectedDraftHash: string,
+    author: VersionActor | null | undefined,
+    project: boolean
+) {
+    const selected = history
+    if (!selected || !isVersioningEnabled()) throw new Error('Publication requires enabled PostgreSQL history.')
+    const { id, name, type, category, flowData } = saved
+    const flow = { id, name, type, category, flowData }
+    if (
+        typeof flow.id !== 'string' ||
+        !/^[a-zA-Z0-9-]{1,64}$/.test(flow.id) ||
+        !flow.name ||
+        (project ? !saved.workspaceId || !['HARNESS', 'CHATFLOW'].includes(flow.type ?? '') : flow.type !== 'AGENTFLOW') ||
+        typeof flow.flowData !== 'string' ||
+        Buffer.byteLength(flow.flowData) > (project ? 8 * 1024 * 1024 : 64 * 1024) ||
+        createHash('sha256').update(flow.flowData).digest('hex') !== expectedDraftHash ||
+        (!project && credentialIds(flow.flowData).length)
+    )
+        throw new Error('Invalid publication candidate or draft hash.')
+    let bindings = new Map<string, CredentialRef>()
+    const workspace = saved.workspaceId
+    const options: RecordOptions = {
+        kind: 'publish',
+        titlePrefix: 'Published: ',
+        author: author && { ...author },
+        lookupCredentials: async () => {
+            if (project && workspace) bindings = await publicationCredentials(manager, workspace, credentialIds(flow.flowData))
+            return bindings
+        }
+    }
+    assertStandalone(flow, options.author)
+    const sha = await selected.stagePublication(
+        manager,
+        (repo) => writeFlowRevision(repo, flow, options, true),
+        async (repo, head) => {
+            verifyCandidate(await readFlowAt(repo, flow.id, head), flow, bindings)
+            const [entry] = await listFlowVersions(repo, flow.id, 1, head)
+            if (entry?.sha !== head || entry.kind !== 'publish' || selected !== history || !isVersioningEnabled())
+                throw new Error('Publication history verification failed.')
+        }
+    )
+    return {
+        sha,
+        async refreshAfterCommit() {
+            if (manager.queryRunner?.isTransactionActive) throw new Error('Publication transaction is still active.')
+            await enqueue(async () => {
+                if (selected !== history || !isVersioningEnabled()) throw new Error('Publication history is unavailable.')
+                lastCommit = await selected.refresh(sha)
+                copyToGithub()
+            })
+        }
+    }
 }
 
 // The summary with a prefix, at most 72 characters.

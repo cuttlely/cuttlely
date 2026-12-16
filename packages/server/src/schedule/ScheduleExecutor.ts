@@ -6,6 +6,7 @@
  * so that validation, execution, logging, and post-run updates live in one place.
  */
 
+import { assertPublishedFlow } from '../utils/unpublishedFlow'
 import { DataSource } from 'typeorm'
 import { ChatType, IComponentNodes, IncomingAgentflowInput } from '../Interface'
 import { IServerSideEventStreamer } from '@cuttlely/components'
@@ -162,6 +163,7 @@ async function _executeAgentflow(ctx: ScheduleExecutionContext, record: Schedule
     try {
         const chatflow = await appDataSource.getRepository(ChatFlow).findOneBy({ id: record.targetId })
         if (!chatflow) throw new Error(`ChatFlow ${record.targetId} not found`)
+        assertPublishedFlow(chatflow)
         const isAgentFlow = chatflow.type === 'AGENTFLOW'
         if (!isAgentFlow) throw new Error(`ChatFlow ${record.targetId} is not of type AGENTFLOW`)
 

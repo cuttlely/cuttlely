@@ -1,3 +1,4 @@
+import { assertPublishedFlow } from '../../utils/unpublishedFlow'
 import { accessContext } from '../../services/accessKeys/authorization'
 import { Request, Response, NextFunction } from 'express'
 import { RateLimiterManager } from '../../utils/rateLimit'
@@ -61,6 +62,7 @@ const createPrediction = async (req: Request, res: Response, next: NextFunction)
         if (!chatflow) {
             throw new AppError(StatusCodes.NOT_FOUND, `Chatflow ${req.params.id} not found`)
         }
+        assertPublishedFlow(chatflow)
         logger.info(`[server]: Request originated from ${req.headers.origin || 'UNKNOWN ORIGIN'}`)
         // authorizePrediction already applied this rule before multer; kept here so the controller stays safe on its own.
         const { allowed: isDomainAllowed, error: unauthorizedOriginError } = checkChatflowOrigin(chatflow.chatbotConfig, req.headers.origin)

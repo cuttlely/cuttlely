@@ -42,6 +42,10 @@ import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-li
 import { ThemeProvider, createTheme } from '@mui/material/styles'
 import APIKeyDialog from './APIKeyDialog'
 
+// Each case mounts the complete editor and makes multiple real HTTP requests.
+// Keep the individual waitFor deadlines intact while allowing the full workflow to finish.
+jest.setTimeout(15000)
+
 const mockDispatch = jest.fn()
 const mockPermissionRequest = jest.fn()
 const mockPermissions = {

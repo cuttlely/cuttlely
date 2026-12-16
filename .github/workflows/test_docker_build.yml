@@ -9,6 +9,11 @@ on:
         # Daily full run on main (UTC). There are no push-to-main runs.
         - cron: '17 9 * * *'
     workflow_dispatch:
+        inputs:
+            publishedInstall:
+                description: Also check the published CLI and image for this release
+                type: boolean
+                default: false
 permissions:
     contents: read
 concurrency:
@@ -91,3 +96,16 @@ jobs:
               with:
                   persist-credentials: false
             - run: docker build -f docker/ci/sqlite3-source-build.Dockerfile .
+
+    published-install:
+        if: github.event_name == 'workflow_dispatch' && inputs.publishedInstall
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version: 24.15.0
+            - run: node scripts/verify-self-host.mjs

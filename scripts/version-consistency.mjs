@@ -39,6 +39,13 @@ export const RELEASE_SPOTS = [
         ['i18n/README-TW.md', /^最新穩定版/]
     ].map(([file, pattern]) => ({ file, label: 'current version and install pins', pattern, currentHeading: true })),
     { file: 'docs/how-to/README.md', label: 'New in heading', pattern: /^#{1,6}\s+New in\b/, first: true, currentHeading: true },
+    {
+        file: 'docs/how-to/self-host.md',
+        label: 'launcher pin',
+        pattern: /\bnpx cuttlely@\d/,
+        values: new RegExp(`\\bnpx cuttlely@${VERSION.source}`, 'g')
+    },
+    { file: 'docs/how-to/self-host.md', label: 'release image pin', pattern: /\bghcr\.io\/cuttlely\/cuttlely:\d/, values: IMAGE_PIN },
     { file: 'docs/how-to/docker.md', label: 'release image pin', pattern: /\bghcr\.io\/cuttlely\/cuttlely:\d/, values: IMAGE_PIN },
     { file: 'docs/how-to/share-and-embed.md', label: 'widget pin', pattern: /@cuttlely\/chat@\d/, values: WIDGET_PIN },
     {

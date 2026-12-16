@@ -16,6 +16,7 @@ jest.mock(
         Column: () => () => {},
         CreateDateColumn: () => () => {},
         UpdateDateColumn: () => () => {},
+        VersionColumn: () => () => {},
         IsNull: () => ({ _type: 'isNull' }),
         PrimaryGeneratedColumn: () => () => {}
     }),
@@ -339,4 +340,14 @@ describe('mcpServerService', () => {
             })
         })
     })
+})
+
+it('does not create an MCP endpoint or use an existing token on a CLI shell', async () => {
+    mockFindOne.mockResolvedValue({ ...makeChatflow(), cliUnpublished: true })
+    await expect(
+        mcpServerService.createMcpServerConfig('chatflow-1', 'ws-1', { description: 'Test', toolName: 'example' })
+    ).rejects.toMatchObject({ statusCode: 409 })
+    expect(mockUpdate).not.toHaveBeenCalled()
+    mockFindOne.mockResolvedValue({ ...makeChatflow({ mcpServerConfig: JSON.stringify(makeConfig()) }), cliUnpublished: true })
+    await expect(mcpServerService.getChatflowByIdAndVerifyToken('chatflow-1', 'a'.repeat(32))).rejects.toMatchObject({ statusCode: 404 })
 })

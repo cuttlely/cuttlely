@@ -33,7 +33,9 @@ const store = {
     publish: jest.fn(),
     unpublish: jest.fn()
 }
+const mockValidateJson = jest.fn(async (body: unknown, _ws: string) => body)
 jest.mock('../../services/dashflows', () => ({
+    validateDashboardJson: (body: unknown, ws: string) => mockValidateJson(body, ws),
     runtime: async () => ({ dashStore: () => store, DashFlowError: mockDashFlowError, validAudience: () => true }),
     startDashboardRefresh: (id: string, workspace: string, preferCache: boolean) => startRefresh(id, workspace, preferCache),
     saveDashboard: jest.fn(),
@@ -339,4 +341,19 @@ it('keeps model details owner-only and never accepts a different active workspac
     expect(store.saveDesignerSettings).not.toHaveBeenCalled()
     await request(app(owner)).put('/dashflows/designer-model').send({ workspaceId: 'team-a', model: null }).expect(204)
     expect(store.saveDesignerSettings).toHaveBeenCalledWith('team-a', { designerModel: null })
+})
+
+it('allows only interactive designers to preflight dashboard JSON in their workspace without saving', async () => {
+    const body = { title: 'Review', harness: 'sales', cards: [] }
+    await request(app(viewer)).post('/dashflows/validate-json').send(body).expect(403)
+    await request(app({ ...editor, apiKeyId: 'key' }))
+        .post('/dashflows/validate-json')
+        .send(body)
+        .expect(403)
+    const response = await request(app(editor)).post('/dashflows/validate-json').send(body).expect(200)
+    expect(response.body).toEqual({ definition: body })
+    expect(mockValidateJson).toHaveBeenCalledTimes(1)
+    expect(mockValidateJson).toHaveBeenCalledWith(body, 'team-a')
+    expect(startRefresh).not.toHaveBeenCalled()
+    expect(store.publish).not.toHaveBeenCalled()
 })

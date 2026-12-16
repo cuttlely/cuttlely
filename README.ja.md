@@ -35,6 +35,12 @@ npx cuttlely@2.3.1 start
 
 [設定の詳細とコンテナーでの起動方法（英語）](./docs/how-to/self-host.md) · [GRASP の営業ダッシュボードを試す（英語）](./docs/how-to/grasp-sales-demo.md)
 
+### 開発者向け CLI プレビュー
+
+ターミナルからフローを実行し、回答をストリーミングしたり、Chromata の Harness の実行を追跡したりできます。2.4 以降では、 `cuttlely project setup --out studio` を実行すると、コーディングエージェント向けの編集可能なサンプル、スキーマ、ガイドが生成されます。権限のあるエージェントは、承認済みのモデル、ツール、データソースを使って[プロジェクトを新規作成](./docs/how-to/developer-cli.md#create-a-project-from-scratch)できます。[プロジェクトの手順](./docs/how-to/developer-cli.md#check-and-deploy-an-existing-project)では、既存の非公開の Chatflow と Harness、チーム用の Dashflow を対象に、承認済みモデルとデータソースの確認、下書きのテスト、修正、検証後のデプロイを説明します。[Agentflow のチュートリアル](./docs/how-to/developer-cli.md#verify-a-private-agentflow-separately)では、固定の Direct Reply から始めます。
+
+リモートでの編集には、対応するサーバーと権限範囲を限定したキーが必要です。公開には PostgreSQL、テストの合格、公開専用の別のキーが必要です。上記の公開済みランチャーは引き続き安定版を使用します。
+
 **The Anatomy of Intelligence.**
 
 _Specialized by design. United by Cuttlely._
@@ -63,6 +69,8 @@ npx cuttlely start
 Node 20+ と Docker
 
 [10 分で始める](https://cuttlely.com/quickstart/) · [GitHub でスターを付ける](https://github.com/cuttlely/cuttlely) · [フローをお持ちですか？持ち込めます](https://cuttlely.com/flowise/)
+
+**次回** · **2.4.0 では、CLI で非公開の Agentflow を作成できます。** Git で固定の返信文を編集し、Anchor で検証してから、リリース専用のキーで検証済みの下書きを公開します。
 
 **2.3.1 では、Grasp の根拠パネルに通貨記号付きで金額を省略せずに表示します。** カードには概算額を表示し、パネルで端数まで確認できます。**Display formatting** でクエリを再実行せずに表示形式を変更できます。
 

@@ -1,0 +1,734 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "Dashflow",
+    "type": "object",
+    "description": "Studio layout, destination-bound import or portable dashboard definition. Source access, hashes and column types require destination verification.",
+    "oneOf": [
+        {
+            "type": "object",
+            "properties": {
+                "format": { "const": "cuttlely.dashflow-layout.v1" },
+                "title": { "type": "string", "pattern": "\\S", "maxLength": 160 },
+                "theme": { "enum": ["light", "dark", "high-visibility", "office", "executive", "midnight", "paper", "cuttlely", "brand"] },
+                "cards": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": { "type": "string", "pattern": "\\S", "maxLength": 80 },
+                            "kind": { "enum": ["table", "metric", "trend", "bar", "donut", "scatter", "pipeline", "pivot", "stacked"] },
+                            "title": { "type": "string", "pattern": "\\S", "maxLength": 160 },
+                            "x": { "type": "number", "minimum": 0, "maximum": 5000 },
+                            "y": { "type": "number", "minimum": 0, "maximum": 5000 },
+                            "width": { "type": "integer", "minimum": 280, "maximum": 1200 },
+                            "height": { "type": "integer", "minimum": 200, "maximum": 960 },
+                            "page": { "type": "string", "pattern": "\\S", "maxLength": 48 },
+                            "view": { "type": "string", "pattern": "\\S", "maxLength": 32 },
+                            "size": { "enum": ["wide", "full"] }
+                        },
+                        "required": ["id", "kind", "title", "x", "y"],
+                        "additionalProperties": false,
+                        "dependentRequired": { "width": ["height"], "height": ["width"] },
+                        "allOf": [
+                            {
+                                "if": { "properties": { "kind": { "const": "table" } } },
+                                "then": { "properties": { "view": { "enum": ["watchlist", "actions"] } }, "required": [] }
+                            },
+                            {
+                                "if": { "properties": { "kind": { "const": "metric" } } },
+                                "then": {
+                                    "properties": {
+                                        "view": { "enum": ["goal", "bullet", "variance", "countdown", "scenario", "threshold"] }
+                                    },
+                                    "required": []
+                                }
+                            },
+                            {
+                                "if": { "properties": { "kind": { "const": "trend" } } },
+                                "then": {
+                                    "properties": { "view": { "enum": ["sparkline", "calendar", "change", "outliers", "area"] } },
+                                    "required": []
+                                }
+                            },
+                            {
+                                "if": { "properties": { "kind": { "const": "bar" } } },
+                                "then": {
+                                    "properties": {
+                                        "view": {
+                                            "enum": [
+                                                "waterfall",
+                                                "treemap",
+                                                "pareto",
+                                                "map",
+                                                "scorecard",
+                                                "distribution",
+                                                "outliers",
+                                                "opportunities"
+                                            ]
+                                        }
+                                    },
+                                    "required": []
+                                }
+                            },
+                            {
+                                "if": { "properties": { "kind": { "const": "donut" } } },
+                                "then": { "properties": { "view": false }, "required": [] }
+                            },
+                            {
+                                "if": { "properties": { "kind": { "const": "scatter" } } },
+                                "then": { "properties": { "view": { "enum": ["bubble", "correlation"] } }, "required": [] }
+                            },
+                            {
+                                "if": { "properties": { "kind": { "const": "pipeline" } } },
+                                "then": { "properties": { "view": false }, "required": [] }
+                            },
+                            {
+                                "if": { "properties": { "kind": { "const": "pivot" } } },
+                                "then": { "properties": { "view": false }, "required": [] }
+                            },
+                            {
+                                "if": { "properties": { "kind": { "const": "stacked" } } },
+                                "then": { "properties": { "view": { "enum": ["heatmap", "cohort", "small", "sankey"] } }, "required": [] }
+                            }
+                        ]
+                    },
+                    "minItems": 0,
+                    "maxItems": 36
+                }
+            },
+            "required": ["format", "title", "cards"],
+            "additionalProperties": false
+        },
+        {
+            "type": "object",
+            "properties": {
+                "template": {
+                    "type": "object",
+                    "properties": {
+                        "format": { "const": "cuttlely.dashflow-layout.v1" },
+                        "title": { "type": "string", "pattern": "\\S", "maxLength": 160 },
+                        "theme": {
+                            "enum": ["light", "dark", "high-visibility", "office", "executive", "midnight", "paper", "cuttlely", "brand"]
+                        },
+                        "cards": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "id": { "type": "string", "pattern": "\\S", "maxLength": 80 },
+                                    "kind": {
+                                        "enum": ["table", "metric", "trend", "bar", "donut", "scatter", "pipeline", "pivot", "stacked"]
+                                    },
+                                    "title": { "type": "string", "pattern": "\\S", "maxLength": 160 },
+                                    "x": { "type": "number", "minimum": 0, "maximum": 5000 },
+                                    "y": { "type": "number", "minimum": 0, "maximum": 5000 },
+                                    "width": { "type": "integer", "minimum": 280, "maximum": 1200 },
+                                    "height": { "type": "integer", "minimum": 200, "maximum": 960 },
+                                    "page": { "type": "string", "pattern": "\\S", "maxLength": 48 },
+                                    "view": { "type": "string", "pattern": "\\S", "maxLength": 32 },
+                                    "size": { "enum": ["wide", "full"] }
+                                },
+                                "required": ["id", "kind", "title", "x", "y"],
+                                "additionalProperties": false,
+                                "dependentRequired": { "width": ["height"], "height": ["width"] },
+                                "allOf": [
+                                    {
+                                        "if": { "properties": { "kind": { "const": "table" } } },
+                                        "then": { "properties": { "view": { "enum": ["watchlist", "actions"] } }, "required": [] }
+                                    },
+                                    {
+                                        "if": { "properties": { "kind": { "const": "metric" } } },
+                                        "then": {
+                                            "properties": {
+                                                "view": { "enum": ["goal", "bullet", "variance", "countdown", "scenario", "threshold"] }
+                                            },
+                                            "required": []
+                                        }
+                                    },
+                                    {
+                                        "if": { "properties": { "kind": { "const": "trend" } } },
+                                        "then": {
+                                            "properties": { "view": { "enum": ["sparkline", "calendar", "change", "outliers", "area"] } },
+                                            "required": []
+                                        }
+                                    },
+                                    {
+                                        "if": { "properties": { "kind": { "const": "bar" } } },
+                                        "then": {
+                                            "properties": {
+                                                "view": {
+                                                    "enum": [
+                                                        "waterfall",
+                                                        "treemap",
+                                                        "pareto",
+                                                        "map",
+                                                        "scorecard",
+                                                        "distribution",
+                                                        "outliers",
+                                                        "opportunities"
+                                                    ]
+                                                }
+                                            },
+                                            "required": []
+                                        }
+                                    },
+                                    {
+                                        "if": { "properties": { "kind": { "const": "donut" } } },
+                                        "then": { "properties": { "view": false }, "required": [] }
+                                    },
+                                    {
+                                        "if": { "properties": { "kind": { "const": "scatter" } } },
+                                        "then": { "properties": { "view": { "enum": ["bubble", "correlation"] } }, "required": [] }
+                                    },
+                                    {
+                                        "if": { "properties": { "kind": { "const": "pipeline" } } },
+                                        "then": { "properties": { "view": false }, "required": [] }
+                                    },
+                                    {
+                                        "if": { "properties": { "kind": { "const": "pivot" } } },
+                                        "then": { "properties": { "view": false }, "required": [] }
+                                    },
+                                    {
+                                        "if": { "properties": { "kind": { "const": "stacked" } } },
+                                        "then": {
+                                            "properties": { "view": { "enum": ["heatmap", "cohort", "small", "sankey"] } },
+                                            "required": []
+                                        }
+                                    }
+                                ]
+                            },
+                            "minItems": 0,
+                            "maxItems": 36
+                        }
+                    },
+                    "required": ["format", "title", "cards"],
+                    "additionalProperties": false
+                },
+                "harness": { "type": "string", "pattern": "\\S", "maxLength": 160 },
+                "bindings": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": { "type": "string", "pattern": "\\S", "maxLength": 80 },
+                            "source": {
+                                "type": "string",
+                                "pattern": "\\S",
+                                "maxLength": 300,
+                                "description": "Tested destination source key, for example specialist:bindingIndex:pinId."
+                            },
+                            "params": {
+                                "type": "object",
+                                "propertyNames": {
+                                    "type": "string",
+                                    "pattern": "\\S",
+                                    "maxLength": 160,
+                                    "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                },
+                                "maxProperties": 32,
+                                "additionalProperties": {
+                                    "anyOf": [
+                                        { "type": "number" },
+                                        { "type": "string", "maxLength": 2000 },
+                                        { "type": "boolean" },
+                                        { "type": "null" }
+                                    ]
+                                }
+                            },
+                            "scope": { "type": "string", "pattern": "\\S", "maxLength": 500 },
+                            "columns": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string",
+                                    "pattern": "\\S",
+                                    "maxLength": 160,
+                                    "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                },
+                                "minItems": 0,
+                                "maxItems": 12
+                            },
+                            "valueField": {
+                                "anyOf": [
+                                    {
+                                        "type": "string",
+                                        "pattern": "\\S",
+                                        "maxLength": 160,
+                                        "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                    },
+                                    { "const": "" }
+                                ]
+                            },
+                            "labelField": {
+                                "anyOf": [
+                                    {
+                                        "type": "string",
+                                        "pattern": "\\S",
+                                        "maxLength": 160,
+                                        "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                    },
+                                    { "const": "" }
+                                ]
+                            },
+                            "seriesField": {
+                                "anyOf": [
+                                    {
+                                        "type": "string",
+                                        "pattern": "\\S",
+                                        "maxLength": 160,
+                                        "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                    },
+                                    { "const": "" }
+                                ]
+                            }
+                        },
+                        "required": ["id", "source", "scope", "params"],
+                        "additionalProperties": false
+                    },
+                    "minItems": 0,
+                    "maxItems": 36
+                }
+            },
+            "required": ["template", "harness", "bindings"],
+            "additionalProperties": false
+        },
+        {
+            "type": "object",
+            "properties": {
+                "title": { "type": "string", "pattern": "\\S", "maxLength": 160 },
+                "theme": { "enum": ["light", "dark", "high-visibility", "office", "executive", "midnight", "paper", "cuttlely", "brand"] },
+                "harness": { "type": "string", "pattern": "\\S", "maxLength": 160 },
+                "visibility": { "const": "personal" },
+                "intervalSeconds": { "const": 0 },
+                "layout": { "const": "canvas" },
+                "accent": { "type": "string", "pattern": "^#[a-fA-F0-9]{6}$" },
+                "refreshOnOpenSeconds": { "const": 0 },
+                "cards": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": { "type": "string", "pattern": "\\S", "maxLength": 80 },
+                            "kind": { "enum": ["table", "metric", "trend", "bar", "donut", "scatter", "pipeline", "pivot", "stacked"] },
+                            "title": { "type": "string", "pattern": "\\S", "maxLength": 160 },
+                            "x": { "type": "number", "minimum": 0, "maximum": 5000 },
+                            "y": { "type": "number", "minimum": 0, "maximum": 5000 },
+                            "width": { "type": "integer", "minimum": 280, "maximum": 1200 },
+                            "height": { "type": "integer", "minimum": 200, "maximum": 960 },
+                            "page": { "type": "string", "pattern": "\\S", "maxLength": 48 },
+                            "view": { "type": "string", "pattern": "\\S", "maxLength": 32 },
+                            "size": { "enum": ["wide", "full"] },
+                            "source": {
+                                "type": "string",
+                                "pattern": "\\S",
+                                "maxLength": 300,
+                                "description": "Tested destination source key, for example specialist:bindingIndex:pinId."
+                            },
+                            "params": {
+                                "type": "object",
+                                "propertyNames": {
+                                    "type": "string",
+                                    "pattern": "\\S",
+                                    "maxLength": 160,
+                                    "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                },
+                                "maxProperties": 32,
+                                "additionalProperties": {
+                                    "anyOf": [
+                                        { "type": "number" },
+                                        { "type": "string", "maxLength": 2000 },
+                                        { "type": "boolean" },
+                                        { "type": "null" }
+                                    ]
+                                }
+                            },
+                            "scope": { "type": "string", "pattern": "\\S", "maxLength": 500 },
+                            "columns": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string",
+                                    "pattern": "\\S",
+                                    "maxLength": 160,
+                                    "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                },
+                                "minItems": 0,
+                                "maxItems": 12
+                            },
+                            "valueField": {
+                                "anyOf": [
+                                    {
+                                        "type": "string",
+                                        "pattern": "\\S",
+                                        "maxLength": 160,
+                                        "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                    },
+                                    { "const": "" }
+                                ]
+                            },
+                            "labelField": {
+                                "anyOf": [
+                                    {
+                                        "type": "string",
+                                        "pattern": "\\S",
+                                        "maxLength": 160,
+                                        "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                    },
+                                    { "const": "" }
+                                ]
+                            },
+                            "seriesField": {
+                                "anyOf": [
+                                    {
+                                        "type": "string",
+                                        "pattern": "\\S",
+                                        "maxLength": 160,
+                                        "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                    },
+                                    { "const": "" }
+                                ]
+                            },
+                            "hash": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{64}$",
+                                "description": "Statement hash from the tested destination source."
+                            },
+                            "sort": { "enum": ["source", "value-desc", "value-asc"] },
+                            "unitHint": { "enum": ["currency", "percent", "number", "integer"] },
+                            "formats": {
+                                "type": "object",
+                                "propertyNames": {
+                                    "type": "string",
+                                    "pattern": "\\S",
+                                    "maxLength": 160,
+                                    "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                },
+                                "maxProperties": 12,
+                                "additionalProperties": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": { "enum": ["currency", "percent", "number", "integer", "date"] },
+                                        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+                                        "scale": { "enum": ["auto", "full", "thousands", "millions", "billions"] },
+                                        "decimals": { "type": "integer", "minimum": 0, "maximum": 6 },
+                                        "accounting": { "type": "boolean" },
+                                        "dateStyle": { "enum": ["regional", "short", "long", "iso"] }
+                                    },
+                                    "required": ["type"],
+                                    "additionalProperties": false
+                                }
+                            },
+                            "target": { "type": "number" },
+                            "due": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+                            "note": { "type": "string", "pattern": "\\S", "maxLength": 500 },
+                            "filterField": {
+                                "type": "string",
+                                "pattern": "\\S",
+                                "maxLength": 160,
+                                "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                            },
+                            "rowsPath": { "type": "string", "maxLength": 300, "pattern": "^[a-zA-Z0-9_]+(?:\\.[a-zA-Z0-9_]+)*$" },
+                            "completePath": { "type": "string", "maxLength": 300, "pattern": "^[a-zA-Z0-9_]+(?:\\.[a-zA-Z0-9_]+)*$" },
+                            "selectionCountPath": { "type": "string", "maxLength": 300, "pattern": "^[a-zA-Z0-9_]+(?:\\.[a-zA-Z0-9_]+)*$" },
+                            "selectionTotalPath": { "type": "string", "maxLength": 300, "pattern": "^[a-zA-Z0-9_]+(?:\\.[a-zA-Z0-9_]+)*$" },
+                            "lookup": {
+                                "type": "object",
+                                "properties": {
+                                    "source": {
+                                        "type": "string",
+                                        "pattern": "\\S",
+                                        "maxLength": 300,
+                                        "description": "Tested destination source key, for example specialist:bindingIndex:pinId."
+                                    },
+                                    "hash": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-f]{64}$",
+                                        "description": "Statement hash from the tested destination source."
+                                    },
+                                    "params": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 160,
+                                            "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                        },
+                                        "maxProperties": 32,
+                                        "additionalProperties": {
+                                            "anyOf": [
+                                                { "type": "number" },
+                                                { "type": "string", "maxLength": 2000 },
+                                                { "type": "boolean" },
+                                                { "type": "null" }
+                                            ]
+                                        }
+                                    },
+                                    "leftKey": {
+                                        "type": "string",
+                                        "pattern": "\\S",
+                                        "maxLength": 160,
+                                        "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                    },
+                                    "rightKey": {
+                                        "type": "string",
+                                        "pattern": "\\S",
+                                        "maxLength": 160,
+                                        "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                    },
+                                    "field": {
+                                        "type": "string",
+                                        "pattern": "\\S",
+                                        "maxLength": 160,
+                                        "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                    },
+                                    "alias": {
+                                        "type": "string",
+                                        "pattern": "\\S",
+                                        "maxLength": 160,
+                                        "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                    }
+                                },
+                                "required": ["source", "hash", "params", "leftKey", "rightKey", "field", "alias"],
+                                "additionalProperties": false
+                            },
+                            "aggregateSql": {
+                                "type": "string",
+                                "pattern": "\\S",
+                                "maxLength": 2000,
+                                "description": "One SUM, COUNT, MIN, MAX or MEDIAN expression on source, optionally grouped by one dimension."
+                            },
+                            "comparison": {
+                                "type": "object",
+                                "properties": {
+                                    "dateField": { "type": "string", "pattern": "^[a-zA-Z_]\\w*$" },
+                                    "priorStart": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+                                    "priorEnd": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+                                    "currentStart": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+                                    "currentEnd": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+                                },
+                                "required": ["dateField", "priorStart", "priorEnd", "currentStart", "currentEnd"],
+                                "additionalProperties": false
+                            }
+                        },
+                        "required": ["id", "kind", "title", "x", "y", "source", "scope", "params", "hash"],
+                        "additionalProperties": false,
+                        "dependentRequired": { "width": ["height"], "height": ["width"] },
+                        "allOf": [
+                            {
+                                "if": { "properties": { "kind": { "const": "table" } } },
+                                "then": { "properties": { "view": { "enum": ["watchlist", "actions"] } }, "required": [] }
+                            },
+                            {
+                                "if": { "properties": { "kind": { "const": "metric" } } },
+                                "then": {
+                                    "properties": {
+                                        "view": { "enum": ["goal", "bullet", "variance", "countdown", "scenario", "threshold"] },
+                                        "valueField": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 160,
+                                            "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                        }
+                                    },
+                                    "required": ["valueField"]
+                                }
+                            },
+                            {
+                                "if": { "properties": { "kind": { "const": "trend" } } },
+                                "then": {
+                                    "properties": {
+                                        "view": { "enum": ["sparkline", "calendar", "change", "outliers", "area"] },
+                                        "valueField": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 160,
+                                            "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                        },
+                                        "labelField": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 160,
+                                            "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                        }
+                                    },
+                                    "required": ["valueField", "labelField"]
+                                }
+                            },
+                            {
+                                "if": { "properties": { "kind": { "const": "bar" } } },
+                                "then": {
+                                    "properties": {
+                                        "view": {
+                                            "enum": [
+                                                "waterfall",
+                                                "treemap",
+                                                "pareto",
+                                                "map",
+                                                "scorecard",
+                                                "distribution",
+                                                "outliers",
+                                                "opportunities"
+                                            ]
+                                        },
+                                        "valueField": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 160,
+                                            "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                        },
+                                        "labelField": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 160,
+                                            "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                        }
+                                    },
+                                    "required": ["valueField", "labelField"]
+                                }
+                            },
+                            {
+                                "if": { "properties": { "kind": { "const": "donut" } } },
+                                "then": {
+                                    "properties": {
+                                        "view": false,
+                                        "valueField": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 160,
+                                            "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                        },
+                                        "labelField": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 160,
+                                            "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                        }
+                                    },
+                                    "required": ["valueField", "labelField"]
+                                }
+                            },
+                            {
+                                "if": { "properties": { "kind": { "const": "scatter" } } },
+                                "then": {
+                                    "properties": {
+                                        "view": { "enum": ["bubble", "correlation"] },
+                                        "valueField": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 160,
+                                            "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                        },
+                                        "labelField": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 160,
+                                            "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                        }
+                                    },
+                                    "required": ["valueField", "labelField"]
+                                }
+                            },
+                            {
+                                "if": { "properties": { "kind": { "const": "pipeline" } } },
+                                "then": {
+                                    "properties": {
+                                        "view": false,
+                                        "valueField": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 160,
+                                            "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                        },
+                                        "labelField": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 160,
+                                            "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                        }
+                                    },
+                                    "required": ["valueField", "labelField"]
+                                }
+                            },
+                            {
+                                "if": { "properties": { "kind": { "const": "pivot" } } },
+                                "then": {
+                                    "properties": {
+                                        "view": false,
+                                        "valueField": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 160,
+                                            "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                        },
+                                        "labelField": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 160,
+                                            "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                        },
+                                        "seriesField": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 160,
+                                            "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                        }
+                                    },
+                                    "required": ["valueField", "labelField", "seriesField"]
+                                }
+                            },
+                            {
+                                "if": { "properties": { "kind": { "const": "stacked" } } },
+                                "then": {
+                                    "properties": {
+                                        "view": { "enum": ["heatmap", "cohort", "small", "sankey"] },
+                                        "valueField": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 160,
+                                            "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                        },
+                                        "labelField": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 160,
+                                            "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                        },
+                                        "seriesField": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 160,
+                                            "not": { "enum": ["__proto__", "constructor", "prototype"] }
+                                        }
+                                    },
+                                    "required": ["valueField", "labelField", "seriesField"]
+                                }
+                            }
+                        ]
+                    },
+                    "minItems": 0,
+                    "maxItems": 36
+                },
+                "blocks": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": { "type": "string", "pattern": "\\S", "maxLength": 80 },
+                            "kind": { "enum": ["heading", "section", "text", "divider"] },
+                            "text": { "type": "string", "maxLength": 1000 },
+                            "x": { "type": "integer", "minimum": 0, "maximum": 5000 },
+                            "y": { "type": "integer", "minimum": 0, "maximum": 5000 },
+                            "width": { "type": "integer", "minimum": 160, "maximum": 1200 },
+                            "height": { "type": "integer", "minimum": 32, "maximum": 960 },
+                            "page": { "type": "string", "pattern": "\\S", "maxLength": 80 }
+                        },
+                        "required": ["id", "kind", "text", "x", "y", "width", "height"],
+                        "additionalProperties": false
+                    },
+                    "minItems": 0,
+                    "maxItems": 24
+                }
+            },
+            "required": ["title", "harness", "intervalSeconds", "cards"],
+            "additionalProperties": false
+        }
+    ]
+}

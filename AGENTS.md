@@ -20,6 +20,10 @@ Confirm the repository, branch, source version and dirty files. Fetch the curren
 
 Check the exact commit and the merge result. A draft, cancelled run, partial report or older head provides insufficient evidence. Report the commit, commands, actual outcomes, skips and unresolved risks. Keep merge, release, deployment and customer acceptance separate. Never change production, permissions or branch rules as part of verification.
 
+## Authoring Studio JSON
+
+Use the [CLI agent guide](./packages/cli/AGENTS.md) and the matching schema for [Chatflows](./packages/cli/schemas/chatflow.schema.json), [Harnesses](./packages/cli/schemas/harness.schema.json) or [Dashflows](./packages/cli/schemas/dashflow.schema.json). Run `cuttlely project setup --out DIR` to copy a matching guide, schemas and examples into a new project. Check available ports with `project nodes` and run `project validate FILE` after edits. To [create a new target](./docs/how-to/developer-cli.md#create-a-project-from-scratch), use a dedicated kind-specific creator key. Select approved components with `project catalog`, generate editable JSON with `project init --catalog`, and save a private draft with `project create`. Persist the request UUID before writing. A lost response permits only an identical retry. Pass the creation receipt to `project test`. For an approved existing target, follow the [scoped project workflow](./docs/how-to/developer-cli.md#check-and-deploy-an-existing-project). Use `project discover` and `project plan` before writing. Diagnose failures from the matching receipt, review any local repair and test the new revision. Deployment requires explicit approval and a separate key.
+
 ## While working
 
 -   Inbound API/SDK authorization changes follow [Access keys](./docs/reference/access-keys.md). Keep provider credentials and public share transports separate. New principals grant nothing; run the access-key execution fixtures and route tests alongside the full verification gate. Rollout defaults to `INBOUND_ACCESS_V2=off`.

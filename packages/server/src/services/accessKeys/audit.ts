@@ -46,3 +46,44 @@ export async function recordKeyUse(
         detail: { keyId: key.id || null, operation, outcome, aggregated: true, ...comparison }
     })
 }
+
+/** One event per attempted mutation. Only record the admitted target and bounded revision digests. */
+export async function recordDraftWrite(
+    req: Request,
+    result: { flowId: string; liveRevision?: string; draftHash?: string | null; outcome: 'applied' | 'refused' }
+): Promise<void> {
+    const { accessContext } = await import('./authorization')
+    const context = accessContext(req)
+    const plan = context?.routeAdmission
+    if (
+        !context ||
+        plan?.operation !== 'draft:write' ||
+        plan.resource?.resourceType !== 'AGENTFLOW' ||
+        plan.resource.resourceId !== result.flowId ||
+        plan.workspaceId !== context.key.workspaceId
+    )
+        return
+    const key = context.key
+    const data = await accessData()
+    const workspace = await data.getRepository(Workspace).findOneBy({ id: key.workspaceId })
+    if (!workspace) return
+    const digest = (value: unknown) => (typeof value === 'string' && /^[0-9a-f]{64}$/.test(value) ? value : undefined)
+    await safeRecordAudit(sqlFromDataSource(data), {
+        type: 'api_key_use',
+        organizationId: workspace.organizationId,
+        workspaceId: key.workspaceId,
+        userId: null,
+        actorId: key.id,
+        summary: `Agentflow draft write ${result.outcome}`,
+        detail: {
+            keyId: key.id,
+            operation: plan.operation,
+            outcome: result.outcome,
+            resourceType: plan.resource.resourceType,
+            resourceId: plan.resource.resourceId,
+            liveRevision: digest(result.liveRevision),
+            draftHash: result.draftHash === null ? null : digest(result.draftHash),
+            aggregated: false
+        }
+    })
+}

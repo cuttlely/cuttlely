@@ -1,3 +1,16 @@
+# Plan
+
+## Developer CLI roadmap
+
+Maintainer owns the release decision. [#700](https://github.com/cuttlely/cuttlely/issues/700), [#533](https://github.com/cuttlely/cuttlely/issues/533) and [#486](https://github.com/cuttlely/cuttlely/issues/486) provide context for the demo and installation checks. Repeat the self-host and starter checks at each handoff. Pause feature work for a new blocking regression.
+
+1. Record the current server contracts, approved runtime and flow kinds, credential boundaries, access checks, history and publication semantics.
+2. Extend the dependency-free Node 20 launcher with remote inspection, Live prediction, streaming, owned Harness runs and a packaged consumer guide. Prove the packed client works in a clean project with no Docker. Retain legacy launcher and check behavior.
+3. Keep Studio's raw canvas as the file format. Test local creation, validation, pull, read-only comparison and a Studio round trip.
+4. Require scoped write authority and a server-side comparison of both draft and Live revisions before saving. Record the actor. Run Anchor against the exact candidate with a separate scoped key. Reject incomplete, stale and errored results.
+5. After security review, add idempotent private creation and import. Keep new drafts non-executable. Require an explicit release principal, current checks and recorded history for deployment.
+6. Qualify 2.4.0 only after a coding agent can take a new project through import, test, publication and execution on an isolated server, with all security and release checks green on the candidate and its proposed merge.
+
 ## Native pipeline acceptance
 
 1. Review the exact-head artifact and merge integration on a ready code PR. Compare a Markdown-only PR, a mixed change and a cancelled run against the [verification matrix](../../CONTRIBUTING.md#verify-before-a-pull-request).
@@ -8,11 +21,9 @@
 
 Qualify the explicit missing-sample approval on the final source, merge through normal checks, and verify an isolated full export import on the deployed candidate. Check wrong-credential refusal, connection repair, manual approval, exact-draft publication and unchanged runtime guard enforcement. Source comparison confirms the missing action is shared by the native and 1.x import implementations; a maintenance backport requires its own validation and is not yet applied.
 
-# Plan
+## Release history
 
-## Current release work
-
-[Cuttlely 2.1.1](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.1) at `0d014fb8` is the current stable release and includes the Box connector for [#665](https://github.com/cuttlely/cuttlely/issues/665). [Cuttlely 2.1.0](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.0) at `dbda1741` introduced Grasp Dashflows. Follow the [protected-branch release process](../../docs/releases.md#prepare-on-a-fresh-ci-runner) for publication.
+[Cuttlely 2.1.1](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.1) at `0d014fb8` included the Box connector for [#665](https://github.com/cuttlely/cuttlely/issues/665). [Cuttlely 2.1.0](https://github.com/cuttlely/cuttlely/releases/tag/v2.1.0) at `dbda1741` introduced Grasp Dashflows. Follow the [protected-branch release process](../../docs/releases.md#prepare-on-a-fresh-ci-runner) for publication.
 
 [Cuttlely 2.0.2](https://github.com/cuttlely/cuttlely/releases/tag/v2.0.2) is published at canonical main `bed83dd0`, including the normally merged file-completion and PNG/PDF follow-ups in [#640](https://github.com/cuttlely/cuttlely/pull/640). Canonical full verification passed all 30 stages; exact-tree required CI, actual security summary and physical image suites passed. The stable image and both npm packages are public and source-verified. The intended stable-image deployment reached healthy 2.0.2 startup. Evidence and its limits are recorded in [STATUS](./STATUS.md).
 

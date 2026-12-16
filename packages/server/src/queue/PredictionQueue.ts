@@ -1,3 +1,4 @@
+import { assertPublishedFlow } from '../utils/unpublishedFlow'
 import { DataSource } from 'typeorm'
 import { executeFlow } from '../utils/buildChatflow'
 import { IComponentNodes, IExecuteFlowParams } from '../Interface'
@@ -97,6 +98,7 @@ export class PredictionQueue extends BaseQueue {
             })
         }
 
+        assertPublishedFlow(data.chatflow)
         if (this.abortControllerPool) {
             const abortControllerId = `${data.chatflow.id}_${data.chatId}`
             const signal = new AbortController()

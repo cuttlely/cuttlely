@@ -1,3 +1,4 @@
+import { assertPublishedFlow } from '../../utils/unpublishedFlow'
 import { NextFunction, Request, Response } from 'express'
 import { accessContext, checkAccessKeyRoutePermissions, completeAccessKeyAdmission } from '../../services/accessKeys/authorization'
 import { StatusCodes } from 'http-status-codes'
@@ -160,6 +161,7 @@ function credentialNotes(version: any) {
 // sync, validation, and file handling all run. History gains a new "Restored" (or "Rolled back") version;
 // nothing is erased, so it can be undone the same way. Used by Restore and by Roll back Live.
 export async function putVersionLive(req: Request, flow: ChatFlow, sha: string, record: LiveRecord): Promise<LiveResult> {
+    assertPublishedFlow(flow)
     const workspaceId = req.user?.activeWorkspaceId
     const orgId = req.user?.activeOrganizationId
     if (!workspaceId || !orgId) throw new AppError(StatusCodes.NOT_FOUND, 'Workspace not found.')
@@ -248,6 +250,7 @@ const restoreVersion = async (req: Request, res: Response, next: NextFunction) =
         const orgId = req.user?.activeOrganizationId
         if (!workspaceId || !orgId) throw new AppError(StatusCodes.NOT_FOUND, 'Workspace not found.')
         const flow = await flowFor(req)
+        assertPublishedFlow(flow)
         const drafts = await flowDraftsService.getDraftStatus(flow)
         if (drafts.mode !== 'draft') {
             return res.json((await putVersionLive(req, flow, sha, { kind: 'restore', verb: 'Restored' })).body)
