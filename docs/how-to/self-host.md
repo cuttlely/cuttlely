@@ -38,6 +38,13 @@ npx cuttlely@2.3.1 stop
 
 Closing the terminal does not stop the detached container. The stop command keeps its volume. Run the same `start` command to return to your existing installation.
 
+## If startup stalls
+
+-   If Docker cannot connect, start Docker Desktop or the Docker service. Check that `docker info` shows a server before retrying.
+-   If no browser opens, open the URL printed by the launcher. On a headless host, use `--no-open` and a private port forward to reach it.
+-   If the container is running, check `/api/v1/ping/live` and then `/api/v1/ping` on that URL. The first checks the process. Wait for the second to return `pong` before creating an account. If readiness keeps failing, inspect `docker logs cuttlely` locally. The logs may include a setup link, so keep them private.
+-   If the sign-in page appears after a restart, use the original owner's account. Keep the data volume and its encryption key in place.
+
 ## Container alternative
 
 With Docker running, this command uses the same image, port, volume and environment paths as the npm launcher. Node is not needed on the host:
