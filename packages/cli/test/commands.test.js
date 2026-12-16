@@ -112,3 +112,23 @@ test('interrupt exits 130 with no replay or residual handler', async () => {
     assert.equal(JSON.parse(result.raw).error.code, 'interrupted')
     assert.equal(process.listenerCount('SIGINT'), count)
 })
+
+test('access keys in metadata names and fragmented token frames stay private', async () => {
+    const other = 'ctu_test_' + 'a'.repeat(16) + '_' + 'b'.repeat(43)
+    const frame = (event, data) => 'data: ' + JSON.stringify({ event, data }) + '\n\n'
+    const body =
+        frame('token', 'prefix ' + key.slice(0, 5)) +
+        frame('metadata', { ['trace-' + key]: 'safe' }) +
+        frame('token', key.slice(5) + ' ') +
+        Array.from(other, (c) => frame('token', c)).join('') +
+        frame('token', ' music') +
+        frame('end', {})
+    const response = () => new Response(body, { headers: { 'Content-Type': 'text/event-stream' } })
+    const { code, out, raw } = await call(['run', id, '--input', 'hi', '--stream', '--output', 'ndjson'], response)
+    assert.equal(code, 0)
+    assert.equal(raw.includes(other), false)
+    const lines = out.map((line) => JSON.parse(line))
+    const tokens = lines.filter((x) => x.event?.event === 'token').map((x) => x.event.data)
+    assert.equal(tokens.join(''), 'prefix [redacted] [redacted] music')
+    assert.equal(lines.at(-1).data.text, tokens.join(''))
+})

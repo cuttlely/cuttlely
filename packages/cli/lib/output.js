@@ -4,11 +4,39 @@ import { CliError } from './remote.js'
 // Apply the same boundary to every result, including streamed events and failure receipts.
 const privateField =
     /^(?:authorization|auth|cookie|setcookie|password|passphrase|secret|clientsecret|sessiontoken|refreshtoken|accesstoken|idtoken|apikey|bearer|credentials?|headers|stack|stacktrace|agentflowexecuteddata|base64|runfilereceipt|flowdata|toolinput|tooloutput)$/i
+function redactKeys(value, key) {
+    const s = key ? value.replaceAll(key, () => '[redacted]') : value
+    return s.replace(/ctu_(?:live|test)_[0-9a-f]{16}_[A-Za-z0-9_-]{43}/g, '[redacted]')
+}
+
+// A model may echo an access key across several token frames. Keep only the
+// potential key prefix between writes, even when metadata intervenes.
+export function eventWriter(command, format, write, key) {
+    let pending = ''
+    const send = (event) => render({ command, event }, format, write, key)
+    return (event) => {
+        if (event.event !== 'token' || typeof event.data !== 'string') {
+            if (pending && event.event === 'end') send({ event: 'token', data: pending })
+            send(event)
+            return
+        }
+        const text = redactKeys(pending + event.data, key)
+        const tail = text.slice(-68).match(/(?:c|ct|ctu|ctu_[A-Za-z0-9_-]{0,64})$/)?.[0]
+        let cut = text.length - (tail?.length || 0)
+        if (key) {
+            let i = text.indexOf(key[0], Math.max(0, text.length - key.length + 1))
+            while (i >= 0 && i < cut && !key.startsWith(text.slice(i))) i = text.indexOf(key[0], i + 1)
+            if (i >= 0) cut = Math.min(cut, i)
+        }
+        pending = text.slice(cut)
+        if (cut) send({ ...event, data: text.slice(0, cut) })
+    }
+}
+
 function clean(value, key, depth = 0) {
     if (depth > 48) throw new CliError('invalid_response', 'The server response is too deeply nested.')
     if (typeof value === 'string') {
-        const s = key ? value.replaceAll(key, () => '[redacted]') : value
-        return s
+        return redactKeys(value, key)
             .replace(/\bBearer\s+[^\s"',]+/gi, 'Bearer [redacted]')
             .replace(/([?&](?:token|key|api_key|signature|access_token|x-amz-signature)=)[^&\s]+/gi, '$1[redacted]')
     }
@@ -17,7 +45,7 @@ function clean(value, key, depth = 0) {
     return Object.fromEntries(
         Object.entries(value)
             .filter(([name]) => !privateField.test(name.replace(/[-_]/g, '')))
-            .map(([name, v]) => [key && name === key && key.length >= 8 ? '[redacted]' : name, clean(v, key, depth + 1)])
+            .map(([name, v]) => [redactKeys(name, key?.length >= 8 ? key : undefined), clean(v, key, depth + 1)])
     )
 }
 

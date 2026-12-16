@@ -9,7 +9,7 @@ import { DEFAULT_SERVER } from './check.js'
 import { createRemote, CliError } from './remote.js'
 import { harnessCommand } from './harness.js'
 import { runPrediction } from './run.js'
-import { render, outputError } from './output.js'
+import { eventWriter, render, outputError } from './output.js'
 
 const input = ['input', 'input-file']
 const creation = ['kind', 'name', 'request-id']
@@ -226,7 +226,7 @@ export async function developerMain(argv, io, version) {
                 signal,
                 sleep,
                 input: question,
-                event: (event) => render({ command, event }, format, out, key)
+                event: eventWriter(command, format, out, key)
             })
             signal.throwIfAborted()
         }
