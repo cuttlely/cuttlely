@@ -2,7 +2,7 @@
 
 The [developer CLI guide](../../docs/how-to/developer-cli.md) covers local Chatflow, Harness and Dashflow authoring. `cuttlely project setup --out DIR` writes an agent guide with relative schema links and three editable examples. Pulling a granted Chatflow or Harness is read-only. Exported queries require verification at the destination. The signed-in dashboard editor checks the destination catalog before an undoable edit. Saving and publishing are separate. No new remote authoring grant is implied.
 
-On branch commit `59547555`, the CLI suite passed 173 tests on each of Node 20 and 24. Both offline package installations passed. The Studio and Native integration checks exercised synthetic bindings. Chromium tested import, export and Undo with mocked HTTP. This leaves live model quality, installed workspace bindings, authorization against a live service, and merge integration unverified.
+On branch commit `61f844cf`, the CLI suite passed 174 tests on each of Node 20 and 24. Both offline package installations passed. The Studio and Native integration checks exercised synthetic bindings. Chromium tested import, export and Undo with mocked HTTP. This leaves live model quality, installed workspace bindings, authorization against a live service, and merge integration unverified.
 
 ## Private Agentflow CLI rehearsal
 
