@@ -1,6 +1,4 @@
 import type { Request, RequestHandler } from 'express'
-import { createPortable } from '../../services/flow-drafts/create'
-import { publishPortable } from '../../services/flow-drafts/publish'
 
 const handle =
     (operation: (req: Request) => Promise<unknown>): RequestHandler =>
@@ -13,5 +11,9 @@ const handle =
         }
     }
 
-export const createTarget: RequestHandler = handle(createPortable)
-export const releaseTarget: RequestHandler = handle(publishPortable)
+// The lifecycle services depend on the running Express application. Resolve them
+// only after the router has been mounted, never during router construction.
+export const createTarget: RequestHandler = handle(async (req) => (await import('../../services/flow-drafts/create')).createPortable(req))
+export const releaseTarget: RequestHandler = handle(async (req) =>
+    (await import('../../services/flow-drafts/publish')).publishPortable(req)
+)
