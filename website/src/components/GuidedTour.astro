@@ -3,12 +3,12 @@ import path from 'node:path'
 import { mediaUrl } from '../../scripts/media-version.mjs'
 import ProductVideo from './ProductVideo.astro'
 import { demoLibrary } from '../data/product-content.mjs'
-const lessons = ['renewal-review', 'investigate', 'file-dashboard', 'prompt-dashboard'] as const
+const lessons = ['visual-canvas', 'renewal-review', 'investigate', 'file-dashboard', 'prompt-dashboard'] as const
 ---
 <section id="guided-tour" aria-labelledby="guide-title">
     <div class="cl-kicker">01 &nbsp; / &nbsp; Chromata + Grasp</div>
-    <h2 id="guide-title">Try it with your own data.</h2>
-    <p>Start in the advanced editor for the first two demos. For spreadsheets, choose <strong>My dashboards → Import or use a spreadsheet</strong>.</p>
+    <h2 id="guide-title">Build a dashboard with Grasp.</h2>
+    <p>Watch a question become a dashboard, then try the renewal and risk walkthroughs in the advanced editor. For spreadsheets, choose <strong>My dashboards → Import or use a spreadsheet</strong>.</p>
     <fieldset>
         <legend class="sr-only">Select a walkthrough</legend>
         {lessons.map((key, i) => (
@@ -25,7 +25,7 @@ const lessons = ['renewal-review', 'investigate', 'file-dashboard', 'prompt-dash
 #guided-tour{margin:4rem auto;scroll-margin-top:6rem;text-align:left}
 h2 {font:700 clamp(2.05rem,4.1vw,4rem)/1.07 var(--cuttlely-font-display);letter-spacing:-.045em;margin:.8rem 0}
 p {line-height:1.6;max-width:46rem}
-fieldset {display:grid;grid-template-columns:minmax(16rem, 1fr) minmax(0, 2fr);grid-template-rows: repeat(4,auto) 1fr; align-items:start;column-gap:3vw;margin:2rem 0 0;padding:0;min-width:0;border:0}
+fieldset {display:grid;grid-template-columns:minmax(16rem, 1fr) minmax(0, 2fr);grid-template-rows: repeat(5,auto) 1fr; align-items:start;column-gap:3vw;margin:2rem 0 0;padding:0;min-width:0;border:0}
 .downloads {display:grid;gap:.35rem;grid-column:1;margin:1.2rem 0;font-size:.9rem}
 input {position:absolute;opacity:0;width:1px;height:1px}
 label {display:flex;align-items:center;gap:.75rem;padding:1.2rem .75rem;grid-column:1;border-left:3px solid transparent;font-weight:600;cursor:pointer}
@@ -33,11 +33,11 @@ label b, label span {font:400 .8rem var(--sl-font-mono);color:var(--sl-color-gra
 label span{margin-left:auto}
 input:checked+label,label:hover {background:var(--cuttlely-surface);color:var(--sl-color-text-accent);border-color:currentColor}
 input:focus-visible+label{outline:2px solid currentColor}
-.clip{display:none;grid-column:2;grid-row:1/6;min-width:0}
+.clip{display:none;grid-column:2;grid-row:1/7;min-width:0}
 input:checked+label+.clip{display:block}
 @media(max-width:52rem){
 fieldset{grid-template-columns:1fr;grid-template-rows:auto}
 label{padding:.6rem;font-size:.9rem}
-.clip{grid-column:1;grid-row:5;margin-top:1rem}
+.clip{grid-column:1;grid-row:6;margin-top:1rem}
 }
 </style>
