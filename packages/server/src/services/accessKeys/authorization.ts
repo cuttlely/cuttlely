@@ -47,6 +47,9 @@ interface AccessContext {
     }
 }
 const contexts = new WeakMap<Request, AccessContext>()
+export function callerToken(req: Request): string {
+    return bearerApiKey(req.headers.authorization)
+}
 export function accessContext(req: Request): AccessContext | undefined {
     return contexts.get(req)
 }
@@ -56,7 +59,7 @@ export function setAccessContext(req: Request, key: ApiKey, ownerPermissions?: s
 }
 async function loadRequestPrincipal(req: Request): Promise<ApiKey | undefined> {
     if (contexts.has(req)) return contexts.get(req)!.key
-    const supplied = bearerApiKey(req.headers.authorization)
+    const supplied = callerToken(req)
     if (!supplied || supplied.length > 256) return undefined
     const { default: service } = await import('../apikey')
     let key: ApiKey | undefined

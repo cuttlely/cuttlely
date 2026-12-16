@@ -4,6 +4,19 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+-   Sign in to the CLI with your Studio account. Run `cuttlely login --server https://your-server.example`, choose a workspace and approve specific projects. Check access with `cuttlely whoami` and revoke it with `cuttlely logout`. Sessions last up to eight hours. Reading is the default. Saving drafts requires explicit approval and current team permissions.
+-   Try a [guided CLI exercise](https://cuttlely.com/docs/how-to/cli-primer/) for Harnesses, Chatflows and Dashflows. The downloadable starter includes JSON schemas, coding-agent instructions and a practice patch. Watch the examples take shape in the homepage terminal replay.
+
+### Changed
+
+-   Website and documentation pull requests get focused checks, including a site build and link checks. Application and workflow changes retain full CI. CI pulls official base images through a registry mirror.
+
+### Upgrade notes
+
+-   [Browser sign-in](https://cuttlely.com/docs/how-to/connect-cli/) requires a compatible CLI and server with scoped access-key enforcement on. Existing settings stay unchanged. Keep separate keys for automation, creation, execution, evaluations and publishing.
+
 ## [2.4.0] - 2026-12-16
 
 ### Added

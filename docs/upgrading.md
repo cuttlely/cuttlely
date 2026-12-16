@@ -6,6 +6,14 @@ Read the release's entry in the [changelog](../CHANGELOG.md) first. Anything you
 
 On the starting page after an in-place restart, liveness can already answer 200 while sign-in and `/api` still answer 503. Wait for startup to finish before signing in or calling the API.
 
+## Upgrading to 2.5.0
+
+Upgrade both the server and CLI for browser sign-in. Existing scoped keys continue to work. No database migration or settings change is required to keep using existing integrations.
+
+1. Check that `cuttlely --help` lists `login`. Follow the [connection guide](./how-to/connect-cli.md) on a trusted terminal. The instance operator must already have enabled scoped access-key enforcement. Review [compatibility](./how-to/access-keys.md#1-prepare-enforcement-with-the-instance-operator) before changing that setting.
+2. Approve one private project with read access. Confirm the workspace and project with `cuttlely whoami`, then check the revision with `cuttlely project state` as shown in the guide.
+3. Run `cuttlely logout` to revoke the session when finished or before rolling back the server. Use separate scoped keys for automation, creation, running, evaluation and publishing.
+
 ## Upgrading to 2.4.0
 
 Back up the application database, history and Harness stores together. Keep the installation key. Allow time for migrations that assign existing flows a revision and add draft generations, first-publication markers and CLI creation receipts. Stop older writers and upgrade all web and worker processes before using remote authoring. To roll back after new writes, restore the matching backups together.

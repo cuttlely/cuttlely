@@ -1,4 +1,5 @@
-import { findCredential, principalActive } from '../accessKeys/credentials'
+import { requireAccessRollout } from '../accessKeys/rollout'
+import { findCredential, principalActive, CLI_SESSION_SERVICE } from '../accessKeys/credentials'
 import { StatusCodes } from 'http-status-codes'
 import type { DataSource } from 'typeorm'
 import { ApiKey } from '../../database/entities/ApiKey'
@@ -122,11 +123,13 @@ async function getAllApiKeysByOrganization(organizationId: string): Promise<ApiK
     const appServer = getRunningExpressApp()
     const ApiKeys = await appServer.AppDataSource.getRepository(ApiKey)
         .createQueryBuilder('api_key')
-        .select(['api_key.keyName', 'api_key.permissions'])
+        .select(['api_key.keyName', 'api_key.permissions', 'api_key.accessPolicy'])
         .leftJoin('workspace', 'workspace', 'api_key.workspaceId = workspace.id')
         .where('workspace.organizationId = :organizationId', { organizationId })
         .getMany()
-    return ApiKeys
+    return ApiKeys.filter((row) => row.accessPolicy?.service !== CLI_SESSION_SERVICE).map(
+        ({ keyName, permissions }) => ({ keyName, permissions } as ApiKey)
+    )
 }
 
 /**
@@ -139,12 +142,8 @@ const getAllApiKeys = async (user: ApiKeyActor, page: number = -1, limit: number
         const queryBuilder = appServer.AppDataSource.getRepository(ApiKey)
             .createQueryBuilder('api_key')
             .orderBy('api_key.updatedDate', 'DESC')
-        if (page > 0 && limit > 0) {
-            queryBuilder.skip((page - 1) * limit)
-            queryBuilder.take(limit)
-        }
         queryBuilder.andWhere('api_key.workspaceId = :workspaceId', { workspaceId: user.activeWorkspaceId })
-        const allKeys = await queryBuilder.getMany()
+        const allKeys = (await queryBuilder.getMany()).filter((row) => row.accessPolicy?.service !== CLI_SESSION_SERVICE)
 
         // Filter keys based on user permissions
         let filteredKeys = allKeys
@@ -156,7 +155,9 @@ const getAllApiKeys = async (user: ApiKeyActor, page: number = -1, limit: number
             })
         }
 
-        const keysWithChatflows = await addChatflowsCount(filteredKeys)
+        // Page only visible keys so temporary sessions cannot leave gaps or change the count.
+        const visible = page > 0 && limit > 0 ? filteredKeys.slice((page - 1) * limit, page * limit) : filteredKeys
+        const keysWithChatflows = await addChatflowsCount(visible)
         const { presentAccessKey } = await import('../accessKeys/management')
         const presented = await Promise.all(
             presentApiKeys(keysWithChatflows).map(async (row) => ({ ...row, ...(await presentAccessKey(row as unknown as ApiKey)) }))
@@ -188,8 +189,14 @@ const presentApiKeys = (keys: Array<ApiKey & { chatFlows?: unknown }>) => keys.m
 const findBySuppliedKey = async (suppliedKey: string): Promise<ApiKey | undefined> => {
     if (!suppliedKey || suppliedKey.length > MAX_API_KEY_LENGTH) return undefined
     const appServer = getRunningExpressApp()
+    const cli = suppliedKey.startsWith('ctu_cli_')
+    if (cli) requireAccessRollout()
     const modern = await findCredential(appServer.AppDataSource, suppliedKey)
-    if (modern) return (await apiKeyOwnerActive(modern.key)) ? modern.key : undefined
+    if (modern)
+        return cli === (modern.key.accessPolicy?.service === CLI_SESSION_SERVICE) && (await apiKeyOwnerActive(modern.key))
+            ? modern.key
+            : undefined
+    if (cli) return undefined
     const repo = appServer.AppDataSource.getRepository(ApiKey)
     const lookup = storedApiKeyLookup(suppliedKey)
     const hashed = await repo.findOneBy({ apiKey: lookup })

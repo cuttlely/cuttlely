@@ -1,14 +1,63 @@
 # cuttlely
 
-Run [Cuttlely](https://cuttlely.com) locally, call a published application or edit its Studio canvas in Git.
+Build [Cuttlely](https://cuttlely.com) agent teams, conversations and dashboards as JSON. Start with a working example, review changes in Git and save a draft in Studio. You can also run a published application or launch a local server.
 
-This package starts the server from its Docker image. `npx cuttlely` pulls `ghcr.io/cuttlely/cuttlely` and runs it.
+Use Node.js 20 or newer. Install the CLI once to use the commands in this guide. Docker is needed only to [launch a local server](#run-a-server).
 
-Use Node.js 20 or newer. Docker is needed only for the local server launcher. Remote operations use the server URL and a scoped Access Key.
+```bash
+npm install -g cuttlely
+cuttlely --version
+```
 
-The launcher normally keeps SQLite and files in a Docker volume. Back up that volume and the original installation key before updating. For a host with disposable application storage, 1.7.15 can recover from PostgreSQL alone or with a private S3-compatible bucket. Migrate the original database and local files before replacing an existing SQLite installation. [Storage modes and migration procedures](https://github.com/cuttlely/cuttlely/blob/main/docs/how-to/postgres-side-stores.md).
+Prefer to try it without a global install? Use the [starter ZIP and pinned commands](https://cuttlely.com/docs/how-to/cli-primer/).
 
-**2.0.2 restores PDF, PowerPoint, Word, Excel, CSV and PNG authoring in the versioned Docker image.** Existing Code Execution and File Access permissions apply. Standard server deployments use on-demand native role checks. Standard images also include isolated general Python and Bash execution using saved role permissions, without per-role worker enrollment. [Configuration](https://cuttlely.com/docs/reference/kraken-native-runtime/#create-downloadable-documents-and-images) · [Mixed-team checks](https://cuttlely.com/docs/reference/kraken-native-runtime/#trying-a-mixed-team-on-demand) · [Python and shell](https://cuttlely.com/docs/reference/kraken-native-runtime/#run-saved-shell-and-python-workloads-offline).
+## Start with an example
+
+[Download the CLI primer ZIP](https://cuttlely.com/downloads/cuttlely-cli-primer-2.5.0.zip) to try three editable projects and a one-field practice patch. Or generate the examples and schemas that match this installed CLI.
+
+```bash
+cuttlely project setup --out studio
+cd studio
+cuttlely project validate examples/harness.json
+cuttlely project validate examples/chatflow.json
+cuttlely project validate examples/dashflow.json
+cuttlely project inspect examples/harness.json
+```
+
+The example team has five nodes and four connections. Open `AGENTS.md` to try a change with a coding agent. A local check validates the project structure. Test the real connections and model in your workspace.
+
+## Connect to an existing workspace
+
+**Check your version first.** The published 2.4.0 CLI uses [scoped access keys](https://cuttlely.com/docs/how-to/connect-cli/). Browser sign-in requires version 2.5.0 or later on both the CLI and server. Check for `login` in `cuttlely --help`. Use a shell without `CUTTLELY_API_KEY` set, since that variable selects key-based project access.
+
+Replace the example origin with your server’s HTTPS address. Leave off `/api/v1` and the workspace path.
+
+```bash
+cuttlely login --server https://studio.example.com
+```
+
+Sign in through your usual browser. Confirm the account and workspace and enter the code from your own terminal. Choose the projects to share. Leave draft editing off for a first look. For a remote terminal, add `--no-browser` and open the printed link yourself.
+
+```bash
+cuttlely whoami
+cuttlely project state "City guide" --kind HARNESS
+```
+
+Replace `City guide` with an exact Harness name from `whoami`. If two names match, use the project ID. A successful check returns `liveRevision` and `draftHash`. You can also choose `CHATFLOW` or `DASHFLOW`.
+
+Use the displayed ID for `project discover`, `project plan` and, with draft editing approved, `project apply`. The session remembers the server. Run `cuttlely logout` when finished or before switching workspaces. Use separate scoped keys for unattended automation, execution, creation, tests or publishing.
+
+| What you see | What to check |
+| --- | --- |
+| No browser opens | Open the terminal link yourself. Verify the origin before entering the code. |
+| The project is missing | Check the active workspace and approved projects in `cuttlely whoami`. Sign out and reconnect to change your selection. |
+| Your key works but a project command says `Missing --server` | Key-based access needs an explicit server origin and a project ID. Follow the [connection guide](https://cuttlely.com/docs/how-to/connect-cli/). |
+
+## Prepare a local installation
+
+By default the launcher stores SQLite and files in a Docker volume. Back up the database, encryption key, settings and files before upgrading. If local storage is temporary, [move persistent data to PostgreSQL or object storage](https://github.com/cuttlely/cuttlely/blob/main/docs/how-to/postgres-side-stores.md) before replacing the existing server.
+
+For tasks that create documents, charts and other files, check [Code Execution and File Access](https://cuttlely.com/docs/reference/kraken-native-runtime/#create-downloadable-documents-and-images) for each role.
 
 ## Run a server
 
@@ -18,7 +67,7 @@ npx cuttlely start
 
 That pulls `ghcr.io/cuttlely/cuttlely`, tagged with the same version as the `cuttlely` package you ran, keeps data in the Docker volume `cuttlely-data`, publishes port **43117**, waits until `http://127.0.0.1:43117/api/v1/ping` answers `pong`, prints `http://localhost:43117`, and opens it.
 
-The `2.4.0` pin below selects the 2.4.0 maintenance release. The 1.7.0 security-exception upgrade requirements still apply. Back up the database, encryption key and settings first. Only the designated instance operator can change service settings; legacy installs without a verified host binding claim explicitly in Server settings with a code from the hosting dashboard or Docker/Compose logs. Routine operator lifecycle is in the panel; the CLI is emergency recovery. Enforcement stays Off by default. Read the [upgrade warnings](https://cuttlely.com/docs/upgrading/) and [operator recovery guide](https://cuttlely.com/docs/how-to/instance-operator/) before deployment.
+Use `--tag` to pin the server image. Before updating an existing installation, review the [upgrade warnings](https://cuttlely.com/docs/upgrading/) and [operator recovery guide](https://cuttlely.com/docs/how-to/instance-operator/). Only the instance operator can change service settings. Scoped access-key enforcement is off by default and must be on for project access, including browser sign-in.
 
 ```bash
 npx cuttlely start --port 8080 --tag 2.4.0 --env-file .env --no-open
@@ -31,7 +80,7 @@ npx cuttlely start --port 8080 --tag 2.4.0 --env-file .env --no-open
 | `--env-file` | Passed through to `docker run`. The port and data paths above still win. |
 | `--no-open`  | Print the URL and skip the browser.                                      |
 
-A global install works the same way: `npm install -g cuttlely`, then `cuttlely start`.
+With a global install, run `cuttlely start`.
 
 If Docker is missing or not running, the command says so and links to the [install guide](https://github.com/cuttlely/cuttlely/blob/main/docs/how-to/docker.md).
 

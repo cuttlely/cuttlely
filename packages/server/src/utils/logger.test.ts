@@ -134,6 +134,9 @@ describe('logger.ts', () => {
             const secret = 'setup-code-example-value'
             const infoSpy = jest.spyOn(logger, 'info').mockImplementation(() => logger)
             const cases = [
+                [`/cli-login?challenge=${secret}`, '/cli-login', 200],
+                ['/api/v1/apikey/cli-approve', '/api/v1/apikey/cli-approve', 200],
+                ['/api/v1/verify/apikey/cli-session', '/api/v1/verify/apikey/cli-session', 401],
                 [`/api/v1/account/register?setupCode=${secret}&code=${secret}#code=${secret}`, '/api/v1/account/register', 201],
                 [`/api/v1/server-setup/owner?code=${secret}#%63ode=${secret}`, '/api/v1/server-setup/owner', 200],
                 [`/api/v1/server-setup/open?%2563ode=${secret}`, '/api/v1/server-setup/open', 200],
