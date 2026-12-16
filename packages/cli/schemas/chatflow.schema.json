@@ -3,7 +3,12 @@
     "title": "Studio Chatflow canvas",
     "type": "object",
     "required": ["nodes", "edges"],
+    "additionalProperties": false,
     "properties": {
+        "importVerification": { "const": "unverified" },
+        "description": { "type": "string" },
+        "framework": { "type": "array", "items": { "type": "string" } },
+        "usecases": { "type": "array", "items": { "type": "string" } },
         "nodes": { "type": "array", "items": { "$ref": "#/$defs/Node" }, "minItems": 1 },
         "edges": { "type": "array", "items": { "$ref": "#/$defs/Edge" } },
         "viewport": {

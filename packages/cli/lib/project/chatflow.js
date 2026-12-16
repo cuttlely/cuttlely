@@ -24,7 +24,12 @@ export const schema = {
     title: 'Studio Chatflow canvas',
     type: 'object',
     required: ['nodes', 'edges'],
+    additionalProperties: false,
     properties: {
+        importVerification: { const: 'unverified' },
+        description: { type: 'string' },
+        framework: arrayOf({ type: 'string' }),
+        usecases: arrayOf({ type: 'string' }),
         nodes: { ...arrayOf({ $ref: '#/$defs/Node' }), minItems: 1 },
         edges: arrayOf({ $ref: '#/$defs/Edge' }),
         viewport: {
@@ -259,6 +264,17 @@ export function validateClassic(value) {
     const issue = (path, message) => issues.push({ path, message })
     if (!Array.isArray(value?.nodes) || !value.nodes.length || !Array.isArray(value.edges))
         return [{ path: 'nodes', message: 'Supply a nonempty Studio nodes array and an edges array.' }]
+    if (Object.keys(value).some((key) => !Object.hasOwn(schema.properties, key)))
+        issue(
+            '$',
+            'Keep only the Studio canvas and supported marketplace fields. Remove server settings and the surrounding application record.'
+        )
+    if (value.importVerification !== undefined && value.importVerification !== 'unverified')
+        issue('importVerification', 'Only a pending Studio verification can travel with a design.')
+    if (value.description !== undefined && typeof value.description !== 'string') issue('description', 'Use a text description.')
+    for (const key of ['framework', 'usecases'])
+        if (value[key] !== undefined && (!Array.isArray(value[key]) || value[key].some((item) => typeof item !== 'string')))
+            issue(key, 'Use a list of text labels.')
     const viewport = value.viewport
     if (
         viewport !== undefined &&

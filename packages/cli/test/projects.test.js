@@ -226,3 +226,18 @@ test('patch applies dependent operations once and safely handles escaped pointer
     await run('patch', file, '--patch', changes, '--out', f('result'))
     assert.deepEqual(await read(file), await read(f('result')))
 })
+
+test('reject application envelopes, misplaced access settings and masked values in otherwise valid canvases', async (t) => {
+    const f = await temp(t)
+    const base = await fromTemplate('harness')
+    for (const extra of [
+        { isPublic: true },
+        { flowData: '{}' },
+        { schedule: 'hourly' },
+        { importVerification: 'verified' },
+        { description: '[REDACTED]' }
+    ]) {
+        const file = await save(f('source'), { ...base, ...extra })
+        assert.equal((await call(['project', 'validate', file])).exit, 2)
+    }
+})

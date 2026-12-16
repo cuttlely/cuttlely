@@ -15,6 +15,7 @@ const signature =
     /(?:^|[^a-z0-9])(?:ctu_|sk-|xai-|gh[pousr]_|github_pat_|glpat-|rnd_|npm_|xox[baprs]-|hf_|(?:sk|rk)_(?:test|live)_)[a-z0-9_-]{8,}|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|AIza[a-z0-9_-]{30,}|eyJ[a-z0-9_-]{6,}\.[a-z0-9_-]+\.[a-z0-9_-]+|-----BEGIN [A-Z ]*PRIVATE KEY-----/i
 const embedded =
     /\bbearer\s+[a-z0-9+/_.=-]{6,}|\bbasic\s+(?:[a-z0-9+/]{6,}=|[a-z0-9+/]{16,})|\b[a-z][\w+.-]{0,20}:\/\/[^\s/?#@]+@|[?&](?:key|token|sig|signature|access_token|x-amz-signature|api[_-]?key)=[^&\s]+|(?:api[_-]?key|authorization|password|passwd|passphrase|secret|private[_-]?key|token|cookie)["']?\s*[:=]\s*["']?[^\s"',}]+|file-storage::|data:[^,\s]{0,160};base64,/i
+const masked = /^(?:\[(?:redacted|masked)\]|<(?:redacted|masked)>|\*{6,}|•{6,})$/i
 const secretMessage = 'Remove embedded credentials and private data. Use a named Studio credential reference.'
 const referenceMessage = 'Use an empty credential slot or a Studio $credential reference with only name and credentialName.'
 
@@ -73,7 +74,7 @@ export function validateSecrets(value, { allowCredentialIds = false } = {}) {
                       .replace(/"Authorization": "Bearer (?:token|<token>|\{\{\$vars\.[a-z0-9_]+\}\})"/gi, '"example": ""')
                       .replace(/"API_TOKEN": "\{\{\$vars\.[a-z0-9_]+\}\}"/gi, '"example": ""')
                 : item
-            if (textRisk(text)) return issue(path, secretMessage)
+            if (textRisk(text) || masked.test(text.trim())) return issue(path, secretMessage)
             // HTTP headers, tool settings and query lists may be JSON stored in a string.
             const source = text.trim()
             if (source.startsWith('{') || source.startsWith('[')) {
