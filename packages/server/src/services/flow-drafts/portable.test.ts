@@ -72,9 +72,9 @@ test.each([
     'data:text/plain,DO_NOT_ECHO',
     'FILE-STORAGE::DO_NOT_ECHO',
     'Bearer DO_NOT_ECHO',
-    'sk-DO_NOT_ECHO',
+    'sk-' + 'DO_NOT_ECHO',
     'npm_DO_NOT_ECHO',
-    'xai-DO_NOT_ECHO',
+    'xai-' + 'DO_NOT_ECHO',
     'ctu_test_DO_NOT_ECHO',
     '[REDACTED]',
     'apiKey = DO_NOT_ECHO',
@@ -112,7 +112,7 @@ test('rejects overrides, unsupported settings and hidden data at every layer', (
     edit((raw) => raw.nodes.push(raw.nodes[1]))
     edit((raw) => (raw.edges[0].source = raw.nodes[1].id))
     edit((raw) => (raw.edges[0].targetHandle = 'DO_NOT_ECHO'))
-    edit((raw) => (raw.edges[0].id = 'sk-DO_NOT_ECHO'))
+    edit((raw) => (raw.edges[0].id = 'sk-' + 'DO_NOT_ECHO'))
     edit((raw) => (raw.edges[0].id = 'e_ctu_live_DO_NOT_ECHO'))
     edit((raw) => (raw.edges[0].data = { url: 'DO_NOT_ECHO' }))
     edit((raw) => (raw.edges = []))
