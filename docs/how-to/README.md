@@ -2,7 +2,7 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
-## Upcoming · New in 2.4.0
+## New in 2.4.0
 
 [Build a private Agentflow from Git](./developer-cli.md). Start with a static reply, check the exact draft with Anchor and use a separate release key to publish on the same server.
 
