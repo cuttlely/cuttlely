@@ -1,4 +1,4 @@
-# Cuttlely FAQ (2.3.1)
+# Cuttlely FAQ (2.4.0)
 
 **CUTTLELY — Native Agentic Application Platform.** The Anatomy of Intelligence. Cuttlely is open source under Apache-2.0.
 

@@ -1,6 +1,6 @@
 // Canonical website registry. Identities follow docs/reference/brand-architecture.md.
 // Also imported by the workspace browser bundle. Check the stable series in the website tests.
-const series = '2.3'
+const series = '2.4'
 export const platform = {
     name: 'CUTTLELY',
     edition: 'CUTTLELY ' + series,
