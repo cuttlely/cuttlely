@@ -83,7 +83,12 @@ For a final website review, run `npm run build` and `npm run preview` from the w
 Use the exact CLI version in `scripts/cli-primer.py` on your PATH and run
 `python3 scripts/cli-primer.py` from this folder. The script calls `project setup`
 in a temporary directory, validates all three examples and packages only the
-guide, schemas, examples and README. It updates the recorded CLI output under
+guide, schemas, examples, practice patch and README. It updates the recorded CLI output under
 `src/data` and the versioned ZIP under `public/downloads`. Run it when the CLI
 examples change. Update the download link in `docs/how-to/cli-primer.md` and
 recapture the terminal examples if their output changes. No API key is needed.
+
+Run `python3 scripts/cli-primer.py --check` to test the committed download offline
+with the repository CLI. This also runs during `npm test` with Python 3 and Node.
+It checks the archive contents, validates each example, compares the results
+with the homepage replay and confirms the practice patch changes only the prompt.

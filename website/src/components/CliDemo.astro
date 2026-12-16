@@ -1,69 +1,111 @@
 ---
 import playback from '../scripts/cli-demo.mjs?url&no-inline'
 import primer from '../data/cli-primer.json'
-const description = {
-    HARNESS: 'A lead agent, two specialists, a model and a calculator.',
-    CHATFLOW: 'A prompt, memory and a model connected to a chat chain.',
-    DASHFLOW: 'Four dashboard cards with sample source bindings.'
+
+// Condensed views of the primer files. The shell output comes from the pinned CLI.
+const examples = {
+    HARNESS: {
+        caption: 'Prime coordinates two specialists. Metrics can use the calculator.',
+        edges: ['M149 83H187', 'M333 26C365 26 340 83 371 83', 'M333 83H371', 'M333 140C365 140 340 83 371 83'],
+        boxes: [[76,83,'Calculator'], [260,26,'Ollama'], [260,83,'Metrics'], [260,140,'Brief'], [444,83,'Prime']]
+    },
+    CHATFLOW: {
+        caption: 'A model, memory and prompt feed the conversation chain.',
+        edges: ['M241 26C280 26 240 83 279 83', 'M241 83H279', 'M241 140C280 140 240 83 279 83'],
+        boxes: [[168,26,'Ollama'], [168,83,'Memory'], [168,140,'Prompt'], [352,83,'Chat chain']]
+    },
+    DASHFLOW: {
+        caption: 'The dashboard links four cards to sample sales sources.',
+        edges: [],
+        boxes: [[86,43,'Revenue',162], [350,43,'Monthly trend',330], [129,123,'Segments',248], [391,123,'Sales detail',248]]
+    }
 }
 ---
 <figure class="cli" aria-label="Cuttlely CLI local validation demo">
     <div class="shell">
-        <div class="title"><i aria-hidden="true"></i> ~/studio/examples</div>
-        <div class="session">
-            <div><b>$</b> cuttlely --version</div>
-            <div class="version">{primer.version}</div>
-            {primer.results.map((result,i) => (
+        <div class="title"><i aria-hidden="true"></i> ~/studio/examples <span><span class="replay">Replay · </span>CLI {primer.version}</span></div>
+        <progress aria-label="Example playback" max="120" value="120" hidden></progress>
+        {primer.results.map((result,i) => {
+            const example = examples[result.kind as keyof typeof examples]
+            const command = `cuttlely project validate ${result.kind.toLowerCase()}.json`
+            return (
                 <div class="frame" hidden={i!==0}>
-                    <div class="line"><b>$</b> <span>cuttlely project validate {result.kind.toLowerCase()}.json</span></div>
-                    <div class="response">
-                        <pre>{JSON.stringify(result, null, 2).split(/("[^"]+"|\d+)/g).map((part,j,parts) => parts[j+1]?.startsWith(':') ? <span class="key">{part}</span> : <span class:list={{value: j%2===1}}>{part}</span>)}</pre>
-                        <div><b>$</b> <span class="caret"></span></div>
-                    </div>
+                    <div class="line"><b aria-hidden="true">$</b> <span role="img" aria-label={command}>{command}</span></div>
+                    <pre>{Object.entries(result).map(([key,value],index) => <span>{index ? ',\n  ' : '{\n  '}"{key}": <strong>{JSON.stringify(value)}</strong></span>)}{'\n}'}</pre>
+                    <div class="check"><span>Checking JSON…</span><span>✓ Structure valid</span></div>
+                    <svg class="project-map" aria-hidden="true" viewBox="0 0 520 166">
+                        {example.edges.map(d => <path d={d}/>)}
+                        {example.boxes.map(([x,y,label,width=146]) => (
+                            <g transform={`translate(${x} ${y})`}>
+                                <rect x={-Number(width)/2} y={width===146?-22:-34} width={width} height={width===146?44:68} rx="9"/>
+                                <text y="7" text-anchor="middle">{label}</text>
+                            </g>
+                        ))}
+                    </svg>
                 </div>
-            ))}
-        </div>
+            )
+        })}
         <div class="controls" hidden>
             {primer.results.map(({kind},i) => <button type="button" aria-pressed={i===0}>{kind[0]+kind.slice(1).toLowerCase()}</button>)}
             <button type="button" class="play">Play</button>
         </div>
     </div>
     <figcaption>
-        {primer.results.map(({kind},i) => <span hidden={i!==0}>{description[kind as keyof typeof description]}</span>)}
+        <div>{primer.results.map(({kind},i) => <span aria-hidden={i!==0}>{examples[kind as keyof typeof examples].caption}</span>)}</div>
         <a href="/docs/how-to/cli-primer/">Try it yourself →</a>
     </figcaption>
 </figure>
 <script is:inline type="module" src={playback}></script>
-<style>
-    figure { margin:0; container-type:inline-size; text-align:left }
-    .shell { background:#080f22; color:#eff5ff; border:1px solid #475b84; overflow:hidden; border-radius:1rem; box-shadow:0 20px 45px #02091b55 }
-    .title, .controls { display:flex; align-items:center; background:#14203b; gap:.5em }
-    .title { padding:1.1em 1.55em; font: .86rem var(--home-mono); color:#c7d5f0 }
-    i { width:.75em; height:.75em; border-radius:50%; background:#ff8785; box-shadow:1.35em 0 #ffd57d,2.7em 0 #5ad6ae; margin-right:3.7em }
-    .session { font:clamp(12px, 2.9cqw, 19px)/1.55 var(--home-mono); padding:1.45em; min-height:17em }
-    pre { margin:.45em 0; font:inherit; color:#b7c6e1; background:transparent; border:none; padding:0 }
-    .version { margin-bottom:.65em; color:#b9cae5 }
-    .key { color:#96c6ff }
-    .value { color:#f9cf91 }
-    b, .line span { color:#74ecc7 }
-    .caret { display:inline-block; width:.58em; height:1.1em; background:#74ecc7; vertical-align:middle }
-    .controls { padding:.65em .8em; font-size:clamp(12px,2.6cqw,16px); gap:.15em }
-    button { background:transparent; border:1px solid transparent; color:#ccd8f0; cursor:pointer; padding:.45em .65em; border-radius:.42em; font:inherit }
-    button[aria-pressed=true] { background:#284269; color:white; border-color:#5376a6 }
-    button:hover { color:white; background:#253a5b }
-    .play { margin-left:auto; color:#78eec7 }
-    [hidden] { display:none }
-    figcaption { display:flex; gap:.35em 1em; flex-wrap:wrap; justify-content:space-between; font-size:.95rem; margin-top:1rem; color:var(--sl-color-gray-2) }
+<style is:global>
+    figure.cli { margin:0; container-type:inline-size; text-align:left }
+    .cli .shell { background:#080f22; color:#eff5ff; border:1px solid #475b84; overflow:hidden; border-radius:1rem; box-shadow:0 20px 45px #02091b55 }
+    .cli .title, .cli .controls { display:flex; align-items:center; background:#14203b; gap:.5em }
+    .cli .title { padding:1em 1.5em; font:clamp(11px,2.5cqw,14px) var(--home-mono); color:#c7d5f0 }
+    .cli .title > span { margin-left:auto }
+    .cli i { width:.75em; height:.75em; border-radius:50%; background:#ff8785; box-shadow:1.35em 0 #ffd57d,2.7em 0 #5ad6ae; margin-right:3.7em }
+    .cli progress { display:block; width:100%; height:3px; appearance:none; background:#253a5b; border:none; accent-color:#74ecc7 }
+    .cli progress::-webkit-progress-bar { background:#253a5b }
+    .cli progress::-webkit-progress-value { background:#74ecc7 }
+    .cli progress::-moz-progress-bar { background:#74ecc7 }
+    .cli .frame { position:relative; font:clamp(12px,3cqw,19px)/1.4 var(--home-mono); padding:1.15em 1.3em }
+    .cli .line { color:#74ecc7; min-height:1.4em }
+    .cli .typing .line span::after { content:''; display:inline-block; width:.55em; height:1em; background:currentColor; vertical-align:text-bottom }
+    .cli pre { margin:.5em 0 1em; font:inherit; color:#a8d0ff; background:transparent; border:none; padding:0 }
+    .cli pre strong { color:#ffd39b; font:inherit }
+    .cli .check { position:absolute; top:5.5em; right:1.5em; color:#74ecc7; font-size:.85em }
+    .cli .check span:first-child, .cli .checking .check span:last-child { display:none }
+    .cli .checking .check span:first-child { display:inline; color:#ffd39b }
+    .cli .typing .check { visibility:hidden }
+    .cli .project-map { width:100%; display:block; background:radial-gradient(circle, #30436d 1px, transparent 1px) center/1em 1em }
+    .cli path { fill:none; stroke:#819cff; stroke-width:3 }
+    .cli rect { fill:#192d52; stroke:#819cff; stroke-width:2 }
+    .cli text { fill:#e2eeff; font:600 22px var(--sl-font, sans-serif) }
+    .cli g:last-child rect { fill:#103c43; stroke:#74ecc7 }
+    .cli g:last-child text { fill:#8df8d6 }
+    .cli .pending { opacity:.42 }
     @media (prefers-reduced-motion:no-preference) {
-        .playing .line span { display:inline-block; vertical-align:top; max-width:calc(100% - 2ch); animation:type 1.35s steps(39) both }
-        .playing .response { animation:appear .18s 1.45s both }
-        .playing .caret { animation:appear .65s alternate infinite }
+        .cli .checking g, .cli .checking path { transition:opacity .18s ease-out }
+        .cli .checking path:not(.pending) { stroke-dasharray:7 5; animation:cli-wire .65s linear infinite }
+        .cli .paused .checking path:not(.pending) { animation-play-state:paused }
     }
-    @keyframes type { from { clip-path:inset(0 100% 0 0) } to { clip-path:inset(0) } }
-    @keyframes appear { from {opacity:0} to {opacity:1} }
-    @container (max-width: 375px) {
-        .session { padding:1.05em; min-height:18em }
-        .controls {padding:.5em .2em}
-        button {padding:.4em}
+    @keyframes cli-wire { to { stroke-dashoffset:-12 } }
+    .cli .controls { padding:.65em .8em; font-size:clamp(12px,2.6cqw,16px); gap:.15em }
+    .cli button { background:transparent; border:1px solid transparent; color:#ccd8f0; cursor:pointer; padding:.45em .65em; border-radius:.42em; font:inherit }
+    .cli button[aria-pressed=true] { background:#284269; color:white; border-color:#5376a6 }
+    .cli button:hover { color:white; background:#253a5b }
+    .cli .play { margin-left:auto; color:#78eec7 }
+    .cli [hidden] { display:none }
+    .cli figcaption { display:flex; gap:.35em 1em; flex-wrap:wrap; justify-content:space-between; font-size:.95rem; margin-top:1rem; color:var(--sl-color-gray-2) }
+    .cli figcaption div { display:grid }
+    .cli figcaption span { grid-area:1/1 }
+    .cli figcaption [aria-hidden=true] { visibility:hidden }
+    @container (max-width: 350px) {
+        .cli .frame { padding:1em .65em }
+        .cli .line { min-height:2.8em }
+        .cli .check { position:static; margin-top:-.5em; margin-bottom:.75em }
+        .cli .title {padding-inline:.6em}
+        .cli .title .replay { display:none }
+        .cli .controls {padding:.5em .2em}
+        .cli button {padding:.4em}
     }
 </style>

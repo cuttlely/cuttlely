@@ -34,6 +34,18 @@ Validation reports five nodes and four connections. Inspection lists their IDs a
 
 ![The CLI reports a Harness with five nodes and four connections.](../images/cli/harness.png)
 
+## Make one change from the ZIP
+
+In the extracted folder, try the included practice patch. It asks the planner to clarify a missing goal or deadline before suggesting a schedule.
+
+```sh
+npx --yes cuttlely@2.4.0 project patch examples/chatflow.json --patch clarify.json --out planner.json
+npx --yes cuttlely@2.4.0 project validate planner.json
+npx --yes cuttlely@2.4.0 project diff examples/chatflow.json planner.json
+```
+
+Look for one change at `/nodes/2/data/inputs/systemMessagePrompt`. The original example stays intact. If you generated the starter with `project setup`, [write the patch yourself](./developer-cli.md#make-a-reviewable-change) or download the ZIP above.
+
 ## Try a change with a coding agent
 
 Open the folder in your coding assistant and give it this task.
@@ -52,6 +64,8 @@ Expect four Chatflow nodes and three connections, and four bound Dashflow cards.
 ![The Dashflow check shows four cards with bound sources.](../images/cli/dashflow.png)
 
 ## Move to a workspace
+
+[Connect to your server and check one project](./connect-cli.md). The walkthrough shows where to find your project ID, which key to request and what a successful check looks like.
 
 Local validation checks the JSON structure. You still need to test the model, credentials, tools and sources on your server. Ask your operator for [scoped CLI project access](../reference/access-keys.md#scoped-cli-projects). Keep keys out of prompts and project files.
 

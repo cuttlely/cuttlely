@@ -1,40 +1,81 @@
-
-const root = document.querySelector('.cli')
-const controls = root.querySelector('.controls')
-const buttons = [...controls.querySelectorAll('button[aria-pressed]')]
-const play = controls.querySelector('.play')
-const frames = [...root.querySelectorAll('.frame')]
-const labels = root.querySelectorAll('figcaption span')
+const root = document.querySelector('figure.cli')
+const play = root.querySelector('.play')
+const progress = root.querySelector('progress')
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
+const buttons = root.querySelectorAll('[aria-pressed]')
+const captions = root.querySelectorAll('figcaption span')
+const examples = [...root.querySelectorAll('.frame')].map((frame, index) => ({
+    frame,
+    button: buttons[index],
+    caption: captions[index],
+    command: frame.querySelector('.line span'),
+    output: frame.querySelector('pre'),
+    parts: [...frame.querySelectorAll('svg g'), ...frame.querySelectorAll('svg path')]
+}))
 let current = 0
 let timer
+let step = progress.max
+let playing = !motion.matches
+let visible = false
+
+function draw() {
+    const { frame, command, output, parts } = examples[current]
+    const line = command.getAttribute('aria-label')
+    const checked = step - line.length - 5
+    if (step <= line.length || step === progress.max) command.textContent = line.slice(0, step)
+    frame.classList.toggle('typing', step < line.length)
+    frame.classList.toggle('checking', checked < parts.length * 4)
+    output.style.visibility = checked < 0 ? 'hidden' : ''
+    parts.forEach((part, i) => part.classList.toggle('pending', checked < i * 4))
+    progress.value = step
+}
+
 function show(index) {
     current = index
-    frames.forEach((frame, i) => {
-        frame.hidden = labels[i].hidden = i !== index
-        buttons[i].setAttribute('aria-pressed', String(i === index))
+    examples.forEach(({frame, caption, button}, i) => {
+        frame.hidden = i !== current
+        caption.setAttribute('aria-hidden', String(i !== current))
+        button.setAttribute('aria-pressed', String(i === current))
     })
+    step = playing ? 0 : progress.max
+    draw()
 }
-function pause() {
+
+function tick() {
+    if (++step >= progress.max) show((current + 1) % examples.length)
+    else draw()
+}
+
+function sync() {
     clearInterval(timer)
-    timer = undefined
-    play.textContent = 'Play'
-    root.classList.remove('playing')
+    play.textContent = playing ? 'Pause' : 'Play'
+    const running = visible && playing && !document.hidden
+    root.querySelector('.shell').classList.toggle('paused', !running)
+    if (running) timer = setInterval(tick, 48)
 }
-function start() {
-    root.classList.add('playing')
-    play.textContent = 'Pause'
-    timer = window.setInterval(() => {
-        if (current === frames.length - 1) pause()
-        else show(current + 1)
-    }, 4600)
-}
-buttons.forEach((button, i) => button.onclick = () => { pause(); show(i) })
+
+examples.forEach(({button}, i) => button.onclick = () => {
+    playing = false
+    sync()
+    show(i)
+})
 play.onclick = () => {
-    if (timer !== undefined) return pause()
-    if (current === frames.length - 1) show(0)
-    start()
+    playing = !playing
+    if (playing && step === progress.max) show(current)
+    sync()
 }
-controls.hidden = false
-motion.addEventListener('change', () => { if (motion.matches) pause() })
-if (!motion.matches) start()
+motion.addEventListener('change', () => {
+    if (motion.matches) {
+        playing = false
+        show(current)
+        sync()
+    }
+})
+document.addEventListener('visibilitychange', sync)
+new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting
+    sync()
+}).observe(root)
+root.querySelector('.controls').hidden = progress.hidden = false
+show(0)
+sync()
