@@ -37,7 +37,9 @@ npx cuttlely@2.3.1 start
 
 ### 개발자용 CLI 미리 보기
 
-이 브랜치에서는 터미널에서 기존 플로우를 실행하고 응답을 스트리밍하거나 Chromata Harness의 실행 상황을 확인할 수 있습니다. [CLI 가이드(영문)](./packages/cli/README.md)는 비공개 Agentflow를 Git에서 편집하고 Anchor로 해당 초안을 검증하는 방법도 안내합니다. Start → Direct Reply부터 시작해 보세요. CLI와 Studio는 동일한 캔버스 JSON을 사용합니다. 비공개 플로우를 만들고 검증한 버전을 게시하려면 호환 서버, PostgreSQL 버전 기록, 승인된 테스트 세트, 게시 전용 키가 필요합니다. 위에서 소개한 런처는 계속 안정 버전을 사용합니다.
+터미널에서 플로우를 실행하고 응답을 스트리밍하거나 Chromata Harness의 실행 과정을 추적할 수 있습니다. 이 브랜치의 빌드에서 `cuttlely project setup --out studio`를 실행하면 코딩 에이전트용 예제, 스키마, 가이드가 생성됩니다. [프로젝트 실습](./docs/how-to/developer-cli.md#check-and-deploy-an-existing-project)에서는 기존 비공개 Chatflow와 Harness, 팀 Dashflow를 대상으로 승인된 모델과 데이터 소스 확인, 초안 테스트, 수정, 검증 후 배포를 다룹니다. 별도의 [Agentflow 튜토리얼](./docs/how-to/developer-cli.md#verify-a-private-agentflow-separately)은 고정된 Direct Reply로 시작합니다.
+
+원격 편집에는 호환되는 서버와 권한 범위가 지정된 키가 필요합니다. 게시하려면 PostgreSQL과 통과한 검사 결과, 별도의 릴리스 키가 필요합니다. 위에서 소개한 런처는 계속 안정 버전을 사용합니다.
 
 **The Anatomy of Intelligence.**
 

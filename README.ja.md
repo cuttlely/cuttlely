@@ -37,7 +37,9 @@ npx cuttlely@2.3.1 start
 
 ### 開発者向け CLI プレビュー
 
-このブランチでは、ターミナルで既存のフローを実行し、回答をストリーミングしたり、Chromata の Harness の実行状況を確認したりできます。[CLI ガイド（英語）](./packages/cli/README.md) では、非公開の Agentflow を Git で編集し、Anchor で下書きを検証する手順も説明しています。まずは Start → Direct Reply をお試しください。CLI と Studio は同じキャンバス JSON を使用します。非公開フローの作成と検証済みの公開には、対応するサーバー、PostgreSQL のバージョン履歴、承認済みテストセット、公開専用キーが必要です。上記の公開済みランチャーは引き続き安定版を使用します。
+ターミナルからフローを実行し、回答をストリーミングしたり、Chromata の Harness の実行を追跡したりできます。このブランチのビルドで `cuttlely project setup --out studio` を実行すると、コーディングエージェント向けの編集可能なサンプル、スキーマ、ガイドが生成されます。[プロジェクトの手順](./docs/how-to/developer-cli.md#check-and-deploy-an-existing-project)では、既存の非公開の Chatflow と Harness、チーム用の Dashflow を対象に、承認済みモデルとデータソースの確認、下書きのテスト、修正、検証後のデプロイを説明します。[Agentflow のチュートリアル](./docs/how-to/developer-cli.md#verify-a-private-agentflow-separately)では、固定の Direct Reply から始めます。
+
+リモートでの編集には、対応するサーバーと権限範囲を限定したキーが必要です。公開には PostgreSQL、テストの合格、公開専用の別のキーが必要です。上記の公開済みランチャーは引き続き安定版を使用します。
 
 **The Anatomy of Intelligence.**
 
