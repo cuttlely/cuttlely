@@ -70,13 +70,23 @@ function retryDelay(value, fallback) {
 // Only documented machine codes can cross the project error boundary. Never
 // relay server messages, tool output, query text or account data into an agent.
 const projectHelp = new Map([
-    ['invalid_binding', 'Choose an approved connection from project discover.'],
+    ['project_name_taken', 'Choose an unused name for a new project. Confirm any earlier creation before submitting another request.'],
+    [
+        'project_request_conflict',
+        'Check the original target and request. Recover only with the same kind, name, definition and request ID.'
+    ],
+    [
+        'project_creation_policy',
+        'Check the creator policy with the operator and use approved nodes, connections and sources from project catalog.'
+    ],
+    ['invalid_binding', 'Choose an approved connection from project catalog for creation or project discover for edits.'],
     ['ambiguous_credential', 'Ask the owner to give the matching credentials unique names.'],
-    ['missing_credential', 'Select the named connection already approved on the Live project.'],
+    ['missing_credential', 'Choose an approved named connection from project catalog for creation or project discover for edits.'],
     ['DASHFLOW_SOURCE_BINDING', 'Preserve the checked source and parameter scope. Review changes in Studio.'],
-    ['DASHFLOW_INVALID_DESIGN', 'Check the design against the approved columns with project discover.'],
+    ['DASHFLOW_INVALID_DESIGN', 'Check approved columns in project catalog for creation or project discover for edits.'],
     ['DASHFLOW_STALE_CHECK', 'Test the current saved dashboard before deployment.'],
     ['DASHFLOW_STALE_REVISION', 'Run project plan again to review the latest dashboard.'],
+    ['DASHFLOW_CREATE_CONFLICT', 'Review the dashboard workspace and choose an unused title.'],
     ['DASHFLOW_STORE_REQUIRED', 'Dashboard projects require the application PostgreSQL store.']
 ])
 
@@ -131,7 +141,7 @@ export function createRemote({ server, key, signal, fetch: fetchImpl = globalThi
             if (response?.ok) return response
             let ms = READ_DELAYS[attempt]
             if (response) {
-                if (path.startsWith('/projects/') && [400, 409, 422].includes(response.status)) {
+                if (path.startsWith('/projects/') && [400, 403, 409, 422].includes(response.status)) {
                     const failure = httpError(response.status, false)
                     const code = (await json(response).catch(() => null))?.code
                     checkAbort(signal)

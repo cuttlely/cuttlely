@@ -19,12 +19,16 @@ import {
     portableSnapshot,
     withChatflowLock
 } from './index'
+import { gateEvaluatorRecord } from './gate'
+import { loadProjectInputs } from './checkInputs'
+import { initialProjectPolicy } from './projectPolicy'
 import { baseRevision } from './plan'
 import { resolveProjectBindings } from './projectDiscovery'
 import { verifyProjectCheck } from './projectChecks'
 import { validateProjectCanvas, parseProjectCanvas } from './projectAuthority'
 import { harnessPublication } from './projectHarness'
 
+const SHELL = '{"nodes":[],"edges":[]}'
 type Action = 'state' | 'plan' | 'draft' | 'publish'
 const operation = { state: 'project:read', plan: 'project:read', draft: 'project:write', publish: 'project:publish' } as const
 const keys = { plan: 'definition', draft: 'definition,expectDraft,expectLive', publish: 'checkId,expectDraft,expectLive' }
@@ -43,21 +47,147 @@ export function assertProjectTarget(flow: ChatFlow, state: FlowVersionState | nu
         (state && (state.chatflowId !== flow.id || state.workspaceId !== flow.workspaceId))
     )
         throw new AppError(404, 'Resource not found.')
-    if (
-        flow.cliUnpublished !== false ||
-        flow.apiAccessMode !== 'private' ||
-        flow.isPublic ||
-        !isDraftsEnabled() ||
-        state?.publishInstantly ||
-        state?.importVerify != null
-    )
+    if (flow.cliUnpublished === true) {
+        if (
+            flow.liveGeneration !== 1 ||
+            flow.flowData !== SHELL ||
+            flow.deployed !== false ||
+            flow.isPublic !== false ||
+            flow.apikeyid ||
+            flow.webhookSecretConfigured ||
+            flow.mcpServerConfig ||
+            flow.chatbotConfig ||
+            flow.apiConfig ||
+            !state?.draftFlowData ||
+            !state.cliDraftPrincipalId ||
+            !state.publishGate ||
+            state.liveSha ||
+            state.publishedDate
+        )
+            throw conflict()
+    } else if (flow.cliUnpublished !== false) throw conflict()
+    if (flow.apiAccessMode !== 'private' || flow.isPublic || !isDraftsEnabled() || state?.publishInstantly || state?.importVerify != null)
         throw new AppError(409, 'Choose an existing private canvas with private API access, drafts enabled and no pending import.')
     if (state?.draftFlowData != null && state.draftBaseHash !== draftBase(flow)) throw conflict()
 }
 
 function status(flow: ChatFlow, state: FlowVersionState | null) {
     const { live, draft } = projectRevisions(flow, state)
-    return { kind: flow.type, id: flow.id, liveRevision: live, draftHash: draft }
+    return { kind: flow.type!, id: flow.id, liveRevision: live, draftHash: draft }
+}
+
+async function candidate(req: Request, manager: EntityManager, flow: ChatFlow, input: unknown, bound: boolean, approvedNodes?: any[]) {
+    const canvas = parseProjectCanvas(input)
+    const resolved = await resolveProjectBindings(req, canvas, { manager, flow, allowBoundIds: bound, approvedNodes })
+    const source = stampNodePack(JSON.stringify(resolved))
+    await validateProjectCanvas(flow, source, approvedNodes)
+    return source
+}
+
+interface Creation {
+    id: string
+    workspaceId: string
+    kind: 'CHATFLOW' | 'HARNESS'
+    name: string
+    definition: unknown
+    principalId: string
+    datasetId: string
+    evaluatorIds: string[]
+    threshold: number
+    liveIncarnation: string
+    stateId: string
+    approvedNodes: any[]
+}
+
+// The coordinator holds the creation lock, checks the principal and writes the
+// grant and receipt in this same transaction. No generic Live save or sync here.
+export async function createFlowProject(manager: EntityManager, req: Request, options: Creation) {
+    if (
+        !manager.queryRunner?.isTransactionActive ||
+        manager.connection.options.type !== 'postgres' ||
+        !isDraftsEnabled() ||
+        !publishCheckEnabled()
+    )
+        throw new AppError(409, 'Private creation requires drafts, Anchor and PostgreSQL.')
+    const { id, workspaceId, kind, name, principalId, datasetId, evaluatorIds, threshold, liveIncarnation, stateId, approvedNodes } =
+        options
+    const flow = Object.assign(new ChatFlow(), {
+        id,
+        workspaceId,
+        liveIncarnation,
+        name,
+        type: kind,
+        flowData: SHELL,
+        apiAccessMode: 'private',
+        cliUnpublished: true,
+        isPublic: false,
+        deployed: false,
+        webhookSecretConfigured: false
+    })
+    const baseDigest = canvasHash(JSON.stringify(parseProjectCanvas(options.definition)))
+    const source = await candidate(req, manager, flow, options.definition, false, approvedNodes)
+    const state = Object.assign(new FlowVersionState(), {
+        id: stateId,
+        workspaceId,
+        chatflowId: id,
+        publishInstantly: false,
+        publishGate: true,
+        publishGateDatasetId: datasetId,
+        publishGateEvaluatorIds: gateEvaluatorRecord({
+            enabled: true,
+            projectOnly: kind === 'HARNESS',
+            datasetId,
+            evaluatorIds,
+            threshold
+        }),
+        publishGateThreshold: threshold,
+        cliDraftPrincipalId: principalId,
+        draftFlowData: source,
+        draftBaseHash: draftBase(flow),
+        draftUpdatedDate: new Date()
+    })
+    await loadProjectInputs(manager, workspaceId, id, {}, datasetId, evaluatorIds, true)
+    await manager.getRepository(ChatFlow).insert(flow)
+    await manager.getRepository(FlowVersionState).insert(state)
+    const current = await portableSnapshot(workspaceId, id, manager)
+    assertProjectTarget(current.flow, current.state, kind)
+    if (
+        current.flow.liveIncarnation !== liveIncarnation ||
+        current.state?.id !== stateId ||
+        current.state.draftGeneration !== 1 ||
+        current.state.draftFlowData !== source ||
+        current.state.cliDraftPrincipalId !== principalId
+    )
+        throw conflict()
+    return { ...status(current.flow, current.state), name, liveIncarnation, baseDigest, liveChanged: false }
+}
+
+// A request can be retried only for the original private draft, even if someone
+// later restores the same bytes under the same name.
+export async function initialFlowState(
+    manager: EntityManager,
+    workspaceId: string,
+    principalId: string,
+    id: string,
+    liveIncarnation: string,
+    stateId: string
+) {
+    const { flow, state } = await portableSnapshot(workspaceId, id, manager).catch((error) => {
+        if (error instanceof AppError && error.statusCode === 404) throw conflict()
+        throw error
+    })
+    if (
+        !flow.cliUnpublished ||
+        flow.liveIncarnation !== liveIncarnation ||
+        state?.id !== stateId ||
+        state.draftGeneration !== 1 ||
+        state.cliDraftPrincipalId !== principalId
+    )
+        throw conflict()
+    const policy = await initialProjectPolicy(manager, flow, state)
+    assertProjectTarget(flow, state, flow.type!)
+    if (policy.principalId !== principalId) throw conflict()
+    return { ...status(flow, state), name: flow.name, liveIncarnation, liveChanged: false }
 }
 
 function readRequest(req: Request, action: Action) {
@@ -117,6 +247,7 @@ async function save(req: Request, manager: EntityManager, flow: ChatFlow, state:
     )
         throw conflict()
     assertProjectTarget(next.flow, next.state, flow.type!)
+    if (next.flow.cliUnpublished) await initialProjectPolicy(manager, next.flow, next.state)
     return status(next.flow, next.state)
 }
 
@@ -143,20 +274,14 @@ export async function flowProject(req: Request, action: Action) {
                 (current.liveRevision !== body.expectLive || current.draftHash !== body.expectDraft)
             )
                 throw conflict()
-            return { flow, state, principal, current }
+            const policy = flow.cliUnpublished ? await initialProjectPolicy(manager, flow, state) : undefined
+            return { flow, state, principal, current, policy }
         }
-        const { flow, state, principal, current } = await snapshot()
+        const { flow, state, principal, current, policy } = await snapshot()
         if (action === 'state') return current
-        const candidate = async (input: unknown, bound: boolean) => {
-            const canvas = parseProjectCanvas(input)
-            const resolved = await resolveProjectBindings(req, canvas, { manager, flow, allowBoundIds: bound })
-            const source = stampNodePack(JSON.stringify(resolved))
-            await validateProjectCanvas(flow, source)
-            return source
-        }
         if (action !== 'publish') {
             const baseDigest = canvasHash(JSON.stringify(parseProjectCanvas(body.definition)))
-            const source = await candidate(body.definition, false)
+            const source = await candidate(req, manager, flow, body.definition, false, policy?.nodes)
             const changed = !isDeepStrictEqual(JSON.parse(source), parseProjectCanvas(JSON.parse(state?.draftFlowData ?? flow.flowData)))
             if (action === 'plan') return { ...current, changed, baseDigest, readOnly: true }
             const after = await save(req, manager, flow, state, source, principal)
@@ -168,7 +293,7 @@ export async function flowProject(req: Request, action: Action) {
             throw conflict()
         const source = state.draftFlowData
         const verify = async () => {
-            if ((await candidate(JSON.parse(source), true)) !== source) throw conflict()
+            if ((await candidate(req, manager, flow, JSON.parse(source), true, policy?.nodes)) !== source) throw conflict()
             const checker = await verifyProjectCheck(
                 manager,
                 flow,
@@ -181,7 +306,7 @@ export async function flowProject(req: Request, action: Action) {
             await recheckProjectContributor(manager, flow, checker, 'project:check', principal)
         }
         await verify()
-        const proposed = { ...flow, flowData: source }
+        const proposed = { ...flow, flowData: source, cliUnpublished: false }
         history = await stageProjectPublication(manager, proposed, current.draftHash, {
             id: principal,
             name: 'Cuttlely release principal'
@@ -189,7 +314,12 @@ export async function flowProject(req: Request, action: Action) {
             throw new AppError(409, 'Could not verify a recoverable history entry for this project.')
         })
         const latest = await snapshot()
-        if (latest.principal !== principal || latest.state?.publishGateResult !== state.publishGateResult) throw conflict()
+        if (
+            latest.principal !== principal ||
+            latest.policy?.policyHash !== policy?.policyHash ||
+            latest.state?.publishGateResult !== state.publishGateResult
+        )
+            throw conflict()
         await verify()
         const written = await manager.getRepository(ChatFlow).update(
             {
@@ -198,9 +328,9 @@ export async function flowProject(req: Request, action: Action) {
                 liveGeneration: flow.liveGeneration,
                 liveIncarnation: flow.liveIncarnation,
                 apiAccessMode: 'private',
-                cliUnpublished: false
+                cliUnpublished: flow.cliUnpublished
             },
-            { flowData: source }
+            { flowData: source, cliUnpublished: false }
         )
         if (written.affected !== 1) throw conflict()
         const cleared = await manager.getRepository(FlowVersionState).update(
@@ -217,6 +347,7 @@ export async function flowProject(req: Request, action: Action) {
         if (cleared.affected !== 1) throw conflict()
         const next = await portableSnapshot(workspaceId, id, manager)
         if (
+            next.flow.cliUnpublished !== false ||
             next.flow.flowData !== source ||
             next.flow.liveGeneration !== flow.liveGeneration! + 1 ||
             !next.state ||
@@ -225,7 +356,7 @@ export async function flowProject(req: Request, action: Action) {
             next.state.draftGeneration !== state.draftGeneration! + 1
         )
             throw conflict()
-        if (kind === 'HARNESS') await roster.sync(proposed, principal)
+        if (kind === 'HARNESS') await roster.sync(proposed, principal, flow.cliUnpublished)
         return {
             ...status(next.flow, next.state),
             checkId: body.checkId,

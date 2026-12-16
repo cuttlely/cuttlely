@@ -69,3 +69,33 @@ it('does not inherit project rights from legacy or wildcard keys', () => {
     expect(authoringConflict(read, [{ resourceType: 'HARNESS_REF', resourceId: 'H' }])).toBeTruthy()
     expect(authoringConflict(parsePolicy({ scopes: ['project:publish', 'project:read'] }), [dashboard])).toBeUndefined()
 })
+
+it.each(['chatflow', 'harness', 'dashflow'])('limits project creation to an explicit %s author and tester', (kind) => {
+    const scopes = ['project:create:' + kind, 'project:read', 'project:write', 'project:check']
+    const policy = parsePolicy({ scopes })
+    const references = kind === 'dashflow' ? [{ resourceType: 'HARNESS_REF' as const, resourceId: 'h' }] : []
+    const permissions =
+        kind === 'dashflow'
+            ? ['chatflows:view', 'dashflows:design']
+            : ['chatflows:create', 'chatflows:view', 'chatflows:update', 'datasets:view', 'evaluators:view']
+    expect(missingPolicyPermissions(policy, permissions, references)).toEqual([])
+    expect(references).toHaveLength(kind === 'dashflow' ? 1 : 0)
+    expect(missingPolicyPermissions(policy, permissions.slice(1), references).length).toBeGreaterThan(0)
+    for (const extra of [
+        'project:publish',
+        'draft:write',
+        'api:read',
+        'predict',
+        'project:trace',
+        kind === 'dashflow' ? 'project:create:harness' : 'project:create:dashflow'
+    ]) {
+        expect(authoringConflict(parsePolicy({ scopes: [...scopes, extra] }), references)).toBeTruthy()
+    }
+    expect(authoringConflict(parsePolicy({ scopes: scopes.slice(0, -1) }), references)).toBeTruthy()
+    for (const patch of [{ allResources: true }, { legacy: true }]) {
+        expect(authoringConflict({ ...policy, ...patch }, references)).toBeTruthy()
+        expect(readPolicy({ ...policy, ...patch }).scopes).toEqual([])
+    }
+    expect(authoringConflict(policy, [{ resourceType: kind === 'dashflow' ? 'CHATFLOW' : 'DASHFLOW', resourceId: 'foreign' }])).toBeTruthy()
+    if (kind === 'dashflow') expect(authoringConflict(policy, [])).toBeTruthy()
+})

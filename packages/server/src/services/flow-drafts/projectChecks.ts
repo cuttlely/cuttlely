@@ -14,6 +14,7 @@ import { postProcessHash, projectEvaluatorIds, readEvaluatorIdList } from './gat
 import { assertProjectTarget, projectRevisions } from './projectFlow'
 import { validateProjectCanvas } from './projectAuthority'
 import { projectDependencyHash } from './projectDiscovery'
+import { initialProjectPolicy } from './projectPolicy'
 
 type ChatFlow = Awaited<ReturnType<typeof portableSnapshot>>['flow']
 const stale = () => new AppError(409, 'The draft, Live revision, approved sources or Anchor tests changed. Plan and check again.')
@@ -110,8 +111,28 @@ async function evidence(
     const workspaceId = flow.workspaceId
     const draftHash = revisions.draft
     const liveRevision = revisions.live
-    const dependency = await projectDependencyHash(req, JSON.parse(state.draftFlowData), manager, flow)
-    const liveDependency = await projectDependencyHash(req, JSON.parse(flow.flowData), manager, flow)
+    // The operator grant, not the empty Live graph, is the first draft's authority.
+    // Re-read it while locked on every admission, replay, settlement and publication.
+    const firstPublication = flow.cliUnpublished === true
+    const baseline = firstPublication ? await initialProjectPolicy(manager, flow, state) : undefined
+    if (firstPublication) {
+        if (
+            !baseline ||
+            !baseline.nodes.length ||
+            !baseline.policyHash ||
+            baseline.workspaceId !== workspaceId ||
+            baseline.kind !== flow.type ||
+            baseline.datasetId !== datasetId ||
+            baseline.threshold !== threshold ||
+            JSON.stringify(baseline.evaluatorIds) !== JSON.stringify(evaluatorIds) ||
+            flow.deployed !== false ||
+            flow.flowData !== '{"nodes":[],"edges":[]}'
+        )
+            throw stale()
+        await validateProjectCanvas(flow, state.draftFlowData, baseline.nodes)
+    }
+    const dependency = await projectDependencyHash(req, JSON.parse(state.draftFlowData), manager, flow, baseline?.nodes)
+    const liveDependency = firstPublication ? null : await projectDependencyHash(req, JSON.parse(flow.flowData), manager, flow)
     const harnessIds = accessContext(req)?.routeAdmission?.harnessIds ?? {}
     const { contentHash, versions, total } = await loadProjectInputs(
         manager,
@@ -131,6 +152,8 @@ async function evidence(
         draftHash,
         dependency,
         liveDependency,
+        firstPublication,
+        baseline?.policyHash,
         datasetId,
         evaluatorIds,
         threshold,
@@ -138,7 +161,7 @@ async function evidence(
         contentHash,
         versions
     ])
-    return { stamp, datasetId, evaluatorIds, threshold, contentHash, draftHash, liveRevision, total }
+    return { stamp, datasetId, evaluatorIds, threshold, contentHash, draftHash, liveRevision, total, firstPublication }
 }
 type Evidence = Awaited<ReturnType<typeof evidence>>
 
@@ -163,7 +186,7 @@ function score(result: PortableGateResult, cases: CheckCase[], input: Evidence):
             side?.scores?.length === evaluatorIds.length && evaluatorIds.every((id) => side.scores?.some((s) => s.id === id))
         let code: Failure['code'] | undefined
         if (row.draft?.error || row.live?.error) code = 'replay_error'
-        else if (!covered(row.draft) || !covered(row.live)) code = 'check_incomplete'
+        else if (!covered(row.draft) || (input.firstPublication ? row.live != null : !covered(row.live))) code = 'check_incomplete'
         else if (row.live?.scores?.some((s) => s.result === 'Error') || scores?.some((s) => s.result === 'Error')) code = 'evaluation_error'
         else if (scores?.some((s) => s.result === 'Fail')) code = 'evaluation_failed'
         if (code) verdict.failures.push({ caseIndex, code })
@@ -258,7 +281,7 @@ export async function flowProjectCheck(req: Request, action: 'checks' | 'check')
         if (start) {
             assertProjectTarget(flow, state, kind.toUpperCase())
             if (!state.draftFlowData || !state.cliDraftPrincipalId) throw stale()
-            await validateProjectCanvas(flow, state.draftFlowData)
+            if (!flow.cliUnpublished) await validateProjectCanvas(flow, state.draftFlowData)
         } else {
             const current = claimFor(state)
             if (!current || current.owner !== owner || current.checkId !== req.params.checkId) throw notFound()
@@ -296,6 +319,7 @@ export async function flowProjectCheck(req: Request, action: 'checks' | 'check')
                 },
                 project: {
                     project: true,
+                    firstPublication: input.firstPublication,
                     draftHash: input.draftHash,
                     contentHash: input.contentHash,
                     datasetId: input.datasetId,

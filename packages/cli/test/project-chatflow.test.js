@@ -150,3 +150,12 @@ test('Agentflow nodes and malformed endpoints return validation issues', () => {
         }
     }
 })
+
+test('a single approved Harness profile is a valid Chatflow without exposing the private Harness name', () => {
+    const card = components('CHATFLOW').find((node) => node.name === 'harness').example
+    card.data.approvedProfile = card.id
+    const value = { nodes: [card], edges: [] }
+    assert.equal(card.data.inputs.harnessName, '')
+    assert.deepEqual(validateSecrets(value), [])
+    assert.deepEqual(validate(value), [])
+})

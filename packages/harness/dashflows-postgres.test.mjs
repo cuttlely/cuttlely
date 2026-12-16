@@ -1090,3 +1090,47 @@ pgTest('project receipts share the dashboard transaction, require connection aff
         delete pg.source.ownsConnection
     }
 })
+
+pgTest('new CLI team drafts roll back with their grant and concurrent creators cannot reuse one workspace title', async () => {
+    await init(tempFile(), capture().log)
+    const store = dashStore()
+    const connection = {}
+    pg.source.ownsConnection = (candidate) => candidate === connection
+    const create = (workspace, definition, rollback = false) =>
+        pg.source.transaction(async (tx) => {
+            const manager = {
+                connection,
+                queryRunner: { isTransactionActive: true, query: async (sql, args) => ({ records: await tx.query(sql, args) }) }
+            }
+            const row = await store.createProject(manager, workspace, 'creator-key', definition)
+            const locked = await store.lockProject(manager, row.id, workspace)
+            assert.equal(locked.owner, 'creator-key')
+            assert.equal(locked.row.lastEditor, 'creator-key')
+            assert.equal(locked.row.published, false)
+            assert.equal(locked.row.publicToken, null)
+            assert.equal(locked.row.snapshot, null)
+            assert.equal(locked.row.nextRefresh, null)
+            if (rollback) throw new Error('grant failed')
+            return row
+        })
+    try {
+        const definition = onDemand('New team draft')
+        await assert.rejects(create('team', definition, true), /grant failed/)
+        assert.equal((await pgRows('dash_flow')).length, 0)
+        for (const invalid of [
+            weekly('Weekly'),
+            { ...definition, visibility: 'personal' },
+            { ...definition, refreshOnOpenSeconds: 3600 },
+            { ...definition, cards: [] }
+        ]) {
+            await assert.rejects(create('team', invalid))
+        }
+        const pair = await Promise.allSettled([create('team', definition), create('team', onDemand('  new TEAM draft  '))])
+        assert.equal(pair.filter((result) => result.status === 'fulfilled').length, 1)
+        assert.equal(pair.find((result) => result.status === 'rejected').reason.status, 409)
+        await create('other', definition)
+        assert.equal((await pgRows('dash_flow')).length, 2)
+    } finally {
+        delete pg.source.ownsConnection
+    }
+})

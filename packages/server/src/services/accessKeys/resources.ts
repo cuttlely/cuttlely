@@ -1,13 +1,45 @@
-import type { DataSource } from 'typeorm'
+import type { DataSource, EntityManager } from 'typeorm'
 import { AccessKeyUnavailableError, isMissingAccessResource } from './errors'
 import { ApiKey } from '../../database/entities/ApiKey'
 import { ApiKeyResource } from '../../database/entities/ApiKeyResource'
+import { CliFlowRequest } from '../../database/entities/CliFlowRequest'
 import { ChatFlow } from '../../database/entities/ChatFlow'
 import { accessData } from './data'
 import { principalActive } from './credentials'
 import { accessRollout } from './rollout'
 
-export { ChatFlow }
+export { ChatFlow, CliFlowRequest }
+
+/** The shell flag alone cannot authorize a target. Require the server receipt for this exact incarnation. */
+export async function markedProjectShell(data: DataSource | EntityManager, flow: ChatFlow, locked = false) {
+    if (
+        !flow.cliUnpublished ||
+        flow.deployed !== false ||
+        flow.isPublic ||
+        flow.apiAccessMode !== 'private' ||
+        (flow.type !== 'CHATFLOW' && flow.type !== 'HARNESS')
+    )
+        return false
+    const lock = locked ? { mode: 'pessimistic_read' as const } : undefined
+    const current = await data.getRepository(ChatFlow).findOne({
+        select: { liveIncarnation: true },
+        where: {
+            id: flow.id,
+            type: flow.type,
+            workspaceId: flow.workspaceId,
+            cliUnpublished: true,
+            deployed: false,
+            apiAccessMode: 'private',
+            isPublic: false
+        },
+        lock
+    })
+    if (!current?.liveIncarnation || (flow.liveIncarnation && flow.liveIncarnation !== current.liveIncarnation)) return false
+    return data.getRepository(CliFlowRequest).findOne({
+        where: { operation: flow.type, flowId: flow.id, workspaceId: flow.workspaceId, liveIncarnation: current.liveIncarnation },
+        lock
+    })
+}
 
 /** Retain stable identities at admission, including Harness cards called by another Harness. */
 export async function keyHarnessIds(key: ApiKey, forRun = true, dataSource?: DataSource): Promise<Record<string, string>> {

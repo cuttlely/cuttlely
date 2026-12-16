@@ -1,4 +1,4 @@
-import AccessPolicyEditor, { creatorScopes, creatorPolicy, newAccessPolicy } from './AccessPolicyEditor'
+import AccessPolicyEditor, { creatorScopes, creatorPolicy, projectCreator, newAccessPolicy } from './AccessPolicyEditor'
 import { accessKeyExamples } from './endpointAccess'
 import { closeSnackbar as closeSnackbarAction, enqueueSnackbar as enqueueSnackbarAction } from '@/store/actions'
 import PropTypes from 'prop-types'
@@ -487,8 +487,10 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
         }
     }
 
+    const createKind = projectCreator(policy)
     const checkDisabled = () => {
-        const needsResource = !resources.length && !policy.allResources && !creatorPolicy(policy)
+        if (createKind === 'dashflow' && !resources.some((r) => r.resourceType === 'HARNESS_REF')) return true
+        const needsResource = !resources.length && !policy.allResources && !creatorPolicy(policy) && !createKind
         if (busy || (dialogProps.type === 'ADD' && (!policy.scopes.length || needsResource))) return true
         if (!keyName || keyName === '') {
             return true
@@ -589,6 +591,13 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
                             <Alert severity='info'>
                                 Give your server operator this principal ID to configure CUTTLELY_CLI_CREATORS with the workspace and
                                 approved test settings. Keep the secret above private. Principal ID <code>{createdPrincipal}</code>
+                            </Alert>
+                        )}
+                        {createKind && createKind !== 'dashflow' && createdPrincipal && (
+                            <Alert severity='info'>
+                                Give your operator this principal ID to approve the components and Anchor checks in
+                                CUTTLELY_PROJECT_CREATORS or CUTTLELY_PROJECT_CREATORS_FILE. Keep the secret private. Principal ID{' '}
+                                <code>{createdPrincipal}</code>
                             </Alert>
                         )}
                         {examples && (

@@ -346,3 +346,36 @@ it('requires a team dashboard grant and a separate private Harness reference wit
         mockOpenDashStore.mockImplementation(original)
     }
 })
+
+it.each(['chatflow', 'harness', 'dashflow'])('validates a %s creator before any direct target exists', async (kind) => {
+    process.env.INBOUND_ACCESS_V2 = 'on'
+    const permissions =
+        kind === 'dashflow'
+            ? ['chatflows:view', 'dashflows:design']
+            : ['chatflows:create', 'chatflows:view', 'chatflows:update', 'datasets:view', 'evaluators:view']
+    const references = kind === 'dashflow' ? [{ resourceType: 'HARNESS_REF', resourceId: 'team' }] : []
+    const scopes = ['project:create:' + kind, 'project:read', 'project:write', 'project:check']
+    const body = { keyName: 'create', permissions, resources: references, accessPolicy: { scopes } }
+    mockGrants = [{ id: 'team', type: 'HARNESS', name: 'Team', workspaceId: 'workspace', apiAccessMode: 'private', flowData: '{}' }]
+    const before = [...mockActorPermissions]
+    permissions.forEach((p) => mockActorPermissions.add(p))
+    try {
+        expect((await request(app).get('/keys/options')).body.scopes).toContain(scopes[0])
+        const valid = (await request(app).post('/keys/validate').send(body)).body
+        expect(valid).toMatchObject({ valid: true, suggested: { resources: references, permissions } })
+        if (kind === 'dashflow')
+            expect(
+                (
+                    await request(app)
+                        .post('/keys/validate')
+                        .send({ ...body, resources: [] })
+                ).body
+            ).toMatchObject({ valid: false, canFix: false })
+        mockActorPermissions.delete(kind === 'dashflow' ? 'dashflows:design' : 'chatflows:create')
+        expect((await request(app).post('/keys').send(body)).status).toBe(403)
+        expect(mockTransaction).not.toHaveBeenCalled()
+    } finally {
+        mockActorPermissions.clear()
+        before.forEach((p) => mockActorPermissions.add(p))
+    }
+})

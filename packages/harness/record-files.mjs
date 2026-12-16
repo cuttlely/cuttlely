@@ -77,7 +77,9 @@ export function writeRecord(entry, content, previous) {
     if (!harnessUsesPostgres()) {
         const location = localFile(entry)
         fs.mkdirSync(path.dirname(location), { recursive: true })
-        withRegularFile(location, O_WRONLY | O_CREAT, (fd) => {
+        // An explicit absent snapshot is a creation precondition, just as
+        // INSERT ... ON CONFLICT below is for a shared PostgreSQL store.
+        withRegularFile(location, O_WRONLY | O_CREAT | (previous === null ? O_EXCL : 0), (fd) => {
             fs.ftruncateSync(fd, 0)
             fs.writeFileSync(fd, content)
         })

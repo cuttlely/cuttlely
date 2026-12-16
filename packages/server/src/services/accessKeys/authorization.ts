@@ -20,6 +20,8 @@ import {
     authoringConflict,
     callerPolicyAllows,
     isDraftOperation,
+    creatorTarget,
+    isProjectCreation,
     isProjectOperation,
     operationAppliesTo,
     Operation,
@@ -144,12 +146,15 @@ async function checkKey(
     if (key.workspaceId !== workspaceId) throw new AccessKeyAuthenticationError()
     const policy = key.accessPolicy ? readPolicy(key.accessPolicy) : undefined
     if (!policy) throw new AccessKeyPolicyError('Access policy unavailable. Run database migrations.')
+    const creationTarget = creatorTarget(policy)
     // Existing callers may enumerate every operation. These combinations restrict only CLI authoring.
     if (
         isProjectOperation(operation) &&
-        (!resource ||
-            resource.resourceType === 'HARNESS_REF' ||
-            !operationAppliesTo(operation, resource) ||
+        ((isProjectCreation(operation)
+            ? resource !== undefined
+            : !resource ||
+              !operationAppliesTo(operation, resource) ||
+              (creationTarget && resource.resourceType !== creationTarget.resourceType)) ||
             !key.ownerUserId ||
             policy.legacy ||
             policy.allResources)

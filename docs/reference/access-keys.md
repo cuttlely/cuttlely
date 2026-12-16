@@ -110,7 +110,25 @@ These operations grant no prediction, sharing, Studio publication or bulk import
 
 ### Scoped CLI projects
 
-Choose **Configure CLI project access** in the key editor. Under **Advanced**, grant only the operations, exact targets and permissions the key needs. Project operations require a named key owner with current access and enforced scoped keys. Legacy keys and **All resources** cannot use them. The routes below are relative to `/api/v1/projects/:kind/:id`. Use the lowercase kind `chatflow`, `harness` or `dashflow` and the existing target UUID in this workspace.
+Choose **Configure CLI project access** in the key editor. Under **Advanced**, grant only the operations, exact targets and permissions the key needs. Project operations require a named key owner with current access and enforced scoped keys. Legacy keys and **All resources** cannot use them. Use the lowercase kind `chatflow`, `harness` or `dashflow`.
+
+#### Create a private project
+
+Select one creation scope and exactly `project:read`, `project:write` and `project:check`. This enables `GET /api/v1/projects/:kind/catalog` and `POST /api/v1/projects/:kind/create` for the chosen kind. Creation requires PostgreSQL. No existing target is required.
+
+| Creation scope            | Required workspace permissions                                                               | Before creation                                                          |
+| ------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `project:create:chatflow` | `chatflows:create`, `chatflows:view`, `chatflows:update`, `datasets:view`, `evaluators:view` | Configure operator approval and Anchor checks.                           |
+| `project:create:harness`  | Same as Chatflow creation                                                                    | Configure operator approval and Anchor checks.                           |
+| `project:create:dashflow` | `chatflows:view`, `dashflows:design`                                                         | Select a published private backing Harness under **Harness references**. |
+
+For Chatflows and Harnesses, give the operator the key's principal ID. Keep the bearer secret private. The operator approves the workspace, principal, components, dataset, evaluators and threshold through `CUTTLELY_PROJECT_CREATORS` or `CUTTLELY_PROJECT_CREATORS_FILE`. Include grants for any nested Harness references. If approval changes, review the project before trying again.
+
+A successful creation records an exact resource grant for the new private draft. Use a separate publisher key to release it. An unpublished Chatflow or Harness is eligible for project operations only with a matching creation record. An unpublished Harness cannot back other projects.
+
+#### Work with a specific project
+
+The following routes are relative to `/api/v1/projects/:kind/:id`. Use the target UUID in this workspace.
 
 | Request                                      | Scope             | Chatflow or Harness permissions                                    | Dashflow permissions                      |
 | -------------------------------------------- | ----------------- | ------------------------------------------------------------------ | ----------------------------------------- |

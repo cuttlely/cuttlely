@@ -2,6 +2,17 @@ import PropTypes from 'prop-types'
 import { useEffect, useState } from 'react'
 import { Alert, Box, Button, Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography } from '@mui/material'
 
+export const projectCreator = (policy) => {
+    const scope = policy.scopes.find((op) => op.startsWith('project:create:'))
+    if (
+        !scope ||
+        policy.allResources ||
+        policy.scopes.length !== 4 ||
+        !['project:read', 'project:write', 'project:check'].every((op) => policy.scopes.includes(op))
+    )
+        return null
+    return scope.slice('project:create:'.length)
+}
 export const creatorScopes = ['flow:create', 'api:read', 'draft:write', 'draft:check']
 export const creatorPolicy = (policy) =>
     !policy.allResources && policy.scopes.length === creatorScopes.length && creatorScopes.every((scope) => policy.scopes.includes(scope))
@@ -41,6 +52,8 @@ export default function AccessPolicyEditor({
         })
     }, [expiresAt])
     const project = policy.scopes.some((scope) => scope.startsWith('project:'))
+    const createKind = projectCreator(policy)
+    const creating = policy.scopes.find((scope) => scope.startsWith('project:create:'))
     const choices = [...(options.resources || []), ...(options.harnessReferences || [])]
     const types = project ? ['CHATFLOW', 'HARNESS', 'DASHFLOW', 'HARNESS_REF'] : ['CHATFLOW', 'AGENTFLOW', 'HARNESS', 'DASHFLOW']
     if (!project && resources.some((r) => r.resourceType === 'HARNESS_REF')) types.push('HARNESS_REF')
@@ -184,6 +197,15 @@ export default function AccessPolicyEditor({
                     harness:read and harness:run.
                 </Alert>
             )}
+            {creating && (
+                <Alert severity='info'>
+                    Choose one creation scope with exactly project:read, project:write and project:check. The key receives access to each
+                    new private project it creates. Publication requires an independent key.{' '}
+                    {creating === 'project:create:dashflow'
+                        ? 'Select a published private Harness under Harness references. You can start without an existing dashboard.'
+                        : 'You can start without an existing project. Your operator must approve the components and tests for this key.'}
+                </Alert>
+            )}
             {options.canGrantAll && (!project || policy.allResources) && (
                 <FormControlLabel
                     control={
@@ -230,7 +252,14 @@ export default function AccessPolicyEditor({
                                             control={
                                                 <Checkbox
                                                     checked={selected}
-                                                    disabled={project && !selected && r.projectUnavailable === true}
+                                                    disabled={
+                                                        project &&
+                                                        !selected &&
+                                                        (r.projectUnavailable === true ||
+                                                            (!!creating &&
+                                                                type !== 'HARNESS_REF' &&
+                                                                creating !== 'project:create:' + type.toLowerCase()))
+                                                    }
                                                     onChange={() =>
                                                         setResources(
                                                             selected
@@ -306,12 +335,20 @@ export default function AccessPolicyEditor({
                 onChange={(e) => update('ips', e.target.value.split('\n'))}
                 helperText='Empty list allows any IP. Uses the server’s trusted proxy configuration.'
             />
-            <Alert severity={policy.allResources || resources.length || creatorPolicy(policy) ? 'info' : 'warning'}>
+            <Alert
+                severity={
+                    policy.allResources || resources.length || creatorPolicy(policy) || (createKind && createKind !== 'dashflow')
+                        ? 'info'
+                        : 'warning'
+                }
+            >
                 Policy preview: {policy.scopes.length} operations;{' '}
                 {policy.allResources ? 'all current and future resources in this workspace' : `${resources.length} selected resources`};{' '}
                 {expiresAt ? `expires ${expiresAt}` : 'no expiry'}.{' '}
                 {creatorPolicy(policy)
                     ? 'Your server operator must approve this key before it can create private Agentflows.'
+                    : createKind && createKind !== 'dashflow'
+                    ? 'Each new project gets an exact grant when it is created.'
                     : policy.scopes.length === 0 || (!policy.allResources && resources.length === 0)
                     ? 'This key cannot execute requests yet.'
                     : 'Each request must also pass workspace permissions and caller restrictions.'}

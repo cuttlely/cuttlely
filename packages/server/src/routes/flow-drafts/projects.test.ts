@@ -104,3 +104,37 @@ it('preserves quota responses and strips provider details', async () => {
     const failed = await api('project:read').get(path('state')).expect(500)
     expect(failed.text).not.toContain('provider secret')
 })
+
+jest.mock('../../services/flow-drafts/projectCreate', () => ({
+    projectCreate: (req: any, action: string) => mockAdapter('creator', action, req.params)
+}))
+it.each(['chatflow', 'harness', 'dashflow'])('binds pre-target routes to the dedicated %s grant only', async (kind) => {
+    const operation = 'project:create:' + kind
+    const bare = { grant: { resource: undefined } }
+    const base = '/api/v1/projects/' + kind
+    await api(operation)
+        .post(base + '/create')
+        .expect(403)
+    await api('project:write', '', bare)
+        .post(base + '/create')
+        .expect(403)
+    await api('project:create:' + (kind === 'chatflow' ? 'harness' : 'chatflow'), '', bare)
+        .get(base + '/catalog')
+        .expect(403)
+    await api(operation, '', bare)
+        .get(base + '/catalog?team=other')
+        .expect(400)
+    expect(mockCharge).not.toHaveBeenCalled()
+    await api(operation, '', bare)
+        .get(base + '/catalog')
+        .expect(200)
+    await api(operation, '', bare)
+        .post(base + '/create')
+        .send({})
+        .expect(200)
+    expect(mockCharge).toHaveBeenCalledTimes(2)
+    expect(mockAdapter.mock.calls).toEqual([
+        ['creator', 'catalog', { kind }],
+        ['creator', 'create', { kind }]
+    ])
+})

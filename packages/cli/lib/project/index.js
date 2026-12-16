@@ -3,6 +3,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { checkJson, readLocalText, writeExclusive } from '../canvas.js'
 import { CliError } from '../remote.js'
+import { starter } from './starter.js'
 import { components } from './components.js'
 import { untrustQueries } from './approvals.js'
 import { diff, patch } from './edits.js'
@@ -249,7 +250,10 @@ export async function project(ctx) {
     if (requested && !Object.hasOwn(formats, requested)) invalid('Choose CHATFLOW, HARNESS or DASHFLOW.')
     if (command === 'project diagnose') return diagnose(await load(args[0]))
     if (command === 'project setup') return setup(flags.out)
-    if (command === 'project init') return save(formats[requested].template, requested, flags.out)
+    if (command === 'project init') {
+        const value = await starter(requested, formats[requested], flags, load)
+        return save(value, requested, flags.out)
+    }
     if (command === 'project schema') {
         await writeExclusive(flags.out, await packagedSchema(requested))
         return { kind: requested, path: flags.out }

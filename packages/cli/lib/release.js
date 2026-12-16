@@ -9,7 +9,7 @@ const commit = (value) => typeof value === 'string' && /^[a-f0-9]{40}$/.test(val
 const digest = (value) => createHash('sha256').update(value).digest('hex')
 
 // Never replay a write. Distinguish refusal from an unreadable or missing receipt.
-async function postOnce(ctx, path, body, accept, unconfirmed) {
+export async function postOnce(ctx, path, body, accept, unconfirmed) {
     let response, row
     try {
         response = await ctx.request(path, { body })
@@ -23,15 +23,32 @@ async function postOnce(ctx, path, body, accept, unconfirmed) {
     return accept(row, response.status) ?? unconfirmed(response.status)
 }
 
+export function creationIdentity(flags) {
+    const name = flags.name
+    if (!uuid(flags['request-id'])) throw new CliError('usage', 'Use a stable UUID for --request-id.')
+    if (!/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,79}$/.test(name) || name !== name.trim())
+        throw new CliError(
+            'usage',
+            'Use up to 80 letters, digits, spaces, periods, underscores or hyphens. Start with a letter or digit and omit trailing spaces.'
+        )
+    return { name, requestId: flags['request-id'].toLowerCase() }
+}
+
+export function creationUnconfirmed(status, data) {
+    throw new CliError(
+        'creation_unconfirmed',
+        'Creation could not be confirmed. Recover with identical inputs and the same --request-id. Do not choose a new ID.',
+        2,
+        { status, retryable: false, data }
+    )
+}
+
 async function create(ctx) {
     const { args, flags } = ctx
     const operation = ctx.command === 'flow import' ? 'import' : 'create'
-    const { kind, name } = flags
-    if (kind !== 'AGENTFLOW' || !uuid(flags['request-id']))
-        throw new CliError('usage', 'Use --kind AGENTFLOW and a stable UUID for --request-id.')
-    if (!/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,79}$/.test(name) || name !== name.trim())
-        throw new CliError('usage', 'Use a plain name of up to 80 characters starting with a letter or digit.')
-    const requestId = flags['request-id'].toLowerCase()
+    const { kind } = flags
+    if (kind !== 'AGENTFLOW') throw new CliError('usage', 'Use --kind AGENTFLOW and a stable UUID for --request-id.')
+    const { name, requestId } = creationIdentity(flags)
     const body = { operation, kind, name, requestId }
     if (operation === 'import') body.flowData = JSON.stringify(await readCanvas(args[0]))
     const draftHash = operation === 'import' ? digest(body.flowData) : null
@@ -54,14 +71,7 @@ async function create(ctx) {
                 return
             return { flowId: row.flowId, kind, name, requestId, operation, liveRevision: row.liveRevision, draftHash, liveChanged: false }
         },
-        (status) => {
-            throw new CliError(
-                'creation_unconfirmed',
-                'Creation could not be confirmed. Recover with identical inputs and the same --request-id. Do not choose a new ID.',
-                2,
-                { status, retryable: false, data: { operation, requestId } }
-            )
-        }
+        (status) => creationUnconfirmed(status, { operation, requestId })
     )
 }
 

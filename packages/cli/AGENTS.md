@@ -76,6 +76,69 @@ cuttlely project validate candidate.json
 
 Repair checks the local `baseDigest` (SHA-256 of the parsed document reserialized with `JSON.stringify`, preserving key order). A server `draftHash` cannot substitute for it. A changed file needs fresh evidence. Repair accepts narrow changes to role instructions, routing, prompts, connections and layout. It validates a new local file and leaves the original and server untouched. Check the result again. A successful edit provides no evidence that an evaluation now passes. Credentials, model settings, tool permissions, source bindings and query approvals require separate review.
 
+### Create an unpublished project from an approved catalog
+
+Use this only when authorized to create a new project on a compatible server. For an existing ID, use the next section. Ask the operator for a key with one of `project:create:chatflow`, `project:create:harness` or `project:create:dashflow` plus exactly `project:read`, `project:write` and `project:check`. Keep all-resources access off. The operator approves model and tool profiles and an Anchor policy for a Chatflow or Harness. A Dashflow needs a grant for its source Harness. A new team dashboard is visible to authorized workspace designers. Creation grants no publication rights.
+
+In Bash, set `KIND` to `CHATFLOW`, `HARNESS` or `DASHFLOW`, and set `CUTTLELY_URL` to the approved origin. Keep the catalog and receipts private, outside Git. Run each block separately. Stop on errors.
+
+```bash
+set -eu
+umask 077
+receipts=$(mktemp -d)
+remote=(--kind "${KIND:?}" --server "${CUTTLELY_URL:?}" --output json)
+cuttlely project catalog "${remote[@]}" > "$receipts/catalog.json"
+```
+
+Read the JSON as data. Choose one of these starting points.
+
+**Chatflow or Harness** — Inspect `data.nodes`. Set `PROFILE_ID` to the exact `example.id` of the selected chat model. Multiple profiles can share a component name. This local command connects the model to a conversation chain or to a Harness with one writing specialist and no tools.
+
+```bash
+cuttlely project init --kind "$KIND" --catalog "$receipts/catalog.json" \
+  --profile "${PROFILE_ID:?}" --out candidate.json
+```
+
+Edit prompts, specialist instructions and routing for the requested task. Preserve the profile's `data.approvedProfile`, settings and named `data.inputs.FLOWISE_CREDENTIAL_ID.$credential` reference when present. For an additional approved tool, copy its complete catalog example into `nodes` with a unique ID and wire it with `project connect`. The offline `project nodes` list describes components and does not grant their use.
+
+**Dashflow** — Select a row in `data.sources`. Use its exact `harness` and `key`. Provide required parameters, a scope that describes the selection and up to 12 tested column names. For instance, use this private `settings.json` only if the source actually accepts these names and values.
+
+```json
+{
+    "params": { "start": "2026-01-01" },
+    "scope": "All regions from January 1, 2026",
+    "columns": ["day", "amount"]
+}
+```
+
+```bash
+cuttlely project init --kind DASHFLOW --catalog "$receipts/catalog.json" \
+  --harness "${HARNESS_NAME:?}" --source "${SOURCE_KEY:?}" --with settings.json --out candidate.json
+```
+
+Omit `--with` only if the source needs no inputs and all its columns are intended for the table, up to 12. Review the generated table and source hash. Keep any additional cards bound to tested sources on that Harness. A layout alone cannot be submitted. Creation uses `--name` as the team dashboard title. No upload, audience, sharing or schedule settings are available.
+
+**All three kinds** — Inspect the complete file and validate locally. Confirm the unique `PROJECT_NAME` with the owner. Harness names start with a letter and allow up to 64 ASCII letters, digits, underscores or hyphens. Avoid reserved draft names. For a Chatflow or Dashflow, start with a letter or digit, use at most 80 ASCII letters, digits, spaces, periods, underscores or hyphens, and omit trailing spaces. Generate and persist the request UUID once before the approved write.
+
+```bash
+cuttlely project validate candidate.json --kind "$KIND" --output json
+node -p "require('node:crypto').randomUUID()" > "$receipts/request-id"
+```
+
+```bash
+cuttlely project create "${remote[@]}" --name "${PROJECT_NAME:?}" --file candidate.json \
+  --request-id "$(cat "$receipts/request-id")" > "$receipts/saved.json"
+```
+
+Check `ok`, `data.id`, `data.requestId` and `data.liveChanged === false`. A fresh creation returns `created: true`. Exact recovery can return `created: false`. After a timeout or lost response, keep the same origin, principal, kind, name, file and saved request ID. Recover only with those identical inputs, writing to a fresh receipt file. Never generate another UUID for an uncertain request. On a conflict, stop and review the original request and target with the owner. If the creation policy rejects a design, check the operator's approvals and refresh the catalog.
+
+For a successful creation, keep the original receipt directory and set the target from `saved.json`. With permission to test, continue at `project test` below. Skip the existing-target setup and apply steps for this first check.
+
+```bash
+TARGET_ID=$(node -p 'require(process.argv[1]).data.id' "$receipts/saved.json")
+target=("$TARGET_ID" "${remote[@]}")
+```
+
 ### Work on an existing project target
 
 These preview commands require matching server support and explicit authorization for each action. Use an existing private Chatflow or Harness, or an eligible team Dashflow without a public link. Confirm the kind, target UUID and origin with the owner. Use an exact grant for the target, required `HARNESS_REF` grants for dependencies, and the corresponding project scope. Preserve Live model, tool and credential settings. Confirm proposed components and connections with the server plan. Have the secret manager supply each scoped key. Never substitute an Agentflow grant.

@@ -6,17 +6,27 @@ import { dashFlowsEnabled } from '../dashflows/enabled'
 import { accessContext } from './authorization'
 import { credentialActive } from './credentials'
 import { activeContributor, currentCredential, deny, lockRows, recheckOwner } from './draftWrite'
-import { AccessKeyAuthenticationError, AccessKeyPolicyError } from './errors'
+import { AccessKeyAuthenticationError, AccessKeyPolicyError, AppError } from './errors'
 import {
     authoringConflict,
     callerPolicyAllows,
+    creatorTarget,
+    isProjectCreation,
+    ProjectCreation,
     operationAppliesTo,
     operationPermissions,
+    parseGrants,
     ProjectOperation,
     readPolicy,
     ResourceGrant
 } from './policy'
-import { ChatFlow, resolveHarnessFlow } from './resources'
+import { ChatFlow, CliFlowRequest, markedProjectShell, resolveHarnessFlow } from './resources'
+
+function denyProject(error: unknown): never {
+    // Missing operator approval is an actionable policy refusal, not a transient store error.
+    if (error instanceof AppError && error.statusCode === 403 && error.code === 'project_creation_policy') throw error
+    deny(error)
+}
 
 // Workspace is the server-side store partition, never a value from the submitted design.
 export type ProjectTarget =
@@ -32,7 +42,13 @@ const id = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}'
 const targetPath = new RegExp('^/projects/(chatflow|harness|dashflow)/(' + id + ')/(.+)$')
 const statusPath = new RegExp('^checks/' + id + '$')
 
-export function projectRoute(method: string, path: string): { operation: ProjectOperation; resource: ResourceGrant } {
+function creationScope(kind: string): ProjectCreation {
+    if (kind !== 'chatflow' && kind !== 'harness' && kind !== 'dashflow') throw new AccessKeyPolicyError('Choose a supported project kind.')
+    return `project:create:${kind}`
+}
+export function projectRoute(method: string, path: string): { operation: ProjectOperation; resource?: ResourceGrant } {
+    const creation = /^\/projects\/(chatflow|harness|dashflow)\/(create|catalog)$/.exec(path)
+    if (creation && method === (creation[2] === 'create' ? 'POST' : 'GET')) return { operation: creationScope(creation[1]) }
     const match = targetPath.exec(path)
     if (match) {
         const [, kind, resourceId, action] = match
@@ -64,17 +80,25 @@ function resourceFor(target: ProjectTarget): ResourceGrant {
             throw new AccessKeyPolicyError('Project access requires a team dashboard without a public link.')
         return { resourceType: 'DASHFLOW', resourceId: target.id }
     }
-    if (
-        (target.type !== 'HARNESS' && target.type !== 'CHATFLOW') ||
-        target.apiAccessMode !== 'private' ||
-        target.isPublic ||
-        target.cliUnpublished
-    )
+    if ((target.type !== 'HARNESS' && target.type !== 'CHATFLOW') || target.apiAccessMode !== 'private' || target.isPublic)
         throw new AccessKeyPolicyError('Project access requires an existing private Chatflow or Harness.')
     return { resourceType: target.type, resourceId: target.id }
 }
 
-async function namesFor(flow: ChatFlow) {
+// Until first publication the empty Live canvas cannot authorize any reference.
+// Recheck the immutable marker and the operator's policy at admission and again under lock.
+async function dependencySource(data: DataSource | EntityManager, target: ProjectTarget, locked = false): Promise<ProjectTarget> {
+    if ('definition' in target || !target.cliUnpublished) return target
+    const marker = await markedProjectShell(data, target, locked)
+    if (!marker || (target.type !== 'CHATFLOW' && target.type !== 'HARNESS'))
+        throw new AccessKeyPolicyError('This unpublished project is not available.')
+    const { projectCreationPolicy } = await import('../flow-drafts/projectPolicy')
+    const policy = await projectCreationPolicy(target.workspaceId, marker.principalId, target.type)
+    if (marker.policyHash !== policy.policyHash) throw new AccessKeyPolicyError('The approved creation policy changed.')
+    return { ...target, flowData: JSON.stringify({ nodes: policy.nodes, edges: [] }) }
+}
+
+async function namesFor(flow: Pick<ChatFlow, 'flowData'>) {
     try {
         const canvas = JSON.parse(flow.flowData)
         if (!canvas || typeof canvas !== 'object' || Array.isArray(canvas)) throw new Error()
@@ -116,7 +140,8 @@ async function dependencies(target: ProjectTarget, principalId: string, data: Da
                   lock: { mode: 'pessimistic_read' }
               })
             : resolved
-        if (!flow || resourceFor(flow).resourceType !== 'HARNESS') throw new AccessKeyPolicyError('A referenced Harness is unavailable.')
+        if (!flow || flow.cliUnpublished || resourceFor(flow).resourceType !== 'HARNESS')
+            throw new AccessKeyPolicyError('A referenced Harness is unavailable.')
         await grant(manager || data, principalId, { resourceType: 'HARNESS_REF', resourceId: flow.id }, locked)
         ids.set(name, flow.id)
         for (const next of await namesFor(flow)) names.add(next)
@@ -142,12 +167,21 @@ export async function projectAdmission(data: DataSource, key: ApiKey, resource: 
     } else target = await data.getRepository(ChatFlow).findOneBy({ id, workspaceId })
     if (!target || target.workspaceId !== workspaceId || target.id !== id || resourceFor(target).resourceType !== resource.resourceType)
         throw new AccessKeyPolicyError('Check the project kind and target ID.')
-    return dependencies(target, key.id, data)
+    return dependencies(await dependencySource(data, target), key.id, data)
+}
+
+function transactionSource(manager: EntityManager): DataSource {
+    return Object.create(manager.connection, {
+        manager: { value: manager },
+        query: { value: manager.query.bind(manager) },
+        getRepository: { value: manager.getRepository.bind(manager) }
+    })
 }
 
 async function authority(manager: EntityManager, key: ApiKey, operation: ProjectOperation, target: ProjectTarget, req?: Request) {
     const resource = resourceFor(target)
     const policy = readPolicy(key.accessPolicy)
+    const creator = creatorTarget(policy)
     const permissions = operationPermissions(operation, resource)
     if (
         !manager.queryRunner?.isTransactionActive ||
@@ -157,18 +191,16 @@ async function authority(manager: EntityManager, key: ApiKey, operation: Project
         policy.allResources ||
         authoringConflict(policy) ||
         !policy.scopes.includes(operation) ||
+        isProjectCreation(operation) ||
+        (creator && creator.resourceType !== resource.resourceType) ||
         !operationAppliesTo(operation, resource) ||
         !permissions.every((p) => key.permissions.includes(p)) ||
         (req && !callerPolicyAllows(policy, req.headers.origin, req.ip || ''))
     )
         throw new AccessKeyPolicyError('The current key policy does not allow this project operation.')
     await grant(manager, key.id, resource, lockRows(manager))
-    const data: DataSource = Object.create(manager.connection, {
-        manager: { value: manager },
-        query: { value: manager.query.bind(manager) },
-        getRepository: { value: manager.getRepository.bind(manager) }
-    })
-    const ids = await dependencies(target, key.id, data, manager)
+    const data = transactionSource(manager)
+    const ids = await dependencies(await dependencySource(manager, target, lockRows(manager)), key.id, data, manager)
     if (req) {
         const expected = accessContext(req)?.routeAdmission?.harnessIds || {}
         if (Object.keys(expected).length !== Object.keys(ids).length || Object.entries(ids).some(([name, id]) => expected[name] !== id))
@@ -203,7 +235,7 @@ export async function recheckProject(
         if (!credentialActive(current.credential)) throw new AccessKeyAuthenticationError()
         return current.key.id
     } catch (error) {
-        deny(error)
+        denyProject(error)
     }
 }
 
@@ -222,6 +254,141 @@ export async function recheckProjectContributor(
         await authority(manager, key, operation, target)
         if (!credentialActive(credential)) throw new AccessKeyPolicyError('Project contributor access is no longer active.')
     } catch (error) {
-        deny(error)
+        denyProject(error)
+    }
+}
+
+// Creation is a collection operation. It cannot target an existing resource, promote a
+// reference into a target, or inherit wildcard/legacy access through the read operation.
+async function creationAuthority(req: Request, manager: EntityManager, kind: string) {
+    const operation = creationScope(kind)
+    const context = accessContext(req)
+    const admission = context?.routeAdmission
+    if (
+        !manager.queryRunner?.isTransactionActive ||
+        !context?.admitted.has('charged') ||
+        req.user?.id ||
+        req.user?.apiKeyId !== context.key.id ||
+        req.user.activeWorkspaceId !== context.key.workspaceId ||
+        admission?.workspaceId !== context.key.workspaceId ||
+        admission.operation !== operation ||
+        admission.resource
+    )
+        throw new AccessKeyAuthenticationError()
+    const { key, credential } = await currentCredential(req, manager, context.key)
+    const policy = readPolicy(key.accessPolicy)
+    const permissions = operationPermissions(operation)
+    const grants = await manager.getRepository(ApiKeyResource).find({
+        where: { principalId: key.id },
+        order: { resourceType: 'ASC', resourceId: 'ASC' },
+        take: 501,
+        lock: lockRows(manager) ? { mode: 'pessimistic_read' } : undefined
+    })
+    if (
+        !key.ownerUserId ||
+        grants.length > 500 ||
+        authoringConflict(policy, parseGrants(grants)) ||
+        !policy.scopes.includes(operation) ||
+        !permissions.every((p) => key.permissions.includes(p)) ||
+        !callerPolicyAllows(policy, req.headers.origin, req.ip || '') ||
+        (kind === 'dashflow' && !dashFlowsEnabled())
+    )
+        throw new AccessKeyPolicyError('Use a dedicated creator key for this project type with current workspace permissions.')
+    await recheckOwner(manager, key, permissions)
+    if (!credentialActive(credential)) throw new AccessKeyAuthenticationError()
+    return { key, grants, admission }
+}
+
+export async function recheckProjectCreation(req: Request, manager: EntityManager, kind: string): Promise<string> {
+    try {
+        return (await creationAuthority(req, manager, kind)).key.id
+    } catch (error) {
+        denyProject(error)
+    }
+}
+
+/** Catalog entries are explicit references only. Check the actual runtime canvas and its nested references. */
+export async function projectCreationReferences(
+    req: Request,
+    manager: EntityManager,
+    kind: string
+): Promise<{ id: string; name: string }[]> {
+    try {
+        const { key, grants, admission } = await creationAuthority(req, manager, kind)
+        const data = transactionSource(manager)
+        const result = new Map<string, string>()
+        const required = new Set<string>()
+        if (kind === 'chatflow' || kind === 'harness') {
+            const { projectCreationPolicy } = await import('../flow-drafts/projectPolicy')
+            const policy = await projectCreationPolicy(key.workspaceId, key.id, kind === 'chatflow' ? 'CHATFLOW' : 'HARNESS')
+            for (const name of await namesFor({ flowData: JSON.stringify({ nodes: policy.nodes, edges: [] }) })) required.add(name)
+        }
+        for (const ref of grants.filter((g) => g.resourceType === 'HARNESS_REF')) {
+            const flow = await manager.getRepository(ChatFlow).findOne({
+                where: { id: ref.resourceId, workspaceId: key.workspaceId, type: 'HARNESS' },
+                lock: lockRows(manager) ? { mode: 'pessimistic_read' } : undefined
+            })
+            if (
+                !flow ||
+                flow.cliUnpublished ||
+                resourceFor(flow).resourceType !== 'HARNESS' ||
+                (await resolveHarnessFlow(flow.name, key.workspaceId, data))?.id !== flow.id
+            )
+                throw new AccessKeyPolicyError('A backing Harness is unavailable. Review the private Harness references.')
+            result.set(flow.name, flow.id)
+            for (const name of await namesFor(flow)) required.add(name)
+        }
+        for (const name of required)
+            if (!result.has(name)) throw new AccessKeyPolicyError('Add an explicit reference grant for each approved backing Harness.')
+        admission.harnessIds = Object.fromEntries(result)
+        return Array.from(result, ([name, id]) => ({ name, id }))
+    } catch (error) {
+        denyProject(error)
+    }
+}
+
+/** Called only after the private shell and its immutable receipt were inserted, before commit. */
+export async function grantCreatedProject(req: Request, manager: EntityManager, kind: string, projectId: string): Promise<void> {
+    try {
+        const requestId = typeof req.body?.requestId === 'string' ? req.body.requestId.toLowerCase() : ''
+        if (req.method !== 'POST' || !new RegExp('^' + id + '$').test(projectId) || !new RegExp('^' + id + '$').test(requestId))
+            throw new AccessKeyPolicyError('An exact new project ID is required.')
+        const { key, grants } = await creationAuthority(req, manager, kind)
+        if (grants.length >= 500) throw new AccessKeyPolicyError('This creator key has reached its project grant limit.')
+        const resourceType = kind.toUpperCase()
+        const lock = lockRows(manager) ? { mode: 'pessimistic_read' as const } : undefined
+        let liveIncarnation = projectId
+        if (resourceType === 'CHATFLOW' || resourceType === 'HARNESS') {
+            const flow = await manager.getRepository(ChatFlow).findOne({
+                select: { liveIncarnation: true },
+                where: {
+                    id: projectId,
+                    workspaceId: key.workspaceId,
+                    type: resourceType,
+                    cliUnpublished: true,
+                    apiAccessMode: 'private',
+                    isPublic: false,
+                    deployed: false
+                },
+                lock
+            })
+            if (!flow?.liveIncarnation) throw new AccessKeyPolicyError('A new private unpublished project is required.')
+            liveIncarnation = flow.liveIncarnation
+        }
+        const receipt = await manager.getRepository(CliFlowRequest).findOne({
+            where: {
+                workspaceId: key.workspaceId,
+                principalId: key.id,
+                requestId,
+                operation: resourceType,
+                flowId: projectId,
+                liveIncarnation
+            },
+            lock
+        })
+        if (!receipt) throw new AccessKeyPolicyError('A matching creation receipt is required.')
+        await manager.getRepository(ApiKeyResource).insert({ principalId: key.id, resourceType, resourceId: projectId })
+    } catch (error) {
+        denyProject(error)
     }
 }

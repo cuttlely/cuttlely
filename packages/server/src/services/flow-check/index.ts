@@ -77,7 +77,7 @@ export type { PortableCheck, PortableGateResult } from './portable'
 
 // Internal to authorized project checks. The HTTP body cannot supply these values.
 // Keep rich drafts distinct from the narrow, unbound first-publication path.
-export type ProjectCheck = Omit<PortableCheck, 'firstPublication' | 'evaluatorId' | 'settle'> & {
+export type ProjectCheck = Omit<PortableCheck, 'evaluatorId' | 'settle'> & {
     project: true
     evaluatorIds: string[]
     threshold: number
@@ -295,6 +295,7 @@ export interface ReplayInput {
     baseURL: string
     caller: IHarnessCaller | undefined
     tryOwner?: string
+    recheckFirstDraft?: () => Promise<void>
 }
 
 function purge(now = Date.now()) {
@@ -805,7 +806,13 @@ export async function startCheck(
     const project = options.project && { ...options.project, evaluatorIds: [...options.project.evaluatorIds] }
     if (restricted && (project || 'project' in restricted)) throw new AppError(400, 'Choose one check policy.')
     const portable: GuardedCheck | undefined = project ?? restricted
-    if (!restricted) assertPublishedFlow(flow)
+    if (!restricted && !project?.firstPublication) assertPublishedFlow(flow)
+    if (
+        project &&
+        (project.firstPublication !== ('cliUnpublished' in flow && flow.cliUnpublished === true) ||
+            (project.firstPublication && (flow.deployed !== false || flow.flowData !== '{"nodes":[],"edges":[]}')))
+    )
+        throw new AppError(409, 'An unchanged private first-publication shell is required.')
     let caller = options.caller
     if (portable) {
         if (
@@ -1031,7 +1038,14 @@ function armRunTimer(record: CheckRecord, controller: AbortController) {
     return { timer, timeoutMs }
 }
 
-async function runOne(record: CheckRecord, flow: IChatFlow, flowData: string, question: string, baseURL: string): Promise<SideResult> {
+async function runOne(
+    record: CheckRecord,
+    flow: IChatFlow,
+    flowData: string,
+    question: string,
+    baseURL: string,
+    recheckFirstDraft?: () => Promise<void>
+): Promise<SideResult> {
     const controller = new AbortController()
     record.inflight.add(controller)
     const { timer } = armRunTimer(record, controller)
@@ -1045,7 +1059,8 @@ async function runOne(record: CheckRecord, flow: IChatFlow, flowData: string, qu
             signal: controller,
             baseURL,
             caller: record.caller,
-            tryOwner: record.tryOwner
+            tryOwner: record.tryOwner,
+            ...(recheckFirstDraft ? { recheckFirstDraft } : {})
         })
         const tokens = totalTokens(metrics)
         const usage = lines ?? usageLinesFromMetrics(metrics)
@@ -1173,18 +1188,18 @@ async function runCase(record: CheckRecord, c: CheckCase, flow: IChatFlow, draft
     // Only the exact, reauthorized Anchor candidate may run before the first
     // publish. No request flag, internal prediction or generic replay grants this.
     let candidate = flow
-    if (
-        portable &&
-        !('project' in portable) &&
-        portable.firstPublication &&
-        record.restrictedOwner &&
-        record.liveEmpty &&
-        canvasHash(draft) === record.draftHash
-    ) {
+    let recheckFirstDraft: (() => Promise<void>) | undefined
+    if (portable && portable.firstPublication && record.restrictedOwner && record.liveEmpty && canvasHash(draft) === record.draftHash) {
         candidate = { ...flow }
         Reflect.deleteProperty(candidate, 'cliUnpublished')
+        if ('project' in portable && flow.type === 'HARNESS') {
+            recheckFirstDraft = async () => {
+                if (record.stopRequested || !(await stillApproved(record, portable)))
+                    throw new AppError(409, 'The first check is no longer active.')
+            }
+        }
     }
-    c.draft = await runOne(record, candidate, draft, c.question, baseURL)
+    c.draft = await runOne(record, candidate, draft, c.question, baseURL, recheckFirstDraft)
     if (portable && 'project' in portable && !(await stillApproved(record, portable))) return
     await attachScores(record, c.draft, c.question, c.expected ?? null, draft)
     if (record.stopRequested) {
@@ -1320,9 +1335,10 @@ async function replayFlow({
     signal,
     baseURL,
     caller,
-    tryOwner
+    tryOwner,
+    recheckFirstDraft
 }: ReplayInput): Promise<{ text: string; metrics?: unknown[]; lines?: UsageLine[] }> {
-    if (flow.type === 'HARNESS') return replayHarnessQuestion({ flow, flowData, question, signal, caller, tryOwner })
+    if (flow.type === 'HARNESS') return replayHarnessQuestion({ flow, flowData, question, signal, caller, tryOwner, recheckFirstDraft })
     // Imported here so loading this module does not load the whole prediction path.
     const { executeFlow } = await import('../../utils/buildChatflow')
     const app = getRunningExpressApp()

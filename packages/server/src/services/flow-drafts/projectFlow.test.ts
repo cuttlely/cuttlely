@@ -4,7 +4,7 @@ import path from 'node:path'
 import type { Request } from 'express'
 import { realParts } from '../builder/testRealParts'
 import { canvasHash, draftBase } from './index'
-import { flowProject, projectRevisions } from './projectFlow'
+import { createFlowProject, flowProject, initialFlowState, projectRevisions } from './projectFlow'
 
 jest.mock('../../utils/getRunningExpressApp', () => ({ getRunningExpressApp: () => mockApp }))
 jest.mock('../harnesses', () => ({
@@ -34,6 +34,10 @@ jest.mock('@cuttlely/versioning', () => ({
     stageProjectPublication: (...args: any[]) => mockStage(...args)
 }))
 
+jest.mock('./projectPolicy', () => ({ initialProjectPolicy: (...args: any[]) => mockPolicy(...args) }), { virtual: true })
+jest.mock('./checkInputs', () => ({ loadProjectInputs: (...args: any[]) => mockInputs(...args) }))
+const mockPolicy = jest.fn()
+const mockInputs = jest.fn()
 const mockAuth = jest.fn()
 const mockContributor = jest.fn()
 const mockVerify = jest.fn()
@@ -82,7 +86,8 @@ function repo(entity: { name: string }) {
             return { affected: 1 }
         },
         async insert(row: any) {
-            state = { id: randomUUID(), draftGeneration: 1, ...row }
+            if (live) flow = { liveGeneration: 1, ...row }
+            else state = { id: randomUUID(), draftGeneration: 1, ...row }
         }
     }
 }
@@ -126,6 +131,11 @@ beforeEach(() => {
         flowData: JSON.stringify(live)
     }
     state = { id: randomUUID(), workspaceId, chatflowId: id, publishGate: true, publishInstantly: false, draftGeneration: 1 }
+    mockPolicy.mockImplementation((_manager, current) => ({
+        principalId: 'author',
+        nodes: file(current.type.toLowerCase()).nodes,
+        policyHash: 'approved'
+    }))
     mockAuth.mockImplementation((_req, _manager, operation) => (operation === 'project:publish' ? 'release' : 'author'))
     mockVerify.mockResolvedValue('checker')
     mockStage.mockResolvedValue({ sha: 'a'.repeat(40), refreshAfterCommit: refresh })
@@ -281,4 +291,134 @@ test('Harness drafts keep the roster unchanged, native sync failures and failed 
     expect(mockRelease).toHaveBeenCalledTimes(3)
     expect(raw).toBe(JSON.stringify(next))
     expect(refresh).toHaveBeenCalledTimes(1)
+})
+
+function createDraft(kind: 'CHATFLOW' | 'HARNESS', definition: any) {
+    return createFlowProject(mockApp.AppDataSource.createQueryRunner().manager as any, request({}, kind.toLowerCase()), {
+        id,
+        workspaceId,
+        kind,
+        name: 'sample',
+        principalId: 'author',
+        definition,
+        datasetId: 'sample-dataset',
+        evaluatorIds: ['sample-evaluator'],
+        threshold: 100,
+        liveIncarnation: randomUUID(),
+        stateId: randomUUID(),
+        approvedNodes: file(kind.toLowerCase()).nodes
+    })
+}
+
+test('private creation stores only a bound draft, retries are tied to its identity and the active policy', async () => {
+    const result = await createDraft('CHATFLOW', proposal)
+    expect(result).toMatchObject({ id, kind: 'CHATFLOW', liveChanged: false, draftHash: canvasHash(state.draftFlowData) })
+    expect(flow).toMatchObject({
+        flowData: '{"nodes":[],"edges":[]}',
+        deployed: false,
+        isPublic: false,
+        apiAccessMode: 'private',
+        cliUnpublished: true
+    })
+    expect(state).toMatchObject({
+        publishGate: true,
+        publishGateThreshold: 100,
+        publishGateDatasetId: 'sample-dataset',
+        publishGateEvaluatorIds: '["sample-evaluator"]',
+        cliDraftPrincipalId: 'author',
+        draftBaseHash: draftBase(flow)
+    })
+    expect(JSON.parse(state.draftFlowData).nodes.map((node: any) => node.data.name)).toContain('bufferMemory')
+    expect(mockInputs).toHaveBeenCalledWith(expect.anything(), workspaceId, id, {}, 'sample-dataset', ['sample-evaluator'], true)
+    expect(mockStage).not.toHaveBeenCalled()
+    const manager = mockApp.AppDataSource.createQueryRunner().manager as any
+    const retry = (incarnation = flow.liveIncarnation, initial = state.id) =>
+        initialFlowState(manager, workspaceId, 'author', id, incarnation, initial)
+    await expect(retry()).resolves.toMatchObject({ liveRevision: result.liveRevision, draftHash: result.draftHash })
+    await expect(retry(randomUUID())).rejects.toThrow()
+    await expect(retry(undefined, randomUUID())).rejects.toThrow()
+    mockPolicy.mockRejectedValueOnce(Error('revoked'))
+    await expect(flowProject(request(), 'state')).rejects.toThrow('revoked')
+    await flowProject(request({ ...revisions(), definition: live }), 'draft')
+    await expect(retry()).rejects.toThrow()
+    const publish = () => flowProject(request({ ...revisions(), checkId }), 'publish')
+    mockPolicy.mockResolvedValueOnce({ nodes: live.nodes, policyHash: 'old' }).mockRejectedValueOnce(Error('revoked'))
+    await expect(publish()).rejects.toThrow()
+    expect(flow.cliUnpublished).toBe(true)
+    await publish()
+    expect(flow).toMatchObject({ cliUnpublished: false, deployed: false, apiAccessMode: 'private', isPublic: false })
+    await expect(retry()).rejects.toThrow()
+})
+
+test('invalid creation inputs or authority fail before either row is inserted', async () => {
+    const before = structuredClone({ flow, state })
+    mockInputs.mockRejectedValueOnce(Error('unavailable'))
+    await expect(createDraft('CHATFLOW', proposal)).rejects.toThrow('unavailable')
+    const invalid = structuredClone(proposal)
+    invalid.nodes[0].data.inputs.modelName = 'unapproved'
+    await expect(createDraft('CHATFLOW', invalid)).rejects.toThrow()
+    expect({ flow, state }).toEqual(before)
+})
+
+test('first Harness publish claims an absent roster only, removes its own writes on rollback and can retry', async () => {
+    let raw: string | null = null
+    let staged: string | null = null
+    const roster = { name: 'sample', chatflowId: id, workspaceId, specialists: [] }
+    const removeHarnessProfiles = jest.fn(async () => {
+        expect(raw).toBeNull()
+        expect(staged).toBeNull()
+        return { kept: [] }
+    })
+    const restoreSettings = jest.fn(() => true)
+    const syncHarnessFromFlow = jest.fn(async ({ createOnly }: any, recorded: (bytes: string, restore: () => boolean) => void) => {
+        expect(createOnly).toBe(true)
+        expect(raw).toBeNull()
+        raw = JSON.stringify(roster)
+        recorded(raw, restoreSettings)
+    })
+    Object.assign(mockHarness, {
+        'sync-from-flow.mjs': { assertSavedHarnessName: jest.fn(), rosterFromFlow: () => roster, syncHarnessFromFlow },
+        'store.mjs': { assertRosterLimits: jest.fn() },
+        'pinned-names.mjs': { assertPinnedQueryRoster: jest.fn() },
+        'cleanup.mjs': { removeHarnessProfiles },
+        'record-files.mjs': {
+            readRecord: () => raw,
+            stageRecord: (name: string, expected: any) => {
+                expect(name).toBe('sample')
+                expect(JSON.parse(raw!)).toEqual(expected)
+                staged = raw
+                raw = null
+            },
+            removeRecord: (entry: string) => {
+                expect(entry).toBe('sample.json.deleting')
+                staged = null
+            }
+        }
+    })
+    await createDraft('HARNESS', file('harness'))
+    expect(raw).toBeNull()
+    expect(state.publishGateEvaluatorIds).toBe('{"projectOnly":true,"evaluatorIds":["sample-evaluator"]}')
+    const publish = () => flowProject(request({ ...revisions(), checkId }, 'harness'), 'publish')
+    raw = JSON.stringify({ ...roster, chatflowId: 'another' })
+    await expect(publish()).rejects.toThrow()
+    expect(syncHarnessFromFlow).not.toHaveBeenCalled()
+    raw = null
+    failCommit = true
+    await expect(publish()).rejects.toThrow('synthetic commit failure')
+    expect(raw).toBeNull()
+    expect(staged).toBeNull()
+    expect(removeHarnessProfiles).toHaveBeenCalled()
+    expect(restoreSettings).toHaveBeenCalledTimes(1)
+    expect(flow.cliUnpublished).toBe(true)
+    restoreSettings.mockImplementationOnce(() => {
+        throw Error('simulated storage failure')
+    })
+    await expect(publish()).rejects.toMatchObject({ statusCode: 503 })
+    expect(raw).toBeNull()
+    expect(staged).toBeNull()
+    expect(removeHarnessProfiles).toHaveBeenCalledTimes(2)
+    failCommit = false
+    await publish()
+    expect(raw).toBe(JSON.stringify(roster))
+    expect(flow.cliUnpublished).toBe(false)
 })

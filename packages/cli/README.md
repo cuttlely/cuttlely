@@ -104,6 +104,27 @@ cuttlely project diff design.json candidate.json
 
 Repair checks the matching local content digest, restricts edits to role or prompt instructions, routing, connections and layout, and validates a new file. Review and rerun the failed checks separately. Traces, stale checks and infrastructure errors are diagnostic only.
 
+### Create a project draft
+
+On a compatible server, get the approved catalog before choosing components. The creator key needs one kind-specific creation scope such as `project:create:chatflow`, plus `project:read`, `project:write` and `project:check`. Keep all-resources access disabled. For a Chatflow, choose an approved chat model's `data.nodes[].example.id` as `PROFILE_ID`.
+
+```bash
+umask 077
+receipts=$(mktemp -d)
+cuttlely project catalog --kind CHATFLOW --server "$CUTTLELY_URL" --output json > "$receipts/catalog.json"
+cuttlely project init --kind CHATFLOW --catalog "$receipts/catalog.json" --profile "${PROFILE_ID:?}" --out candidate.json
+cuttlely project validate candidate.json
+```
+
+Review and edit the candidate. Follow the [creation guide](./AGENTS.md#create-an-unpublished-project-from-an-approved-catalog) to select a Harness model or a tested Dashflow source, save a request UUID once, then create the approved draft.
+
+```bash
+cuttlely project create --kind CHATFLOW --name "${PROJECT_NAME:?}" --file candidate.json \
+  --request-id "${REQUEST_ID:?}" --server "$CUTTLELY_URL" --output json > "$receipts/saved.json"
+```
+
+Use the returned `data.id` and complete creation receipt directly with `project test`. A lost response requires the same request ID and identical inputs for recovery. Chatflows and Harnesses start private. Dashflows start as unpublished team designs. Publication requires a separate key and a passing check.
+
 ### Check and publish an existing project
 
 These preview commands require a compatible server, explicit `--kind CHATFLOW|HARNESS|DASHFLOW`, `--server ORIGIN`, workspace permissions and an exact resource grant. Agentflow grants do not carry over. Target an existing private Chatflow or Harness, or an eligible team dashboard without a public link. Referenced Harnesses can require separate grants.

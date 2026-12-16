@@ -17,6 +17,8 @@ import { referencedHarnessNames } from '../harnesses/apiAccess'
 import { mintCredential, rotateCredential } from './credentials'
 import {
     authoringConflict,
+    creatorTarget,
+    isProjectCreation,
     expiry,
     missingPolicyPermissions,
     isProjectOperation,
@@ -31,7 +33,7 @@ import {
     ResourceGrant
 } from './policy'
 import { ACCESS_KEY_DOCS } from './errors'
-import { resolveHarnessFlow } from './resources'
+import { markedProjectShell, resolveHarnessFlow } from './resources'
 import { serial } from './limiter'
 import { EntityManager } from 'typeorm'
 
@@ -48,6 +50,7 @@ function interactive(req: Request) {
 async function mayGrant(req: Request, operation: Operation, resource?: ResourceGrant): Promise<boolean> {
     if (
         isProjectOperation(operation) &&
+        !isProjectCreation(operation) &&
         !resource &&
         operation !== 'project:trace' &&
         (await mayGrant(req, operation, { resourceType: 'DASHFLOW', resourceId: '' }))
@@ -107,7 +110,8 @@ function unavailableGrant(grant: ResourceGrant, dashFlowsMidMove: boolean, messa
 async function choices(req: Request) {
     const user = interactive(req)
     let dashFlowsMidMove = false
-    const flows = await (await accessData()).getRepository(ChatFlow).findBy({ workspaceId: user.activeWorkspaceId })
+    const data = await accessData()
+    const flows = await data.getRepository(ChatFlow).findBy({ workspaceId: user.activeWorkspaceId })
     const resources: Array<ResourceGrant & { name: string; requiredHarnesses: string[]; projectUnavailable?: boolean }> = []
     for (const flow of flows) {
         if (!['CHATFLOW', 'AGENTFLOW', 'MULTIAGENT', 'HARNESS', undefined, null].includes(flow.type)) continue
@@ -121,7 +125,7 @@ async function choices(req: Request) {
             requiredHarnesses: referencedHarnessNames(flow.flowData),
             ...(flow.apiAccessMode !== 'private' ||
             flow.isPublic ||
-            flow.cliUnpublished ||
+            (flow.cliUnpublished && !(await markedProjectShell(data, flow))) ||
             !['CHATFLOW', 'HARNESS'].includes(flow.type || '')
                 ? { projectUnavailable: true }
                 : {})
@@ -198,7 +202,8 @@ async function requirements(req: Request) {
                 `This resource is unavailable or outside your permissions. Remove its grant. Help: ${ACCESS_KEY_DOCS}`
             )
     }
-    if (!resources.length && !policy.allResources && !policy.scopes.includes('flow:create')) {
+    const future = creatorTarget(policy)
+    if (!resources.length && !policy.allResources && !policy.scopes.includes('flow:create') && !future) {
         missing.push('Choose at least one flow or resource for this key.')
         canFix = false
     }
@@ -281,6 +286,8 @@ async function requirements(req: Request) {
             ? [{ resourceType: 'AGENTFLOW', resourceId: '' }]
             : policy.allResources
             ? available.resources
+            : future
+            ? [...resources, future]
             : resources
     for (const operation of policy.scopes) {
         for (const grant of grants.filter((r) => operationAppliesTo(operation, r))) {

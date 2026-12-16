@@ -5,6 +5,7 @@ import { components } from '../packages/cli/lib/project/components.js'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
+import { starter } from '../packages/cli/lib/project/starter.js'
 import * as chat from '../packages/cli/lib/project/chatflow.js'
 import * as team from '../packages/cli/lib/project/harness.js'
 import * as dashboard from '../packages/cli/lib/project/dashflow.js'
@@ -72,6 +73,39 @@ test('Studio rebuilds the Chatflow starter with the same native parts and model,
 
 const compile = (canvas) =>
     rosterFromFlow({ name: 'review', workspaceId: 'demo', flowData: JSON.stringify(canvas) }, { inheritSavedFields: false })
+
+test('catalog starters keep the approved model and minimum necessary connections', async () => {
+    for (const [kind, project] of [
+        ['HARNESS', team],
+        ['CHATFLOW', chat]
+    ]) {
+        const example = structuredClone(project.template.nodes.find((n) => n.data.name === 'chatOllama'))
+        example.data.approvedProfile = example.id
+        const data = { kind, nodes: [{ name: example.data.name, example }], sources: [] }
+        const design = await starter(kind, project, { catalog: 'choices', profile: example.id }, async () => ({
+            ok: true,
+            command: 'project catalog',
+            data
+        }))
+        assert.deepEqual(project.validate(design), [])
+        assert.equal(design.nodes.find((n) => n.data.name === 'chatOllama').data.approvedProfile, example.id)
+        if (kind === 'HARNESS') {
+            const roster = compile(design)
+            assertRosterLimits(roster)
+            assert.equal(roster.chief.model.nodeName, 'chatOllama')
+            assert.deepEqual(
+                roster.specialists.map((r) => [r.name, r.modules.length]),
+                [['brief', 0]]
+            )
+        } else {
+            const plan = classicAsPlan(design)
+            assert.deepEqual(
+                plugProblems(plan, { componentNodes: realParts(plan.nodes.map((n) => n.name)), credentials: [], credentialLabels: {} }),
+                []
+            )
+        }
+    }
+})
 
 test('Native compiles the Harness roster and keeps specialist tool bindings separate', () => {
     const roster = compile(team.template)
@@ -177,6 +211,26 @@ test('Dashflow import, source binding and layout export round-trip all three nat
         const pin = pins.find((p) => p.name === item.name)
         return { rows: rows[pin.id], truncated: false, pinned: { id: pin.id, name: pin.name, version: pin.version, hash: item.hash } }
     }
+    const regions = sources.find((item) => item.name === 'pq_demo_regions')
+    const source = {
+        harness,
+        key: regions.key,
+        hash: regions.hash,
+        name: regions.name,
+        columns: pins[2].testedColumns,
+        params: pins[2].params
+    }
+    const choices = { ok: true, command: 'project catalog', data: { kind: 'DASHFLOW', nodes: [], sources: [source] } }
+    const selected = { params: { quarter_start: '2026-01-01' }, scope: '2026 Q1', columns: ['region', 'revenue'] }
+    const design = await starter(
+        'DASHFLOW',
+        dashboard,
+        { catalog: 'catalog', with: 'settings', harness, source: source.key },
+        async (file) => (file === 'catalog' ? choices : selected)
+    )
+    const initial = validateDefinition(parseDashboard(JSON.stringify(design)))
+    assert.deepEqual(validateBindings(initial, sources), [])
+    assert.equal((await materialize(initial, record, read)).cards[0].rows.length, 2)
     const snapshot = await materialize(bound, record, read)
     assert.deepEqual(
         snapshot.cards.map((c) => c.rows.length),

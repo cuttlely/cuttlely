@@ -143,22 +143,49 @@ function postgresDashStore(source, preserveSchedule = false) {
             ON CONFLICT (dashboard,workspace) DO UPDATE SET token=EXCLUDED.token, progress=EXCLUDED.progress`,
             [id, workspace, token, JSON.stringify(progress)]
         )
+    function projectTransaction(manager, workspace) {
+        const runner = manager?.queryRunner
+        if (!runner?.isTransactionActive || source.ownsConnection?.(manager.connection) !== true)
+            fail('Dashboard projects require the same active PostgreSQL transaction.', 409)
+        if (!workspace) fail('Workspace required.', 403)
+        const tx = { query: async (sql, params = []) => (await runner.query(sql, params, true)).records }
+        return { tx, store: postgresDashStore({ ...tx, transaction: (task) => task(tx) }, true) }
+    }
     return {
         backend: 'postgres',
         close() {},
+        async createProject(manager, workspace, author, input) {
+            const { tx, store } = projectTransaction(manager, workspace)
+            const definition = validateDefinition(input)
+            if (
+                !author ||
+                !definition.cards.length ||
+                definition.visibility ||
+                definition.audience ||
+                definition.delivery ||
+                definition.refreshOnOpenSeconds ||
+                definition.intervalSeconds ||
+                definition.harness.startsWith('upload:')
+            )
+                fail('Choose a workspace draft with on-demand refresh and no sharing.', 422)
+            // Serialise first saves by workspace, including separate request IDs for the same name.
+            await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['dashflow-create:' + workspace])
+            const [duplicate] = await tx.query(
+                `SELECT 1 FROM ${S}.dash_flow WHERE workspace=$1 AND lower(btrim(definition::jsonb->>'title'))=lower($2) LIMIT 1`,
+                [workspace, definition.title]
+            )
+            if (duplicate) fail('Choose a different dashboard title.', 409)
+            return store.save(null, workspace, author, definition)
+        },
         // Reuse the native store inside an already open, authorized application transaction.
         // Holding both locks also fences direct unpublish and scheduled refresh writes.
         async lockProject(manager, id, workspace) {
-            const runner = manager?.queryRunner
-            if (!runner?.isTransactionActive || source.ownsConnection?.(manager.connection) !== true)
-                fail('Dashboard projects require the same active PostgreSQL transaction.', 409)
-            if (!workspace) fail('Workspace required.', 403)
-            const tx = { query: async (sql, params = []) => (await runner.query(sql, params, true)).records }
+            const { tx, store } = projectTransaction(manager, workspace)
             await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [lockKey(id, workspace)])
             const [row] = normalize(await tx.query(`SELECT * FROM ${S}.dash_flow WHERE id=$1 AND workspace=$2 FOR UPDATE`, [id, workspace]))
             if (!row) fail('Dashboard not found.', 404)
             return {
-                store: postgresDashStore({ ...tx, transaction: (task) => task(tx) }, true),
+                store,
                 row: await decode(tx.query, row),
                 owner: row.owner,
                 sequence: row.seq,

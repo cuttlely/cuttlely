@@ -170,7 +170,9 @@ export async function loadProjectInputs(
     evaluatorIds: string[],
     publishing: boolean
 ) {
-    const pg = manager.connection.options.type === 'postgres'
+    const driver = manager.connection.options.type
+    const pg = driver === 'postgres'
+    if (!manager.queryRunner?.isTransactionActive || (!pg && (publishing || !['sqlite', 'better-sqlite3'].includes(driver)))) refuse()
     try {
         if (publishing) await manager.query('LOCK TABLE dataset_row IN SHARE MODE NOWAIT')
         const versions: unknown[] = []
@@ -224,11 +226,11 @@ export async function loadProjectInputs(
                 manager
                     .getRepository(ChatFlow)
                     .createQueryBuilder('item')
-                    .select(['item.id', 'item.updatedDate', 'item.liveIncarnation', 'item.liveGeneration'])
-                    .where({ id, name, type: 'HARNESS', workspaceId, apiAccessMode: 'private' })
+                    .select(['item.id', 'item.updatedDate', 'item.liveIncarnation', 'item.liveGeneration', 'item.isPublic'])
+                    .where({ id, name, type: 'HARNESS', workspaceId, apiAccessMode: 'private', cliUnpublished: false })
             )
             const target = nested[0]
-            if (nested.length !== 1 || !target.liveIncarnation || !target.liveGeneration) refuse()
+            if (nested.length !== 1 || target.isPublic || !target.liveIncarnation || !target.liveGeneration) refuse()
             versions.push([name, id, target.liveIncarnation, target.liveGeneration])
         }
         return { contentHash, versions, total: rows.length }

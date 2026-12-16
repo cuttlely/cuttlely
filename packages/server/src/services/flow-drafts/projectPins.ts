@@ -83,7 +83,7 @@ export function restoreQueries(source: Source, live: Source[], verify: VerifyPin
     const candidates = live.filter(
         (data) =>
             data.name === source.name &&
-            data.credential === source.credential &&
+            (data.credential || data.inputs.FLOWISE_CREDENTIAL_ID) === (source.credential || source.inputs.FLOWISE_CREDENTIAL_ID) &&
             isDeepStrictEqual(settings(data.inputs), guard) &&
             isDeepStrictEqual(pins(data.inputs.pinnedQueries).map(unsigned), match)
     )

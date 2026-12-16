@@ -35,6 +35,22 @@ const invalid = () =>
 const unsupported = () => failure(409, 'DASHFLOW_STORE_REQUIRED', 'Dashboard projects require the application PostgreSQL store.')
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
 
+// Storage is text, but Studio lists and filters use PostgreSQL jsonb casts.
+// Do not allow a malformed card ID or parameter to break subsequent reads.
+function checkDesignInput(value: unknown) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalid()
+    const badText = (s: string) => s.includes('\0') || /\p{Cs}/u.test(s)
+    try {
+        const serialized = JSON.stringify(value, (key, item) => {
+            if (badText(key) || (typeof item === 'string' && badText(item))) throw invalid()
+            return item
+        })
+        if (Buffer.byteLength(serialized) > 512 * 1024) throw invalid()
+    } catch {
+        throw invalid()
+    }
+}
+
 function inputFor(req: Request, action: Action) {
     const body = req.body === undefined ? {} : req.body
     const fields: string[] = {
@@ -57,14 +73,12 @@ function inputFor(req: Request, action: Action) {
         ((action === 'publish' || action === 'check') && (typeof checkId !== 'string' || !uuid.test(checkId)))
     )
         throw failure(400, 'DASHFLOW_REQUEST', 'Supply only the project fields and exact revisions needed for this action.')
-    if (fields.includes('definition') && Buffer.byteLength(JSON.stringify(body.definition) || '') > 512 * 1024) throw invalid()
+    if (fields.includes('definition')) checkDesignInput(body.definition)
     return { ...body, checkId }
 }
 
-// The native adapter checks connection identity, then takes both Studio's advisory
-// lock and a row lock. A SQLite side store cannot participate in this transaction.
-export async function lockDashboardProject(manager: EntityManager, id: string, workspaceId: string) {
-    if (!dashFlowsEnabled() || !workspaceId || !id) throw failure(403, 'DASHFLOW_UNAVAILABLE', 'The dashboard is unavailable.')
+async function projectStore(manager: EntityManager) {
+    if (!dashFlowsEnabled()) throw failure(403, 'DASHFLOW_UNAVAILABLE', 'Dashflows is disabled.')
     const mod = await runtime()
     const native = mod.dashStore()
     if (
@@ -74,6 +88,15 @@ export async function lockDashboardProject(manager: EntityManager, id: string, w
         !native.lockProject
     )
         throw unsupported()
+    return { mod, native }
+}
+
+// The native adapter checks connection identity, then takes both Studio's advisory
+// lock and a row lock. A SQLite side store cannot participate in this transaction.
+export async function lockDashboardProject(manager: EntityManager, id: string, workspaceId: string) {
+    if (!workspaceId || typeof id !== 'string' || !uuid.test(id))
+        throw failure(403, 'DASHFLOW_UNAVAILABLE', 'The dashboard is unavailable.')
+    const { mod, native } = await projectStore(manager)
     let locked: Locked
     try {
         locked = await native.lockProject(manager, id, workspaceId)
@@ -113,14 +136,18 @@ function summary(p: Project) {
 async function dependency(req: Request, manager: EntityManager, p: Project, cards = p.target.definition.cards) {
     const { workspaceId, definition } = p.target
     const expected = accessContext(req)?.routeAdmission?.harnessIds?.[definition.harness]
-    const record = await harnessesService.getHarness(definition.harness, workspaceId).catch(() => null)
+    return verifiedSource(manager, workspaceId, definition.harness, expected, cards)
+}
+
+async function verifiedSource(manager: EntityManager, workspaceId: string, harness: string, expected: string | undefined, cards: any[]) {
+    const record = await harnessesService.getHarness(harness, workspaceId).catch(() => null)
     if (
         !expected ||
         !record ||
         record.workspaceId !== workspaceId ||
         record.orphaned ||
         record.chatflowId !== expected ||
-        record.name !== definition.harness
+        record.name !== harness
     )
         throw bindingError()
     const { projectCredentialHash } = await import('../flow-drafts/projectDiscovery')
@@ -129,6 +156,111 @@ async function dependency(req: Request, manager: EntityManager, p: Project, card
         throw error
     })
     return { record, hash: digest([record, credentials]) }
+}
+
+// The coordinator resolves only current, locked HARNESS_REF grants, and commits
+// the new target grant and idempotency marker in this same application transaction.
+type Reference = { id: string; name: string }
+
+function reference(refs: Reference[], harness: unknown) {
+    const matches = refs.filter((item) => item.name === harness)
+    if (matches.length !== 1 || !matches[0].id || !matches[0].name || matches[0].name.startsWith('upload:')) throw bindingError()
+    return matches[0]
+}
+
+export async function dashboardProjectCatalog(manager: EntityManager, workspaceId: string, refs: Reference[]) {
+    await projectStore(manager)
+    if (!workspaceId) throw bindingError()
+    const { sources } = await import('../flow-drafts/projectDiscovery')
+    const items = []
+    for (const ref of refs) {
+        const { id, name } = reference(refs, ref.name)
+        const catalog = await sources(manager, workspaceId, name, id)
+        for (const item of catalog) items.push({ ...item, harness: name })
+    }
+    return { kind: 'DASHFLOW' as const, credentials: [], models: [], nodes: [], sources: items }
+}
+
+export async function createDashboardProject(
+    manager: EntityManager,
+    workspaceId: string,
+    author: string,
+    name: string,
+    definition: unknown,
+    refs: Reference[]
+) {
+    const { mod, native } = await projectStore(manager)
+    if (
+        !workspaceId ||
+        !author ||
+        typeof name !== 'string' ||
+        !name.trim() ||
+        name.length > 160 ||
+        name !== name.trim() ||
+        /[\p{Cc}\p{Cf}\p{Cs}]/u.test(name)
+    )
+        throw invalid()
+    checkDesignInput(definition)
+    const ref = reference(refs, (definition as { harness?: unknown }).harness)
+    let candidate
+    try {
+        const checked = await validateDashboardJson(definition, workspaceId)
+        if (
+            checked.harness !== ref.name ||
+            !checked.cards.length ||
+            checked.audience ||
+            checked.delivery ||
+            checked.refreshOnOpenSeconds ||
+            checked.intervalSeconds
+        )
+            throw invalid()
+        const team = { ...checked, title: name }
+        delete team.visibility
+        candidate = mod.validateDefinition(team)
+    } catch {
+        throw invalid()
+    }
+    const source = await verifiedSource(manager, workspaceId, ref.name, ref.id, candidate.cards)
+    const created = await native.createProject(manager, workspaceId, author, candidate).catch((error: unknown) => {
+        if ((error as { status?: number })?.status === 409)
+            throw failure(409, 'project_name_taken', 'Check the workspace and choose a unique title.')
+        if ((error as { status?: number })?.status === 422) throw invalid()
+        throw failure(503, 'DASHFLOW_UNAVAILABLE', 'Could not create the dashboard. Retry with the same request ID.')
+    })
+    const next = await lockDashboardProject(manager, created.id, workspaceId)
+    if (
+        next.row.revision !== 1 ||
+        next.owner !== author ||
+        next.row.lastEditor !== author ||
+        next.row.published ||
+        next.row.snapshot ||
+        next.row.nextRefresh ||
+        next.receipt ||
+        !isDeepStrictEqual(next.target.definition, candidate) ||
+        source.hash !== (await verifiedSource(manager, workspaceId, ref.name, ref.id, next.target.definition.cards)).hash
+    )
+        throw conflict()
+    await next.saveReceipt({ ...next.revisions, dependency: source.hash, author })
+    return { ...summary(next), liveChanged: false as const }
+}
+
+export async function initialDashboardState(manager: EntityManager, workspaceId: string, author: string, id: string, refs: Reference[]) {
+    const current = await lockDashboardProject(manager, id, workspaceId)
+    const { receipt, revisions, row, target } = current
+    if (
+        !author ||
+        current.owner !== author ||
+        row.lastEditor !== author ||
+        row.published ||
+        row.revision !== 1 ||
+        !sameVersion(receipt, revisions) ||
+        receipt.author !== author
+    )
+        throw conflict()
+    const ref = reference(refs, target.definition.harness)
+    const source = await verifiedSource(manager, workspaceId, ref.name, ref.id, target.definition.cards)
+    if (receipt.dependency !== source.hash) throw conflict()
+    return { ...summary(current), liveChanged: false as const }
 }
 
 function binding(c: any) {

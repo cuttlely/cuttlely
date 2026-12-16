@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { main } from '../lib/cli.js'
+import { components } from '../lib/project/components.js'
 import { baseDigest } from '../lib/project/diagnose.js'
 import { template as team } from '../lib/project/harness.js'
 import { template as chat } from '../lib/project/chatflow.js'
@@ -383,4 +384,322 @@ test('project errors retain only known codes and local advice', async (t) => {
     )
     assert.equal((await run('discover')).error.code, 'missing_credential')
     assert.equal((await run('state')).error.code, 'conflict')
+})
+
+const requestId = '30303030-2222-4333-8444-555555555555'
+const createArgs = (kind, file) => [
+    'create',
+    '--kind',
+    kind,
+    '--server',
+    server,
+    '--file',
+    file,
+    '--name',
+    'sample-team',
+    '--request-id',
+    requestId
+]
+const catalogArgs = (kind) => ['catalog', '--kind', kind, '--server', server]
+
+for (const kind of ['HARNESS', 'CHATFLOW', 'DASHFLOW']) {
+    test(kind + ' creation sends one protected draft and its receipt can start a check', async (t) => {
+        const { invoke, path, digest, document, calls, responses, write, consume, target } = await fixture(t, kind)
+        const dash = kind === 'DASHFLOW'
+        const response = { ...target, requestId, created: true, baseDigest: digest, liveChanged: false, changed: true, extra: hidden }
+        responses.push(Response.json(response, { status: 201 }), dash ? { status: 'running', checkId } : running)
+        const result = await invoke(createArgs(kind, path('design')))
+        assert.equal(result.ok, true)
+        assert.equal(result.data.created, true)
+        assert.equal(result.data.liveChanged, false)
+        assert.equal(result.data.requestId, requestId)
+        assert.equal(result.data.baseDigest, digest)
+        assert.equal(result.data.server, server)
+        assert.equal(result.data.id, id)
+        await write('new', result)
+        const check = await consume('test', 'new')
+        assert.equal(check.data.status, 'running')
+        assert.equal(calls.length, 2)
+        assert.deepEqual(calls[0], {
+            url: server + '/api/v1/projects/' + kind.toLowerCase() + '/create',
+            method: 'POST',
+            body: { name: 'sample-team', definition: document, requestId },
+            auth: true
+        })
+        assert.deepEqual(calls[1].body, { expectLive: liveRevision, expectDraft: draftHash })
+    })
+}
+
+test('pre-target catalog preserves alternative model settings, named references and source scopes without raw response extras', async (t) => {
+    const { invoke, calls, responses } = await fixture(t)
+    const ref = { name: 'Approved model', credentialName: 'openAIApi' }
+    const model = { name: 'chatOpenAI', label: 'OpenAI', modelNames: ['example'], credentialNames: ['openAIApi'] }
+    const example = components('HARNESS').find((n) => n.name === model.name).example
+    delete example.data.credential
+    example.data.approvedProfile = example.id
+    example.data.inputs.FLOWISE_CREDENTIAL_ID = { $credential: ref }
+    const alternative = { ...example, id: 'other_1', data: { ...example.data, id: 'other_1', approvedProfile: 'other_1' } }
+    const nodes = [example, alternative].map((node) => ({ name: model.name, label: model.label, example: node }))
+    const source = {
+        harness: 'approved-sales',
+        key: 'finance:0:summary',
+        name: 'summary',
+        hash: draftHash,
+        columns: [{ name: 'day', type: 'date' }],
+        params: []
+    }
+    responses.push(
+        Response.json({ kind: 'HARNESS', nodes, models: [model], credentials: [{ ...ref, id: hidden }], sources: [], operator: hidden }),
+        Response.json({ kind: 'DASHFLOW', models: [], credentials: [], nodes: [], sources: [{ ...source, sql: hidden }] })
+    )
+    const harness = await invoke(catalogArgs('HARNESS'))
+    assert.deepEqual(harness.data.credentialChoices, [ref])
+    assert.deepEqual(harness.data.nodes, nodes)
+    assert.deepEqual((await invoke(catalogArgs('DASHFLOW'))).data.sources, [source])
+    assert.deepEqual(
+        calls.map((c) => [c.method, c.url]),
+        ['harness', 'dashflow'].map((name) => ['GET', server + '/api/v1/projects/' + name + '/catalog'])
+    )
+})
+
+test('wrong target, invalid local design, unknown name and missing creation arguments never send a write', async (t) => {
+    const { invoke, path, write, calls } = await fixture(t)
+    const args = createArgs('HARNESS', path('design'))
+    const replace = (key, value) => args.map((arg, i) => (args[i - 1] === key ? value : arg))
+    await write('bad', { ...team, edges: [] })
+    await write('secret', { ...team, password: hidden })
+    for (const flags of [
+        replace('--name', 'bad\nname'),
+        replace('--name', 'name '),
+        replace('--name', 'n'.repeat(81)),
+        replace('--name', 'n'.repeat(65)),
+        replace('--name', 'sales team'),
+        replace('--name', '9sales'),
+        replace('--name', 'trydeadbeef'),
+        replace('--request-id', 'none'),
+        replace('--kind', 'CHATFLOW'),
+        replace('--file', path('bad')),
+        replace('--file', path('secret')),
+        args.slice(0, -2),
+        ['catalog', '--kind', 'CHATFLOW'],
+        catalogArgs('AGENTFLOW')
+    ]) {
+        assert.equal((await invoke(flags)).ok, false)
+    }
+    assert.equal(calls.length, 0)
+})
+
+test('lost creation and mismatched responses keep the same request ID and never retry', async (t) => {
+    const { invoke, path, digest, calls, responses } = await fixture(t)
+    const result = { baseDigest: digest, created: true, requestId, liveChanged: false }
+    for (const failure of [
+        new Error(hidden),
+        new Response(hidden, { status: 503 }),
+        new Response('broken'),
+        { ...result, requestId: checkId },
+        { ...result, kind: 'CHATFLOW' },
+        { ...result, id: 'invalid' },
+        { ...result, liveChanged: true },
+        { ...result, draftHash: null },
+        { ...result, baseDigest: undefined },
+        { ...result, baseDigest: before },
+        { ...result, checkId },
+        { ...result, created: 'yes' }
+    ]) {
+        const count = calls.length
+        responses.push(failure)
+        const response = await invoke(createArgs('HARNESS', path('design')))
+        assert.equal(response.error.code, 'creation_unconfirmed')
+        assert.equal(response.data.requestId, requestId)
+        assert.equal(response.error.retryable, false)
+        assert.equal(calls.length, count + 1)
+    }
+    responses.push(new Response(hidden, { status: 409 }))
+    assert.equal((await invoke(createArgs('HARNESS', path('design')))).error.code, 'conflict')
+})
+
+test('foreign catalog kinds, opaque credentials and duplicate example IDs are never returned', async (t) => {
+    const { invoke, responses } = await fixture(t)
+    const base = { kind: 'HARNESS', models: [], credentials: [], nodes: [], sources: [] }
+    const example = team.nodes[0]
+    const entry = { name: example.data.name, label: example.data.label, example }
+    for (const change of [
+        { kind: 'DASHFLOW' },
+        { nodes: [entry, entry] },
+        { nodes: [{ ...entry, example: { ...example, data: { ...example.data, credential: id } } }] },
+        { nodes: [{ ...entry, example: { ...example, data: { ...example.data, inputs: { password: hidden } } } }] }
+    ]) {
+        responses.push(Response.json({ ...base, ...change }))
+        assert.equal((await invoke(catalogArgs('HARNESS'))).ok, false)
+    }
+})
+
+test('exact recovery is a valid test receipt but never a publication receipt', async (t) => {
+    const { invoke, path, digest, calls, responses, consume, write } = await fixture(t)
+    responses.push({ created: false, liveChanged: false, requestId, baseDigest: digest }, passed)
+    const recovered = await invoke(createArgs('HARNESS', path('design')))
+    assert.equal(recovered.ok, true)
+    assert.equal(recovered.data.created, false)
+    for (const change of [{ created: undefined }, { requestId: undefined }, { checkId }]) {
+        await write('invalid', { ...recovered, data: { ...recovered.data, ...change } })
+        assert.equal((await consume('test', 'invalid')).error.code, 'invalid_receipt')
+    }
+    await write('recovered', recovered)
+    assert.equal((await consume('deploy', 'recovered')).error.code, 'invalid_receipt')
+    assert.equal(calls.length, 1)
+    assert.equal((await consume('test', 'recovered')).data.status, 'passed')
+    assert.equal(calls.length, 2)
+})
+
+test('dashboard creation rejects bare layouts and catalog sources without an approved Harness', async (t) => {
+    const { invoke, path, calls, write, responses } = await fixture(t, 'DASHFLOW')
+    await write('layout', dashboard.template)
+    assert.equal((await invoke(createArgs('DASHFLOW', path('layout')))).error.code, 'invalid_project')
+    assert.equal(calls.length, 0)
+    responses.push({
+        models: [],
+        credentials: [],
+        nodes: [],
+        sources: [{ key: 'unknown', name: 'sum', hash: draftHash, columns: [], params: [] }]
+    })
+    assert.equal((await invoke(catalogArgs('DASHFLOW'))).error.code, 'invalid_response')
+})
+
+test('creation refusals include only approved error codes with actionable local advice', async (t) => {
+    const { invoke, path, responses } = await fixture(t)
+    for (const [code, status] of [
+        ['project_name_taken', 409],
+        ['project_request_conflict', 409],
+        ['project_creation_policy', 403]
+    ]) {
+        responses.push(Response.json({ code, message: hidden }, { status }))
+        const result = await invoke(createArgs('HARNESS', path('design')))
+        assert.equal(result.error.code, code)
+        assert.equal(result.error.retryable, false)
+        assert.equal(result.error.status, status)
+        assert.match(result.error.message, /name|request|policy/)
+    }
+})
+
+for (const kind of ['CHATFLOW', 'HARNESS', 'DASHFLOW']) {
+    test(kind + ' catalog → offline init → review → create uses only selected bindings', async (t) => {
+        const { invoke, write, path, calls, responses } = await fixture(t, kind)
+        const dash = kind === 'DASHFLOW'
+        const ref = { name: 'Approved model', credentialName: 'openAIApi' }
+        const entry = {
+            harness: 'approved-sales',
+            key: 'finance:0:summary',
+            name: 'Summary',
+            hash: draftHash,
+            columns: [
+                { name: 'day', type: 'date' },
+                { name: 'amount', type: 'number' }
+            ],
+            params: [{ name: 'start', type: 'date', required: true }]
+        }
+        const component = components('HARNESS').find((n) => n.name === 'chatOpenAI')
+        const { name, label, example } = component
+        delete example.data.credential
+        example.data.inputs.FLOWISE_CREDENTIAL_ID = { $credential: ref }
+        example.data.approvedProfile = example.id
+        const settings = { params: { start: '2026-01-01' }, scope: 'All regions from January 1, 2026', columns: ['amount'] }
+        await write('settings', settings)
+        responses.push(
+            Response.json({
+                kind,
+                credentials: dash ? [] : [ref],
+                models: [],
+                sources: dash ? [entry] : [],
+                nodes: dash ? [] : [{ name, label, example }]
+            })
+        )
+        const catalog = await invoke(catalogArgs(kind))
+        assert.equal(catalog.ok, true)
+        await write('catalog', catalog)
+        const select = dash ? ['--harness', entry.harness, '--source', entry.key, '--with', path('settings')] : ['--profile', example.id]
+        const init = ['init', '--kind', kind, '--catalog', path('catalog'), '--out', path('candidate')]
+        assert.equal((await invoke(init)).ok, false)
+        assert.equal((await invoke([...init, ...(dash ? select.slice(0, -2) : ['--profile', 'unknown'])])).ok, false)
+        assert.equal((await invoke([...init, ...select])).ok, true)
+        assert.equal((await invoke(['validate', path('candidate'), '--kind', kind])).ok, true)
+        const candidate = JSON.parse(await readFile(path('candidate'), 'utf8'))
+        if (dash) {
+            assert.equal(candidate.harness, entry.harness)
+            assert.equal(candidate.cards[0].source, entry.key)
+            assert.equal(candidate.cards[0].hash, entry.hash)
+            assert.deepEqual(candidate.cards[0].columns, settings.columns)
+            assert.deepEqual(candidate.cards[0].params, settings.params)
+            assert.equal(candidate.cards[0].scope, settings.scope)
+            assert.equal(candidate.intervalSeconds, 0)
+        } else {
+            const model = candidate.nodes.find((node) => node.id === example.id)
+            assert.deepEqual(model.data, example.data)
+            assert.equal(
+                candidate.nodes.some((n) => ['chatOllama', 'calculator'].includes(n.data.name)),
+                false
+            )
+            assert.ok(candidate.edges.some((edge) => edge.source === model.id))
+        }
+        assert.equal(calls.length, 1)
+        responses.push({ baseDigest: baseDigest(candidate), liveChanged: false, requestId, created: true })
+        const created = await invoke(createArgs(kind, path('candidate')))
+        assert.equal(created.ok, true)
+        assert.deepEqual(calls[1].body.definition, candidate)
+    })
+}
+
+test('catalog initialization fails closed on wrong kind, missing or conflicting profile ID and untrusted contents', async (t) => {
+    const { invoke, write, path, calls } = await fixture(t)
+    const model = components('HARNESS').find((n) => n.name === 'chatOpenAI').example
+    const profile = model.id
+    model.data.approvedProfile = profile
+    const entry = { name: model.data.name, example: model }
+    const data = { nodes: [entry], sources: [], kind: 'HARNESS' }
+    const valid = { command: 'project catalog', ok: true, data }
+    const args = ['init', '--kind', 'HARNESS', '--out', path('new'), '--profile', profile]
+    assert.equal((await invoke(args)).ok, false)
+    for (const doc of [
+        { ...valid, ok: false },
+        { ...valid, command: 'project discover' },
+        { ...valid, data: { ...data, kind: 'CHATFLOW' } },
+        { ...valid, data: { ...data, nodes: [entry, entry] } },
+        { ...valid, data: { ...data, nodes: [{ ...entry, example: { ...model, data: { ...model.data, approvedProfile: 'other' } } }] } },
+        { ...valid, data: { ...data, nodes: [{ ...entry, example: { ...model, data: { ...model.data, credential: id } } }] } }
+    ]) {
+        await write('catalog', doc)
+        assert.equal((await invoke([...args, '--catalog', path('catalog')])).ok, false)
+    }
+    assert.equal(calls.length, 0)
+    await assert.rejects(readFile(path('new')), { code: 'ENOENT' })
+})
+
+test('Dashflow starter requires exact source, known params, explicit scope and no silent column truncation', async (t) => {
+    const { invoke, write, path, calls } = await fixture(t, 'DASHFLOW')
+    const row = {
+        harness: 'sales',
+        key: 'sales:0:orders',
+        name: 'Orders',
+        hash: draftHash,
+        columns: Array.from({ length: 13 }, (_, i) => ({ name: 'field' + i, type: 'string' })),
+        params: [{ name: 'region', type: 'string', required: false }]
+    }
+    const data = { kind: 'DASHFLOW', sources: [row], nodes: [] }
+    await write('catalog', { command: 'project catalog', ok: true, data })
+    const init = ['init', '--kind', 'DASHFLOW', '--catalog', path('catalog'), '--out', path('new'), '--source', row.key, '--harness']
+    assert.equal((await invoke([...init, 'another'])).ok, false)
+    assert.equal((await invoke([...init, row.harness])).ok, false)
+    const columns = ['field2']
+    for (const settings of [
+        { columns, params: { missing: 1 }, scope: 'unrelated' },
+        { columns, params: { region: 'north' } },
+        { columns: ['other'] },
+        { columns, extra: hidden },
+        { columns: [...columns, ...columns] }
+    ]) {
+        await write('settings', settings)
+        assert.equal((await invoke([...init, row.harness, '--with', path('settings')])).ok, false)
+    }
+    await write('settings', { columns })
+    assert.equal((await invoke([...init, row.harness, '--with', path('settings')])).ok, true)
+    assert.equal(calls.length, 0)
 })

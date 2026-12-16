@@ -1484,6 +1484,37 @@ describe('scoped CLI projects', () => {
         mockOwnerPermissions = [...permissions]
         return actor
     }
+    it.each(['chatflow', 'harness', 'dashflow'])(
+        'keeps %s catalog and creation separate from targeted and generic API routes',
+        async (kind) => {
+            const path = '/api/v1/projects/' + kind
+            const permissions =
+                kind === 'dashflow'
+                    ? ['chatflows:view', 'dashflows:design']
+                    : ['chatflows:create', 'chatflows:view', 'chatflows:update', 'datasets:view', 'evaluators:view']
+            const operation = 'project:create:' + kind
+            const scopes = [operation, 'project:read', 'project:write', 'project:check']
+            issue(scopes, permissions)
+            if (kind === 'dashflow') grant(HARNESS, 'HARNESS_REF')
+            for (const [method, suffix] of [
+                ['get', 'catalog'],
+                ['post', 'create']
+            ] as const) {
+                const result = await run(method, path + '/' + suffix)
+                expect(result.status).toBe(200)
+                expect(result.body).toEqual({ operation, workspaceId: flow.workspaceId, harnessIds: {} })
+            }
+            expect((await run('post', path + '/catalog')).status).toBe(403)
+            expect((await run('get', path + '/create')).status).toBe(403)
+            expect((await run('post', path + '/' + FLOW + '/create')).status).toBe(403)
+            expect((await run('post', '/api/v1/projects/' + (kind === 'dashflow' ? 'chatflow' : 'dashflow') + '/create')).status).toBe(403)
+            issue(scopes, permissions.slice(1))
+            expect((await run('post', path + '/create')).status).toBe(403)
+            issue([...scopes, 'project:publish'], permissions)
+            expect((await run('post', path + '/create')).status).toBe(403)
+            expect(mockConsume).toHaveBeenCalledTimes(2)
+        }
+    )
     const methods = [
         ['get', 'discovery', 'project:read'],
         ['get', 'state', 'project:read'],

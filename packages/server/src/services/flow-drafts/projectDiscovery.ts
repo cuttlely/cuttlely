@@ -9,9 +9,11 @@ import { accessContext } from '../accessKeys/authorization'
 import { accessData } from '../accessKeys/data'
 import { recheckProject } from '../accessKeys/projects'
 import { draftNodeRegistry, portableSnapshot } from './index'
+import { applyProfile, operatorCards, publicProfile } from './projectAuthority'
+import { initialProjectPolicy } from './projectPolicy'
 import { changedSource, pins, pinVerifier, restoreQueries } from './projectPins'
 
-type Options = { manager: EntityManager; flow?: ChatFlow; allowBoundIds?: boolean }
+type Options = { manager: EntityManager; flow?: ChatFlow; allowBoundIds?: boolean; approvedNodes?: any[] }
 type ErrorCode = 'permissions' | 'invalid_binding' | 'missing_credential' | 'ambiguous_credential'
 const messages = {
     permissions: 'Select a private project granted to this key in its workspace.',
@@ -134,8 +136,30 @@ function resolveSlot(data: any, rows: Map<string, ScopedCredential>, live: any[]
 }
 
 async function current(req: Request, options: Options) {
+    if (!options?.manager?.queryRunner?.isTransactionActive) refuse('permissions')
+    // The authenticated creation coordinator has already locked and rechecked
+    // this key's workspace and creator policy. No target resource exists yet.
+    if (options.approvedNodes && options.flow?.cliUnpublished && !req.params?.id && !options.allowBoundIds) {
+        const ctx = accessContext(req)
+        const route = ctx?.routeAdmission
+        const kind = req.params?.kind
+        if (
+            !ctx?.admitted.has('charged') ||
+            !route ||
+            !['harness', 'chatflow'].includes(kind) ||
+            route.operation !== 'project:create:' + kind ||
+            route.resource ||
+            !route.workspaceId ||
+            !options.flow.id ||
+            route.workspaceId !== ctx.key.workspaceId ||
+            route.workspaceId !== options.flow.workspaceId ||
+            options.flow.type !== kind.toUpperCase()
+        )
+            refuse('permissions')
+        return options.flow
+    }
     const { id, workspaceId, kind } = target(req)
-    if (!options?.manager?.queryRunner?.isTransactionActive || kind === 'DASHFLOW') refuse('permissions')
+    if (kind === 'DASHFLOW') refuse('permissions')
     const flow = options.flow ?? (await portableSnapshot(workspaceId, id, options.manager)).flow
     if (flow.id !== id || flow.workspaceId !== workspaceId || flow.type !== kind || flow.isPublic || flow.apiAccessMode !== 'private')
         refuse('permissions')
@@ -151,11 +175,23 @@ export async function resolveProjectBindings(req: Request, canvas: any, options?
         return (await accessData()).transaction(async (manager) => {
             const { flow } = await portableSnapshot(workspaceId, id, manager)
             await recheckProject(req, manager, 'project:read', flow)
-            return resolveProjectBindings(req, canvas, { flow, manager })
+            const approvedNodes = flow.cliUnpublished ? (await initialProjectPolicy(manager, flow)).nodes : undefined
+            return resolveProjectBindings(req, canvas, { flow, manager, approvedNodes })
         })
     }
     const flow = await current(req, options)
-    const live = dataOf(flow)
+    const { approvedNodes } = options
+    if (!!flow.cliUnpublished !== !!approvedNodes) refuse('permissions')
+    if (
+        approvedNodes &&
+        (flow.deployed !== false ||
+            flow.isPublic !== false ||
+            flow.apiAccessMode !== 'private' ||
+            flow.flowData !== '{"nodes":[],"edges":[]}')
+    )
+        refuse('permissions')
+    if (approvedNodes) operatorCards(flow.type!, approvedNodes)
+    const live = approvedNodes ? approvedNodes.map((node) => node.data) : dataOf(flow)
     const rows = await credentialScope(options.manager, flow.workspaceId, live)
     if (
         !Array.isArray(canvas?.nodes) ||
@@ -171,6 +207,12 @@ export async function resolveProjectBindings(req: Request, canvas: any, options?
         const data = node?.data
         if (!data?.name || !data.inputs) refuse()
         resolveSlot(data, rows, live, options.allowBoundIds === true)
+        if ('approvedProfile' in data) applyProfile(data, live, !!approvedNodes, options.allowBoundIds === true)
+        if (data.name === 'harness') {
+            const grants = accessContext(req)?.routeAdmission?.harnessIds
+            const name = data.inputs.harnessName
+            if (!field(name) || !grants || !Object.prototype.hasOwnProperty.call(grants, name) || !grants[name]) refuse('permissions')
+        }
         if (pins(data.inputs.pinnedQueries).length) {
             verify ??= await pinVerifier(flow.workspaceId)
             restoreQueries(data, live, verify)
@@ -181,9 +223,9 @@ export async function resolveProjectBindings(req: Request, canvas: any, options?
     return output
 }
 
-export async function projectDependencyHash(req: Request, canvas: any, manager: EntityManager, flow?: ChatFlow) {
-    const locked = await current(req, { manager, flow })
-    const bound = await resolveProjectBindings(req, canvas, { manager, flow: locked, allowBoundIds: true })
+export async function projectDependencyHash(req: Request, canvas: any, manager: EntityManager, flow?: ChatFlow, approvedNodes?: any[]) {
+    const locked = await current(req, { manager, flow, approvedNodes })
+    const bound = await resolveProjectBindings(req, canvas, { manager, flow: locked, allowBoundIds: true, approvedNodes })
     if (!isDeepStrictEqual(bound, canvas)) changedSource()
     const rows = await credentialScope(
         manager,
@@ -266,7 +308,8 @@ type Source = {
 
 // Restrict discovery to a single authorized runtime record. The public projection is
 // intentionally smaller than the editor catalog (no SQL, sample data, defaults or labels).
-async function sources(manager: EntityManager, workspaceId: string, name: string, id: string): Promise<Source[]> {
+export async function sources(manager: EntityManager, workspaceId: string, name: string, id: string): Promise<Source[]> {
+    if (!field(name)) refuse('permissions')
     const { default: service } = await import('../harnesses')
     const record = await service.getHarness(name, workspaceId).catch(() => null)
     if (!record || record.workspaceId !== workspaceId || record.orphaned || record.chatflowId !== id || record.name !== name)
@@ -329,6 +372,35 @@ async function approvedSources(record: any, workspaceId: string, cards?: Card[])
     }
 }
 
+// The caller has checked the exact workspace, principal and creation scope in this
+// transaction. The only configuration returned is the installed Studio schema.
+export async function projectCatalog(manager: EntityManager, workspaceId: string, kind: 'CHATFLOW' | 'HARNESS', approvedNodes: any[]) {
+    if (!manager.queryRunner?.isTransactionActive || !workspaceId) refuse('permissions')
+    const profiles = operatorCards(kind, approvedNodes)
+    const live = approvedNodes.map((node) => node.data)
+    const rows = await credentialScope(manager, workspaceId, live)
+    let verify
+    const nodes = []
+    for (const { id, data } of approvedNodes) {
+        if (!field(id)) refuse()
+        const card = profiles.get(id)!
+        const source = { ...data, inputs: { ...data.inputs } }
+        resolveSlot(source, rows, live, true)
+        if (pins(source.inputs.pinnedQueries).length) {
+            verify ??= await pinVerifier(workspaceId)
+            restoreQueries(source, live, verify)
+        }
+        if (card.category === 'Chat Models' && source.inputs.modelName && !field(source.inputs.modelName)) refuse()
+        const exampleData = publicProfile({ id, data }, card)
+        const row = rows.get(liveId(data))
+        if (row) exampleData.inputs.FLOWISE_CREDENTIAL_ID = { $credential: { name: row.name, credentialName: row.credentialName } }
+        const example = { id, type: data.name === 'stickyNote' ? 'stickyNote' : 'customNode', position: { x: 0, y: 0 }, data: exampleData }
+        nodes.push({ name: card.name, label: card.label, example })
+    }
+    const credentials = [...rows.values()].map(({ name, credentialName }) => ({ name, credentialName }))
+    return { kind, credentials, models: models(live, rows), sources: [], nodes }
+}
+
 // Route middleware performs quota admission once. Recheck the active key, owner,
 // exact target and Harness reference grants under the same locks as this snapshot.
 export async function projectDiscovery(req: Request) {
@@ -344,8 +416,12 @@ export async function projectDiscovery(req: Request) {
             if (!field(harness) || !harnessId) refuse('permissions')
             return { kind, id, harness, credentials: [], models: [], sources: await sources(manager, workspaceId, harness, harnessId) }
         }
-        const { flow } = await portableSnapshot(workspaceId, id, manager)
+        const { flow, state } = await portableSnapshot(workspaceId, id, manager)
         await recheckProject(req, manager, 'project:read', flow)
+        if (flow.cliUnpublished) {
+            const policy = await initialProjectPolicy(manager, flow, state)
+            return { ...(await projectCatalog(manager, workspaceId, policy.kind, policy.nodes)), id }
+        }
         const live = dataOf(flow)
         const rows = await credentialScope(manager, workspaceId, live)
         const credentials = [...rows.values()].map(({ name, credentialName }) => ({ name, credentialName }))

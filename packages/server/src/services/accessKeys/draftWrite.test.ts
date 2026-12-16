@@ -2,8 +2,15 @@ import { createHmac } from 'crypto'
 import type { Request } from 'express'
 import type { EntityManager } from 'typeorm'
 import type { ChatFlow } from '../../database/entities/ChatFlow'
-import { recheckProject, recheckProjectContributor } from './projects'
+import {
+    recheckProject,
+    recheckProjectContributor,
+    recheckProjectCreation,
+    grantCreatedProject,
+    projectCreationReferences
+} from './projects'
 import { parsePolicy } from './policy'
+import { AppError } from './errors'
 import { recheckDraftCheck, recheckDraftWrite, recheckDraftCreate, recheckDraftPublish, recheckDraftContributor } from './draftWrite'
 
 let mockMode = 'on'
@@ -13,6 +20,8 @@ jest.mock('./resources', () => ({
     ...jest.requireActual('./resources'),
     resolveHarnessFlow: async (name: string, workspaceId: string) => ({ id: 'harness', name, workspaceId, type: 'HARNESS' })
 }))
+const mockCreationPolicy = jest.fn(async () => ({ policyHash: 'approved', nodes: [] }))
+jest.mock('../flow-drafts/projectPolicy', () => ({ projectCreationPolicy: () => mockCreationPolicy() }))
 jest.mock('./rollout', () => ({ accessRollout: () => mockMode }))
 jest.mock('../../utils', () => ({ getEncryptionKey: async () => 'fixture' }))
 
@@ -58,6 +67,7 @@ function fixture(type = 'postgres') {
         ApiKey: key
     }
     const locks: string[] = []
+    const insert = jest.fn()
     const query = jest.fn(async () => [membership])
     const manager = {
         connection: { options: { type } },
@@ -74,6 +84,8 @@ function fixture(type = 'postgres') {
                 return row && Object.entries(where).every(([k, value]) => Reflect.get(row, k) === value) ? row : null
             }
             return {
+                insert,
+                find: async () => [rows.ApiKeyResource, rows.Reference].filter(Boolean),
                 findOneBy,
                 findOne({ where, lock }: { where: object; lock: { mode: string } }) {
                     expect(lock.mode).toBe('pessimistic_read')
@@ -85,6 +97,7 @@ function fixture(type = 'postgres') {
     } as unknown as EntityManager
     return {
         manager,
+        insert,
         create: () => recheckDraftCreate(req, manager),
         publish: () => recheckDraftPublish(req, manager, flow),
         check: () => recheckDraftCheck(req, manager, flow),
@@ -392,5 +405,119 @@ describe('project transaction rechecks', () => {
         Object.assign(rows.ChatFlow, { isPublic: false })
         delete rows.Reference
         await expect(check()).rejects.toMatchObject({ statusCode: 403 })
+    })
+})
+
+describe('project creation under lock', () => {
+    const id = 'c950f5aa-29f8-4b0a-82ba-5e616e0e6eb6'
+    function creator(kind: string) {
+        const state = fixture()
+        const { key, rows, context, membership, req, manager } = state
+        key.permissions =
+            kind === 'dashflow'
+                ? ['chatflows:view', 'dashflows:design']
+                : ['chatflows:create', 'chatflows:view', 'chatflows:update', 'datasets:view', 'evaluators:view']
+        const operation = 'project:create:' + kind
+        key.accessPolicy = parsePolicy({ scopes: [operation, 'project:read', 'project:write', 'project:check'] })
+        membership.permissions = JSON.stringify(key.permissions)
+        Object.assign(context.routeAdmission, { operation, resource: undefined, harnessIds: {} })
+        Object.assign(req, { method: 'POST', body: { requestId: id } })
+        delete rows.ApiKeyResource
+        rows.CliFlowRequest = {
+            workspaceId: 'team',
+            principalId: key.id,
+            requestId: id,
+            operation: kind.toUpperCase(),
+            flowId: id,
+            liveIncarnation: kind === 'dashflow' ? id : 'inc',
+            policyHash: 'approved'
+        }
+        rows.ChatFlow = {
+            id,
+            type: kind.toUpperCase(),
+            liveIncarnation: 'inc',
+            cliUnpublished: true,
+            isPublic: false,
+            apiAccessMode: 'private',
+            deployed: false,
+            workspaceId: 'team',
+            flowData: '{}'
+        }
+        if (kind === 'dashflow') {
+            rows.Reference = { principalId: key.id, resourceType: 'HARNESS_REF', resourceId: 'harness' }
+            rows.ChatFlow = { id: 'harness', name: 'sales', type: 'HARNESS', workspaceId: 'team', apiAccessMode: 'private', flowData: '{}' }
+        }
+        return {
+            ...state,
+            verify: () => recheckProjectCreation(req, manager, kind),
+            grant: () => grantCreatedProject(req, manager, kind, id)
+        }
+    }
+    it.each(['chatflow', 'harness', 'dashflow'])('requires a matching server creation record before granting a new %s', async (kind) => {
+        const { key, verify, grant, insert, rows, context, req, membership, credential } = creator(kind)
+        expect(await verify()).toBe(key.id)
+        Object.assign(rows.CliFlowRequest, { principalId: 'someone-else' })
+        await expect(grant()).rejects.toMatchObject({ statusCode: 403 })
+        Object.assign(rows.CliFlowRequest, { principalId: key.id, liveIncarnation: 'stale' })
+        await expect(grant()).rejects.toMatchObject({ statusCode: 403 })
+        Object.assign(rows.CliFlowRequest, { liveIncarnation: kind === 'dashflow' ? id : 'inc' })
+        Object.assign(req, { method: 'GET' })
+        await expect(grant()).rejects.toMatchObject({ statusCode: 403 })
+        Object.assign(req, { method: 'POST' })
+        expect(insert).not.toHaveBeenCalled()
+        await grant()
+        expect(insert).toHaveBeenCalledWith({ principalId: key.id, resourceType: kind.toUpperCase(), resourceId: id })
+        membership.permissions = '[]'
+        await expect(grant()).rejects.toMatchObject({ statusCode: 403 })
+        membership.permissions = JSON.stringify(key.permissions)
+        Object.assign(credential, { revokedAt: new Date() })
+        await expect(grant()).rejects.toMatchObject({ statusCode: 401 })
+        Object.assign(credential, { revokedAt: null })
+        context.admitted.clear()
+        await expect(verify()).rejects.toMatchObject({ statusCode: 401 })
+        expect(insert).toHaveBeenCalledTimes(1)
+    })
+    it('retains the explicit operator approval refusal for the CLI', async () => {
+        const { req, manager } = creator('harness')
+        const missing = Object.assign(new AppError(403, 'Approval required'), { code: 'project_creation_policy' })
+        mockCreationPolicy.mockRejectedValueOnce(missing)
+        await expect(projectCreationReferences(req, manager, 'harness')).rejects.toMatchObject({
+            statusCode: 403,
+            code: 'project_creation_policy'
+        })
+        mockCreationPolicy.mockRejectedValueOnce(new Error('driver-private-detail'))
+        await expect(projectCreationReferences(req, manager, 'harness')).rejects.toMatchObject({ statusCode: 503 })
+    })
+
+    it('checks only exact private published backing references and refuses a deleted grant', async () => {
+        const { rows, req, manager, context, verify } = creator('dashflow')
+        const references = () => projectCreationReferences(req, manager, 'dashflow')
+        expect(await references()).toEqual([{ id: 'harness', name: 'sales' }])
+        expect(context.routeAdmission).toMatchObject({ harnessIds: { sales: 'harness' } })
+        Object.assign(rows.ChatFlow, { cliUnpublished: true })
+        await expect(references()).rejects.toMatchObject({ statusCode: 403 })
+        Object.assign(rows.ChatFlow, { cliUnpublished: false, isPublic: true })
+        await expect(references()).rejects.toMatchObject({ statusCode: 403 })
+        delete rows.Reference
+        await expect(verify()).rejects.toMatchObject({ statusCode: 403 })
+    })
+    it('requires the exact marker, incarnation and operator approval for an unpublished contributor and an independent publisher', async () => {
+        const { rows, req, key, manager, context } = creator('chatflow')
+        const flow = rows.ChatFlow as ChatFlow
+        const resource = { resourceType: 'CHATFLOW', resourceId: id }
+        rows.ApiKeyResource = { principalId: key.id, ...resource }
+        const check = () => recheckProjectContributor(manager, flow, key.id, 'project:write', 'publisher')
+        await expect(check()).resolves.toBeUndefined()
+        Object.assign(rows.CliFlowRequest, { policyHash: 'stale' })
+        await expect(check()).rejects.toMatchObject({ statusCode: 403 })
+        Object.assign(rows.CliFlowRequest, { policyHash: 'approved', principalId: 'different-author' })
+        key.accessPolicy = parsePolicy({ scopes: ['project:publish'] })
+        Object.assign(context.routeAdmission, { operation: 'project:publish', resource })
+        const publish = () => recheckProject(req, manager, 'project:publish', flow)
+        expect(await publish()).toBe(key.id)
+        Object.assign(rows.CliFlowRequest, { liveIncarnation: 'stale' })
+        await expect(publish()).rejects.toMatchObject({ statusCode: 403 })
+        delete rows.CliFlowRequest
+        await expect(publish()).rejects.toMatchObject({ statusCode: 403 })
     })
 })

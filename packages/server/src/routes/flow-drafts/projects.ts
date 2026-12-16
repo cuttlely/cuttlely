@@ -3,10 +3,12 @@ import { accessContext, completeAccessKeyAdmission } from '../../services/access
 import { AppError } from '../../services/accessKeys/errors'
 import { projectRoute } from '../../services/accessKeys/projects'
 
-type Action = 'state' | 'discovery' | 'plan' | 'draft' | 'checks' | 'check' | 'publish' | 'trace'
+type Action = 'catalog' | 'create' | 'state' | 'discovery' | 'plan' | 'draft' | 'checks' | 'check' | 'publish' | 'trace'
 export const projectsRouter = express.Router({ caseSensitive: true, strict: true })
 
 async function dispatch(req: Request, action: Action) {
+    if (action === 'catalog' || action === 'create')
+        return (await import('../../services/flow-drafts/projectCreate')).projectCreate(req, action)
     if (action === 'discovery') return (await import('../../services/flow-drafts/projectDiscovery')).projectDiscovery(req)
     if (action === 'trace') return (await import('../../services/harnesses/projectTrace')).projectTrace(req)
     if (req.params.kind === 'dashflow') return (await import('../../services/dashflows/cliProject')).dashboardProject(req, action)
@@ -33,8 +35,8 @@ function endpoint(action: Action): express.RequestHandler {
                 req.user.activeWorkspaceId !== ctx.key.workspaceId ||
                 grant.workspaceId !== ctx.key.workspaceId ||
                 grant.operation !== operation ||
-                grant.resource?.resourceType !== resource.resourceType ||
-                grant.resource.resourceId !== resource.resourceId
+                grant.resource?.resourceType !== resource?.resourceType ||
+                grant.resource?.resourceId !== resource?.resourceId
             )
                 throw new AppError(403, 'Project access denied.')
             if (
@@ -57,6 +59,9 @@ function endpoint(action: Action): express.RequestHandler {
                 error instanceof AppError &&
                 error.code &&
                 [
+                    'project_name_taken',
+                    'project_request_conflict',
+                    'project_creation_policy',
                     'invalid_binding',
                     'ambiguous_credential',
                     'missing_credential',
@@ -72,6 +77,8 @@ function endpoint(action: Action): express.RequestHandler {
         }
     }
 }
+projectsRouter.get('/:kind/catalog', endpoint('catalog'))
+projectsRouter.post('/:kind/create', endpoint('create'))
 projectsRouter.get('/:kind/:id/discovery', endpoint('discovery'))
 projectsRouter.get('/:kind/:id/state', endpoint('state'))
 projectsRouter.post('/:kind/:id/plan', endpoint('plan'))

@@ -45,7 +45,11 @@ function requireChecks() {
         throw new AppError(409, 'Enable drafts and Anchor checks before creating a private flow.')
 }
 
-async function checkFlowQuota(manager: EntityManager, workspaceId: string) {
+export async function checkFlowQuota(
+    manager: EntityManager,
+    workspaceId: string,
+    type: 'AGENTFLOW' | 'HARNESS' | 'CHATFLOW' = 'AGENTFLOW'
+) {
     const workspace = await manager.getRepository(Workspace).findOne({ where: { id: workspaceId }, lock: { mode: 'pessimistic_read' } })
     if (!workspace) throw new AppError(403, 'Workspace unavailable.')
     const org = await manager
@@ -53,7 +57,7 @@ async function checkFlowQuota(manager: EntityManager, workspaceId: string) {
         .findOne({ where: { id: workspace.organizationId }, lock: { mode: 'pessimistic_read' } })
     if (!org) throw new AppError(403, 'Organization unavailable.')
     const team = await manager.getRepository(Workspace).findBy({ organizationId: org.id })
-    const existing = await manager.getRepository(ChatFlow).countBy({ type: 'AGENTFLOW', workspaceId: In(team.map((row) => row.id)) })
+    const existing = await manager.getRepository(ChatFlow).countBy({ type, workspaceId: In(team.map((row) => row.id)) })
     await checkUsageLimit('flows', org.subscriptionId || '', getRunningExpressApp().usageCacheManager, existing + 1)
 }
 

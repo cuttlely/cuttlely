@@ -26,6 +26,8 @@ See [access policy](../server/src/services/accessKeys/routes.ts), [draft control
 
 ## Scoped projects
 
+`project catalog` reads the creator's allowed profiles or tested sources before a target exists. `project init --catalog` uses one explicit selection offline. The server rechecks operator policy and dependencies on creation. `project create` sends one POST with the caller's stable request UUID. A matching response binds the local definition digest, the new ID and the initial revisions. Both initial and recovered receipts can start a check. The creator key has no publication scope.
+
 `project discover` returns named connections, installed model choices and tested source metadata for the exact private target. Operational traces select only owned, canvas-bound Live Harness runs. `project diagnose` turns fixed codes into local guidance. `project repair` requires matching input evidence, a constrained patch and an unused output path. The local digest identifies the portable file. Only the server can establish publication evidence.
 
 The [project routes](../server/src/routes/flow-drafts/projects.ts) require explicit operation and target grants. The server validates the submitted Studio design against the Live authority and binds its named credentials. It rechecks contributors under lock before accepting a separate publication key. Chatflows and Harnesses use an approved Anchor gate and PostgreSQL history. Team Dashflows retain approved Harness bindings and publish a checked snapshot on the application PostgreSQL store. Existing project deployment and new Agentflow creation use separate policies and evidence. See the [rehearsal](../../docs/how-to/developer-cli.md#check-and-deploy-an-existing-project).

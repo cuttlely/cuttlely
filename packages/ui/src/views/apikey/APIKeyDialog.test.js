@@ -149,7 +149,18 @@ async function openAuthoringDialog(resources, harnessReferences = []) {
         data: {
             resources,
             harnessReferences,
-            scopes: [...creatorScopes, 'predict', 'draft:publish', 'project:read', 'project:check', 'project:publish'],
+            scopes: [
+                ...creatorScopes,
+                'predict',
+                'draft:publish',
+                'project:read',
+                'project:check',
+                'project:write',
+                'project:publish',
+                'project:create:chatflow',
+                'project:create:harness',
+                'project:create:dashflow'
+            ],
             rollout: 'on',
             canGrantAll: true
         }
@@ -240,3 +251,26 @@ it('opens project access with no defaults and keeps a dependency separate from d
     expect(screen.getByText(/Policy preview: 1 operations; 2 selected resources/)).toBeTruthy()
     expect(apikeyApi.validate).not.toHaveBeenCalled()
 })
+
+it.each(['chatflow', 'harness', 'dashflow'])(
+    'requires an explicit creator selection for a new %s without existing targets',
+    async (kind) => {
+        await openAuthoringDialog([harness], [{ ...harness, resourceType: 'HARNESS_REF' }])
+        fireEvent.mouseDown(screen.getByLabelText('What will this key do?'))
+        fireEvent.click(await screen.findByRole('option', { name: 'Configure CLI project access' }))
+        fireEvent.change(screen.getByPlaceholderText('My New Key'), { target: { value: 'New project' } })
+        const add = screen.getByRole('button', { name: 'Add', exact: true })
+        for (const scope of ['project:create:' + kind, 'project:read', 'project:write', 'project:check']) {
+            expect(add.disabled).toBe(true)
+            fireEvent.click(screen.getByRole('checkbox', { name: scope }))
+        }
+        expect(screen.getByRole('checkbox', { name: 'project:publish' }).checked).toBe(false)
+        if (kind === 'dashflow') {
+            expect(add.disabled).toBe(true)
+            expect(screen.getByRole('checkbox', { name: harness.name }).disabled).toBe(true)
+            fireEvent.click(screen.getByRole('checkbox', { name: harness.name + ' (reference only)' }))
+        }
+        expect(add.disabled).toBe(false)
+        expect(apikeyApi.validate).not.toHaveBeenCalled()
+    }
+)

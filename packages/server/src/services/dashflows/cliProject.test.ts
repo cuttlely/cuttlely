@@ -1,5 +1,5 @@
 import type { Request } from 'express'
-import { dashboardProject } from './cliProject'
+import { dashboardProject, createDashboardProject, dashboardProjectCatalog, initialDashboardState } from './cliProject'
 import { AppError } from '../accessKeys/errors'
 
 const clone = (value: any) => JSON.parse(JSON.stringify(value))
@@ -40,8 +40,35 @@ const contributor = jest.fn(async (..._args: unknown[]) => {})
 const validate = jest.fn(async (d: any) => ({ ...clone(d), visibility: 'personal', intervalSeconds: 0 }))
 const audit = jest.fn()
 const credentials = jest.fn(async () => 'approved')
+const catalogSource = {
+    key: card.source,
+    name: 'pq_test',
+    hash: card.hash,
+    columns: [{ name: 'amount', type: 'numeric' }],
+    params: [{ name: 'region', type: 'text', required: true }]
+}
+const sources = jest.fn(async (..._args: unknown[]) => [catalogSource])
 const store = {
     backend: 'postgres',
+    createProject: jest.fn(async (_manager: unknown, _workspace: string, author: string, design: any) => {
+        state = {
+            owner: author,
+            sequence: 11,
+            receipt: null,
+            publicationHash: 'new',
+            row: {
+                id,
+                revision: 1,
+                publicToken: null,
+                definition: clone(design),
+                lastEditor: author,
+                published: false,
+                snapshot: null,
+                nextRefresh: null
+            }
+        }
+        return state.row
+    }),
     lockProject: jest.fn(
         async (): Promise<unknown> => ({
             ...clone(state),
@@ -88,7 +115,10 @@ const mod = {
     validateDefinition: (d: any) => JSON.parse(JSON.stringify(d)),
     publicationLayout: (d: any) => ({ ...d, cards: d.cards.map(({ review: _, ...rest }: any) => rest) })
 }
-jest.mock('../flow-drafts/projectDiscovery', () => ({ projectCredentialHash: () => credentials() }))
+jest.mock('../flow-drafts/projectDiscovery', () => ({
+    projectCredentialHash: () => credentials(),
+    sources: (...args: unknown[]) => sources(...args)
+}))
 jest.mock('../accessKeys/authorization', () => ({ accessContext: () => ({ routeAdmission: { harnessIds: { example: 'harness-id' } } }) }))
 jest.mock('../accessKeys/data', () => ({
     accessData: async () => ({
@@ -339,4 +369,77 @@ it('fails closed on stale source verification or oversized JSON, with no raw dia
     })
     expect(store.save).not.toHaveBeenCalled()
     expect(validate).toHaveBeenCalledTimes(1)
+})
+const refs = [{ id: record.chatflowId, name: record.name }]
+const tx = manager as unknown as Parameters<typeof createDashboardProject>[0]
+it('lists vetted destination pins only for explicitly granted Harness references', async () => {
+    expect((await dashboardProjectCatalog(tx, workspace, [])).sources).toEqual([])
+    expect(sources).not.toHaveBeenCalled()
+    const catalog = await dashboardProjectCatalog(tx, workspace, refs)
+    expect(sources).toHaveBeenCalledWith(manager, workspace, record.name, record.chatflowId)
+    expect(catalog).toEqual({
+        kind: 'DASHFLOW',
+        sources: [{ ...catalogSource, harness: record.name }],
+        models: [],
+        credentials: [],
+        nodes: []
+    })
+    expect(store.createProject).not.toHaveBeenCalled()
+})
+it('creates a team draft, rechecks the initial receipt, then admits an independent first publication', async () => {
+    const created = await createDashboardProject(tx, workspace, 'author', 'First project', definition, refs)
+    expect(created).toMatchObject({ kind: 'DASHFLOW', liveChanged: false, id })
+    expect(state.row.definition).toMatchObject({ title: 'First project', intervalSeconds: 0, cards: definition.cards })
+    for (const key of ['visibility', 'audience', 'delivery', 'refreshOnOpenSeconds']) expect(state.row.definition).not.toHaveProperty(key)
+    expect(store.publish).not.toHaveBeenCalled()
+    expect(store.claim).not.toHaveBeenCalled()
+    expect(await initialDashboardState(tx, workspace, 'author', id, refs)).toEqual(created)
+    await expect(initialDashboardState(tx, workspace, 'someone-else', id, refs)).rejects.toThrow()
+    await expect(initialDashboardState(tx, workspace, 'author', id, [])).rejects.toThrow()
+    expect(store.createProject).toHaveBeenCalledTimes(1)
+    const revisions = expected(created)
+    const check = await invoke('checks', revisions)
+    await background
+    expect(await invoke('check')).toMatchObject({ status: 'passed' })
+    expect(await invoke('publish', { ...revisions, checkId: check.checkId })).toMatchObject({ liveChanged: true })
+    expect(store.publish).toHaveBeenCalledWith(id, workspace, 1, false, {})
+    expect(contributor).toHaveBeenCalledWith(manager, expect.anything(), 'author', 'project:write', 'publisher')
+    await expect(initialDashboardState(tx, workspace, 'author', id, refs)).rejects.toThrow()
+})
+it('rejects ungranted, ambiguous, stale, unverified or empty creation before saving', async () => {
+    for (const granted of [[], [...refs, ...refs], [{ id: 'ungranted', name: record.name }], [{ id: record.chatflowId, name: 'other' }]])
+        await expect(createDashboardProject(tx, workspace, 'author', 'Demo', definition, granted)).rejects.toThrow()
+    await expect(createDashboardProject(tx, 'other', 'author', 'Demo', definition, refs)).rejects.toThrow()
+    await expect(createDashboardProject(tx, workspace, 'author', 'Demo', { ...definition, cards: [] }, refs)).rejects.toThrow()
+    await expect(createDashboardProject(tx, workspace, 'author', 'Demo', { ...definition, audience }, refs)).rejects.toThrow()
+    credentials.mockRejectedValueOnce(Object.assign(new AppError(409, 'private-result'), { code: 'source_changed' }))
+    await expect(createDashboardProject(tx, workspace, 'author', 'Demo', definition, refs)).rejects.toMatchObject({
+        code: 'DASHFLOW_SOURCE_BINDING'
+    })
+    expect(store.createProject).not.toHaveBeenCalled()
+})
+it('cannot recover a creation receipt after editing, credential rotation or a changed source', async () => {
+    await createDashboardProject(tx, workspace, 'author', 'Demo', definition, refs)
+    credentials.mockResolvedValueOnce('rotated')
+    await expect(initialDashboardState(tx, workspace, 'author', id, refs)).rejects.toThrow()
+    record.version++
+    await expect(initialDashboardState(tx, workspace, 'author', id, refs)).rejects.toThrow()
+    record.version--
+    state.row.revision++
+    await expect(initialDashboardState(tx, workspace, 'author', id, refs)).rejects.toThrow()
+})
+it('accepts Unicode card IDs but rejects characters PostgreSQL jsonb cannot read, before creation or save', async () => {
+    const revisions = expected(await invoke('state'))
+    for (const id of ['bad\0id', 'bad\ud800id', 'bad\udfffid']) {
+        const bad = { ...definition, cards: [{ ...card, id }] }
+        await expect(createDashboardProject(tx, workspace, 'author', 'Demo', bad, refs)).rejects.toMatchObject({
+            code: 'DASHFLOW_INVALID_DESIGN'
+        })
+        await expect(invoke('draft', { ...revisions, definition: bad })).rejects.toMatchObject({ code: 'DASHFLOW_INVALID_DESIGN' })
+    }
+    expect(store.createProject).not.toHaveBeenCalled()
+    expect(store.save).not.toHaveBeenCalled()
+    const unusual = { ...definition, cards: [{ ...card, id: 'Q1 📊 — régions' }] }
+    await createDashboardProject(tx, workspace, 'author', 'Demo', unusual, refs)
+    expect(state.row.definition.cards[0].id).toBe('Q1 📊 — régions')
 })

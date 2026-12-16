@@ -4,6 +4,7 @@ import { AppError } from '../accessKeys/errors'
 import { checks, getCheck, priceHooks, replayHooks } from '../flow-check'
 import { gateEvaluatorRecord, parseGateInput, readGateResult } from './gate'
 import { flowProjectCheck, verifyProjectCheck } from './projectChecks'
+import { projectCreationPolicy } from './projectPolicy'
 
 jest.mock('../../utils/getRunningExpressApp', () => ({ getRunningExpressApp: () => ({ AppDataSource: mockManager }) }))
 jest.mock('../../utils/buildChatflow', () => ({ executeFlow: jest.fn() }))
@@ -14,7 +15,7 @@ jest.mock('../../utils/logger', () => ({ __esModule: true, default: { error: jes
 jest.mock('../accessKeys/authorization', () => ({ accessContext: (req: any) => req.context }))
 jest.mock('../accessKeys/projects', () => ({ recheckProject: (...args: any[]) => mockAuth(...args) }))
 jest.mock('./projectDiscovery', () => ({ projectDependencyHash: () => mockDependency }))
-jest.mock('./projectAuthority', () => ({ validateProjectCanvas: () => Promise.resolve() }))
+jest.mock('./projectAuthority', () => ({ validateProjectCanvas: (...args: any[]) => mockValidate(...args) }))
 jest.mock('./projectFlow', () => ({ projectRevisions: () => mockRevisions(), assertProjectTarget: jest.fn() }))
 jest.mock('./index', () => ({
     __esModule: true,
@@ -35,6 +36,7 @@ const mockRevisions = () => ({
 const canvas = (label: string) =>
     JSON.stringify({ nodes: [{ id: 'm', data: { name: 'chatOpenAI', label, category: 'Chat Models', inputs: {} } }], edges: [] })
 const mockAuth = jest.fn()
+const mockValidate = jest.fn()
 let mockFlow: any, mockState: any, mockDependency: string
 let db: Record<string, any[]>
 const mockManager: any = {
@@ -44,6 +46,9 @@ const mockManager: any = {
     getRepository({ name }: { name: string }) {
         const matches = (where: any) => (row: any) => Object.entries(where).every(([k, v]) => row[k] === v)
         return {
+            async findOne({ where }: any) {
+                return db[name].find(matches(where))
+            },
             async findOneBy(where: any) {
                 return db[name].find(matches(where))
             },
@@ -283,6 +288,7 @@ it('invalidates a pass after a linked harness changes and carries only its admit
             workspaceId,
             apiAccessMode: 'private',
             liveGeneration: 1,
+            cliUnpublished: true,
             liveIncarnation: 'ref-incarnation'
         }
     ]
@@ -291,6 +297,12 @@ it('invalidates a pass after a linked harness changes and carries only its admit
         req.context.routeAdmission.harnessIds = { support: 'ref' }
         return req
     }
+    await expect(flowProjectCheck(linked(), 'checks')).rejects.toMatchObject({ statusCode: 409 })
+    db.ChatFlow[0].cliUnpublished = false
+    db.ChatFlow[0].isPublic = true
+    await expect(flowProjectCheck(linked(), 'checks')).rejects.toMatchObject({ statusCode: 409 })
+    expect(mockReplay).not.toHaveBeenCalled()
+    db.ChatFlow[0].isPublic = false
     const { checkId } = await flowProjectCheck(linked(), 'checks')
     for (let i = 0; i < 120 && checks.get(id)?.status === 'running'; i++) await new Promise((r) => setTimeout(r, 4))
     expect((await flowProjectCheck(linked(checkId), 'check')).status).toBe('passed')
@@ -298,5 +310,81 @@ it('invalidates a pass after a linked harness changes and carries only its admit
     db.ChatFlow[0].liveGeneration++
     await expect(verifyProjectCheck(mockManager, mockFlow, mockState, mockRevisions(), checkId, linked(checkId))).rejects.toMatchObject({
         statusCode: 409
+    })
+})
+
+describe('first private project', () => {
+    const original = process.env.CUTTLELY_PROJECT_CREATORS
+    const file = process.env.CUTTLELY_PROJECT_CREATORS_FILE
+    afterEach(() => {
+        if (original === undefined) delete process.env.CUTTLELY_PROJECT_CREATORS
+        else process.env.CUTTLELY_PROJECT_CREATORS = original
+        if (file === undefined) delete process.env.CUTTLELY_PROJECT_CREATORS_FILE
+        else process.env.CUTTLELY_PROJECT_CREATORS_FILE = file
+    })
+    async function prepare(kind: 'CHATFLOW' | 'HARNESS') {
+        Object.assign(mockFlow, {
+            type: kind,
+            cliUnpublished: true,
+            deployed: false,
+            flowData: '{"nodes":[],"edges":[]}',
+            liveIncarnation: 'fresh'
+        })
+        const grant = {
+            workspaceId,
+            principalId: 'author',
+            kind,
+            datasetId: 'set',
+            threshold: 100,
+            evaluatorIds: ['grade'],
+            nodes: JSON.parse(canvas('approved')).nodes
+        }
+        if (kind === 'HARNESS') mockState.publishGateEvaluatorIds = JSON.stringify({ projectOnly: true, evaluatorIds: grant.evaluatorIds })
+        delete process.env.CUTTLELY_PROJECT_CREATORS_FILE
+        process.env.CUTTLELY_PROJECT_CREATORS = JSON.stringify([grant])
+        const { policyHash } = await projectCreationPolicy(workspaceId, grant.principalId, kind)
+        db.CliFlowRequest = [
+            { id: 'state', workspaceId, flowId: id, liveIncarnation: 'fresh', operation: kind, principalId: grant.principalId, policyHash }
+        ]
+        return grant
+    }
+    it.each(['CHATFLOW', 'HARNESS'] as const)('checks only the approved %s draft and requires its grant again at publish', async (kind) => {
+        const grant = await prepare(kind)
+        const { checkId } = await start()
+        await expect(finish(checkId)).resolves.toMatchObject({ status: 'passed', passed: 1, completed: 1 })
+        expect(mockReplay).toHaveBeenCalledTimes(1)
+        const input = mockReplay.mock.calls[0][0]
+        expect(input.flow).not.toHaveProperty('cliUnpublished')
+        expect(input.flowData).toBe(mockState.draftFlowData)
+        expect(Boolean(input.recheckFirstDraft)).toBe(kind === 'HARNESS')
+        expect(mockFlow.cliUnpublished).toBe(true)
+        expect(mockValidate).toHaveBeenCalledWith(mockFlow, mockState.draftFlowData, grant.nodes)
+        checks.clear()
+        await expect(verify(checkId)).resolves.toBe('checker')
+        process.env.CUTTLELY_PROJECT_CREATORS = JSON.stringify([{ ...grant, nodes: JSON.parse(canvas('rotated')).nodes }])
+        await expect(verify(checkId)).rejects.toMatchObject({ statusCode: 403 })
+    })
+    it('respects a failing first score without ever executing Live', async () => {
+        await prepare('CHATFLOW')
+        mockReplay.mockResolvedValueOnce({ text: 'incorrect' })
+        const { checkId } = await start()
+        await expect(finish(checkId)).resolves.toMatchObject({ status: 'failed', failures: [{ code: 'evaluation_failed' }] })
+        await expect(verify(checkId)).rejects.toMatchObject({ statusCode: 409 })
+        expect(mockReplay).toHaveBeenCalledTimes(1)
+    })
+    it('refuses unapproved, mismatched and occupied initial shells before any replay', async () => {
+        await prepare('HARNESS')
+        mockFlow.deployed = true
+        await expect(start()).rejects.toMatchObject({ statusCode: 409 })
+        mockFlow.deployed = false
+        mockFlow.flowData = canvas('Live')
+        await expect(start()).rejects.toMatchObject({ statusCode: 409 })
+        mockFlow.flowData = '{"nodes":[],"edges":[]}'
+        mockState.publishGateThreshold = 75
+        await expect(start()).rejects.toMatchObject({ statusCode: 403 })
+        mockState.publishGateThreshold = 100
+        db.CliFlowRequest = []
+        await expect(start()).rejects.toMatchObject({ statusCode: 403 })
+        expect(mockReplay).not.toHaveBeenCalled()
     })
 })

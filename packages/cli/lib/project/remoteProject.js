@@ -1,3 +1,5 @@
+import { creationIdentity, creationUnconfirmed, postOnce } from '../release.js'
+import { validateSecrets } from './safety.js'
 import { CliError } from '../remote.js'
 import { baseDigest, diagnose } from './diagnose.js'
 import { load, review } from './index.js'
@@ -15,6 +17,7 @@ function revisions(live, draft) {
 function receipt(doc, action, origin, kind, id) {
     const data = doc?.data
     const start = action === 'test'
+    const created = doc?.command === 'project create' && uuid(data?.requestId) && typeof data.created === 'boolean'
     const resumable = action === 'check' && doc?.ok === false && data?.status === 'running'
     if (
         !(doc?.ok === true || resumable) ||
@@ -25,7 +28,7 @@ function receipt(doc, action, origin, kind, id) {
         !hash(data.liveRevision) ||
         !hash(data.draftHash) ||
         (start
-            ? doc.command !== 'project apply' || data.liveChanged !== false || data.checkId !== undefined
+            ? (doc.command !== 'project apply' && !created) || data.liveChanged !== false || data.checkId !== undefined
             : !['project test', 'project check'].includes(doc.command) ||
               !uuid(data.checkId) ||
               (kind !== 'DASHFLOW' && !validScores(data)) ||
@@ -34,7 +37,7 @@ function receipt(doc, action, origin, kind, id) {
         throw new CliError(
             'invalid_receipt',
             start
-                ? 'Use the JSON project apply receipt for this target and server.'
+                ? 'Use the JSON project create or apply receipt for this target and server.'
                 : 'Use a matching JSON project test or check receipt. Deploy requires a passed check.'
         )
     }
@@ -44,7 +47,7 @@ const count = (n) => Number.isSafeInteger(n) && n >= 0
 const metric = (n) => (n === null || count(n) ? n : invalid())
 const text = (s) => (typeof s === 'string' && s.length > 0 && s.length <= 255 && !/[\p{Cc}\p{Cf}]/u.test(s) ? s : invalid())
 const list = (v) => (Array.isArray(v) ? v : invalid())
-function discovery({ credentials, models, sources, harness }) {
+function discovery({ credentials, models, sources, harness }, requireHarness = false) {
     return {
         harness: harness === undefined ? undefined : text(harness),
         credentialChoices: list(credentials).map(({ name, credentialName }) => ({
@@ -57,7 +60,8 @@ function discovery({ credentials, models, sources, harness }) {
             credentialNames: list(credentialNames).map(text),
             modelNames: list(modelNames).map(text)
         })),
-        sources: list(sources).map(({ key, name, hash: sourceHash, columns, params }) => ({
+        sources: list(sources).map(({ key, name, hash: sourceHash, columns, params, harness }) => ({
+            ...(requireHarness ? { harness: text(harness) } : {}),
             key: text(key),
             name: text(name),
             hash: hash(sourceHash) ? sourceHash : invalid(),
@@ -69,6 +73,56 @@ function discovery({ credentials, models, sources, harness }) {
             }))
         }))
     }
+}
+async function catalog(ctx, kind, path) {
+    const row = await ctx.json(await ctx.request(path))
+    if (row?.kind !== kind) invalid()
+    const ids = new Set()
+    const nodes = list(row.nodes).map(({ name, label, example }) => {
+        const id = text(example?.id)
+        if (ids.has(id) || example.data?.id !== id || example.data.name !== name || validateSecrets(example).length) invalid()
+        ids.add(id)
+        return { name: text(name), label: text(label), example }
+    })
+    return { kind, server: ctx.origin, ...discovery(row, kind === 'DASHFLOW'), nodes }
+}
+
+async function create(ctx, kind, path) {
+    const { name, requestId } = creationIdentity(ctx.flags)
+    // Match Native's saved roster and reserved draft profile names before sending a write.
+    if (kind === 'HARNESS' && (!/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(name) || /^(?:try[a-f0-9]{8,32}|tryx[a-f0-9]{16})$/i.test(name)))
+        throw new CliError(
+            'usage',
+            'Use a Harness name of up to 64 characters starting with a letter. Use letters, digits, underscores and hyphens. Avoid reserved draft names.'
+        )
+    const definition = await load(ctx.flags.file)
+    const design = review(definition, kind)
+    if (kind === 'DASHFLOW' && (design.format === 'layout' || !design.cards))
+        throw new CliError('invalid_project', 'Bind at least one card to an approved source from project catalog.')
+    const digest = baseDigest(definition)
+    return postOnce(
+        ctx,
+        path,
+        { name, definition, requestId },
+        (row, status) => {
+            if (
+                ![200, 201].includes(status) ||
+                row?.kind !== kind ||
+                !uuid(row.id) ||
+                row.requestId !== requestId ||
+                typeof row.created !== 'boolean' ||
+                row.liveChanged !== false ||
+                !hash(row.liveRevision) ||
+                !hash(row.draftHash) ||
+                row.baseDigest !== digest ||
+                row.checkId !== undefined
+            )
+                return
+            const { id, created, liveRevision, draftHash } = row
+            return { kind, id, server: ctx.origin, requestId, created, liveRevision, draftHash, baseDigest: digest, liveChanged: false }
+        },
+        (status) => creationUnconfirmed(status, { kind, requestId })
+    )
 }
 function trace({ runId, status, durationMs, route, specialists, failures, tokens }) {
     const stage = ({ status, ms }) => ({
@@ -155,11 +209,14 @@ export async function remoteProject(ctx) {
     const { command, flags, args, origin: server } = ctx
     const action = command.slice('project '.length)
     const kind = flags.kind.toUpperCase()
-    const id = args[0].toLowerCase()
     if (!['HARNESS', 'CHATFLOW', 'DASHFLOW'].includes(kind)) throw new CliError('invalid_project', 'Choose HARNESS, CHATFLOW or DASHFLOW.')
+    const prefix = '/projects/' + kind.toLowerCase() + '/'
+    if (action === 'catalog') return catalog(ctx, kind, prefix + 'catalog')
+    if (action === 'create') return create(ctx, kind, prefix + 'create')
+    const id = args[0].toLowerCase()
     const identity = { kind, id, server }
     const request = async (path, body, method) => {
-        const data = await ctx.json(await ctx.request('/projects/' + kind.toLowerCase() + '/' + id + '/' + path, { body, method }))
+        const data = await ctx.json(await ctx.request(prefix + id + '/' + path, { body, method }))
         if (data?.kind !== kind || data.id !== id) invalid()
         if (!['trace', 'discover'].includes(action) && (!hash(data.liveRevision) || !(data.draftHash === null || hash(data.draftHash))))
             invalid()

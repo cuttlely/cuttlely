@@ -1,4 +1,4 @@
-# Edit Studio JSON in Git and verify a private Agentflow
+# Create and verify Studio projects from the CLI
 
 **Feature-branch preview.** Use a CLI tarball built from the reviewed branch. For server operations, use a test server built from the same revision. Treat these commands as unreleased. An existing 2.3.x installation may report the same version without supporting the preview routes.
 
@@ -66,6 +66,89 @@ cuttlely project pull "$FLOW_ID" --server "$CUTTLELY_URL" --out baseline.json
 ```
 
 If the canvas references credentials by ID, supply `--credentials "$CREDENTIAL_MAP"`. Keep that local file outside Git. It contains an array of objects with only `id` (UUID), `name` (display name) and `credentialName` (type). Never include credential values. The CLI requires an explicit, unique mapping and writes named `$credential` references. For an existing Studio file use `cuttlely project portable original.json --credentials "$CREDENTIAL_MAP" --out portable.json`. Confirm every binding at the destination. Export and edit commands remove saved query approval stamps and tester details. Verify the queries in Studio before use.
+
+## Create a project from scratch
+
+Use this path when there is no project ID. An authorized agent can assemble a new graph or dashboard from approved components. The server assigns the ID and saves the first draft. Creating a project does not publish it, create a public link, give the agent a run key or let it configure its own test gate.
+
+### Prepare the workspace once
+
+Use a matching test server with scoped access-key enforcement, PostgreSQL and the required stores [configured by the operator](#prepare-the-test-server). Follow [Configure CLI project access](../reference/access-keys.md#scoped-cli-projects). Use a dedicated creator key for each kind with `project:read`, `project:write`, `project:check` and exactly one of these scopes.
+
+| Scope                     | What the owner approves                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------ |
+| `project:create:harness`  | Model profiles, tools, specialist capabilities and an Anchor test set                            |
+| `project:create:chatflow` | Model profiles, approved connections and an Anchor test set                                      |
+| `project:create:dashflow` | Explicit `HARNESS_REF` grants to published private backing Harnesses with verified saved queries |
+
+For a Chatflow or Harness, have the **operator** supply a JSON array in `CUTTLELY_PROJECT_CREATORS_FILE` (absolute path to a protected, read-only server file) or `CUTTLELY_PROJECT_CREATORS` (inline JSON). Set only one. Each entry binds the workspace and key principal IDs to one kind, a dataset, evaluator IDs, a passing percentage from 1 to 100 and a list of reviewed Studio nodes with unique IDs. This is separate from the static Agentflow example. No running project is required.
+
+For example, generate one entry with Node from the installed starter directory. This example assumes an approved local Ollama endpoint and model on the server. Review the endpoint and model first. Supply real IDs from the test workspace. `PRINCIPAL_ID` identifies the key record, never the bearer value. Set `KIND` to `HARNESS` or `CHATFLOW`.
+
+```bash
+umask 077
+: "${WORKSPACE_ID:?}" "${PRINCIPAL_ID:?}" "${DATASET_ID:?}" "${EVALUATOR_ID:?}" "${KIND:?}"
+export WORKSPACE_ID PRINCIPAL_ID DATASET_ID EVALUATOR_ID KIND
+node <<'JS' > "$work/operator-approval.json"
+const { WORKSPACE_ID, PRINCIPAL_ID, DATASET_ID, EVALUATOR_ID, KIND } = process.env
+if (!['HARNESS', 'CHATFLOW'].includes(KIND)) throw Error('Select a canvas kind')
+const example = require('./examples/' + KIND.toLowerCase() + '.json')
+const nodes = example.nodes.filter(n => n.id === 'chatOllama_0')
+if (nodes.length !== 1) throw Error('Check the installed model example')
+console.log(JSON.stringify([{
+    workspaceId: WORKSPACE_ID, principalId: PRINCIPAL_ID, kind: KIND,
+    datasetId: DATASET_ID, evaluatorIds: [EVALUATOR_ID], threshold: 100, nodes
+}]))
+JS
+```
+
+Keep operator files outside the authoring repository. Combine entries into one array when approving multiple creators. Use only reviewed node configurations. For a provider connection, the operator uses a workspace credential reference in the profile. The agent receives a named binding. Never embed tokens in an example. Give all replicas the same policy. Changing a profile or test policy invalidates first-draft approval. Restore the original approval or review a new draft under a new policy.
+
+A Dashflow needs the PostgreSQL Dashflows store and an approved data source. It does not need a pre-existing dashboard or a creator file. If starting from an empty workspace, first publish the backing Harness with a verified source through the separate approval process, then grant its reference to the dashboard creator.
+
+### Start with an approved model or source
+
+Provide `CUTTLELY_URL` and inject the matching creator's `CUTTLELY_API_KEY` through your secret manager. Keep responses private. In Bash, set `KIND` and pick a unique `PROJECT_NAME`. Use letters, digits, hyphens or underscores for a Harness name, starting with a letter and keeping it within 64 characters. Choose one starter below.
+
+```bash
+umask 077
+r=$(mktemp -d)
+remote=(--kind "${KIND:?}" --server "${CUTTLELY_URL:?}" --output json)
+cuttlely project catalog "${remote[@]}" > "$r/catalog.json"
+```
+
+For a Harness or Chatflow, select an approved chat model's `example.id` from `data.nodes`. This creates a local, editable canvas.
+
+```bash
+cuttlely project init --kind "$KIND" --catalog "$r/catalog.json" \
+  --profile chatOllama_0 --out candidate.json
+```
+
+For a Dashflow, select the exact Harness name and query key from `data.sources`. Use the actual parameter and column names in your catalog. This example starts with a table. Omit `--with` for a parameterless source with at most twelve columns, or select columns explicitly.
+
+```bash
+printf '%s\\n' '{"params":{"region":"AMER"},"scope":"AMER renewals","columns":["account","renewal_acv"]}' > "$r/settings.json"
+cuttlely project init --kind DASHFLOW --catalog "$r/catalog.json" \
+  --harness "${HARNESS_NAME:?}" --source "${QUERY_KEY:?}" --with "$r/settings.json" --out candidate.json
+```
+
+### Save and verify the first draft
+
+Edit the JSON to fit the task. For example, add a second specialist, connect an approved tool, change a prompt or build several cards. Use the installed schemas and `project nodes` for the available ports. Preserve the profile IDs, named credential bindings and source hashes. Local validation checks structure. Server checks also enforce the current policy, dependencies and workspace grants.
+
+```bash
+cuttlely project validate candidate.json --kind "$KIND"
+node -p 'require("node:crypto").randomUUID()' > "$r/request-id"
+cuttlely project create "${remote[@]}" --name "${PROJECT_NAME:?}" --file candidate.json \
+  --request-id "$(cat "$r/request-id")" > "$r/saved.json"
+TARGET_ID=$(node -p 'require(process.argv[1]).data.id' "$r/saved.json")
+target=("$TARGET_ID" "${remote[@]}")
+cuttlely project test "${target[@]}" --receipt "$r/saved.json" --wait > "$r/check.json"
+```
+
+If a creation response is lost, repeat only the `project create` command using the same saved UUID, principal, name and unchanged file. A recovered receipt has `created: false` and the original ID. An edited, deleted or published draft, changed approval or revoked grant can prevent recovery. Do not issue a new request ID to bypass that refusal.
+
+The first Anchor check evaluates the draft without a Live baseline. A dashboard check refreshes the approved data into a snapshot. Tests can execute tools and incur provider costs. Use safe fixtures. For a failed test [diagnose and repair the draft](#correct-an-error). For later edits use [plan and apply](#review-save-and-test) on its assigned ID. After approval, grant the exact target and any required references to an independent release key and [publish the checked revision](#publish-the-checked-version).
 
 ## Check and deploy an existing project
 

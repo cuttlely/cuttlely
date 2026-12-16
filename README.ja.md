@@ -37,7 +37,7 @@ npx cuttlely@2.3.1 start
 
 ### 開発者向け CLI プレビュー
 
-ターミナルからフローを実行し、回答をストリーミングしたり、Chromata の Harness の実行を追跡したりできます。このブランチのビルドで `cuttlely project setup --out studio` を実行すると、コーディングエージェント向けの編集可能なサンプル、スキーマ、ガイドが生成されます。[プロジェクトの手順](./docs/how-to/developer-cli.md#check-and-deploy-an-existing-project)では、既存の非公開の Chatflow と Harness、チーム用の Dashflow を対象に、承認済みモデルとデータソースの確認、下書きのテスト、修正、検証後のデプロイを説明します。[Agentflow のチュートリアル](./docs/how-to/developer-cli.md#verify-a-private-agentflow-separately)では、固定の Direct Reply から始めます。
+ターミナルからフローを実行し、回答をストリーミングしたり、Chromata の Harness の実行を追跡したりできます。このブランチのビルドで `cuttlely project setup --out studio` を実行すると、コーディングエージェント向けの編集可能なサンプル、スキーマ、ガイドが生成されます。権限のあるエージェントは、承認済みのモデル、ツール、データソースを使って[プロジェクトを新規作成](./docs/how-to/developer-cli.md#create-a-project-from-scratch)できます。[プロジェクトの手順](./docs/how-to/developer-cli.md#check-and-deploy-an-existing-project)では、既存の非公開の Chatflow と Harness、チーム用の Dashflow を対象に、承認済みモデルとデータソースの確認、下書きのテスト、修正、検証後のデプロイを説明します。[Agentflow のチュートリアル](./docs/how-to/developer-cli.md#verify-a-private-agentflow-separately)では、固定の Direct Reply から始めます。
 
 リモートでの編集には、対応するサーバーと権限範囲を限定したキーが必要です。公開には PostgreSQL、テストの合格、公開専用の別のキーが必要です。上記の公開済みランチャーは引き続き安定版を使用します。
 

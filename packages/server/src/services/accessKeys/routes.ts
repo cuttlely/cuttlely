@@ -9,7 +9,7 @@ import { AccessKeyDashFlowsMidMoveError, AccessKeyUnavailableError } from './err
 import { normalizeApiPath } from '../../identity/apiGate'
 import { accessData } from './data'
 import { accessContext, authenticateRequest, authorizeKey, flowResource } from './authorization'
-import { Operation } from './policy'
+import { isProjectCreation, Operation } from './policy'
 import { projectRoute, projectAdmission } from './projects'
 
 const UUID_SEGMENT = '[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
@@ -103,7 +103,7 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
         if (project) {
             resource = project.resource
             await authorizeKey(req, operation, key.workspaceId, resource, false)
-            harnessIds = await projectAdmission(data, key, resource)
+            if (resource) harnessIds = await projectAdmission(data, key, resource)
         } else if (
             ['chatflows', 'flow-versions', 'flow-drafts', 'chatmessage', 'leads', 'chatflows-streaming', 'chatflows-uploads'].includes(root)
         ) {
@@ -170,7 +170,8 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
             }
         }
         if (!key.accessPolicy?.legacy) {
-            if (!resource && operation !== 'flow:create') throw new AppError(403, 'This route is not available to scoped access keys.')
+            if (!resource && operation !== 'flow:create' && !isProjectCreation(operation))
+                throw new AppError(403, 'This route is not available to scoped access keys.')
             // Dashboard editing/publishing and scheduler changes remain interactive-session operations.
             if (
                 root === 'dashflows' &&
