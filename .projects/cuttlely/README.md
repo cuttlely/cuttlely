@@ -35,7 +35,7 @@ Historical 1.7.8 and 1.7.7 publication and hosted-upgrade receipts remain in STA
 1. Read [STATUS.md](./STATUS.md), then [OPEN.md](./OPEN.md), then the open issues: `gh issue list -R cuttlely/cuttlely`. Also check open pull requests (`gh pr list -R cuttlely/cuttlely`) so you do not redo work that is already in review.
 2. Read [DECISIONS.md](./DECISIONS.md) before changing architecture. Those decisions are settled. To change one, add a new entry with the reason; do not quietly redo it.
 3. Pick the next task from [PLAN.md](./PLAN.md) or an open issue that is not blocked on a maintainer decision.
-4. Work on a branch, one change per pull request, as [RUNBOOK.md](./RUNBOOK.md) describes. Before a pull request, run `pnpm verify` on Node 24 on the exact head (`pnpm build && pnpm verify --fast` for a Markdown-only change).
+4. Work on a branch, one change per pull request, as [RUNBOOK.md](./RUNBOOK.md) describes. Run focused tests and `pnpm verify --quick` on Node 24 before pushing. See the [verification matrix](../../CONTRIBUTING.md#verify-before-a-pull-request) for website, documentation and code changes.
 5. Follow [MEMORY.md](./MEMORY.md) for conventions and lessons.
 6. When project state changes, update these files in the same pull request. The `refresh-project-handoff` skill checks them against git once before a push or a pull request.
 

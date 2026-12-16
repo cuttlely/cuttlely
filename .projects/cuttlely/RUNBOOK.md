@@ -12,7 +12,7 @@ Run `node --test --test-name-pattern='Sales overview' packages/harness/dashflows
 
 ## Disposable verification services
 
-Node CI pulls its PostgreSQL service containers from the Docker Official Images namespace on ECR Public. Test Docker Build preloads the matching Node and PostgreSQL images from there on the runner. When a Dockerfile or storage fixture changes its base tag, keep the preload tags in `.github/workflows/test_docker_build.yml` in sync. Check the registry manifest digests against the corresponding Docker Hub tags. Release workflows and end-user images retain their own registry settings.
+Node CI pulls its PostgreSQL service containers from the Docker Official Images namespace on ECR Public. Test Docker Build and Native distribution preload the matching Node and PostgreSQL images from there on the runner. When a Dockerfile or storage fixture changes its base tag, keep the preload tags in both workflows in sync. Check the registry manifest digests against the corresponding Docker Hub tags. Release workflows and end-user images retain their own registry settings.
 
 For a disposable PostgreSQL service on a nondefault port, set `PGPORT` and `CUTTLELY_TEST_PG_PORT` to the same port. Price, usage, evaluation and identity fixtures use `PGPORT` for both their admin and TypeORM connections. Full application/recovery fixtures need normal application connection capacity; the ETL helper's six-connection temporary cluster is insufficient. Provision the pinned native verification assets and set `CUTTLELY_NATIVE_FILE_SEARCH` to the installed search executable when it differs from the image default.
 
@@ -67,7 +67,7 @@ pnpm verify --quick   # pre-push checks without a workspace build
 ```
 
 -   One concern per pull request, against `main`. Commit messages are one plain sentence describing the user-visible change, then a short body.
--   **Gate (D138).** Run focused tests before pushing. Only the documentation paths in CONTRIBUTING.md qualify for quick CI. Require a full report for code changes on the exact head you will merge. If the head moves, run it again.
+-   **Gate (D138).** Run focused tests before pushing. Only the website and documentation paths in CONTRIBUTING.md qualify for quick CI. Require a full report for code changes on the exact head you will merge. If the head moves, run it again.
 -   **Keep up with `main`.** If `main` moved while your pull request was open, merge `origin/main` into your branch and re-run the gate. Do not rewrite a pushed branch and do not force-push.
 -   **Merge.** Squash-merge, pinned to the head you verified: `gh pr merge <n> --squash --match-head-commit <sha>`.
 -   **Hooks stay on.** Do not use `git push --no-verify`. `CUTTLELY_SKIP_VERIFY=1` and `CUTTLELY_SKIP_HANDOFF_CHECK=1` exist for emergencies and never replace the gate.

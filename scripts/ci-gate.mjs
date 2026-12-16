@@ -15,7 +15,7 @@ export function docsOnly(files) {
             (file) =>
                 !/[\r\n\\]/.test(file) &&
                 !file.split('/').some((part) => ['', '.', '..'].includes(part)) &&
-                /^(?:[^/]+|(?:docs|i18n|\.projects\/cuttlely)\/.+)\.(md|markdown)$/i.test(file)
+                (/^(?:website|docs|i18n)\//.test(file) || /^(?:[^/]+|\.projects\/cuttlely\/.+)\.(md|markdown)$/i.test(file))
         )
     )
 }
