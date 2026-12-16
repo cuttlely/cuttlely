@@ -28,6 +28,9 @@ import {
     conflictingSettingsMessage,
     emptyGateStatus,
     gateResultRecord,
+    gateEvaluatorRecord,
+    projectEvaluatorIds,
+    GateSettings,
     parseGateInput,
     publishBlockReason,
     publishGateApplies,
@@ -339,8 +342,9 @@ export function gateStatusFor(
 ): GateStatus {
     const settings = gateSettingsOf(state)
     const result = readGateResult(state?.publishGateResult)
-    // Harness and other canvases share this row. The setting is refused for them, and a harness check
-    // does not write a pass, so the gate stays off even when the flag is set.
+    // Harness project settings never enable Studio publication or disclose project verdicts.
+    const projectIds = flow.type === 'HARNESS' && settings.enabled && projectEvaluatorIds(state?.publishGateEvaluatorIds)
+    if (projectIds) return { ...settings, enabled: false, projectOnly: true, evaluatorIds: projectIds, result: null, block: null }
     const enabled = publishGateApplies(flow.type) && settings.enabled
     // A start that cannot take a dataset keeps the gate on. Dropping it would let a start change publish with no pass.
     const startBlock = enabled ? datasetGateBlock(flow.type, [flow.flowData, draftFlowData]) : null
@@ -776,8 +780,13 @@ export async function updateDraftSettings(
     }
     if (gate?.enabled) {
         if (!isDraftsEnabled()) throw new AppError(StatusCodes.BAD_REQUEST, 'Drafts are off on this server.')
-        if (!publishGateApplies(flow.type)) {
-            throw new AppError(StatusCodes.BAD_REQUEST, 'A passing test set before Publish is for chatflows and agentflows.')
+        if (gate.projectOnly ? flow.type !== 'HARNESS' : !publishGateApplies(flow.type)) {
+            throw new AppError(
+                StatusCodes.BAD_REQUEST,
+                gate.projectOnly
+                    ? 'Only a harness can use a project-only gate.'
+                    : 'A passing test set before Publish is for chatflows and agentflows.'
+            )
         }
         const refusal = datasetStartRefusal(flow.type, [flow.flowData, state?.draftFlowData])
         if (refusal) throw new AppError(StatusCodes.BAD_REQUEST, refusal)
@@ -843,11 +852,7 @@ async function flowUnderLock(manager: EntityManager, flow: DraftFlow): Promise<D
     }
 }
 
-function newSettingsRow(
-    flow: DraftFlow,
-    nextInstant: boolean,
-    gate: { enabled: boolean; datasetId: string | null; evaluatorIds: string[]; threshold: number | null } | null
-) {
+function newSettingsRow(flow: DraftFlow, nextInstant: boolean, gate: GateSettings | null) {
     return {
         chatflowId: flow.id,
         workspaceId: flow.workspaceId,
@@ -856,7 +861,7 @@ function newSettingsRow(
         ...(gate?.enabled
             ? {
                   publishGateDatasetId: gate.datasetId,
-                  publishGateEvaluatorIds: JSON.stringify(gate.evaluatorIds),
+                  publishGateEvaluatorIds: gateEvaluatorRecord(gate),
                   publishGateThreshold: gate.threshold
               }
             : {})
@@ -869,7 +874,7 @@ function refuseLockedSettings(
     row: FlowVersionState,
     hasInstant: boolean,
     nextInstant: boolean,
-    gate: { enabled: boolean; datasetId: string | null; evaluatorIds: string[]; threshold: number | null } | null
+    gate: GateSettings | null
 ): void {
     const endInstant = hasInstant ? nextInstant : Boolean(row.publishInstantly)
     const endGate = gate ? gate.enabled : Boolean(row.publishGate)
@@ -878,8 +883,13 @@ function refuseLockedSettings(
     }
     if (gate?.enabled) {
         if (!isDraftsEnabled()) throw new AppError(StatusCodes.BAD_REQUEST, 'Drafts are off on this server.')
-        if (!publishGateApplies(flow.type)) {
-            throw new AppError(StatusCodes.BAD_REQUEST, 'A passing test set before Publish is for chatflows and agentflows.')
+        if (gate.projectOnly ? flow.type !== 'HARNESS' : !publishGateApplies(flow.type)) {
+            throw new AppError(
+                StatusCodes.BAD_REQUEST,
+                gate.projectOnly
+                    ? 'Only a harness can use a project-only gate.'
+                    : 'A passing test set before Publish is for chatflows and agentflows.'
+            )
         }
         const refusal = datasetStartRefusal(flow.type, [flow.flowData, row.draftFlowData])
         if (refusal) throw new AppError(StatusCodes.BAD_REQUEST, refusal)
@@ -899,7 +909,7 @@ async function applySettingsUpdate(
     flowId: string,
     hasInstant: boolean,
     nextInstant: boolean,
-    gate: { enabled: boolean; datasetId: string | null; evaluatorIds: string[]; threshold: number | null } | null
+    gate: GateSettings | null
 ): Promise<void> {
     if (hasInstant && !nextInstant) await stateRepo.update({ chatflowId: flowId }, draftWrite({ publishInstantly: false }))
     if (gate && !gate.enabled) await stateRepo.update({ chatflowId: flowId }, draftWrite({ publishGate: false }))
@@ -911,7 +921,7 @@ async function applySettingsUpdate(
             {
                 publishGate: true,
                 publishGateDatasetId: gate.datasetId,
-                publishGateEvaluatorIds: JSON.stringify(gate.evaluatorIds),
+                publishGateEvaluatorIds: gateEvaluatorRecord(gate),
                 publishGateThreshold: gate.threshold
             },
             (row) => Boolean(row.publishInstantly),

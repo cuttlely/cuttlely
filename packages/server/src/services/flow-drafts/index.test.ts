@@ -1727,6 +1727,22 @@ describe('a passing test set before Publish', () => {
         expect(discarded.publishGate.block).toEqual(expect.stringContaining('The draft has changed since that check.'))
     })
 
+    test('a harness project gate requires explicit opt-in and cannot be read as a Studio pass', async () => {
+        seed()
+        const publishGate = { ...gate, projectOnly: true }
+        await expect(updateDraftSettings(flow(), { publishGate })).rejects.toMatchObject({ statusCode: 400 })
+        chats[0].type = 'HARNESS'
+        const harness = flow({ type: 'HARNESS' })
+        await expect(updateDraftSettings(harness, { publishGate })).resolves.toMatchObject({
+            publishGate: { ...publishGate, enabled: false, result: null, block: null }
+        })
+        expect(JSON.parse(rows[0].publishGateEvaluatorIds)).toEqual({ projectOnly: true, evaluatorIds: ['ev-1'] })
+        await expect(updateDraftSettings(harness, { publishGate: { enabled: false } })).resolves.toMatchObject({
+            publishGate: { enabled: false }
+        })
+        expect(rows[0].publishGate).toBe(false)
+    })
+
     test('a harness check result is not stored, and a stored flag does not block Publish', async () => {
         chats[0].type = 'HARNESS'
         const harness = flow({ type: 'HARNESS' })

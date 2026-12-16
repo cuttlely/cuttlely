@@ -297,7 +297,7 @@ async function writeFlowRevision(repo: VersionStore, flow: VersionedFlow, option
         const where = hits.map((hit) => `${hit.file} (${hit.pattern})`).join(', ')
         return fail(flow.id, `Not saved to history: secret-shaped text in ${where}. Move it to a credential.`)
     }
-    if (strict) verifyCandidate(files, flow)
+    if (strict) verifyCandidate(files, flow, names)
     const before = repo.readFlow(flow.id)
     const summary = summarizeChange(before, files, flow.name)
     const hidden = hiddenSecretsIn(files).reduce((sum, item) => sum + item.count, 0)
@@ -332,9 +332,11 @@ function assertStandalone(flow: VersionedFlow, actor?: VersionActor | null) {
     }
 }
 
-function verifyCandidate(files: FlowFiles | null, flow: VersionedFlow) {
+function verifyCandidate(files: FlowFiles | null, flow: VersionedFlow, names: Map<string, CredentialRef>) {
     if (!files) throw new Error('The publication is missing from history.')
-    const restored = deserializeFlow(files)
+    const resolved = new Map([...names].map(([id, ref]) => [refKey(ref), id]))
+    if (resolved.size !== names.size) throw new Error('Publication history found ambiguous credential references.')
+    const restored = deserializeFlow(files, { resolveCredential: (ref) => resolved.get(refKey(ref)) })
     if (
         restored.meta.id !== flow.id ||
         restored.meta.name !== flow.name ||
@@ -356,6 +358,45 @@ export async function stageFlowPublication(
     expectedDraftHash: string,
     author?: VersionActor | null
 ) {
+    return stagePublication(manager, saved, expectedDraftHash, author, false)
+}
+
+// Use the application transaction for names and types only. Hold each credential
+// until the exact candidate and its recoverable history bundle commit together.
+export async function stageProjectPublication(
+    manager: HistoryManager,
+    saved: VersionedFlow,
+    expectedDraftHash: string,
+    author?: VersionActor | null
+) {
+    return stagePublication(manager, saved, expectedDraftHash, author, true)
+}
+
+async function publicationCredentials(manager: HistoryManager, workspace: string, ids: string[]) {
+    const names = new Map<string, CredentialRef>()
+    if (!ids.length) return names
+    const rows = await manager.query(
+        `SELECT id,name,"credentialName" FROM credential
+         WHERE "workspaceId"=$1 AND (name,"credentialName") IN (
+            SELECT name,"credentialName" FROM credential WHERE "workspaceId"=$1 AND id=ANY($2::uuid[])
+         ) ORDER BY id FOR SHARE`,
+        [workspace, ids]
+    )
+    for (const { id, name, credentialName } of rows) {
+        if (name?.trim() && credentialName?.trim()) names.set(id, { name, credentialName })
+    }
+    if (names.size > new Set(ids).size) throw new Error('Publication history found ambiguous credential references.')
+    if (ids.some((id) => !names.has(id))) throw new Error('A workspace credential cannot be resolved.')
+    return names
+}
+
+async function stagePublication(
+    manager: HistoryManager,
+    saved: VersionedFlow,
+    expectedDraftHash: string,
+    author: VersionActor | null | undefined,
+    project: boolean
+) {
     const selected = history
     if (!selected || !isVersioningEnabled()) throw new Error('Publication requires enabled PostgreSQL history.')
     const { id, name, type, category, flowData } = saved
@@ -364,25 +405,30 @@ export async function stageFlowPublication(
         typeof flow.id !== 'string' ||
         !/^[a-zA-Z0-9-]{1,64}$/.test(flow.id) ||
         !flow.name ||
-        flow.type !== 'AGENTFLOW' ||
+        (project ? !saved.workspaceId || !['HARNESS', 'CHATFLOW'].includes(flow.type ?? '') : flow.type !== 'AGENTFLOW') ||
         typeof flow.flowData !== 'string' ||
-        Buffer.byteLength(flow.flowData) > 64 * 1024 ||
+        Buffer.byteLength(flow.flowData) > (project ? 8 * 1024 * 1024 : 64 * 1024) ||
         createHash('sha256').update(flow.flowData).digest('hex') !== expectedDraftHash ||
-        credentialIds(flow.flowData).length
+        (!project && credentialIds(flow.flowData).length)
     )
         throw new Error('Invalid publication candidate or draft hash.')
+    let bindings = new Map<string, CredentialRef>()
+    const workspace = saved.workspaceId
     const options: RecordOptions = {
         kind: 'publish',
         titlePrefix: 'Published: ',
         author: author && { ...author },
-        lookupCredentials: async () => new Map()
+        lookupCredentials: async () => {
+            if (project && workspace) bindings = await publicationCredentials(manager, workspace, credentialIds(flow.flowData))
+            return bindings
+        }
     }
     assertStandalone(flow, options.author)
     const sha = await selected.stagePublication(
         manager,
         (repo) => writeFlowRevision(repo, flow, options, true),
         async (repo, head) => {
-            verifyCandidate(await readFlowAt(repo, flow.id, head), flow)
+            verifyCandidate(await readFlowAt(repo, flow.id, head), flow, bindings)
             const [entry] = await listFlowVersions(repo, flow.id, 1, head)
             if (entry?.sha !== head || entry.kind !== 'publish' || selected !== history || !isVersioningEnabled())
                 throw new Error('Publication history verification failed.')

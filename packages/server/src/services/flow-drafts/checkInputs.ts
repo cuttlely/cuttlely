@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { EntityManager, ObjectLiteral, SelectQueryBuilder } from 'typeorm'
-import type { ChatFlow } from '../../database/entities/ChatFlow'
+import { ChatFlow } from '../../database/entities/ChatFlow'
 import { Dataset } from '../../database/entities/Dataset'
 import { DatasetRow } from '../../database/entities/DatasetRow'
 import { Evaluator } from '../../database/entities/Evaluator'
@@ -155,6 +155,84 @@ export async function loadCheckInputs(manager: EntityManager, flow: ChatFlow, st
         return { datasetId, evaluatorId, contentHash, dependencyHash, total: rows.length }
     } catch {
         // JSON parse failures and database errors can include values, identities or raw queries.
+        return refuse()
+    }
+}
+
+// Project replays may use a richer Anchor policy than portable Agentflows.
+// Read the whole set in order and bind nested Harness Live identities too.
+export async function loadProjectInputs(
+    manager: EntityManager,
+    workspaceId: string,
+    root: string,
+    harnessIds: Record<string, string>,
+    datasetId: string,
+    evaluatorIds: string[],
+    publishing: boolean
+) {
+    const pg = manager.connection.options.type === 'postgres'
+    try {
+        if (publishing) await manager.query('LOCK TABLE dataset_row IN SHARE MODE NOWAIT')
+        const versions: unknown[] = []
+        const read = async <T extends ObjectLiteral>(query: SelectQueryBuilder<T>) => {
+            if (pg) query.setLock('pessimistic_read').setOnLocked('nowait').addSelect('CAST(item.xmin AS text)', 'write_id')
+            const { entities, raw } = await query.getRawAndEntities()
+            if (entities.length !== raw.length || (pg && raw.some((r) => !r.write_id))) refuse()
+            versions.push(entities.map((row, i) => [row.id, row.updatedDate, pg ? raw[i].write_id : null]))
+            return entities
+        }
+        const datasets = await read(
+            manager
+                .getRepository(Dataset)
+                .createQueryBuilder('item')
+                .select(['item.id', 'item.updatedDate'])
+                .where({ id: datasetId, workspaceId })
+        )
+        if (datasets.length !== 1) refuse()
+        const evaluators = await read(
+            manager
+                .getRepository(Evaluator)
+                .createQueryBuilder('item')
+                .select(['item.id', 'item.updatedDate', 'item.type', 'item.config'])
+                .where({ workspaceId })
+                .andWhere('item.id IN (:...ids)', { ids: evaluatorIds })
+                .orderBy('item.id', 'ASC')
+        )
+        if (evaluators.length !== evaluatorIds.length || evaluators.some((e) => !evaluatorIds.includes(e.id))) refuse()
+        const rows = await read(
+            manager
+                .getRepository(DatasetRow)
+                .createQueryBuilder('item')
+                .select(['item.id', 'item.updatedDate', 'item.input', 'item.output', 'item.sequenceNo', 'item.needsExpectedAnswer'])
+                .where({ datasetId })
+                .orderBy('item.sequenceNo', 'ASC')
+                .addOrderBy('item.id', 'ASC')
+                .take(compareCountMax() + 1)
+        )
+        const asked = askedRowsFromDataset(rows)
+        if (
+            !rows.length ||
+            rows.length !== asked.length ||
+            rows.some((row, i) => row.needsExpectedAnswer || row.id !== asked[i].id || row.output !== asked[i].expected)
+        )
+            refuse()
+        const contentHash = testSetHash(asked, evaluators)
+
+        for (const [name, id] of Object.entries(harnessIds).sort(([a], [b]) => a.localeCompare(b))) {
+            if (id === root) continue
+            const nested = await read(
+                manager
+                    .getRepository(ChatFlow)
+                    .createQueryBuilder('item')
+                    .select(['item.id', 'item.updatedDate', 'item.liveIncarnation', 'item.liveGeneration'])
+                    .where({ id, name, type: 'HARNESS', workspaceId, apiAccessMode: 'private' })
+            )
+            const target = nested[0]
+            if (nested.length !== 1 || !target.liveIncarnation || !target.liveGeneration) refuse()
+            versions.push([name, id, target.liveIncarnation, target.liveGeneration])
+        }
+        return { contentHash, versions, total: rows.length }
+    } catch {
         return refuse()
     }
 }

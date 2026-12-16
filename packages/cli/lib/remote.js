@@ -67,6 +67,19 @@ function retryDelay(value, fallback) {
     return Number.isNaN(ms) ? fallback : Math.max(fallback, ms)
 }
 
+// Only documented machine codes can cross the project error boundary. Never
+// relay server messages, tool output, query text or account data into an agent.
+const projectHelp = new Map([
+    ['invalid_binding', 'Choose an approved connection from project discover.'],
+    ['ambiguous_credential', 'Ask the owner to give the matching credentials unique names.'],
+    ['missing_credential', 'Select the named connection already approved on the Live project.'],
+    ['DASHFLOW_SOURCE_BINDING', 'Preserve the checked source and parameter scope. Review changes in Studio.'],
+    ['DASHFLOW_INVALID_DESIGN', 'Check the design against the approved columns with project discover.'],
+    ['DASHFLOW_STALE_CHECK', 'Test the current saved dashboard before deployment.'],
+    ['DASHFLOW_STALE_REVISION', 'Run project plan again to review the latest dashboard.'],
+    ['DASHFLOW_STORE_REQUIRED', 'Dashboard projects require the application PostgreSQL store.']
+])
+
 function checkAbort(signal) {
     if (!signal?.aborted) return
     if (signal.reason instanceof CliError) throw signal.reason
@@ -118,6 +131,13 @@ export function createRemote({ server, key, signal, fetch: fetchImpl = globalThi
             if (response?.ok) return response
             let ms = READ_DELAYS[attempt]
             if (response) {
+                if (path.startsWith('/projects/') && [400, 409, 422].includes(response.status)) {
+                    const failure = httpError(response.status, false)
+                    const code = (await json(response).catch(() => null))?.code
+                    checkAbort(signal)
+                    if (projectHelp.has(code)) throw new CliError(code, projectHelp.get(code), failure.exit, failure.details)
+                    throw failure
+                }
                 response.body?.cancel().catch(() => {})
                 const retryable = read && TRANSIENT.has(response.status)
                 if (!retryable || attempt >= READ_DELAYS.length) throw httpError(response.status, retryable)

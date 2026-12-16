@@ -79,10 +79,11 @@ export function outputError({ command, cause, format, out, err, key, signal }) {
         error.code = timedOut ? 'timeout' : 'interrupted'
         error.message =
             (timedOut ? 'Deadline reached.' : 'Interrupted.') + ' Remote work may still be running. Check its status before retrying.'
+        if (command === 'project apply') error.message += ' Run project plan and inspect the current draft before another write.'
         if (command === 'flow apply') error.message += ' Run flow plan and inspect the current draft before another write.'
         if (command === 'flow create' || command === 'flow import')
             error.message += ' Keep the original --request-id and identical inputs for recovery.'
-        if (command === 'flow publish' || command === 'deploy')
+        if (command === 'flow publish' || command === 'deploy' || command === 'project deploy')
             error.message += ' Review Live and version history before another publication.'
         exit = timedOut ? 2 : 130
     }

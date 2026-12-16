@@ -7,6 +7,8 @@ import { accessData } from './data'
 import { principalActive } from './credentials'
 import { accessRollout } from './rollout'
 
+export { ChatFlow }
+
 /** Retain stable identities at admission, including Harness cards called by another Harness. */
 export async function keyHarnessIds(key: ApiKey, forRun = true, dataSource?: DataSource): Promise<Record<string, string>> {
     if (!key.accessPolicy) return {}

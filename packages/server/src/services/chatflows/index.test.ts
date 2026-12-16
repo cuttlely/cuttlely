@@ -1279,11 +1279,15 @@ describe('getChatflowByApiKey', () => {
 describe('deleteChatflow', () => {
     type Call = { inTransaction: boolean; entity: string; where: unknown }
 
+    const grantCondition = jest.fn()
     const grantQuery = () => {
         const qb: any = {
             select: () => qb,
             where: () => qb,
-            andWhere: () => qb,
+            andWhere: (...args: unknown[]) => {
+                grantCondition(...args)
+                return qb
+            },
             delete: () => qb,
             from: () => qb,
             setParameters: () => qb,
@@ -1377,6 +1381,9 @@ describe('deleteChatflow', () => {
         })
         try {
             await chatflowsService.deleteChatflow('flow-1', 'org-1', 'ws-1', [EnumChatflowType.HARNESS])
+            expect(grantCondition).toHaveBeenCalledWith('resourceType IN (:...flowTypes)', {
+                flowTypes: ['CHATFLOW', 'AGENTFLOW', 'HARNESS', 'HARNESS_REF']
+            })
             // The cascade gets the transaction's manager, so the key grants commit or roll back with the canvas.
             expect(cascade).toHaveBeenCalledWith('flow-1', 'ws-1', expect.objectContaining({ getRepository: expect.any(Function) }))
             expect(order).toEqual([expect.stringMatching(/ChatFlow$/)])

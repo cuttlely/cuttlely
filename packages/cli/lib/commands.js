@@ -20,6 +20,20 @@ const commands = {
     capabilities: { local: true },
     'agent-guide': { local: true, flags: ['out'] },
     doctor: {},
+    'project diagnose': { local: true, args: ['REPORT'] },
+    'project repair': { local: true, args: ['FILE'], flags: ['report', 'patch', 'out', 'kind'], required: ['report', 'patch', 'out'] },
+    'project discover': { args: ['ID'], flags: ['kind'], required: ['kind', 'server'] },
+    'project state': { args: ['ID'], flags: ['kind'], required: ['kind', 'server'] },
+    'project plan': { args: ['ID'], flags: ['kind', 'file'], required: ['kind', 'server', 'file'] },
+    'project apply': {
+        args: ['ID'],
+        flags: ['kind', 'file', 'expect-live', 'expect-draft'],
+        required: ['kind', 'server', 'file', 'expect-live', 'expect-draft']
+    },
+    'project test': { args: ['ID'], flags: ['kind', 'receipt', 'wait'], required: ['kind', 'server', 'receipt'] },
+    'project check': { args: ['ID'], flags: ['kind', 'receipt', 'wait'], required: ['kind', 'server', 'receipt'] },
+    'project deploy': { args: ['ID'], flags: ['kind', 'receipt'], required: ['kind', 'server', 'receipt'] },
+    'project trace': { args: ['ID'], flags: ['kind', 'run-id'], required: ['kind', 'server', 'run-id'] },
     'project setup': { local: true, flags: ['out'], required: ['out'] },
     'project init': { local: true, flags: ['kind', 'out'], required: ['kind', 'out'] },
     'project schema': { local: true, flags: ['kind', 'out'], required: ['kind', 'out'] },
@@ -182,6 +196,7 @@ const malformed = () => {
 async function execute(ctx) {
     const { request, json, command, args } = ctx
     if (command === 'project pull') return (await import('./project/index.js')).project(ctx)
+    if (command.startsWith('project ')) return (await import('./project/remoteProject.js')).remoteProject(ctx)
     if (command === 'doctor') {
         const ping = await request('/ping', { auth: false })
         if ((await ctx.text(ping)).trim() !== 'pong') malformed()

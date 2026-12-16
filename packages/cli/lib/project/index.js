@@ -1,3 +1,4 @@
+import { baseDigest, diagnose, repair } from './diagnose.js'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { checkJson, readLocalText, writeExclusive } from '../canvas.js'
@@ -31,7 +32,7 @@ function parse(source) {
     checkJson(source, 40)
     return value
 }
-const load = async (file) => parse(await readLocalText(file, limit))
+export const load = async (file) => parse(await readLocalText(file, limit))
 
 function check(issues) {
     if (!issues.length) return
@@ -73,7 +74,7 @@ function summary(value, kind) {
           }
         : { kind, nodes: value.nodes.length, edges: value.edges?.length ?? 0 }
 }
-function review(value, kind) {
+export function review(value, kind) {
     check(problems(value, kind))
     return summary(value, kind)
 }
@@ -93,7 +94,7 @@ function inspect(value, kind) {
               return { id, name, specialistName }
           })
         : []
-    return { ...summary(value, kind), valid: issues.length === 0, issues: issues.slice(0, 30), elements }
+    return { ...summary(value, kind), baseDigest: baseDigest(value), valid: issues.length === 0, issues: issues.slice(0, 30), elements }
 }
 
 async function setup(dir) {
@@ -246,6 +247,7 @@ export async function project(ctx) {
     const { command, args, flags } = ctx
     const requested = flags.kind?.toUpperCase()
     if (requested && !Object.hasOwn(formats, requested)) invalid('Choose CHATFLOW, HARNESS or DASHFLOW.')
+    if (command === 'project diagnose') return diagnose(await load(args[0]))
     if (command === 'project setup') return setup(flags.out)
     if (command === 'project init') return save(formats[requested].template, requested, flags.out)
     if (command === 'project schema') {
@@ -261,6 +263,8 @@ export async function project(ctx) {
     if (kind === 'DASHFLOW' && flags.credentials) invalid('Dashflows use workspace source bindings. Use project layout to remove bindings.')
     const value = flags.credentials ? mapCredentials(input.value, await load(flags.credentials)) : input.value
     check(validateSecrets(value))
+    if (command === 'project repair')
+        return repair(value, await load(flags.report), await load(flags.patch), (candidate) => save(candidate, kind, flags.out))
     if (command === 'project validate') return review(value, kind)
     if (command === 'project inspect') return inspect(value, kind)
     if (command === 'project diff') {

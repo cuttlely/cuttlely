@@ -65,7 +65,77 @@ To reuse a Dashflow’s layout without source bindings, run `cuttlely project la
 cuttlely project pull "$FLOW_ID" --server "$CUTTLELY_URL" --out baseline.json
 ```
 
-If the canvas references credentials by ID, supply `--credentials "$CREDENTIAL_MAP"`. Keep that local file outside Git. It contains an array of objects with only `id` (UUID), `name` (display name) and `credentialName` (type). Never include credential values. The CLI requires an explicit, unique mapping and writes named `$credential` references. For an existing Studio file use `cuttlely project portable original.json --credentials "$CREDENTIAL_MAP" --out portable.json`. Confirm every binding at the destination. Export and edit commands remove saved query approval stamps and tester details. Verify the queries in Studio before use. No `project` command writes back to the server.
+If the canvas references credentials by ID, supply `--credentials "$CREDENTIAL_MAP"`. Keep that local file outside Git. It contains an array of objects with only `id` (UUID), `name` (display name) and `credentialName` (type). Never include credential values. The CLI requires an explicit, unique mapping and writes named `$credential` references. For an existing Studio file use `cuttlely project portable original.json --credentials "$CREDENTIAL_MAP" --out portable.json`. Confirm every binding at the destination. Export and edit commands remove saved query approval stamps and tester details. Verify the queries in Studio before use.
+
+## Check and deploy an existing project
+
+A coding agent can use the same three JSON formats against an approved target. Work on a private Chatflow or Harness with drafts enabled, or a team Dashflow without a public link. Ask the owner to select the target and its backing Harness references in [Configure CLI project access](../reference/access-keys.md#scoped-cli-projects). This workflow preserves the target’s existing access. Create the initial resources, connect tools and approve sources in Studio.
+
+### Prepare the target once
+
+-   Run matching server and CLI builds with scoped key enforcement on. Keep the author and checker active until publication. Give the release key its own principal and exact grants. Store keys in a secret manager.
+-   For Chatflows and Harnesses, use the PostgreSQL application and version history stores. Enable drafts and publish checks. Choose the approved Anchor dataset, evaluators and passing threshold. Checks can run models and tools against both Live and the draft. Choose safe test inputs and bindings.
+-   For a Harness, the owner configures the project gate through the authenticated Studio settings endpoint, `PUT /api/v1/flow-drafts/:chatflowId/settings`. Replace the example IDs below. The `projectOnly` flag scopes this gate to CLI checks. For Chatflows, use the normal Studio gate without that flag.
+-   For Dashflows, use the application PostgreSQL store and an existing team dashboard with verified Harness sources. Start from its portable design. Keep the same source hashes, parameters and scope. Check runs a fresh snapshot. A layout alone has no data to check.
+
+```json
+{
+    "publishInstantly": false,
+    "publishGate": {
+        "enabled": true,
+        "projectOnly": true,
+        "datasetId": "approved-dataset-id",
+        "evaluatorIds": ["approved-evaluator-id"],
+        "threshold": 100
+    }
+}
+```
+
+### Review, save and test
+
+Set `KIND` to `CHATFLOW`, `HARNESS` or `DASHFLOW`. Set `TARGET_ID` to its UUID. Use the named credentials already approved for that target. Save your edited design as `candidate.json`. The following Bash commands assume a key with read, draft and check access. Use a private temporary directory for receipts.
+
+```bash
+umask 077
+r=$(mktemp -d)
+target=("${TARGET_ID:?}" --kind "${KIND:?}" --server "${CUTTLELY_URL:?}" --output json)
+cuttlely project discover "${target[@]}" > "$r/choices.json"
+cuttlely project validate candidate.json --kind "$KIND"
+cuttlely project plan "${target[@]}" --file candidate.json > "$r/plan.json"
+```
+
+Discovery lists approved model names, credential display names and types, and available source columns and parameter types. It excludes secrets, SQL text and sample data. Compare the choices with your file. Inspect the local diff and plan. If a change is intended, set `LIVE_REVISION` and `DRAFT_HASH` from `data.liveRevision` and `data.draftHash`. Use `none` for a null draft hash.
+
+```bash
+cuttlely project apply "${target[@]}" --file candidate.json \
+  --expect-live "${LIVE_REVISION:?}" --expect-draft "${DRAFT_HASH:?}" > "$r/saved.json"
+cuttlely project test "${target[@]}" --receipt "$r/saved.json" --wait > "$r/check.json"
+```
+
+On a running receipt, use `project check` with the same checker and `--receipt "$r/check.json" --wait`. Write the new report to a different file. After an uncertain write, inspect `project state` before any retry. A new Live version, changed draft, changed test set or stale approval requires a new review.
+
+### Correct an error
+
+Keep a failed report even when the command exits nonzero. Run `cuttlely project diagnose "$r/check.json"` for case indices and suggested fixes. For a separate Harness execution, use its own run key with `project:trace` and `cuttlely project trace "${target[@]}" --run-id "$RUN_ID"`. Only the owning key can read a matching recorded Live run. The trace includes stage status, timings and tool names. Run history alone cannot authorize an edit.
+
+For a repairable result, have the agent propose a small JSON Patch, review it and save it as `fix.json`. Use the exact original design and report.
+
+```bash
+cuttlely project repair candidate.json --report "$r/check.json" --patch fix.json --out corrected.json
+cuttlely project diff candidate.json corrected.json
+```
+
+Repair writes a new validated local file. Repeat the plan, save and test steps for that file. A repair cannot grant a new tool, bind another credential or approve SQL. If a dependency failed, resolve the access or provider issue before running a new check.
+
+### Publish the checked version
+
+Review the score and any failed cases allowed by the owner’s threshold. Only after approval, switch to the separate release key and supply the passing receipt for the same server and target.
+
+```bash
+cuttlely project deploy "${target[@]}" --receipt "$r/check.json" > "$r/release.json"
+```
+
+The server rechecks the current grants, participants, dependencies and tested revisions. Verify the resulting Live revision with `project state` using read access. A Harness or Chatflow publication includes a recoverable version SHA. A Dashflow publication freezes the checked snapshot with its existing team audience. No command in this workflow creates a public link.
 
 ## Verify a private Agentflow separately
 

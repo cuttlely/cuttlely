@@ -89,7 +89,34 @@ Use fresh output paths. The CLI validates the resulting document before saving. 
 | Connect existing nodes                     | `project connect FILE --from ID --to ID --port INPUT --out NEW` writes the edge and input reference.                                       |
 | Change several fields at once              | `project patch FILE --patch OPS --out NEW` reads an array of JSON Patch `test`, `add`, `remove` or `replace` operations at non-root paths. |
 
-Only `project pull ID --server ORIGIN --out FILE` contacts a server. It reads the granted Chatflow or Harness by canvas UUID. Add `--draft` for a saved draft. Use a scoped `CUTTLELY_API_KEY` with `api:read`, `chatflows:view` and a grant for that resource. For credential IDs, pass `--credentials MAP` or convert a local Studio file with `project portable FILE --credentials MAP --out NEW`. Keep the mapping outside Git. Supply an array of `{id, name, credentialName}` records with no secret values. Every ID needs an explicit match to produce a named `$credential` reference. Review the target bindings in Studio. Project commands cannot save or publish on the server.
+`project pull ID --server ORIGIN --out FILE` reads the granted Chatflow or Harness by canvas UUID. Add `--draft` for a saved draft. Use a scoped `CUTTLELY_API_KEY` with `api:read`, `chatflows:view` and a grant for that resource. For credential IDs, pass `--credentials MAP` or convert a local Studio file with `project portable FILE --credentials MAP --out NEW`. Keep the mapping outside Git. Supply an array of `{id, name, credentialName}` records with no secret values. Every ID needs an explicit match to produce a named `$credential` reference. Review the target bindings in Studio.
+
+### Diagnose and repair locally
+
+Save `project inspect FILE --output json` or a failed project check receipt. `project diagnose` returns safe suggestions from known failure codes and structural locations. If the result is repairable, review the proposed change and supply your own JSON Patch. The [coding agent guide](./AGENTS.md#diagnose-and-repair-a-local-copy) includes an example with a precondition.
+
+```bash
+cuttlely project inspect design.json --output json > report.json
+cuttlely project diagnose report.json --output json
+cuttlely project repair design.json --report report.json --patch edits.json --out candidate.json
+cuttlely project diff design.json candidate.json
+```
+
+Repair checks the matching local content digest, restricts edits to role or prompt instructions, routing, connections and layout, and validates a new file. Review and rerun the failed checks separately. Traces, stale checks and infrastructure errors are diagnostic only.
+
+### Check and publish an existing project
+
+These preview commands require a compatible server, explicit `--kind CHATFLOW|HARNESS|DASHFLOW`, `--server ORIGIN`, workspace permissions and an exact resource grant. Agentflow grants do not carry over. Target an existing private Chatflow or Harness, or an eligible team dashboard without a public link. Referenced Harnesses can require separate grants.
+
+| Scope             | Action                                                                                                                                                    |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `project:read`    | `project discover ID` lists authorized metadata. `project state ID` reads revisions. `project plan ID --file FILE` compares the proposal.                 |
+| `project:write`   | `project apply ID --file FILE --expect-live REV --expect-draft HASH` saves the reviewed draft using the plan revisions. Use `none` for a null draft hash. |
+| `project:check`   | `project test ID --receipt saved.json` starts a check. `project check ID --receipt test.json --wait` follows it. Both accept `--wait`.                    |
+| `project:trace`   | `project trace ID --run-id RUN` reads a sanitized owned Harness trace for diagnosis.                                                                      |
+| `project:publish` | `project deploy ID --receipt checked.json` publishes the verified draft with a separate release principal and explicit approval.                          |
+
+Keep each step’s complete `--output json` receipt private and use it as input for the next step. Check failures return nonzero and can include diagnostic data. Only a completed passing test or check can supply a publication receipt. Review the [target and receipt workflow](./AGENTS.md#work-on-an-existing-project-target) before any remote change.
 
 ## Edit a local Agentflow and compare it with Studio
 

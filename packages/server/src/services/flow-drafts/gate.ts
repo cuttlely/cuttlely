@@ -10,6 +10,7 @@ function refuse(message: string): never {
 export const PUBLISH_GATE_TYPES = new Set(['CHATFLOW', 'AGENTFLOW'])
 
 export interface GateSettings {
+    projectOnly?: boolean
     enabled: boolean
     datasetId: string | null
     evaluatorIds: string[]
@@ -82,6 +83,7 @@ export function normalizeEvaluatorIds(value: unknown): string[] {
 }
 
 export function parseGateInput(value: unknown): {
+    projectOnly?: boolean
     enabled: boolean
     datasetId: string | null
     evaluatorIds: string[]
@@ -100,7 +102,9 @@ export function parseGateInput(value: unknown): {
     }
     const evaluatorIds = normalizeEvaluatorIds(body.evaluatorIds)
     const threshold = parseStoredThreshold(body.threshold)
-    return { enabled: true, datasetId: body.datasetId.trim(), evaluatorIds, threshold }
+    if (body.projectOnly === true && threshold === 0) refuse('Choose a positive passing threshold for a project gate.')
+    if (body.projectOnly !== undefined && body.projectOnly !== true) refuse('Use projectOnly: true to configure a harness project gate.')
+    return { enabled: true, datasetId: body.datasetId.trim(), evaluatorIds, threshold, ...(body.projectOnly ? { projectOnly: true } : {}) }
 }
 
 function parseStoredThreshold(value: unknown): number {
@@ -227,6 +231,22 @@ export function postProcessChangedReason(threshold: number, result: GateResult):
     const need = `Publish needs a passing test set at ${threshold}%.`
     const rate = result.passRate == null ? 'unscored' : `${result.passRate}%`
     return `${need} The last result was ${rate} and ${result.verdict}. The answer post-processing has changed since that check.`
+}
+
+// Existing Studio gates store a plain array. A separate tagged shape prevents
+// an old ignored harness flag from becoming approval for project execution.
+export function projectEvaluatorIds(stored?: string | null): string[] | null {
+    try {
+        const value = JSON.parse(stored || 'null')
+        if (value?.projectOnly !== true || !Array.isArray(value.evaluatorIds)) return null
+        const ids = normalizeEvaluatorIds(value.evaluatorIds)
+        return JSON.stringify({ projectOnly: true, evaluatorIds: ids }) === stored ? ids : null
+    } catch {
+        return null
+    }
+}
+export function gateEvaluatorRecord(gate: GateSettings): string {
+    return JSON.stringify(gate.projectOnly ? { projectOnly: true, evaluatorIds: gate.evaluatorIds } : gate.evaluatorIds)
 }
 
 export function readEvaluatorIdList(stored: string | null | undefined): string[] {

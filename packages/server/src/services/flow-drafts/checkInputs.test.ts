@@ -7,7 +7,7 @@ import { DatasetRow } from '../../database/entities/DatasetRow'
 import { Evaluator } from '../../database/entities/Evaluator'
 import { loadTestSet } from '../flow-check/score'
 import { compareCountMax } from '../flow-check/compare'
-import { loadCheckInputs } from './checkInputs'
+import { loadCheckInputs, loadProjectInputs } from './checkInputs'
 
 let mockDb: DataSource
 jest.mock('../../utils/getRunningExpressApp', () => ({ getRunningExpressApp: () => ({ AppDataSource: mockDb }) }))
@@ -138,4 +138,18 @@ it('refuses blank, skipped, incomplete, clipped, excessive or empty test sets', 
     await expect(load()).rejects.toMatchObject({ statusCode: 409 })
     await cases.insert(Array.from({ length: compareCountMax() + 1 }, (_, index) => ({ ...row, id: 'case-' + index })))
     await expect(load()).rejects.toMatchObject({ statusCode: 409 })
+})
+
+it('loads every rich project Anchor row through SQLite, rejecting mismatched, incomplete and clipped sets', async () => {
+    const checked = (workspace = 'team') =>
+        mockDb.transaction((manager) => loadProjectInputs(manager, workspace, 'flow', {}, 'set', ['evaluator'], false))
+    const input = await checked()
+    expect(input.total).toBe(2)
+    expect(input.contentHash).toBe((await loadTestSet('set', ['evaluator'], 'team')).contentHash)
+    expect(JSON.stringify(input)).not.toContain('private')
+    await expect(checked('other')).rejects.toMatchObject({ statusCode: 409 })
+    await mockDb.getRepository(DatasetRow).update({ id: 'case-1' }, { output: 'z'.repeat(4001) })
+    await expect(checked()).rejects.toMatchObject({ statusCode: 409 })
+    await mockDb.getRepository(DatasetRow).update({ id: 'case-1' }, { output: 'repair', input: ' ' })
+    await expect(checked()).rejects.toMatchObject({ statusCode: 409 })
 })

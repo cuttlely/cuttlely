@@ -322,7 +322,7 @@ export function assertFlowLimits({ name, flowData }) {
 }
 
 // A save names who made it, a person or an API key. A key writes only a harness on its own list.
-export async function syncHarnessFromFlow(args) {
+export async function syncHarnessFromFlow(args, onRecordSaved) {
     assertHarnessCaller(args?.name, args?.caller, { allow: SAVE_CALLERS })
     const roster = rosterFromFlow(args)
     assertPinnedQueryRoster(roster)
@@ -340,6 +340,8 @@ export async function syncHarnessFromFlow(args) {
         )
     }
     const saved = saveHarness(roster, { overwrite: true })
+    // A transactional caller may need to restore this exact write if compile or SQL commit fails.
+    if (typeof onRecordSaved === 'function') onRecordSaved(JSON.stringify(saved, null, 2))
     compileProfileCached(saved, { credentialStamp: stamp })
     if (!args?.componentNodes && !args?.loadNode && !args?.flowOptions) return saved
     let warnings = []

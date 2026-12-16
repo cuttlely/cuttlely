@@ -37,7 +37,9 @@ Open [http://localhost:43117](http://localhost:43117). The npm CLI launches the 
 
 ### Developer CLI preview
 
-On this branch, you can run an existing flow, stream its answer or follow a Chromata Harness run from a terminal. The [CLI guide](./packages/cli/README.md) also walks through editing a private Agentflow in Git and verifying the exact draft with Anchor. Start with Start → Direct Reply. The client and Studio share the same canvas JSON. Private creation and verified publication require the matching server, PostgreSQL history, an approved test set and a separate release key. The published launcher above still targets the stable release.
+Run a flow, stream an answer or trace a Chromata Harness run from the terminal. With the branch build, `cuttlely project setup --out studio` gives a coding agent editable examples, schemas and an agent guide. The [project walkthrough](./docs/how-to/developer-cli.md#check-and-deploy-an-existing-project) covers approved models and data sources, draft checks, repair and verified deployment for existing private Chatflows, Harnesses and team Dashflows. A separate [Agentflow tutorial](./docs/how-to/developer-cli.md#verify-a-private-agentflow-separately) starts with a static Direct Reply.
+
+Remote authoring needs a matching server and scoped keys. Publication requires PostgreSQL, a passing check and a separate release key. The published launcher above still targets the stable release.
 
 **The Anatomy of Intelligence.**
 

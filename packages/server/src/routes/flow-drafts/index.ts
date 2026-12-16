@@ -65,3 +65,5 @@ router.put(
 )
 
 export default router
+
+export { projectsRouter } from './projects'

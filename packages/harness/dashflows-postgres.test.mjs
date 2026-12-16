@@ -1012,3 +1012,81 @@ test('dashboard source test receives typed result columns even for an empty page
     ])
     assert.equal(result.columns, undefined)
 })
+
+pgTest('project receipts share the dashboard transaction, require connection affinity and stay off Studio reads', async () => {
+    await init(tempFile(), capture().log)
+    const store = dashStore()
+    const ws = 'team-a'
+    const { id } = await store.save(null, ws, 'creator', weekly('Before'))
+    const connection = {}
+    pg.source.ownsConnection = (candidate) => candidate === connection
+    const transaction = (fn) =>
+        pg.source.transaction((tx) =>
+            fn({
+                connection,
+                queryRunner: { isTransactionActive: true, query: async (sql, args) => ({ records: await tx.query(sql, args) }) }
+            })
+        )
+    const receipt = { author: 'project-author' }
+    try {
+        await transaction(async (manager) => {
+            await assert.rejects(store.lockProject({ ...manager, connection: {} }, id, ws), { status: 409 })
+            await assert.rejects(store.lockProject({ ...manager, queryRunner: {} }, id, ws), { status: 409 })
+            await assert.rejects(store.lockProject(manager, id, 'another-team'), { status: 404 })
+            const locked = await store.lockProject(manager, id, ws)
+            assert.equal(locked.owner, 'creator')
+            assert.equal(locked.receipt, null)
+            await locked.store.save(id, ws, 'project-author', weekly('After'), locked.row.revision)
+            await locked.saveReceipt(receipt)
+            assert.deepEqual((await store.lockProject(manager, id, ws)).receipt, receipt)
+            throw new Error('simulate revoked grant')
+        }).then(
+            () => assert.fail('transaction was not rolled back'),
+            (error) => assert.match(error.message, /revoked grant/)
+        )
+        assert.equal((await store.get(id, ws)).definition.title, 'Before')
+        await transaction(async (manager) => {
+            const locked = await store.lockProject(manager, id, ws)
+            assert.equal(locked.receipt, null)
+            await locked.saveReceipt(receipt)
+        })
+        assert.equal(JSON.stringify(await store.get(id, ws)).includes('project-author'), false)
+        const before = await transaction((manager) => store.lockProject(manager, id, ws))
+        assert.deepEqual(before.receipt, receipt)
+        await store.settle(id, ws, await store.claim(id, ws), snapshot('test'), null)
+        await store.publish(id, ws, 1)
+        await store.unpublish(id, ws)
+        const after = await transaction((manager) => store.lockProject(manager, id, ws))
+        assert.notEqual(after.publicationHash, before.publicationHash)
+        assert.equal(after.receipt, null)
+        // Project edits and refreshes never move the creator's next scheduled refresh.
+        const due = after.row.nextRefresh
+        assert.ok(due)
+        await transaction(async (manager) => {
+            const locked = await store.lockProject(manager, id, ws)
+            const edit = { ...weekly('Change'), cards: [{ ...card, kind: 'trend' }] }
+            const updated = await locked.store.save(id, ws, 'editor', edit, locked.row.revision)
+            assert.equal(updated.nextRefresh, due)
+        })
+        for (const outcome of ['completed', 'failed', 'cancelled']) {
+            const claim = await transaction(async (manager) => {
+                const locked = await store.lockProject(manager, id, ws)
+                const started = await locked.store.claim(id, ws)
+                await locked.saveReceipt({ ...receipt, checkId: started.token })
+                return started
+            })
+            if (outcome === 'cancelled') await store.cancel(id, ws, claim.token)
+            else
+                await store.settle(
+                    id,
+                    ws,
+                    claim,
+                    outcome === 'completed' ? snapshot('test') : null,
+                    outcome === 'failed' ? 'Failure' : null
+                )
+            assert.equal((await store.get(id, ws)).nextRefresh, due)
+        }
+    } finally {
+        delete pg.source.ownsConnection
+    }
+})

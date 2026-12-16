@@ -108,6 +108,22 @@ The [CLI walkthrough](../how-to/developer-cli.md#review-the-key-permissions) lis
 
 These operations grant no prediction, sharing, Studio publication or bulk import rights. An `api:write` grant alone cannot use them.
 
+### Scoped CLI projects
+
+Choose **Configure CLI project access** in the key editor. Under **Advanced**, grant only the operations, exact targets and permissions the key needs. Project operations require a named key owner with current access and enforced scoped keys. Legacy keys and **All resources** cannot use them. The routes below are relative to `/api/v1/projects/:kind/:id`. Use the lowercase kind `chatflow`, `harness` or `dashflow` and the existing target UUID in this workspace.
+
+| Request                                      | Scope             | Chatflow or Harness permissions                                    | Dashflow permissions                      |
+| -------------------------------------------- | ----------------- | ------------------------------------------------------------------ | ----------------------------------------- |
+| `GET /discovery`, `GET /state`, `POST /plan` | `project:read`    | `chatflows:view`                                                   | `chatflows:view` and `dashflows:design`   |
+| `PUT /draft`                                 | `project:write`   | View and `chatflows:update`                                        | Same as read                              |
+| `POST /checks`, `GET /checks/:checkId`       | `project:check`   | Write permissions plus `datasets:view` and `evaluators:view`       | Same as read                              |
+| `POST /publish`                              | `project:publish` | Same as write                                                      | Read permissions plus `dashflows:publish` |
+| `GET /trace/:runId`                          | `project:trace`   | Harness only, view and update permissions, for this key’s own runs | Unavailable                               |
+
+Use private Chatflows and Harnesses or a team dashboard without a public link. Select the dashboard’s backing Harness and any nested Harnesses under **Harness references** (`HARNESS_REF`). Each reference is tied to a specific private Harness canvas ID. It allows that dependency only. Selecting the same canvas under **Harnesses** grants the key’s operations on the Harness itself.
+
+Use a separate release key with `project:publish` and optionally `project:read`. The author and tester must still have access at publication. Keep project keys separate from management, Agentflow drafts and runtime keys. The one exception is a Harness execution key with `project:trace` and `harness:run` or `harness:read` for its own runs.
+
 ### Management requests
 
 The existing `/api/v1/apikey` path remains stable. `GET /options` lists the operations, resource choices and privileged-grant availability for the signed-in actor. `POST /validate` checks a proposed policy and returns plain-language missing prerequisites, `canFix` and a `suggested` policy/resources/permissions body without creating or changing a key. Save rechecks authority and dependencies; preview is not authorization to issue a secret. `POST /` creates a principal; `PUT /:id` replaces its policy and grants. The body includes `keyName`, `permissions`, `accessPolicy`, `resources` and `expiresAt`. Use explicit `null` for no expiry; omit it on creation for the 90-day default. Each resource contains `resourceType` and `resourceId`. `accessPolicy.allResources: true` also requires top-level `confirmAllResources: true`. Updates replace the policy and grants; send the complete desired body, including expiry. An omitted expiry uses the 90-day default on update too; it does not preserve the previous expiry.

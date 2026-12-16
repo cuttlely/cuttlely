@@ -40,6 +40,9 @@ export default function AccessPolicyEditor({
             return { value: !expiresAt ? 'none' : days ? String(days) : 'custom', expiresAt }
         })
     }, [expiresAt])
+    const project = policy.scopes.some((scope) => scope.startsWith('project:'))
+    const types = project ? ['CHATFLOW', 'HARNESS', 'DASHFLOW', 'HARNESS_REF'] : ['CHATFLOW', 'AGENTFLOW', 'HARNESS', 'DASHFLOW']
+    if (!project && resources.some((r) => r.resourceType === 'HARNESS_REF')) types.push('HARNESS_REF')
     const update = (name, value) => setPolicy((current) => ({ ...current, [name]: value }))
     const toggleScope = (scope) =>
         update('scopes', policy.scopes.includes(scope) ? policy.scopes.filter((s) => s !== scope) : [...policy.scopes, scope])
@@ -169,10 +172,18 @@ export default function AccessPolicyEditor({
             )}
             <Typography variant='h5'>Resources this key may access</Typography>
             <Typography variant='body2'>
-                New keys access no resources. A flow that calls a Harness also requires that Harness and harness:run. Granting a resource
-                does not make a public flow private; use the flow’s API access setting.
+                {project
+                    ? 'Choose private project targets and team dashboards without public links. A Harness reference allows a dependency only. A Harness target grants the selected operations on the Harness itself.'
+                    : 'New keys access no resources. A flow that calls a Harness also requires that Harness and harness:run. Set API access on the flow to make it private.'}
             </Typography>
-            {options.canGrantAll && (
+            {project && (
+                <Alert severity='info'>
+                    Use project:read to discover and plan, project:write to save drafts and project:check to verify them. Use a separate key
+                    for project:publish, optionally with project:read. For traces of this key’s own runs, combine project:trace with
+                    harness:read and harness:run.
+                </Alert>
+            )}
+            {options.canGrantAll && (!project || policy.allResources) && (
                 <FormControlLabel
                     control={
                         <Checkbox
@@ -195,10 +206,18 @@ export default function AccessPolicyEditor({
                 </Alert>
             )}
             {!policy.allResources &&
-                ['CHATFLOW', 'AGENTFLOW', 'HARNESS', 'DASHFLOW'].map((type) => (
+                types.map((type) => (
                     <Box key={type}>
                         <Typography variant='subtitle1'>
-                            {{ CHATFLOW: 'Chatflows', AGENTFLOW: 'Agentflows', HARNESS: 'Harnesses', DASHFLOW: 'Dashflows' }[type]}
+                            {
+                                {
+                                    CHATFLOW: 'Chatflows',
+                                    AGENTFLOW: 'Agentflows',
+                                    HARNESS: 'Harnesses',
+                                    DASHFLOW: 'Dashflows',
+                                    HARNESS_REF: 'Harness references'
+                                }[type]
+                            }
                         </Typography>
                         {(options.resources || [])
                             .filter((r) => r.resourceType === type)
@@ -210,6 +229,7 @@ export default function AccessPolicyEditor({
                                             control={
                                                 <Checkbox
                                                     checked={selected}
+                                                    disabled={project && !selected && r.projectUnavailable === true}
                                                     onChange={() =>
                                                         setResources(
                                                             selected
@@ -221,11 +241,18 @@ export default function AccessPolicyEditor({
                                                     }
                                                 />
                                             }
-                                            label={r.name}
+                                            label={
+                                                type === 'HARNESS_REF'
+                                                    ? r.name + ' (reference only)'
+                                                    : project && r.projectUnavailable
+                                                    ? r.name + ' (unavailable for projects)'
+                                                    : r.name
+                                            }
                                         />
                                         {r.requiredHarnesses?.length > 0 && (
                                             <Typography variant='caption'>
-                                                Requires Harness grants: {r.requiredHarnesses.join(', ')}
+                                                {project ? 'Requires Harness references' : 'Requires Harness grants'} ·{' '}
+                                                {r.requiredHarnesses.join(', ')}
                                             </Typography>
                                         )}
                                     </Box>

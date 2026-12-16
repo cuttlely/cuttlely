@@ -10,6 +10,7 @@ import { normalizeApiPath } from '../../identity/apiGate'
 import { accessData } from './data'
 import { accessContext, authenticateRequest, authorizeKey, flowResource } from './authorization'
 import { Operation } from './policy'
+import { projectRoute, projectAdmission } from './projects'
 
 const UUID_SEGMENT = '[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
 const DRAFT_PUBLISH = new RegExp(`^POST /flow-drafts/${UUID_SEGMENT}/cli-publish$`, 'i')
@@ -37,6 +38,8 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
         // Import & verify lists credentials and runs saved queries. It stays a signed-in action, including
         // for a legacy key, the same way a draft check is not a scoped management operation.
         if (root === 'import-verify') throw new AppError(403, 'Sign in to import and verify a flow.')
+        const project = root === 'projects' ? projectRoute(req.method, req.path) : undefined
+        if (project && key.accessPolicy?.legacy) throw new AccessKeyPolicyError('Project operations require a scoped key.')
         const endpoint = req.method + ' ' + req.path
         const draftOperation =
             endpoint === 'POST /flow-drafts/cli-create'
@@ -64,6 +67,7 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
         const registered =
             preview ||
             !!draftOperation ||
+            !!project ||
             [
                 /^(GET|PUT|DELETE) \/chatflows\/[0-9a-f-]{36}$/,
                 /^GET \/chatflows\/has-changed\/[0-9a-f-]{36}\/[^/]+$/,
@@ -92,11 +96,15 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
             )
 
         if (root === 'harnesses' && parts[4] === 'diagnostics') throw new AppError(403, 'Harness diagnostics require a signed-in author.')
-        let operation: Operation = draftOperation || (read || preview ? 'api:read' : 'api:write')
+        let operation: Operation = project?.operation || draftOperation || (read || preview ? 'api:read' : 'api:write')
         let resource
-        const harnessIds: Record<string, string> = {}
+        let harnessIds: Record<string, string> = {}
         const data = await accessData()
-        if (
+        if (project) {
+            resource = project.resource
+            await authorizeKey(req, operation, key.workspaceId, resource, false)
+            harnessIds = await projectAdmission(data, key, resource)
+        } else if (
             ['chatflows', 'flow-versions', 'flow-drafts', 'chatmessage', 'leads', 'chatflows-streaming', 'chatflows-uploads'].includes(root)
         ) {
             const raw =

@@ -22,11 +22,17 @@ See [access policy](../server/src/services/accessKeys/routes.ts), [draft control
 
 `project` operates on Studio JSON without a runtime dependency. Chatflow and Harness share classic node metadata, typed handles and instance references. Dashflow supports native definitions, layout templates and layouts bound to a Harness. The catalog provides examples from the packaged node definitions. Schema checks and local graph validation cannot establish component installation, model availability, authorization or query results. Verify those in Studio.
 
-`project pull` reads an explicitly granted Chatflow or Harness through the two existing GET routes above. It accepts a canvas UUID, explicit server and optional saved draft. Opaque credential IDs require an operator-provided local map to unique display names and credential types. `project portable` applies the same transformation offline. Neither command fetches credential values. There is no project upload, execution or publication route.
+`project pull` reads an explicitly granted Chatflow or Harness through the two existing GET routes above. It accepts a canvas UUID, explicit server and optional saved draft. Opaque credential IDs require an operator-provided local map to unique display names and credential types. `project portable` applies the same transformation offline. Neither command fetches credential values.
 
-## Remote write boundary
+## Scoped projects
 
-The remote authoring contract covers the deterministic AGENTFLOW Start to Direct Reply from the [upgrade fixture](../../scripts/upgrade-fixture.mjs). Keep Chatflow, Harness and Dashflow outside this write path. A future extension needs server-side checks for each kind, including immutable credential identity, permitted models and hosts, tool grants and source bindings.
+`project discover` returns named connections, installed model choices and tested source metadata for the exact private target. Operational traces select only owned, canvas-bound Live Harness runs. `project diagnose` turns fixed codes into local guidance. `project repair` requires matching input evidence, a constrained patch and an unused output path. The local digest identifies the portable file. Only the server can establish publication evidence.
+
+The [project routes](../server/src/routes/flow-drafts/projects.ts) require explicit operation and target grants. The server validates the submitted Studio design against the Live authority and binds its named credentials. It rechecks contributors under lock before accepting a separate publication key. Chatflows and Harnesses use an approved Anchor gate and PostgreSQL history. Team Dashflows retain approved Harness bindings and publish a checked snapshot on the application PostgreSQL store. Existing project deployment and new Agentflow creation use separate policies and evidence. See the [rehearsal](../../docs/how-to/developer-cli.md#check-and-deploy-an-existing-project).
+
+## Agentflow write boundary
+
+The remote authoring contract covers the deterministic AGENTFLOW Start to Direct Reply from the [upgrade fixture](../../scripts/upgrade-fixture.mjs). Keep Chatflow, Harness and Dashflow outside this write path.
 
 -   Require a named, nonlegacy scoped principal, explicit server and target, exact workspace grants, current RBAC and quotas at admission and commit. Fail closed with enforcement disabled or in shadow mode. Give creator, draft author, tester, publisher and runtime principals separate authority. A new resource grant activates other existing scopes, so prohibit wildcard grants and unsafe combinations for creation.
 -   Validate exact node types, inputs, edges and resources server-side, including credential type and workspace. Reject runtime overrides, embedded secrets, indirect execution and unrecognized settings. Never use a plan file as authority.

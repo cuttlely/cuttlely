@@ -191,7 +191,7 @@ const deleteChatflow = async (
                     .delete()
                     .from(ApiKeyResource)
                     .where('resourceId = :chatflowId', { chatflowId })
-                    .andWhere('resourceType IN (:...flowTypes)', { flowTypes: ['CHATFLOW', 'AGENTFLOW', 'HARNESS'] })
+                    .andWhere('resourceType IN (:...flowTypes)', { flowTypes: ['CHATFLOW', 'AGENTFLOW', 'HARNESS', 'HARNESS_REF'] })
                     .andWhere(`principalId IN (${principals.getQuery()})`)
                     .setParameters(principals.getParameters())
                     .execute()

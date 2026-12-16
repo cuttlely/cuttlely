@@ -34,13 +34,27 @@ export async function recheckDraftCreate(req: Request, manager: EntityManager): 
     return creatorBinding(accessContext(req)!.key.workspaceId, principalId)
 }
 
-function lockRows(manager: EntityManager): boolean {
+export function lockRows(manager: EntityManager): boolean {
     return !!manager.queryRunner?.isTransactionActive && ['postgres', 'mysql', 'mariadb'].includes(manager.connection.options.type)
 }
 
-function deny(error: unknown): never {
+export function deny(error: unknown): never {
     if (error instanceof AccessKeyAuthenticationError || error instanceof AccessKeyPolicyError) throw error
     throw new AccessKeyUnavailableError()
+}
+
+/** Re-read the credential and the original owner on the connection committing the change. */
+export async function currentCredential(req: Request, manager: EntityManager, admitted: ApiKey) {
+    const current = await findCredential(manager, bearerApiKey(req.headers.authorization), lockRows(manager))
+    if (
+        !current ||
+        current.key.id !== admitted.id ||
+        current.key.workspaceId !== admitted.workspaceId ||
+        current.key.ownerUserId !== admitted.ownerUserId ||
+        current.key.ownerUserId !== req.user?.apiKeyOwnerUserId
+    )
+        throw new AccessKeyAuthenticationError()
+    return current
 }
 
 /** Recheck every save and check dispatch using the current manager, without charging a second request. */
@@ -66,16 +80,7 @@ async function recheckDraftOperation(
     )
         throw new AccessKeyAuthenticationError()
     try {
-        const current = await findCredential(manager, bearerApiKey(req.headers.authorization), lockRows(manager))
-        if (!current) throw new AccessKeyAuthenticationError()
-        const { key, credential } = current
-        if (
-            key.id !== context.key.id ||
-            key.workspaceId !== context.key.workspaceId ||
-            key.ownerUserId !== context.key.ownerUserId ||
-            key.ownerUserId !== req.user.apiKeyOwnerUserId
-        )
-            throw new AccessKeyAuthenticationError()
+        const { key, credential } = await currentCredential(req, manager, context.key)
         await currentAuthority(manager, key, operation, flow, req)
         if (!credentialActive(credential)) throw new AccessKeyAuthenticationError()
         return key.id
@@ -137,6 +142,11 @@ async function currentAuthority(manager: EntityManager, key: ApiKey, operation: 
             : await grants.findOneBy(where)
         if (!grant) throw new AccessKeyPolicyError('An explicit Agentflow grant is required for this draft operation.')
     }
+    await recheckOwner(manager, key, permissions)
+}
+
+export async function recheckOwner(manager: EntityManager, key: ApiKey, permissions: readonly string[]) {
+    if (!key.ownerUserId) throw new AccessKeyAuthenticationError()
     let teamLocked = true
     if (manager.connection.options.type === 'postgres') teamLocked = await lockOwner(manager, key.workspaceId, key.ownerUserId)
     else {
@@ -164,18 +174,7 @@ export async function recheckDraftContributor(
     if (!principalId || !publisherId || publisherId === principalId || !flow?.workspaceId || !flow.id)
         throw new AccessKeyPolicyError('Publication requires an independent release key and current draft contributors.')
     try {
-        const lock = lockRows(manager) ? { mode: 'pessimistic_read' as const } : undefined
-        const active = { principalId, revokedAt: IsNull() }
-        const credential = await manager.getRepository(ApiKeyCredential).findOne({
-            select: { principalId: true, expiresAt: true, revokedAt: true },
-            where: [
-                { ...active, expiresAt: IsNull() },
-                { ...active, expiresAt: MoreThanOrEqual(new Date()) }
-            ],
-            lock
-        })
-        const key = await manager.getRepository(ApiKey).findOne({ where: { id: principalId, workspaceId: flow.workspaceId }, lock })
-        if (!credential || !key || !principalActive(key)) throw new AccessKeyPolicyError('Draft contributor access is no longer active.')
+        const { key, credential } = await activeContributor(manager, flow.workspaceId, principalId)
         await currentAuthority(manager, key, operation, flow)
         if (!credentialActive(credential)) throw new AccessKeyPolicyError('Draft contributor access is no longer active.')
         if (operation === 'flow:create') {
@@ -186,4 +185,20 @@ export async function recheckDraftContributor(
     } catch (error) {
         deny(error)
     }
+}
+
+export async function activeContributor(manager: EntityManager, workspaceId: string, principalId: string) {
+    const lock = lockRows(manager) ? { mode: 'pessimistic_read' as const } : undefined
+    const active = { principalId, revokedAt: IsNull() }
+    const credential = await manager.getRepository(ApiKeyCredential).findOne({
+        select: { principalId: true, expiresAt: true, revokedAt: true },
+        where: [
+            { ...active, expiresAt: IsNull() },
+            { ...active, expiresAt: MoreThanOrEqual(new Date()) }
+        ],
+        lock
+    })
+    const key = await manager.getRepository(ApiKey).findOne({ where: { id: principalId, workspaceId }, lock })
+    if (!credential || !key || !principalActive(key)) throw new AccessKeyPolicyError('Draft contributor access is no longer active.')
+    return { key, credential }
 }

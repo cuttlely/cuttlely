@@ -20,6 +20,8 @@ import {
     authoringConflict,
     callerPolicyAllows,
     isDraftOperation,
+    isProjectOperation,
+    operationAppliesTo,
     Operation,
     permissionGroups,
     readPolicy,
@@ -143,7 +145,17 @@ async function checkKey(
     const policy = key.accessPolicy ? readPolicy(key.accessPolicy) : undefined
     if (!policy) throw new AccessKeyPolicyError('Access policy unavailable. Run database migrations.')
     // Existing callers may enumerate every operation. These combinations restrict only CLI authoring.
-    if (operation === 'flow:create' || isDraftOperation(operation)) {
+    if (
+        isProjectOperation(operation) &&
+        (!resource ||
+            resource.resourceType === 'HARNESS_REF' ||
+            !operationAppliesTo(operation, resource) ||
+            !key.ownerUserId ||
+            policy.legacy ||
+            policy.allResources)
+    )
+        throw new AccessKeyPolicyError('Project operations need a scoped key with a current owner and an exact target grant.')
+    if (operation === 'flow:create' || isDraftOperation(operation) || isProjectOperation(operation)) {
         const conflict = authoringConflict(policy)
         if (conflict) throw new AccessKeyPolicyError(conflict)
     }
@@ -164,7 +176,9 @@ async function checkKey(
     if (pending) {
         const context = accessContext(req)!
         context.routeAdmission = pending.routeAdmission
-        if (pending.routeAdmission)
+        if (pending.routeAdmission && isProjectOperation(pending.routeAdmission.operation))
+            context.harnessIds = { ...pending.routeAdmission.harnessIds }
+        else if (pending.routeAdmission)
             context.harnessIds = {
                 ...(await keyHarnessIds(key, ['harness:run', 'dashflow:report'].includes(pending.routeAdmission.operation))),
                 ...pending.routeAdmission.harnessIds

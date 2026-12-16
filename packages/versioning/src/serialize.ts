@@ -348,6 +348,7 @@ function checkStudioFlags(value: Obj, node = false) {
 export function serializeFlow(meta: FlowMeta, flowData: string | FlowData, opts: SerializeOptions = {}): FlowFiles {
     const flow = parseFlowData(flowData)
     const preserve = opts.preserveStudioFlags === true
+    const project = preserve && (meta.type === 'CHATFLOW' || meta.type === 'HARNESS')
     const files: FlowFiles = {}
     const nodeOrder: string[] = []
     const layoutNodes: Obj = {}
@@ -390,6 +391,10 @@ export function serializeFlow(meta: FlowMeta, flowData: string | FlowData, opts:
                 if (preserve) core[key] = value
                 continue
             }
+            if (project && key === 'nodePack' && typeof value === 'string' && /^@[a-z0-9-]+\/[a-z0-9-]+$/.test(value)) {
+                definition[key] = value
+                continue
+            }
             if (DROPPED_DATA_KEYS.includes(key)) continue
             if (CORE_DATA_KEYS.includes(key)) core[key] = value
             else definition[key] = value
@@ -399,7 +404,7 @@ export function serializeFlow(meta: FlowMeta, flowData: string | FlowData, opts:
         // inputs.FLOWISE_CREDENTIAL_ID when it saves. A flow saved through the API can
         // carry it in inputs. Store both shapes the same way so the first canvas save
         // of such a flow is not listed as a credential change.
-        if (isObj(core.inputs) && typeof core.inputs[CREDENTIAL_INPUT] === 'string' && core.inputs[CREDENTIAL_INPUT].trim()) {
+        if (!project && isObj(core.inputs) && typeof core.inputs[CREDENTIAL_INPUT] === 'string' && core.inputs[CREDENTIAL_INPUT].trim()) {
             const fromInputs = core.inputs[CREDENTIAL_INPUT]
             if (core.credential === undefined || core.credential === null || core.credential === '' || core.credential === fromInputs) {
                 const { [CREDENTIAL_INPUT]: _moved, ...otherInputs } = core.inputs
@@ -445,7 +450,10 @@ export function serializeFlow(meta: FlowMeta, flowData: string | FlowData, opts:
                 inputs[name] = sanitize(value, ctx).value
             }
             for (const [name, value] of Object.entries(core.inputs)) {
-                if (secrets.has(name) || isServerPathInput(name, value)) continue
+                if (secrets.has(name) || isServerPathInput(name, value)) {
+                    if (project && (value === '' || value === null)) inputs[name] = value
+                    continue
+                }
                 const ctx: SanitizeContext = { opts, credentials, hidden: 0 }
                 writeInput(name, value, ctx)
                 if (ctx.hidden) {
@@ -482,7 +490,7 @@ export function serializeFlow(meta: FlowMeta, flowData: string | FlowData, opts:
             }
             return copy
         })
-        .sort((a, b) => String(a.id ?? '').localeCompare(String(b.id ?? '')))
+    if (!project) edges.sort((a, b) => String(a.id ?? '').localeCompare(String(b.id ?? '')))
     files['edges.json'] = canonicalJson(edges)
 
     files['layout.json'] = canonicalJson({

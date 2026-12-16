@@ -70,10 +70,20 @@ import { postProcessHash, publishGateApplies, readEvaluatorIdList, sameGateSetti
 import { harnessCheckHooks, harnessQuestionsFor, harnessQuestionsToRun, replayHarnessQuestion } from './harness'
 import { bindHistoryRepository, parseQuestionIds, questionIdPrefix, resolveChatQuestionIds } from './history'
 import { CheckRuleError } from './question-ids-error'
-import { assertPortableCoverage, portableRequest, PortableCheck } from './portable'
+import { assertPortableCoverage, portableRequest, PortableCheck, PortableGateResult } from './portable'
 import { CheckEvaluator, loadEvaluators, loadTestSet, readDatasetId, readEvaluatorIds, scoreAnswer } from './score'
 
 export type { PortableCheck, PortableGateResult } from './portable'
+
+// Internal to authorized project checks. The HTTP body cannot supply these values.
+// Keep rich drafts distinct from the narrow, unbound first-publication path.
+export type ProjectCheck = Omit<PortableCheck, 'firstPublication' | 'evaluatorId' | 'settle'> & {
+    project: true
+    evaluatorIds: string[]
+    threshold: number
+    settle: (result: PortableGateResult, cases: CheckCase[]) => Promise<void>
+}
+type GuardedCheck = PortableCheck | ProjectCheck
 
 // The history reader uses the same database handle this module already uses.
 bindHistoryRepository(() => getRunningExpressApp().AppDataSource.getRepository(ChatMessage))
@@ -189,7 +199,8 @@ interface CheckRecord {
     flowId: string
     // Who started the check. Each replay runs for this caller, so an API key runs only the harnesses on its list.
     caller: IHarnessCaller
-    portableOwner?: string
+    restrictedOwner?: string
+    projectCheck?: boolean
     settling?: boolean
     tryOwner?: string
     workspaceId: string
@@ -365,7 +376,7 @@ function view(record: CheckRecord, currentDraftHash: string | null, reveal?: Che
         record.fromDataset &&
         record.threshold != null &&
         record.status === 'done' &&
-        (!record.portableOwner || currentDraftHash === record.draftHash)
+        (!record.restrictedOwner || currentDraftHash === record.draftHash)
             ? draftVerdict(summary.scores?.draft, record.threshold)
             : null
     return {
@@ -381,7 +392,7 @@ function view(record: CheckRecord, currentDraftHash: string | null, reveal?: Che
         includeRiskySteps: record.includeRiskySteps,
         limits: record.limits,
         liveEmpty: record.liveEmpty,
-        cases: record.portableOwner
+        cases: record.restrictedOwner
             ? []
             : record.cases.map((c) => ({
                   question: showRows ? c.question : '',
@@ -550,7 +561,7 @@ export async function getCheckSetup(
         return {
             ...checkTurnedOff(flow.type),
             // The off banner stays. Only a check still in progress is returned, so it can be stopped.
-            check: !record?.portableOwner && record?.status === 'running' ? await present(flow, record, candidate.canvas, reveal) : null
+            check: !record?.restrictedOwner && record?.status === 'running' ? await present(flow, record, candidate.canvas, reveal) : null
         }
     }
     purge()
@@ -579,7 +590,7 @@ export async function getCheckSetup(
         liveEmpty: liveIsEmpty(flow.flowData),
         replayInputs: Boolean(kind),
         replaySource: kind ? sourceOf(kind) : null,
-        check: record && !record.portableOwner ? await present(flow, record, draft, reveal) : null
+        check: record && !record.restrictedOwner ? await present(flow, record, draft, reveal) : null
     }
 }
 
@@ -630,7 +641,7 @@ async function inputsFor(flow: DraftFlow, kind: TriggerStart) {
 export async function getCheck(flow: DraftFlow, checkId: string, given?: Candidate, reveal?: CheckReveal): Promise<CheckView> {
     const candidate = await candidateFor(flow, given)
     const record = checks.get(candidate.key)
-    if (!record || record.portableOwner || record.id !== checkId)
+    if (!record || record.restrictedOwner || record.id !== checkId)
         throw new AppError(StatusCodes.NOT_FOUND, 'That check was not found. Run it again.')
     const draft = candidate.canvas
     return present(flow, record, draft, reveal)
@@ -639,7 +650,7 @@ export async function getCheck(flow: DraftFlow, checkId: string, given?: Candida
 export async function stopCheck(flow: DraftFlow, checkId: string, given?: Candidate, reveal?: CheckReveal): Promise<CheckView> {
     const candidate = await candidateFor(flow, given)
     const record = checks.get(candidate.key)
-    if (!record || record.portableOwner || record.id !== checkId)
+    if (!record || record.restrictedOwner || record.id !== checkId)
         throw new AppError(StatusCodes.NOT_FOUND, 'That check was not found. Run it again.')
     requestStop(record)
     const draft = candidate.canvas
@@ -658,7 +669,7 @@ async function portableView(flow: DraftFlow, checkId: string, apiKeyId: string, 
     purge()
     const draft = await draftCanvas(flow)
     const record = checks.get(flow.id)
-    if (!apiKeyId || !record || record.portableOwner !== apiKeyId || record.workspaceId !== flow.workspaceId || record.id !== checkId)
+    if (!apiKeyId || !record || record.restrictedOwner !== apiKeyId || record.workspaceId !== flow.workspaceId || record.id !== checkId)
         throw new AppError(StatusCodes.NOT_FOUND, 'That check was not found. Run it again.')
     if (stop) requestStop(record)
     return view(record, draft ? canvasHash(draft) : null)
@@ -780,11 +791,21 @@ export async function startCheck(
     },
     baseURL: string,
     // `caller` is who started the check, and each replay runs for it. `given` is a Promote candidate.
-    options: { caller: IHarnessCaller; tryOwner?: string; given?: Candidate; watch?: StartWatch; portable?: PortableCheck }
+    options: {
+        caller: IHarnessCaller
+        tryOwner?: string
+        given?: Candidate
+        watch?: StartWatch
+        portable?: PortableCheck
+        project?: ProjectCheck
+    }
 ): Promise<CheckView> {
     const { given, watch } = options
-    const portable = options.portable === undefined ? undefined : { ...options.portable }
-    if (!portable) assertPublishedFlow(flow)
+    const restricted = options.portable && { ...options.portable }
+    const project = options.project && { ...options.project, evaluatorIds: [...options.project.evaluatorIds] }
+    if (restricted && (project || 'project' in restricted)) throw new AppError(400, 'Choose one check policy.')
+    const portable: GuardedCheck | undefined = project ?? restricted
+    if (!restricted) assertPublishedFlow(flow)
     let caller = options.caller
     if (portable) {
         if (
@@ -797,14 +818,42 @@ export async function startCheck(
             throw new AppError(StatusCodes.BAD_REQUEST, 'A restricted check accepts only the server-approved test set.')
         // Do not retain mutable controller input or carry unrelated Harness grants into replay.
         flow = { ...flow }
-        if (caller.via === 'api_key') caller = { via: 'api_key', apiKeyId: caller.apiKeyId, harnesses: [] }
+        if (
+            project &&
+            (project.project !== true ||
+                caller.via !== 'api_key' ||
+                !caller.apiKeyId ||
+                !['CHATFLOW', 'HARNESS'].includes(String(flow.type)) ||
+                flow.apiAccessMode !== 'private' ||
+                flow.isPublic ||
+                !flow.id ||
+                !flow.workspaceId)
+        )
+            throw new AppError(403, 'A private project target and scoped principal are required.')
+        if (caller.via === 'api_key') {
+            const ids = project ? { ...caller.harnessIds } : {}
+            if (project && flow.type === 'HARNESS' && ids[flow.name] !== flow.id)
+                throw new AppError(403, 'The exact Harness grant is required.')
+            caller = {
+                via: 'api_key',
+                apiKeyId: caller.apiKeyId,
+                harnesses: Object.keys(ids),
+                ...(Object.keys(ids).length ? { harnessIds: ids } : {})
+            }
+        }
     }
     assertPublishCheckOn()
     purge()
     const closed = () => Boolean(watch?.closed?.())
     const candidate = await candidateFor(flow as DraftFlow, given)
     const draft = candidate.canvas
-    const request: NonNullable<typeof body> = portable ? portableRequest(flow, draft, caller, portable) : body || {}
+    if (project && (!draft || project.draftHash !== canvasHash(draft) || !project.datasetId || !project.evaluatorIds.length))
+        throw new AppError(409, 'The project draft or gate changed.')
+    const request: NonNullable<typeof body> = project
+        ? { datasetId: project.datasetId, evaluatorIds: project.evaluatorIds, threshold: project.threshold }
+        : restricted
+        ? portableRequest(flow, draft, caller, restricted)
+        : body || {}
     const questionIds = request.questionIds !== undefined && request.questionIds !== null ? request.questionIds : undefined
     // An empty list is Choose mode with no stored ids. Typed questions then use the question cap, not the older list of 10.
     const typedOnly = Array.isArray(questionIds) && questionIds.length === 0
@@ -823,7 +872,8 @@ export async function startCheck(
     // Resolve the dataset and the evaluators before any other refusal, so a missing one is 404 and starts nothing.
     // One read: the questions, the scores, and the stored hash all use that copy.
     const workspaceId = String(flow.workspaceId || '')
-    const loaded = datasetId ? await loadTestSet(datasetId, evaluatorIds, workspaceId, portable?.contentHash) : null
+    const loaded = datasetId ? await loadTestSet(datasetId, evaluatorIds, workspaceId, restricted?.contentHash) : null
+    if (project && (!loaded || loaded.contentHash !== project.contentHash)) throw new AppError(409, 'The approved test set changed.')
     const fromDataset = loaded ? loaded.cases : null
     // The client left while the dataset was loading. Do not store a record or start a replay,
     // and do not stop a check this request did not create.
@@ -911,8 +961,9 @@ export async function startCheck(
         id: uuidv4(),
         flowId: flow.id,
         caller,
-        portableOwner: portable && caller.via === 'api_key' ? caller.apiKeyId : undefined,
-        tryOwner: options.tryOwner,
+        projectCheck: Boolean(project),
+        restrictedOwner: portable && caller.via === 'api_key' ? caller.apiKeyId : undefined,
+        tryOwner: project && flow.type === 'HARNESS' && caller.via === 'api_key' ? 'api:' + caller.apiKeyId : options.tryOwner,
         workspaceId: String(flow.workspaceId || ''),
         draftHash: canvasHash(draft as string),
         status: 'running',
@@ -999,7 +1050,7 @@ async function runOne(record: CheckRecord, flow: IChatFlow, flowData: string, qu
         const tokens = totalTokens(metrics)
         const usage = lines ?? usageLinesFromMetrics(metrics)
         const book = await bookOnce(record)
-        if (record.portableOwner) controller.signal.throwIfAborted()
+        if (record.restrictedOwner) controller.signal.throwIfAborted()
         const estimate = sideCost(usage, tokens, book)
         return {
             text: String(text ?? ''),
@@ -1059,12 +1110,13 @@ async function attachScores(record: CheckRecord, side: SideResult | null, questi
             signal: controller.signal,
             timeoutMs
         })
-        // StartsWith alone normalizes case and accepts a suffix. Compare full untruncated text too.
-        if (record.portableOwner) {
+        // Only portable Agentflows require exact untruncated equality in addition to StartsWith.
+        // Rich projects grade against the actual configured Anchor evaluators.
+        if (record.restrictedOwner) {
             controller.signal.throwIfAborted()
             for (const score of graded.scores) {
                 if (side.error !== null) score.result = 'Error'
-                else if (score.result === 'Pass' && side.text !== expected) score.result = 'Fail'
+                else if (!record.projectCheck && score.result === 'Pass' && side.text !== expected) score.result = 'Fail'
             }
         }
         side.scores = graded.scores
@@ -1089,17 +1141,18 @@ async function attachScores(record: CheckRecord, side: SideResult | null, questi
     }
 }
 
-async function stillApproved(record: CheckRecord, portable: PortableCheck) {
+async function stillApproved(record: CheckRecord, portable: GuardedCheck) {
     await portable.recheck(record.id)
     assertPublishCheckOn()
     record.stopReason = budgetLeft(record)
     return !record.stopReason
 }
 
-async function runCase(record: CheckRecord, c: CheckCase, flow: IChatFlow, draft: string, baseURL: string, portable?: PortableCheck) {
+async function runCase(record: CheckRecord, c: CheckCase, flow: IChatFlow, draft: string, baseURL: string, portable?: GuardedCheck) {
     if (portable && !(await stillApproved(record, portable))) return
     if (!record.liveEmpty) {
         c.live = await runOne(record, flow, flow.flowData, c.question, baseURL)
+        if (portable && 'project' in portable && !(await stillApproved(record, portable))) return
         await attachScores(record, c.live, c.question, c.expected ?? null, flow.flowData)
     }
     if (record.stopRequested) {
@@ -1120,11 +1173,19 @@ async function runCase(record: CheckRecord, c: CheckCase, flow: IChatFlow, draft
     // Only the exact, reauthorized Anchor candidate may run before the first
     // publish. No request flag, internal prediction or generic replay grants this.
     let candidate = flow
-    if (portable?.firstPublication && record.portableOwner && record.liveEmpty && canvasHash(draft) === record.draftHash) {
+    if (
+        portable &&
+        !('project' in portable) &&
+        portable.firstPublication &&
+        record.restrictedOwner &&
+        record.liveEmpty &&
+        canvasHash(draft) === record.draftHash
+    ) {
         candidate = { ...flow }
         Reflect.deleteProperty(candidate, 'cliUnpublished')
     }
     c.draft = await runOne(record, candidate, draft, c.question, baseURL)
+    if (portable && 'project' in portable && !(await stillApproved(record, portable))) return
     await attachScores(record, c.draft, c.question, c.expected ?? null, draft)
     if (record.stopRequested) {
         c.live = null
@@ -1149,7 +1210,7 @@ function claimCase(record: CheckRecord, cursor: { next: number }): CheckCase | n
     return record.cases[cursor.next++]
 }
 
-async function runCheck(record: CheckRecord, flow: IChatFlow, draft: string, baseURL: string, portable?: PortableCheck) {
+async function runCheck(record: CheckRecord, flow: IChatFlow, draft: string, baseURL: string, portable?: GuardedCheck) {
     const cursor = { next: 0 }
     const workers = Math.min(record.limits.concurrency, record.cases.length)
     const worker = async () => {
@@ -1179,18 +1240,23 @@ async function runCheck(record: CheckRecord, flow: IChatFlow, draft: string, bas
         // The last question can be cut off at the deadline with no question left to claim.
         if (!record.stopReason && record.timeUp) record.stopReason = 'time'
         if (portable && !record.stopReason) {
-            assertPortableCoverage(record.cases, portable)
+            if (!('project' in portable)) assertPortableCoverage(record.cases, portable)
             await stillApproved(record, portable)
         }
         if (record.stopReason) {
             record.status = 'stopped'
         } else {
             // Store the verdict before status is done, so a poll cannot see a finished check with nothing saved yet.
-            // A harness check can replay a dataset. It does not store a pass: the gate cannot be turned on for one.
+            // Ordinary harness checks do not store a pass. Project evidence goes only through the guarded callback.
             // A failed write clears any older pass and fails the check. Leaving the check done would let that
             // older pass publish even though this check did not store its result.
             let stored = !portable
-            if (publishGateApplies(flow.type) && record.fromDataset && record.datasetId && record.threshold != null) {
+            if (
+                (publishGateApplies(flow.type) || (portable && 'project' in portable)) &&
+                record.fromDataset &&
+                record.datasetId &&
+                record.threshold != null
+            ) {
                 const verdict = draftVerdict(summarize(record.cases, record.liveEmpty).scores?.draft, record.threshold)
                 try {
                     // A skipped write clears any note. A thrown write notes this check, and the note
@@ -1211,7 +1277,9 @@ async function runCheck(record: CheckRecord, flow: IChatFlow, draft: string, bas
                     }
                     if (portable) {
                         record.settling = true
-                        await portable.settle({ ...result, total: record.cases.length })
+                        const receipt = { ...result, total: record.cases.length }
+                        if ('project' in portable) await portable.settle(receipt, record.cases)
+                        else await portable.settle(receipt)
                         stored = true
                     } else {
                         await flowDraftsService.settlePublishGateCheck(flow as DraftFlow, result)

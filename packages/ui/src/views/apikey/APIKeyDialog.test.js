@@ -146,7 +146,12 @@ const agent = { resourceType: 'AGENTFLOW', resourceId: 'agent', name: 'Private a
 
 async function openAuthoringDialog(resources) {
     apikeyApi.options.mockResolvedValue({
-        data: { resources, scopes: [...creatorScopes, 'predict', 'draft:publish'], rollout: 'on', canGrantAll: true }
+        data: {
+            resources,
+            scopes: [...creatorScopes, 'predict', 'draft:publish', 'project:read', 'project:check', 'project:publish'],
+            rollout: 'on',
+            canGrantAll: true
+        }
     })
     mockPermissions.agentflows = creatorPermissions.map((key) => ({ key, value: key, isOpenSource: true }))
     render(
@@ -214,4 +219,23 @@ it('requires a specific Agentflow for the independent release preset and never s
     expect(payload.accessPolicy.scopes).toEqual(['draft:publish'])
     expect(payload.permissions).toEqual(['agentflows:update'])
     expect(screen.queryByRole('button', { name: 'Copy cURL' })).toBeNull()
+})
+
+it('opens project access with no defaults and keeps a dependency separate from direct Harness authority', async () => {
+    const ref = { ...harness, resourceType: 'HARNESS_REF' }
+    const board = { name: 'Sales', resourceType: 'DASHFLOW', resourceId: 'board', requiredHarnesses: [harness.name] }
+    await openAuthoringDialog([agent, harness, ref, board])
+    fireEvent.mouseDown(screen.getByLabelText('What will this key do?'))
+    fireEvent.click(await screen.findByRole('option', { name: 'Configure CLI project access' }))
+    const read = await screen.findByRole('checkbox', { name: 'project:read' })
+    expect(read.checked).toBe(false)
+    expect(screen.getByRole('checkbox', { name: 'project:publish' }).checked).toBe(false)
+    fireEvent.click(read)
+    expect(screen.queryByRole('checkbox', { name: /All resources in this workspace/ })).toBeNull()
+    fireEvent.click(screen.getByRole('checkbox', { name: board.name }))
+    fireEvent.click(screen.getByRole('checkbox', { name: harness.name + ' (reference only)' }))
+    expect(screen.getByRole('checkbox', { name: harness.name }).checked).toBe(false)
+    expect(screen.getByRole('checkbox', { name: 'predict' }).checked).toBe(false)
+    expect(screen.getByText(/Policy preview: 1 operations; 2 selected resources/)).toBeTruthy()
+    expect(apikeyApi.validate).not.toHaveBeenCalled()
 })

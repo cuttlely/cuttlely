@@ -14,6 +14,7 @@ import {
     resetForTests,
     selectVersionHistory,
     stageFlowPublication,
+    stageProjectPublication,
     versionsDir
 } from './index'
 import { localVersionHead } from './postgresHistory'
@@ -255,5 +256,36 @@ postgres('transactional publication history', () => {
             { sha: saved, kind: 'save' },
             { sha: winner.value.sha, kind: 'publish' }
         ])
+    })
+    test('private projects preserve Studio order, node packs and workspace credential references through PostgreSQL history', async () => {
+        const workspaceId = 'team'
+        const id = '6fc4f278-b7f2-40d3-b12b-22e8c9395067'
+        await source.query('CREATE TABLE credential(id uuid PRIMARY KEY, "workspaceId" text, name text, "credentialName" text)')
+        await source.query(`INSERT INTO credential VALUES ($1,'team','Demo model','ollamaApi')`, [id])
+        for (const type of ['CHATFLOW', 'HARNESS']) {
+            const design = JSON.parse(
+                fs.readFileSync(path.resolve(__dirname, '../../cli/lib/templates/' + type.toLowerCase() + '.json'), 'utf8')
+            )
+            design.nodes[0].data.credential = id
+            design.nodes[0].data.inputs.FLOWISE_CREDENTIAL_ID = id
+            design.nodes[1].data.nodePack = '@cuttlely/node-pack-legacy-chains'
+            const saved = { ...flow, id: type.toLowerCase(), type, workspaceId, flowData: JSON.stringify(design) }
+            const receipt = await source.transaction((tx: any) => stageProjectPublication(tx, saved, hash(saved.flowData)))
+            await receipt.refreshAfterCommit()
+            const restored = await getVersion(saved, receipt.sha, {
+                matchCredentials: async (ref) => (ref.name === 'Demo model' ? [id] : [])
+            })
+            expect(JSON.parse(restored!.flowData)).toEqual(design)
+            const other = { ...saved, workspaceId: 'other' }
+            await expect(source.transaction((tx: any) => stageProjectPublication(tx, other, hash(saved.flowData)))).rejects.toThrow(
+                /credential/
+            )
+            const duplicate = '12222222-2222-4444-8888-999999999999'
+            await source.query(`INSERT INTO credential VALUES ($1,'team','Demo model','ollamaApi')`, [duplicate])
+            await expect(source.transaction((tx: any) => stageProjectPublication(tx, saved, hash(saved.flowData)))).rejects.toThrow(
+                /ambiguous/
+            )
+            await source.query('DELETE FROM credential WHERE id=$1', [duplicate])
+        }
     })
 })

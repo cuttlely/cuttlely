@@ -52,8 +52,10 @@ import { HIDE_CANVAS_DIALOG, SHOW_CANVAS_DIALOG } from '@/store/actions'
 
 import './APIKeyDialog.css'
 
-const presetScopes = { call: ['predict'], read: ['api:read'], creator: creatorScopes, release: ['draft:publish'] }
+const presetScopes = { project: [], call: ['predict'], read: ['api:read'], creator: creatorScopes, release: ['draft:publish'] }
 const presetHelp = {
+    project:
+        'Select project operations and exact resources under Advanced. Select backing Harnesses as references. Review permissions before creating the key.',
     call: 'Pick chatflows, agentflows or Harnesses your app will call. Required view permission and Harness run access are included automatically.',
     read: 'Pick resources to read through the API. This preset cannot run or edit them.',
     creator:
@@ -324,7 +326,7 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
                     updatedCategoryPermissions['templates:marketplace'] = true
                     updatedCategoryPermissions['templates:custom'] = true
                 }
-            } else {
+            } else if (category !== 'dashflows') {
                 const viewPermissionKey = `${category}:view`
                 if (key !== viewPermissionKey) {
                     const hasEnabledPermissions = Object.entries(updatedCategoryPermissions).some(
@@ -497,7 +499,7 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
     }
     const exampleFlow = resources.find((r) => ['CHATFLOW', 'AGENTFLOW', 'HARNESS'].includes(r.resourceType))
     const presetResources = (options.resources || []).filter(({ resourceType }) => {
-        if (preset === 'creator') return false
+        if (preset === 'creator' || preset === 'project') return false
         if (preset === 'release') return resourceType === 'AGENTFLOW'
         return ['CHATFLOW', 'AGENTFLOW', 'HARNESS'].includes(resourceType)
     })
@@ -679,7 +681,10 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
                                     onChange={(event) => {
                                         const next = event.target.value
                                         setPreset(next)
-                                        if (['creator', 'release'].includes(next) || ['creator', 'release'].includes(preset)) {
+                                        if (
+                                            ['creator', 'release', 'project'].includes(next) ||
+                                            ['creator', 'release', 'project'].includes(preset)
+                                        ) {
                                             setSelectedPermissions({})
                                             void selectPresetFlows([], next)
                                             return
@@ -692,6 +697,9 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
                                 >
                                     <MenuItem value='call'>Call one chatflow/agentflow</MenuItem>
                                     <MenuItem value='read'>Read-only API</MenuItem>
+                                    {options.scopes?.some((scope) => scope.startsWith('project:')) && (
+                                        <MenuItem value='project'>Configure CLI project access</MenuItem>
+                                    )}
                                     {creatorScopes.every((scope) => options.scopes?.includes(scope)) && (
                                         <MenuItem value='creator'>Create private Agentflows with the CLI</MenuItem>
                                     )}
@@ -728,7 +736,7 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
                                         }
                                     />
                                 ))}
-                                {options.resources && !presetResources.length && preset !== 'creator' && (
+                                {options.resources && !presetResources.length && preset !== 'creator' && preset !== 'project' && (
                                     <Alert severity='info'>
                                         {preset === 'release'
                                             ? 'Ask for access to a private Agentflow before issuing its release key.'
@@ -767,7 +775,11 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
                                 onChange={(e) => setKeyName(e.target.value)}
                             />
                         </Box>
-                        <Accordion defaultExpanded={dialogProps.type === 'EDIT'} sx={{ mt: 2 }}>
+                        <Accordion
+                            key={preset === 'project' ? 'project' : 'standard'}
+                            defaultExpanded={dialogProps.type === 'EDIT' || preset === 'project'}
+                            sx={{ mt: 2 }}
+                        >
                             <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{ '&:hover': { bgcolor: 'action.hover' } }}>
                                 Advanced: permissions, API operations and resources
                             </AccordionSummary>
@@ -796,45 +808,56 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
                                             )}
                                         </div>
                                         {permissions &&
-                                            Object.keys(permissions).map((category) => (
-                                                <div key={category} className='permission-category'>
-                                                    <div className='category-header'>
-                                                        <h3>
-                                                            {category
-                                                                .replace(/([A-Z])/g, ' $1')
-                                                                .trim()
-                                                                .toUpperCase()}
-                                                        </h3>
-                                                        <button type='button' onClick={() => handleSelectAll(category)}>
-                                                            Select All
-                                                        </button>
+                                            Object.keys(permissions)
+                                                .filter(
+                                                    (category) =>
+                                                        category !== 'dashflows' ||
+                                                        preset === 'project' ||
+                                                        policy.scopes.some((scope) => scope.startsWith('project:'))
+                                                )
+                                                .map((category) => (
+                                                    <div key={category} className='permission-category'>
+                                                        <div className='category-header'>
+                                                            <h3>
+                                                                {category
+                                                                    .replace(/([A-Z])/g, ' $1')
+                                                                    .trim()
+                                                                    .toUpperCase()}
+                                                            </h3>
+                                                            <button type='button' onClick={() => handleSelectAll(category)}>
+                                                                Select All
+                                                            </button>
+                                                        </div>
+                                                        <div className='permissions-list'>
+                                                            {permissions[category].map((permission, index) => (
+                                                                <div
+                                                                    key={permission.key}
+                                                                    className={`permission-item ${
+                                                                        index % 2 === 0 ? 'left-column' : 'right-column'
+                                                                    }`}
+                                                                >
+                                                                    <label>
+                                                                        <input
+                                                                            type='checkbox'
+                                                                            checked={
+                                                                                selectedPermissions[category]?.[permission.key] || false
+                                                                            }
+                                                                            disabled={isCheckboxDisabled(
+                                                                                selectedPermissions,
+                                                                                category,
+                                                                                permission.key
+                                                                            )}
+                                                                            onChange={() =>
+                                                                                handlePermissionChange(category, permission.key)
+                                                                            }
+                                                                        />
+                                                                        {permission.value}
+                                                                    </label>
+                                                                </div>
+                                                            ))}
+                                                        </div>
                                                     </div>
-                                                    <div className='permissions-list'>
-                                                        {permissions[category].map((permission, index) => (
-                                                            <div
-                                                                key={permission.key}
-                                                                className={`permission-item ${
-                                                                    index % 2 === 0 ? 'left-column' : 'right-column'
-                                                                }`}
-                                                            >
-                                                                <label>
-                                                                    <input
-                                                                        type='checkbox'
-                                                                        checked={selectedPermissions[category]?.[permission.key] || false}
-                                                                        disabled={isCheckboxDisabled(
-                                                                            selectedPermissions,
-                                                                            category,
-                                                                            permission.key
-                                                                        )}
-                                                                        onChange={() => handlePermissionChange(category, permission.key)}
-                                                                    />
-                                                                    {permission.value}
-                                                                </label>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            ))}
+                                                ))}
                                     </div>
                                 </div>
                                 <AccessPolicyEditor

@@ -2,6 +2,7 @@ import express, { Request } from 'express'
 import request from 'supertest'
 import { ApiKey } from '../../database/entities/ApiKey'
 import { parsePolicy } from './policy'
+import * as resources from './resources'
 const mockActorPermissions = new Set(['apikeys:update', 'chatflows:view', 'chatflows:update'])
 let mockKey: ApiKey
 let mockGrants: object[] = []
@@ -277,5 +278,70 @@ it('permits an empty initial creator grant set and refuses mixed release and aut
         expect(mockTransaction).not.toHaveBeenCalled()
     } finally {
         permissions.forEach((permission) => mockActorPermissions.delete(permission))
+    }
+})
+
+it('only offers explicit project targets and keeps private Harness references distinct from run and publish grants', async () => {
+    process.env.INBOUND_ACCESS_V2 = 'on'
+    mockActorPermissions.add('chatflows:update')
+    const target = { id: 'chat', name: 'Chat', type: 'CHATFLOW', apiAccessMode: 'private', workspaceId: 'workspace', flowData: '{}' }
+    mockGrants = [target, { ...target, id: 'team', name: 'Team', type: 'HARNESS' }, { ...target, id: 'shared', isPublic: true }]
+    const body = {
+        keyName: 'Project',
+        resources: [{ resourceType: 'CHATFLOW', resourceId: 'chat' }],
+        permissions: ['chatflows:view', 'chatflows:update'],
+        accessPolicy: { scopes: ['project:publish'] }
+    }
+    const ref = { resourceType: 'HARNESS_REF', resourceId: 'team' }
+    try {
+        const options = (await request(app).get('/keys/options')).body
+        expect(options.scopes).toContain('project:publish')
+        expect(options.scopes).not.toContain('project:check')
+        expect(options.resources).toContainEqual(expect.objectContaining(ref))
+        expect((await request(app).post('/keys/validate').send(body)).body.valid).toBe(true)
+        for (const invalid of [
+            { ...body, resources: [ref] },
+            { ...body, resources: [{ resourceType: 'CHATFLOW', resourceId: 'shared' }] },
+            { ...body, resources: [ref], accessPolicy: { scopes: ['harness:run'] } },
+            { ...body, accessPolicy: { scopes: ['project:publish', 'project:write'] } }
+        ]) {
+            expect((await request(app).post('/keys/validate').send(invalid)).body).toMatchObject({ valid: false, canFix: false })
+            expect((await request(app).post('/keys').send(invalid)).status).toBe(400)
+        }
+        expect(mockTransaction).not.toHaveBeenCalled()
+    } finally {
+        mockActorPermissions.delete('chatflows:update')
+    }
+})
+
+it('requires a team dashboard grant and a separate private Harness reference without adding permissions implicitly', async () => {
+    process.env.INBOUND_ACCESS_V2 = 'on'
+    const board = { id: 'board', definition: { title: 'Board', harness: 'Sales' }, publicToken: null as string | null }
+    const harness = { id: 'h', name: 'Sales', type: 'HARNESS', apiAccessMode: 'private', workspaceId: 'workspace', flowData: '{}' }
+    const resolve = jest.spyOn(resources, 'resolveHarnessFlow').mockResolvedValue(harness as resources.ChatFlow)
+    const original = mockOpenDashStore.getMockImplementation()!
+    mockOpenDashStore.mockImplementation(() => ({ list: async () => [board], get: async () => board }))
+    mockGrants = [harness]
+    const permissions = ['chatflows:view', 'dashflows:design', 'dashflows:publish']
+    const direct = { resourceType: 'DASHFLOW', resourceId: 'board' }
+    const dependency = { resourceType: 'HARNESS_REF', resourceId: harness.id }
+    const body = { keyName: 'Board', permissions, resources: [direct, dependency], accessPolicy: { scopes: ['project:publish'] } }
+    permissions.forEach((permission) => mockActorPermissions.add(permission))
+    try {
+        const missing = await request(app)
+            .post('/keys/validate')
+            .send({ ...body, resources: [direct] })
+        expect(missing.body).toMatchObject({ valid: false, canFix: false, suggested: { resources: [direct] } })
+        const preview = await request(app).post('/keys/validate').send(body)
+        expect(preview.body).toMatchObject({ valid: true, suggested: { permissions, resources: body.resources } })
+        expect(resolve).toHaveBeenCalledWith('Sales', 'workspace')
+        board.publicToken = 'shared'
+        expect((await request(app).post('/keys/validate').send(body)).body).toMatchObject({ valid: false, canFix: false })
+        expect(mockTransaction).not.toHaveBeenCalled()
+    } finally {
+        mockActorPermissions.delete('dashflows:design')
+        mockActorPermissions.delete('dashflows:publish')
+        resolve.mockRestore()
+        mockOpenDashStore.mockImplementation(original)
     }
 })

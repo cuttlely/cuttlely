@@ -2,11 +2,17 @@ import { createHmac } from 'crypto'
 import type { Request } from 'express'
 import type { EntityManager } from 'typeorm'
 import type { ChatFlow } from '../../database/entities/ChatFlow'
+import { recheckProject, recheckProjectContributor } from './projects'
 import { parsePolicy } from './policy'
 import { recheckDraftCheck, recheckDraftWrite, recheckDraftCreate, recheckDraftPublish, recheckDraftContributor } from './draftWrite'
 
 let mockMode = 'on'
 jest.mock('./authorization', () => ({ accessContext: (req: any) => req.context }))
+jest.mock('../harnesses/apiAccess', () => ({ referencedHarnessNames: () => [] }))
+jest.mock('./resources', () => ({
+    ...jest.requireActual('./resources'),
+    resolveHarnessFlow: async (name: string, workspaceId: string) => ({ id: 'harness', name, workspaceId, type: 'HARNESS' })
+}))
 jest.mock('./rollout', () => ({ accessRollout: () => mockMode }))
 jest.mock('../../utils', () => ({ getEncryptionKey: async () => 'fixture' }))
 
@@ -59,7 +65,12 @@ function fixture(type = 'postgres') {
         query,
         getRepository(entity: { name: string }) {
             const findOneBy = async (where: object) => {
-                const row = entity.name === 'Role' && Reflect.get(where, 'id') === 'editor' ? rows.TeamRole : rows[entity.name]
+                const row =
+                    entity.name === 'ApiKeyResource' && Reflect.get(where, 'resourceType') === 'HARNESS_REF'
+                        ? rows.Reference
+                        : entity.name === 'Role' && Reflect.get(where, 'id') === 'editor'
+                        ? rows.TeamRole
+                        : rows[entity.name]
                 return row && Object.entries(where).every(([k, value]) => Reflect.get(row, k) === value) ? row : null
             }
             return {
@@ -309,4 +320,77 @@ it('refuses PostgreSQL authoring outside an active transaction', async () => {
     const { manager, run } = fixture()
     Object.assign(manager.queryRunner!, { isTransactionActive: false })
     await expect(run()).rejects.toMatchObject({ statusCode: 503 })
+})
+
+describe('project transaction rechecks', () => {
+    const author = () => {
+        const state = fixture()
+        const { req, manager, key, context, flow, rows, membership } = state
+        flow.type = 'CHATFLOW'
+        flow.flowData = '{}'
+        Object.assign(context.routeAdmission, { operation: 'project:write', harnessIds: {} })
+        context.routeAdmission.resource.resourceType = flow.type
+        Object.assign(rows.ApiKeyResource, { resourceType: flow.type })
+        key.accessPolicy = parsePolicy({ scopes: ['project:write'] })
+        key.permissions = ['chatflows:view', 'chatflows:update']
+        membership.permissions = JSON.stringify(key.permissions)
+        return { ...state, run: () => recheckProject(req, manager, 'project:write', flow) }
+    }
+
+    it('locks the contributor grant and current role rows with the target transaction', async () => {
+        const { run, locks } = author()
+        expect(await run()).toBe('principal')
+        expect(locks).toEqual([
+            'ApiKeyCredential',
+            'ApiKey',
+            'ApiKeyResource',
+            'User',
+            'Workspace',
+            'Organization',
+            'OrganizationUser',
+            'WorkspaceUser',
+            'Role',
+            'Role'
+        ])
+    })
+
+    it.each(changed)('denies the queued project operation after %s', async (_name, patch) => {
+        const current = author()
+        patch(current)
+        await expect(current.run()).rejects.toMatchObject({ statusCode: expect.any(Number) })
+    })
+
+    it('revalidates an independent author at publication and refuses revoked access', async () => {
+        const { manager, flow, key, rows } = author()
+        const check = (publisher = 'publisher') => recheckProjectContributor(manager, flow, key.id, 'project:write', publisher)
+        await expect(check()).resolves.toBeUndefined()
+        await expect(check(key.id)).rejects.toMatchObject({ statusCode: 403 })
+        delete rows.ApiKeyResource
+        await expect(check()).rejects.toMatchObject({ statusCode: 403 })
+    })
+
+    it('checks the backing Harness and reference under lock and refuses a remap or changed privacy', async () => {
+        const { manager, req, key, rows, context, locks, membership } = author()
+        const target = { id: 'flow', workspaceId: 'team', definition: { harness: 'sales' }, publicToken: null }
+        const check = () => recheckProject(req, manager, 'project:write', target)
+        key.permissions = ['chatflows:view', 'dashflows:design']
+        membership.permissions = JSON.stringify(key.permissions)
+        context.routeAdmission.resource.resourceType = 'DASHFLOW'
+        const ids = { sales: 'harness' }
+        Object.assign(context.routeAdmission, { harnessIds: ids })
+        Object.assign(rows.ApiKeyResource, { resourceType: 'DASHFLOW' })
+        rows.ChatFlow = { id: 'harness', name: 'sales', workspaceId: 'team', type: 'HARNESS', apiAccessMode: 'private', flowData: '{}' }
+        rows.Reference = { principalId: key.id, resourceType: 'HARNESS_REF', resourceId: 'harness' }
+        await expect(check()).resolves.toBe(key.id)
+        expect(locks).toContain('ChatFlow')
+        expect(locks.filter((name) => name === 'ApiKeyResource')).toHaveLength(2)
+        ids.sales = 'replaced'
+        await expect(check()).rejects.toMatchObject({ statusCode: 403 })
+        ids.sales = 'harness'
+        Object.assign(rows.ChatFlow, { isPublic: true })
+        await expect(check()).rejects.toMatchObject({ statusCode: 403 })
+        Object.assign(rows.ChatFlow, { isPublic: false })
+        delete rows.Reference
+        await expect(check()).rejects.toMatchObject({ statusCode: 403 })
+    })
 })
