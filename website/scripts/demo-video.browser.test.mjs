@@ -773,6 +773,20 @@ function connectChrome(port, debugPort) {
             }
             return result.result.value
         }
+        // Chrome advertises a target before its initial about:blank document has
+        // been replaced. Wait for the real page before sending any test actions.
+        const loaded = Date.now() + 15000
+        let ready = false
+        while (Date.now() < loaded) {
+            try {
+                ready = await evalValue(`location.origin === 'http://127.0.0.1:${port}' && document.readyState !== 'loading'`)
+                if (ready) break
+            } catch (error) {
+                if (!/execution context was destroyed|cannot find context/i.test(error.message)) throw error
+            }
+            await new Promise((resolve) => setTimeout(resolve, 50))
+        }
+        assert.ok(ready, 'Chrome did not finish navigating to the test page')
         return {
             send,
             evalValue,
