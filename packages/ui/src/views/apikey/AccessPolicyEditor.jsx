@@ -2,6 +2,10 @@ import PropTypes from 'prop-types'
 import { useEffect, useState } from 'react'
 import { Alert, Box, Button, Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography } from '@mui/material'
 
+export const creatorScopes = ['flow:create', 'api:read', 'draft:write', 'draft:check']
+export const creatorPolicy = (policy) =>
+    !policy.allResources && policy.scopes.length === creatorScopes.length && creatorScopes.every((scope) => policy.scopes.includes(scope))
+
 export const newAccessPolicy = () => ({
     version: 1,
     environment: 'live',
@@ -125,7 +129,7 @@ export default function AccessPolicyEditor({
                 execution.
             </Typography>
             <Typography variant='body2'>
-                API write edits names and categories only. Sign in to change canvases, schedules, publication or execution transports.
+                API write edits names and categories only. Schedules and execution transports require sign-in.
             </Typography>
             <Box>
                 {(options.scopes || []).map((scope) => (
@@ -136,6 +140,33 @@ export default function AccessPolicyEditor({
                     />
                 ))}
             </Box>
+            {options.scopes?.some((scope) => scope.startsWith('draft:')) && (
+                <Stack spacing={0.5}>
+                    <Typography variant='subtitle1'>Private Agentflows in the CLI</Typography>
+                    {options.scopes.includes('draft:write') && (
+                        <Typography variant='body2'>
+                            <strong>draft:write</strong> saves a supported canvas as a draft. Live stays unchanged.
+                        </Typography>
+                    )}
+                    {options.scopes.includes('draft:check') && (
+                        <Typography variant='body2'>
+                            <strong>draft:check</strong> runs, reads and stops this key’s checks using the approved test settings.
+                        </Typography>
+                    )}
+                    {options.scopes.includes('flow:create') && (
+                        <Typography variant='body2'>
+                            <strong>flow:create</strong> requires operator approval and exactly api:read, draft:write and draft:check
+                            alongside it. You can start with no resources.
+                        </Typography>
+                    )}
+                    {options.scopes.includes('draft:publish') && (
+                        <Typography variant='body2'>
+                            <strong>draft:publish</strong> releases a verified draft. Use a separate key with a specific Agentflow grant.
+                            Only api:read may be added.
+                        </Typography>
+                    )}
+                </Stack>
+            )}
             <Typography variant='h5'>Resources this key may access</Typography>
             <Typography variant='body2'>
                 New keys access no resources. A flow that calls a Harness also requires that Harness and harness:run. Granting a resource
@@ -247,11 +278,13 @@ export default function AccessPolicyEditor({
                 onChange={(e) => update('ips', e.target.value.split('\n'))}
                 helperText='Empty list allows any IP. Uses the server’s trusted proxy configuration.'
             />
-            <Alert severity={policy.allResources || resources.length ? 'info' : 'warning'}>
+            <Alert severity={policy.allResources || resources.length || creatorPolicy(policy) ? 'info' : 'warning'}>
                 Policy preview: {policy.scopes.length} operations;{' '}
                 {policy.allResources ? 'all current and future resources in this workspace' : `${resources.length} selected resources`};{' '}
                 {expiresAt ? `expires ${expiresAt}` : 'no expiry'}.{' '}
-                {policy.scopes.length === 0 || (!policy.allResources && resources.length === 0)
+                {creatorPolicy(policy)
+                    ? 'Your server operator must approve this key before it can create private Agentflows.'
+                    : policy.scopes.length === 0 || (!policy.allResources && resources.length === 0)
                     ? 'This key cannot execute requests yet.'
                     : 'Each request must also pass workspace permissions and caller restrictions.'}
             </Alert>

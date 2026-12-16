@@ -14,7 +14,17 @@ import { bearerApiKey } from '../../utils/apiKey'
 import { accessData } from './data'
 import { principalActive } from './credentials'
 import { consume } from './limiter'
-import { AccessPolicy, callerPolicyAllows, isDraftOperation, Operation, permissionGroups, readPolicy, ResourceGrant } from './policy'
+import { creatorBinding } from './creators'
+import {
+    AccessPolicy,
+    authoringConflict,
+    callerPolicyAllows,
+    isDraftOperation,
+    Operation,
+    permissionGroups,
+    readPolicy,
+    ResourceGrant
+} from './policy'
 import type { IHarnessCaller } from '../../Interface'
 
 interface AccessContext {
@@ -132,6 +142,16 @@ async function checkKey(
     if (key.workspaceId !== workspaceId) throw new AccessKeyAuthenticationError()
     const policy = key.accessPolicy ? readPolicy(key.accessPolicy) : undefined
     if (!policy) throw new AccessKeyPolicyError('Access policy unavailable. Run database migrations.')
+    // Existing callers may enumerate every operation. These combinations restrict only CLI authoring.
+    if (operation === 'flow:create' || isDraftOperation(operation)) {
+        const conflict = authoringConflict(policy)
+        if (conflict) throw new AccessKeyPolicyError(conflict)
+    }
+    if (operation === 'flow:create') {
+        if (resource || !key.ownerUserId || policy.legacy || !policy.scopes.includes('flow:create'))
+            throw new AccessKeyPolicyError('Creation needs an operator-approved scoped creator key.')
+        creatorBinding(key.workspaceId, key.id)
+    }
     if (isDraftOperation(operation) && (policy.legacy || policy.allResources || !key.ownerUserId || resource?.resourceType !== 'AGENTFLOW'))
         throw new AccessKeyPolicyError('Draft operations require a scoped key with a current owner and an explicit Agentflow grant.')
     const requestedResource = resource

@@ -29,7 +29,7 @@ export function expectedCheck(body: Expected) {
 type Binding = { checkId: string; owner: string; draftHash: string; liveRevision: string; dependencyHash: string; total: number }
 type Inputs = Awaited<ReturnType<typeof loadCheckInputs>>
 
-function binding(stored: string | null | undefined) {
+export function binding(stored: string | null | undefined) {
     try {
         return JSON.parse(stored || '{}')?.portable as Binding | undefined
     } catch {
@@ -161,7 +161,7 @@ export async function verifiedCheck(req: Request, action: 'start' | 'read' | 'st
                 datasetId: inputs.datasetId,
                 evaluatorId: inputs.evaluatorId,
                 contentHash: inputs.contentHash,
-                firstPublication: false,
+                firstPublication: flow.cliUnpublished === true,
                 claim: (id) => confirm(id, 'claim'),
                 recheck: (id) => confirm(id, 'dispatch'),
                 settle: (result) => confirm(result.checkId, 'settle', result)

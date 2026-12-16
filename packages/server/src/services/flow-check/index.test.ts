@@ -2342,6 +2342,19 @@ describe('restricted Anchor checks', () => {
         for (const callback of [portable.claim, portable.recheck, portable.settle]) callback.mockReset().mockResolvedValue(undefined)
     })
 
+    test('only the reauthorized candidate can execute while the shell stays unpublished', async () => {
+        const shell = { ...target, cliUnpublished: true, deployed: false }
+        await expect(startCheck(shell, {}, 'http://x', { caller })).rejects.toMatchObject({ statusCode: 409 })
+        expect(run).not.toHaveBeenCalled()
+        const { id } = await startCheck(shell, {}, 'http://x', { caller, portable })
+        await read(id)
+        expect(run).toHaveBeenCalledTimes(1)
+        expect(portable.recheck.mock.invocationCallOrder[0]).toBeLessThan(run.mock.invocationCallOrder[0])
+        expect(run.mock.calls[0][0].flowData).toBe(template)
+        expect(run.mock.calls[0][0].flow.cliUnpublished).toBeFalsy()
+        expect(shell.cliUnpublished).toBe(true)
+    })
+
     test('a first publication replays only the draft and awaits its own complete verdict', async () => {
         let release!: () => void
         portable.settle.mockImplementation(

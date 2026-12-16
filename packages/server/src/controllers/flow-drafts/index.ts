@@ -1,3 +1,4 @@
+import { assertPublishedFlow } from '../../utils/unpublishedFlow'
 import { verifiedCheck } from '../../services/flow-drafts/verifiedCheck'
 import { recordDraftWrite } from '../../services/accessKeys/audit'
 import { recheckDraftWrite } from '../../services/accessKeys/draftWrite'
@@ -38,6 +39,7 @@ async function flowFor(req: Request, action: 'view' | 'update', admit = true) {
     if (!(await hasAnyPermission(req, permissionFor(flow.type, action)))) {
         throw new AppError(StatusCodes.FORBIDDEN, `You do not have permission to ${action} this type of flow.`)
     }
+    if (action === 'update') assertPublishedFlow(flow)
     if (admit) await completeAccessKeyAdmission(req, [permissionFor(flow.type, action)])
     return flow
 }

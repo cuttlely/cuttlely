@@ -251,6 +251,26 @@ export function readGateResult(stored: string | null | undefined, channel: 'stud
         if (typeof parsed.draftHash !== 'string' || typeof parsed.datasetId !== 'string') return null
         if (typeof parsed.threshold !== 'number' || (parsed.verdict !== 'passed' && parsed.verdict !== 'failed')) return null
         if (!Array.isArray(parsed.evaluatorIds)) return null
+        if (channel === 'portable') {
+            const { passed, failed, errored, passRate } = parsed
+            if (
+                typeof passed !== 'number' ||
+                typeof failed !== 'number' ||
+                typeof errored !== 'number' ||
+                ![passed, failed, errored].every((n) => Number.isSafeInteger(n) && n >= 0) ||
+                parsed.evaluatorIds.length !== 1 ||
+                typeof parsed.evaluatorIds[0] !== 'string'
+            )
+                return null
+            const total = passed + failed + errored
+            if (
+                !Number.isSafeInteger(total) ||
+                total === 0 ||
+                passRate !== Math.round((passed / total) * 1000) / 10 ||
+                (parsed.verdict === 'passed') !== (passed === total)
+            )
+                return null
+        }
         return {
             draftHash: parsed.draftHash,
             datasetId: parsed.datasetId,

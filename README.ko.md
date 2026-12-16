@@ -35,6 +35,10 @@ npx cuttlely@2.3.1 start
 
 [설정 안내 및 컨테이너 실행 방법(영문)](./docs/how-to/self-host.md) · [GRASP 영업 대시보드 체험(영문)](./docs/how-to/grasp-sales-demo.md)
 
+### 개발자용 CLI 미리 보기
+
+이 브랜치에서는 터미널에서 기존 플로우를 실행하고 응답을 스트리밍하거나 Chromata Harness의 실행 상황을 확인할 수 있습니다. [CLI 가이드(영문)](./packages/cli/README.md)는 비공개 Agentflow를 Git에서 편집하고 Anchor로 해당 초안을 검증하는 방법도 안내합니다. Start → Direct Reply부터 시작해 보세요. CLI와 Studio는 동일한 캔버스 JSON을 사용합니다. 비공개 플로우를 만들고 검증한 버전을 게시하려면 호환 서버, PostgreSQL 버전 기록, 승인된 테스트 세트, 게시 전용 키가 필요합니다. 위에서 소개한 런처는 계속 안정 버전을 사용합니다.
+
 **The Anatomy of Intelligence.**
 
 _Specialized by design. United by Cuttlely._

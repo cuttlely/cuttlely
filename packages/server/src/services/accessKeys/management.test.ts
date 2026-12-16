@@ -238,3 +238,44 @@ it('requires every draft:check permission during discovery, validation and issua
         permissions.forEach((permission) => mockActorPermissions.delete(permission))
     }
 })
+
+it('permits an empty initial creator grant set and refuses mixed release and authoring scopes at preview and save', async () => {
+    process.env.INBOUND_ACCESS_V2 = 'on'
+    mockGrants = [{ id: 'agent', name: 'Agent', type: 'AGENTFLOW', workspaceId: 'workspace', flowData: '{}' }]
+    const permissions = ['agentflows:view', 'agentflows:update', 'agentflows:create', 'datasets:view', 'evaluators:view']
+    const creator = ['flow:create', 'api:read', 'draft:write', 'draft:check']
+    const resources = [{ resourceType: 'AGENTFLOW', resourceId: 'agent' }]
+    const body = { keyName: 'Creator', permissions, resources: [], accessPolicy: { scopes: creator } }
+    permissions.forEach((permission) => mockActorPermissions.add(permission))
+    try {
+        const allowed = await request(app).post('/keys/validate').send(body)
+        expect(allowed.body).toMatchObject({ valid: true, suggested: { resources: [] } })
+        const incomplete = await request(app)
+            .post('/keys/validate')
+            .send({ ...body, permissions: [] })
+        expect(incomplete.body).toMatchObject({ valid: false, canFix: true, suggested: { resources: [] } })
+        expect(incomplete.body.suggested.permissions.sort()).toEqual([...permissions].sort())
+        const release = await request(app)
+            .post('/keys/validate')
+            .send({ ...body, resources, accessPolicy: { scopes: ['draft:publish', 'api:read'] } })
+        expect(release.body.valid).toBe(true)
+        const noGrant = await request(app)
+            .post('/keys/validate')
+            .send({ ...body, accessPolicy: { scopes: ['draft:publish'] } })
+        expect(noGrant.body).toMatchObject({ valid: false, canFix: false })
+        for (const scopes of [
+            ['flow:create'],
+            [...creator, 'predict'],
+            ['draft:publish', 'draft:check'],
+            ['draft:write', 'draft:publish']
+        ]) {
+            const invalid = { ...body, resources, accessPolicy: { scopes } }
+            const denied = await request(app).post('/keys/validate').send(invalid)
+            expect(denied.body).toMatchObject({ valid: false, canFix: false })
+            expect((await request(app).post('/keys').send(invalid)).status).toBe(400)
+        }
+        expect(mockTransaction).not.toHaveBeenCalled()
+    } finally {
+        permissions.forEach((permission) => mockActorPermissions.delete(permission))
+    }
+})

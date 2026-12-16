@@ -56,10 +56,12 @@ export function baseRevision(flow: ChatFlow, state: FlowVersionState | null) {
             flow.type,
             flow.liveIncarnation,
             flow.liveGeneration,
+            Boolean(flow.cliUnpublished),
             canvasHash(flow.flowData),
             state && [
                 state.id,
                 state.draftGeneration,
+                state.cliDraftPrincipalId,
                 state.draftBaseHash,
                 state.publishInstantly,
                 state.publishGate,
@@ -75,6 +77,9 @@ export function assertPortableTarget(flow: ChatFlow, state: FlowVersionState | n
     if (state && (state.workspaceId !== flow.workspaceId || state.chatflowId !== flow.id)) throw new AppError(404, 'Resource not found.')
     if (flow.type !== 'AGENTFLOW' || flow.apiAccessMode !== 'private' || flow.isPublic)
         throw new AppError(409, 'Select a private Agentflow with private API access.')
+    if (state?.importVerify != null) throw new AppError(409, 'Resolve the pending import in Studio first.')
+    if (flow.cliUnpublished && (flow.flowData !== '{"nodes":[],"edges":[]}' || flow.deployed !== false || !state?.publishGate))
+        throw new AppError(409, 'The unpublished flow no longer has its original private shell.')
     if (!isDraftsEnabled() || state?.publishInstantly) throw new AppError(409, 'This flow must use drafts.')
     if (state?.draftFlowData != null && state.draftBaseHash !== draftBase(flow))
         throw new AppError(409, 'The draft is stale. Review the Live changes in Studio.')
@@ -84,12 +89,12 @@ export function assertPortableTarget(flow: ChatFlow, state: FlowVersionState | n
 export function previewCanvas(flow: ChatFlow, state: FlowVersionState | null, source: unknown, registry: Registry) {
     assertPortableTarget(flow, state)
     const proposed = decodePortable(source, registry)
-    const live = decodePortable(flow.flowData, registry)
+    const live: Canvas = flow.cliUnpublished ? { nodes: [], edges: [] } : decodePortable(flow.flowData, registry)
     const current = state?.draftFlowData != null ? decodePortable(state.draftFlowData, registry) : live
     return {
         flowId: flow.id,
         kind: flow.type,
-        source: state?.draftFlowData != null ? 'draft' : 'live',
+        source: state?.draftFlowData != null ? 'draft' : flow.cliUnpublished ? 'empty' : 'live',
         liveRevision: baseRevision(flow, state),
         draftHash: state?.draftFlowData != null ? canvasHash(state.draftFlowData) : null,
         changed: !isDeepStrictEqual(current, proposed),
@@ -139,11 +144,11 @@ export async function applyCanvas(
             const patch = {
                 draftFlowData: input.flowData,
                 draftUpdatedBy: null,
+                cliDraftPrincipalId: await authorize(manager, flow),
                 draftUpdatedDate: new Date(),
                 draftBaseHash: draftBase(flow),
                 publishGateResult: null
             }
-            await authorize(manager, flow)
             if (state) {
                 const result = await store.update(
                     { id: state.id, workspaceId, chatflowId: id, draftGeneration: state.draftGeneration, publishInstantly: false },

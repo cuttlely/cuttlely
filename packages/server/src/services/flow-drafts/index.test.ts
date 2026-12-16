@@ -656,7 +656,15 @@ describe('publishing', () => {
         expect(updates).toEqual([
             [
                 ['chatflowId', 'draftFlowData'],
-                ['draftBaseHash', 'draftFlowData', 'draftGeneration', 'draftUpdatedBy', 'draftUpdatedDate', 'importVerify']
+                [
+                    'cliDraftPrincipalId',
+                    'draftBaseHash',
+                    'draftFlowData',
+                    'draftGeneration',
+                    'draftUpdatedBy',
+                    'draftUpdatedDate',
+                    'importVerify'
+                ]
             ],
             [['chatflowId'], ['liveSha', 'publishedDate']]
         ])

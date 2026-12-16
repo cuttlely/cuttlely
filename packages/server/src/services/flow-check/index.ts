@@ -19,6 +19,7 @@
 // Results stay in this server's memory for a short while and are never written to the database or logged.
 // The check itself does not block Publish. A flow can require a passing dataset result before Publish;
 // that verdict is stored on the flow, without the answers, and Publish reads it from there.
+import { assertPublishedFlow } from '../../utils/unpublishedFlow'
 import crypto from 'crypto'
 import { StatusCodes } from 'http-status-codes'
 import { v4 as uuidv4 } from 'uuid'
@@ -783,6 +784,7 @@ export async function startCheck(
 ): Promise<CheckView> {
     const { given, watch } = options
     const portable = options.portable === undefined ? undefined : { ...options.portable }
+    if (!portable) assertPublishedFlow(flow)
     let caller = options.caller
     if (portable) {
         if (
@@ -1115,7 +1117,14 @@ async function runCase(record: CheckRecord, c: CheckCase, flow: IChatFlow, draft
         return
     }
     if (portable && !record.liveEmpty && !(await stillApproved(record, portable))) return
-    c.draft = await runOne(record, flow, draft, c.question, baseURL)
+    // Only the exact, reauthorized Anchor candidate may run before the first
+    // publish. No request flag, internal prediction or generic replay grants this.
+    let candidate = flow
+    if (portable?.firstPublication && record.portableOwner && record.liveEmpty && canvasHash(draft) === record.draftHash) {
+        candidate = { ...flow }
+        Reflect.deleteProperty(candidate, 'cliUnpublished')
+    }
+    c.draft = await runOne(record, candidate, draft, c.question, baseURL)
     await attachScores(record, c.draft, c.question, c.expected ?? null, draft)
     if (record.stopRequested) {
         c.live = null

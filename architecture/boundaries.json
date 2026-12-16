@@ -1,6 +1,7 @@
 {
     "zones": {
         "core": [
+            "packages/ui/src/views/webhooklistener/WebhookListenerDrawer.test.js",
             "packages/chat-widget/**",
             "packages/server/src/utils/chatWidget.ts",
             "packages/server/src/utils/chatWidget.test.ts",
@@ -100,6 +101,10 @@
             "packages/ui/src/ui-component/dialog/DraftConflictDialog*",
             "packages/ui/src/api/flowVersions.js",
             "packages/server/src/database/entities/FlowVersionState.ts",
+            "packages/server/src/database/entities/CliFlowRequest.ts",
+            "packages/server/src/database/migrations/AddCliFlowRequest.ts",
+            "packages/server/src/utils/unpublishedFlow.ts",
+            "packages/server/src/database/migrations/AddCliFlowRequest.test.ts",
             "packages/server/src/database/migrations/AddFlowGenerations.ts",
             "packages/server/src/utils/flowRevision.ts",
             "packages/server/src/services/export-import/flowRevision.test.ts",
@@ -745,6 +750,10 @@
                 "packages/ui/src/ui-component/dialog/DraftConflictDialog*",
                 "packages/ui/src/api/flowVersions.js",
                 "packages/server/src/database/entities/FlowVersionState.ts",
+                "packages/server/src/database/entities/CliFlowRequest.ts",
+                "packages/server/src/database/migrations/AddCliFlowRequest.ts",
+                "packages/server/src/utils/unpublishedFlow.ts",
+                "packages/server/src/database/migrations/AddCliFlowRequest.test.ts",
                 "packages/server/src/database/migrations/AddFlowGenerations.ts",
                 "packages/server/src/utils/flowRevision.ts",
                 "packages/server/src/services/export-import/flowRevision.test.ts",
@@ -754,6 +763,9 @@
             ],
             "entryPoints": [
                 "packages/server/src/database/entities/FlowVersionState.ts",
+                "packages/server/src/database/entities/CliFlowRequest.ts",
+                "packages/server/src/database/migrations/AddCliFlowRequest.ts",
+                "packages/server/src/utils/unpublishedFlow.ts",
                 "packages/server/src/database/migrations/AddFlowGenerations.ts",
                 "packages/server/src/utils/flowRevision.ts",
                 "packages/server/src/database/migrations/mariadb/1784000000000-AddFlowVersionState.ts",

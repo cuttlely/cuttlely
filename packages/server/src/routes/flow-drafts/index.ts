@@ -1,3 +1,4 @@
+import { createTarget, releaseTarget } from '../../controllers/flow-drafts/lifecycle'
 import express from 'express'
 import flowDraftsController from '../../controllers/flow-drafts'
 import { requireAnyPermission } from '../../identity/rbac'
@@ -10,6 +11,8 @@ const router = express.Router()
 const canvasOnly = requireHarnessCanvasAccess({ idParam: 'chatflowId', body: false })
 const canvasAndDraft = requireHarnessCanvasAccess({ idParam: 'chatflowId', body: false, draft: true })
 
+router.post('/cli-create', requireAnyPermission('agentflows:create'), createTarget)
+router.post('/:chatflowId/cli-publish', requireAnyPermission('agentflows:update'), canvasAndDraft, releaseTarget)
 const verification = ['agentflows:view', 'agentflows:update', 'datasets:view', 'evaluators:view'].map((permission) =>
     requireAnyPermission(permission)
 )

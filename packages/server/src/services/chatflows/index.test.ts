@@ -12,6 +12,7 @@ const mockRepo = {
     findOne: jest.fn(),
     find: jest.fn(),
     create: jest.fn(),
+    insert: jest.fn(),
     save: jest.fn(),
     delete: jest.fn(),
     merge: jest.fn(),
@@ -275,12 +276,10 @@ beforeEach(() => {
 
 describe('saveChatflow', () => {
     it('assigns a fresh private incarnation on each creation, including a reused promotion ID', async () => {
-        const supplied = { liveGeneration: 70, liveIncarnation: 'from-client', draftGeneration: 99 }
+        const supplied = { cliUnpublished: true, liveGeneration: 70, liveIncarnation: 'from-client', draftGeneration: 99 }
         const stored: any[] = []
-        mockRepo.save.mockImplementation(async (row) => {
-            stored.push({ ...row })
-            return { ...row, liveGeneration: 1 }
-        })
+        mockRepo.insert.mockImplementation(async (row) => stored.push({ ...row }))
+        mockRepo.findOneByOrFail.mockImplementation(async () => ({ ...stored.at(-1), liveGeneration: 1 }))
         for (let i = 0; i < 2; i++) {
             const result = await chatflowsService.saveChatflow(makeChatflow(supplied) as any, 'org-1', 'ws-1', 'sub-1', {} as any)
             expect(result.id).toBe('flow-1')
@@ -293,15 +292,16 @@ describe('saveChatflow', () => {
             expect(stored[i]).not.toHaveProperty('draftGeneration')
         }
         expect(stored[0].liveIncarnation).not.toBe(stored[1].liveIncarnation)
+        expect(mockRepo.save).not.toHaveBeenCalled()
     })
 
     it('keeps the generated insert fields out of the second write for uploaded files', async () => {
         mockContainsBase64File.mockReturnValue(true)
-        mockRepo.save.mockImplementationOnce(async (row) => ({ ...row, liveGeneration: 1 }))
+        mockRepo.insert.mockResolvedValueOnce({ identifiers: [{ id: 'flow-1' }] })
         mockRepo.findOneBy.mockResolvedValue(makeChatflow())
-        mockRepo.findOneByOrFail.mockResolvedValue(makeChatflow())
+        mockRepo.findOneByOrFail.mockResolvedValueOnce(makeChatflow({ liveGeneration: 1 })).mockResolvedValue(makeChatflow())
         const result = await chatflowsService.saveChatflow(makeChatflow() as any, 'org-1', 'ws-1', 'sub-1', {} as any)
-        expect(mockRepo.save.mock.calls[0][0].liveIncarnation).toMatch(/^[a-f0-9-]{36}$/)
+        expect(mockRepo.insert.mock.calls[0][0].liveIncarnation).toMatch(/^[a-f0-9-]{36}$/)
         for (const field of ['liveGeneration', 'liveIncarnation']) {
             expect(mockRepo.update.mock.calls[0][1]).not.toHaveProperty(field)
             expect(result).not.toHaveProperty(field)
@@ -309,7 +309,7 @@ describe('saveChatflow', () => {
     })
 
     it('saves and returns the chatflow', async () => {
-        const newFlow = makeChatflow({ type: EnumChatflowType.AGENTFLOW })
+        const newFlow = makeChatflow({ id: undefined, type: EnumChatflowType.AGENTFLOW })
         const saved = makeChatflow()
         mockRepo.save.mockResolvedValue(saved)
 
@@ -573,7 +573,7 @@ describe('updateChatflow', () => {
 
         expect(mockRepo.merge).toHaveBeenCalled()
         expect(mockRepo.update).toHaveBeenCalledWith(
-            { id: existingFlow.id, workspaceId: 'ws-1', type: existingFlow.type },
+            { id: existingFlow.id, workspaceId: 'ws-1', cliUnpublished: false, type: existingFlow.type },
             expect.any(Object)
         )
         expect(result).toBe(merged)
@@ -593,7 +593,7 @@ describe('updateChatflow', () => {
         const result = await chatflowsService.updateChatflow(existingFlow as any, updates as any, 'org-1', 'ws-1', 'sub-1')
         expect(result.flowData).toBe(updates.flowData)
         expect(mockRepo.update).toHaveBeenCalledWith(
-            { id: existingFlow.id, workspaceId: 'ws-1', type: existingFlow.type },
+            { id: existingFlow.id, workspaceId: 'ws-1', cliUnpublished: false, type: existingFlow.type },
             expect.any(Object)
         )
     })
@@ -635,7 +635,13 @@ describe('updateChatflow', () => {
         // Only the canvas (and its time) is written, and only while Live is still the canvas and type Publish checked:
         // a type change landing meanwhile makes the write fail instead of publishing the draft under another type.
         const [where, patch] = mockRepo.update.mock.calls.slice(-1)[0]
-        expect(where).toEqual({ id: existingFlow.id, workspaceId: 'ws-1', flowData: 'LIVE BEFORE', type: existingFlow.type })
+        expect(where).toEqual({
+            id: existingFlow.id,
+            workspaceId: 'ws-1',
+            cliUnpublished: false,
+            flowData: 'LIVE BEFORE',
+            type: existingFlow.type
+        })
         expect(Object.keys(patch).sort()).toEqual(['flowData', 'updatedDate'])
         expect(patch.flowData).toBe(DRAFT_CANVAS)
         // The result is what the write stored. The read before it only confirms the canvas that was checked.
@@ -1793,3 +1799,20 @@ it.each([{ apiAccessMode: 'private' }, { apikeyid: 'new-key' }])(
         expect(mockCreateOrUpdateSchedule).not.toHaveBeenCalled()
     }
 )
+
+it('does not overwrite a shell or attach transport secrets through a normal Live update', async () => {
+    const shell = makeChatflow({ cliUnpublished: true, apiAccessMode: 'private' })
+    mockRepo.findOne.mockResolvedValue(shell)
+    await expect(
+        chatflowsService.updateChatflow(shell as any, { cliUnpublished: false, apiAccessMode: 'public' } as any, 'org-1', 'ws-1', 'sub-1')
+    ).rejects.toMatchObject({ statusCode: 409 })
+    await expect(chatflowsService.setWebhookSecret(shell.id, shell.workspaceId)).rejects.toMatchObject({ statusCode: 409 })
+    expect(mockRepo.merge).not.toHaveBeenCalled()
+    expect(mockRepo.update).not.toHaveBeenCalled()
+})
+
+it('ignores a supplied shell marker on a regular flow update', async () => {
+    await chatflowsService.updateChatflow(makeChatflow() as any, { cliUnpublished: true } as any, 'org-1', 'ws-1', 'sub-1')
+    expect(mockRepo.merge.mock.calls[0][1]).not.toHaveProperty('cliUnpublished')
+    expect(mockRepo.update.mock.calls[0][1]).not.toHaveProperty('cliUnpublished')
+})

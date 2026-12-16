@@ -1,3 +1,4 @@
+import { assertPublishedFlow } from '../../utils/unpublishedFlow'
 import { randomUUID } from 'crypto'
 import { isDeepStrictEqual } from 'util'
 import fs from 'fs'
@@ -1979,6 +1980,7 @@ const startCanvasRun = async (
         runtime?: NestedFlowExecutionRuntime
     }
 ) => {
+    assertPublishedFlow(chatflow)
     const { canvas, selection: admitted, ...runOpts } = opts
     const selection =
         admitted ??

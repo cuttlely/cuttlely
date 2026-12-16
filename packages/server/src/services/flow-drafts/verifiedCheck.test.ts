@@ -21,6 +21,7 @@ const receipt = {
     portable: expected,
     checkId: expected.checkId,
     draftHash: expected.draftHash,
+    passRate: 100,
     threshold: 100,
     datasetId: inputs.datasetId,
     evaluatorIds: [inputs.evaluatorId],
@@ -38,6 +39,10 @@ test('a verified receipt cannot substitute for an ordinary Studio gate or vice v
     expect(verifyReceipt(state(), expected, inputs, 'post').passed).toBe(3)
     for (const changes of [
         { portable: undefined },
+        { passed: '3' },
+        { errored: undefined },
+        { passRate: 50 },
+        { evaluatorIds: ['evaluator', null] },
         { checkId: 'different' },
         { passed: 2 },
         { failed: 1 },

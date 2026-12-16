@@ -3,7 +3,7 @@ import type { Request } from 'express'
 import type { EntityManager } from 'typeorm'
 import type { ChatFlow } from '../../database/entities/ChatFlow'
 import { parsePolicy } from './policy'
-import { recheckDraftCheck, recheckDraftWrite } from './draftWrite'
+import { recheckDraftCheck, recheckDraftWrite, recheckDraftCreate, recheckDraftPublish, recheckDraftContributor } from './draftWrite'
 
 let mockMode = 'on'
 jest.mock('./authorization', () => ({ accessContext: (req: any) => req.context }))
@@ -40,6 +40,11 @@ function fixture(type = 'postgres') {
         permissions: '["agentflows:update"]'
     }
     const rows: Record<string, object> = {
+        User: { id: 'author', status: 'active' },
+        OrganizationUser: { organizationId: 'org', userId: 'author', roleId: 'member' },
+        WorkspaceUser: { workspaceId: 'team', userId: 'author', roleId: 'editor' },
+        Role: { id: 'member' },
+        TeamRole: { id: 'editor' },
         Workspace: { id: 'team', organizationId: 'org' },
         Organization: { id: 'org' },
         ApiKeyResource: { principalId: key.id, ...resource },
@@ -54,7 +59,7 @@ function fixture(type = 'postgres') {
         query,
         getRepository(entity: { name: string }) {
             const findOneBy = async (where: object) => {
-                const row = rows[entity.name]
+                const row = entity.name === 'Role' && Reflect.get(where, 'id') === 'editor' ? rows.TeamRole : rows[entity.name]
                 return row && Object.entries(where).every(([k, value]) => Reflect.get(row, k) === value) ? row : null
             }
             return {
@@ -62,12 +67,15 @@ function fixture(type = 'postgres') {
                 findOne({ where, lock }: { where: object; lock: { mode: string } }) {
                     expect(lock.mode).toBe('pessimistic_read')
                     locks.push(entity.name)
-                    return findOneBy(where)
+                    return findOneBy(Array.isArray(where) ? { principalId: where[0].principalId } : where)
                 }
             }
         }
     } as unknown as EntityManager
     return {
+        manager,
+        create: () => recheckDraftCreate(req, manager),
+        publish: () => recheckDraftPublish(req, manager, flow),
         check: () => recheckDraftCheck(req, manager, flow),
         run: () => recheckDraftWrite(req, manager, flow),
         req,
@@ -86,7 +94,9 @@ it.each(['postgres', 'mysql', 'mariadb', 'sqlite'])('rechecks the granted princi
     const { run, query, locks } = fixture(type)
     await expect(run()).resolves.toBe('principal')
     expect(query).toHaveBeenCalledWith(expect.stringContaining('workspace_user'), ['team', 'author'])
-    expect(locks).toEqual(type === 'sqlite' ? [] : ['ApiKeyCredential', 'ApiKey', 'ApiKeyResource'])
+    const expected = type === 'sqlite' ? [] : ['ApiKeyCredential', 'ApiKey', 'ApiKeyResource']
+    if (type === 'postgres') expected.push('User', 'Workspace', 'Organization', 'OrganizationUser', 'WorkspaceUser', 'Role', 'Role')
+    expect(locks).toEqual(expected)
 })
 
 const changed: [string, (state: ReturnType<typeof fixture>) => void][] = [
@@ -170,4 +180,133 @@ it.each(changed)('refuses a queued check after %s', async (_label, change) => {
     const state = checkFixture()
     change(state)
     expect([401, 403]).toContain(await state.check().catch((error) => error.statusCode))
+})
+
+describe('private creation and verified release', () => {
+    const binding = { workspaceId: 'team', principalId: 'principal', datasetId: 'dataset', evaluatorId: 'evaluator' }
+    const prior = process.env.CUTTLELY_CLI_CREATORS
+    beforeEach(() => {
+        process.env.CUTTLELY_CLI_CREATORS = JSON.stringify([binding])
+    })
+    afterEach(() => {
+        if (prior === undefined) delete process.env.CUTTLELY_CLI_CREATORS
+        else process.env.CUTTLELY_CLI_CREATORS = prior
+    })
+    function creator() {
+        const state = fixture()
+        state.context.routeAdmission.operation = 'flow:create'
+        Reflect.deleteProperty(state.context.routeAdmission, 'resource')
+        state.key.permissions = [...checkPermissions, 'agentflows:create']
+        state.membership.permissions = JSON.stringify(state.key.permissions)
+        state.key.accessPolicy.scopes = ['api:read', 'draft:check', 'draft:write', 'flow:create']
+        return state
+    }
+    it('uses only an operator-specified gate for an empty starting grant set', async () => {
+        const { create, rows, locks } = creator()
+        delete rows.ApiKeyResource
+        await expect(create()).resolves.toEqual(binding)
+        expect(locks).not.toContain('ApiKeyResource')
+    })
+    it.each([
+        '',
+        'invalid',
+        '{}',
+        JSON.stringify([{ ...binding, workspaceId: 'other' }]),
+        JSON.stringify([{ ...binding, principalId: 'other' }]),
+        JSON.stringify([{ ...binding, principalId: '*' }]),
+        JSON.stringify([{ ...binding, extra: true }]),
+        JSON.stringify([{ ...binding, datasetId: '' }]),
+        JSON.stringify([binding, binding])
+    ])('denies a queued create after invalid or revoked binding %#', async (value) => {
+        const { create } = creator()
+        process.env.CUTTLELY_CLI_CREATORS = value
+        await expect(create()).rejects.toMatchObject({ statusCode: 403 })
+    })
+    it.each([...checkPermissions, 'agentflows:create'])('requires current %s on both creator key and owner', async (permission) => {
+        const { create, membership, key } = creator()
+        const reduced = key.permissions.filter((p) => p !== permission)
+        membership.permissions = JSON.stringify(reduced)
+        await expect(create()).rejects.toMatchObject({ statusCode: 403 })
+        membership.permissions = JSON.stringify(key.permissions)
+        key.permissions = reduced
+        await expect(create()).rejects.toMatchObject({ statusCode: 403 })
+    })
+    it('checks exact separate release authority and refuses any additional draft or runtime scope', async () => {
+        const { context, key, publish, rows } = fixture()
+        context.routeAdmission.operation = 'draft:publish'
+        await expect(publish()).rejects.toMatchObject({ statusCode: 403 })
+        key.accessPolicy.scopes = ['draft:publish']
+        await expect(publish()).resolves.toBe('principal')
+        key.accessPolicy.scopes = ['draft:publish', 'api:read']
+        await expect(publish()).resolves.toBe('principal')
+        for (const scope of ['flow:create', 'draft:write', 'draft:check', 'predict', 'api:write'] as const) {
+            key.accessPolicy.scopes = ['draft:publish', scope]
+            await expect(publish()).rejects.toMatchObject({ statusCode: 403 })
+        }
+        key.accessPolicy.scopes = ['draft:publish']
+        delete rows.ApiKeyResource
+        await expect(publish()).rejects.toMatchObject({ statusCode: 403 })
+    })
+    it('release requires the original creator binding, current grant and independent principal', async () => {
+        const { manager, flow, rows } = creator()
+        const check = (publisherId = 'release') => recheckDraftContributor(manager, flow, 'principal', 'flow:create', publisherId, binding)
+        await expect(check()).resolves.toBeUndefined()
+        await expect(check('principal')).rejects.toMatchObject({ statusCode: 403 })
+        await expect(recheckDraftContributor(manager, flow, 'principal', 'flow:create', 'release')).rejects.toMatchObject({
+            statusCode: 403
+        })
+        process.env.CUTTLELY_CLI_CREATORS = JSON.stringify([{ ...binding, evaluatorId: 'other' }])
+        await expect(check()).rejects.toMatchObject({ statusCode: 403 })
+        process.env.CUTTLELY_CLI_CREATORS = JSON.stringify([binding])
+        delete rows.ApiKeyResource
+        await expect(check()).rejects.toMatchObject({ statusCode: 403 })
+    })
+    it('a pass cannot outlive its tester, active credential, permission, membership or grant', async () => {
+        const { manager, flow, key, membership, rows, credential } = checkFixture()
+        const check = () => recheckDraftContributor(manager, flow, 'principal', 'draft:check', 'release')
+        await expect(check()).resolves.toBeUndefined()
+        key.accessPolicy.scopes = ['draft:write']
+        await expect(check()).rejects.toMatchObject({ statusCode: 403 })
+        key.accessPolicy.scopes = ['draft:check']
+        membership.teamStatus = 'disable'
+        await expect(check()).rejects.toMatchObject({ statusCode: 403 })
+        membership.teamStatus = 'active'
+        Object.assign(credential, { revokedAt: new Date() })
+        await expect(check()).rejects.toMatchObject({ statusCode: 403 })
+        Object.assign(credential, { revokedAt: null })
+        Object.assign(key, { disabledAt: new Date() })
+        await expect(check()).rejects.toMatchObject({ statusCode: 403 })
+        Reflect.deleteProperty(key, 'disabledAt')
+        delete rows.ApiKeyResource
+        await expect(check()).rejects.toMatchObject({ statusCode: 403 })
+    })
+})
+
+it.each(['User', 'OrganizationUser', 'WorkspaceUser', 'Role', 'TeamRole'])(
+    'refuses an unlocked or missing PostgreSQL %s even when the later role read grants access',
+    async (row) => {
+        const { rows, run } = fixture()
+        delete rows[row]
+        expect([401, 403]).toContain(await run().catch((error) => error.statusCode))
+    }
+)
+it('refuses a disabled PostgreSQL owner before relying on role data', async () => {
+    const { rows, run, query } = fixture()
+    Object.assign(rows.User, { status: 'disable' })
+    await expect(run()).rejects.toMatchObject({ statusCode: 401 })
+    expect(query).not.toHaveBeenCalled()
+})
+it('retains organization owner authority without a team record and locks the owner role', async () => {
+    const { membership, rows, run, locks } = fixture()
+    membership.orgRoleName = 'owner'
+    membership.teamId = ''
+    membership.permissions = '[]'
+    delete rows.WorkspaceUser
+    await expect(run()).resolves.toBe('principal')
+    expect(locks.filter((name) => name === 'Role')).toHaveLength(1)
+})
+it('refuses PostgreSQL authoring outside an active transaction', async () => {
+    const { manager, run } = fixture()
+    Object.assign(manager.queryRunner!, { isTransactionActive: false })
+    await expect(run()).rejects.toMatchObject({ statusCode: 503 })
 })

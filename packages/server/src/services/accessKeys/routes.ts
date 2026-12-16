@@ -12,6 +12,7 @@ import { accessContext, authenticateRequest, authorizeKey, flowResource } from '
 import { Operation } from './policy'
 
 const UUID_SEGMENT = '[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
+const DRAFT_PUBLISH = new RegExp(`^POST /flow-drafts/${UUID_SEGMENT}/cli-publish$`, 'i')
 const DRAFT_WRITE = new RegExp(`^PUT /flow-drafts/${UUID_SEGMENT}/cli-draft$`, 'i')
 const CHECK_START = new RegExp(`^POST /flow-drafts/${UUID_SEGMENT}/cli-checks$`, 'i')
 const CHECK_STATUS = new RegExp(`^GET /flow-drafts/${UUID_SEGMENT}/cli-checks/${UUID_SEGMENT}$`, 'i')
@@ -37,11 +38,16 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
         // for a legacy key, the same way a draft check is not a scoped management operation.
         if (root === 'import-verify') throw new AppError(403, 'Sign in to import and verify a flow.')
         const endpoint = req.method + ' ' + req.path
-        const draftOperation = DRAFT_WRITE.test(endpoint)
-            ? 'draft:write'
-            : CHECK_START.test(endpoint) || CHECK_STATUS.test(endpoint) || CHECK_STOP.test(endpoint)
-            ? 'draft:check'
-            : undefined
+        const draftOperation =
+            endpoint === 'POST /flow-drafts/cli-create'
+                ? 'flow:create'
+                : DRAFT_PUBLISH.test(endpoint)
+                ? 'draft:publish'
+                : DRAFT_WRITE.test(endpoint)
+                ? 'draft:write'
+                : CHECK_START.test(endpoint) || CHECK_STATUS.test(endpoint) || CHECK_STOP.test(endpoint)
+                ? 'draft:check'
+                : undefined
         if (draftOperation && key.accessPolicy?.legacy) throw new AccessKeyPolicyError('Draft operations require a scoped access key.')
         if (accessRollout() !== 'on') {
             if (!key.accessPolicy?.legacy) throw new AppError(503, 'Scoped access keys require INBOUND_ACCESS_V2=on.')
@@ -156,7 +162,7 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
             }
         }
         if (!key.accessPolicy?.legacy) {
-            if (!resource) throw new AppError(403, 'This route is not available to scoped access keys.')
+            if (!resource && operation !== 'flow:create') throw new AppError(403, 'This route is not available to scoped access keys.')
             // Dashboard editing/publishing and scheduler changes remain interactive-session operations.
             if (
                 root === 'dashflows' &&

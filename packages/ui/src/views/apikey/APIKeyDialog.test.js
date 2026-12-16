@@ -19,10 +19,11 @@ import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-li
 import { ThemeProvider, createTheme } from '@mui/material/styles'
 import apikeyApi from '@/api/apikey'
 import APIKeyDialog from './APIKeyDialog'
+import { newAccessPolicy } from './AccessPolicyEditor'
 
 const mockPermissions = { chatflows: [{ key: 'chatflows:view', value: 'View chatflows', isOpenSource: true }] }
 const harness = { resourceType: 'HARNESS', resourceId: '12121212-1212-4121-8121-121212121206', name: 'Bakery team' }
-const runPolicy = { scopes: ['predict', 'harness:run'], allResources: false, allowNoOrigin: true, origins: [], ips: [], rpm: 60 }
+const runPolicy = { ...newAccessPolicy(), scopes: ['predict', 'harness:run'] }
 
 beforeEach(() => {
     const portal = document.createElement('div')
@@ -42,6 +43,7 @@ beforeEach(() => {
     apikeyApi.createNewAPI.mockResolvedValue({ data: [{ id: 'created', keyName: 'Call Bakery team', apiKey: 'synthetic-once' }] })
 })
 afterEach(() => {
+    delete mockPermissions.agentflows
     cleanup()
     document.getElementById('portal').remove()
 })
@@ -136,4 +138,80 @@ it('Advanced removes the Harness grant and creation waits for explicit missing-a
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(confirmed).toHaveBeenCalledTimes(1)
     expect(document.body.textContent).not.toContain('synthetic-once')
+})
+
+const creatorScopes = ['flow:create', 'api:read', 'draft:write', 'draft:check']
+const creatorPermissions = ['agentflows:create', 'agentflows:view', 'agentflows:update', 'datasets:view', 'evaluators:view']
+const agent = { resourceType: 'AGENTFLOW', resourceId: 'agent', name: 'Private agent' }
+
+async function openAuthoringDialog(resources) {
+    apikeyApi.options.mockResolvedValue({
+        data: { resources, scopes: [...creatorScopes, 'predict', 'draft:publish'], rollout: 'on', canGrantAll: true }
+    })
+    mockPermissions.agentflows = creatorPermissions.map((key) => ({ key, value: key, isOpenSource: true }))
+    render(
+        <ThemeProvider theme={createTheme()}>
+            <APIKeyDialog
+                show
+                dialogProps={{ type: 'ADD', title: 'Create key', confirmButtonName: 'Add' }}
+                onCancel={() => {}}
+                onConfirm={() => {}}
+            />
+        </ThemeProvider>
+    )
+    await screen.findByLabelText('What will this key do?')
+}
+
+it('issues a validated creator key without a starter flow and identifies its public principal for the operator', async () => {
+    await openAuthoringDialog([])
+    const add = screen.getByRole('button', { name: 'Add', exact: true })
+    expect(add.disabled).toBe(true)
+    apikeyApi.validate.mockResolvedValueOnce({
+        data: {
+            valid: false,
+            canFix: true,
+            suggested: { accessPolicy: { ...runPolicy, scopes: creatorScopes }, permissions: creatorPermissions, resources: [] }
+        }
+    })
+    fireEvent.mouseDown(screen.getByLabelText('What will this key do?'))
+    fireEvent.click(await screen.findByRole('option', { name: 'Create private Agentflows with the CLI' }))
+    await waitFor(() => expect(add.disabled).toBe(false))
+    expect(screen.queryByText(/Create a chatflow, agentflow or Harness first/)).toBeNull()
+    expect(screen.getByText(/approved dataset and evaluator/)).toBeTruthy()
+    apikeyApi.validate.mockResolvedValueOnce({ data: { valid: true } })
+    fireEvent.click(add)
+    await screen.findByText(/Copy this key now/)
+    const payload = apikeyApi.createNewAPI.mock.calls[0][0]
+    expect(payload.resources).toEqual([])
+    expect(payload.accessPolicy.scopes).toEqual(creatorScopes)
+    expect(payload.accessPolicy.allResources).toBe(false)
+    expect(payload.permissions.sort()).toEqual([...creatorPermissions].sort())
+    expect(screen.getByText(/CUTTLELY_CLI_CREATORS/).textContent).toContain('created')
+    expect(screen.getByText(/CUTTLELY_CLI_CREATORS/).textContent).not.toContain('synthetic-once')
+})
+
+it('requires a specific Agentflow for the independent release preset and never suggests a prediction call', async () => {
+    await openAuthoringDialog([agent, harness])
+    fireEvent.mouseDown(screen.getByLabelText('What will this key do?'))
+    fireEvent.click(await screen.findByRole('option', { name: 'Publish verified Agentflows with the CLI' }))
+    const add = screen.getByRole('button', { name: 'Add', exact: true })
+    expect(add.disabled).toBe(true)
+    expect(screen.queryByRole('checkbox', { name: harness.name })).toBeNull()
+    apikeyApi.validate.mockResolvedValueOnce({
+        data: {
+            valid: false,
+            canFix: true,
+            suggested: { accessPolicy: { ...runPolicy, scopes: ['draft:publish'] }, permissions: ['agentflows:update'], resources: [agent] }
+        }
+    })
+    fireEvent.click(screen.getByRole('checkbox', { name: agent.name }))
+    await waitFor(() => expect(add.disabled).toBe(false))
+    apikeyApi.validate.mockResolvedValueOnce({ data: { valid: true } })
+    fireEvent.click(add)
+    await screen.findByText(/Copy this key now/)
+    const payload = apikeyApi.createNewAPI.mock.calls[0][0]
+    expect(payload.resources).toEqual([agent])
+    expect(payload.accessPolicy.scopes).toEqual(['draft:publish'])
+    expect(payload.permissions).toEqual(['agentflows:update'])
+    expect(screen.queryByRole('button', { name: 'Copy cURL' })).toBeNull()
 })

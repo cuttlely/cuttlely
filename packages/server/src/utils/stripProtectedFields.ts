@@ -11,6 +11,7 @@ export const PROTECTED_FIELDS = [
     'runDate',
     'workspaceId',
     'organizationId',
+    'cliUnpublished',
     'mcpServerConfig',
     'webhookSecret',
     'webhookSecretConfigured',

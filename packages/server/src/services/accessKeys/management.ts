@@ -16,6 +16,7 @@ import apikeyService, { validatePermissions } from '../apikey'
 import { referencedHarnessNames } from '../harnesses/apiAccess'
 import { mintCredential, rotateCredential } from './credentials'
 import {
+    authoringConflict,
     expiry,
     missingPolicyPermissions,
     operationAppliesTo,
@@ -153,6 +154,11 @@ async function requirements(req: Request) {
     const available = await choices(req)
     const missing: string[] = []
     let canFix = true
+    const conflict = authoringConflict(policy, resources)
+    if (conflict) {
+        missing.push(conflict)
+        canFix = false
+    }
     if (requiresExactDraftGrant(policy, resources)) {
         missing.push('Choose an explicit Agentflow grant for draft operations and turn off all resources.')
         canFix = false
@@ -165,7 +171,7 @@ async function requirements(req: Request) {
                 `This resource is unavailable or outside your permissions. Remove its grant. Help: ${ACCESS_KEY_DOCS}`
             )
     }
-    if (!resources.length && !policy.allResources) {
+    if (!resources.length && !policy.allResources && !policy.scopes.includes('flow:create')) {
         missing.push('Choose at least one flow or resource for this key.')
         canFix = false
     }
@@ -207,7 +213,13 @@ async function requirements(req: Request) {
             }
         }
     }
-    const grants: ResourceGrant[] = policy.allResources ? available.resources : resources
+    // A creator initially has no grants. Preview permissions for the future Agentflow without issuing any grant.
+    const grants: ResourceGrant[] =
+        !resources.length && policy.scopes.includes('flow:create')
+            ? [{ resourceType: 'AGENTFLOW', resourceId: '' }]
+            : policy.allResources
+            ? available.resources
+            : resources
     for (const operation of policy.scopes) {
         for (const grant of grants.filter((r) => operationAppliesTo(operation, r))) {
             for (const needed of permissionGroups(operation, grant)) {

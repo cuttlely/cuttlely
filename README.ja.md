@@ -35,6 +35,10 @@ npx cuttlely@2.3.1 start
 
 [設定の詳細とコンテナーでの起動方法（英語）](./docs/how-to/self-host.md) · [GRASP の営業ダッシュボードを試す（英語）](./docs/how-to/grasp-sales-demo.md)
 
+### 開発者向け CLI プレビュー
+
+このブランチでは、ターミナルで既存のフローを実行し、回答をストリーミングしたり、Chromata の Harness の実行状況を確認したりできます。[CLI ガイド（英語）](./packages/cli/README.md) では、非公開の Agentflow を Git で編集し、Anchor で下書きを検証する手順も説明しています。まずは Start → Direct Reply をお試しください。CLI と Studio は同じキャンバス JSON を使用します。非公開フローの作成と検証済みの公開には、対応するサーバー、PostgreSQL のバージョン履歴、承認済みテストセット、公開専用キーが必要です。上記の公開済みランチャーは引き続き安定版を使用します。
+
 **The Anatomy of Intelligence.**
 
 _Specialized by design. United by Cuttlely._

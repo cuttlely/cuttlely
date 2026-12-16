@@ -2,7 +2,7 @@ import express, { Request } from 'express'
 import request from 'supertest'
 import { ApiKey } from '../../database/entities/ApiKey'
 import { ChatFlow } from '../../database/entities/ChatFlow'
-import { parsePolicy } from './policy'
+import { OPERATIONS, parsePolicy } from './policy'
 import { AccessKeyLimitError } from './errors'
 import { rateLimit } from 'express-rate-limit'
 
@@ -640,7 +640,7 @@ it('edits metadata without entering the canvas save path or changing an existing
     expect(response.status).toBe(200)
     expect(canvasSave).not.toHaveBeenCalled()
     expect(mockMetadataUpdate).toHaveBeenCalledWith(
-        { id: FLOW, workspaceId: 'one', type: 'CHATFLOW' },
+        { id: FLOW, workspaceId: 'one', type: 'CHATFLOW', cliUnpublished: false },
         { name: 'Updated name', category: 'Fixture' }
     )
     expect(scheduled.flowData).toBe('{"existingSchedule":true}')
@@ -1351,3 +1351,120 @@ it('admits only start, status and stop with a scoped draft:check grant and all f
     }
     expect(mockConsume).toHaveBeenCalledTimes(3)
 })
+
+it('reserves the resource-free create endpoint for an explicitly bound creator and publish for a separate grantee', async () => {
+    const prior = process.env.CUTTLELY_CLI_CREATORS
+    const permissions = ['agentflows:update', 'agentflows:view', 'agentflows:create', 'datasets:view', 'evaluators:view']
+    const scopes = ['flow:create', 'draft:write', 'draft:check', 'api:read']
+    const actor = { ...key({ scopes }), ownerUserId: 'owner', permissions }
+    mockOwnerPermissions = permissions
+    mockKeys.set('fixture-token', actor)
+    mockFlows.set(FLOW, { ...flow, type: 'AGENTFLOW', isPublic: false })
+    const app = express()
+    app.use('/api/v1', accessKeyRouteGuard, admitAccessKey, (request, response) => response.json(accessContext(request)?.routeAdmission))
+    app.use((error: any, _req: Request, res: express.Response, _next: express.NextFunction) =>
+        res.status(error.statusCode || 500).json({ message: error.message })
+    )
+    const path = '/api/v1/flow-drafts/'
+    const create = path + 'cli-create'
+    const publish = path + FLOW + '/cli-publish'
+    const post = (url: string) => request(app).post(url).set('Authorization', 'Bearer fixture-token')
+    try {
+        delete process.env.CUTTLELY_CLI_CREATORS
+        expect((await post(create)).status).toBe(403)
+        process.env.CUTTLELY_CLI_CREATORS = JSON.stringify([
+            { workspaceId: 'one', principalId: 'key', datasetId: 'approved', evaluatorId: 'match' }
+        ])
+        for (const policy of [
+            { scopes: scopes.slice(1) },
+            { scopes: scopes.slice(0, 3) },
+            { scopes: [...scopes, 'predict'] },
+            { scopes: [...scopes, 'draft:publish'] },
+            { scopes, allResources: true }
+        ]) {
+            mockKeys.set('fixture-token', { ...actor, accessPolicy: parsePolicy(policy) })
+            expect((await post(create)).status).toBe(403)
+        }
+        mockKeys.set('fixture-token', actor)
+        for (const url of [create + '/extra', path + FLOW + '/cli-create', '/api/v1/chatflows', publish])
+            expect((await post(url)).status).toBe(403)
+        expect(mockConsume).not.toHaveBeenCalled()
+        const created = await post(create)
+        expect(created.status).toBe(200)
+        expect(created.body).toMatchObject({ workspaceId: 'one', operation: 'flow:create' })
+        expect(created.body).not.toHaveProperty('resource')
+        expect(mockConsume).toHaveBeenCalledTimes(1)
+        const publisher = {
+            ...actor,
+            id: 'release',
+            accessPolicy: parsePolicy({ scopes: ['draft:publish'] }),
+            permissions: ['agentflows:update']
+        }
+        mockKeys.set('fixture-token', publisher)
+        expect((await post(publish)).status).toBe(403)
+        grant(FLOW, 'AGENTFLOW', 'release')
+        expect((await post(create)).status).toBe(403)
+        expect((await post(path + FLOW + '/publish')).status).toBe(403)
+        expect((await post(path + FLOW + '/cli-checks')).status).toBe(403)
+        expect((await post(publish + '/force')).status).toBe(403)
+        expect((await request(app).get(publish).set('Authorization', 'Bearer fixture-token')).status).toBe(403)
+        for (const accessPolicy of [
+            parsePolicy({ scopes: ['draft:publish', 'draft:write'] }),
+            parsePolicy({ scopes: ['draft:publish'], allResources: true }),
+            { ...publisher.accessPolicy, legacy: true }
+        ]) {
+            mockKeys.set('fixture-token', { ...publisher, accessPolicy } as ApiKey)
+            expect((await post(publish)).status).toBe(403)
+        }
+        mockKeys.set('fixture-token', publisher)
+        const published = await post(publish)
+        expect(published.status).toBe(200)
+        expect(published.body).toMatchObject({ operation: 'draft:publish', resource: { resourceId: FLOW, resourceType: 'AGENTFLOW' } })
+        expect(mockConsume).toHaveBeenCalledTimes(2)
+    } finally {
+        if (prior === undefined) delete process.env.CUTTLELY_CLI_CREATORS
+        else process.env.CUTTLELY_CLI_CREATORS = prior
+    }
+})
+
+it.each(['legacy', 'wildcard', 'explicit'])(
+    'retains ordinary %s access when a client enumerates all operations without admitting CLI authoring',
+    async (mode) => {
+        const target = { ...flow, type: 'AGENTFLOW', isPublic: false }
+        mockFlows.set(FLOW, target)
+        const permissions = ['agentflows:view', 'agentflows:update', 'agentflows:create', 'datasets:view', 'evaluators:view']
+        mockOwnerPermissions = permissions
+        const actor = {
+            ...key(),
+            ownerUserId: 'owner',
+            permissions,
+            accessPolicy: {
+                ...parsePolicy({ scopes: Object.keys(OPERATIONS), allResources: mode === 'wildcard' }),
+                legacy: mode === 'legacy'
+            }
+        }
+        mockKeys.set('fixture-token', actor)
+        if (mode !== 'wildcard') grant(FLOW, 'AGENTFLOW')
+        const app = express()
+        app.use('/api/v1', accessKeyRouteGuard, admitAccessKey, (request, response) =>
+            response.json(accessContext(request)?.routeAdmission)
+        )
+        app.use((error: any, _req: Request, res: express.Response, _next: express.NextFunction) =>
+            res.status(error.statusCode || 500).json({ message: error.message })
+        )
+        const root = '/api/v1/flow-drafts/' + FLOW
+        const get = await request(app).get(root).set('Authorization', 'Bearer fixture-token')
+        expect(get.status).toBe(200)
+        for (const path of ['/api/v1/flow-drafts/cli-create', root + '/cli-checks', root + '/cli-publish']) {
+            expect((await request(app).post(path).set('Authorization', 'Bearer fixture-token')).status).toBe(403)
+        }
+        expect(
+            (
+                await request(app)
+                    .put(root + '/cli-draft')
+                    .set('Authorization', 'Bearer fixture-token')
+            ).status
+        ).toBe(403)
+        expect(mockConsume).toHaveBeenCalledTimes(1)
+    }
+)

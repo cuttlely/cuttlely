@@ -747,6 +747,11 @@
             "to": "packages/server/src/utils/getRunningExpressApp.ts"
         },
         {
+            "from": "packages/server/src/database/migrations/AddCliFlowRequest.test.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "Private Agentflow lifecycle uses the platform ChatFlow entity, error mapper, service registry and existing quota checks. The migration test checks the original Live entity."
+        },
+        {
             "from": "packages/server/src/database/migrations/mariadb/1783000000000-HashApiKey.ts",
             "to": "packages/server/src/utils/apiKey.ts"
         },
@@ -1635,6 +1640,31 @@
             "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
         },
         {
+            "from": "packages/server/src/services/flow-drafts/create.test.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Private Agentflow lifecycle uses the platform ChatFlow entity, error mapper, service registry and existing quota checks. The migration test checks the original Live entity."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/create.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "Private Agentflow lifecycle uses the platform ChatFlow entity, error mapper, service registry and existing quota checks. The migration test checks the original Live entity."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/create.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Private Agentflow lifecycle uses the platform ChatFlow entity, error mapper, service registry and existing quota checks. The migration test checks the original Live entity."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/create.ts",
+            "to": "packages/server/src/utils/getRunningExpressApp.ts",
+            "reason": "Private Agentflow lifecycle uses the platform ChatFlow entity, error mapper, service registry and existing quota checks. The migration test checks the original Live entity."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/create.ts",
+            "to": "packages/server/src/utils/quotaUsage.ts",
+            "reason": "Private Agentflow lifecycle uses the platform ChatFlow entity, error mapper, service registry and existing quota checks. The migration test checks the original Live entity."
+        },
+        {
             "from": "packages/server/src/services/flow-drafts/draftChanged.ts",
             "to": "packages/server/src/errors/appError/index.ts",
             "reason": "The draft conflict error and dialog reuse the shared server error class and the shared button, as the other draft files do."
@@ -1705,6 +1735,16 @@
             "from": "packages/server/src/services/flow-drafts/portable.ts",
             "to": "packages/server/src/errors/appError/index.ts",
             "reason": "Portable draft comparison uses the existing ChatFlow entity, AppError mapping and canonical validation test to keep Studio and CLI behavior aligned."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/publish.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "Private Agentflow lifecycle uses the platform ChatFlow entity, error mapper, service registry and existing quota checks. The migration test checks the original Live entity."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/publish.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Private Agentflow lifecycle uses the platform ChatFlow entity, error mapper, service registry and existing quota checks. The migration test checks the original Live entity."
         },
         {
             "from": "packages/server/src/services/flow-drafts/verifiedCheck.ts",
@@ -2391,6 +2431,11 @@
             "from": "packages/server/src/utils/tryOwner.ts",
             "to": "packages/server/src/Interface.ts",
             "reason": "The Try owner helper only takes the IHarnessCaller type from the shared server interface and the shared AppError for a missing owner"
+        },
+        {
+            "from": "packages/server/src/utils/unpublishedFlow.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Private Agentflow lifecycle uses the platform ChatFlow entity, error mapper, service registry and existing quota checks. The migration test checks the original Live entity."
         },
         {
             "from": "packages/server/src/utils/uploadFileCors.test.ts",

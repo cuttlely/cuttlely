@@ -275,14 +275,14 @@ export async function portableSnapshot(workspaceId: string, id: string, manager?
                 'draft',
                 db.connection.options.type === 'postgres' ? 'draft.chatflowId = CAST(flow.id AS text)' : 'draft.chatflowId = flow.id'
             )
-            .addSelect('draft.draftGeneration')
+            .addSelect(['draft.draftGeneration', 'draft.cliDraftPrincipalId'])
     const flow = (await query.getOne()) as (ChatFlow & { versionState?: FlowVersionState | null }) | null
     if (!flow) throw new AppError(404, 'Resource not found.')
     const state = locking
         ? await db
               .getRepository(FlowVersionState)
               .createQueryBuilder('state')
-              .addSelect('state.draftGeneration')
+              .addSelect(['state.draftGeneration', 'state.cliDraftPrincipalId'])
               .where('state.chatflowId = :id', { id })
               .setLock('pessimistic_write')
               .getOne()
@@ -587,7 +587,8 @@ export async function saveDraft(flow: DraftFlow, flowData: unknown, context: Sav
                   draftFlowData: stampNodePack(canvas),
                   draftBaseHash: state?.draftFlowData ? state.draftBaseHash ?? null : draftBase(flow),
                   draftUpdatedDate: new Date(),
-                  draftUpdatedBy: context.userId || null
+                  draftUpdatedBy: context.userId || null,
+                  cliDraftPrincipalId: null
               }
         if (!state && !draftPatch.draftFlowData) return statusFrom(flow, null)
         if (!state) {
@@ -671,7 +672,14 @@ export async function draftToPublish(flow: DraftFlow, overwriteLiveChanges?: unk
     return draft.flowData
 }
 
-const NO_DRAFT = { draftFlowData: null, draftBaseHash: null, draftUpdatedDate: null, draftUpdatedBy: null, importVerify: null }
+export const NO_DRAFT = {
+    cliDraftPrincipalId: null,
+    draftFlowData: null,
+    draftBaseHash: null,
+    draftUpdatedDate: null,
+    draftUpdatedBy: null,
+    importVerify: null
+}
 
 // Clears the draft only while it is still exactly `expected`, in one conditional update, so a newer draft
 // saved in the meantime is kept.

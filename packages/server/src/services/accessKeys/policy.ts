@@ -12,6 +12,8 @@ export const OPERATIONS = {
     'harness:read': ['chatflows:view', 'agentflows:view'],
     'dashflow:read': ['chatflows:view'],
     'dashflow:report': ['chatflows:update'],
+    'flow:create': ['agentflows:create', 'agentflows:update', 'agentflows:view', 'datasets:view', 'evaluators:view'],
+    'draft:publish': ['agentflows:update'],
     'draft:write': ['agentflows:update'],
     'draft:check': ['agentflows:update', 'agentflows:view', 'datasets:view', 'evaluators:view'],
     'api:read': ['chatflows:view', 'agentflows:view'],
@@ -163,20 +165,40 @@ export function operationPermissions(operation: Operation, resource?: ResourceGr
 /** Each group is required. Ordinary scopes accept any permission within their single group. */
 export function permissionGroups(operation: Operation, resource?: ResourceGrant): readonly (readonly string[])[] {
     const permissions = operationPermissions(operation, resource)
-    return operation === 'draft:check' ? permissions.map((permission) => [permission]) : [permissions]
+    return operation === 'draft:check' || operation === 'flow:create' ? permissions.map((permission) => [permission]) : [permissions]
 }
 
-export function isDraftOperation(operation: Operation): operation is 'draft:write' | 'draft:check' {
-    return operation === 'draft:write' || operation === 'draft:check'
+export function isDraftOperation(operation: Operation): operation is 'draft:write' | 'draft:check' | 'draft:publish' {
+    return operation === 'draft:write' || operation === 'draft:check' || operation === 'draft:publish'
+}
+
+const creatorScopes: Operation[] = ['flow:create', 'api:read', 'draft:write', 'draft:check']
+/** A grant applies to all key operations. Never attach automatic grants to a release or runtime principal. */
+export function authoringConflict(policy: AccessPolicy, resources?: ResourceGrant[]): string | undefined {
+    const creator = policy.scopes.includes('flow:create')
+    const publisher = policy.scopes.includes('draft:publish')
+    if (!creator && !publisher) return
+    if (policy.legacy || policy.allResources || resources?.some((grant) => grant.resourceType !== 'AGENTFLOW'))
+        return 'Creation and release require scoped keys with Agentflow grants only and all resources turned off.'
+    if (creator && (policy.scopes.length !== creatorScopes.length || creatorScopes.some((scope) => !policy.scopes.includes(scope))))
+        return 'A creator key requires exactly flow:create, api:read, draft:write and draft:check.'
+    if (publisher && policy.scopes.some((scope) => scope !== 'draft:publish' && scope !== 'api:read'))
+        return 'Use a separate release key with draft:publish and optionally api:read.'
 }
 
 /** The same prerequisites apply at save time and at runtime. Scopes never grant edit rights implicitly. */
 export function requiresExactDraftGrant(policy: AccessPolicy, resources: ResourceGrant[]): boolean {
-    return policy.scopes.some(isDraftOperation) && (policy.allResources || !resources.some((grant) => grant.resourceType === 'AGENTFLOW'))
+    return (
+        !policy.scopes.includes('flow:create') &&
+        policy.scopes.some(isDraftOperation) &&
+        (policy.allResources || !resources.some((grant) => grant.resourceType === 'AGENTFLOW'))
+    )
 }
 
 export function missingPolicyPermissions(policy: AccessPolicy, permissions: string[], resources: ResourceGrant[]): string[] {
     const missing = new Set<string>()
+    const conflict = authoringConflict(policy, resources)
+    if (conflict) missing.add(conflict)
     if (requiresExactDraftGrant(policy, resources))
         missing.add('Draft operations need an explicit Agentflow grant and cannot use all resources')
     const grants = policy.allResources ? RESOURCE_TYPES.map((resourceType) => ({ resourceType, resourceId: '*' })) : resources
@@ -191,7 +213,7 @@ export function missingPolicyPermissions(policy: AccessPolicy, permissions: stri
 }
 
 export function operationAppliesTo(operation: Operation, grant: ResourceGrant): boolean {
-    if (isDraftOperation(operation)) return grant.resourceType === 'AGENTFLOW'
+    if (isDraftOperation(operation) || operation === 'flow:create') return grant.resourceType === 'AGENTFLOW'
     return operation.startsWith('harness:')
         ? grant.resourceType === 'HARNESS'
         : operation.startsWith('dashflow:')
@@ -216,6 +238,9 @@ export function readPolicy(raw: unknown): AccessPolicy {
             policy.legacy = true
             policy.allResources = false
         }
+        // New authoring capabilities require explicit grants. Inherited scope lists never enable them.
+        if (policy.legacy || policy.allResources)
+            policy.scopes = policy.scopes.filter((scope) => scope !== 'flow:create' && !isDraftOperation(scope))
         return policy
     } catch {
         throw new AppError(403, 'Access policy unavailable.')
