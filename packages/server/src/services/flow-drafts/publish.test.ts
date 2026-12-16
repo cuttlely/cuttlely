@@ -101,6 +101,9 @@ function transaction() {
             const lookup = async (where: Row) => {
                 if (name === 'ApiKey') return mockKeys[where.id]
                 if (name === 'ApiKeyCredential') return { principalId: where[0].principalId }
+                if (name === 'User') return { id: where.id, status: 'active' }
+                if (name === 'OrganizationUser' || name === 'WorkspaceUser') return { userId: where.userId, roleId: 'owner' }
+                if (name === 'Role') return { id: where.id }
                 if (name === 'Workspace') return { id: workspaceId, organizationId: 'organization' }
                 if (name === 'Organization') return { id: 'organization' }
                 if (name === 'ApiKeyResource') {
