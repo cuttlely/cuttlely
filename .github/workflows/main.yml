@@ -444,7 +444,7 @@ jobs:
                   node-version: ${{ matrix.node }}
             - name: CLI tests
               working-directory: packages/cli
-              run: node --version && node --test test/cli.test.js
+              run: node --version && node --test
 
     # Analyst table selection against every supported Postgres major (advisory): same gating as build. The scope
     # check reads Postgres query trees and catalogs, so each major runs the selection tests and parity corpus.

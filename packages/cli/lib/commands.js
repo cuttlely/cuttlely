@@ -1,0 +1,211 @@
+import { readFile, writeFile } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
+import { setTimeout as delay } from 'node:timers/promises'
+import { DEFAULT_SERVER } from './check.js'
+import { createRemote, CliError } from './remote.js'
+import { harnessCommand } from './harness.js'
+import { runPrediction } from './run.js'
+import { render, outputError } from './output.js'
+
+const input = ['input', 'input-file']
+const remoteOptions = ['server', 'timeout']
+const commands = {
+    capabilities: { local: true },
+    'agent-guide': { local: true, flags: ['out'] },
+    doctor: {},
+    'flow inspect': { args: ['ID'] },
+    'flow versions': { args: ['ID'] },
+    run: { args: ['ID'], flags: [...input, 'stream'] },
+    'harness run': { args: ['NAME'], flags: [...input, 'chat-id'] },
+    'harness status': { args: ['NAME', 'RUN_ID'] },
+    'harness result': { args: ['NAME', 'RUN_ID'], flags: ['wait'] }
+}
+const switches = new Set(['stream', 'wait'])
+const definitions = Object.entries(commands).map(([name, spec]) => ({
+    name,
+    args: spec.args || [],
+    flags: [...(spec.flags || []), ...(spec.local ? [] : remoteOptions), 'output'],
+    remote: spec.local ? 'local' : 'unknown'
+}))
+
+export const developerHelp = definitions
+    .map(({ name, args, flags }) =>
+        [
+            '  cuttlely',
+            name,
+            ...args,
+            ...flags
+                .filter((f) => ![...remoteOptions, 'output', 'input-file'].includes(f))
+                .map((f) => (f === 'input' ? '(--input TEXT | --input-file FILE|-)' : '[--' + f + (switches.has(f) ? '' : ' VALUE') + ']'))
+        ].join(' ')
+    )
+    .concat([
+        '  Remote options: --server URL, --timeout SECONDS. Reads CUTTLELY_URL and CUTTLELY_API_KEY.',
+        '  --output text|json for these commands. Use --output ndjson with run --stream.'
+    ])
+
+export const isDeveloperCommand = (word) => definitions.some((d) => d.name.split(' ')[0] === word)
+const fail = (message) => {
+    throw new CliError('usage', message)
+}
+function parse(argv) {
+    const name = ['flow', 'harness'].includes(argv[0]) ? argv.slice(0, 2).join(' ') : argv[0]
+    const def = definitions.find((d) => d.name === name)
+    if (!def) fail('Unknown subcommand. See cuttlely --help.')
+    const args = []
+    const flags = Object.create(null)
+    const words = argv.slice(name.split(' ').length)
+    for (let i = 0; i < words.length; i++) {
+        const word = words[i]
+        if (!word.startsWith('-')) {
+            args.push(word)
+            continue
+        }
+        if (!word.startsWith('--')) fail('Unknown option. See cuttlely --help.')
+        const [key] = word.slice(2).split('=')
+        if (!def.flags.includes(key) || key in flags) fail('Unsupported or repeated flag. See cuttlely --help.')
+        const inline = word.includes('=')
+        if (switches.has(key)) {
+            if (inline) fail('This switch takes no value.')
+            flags[key] = true
+            continue
+        }
+        const value = inline ? word.slice(key.length + 3) : words[++i]
+        if (!value || (!inline && value.startsWith('--'))) fail('Missing value for --' + key)
+        flags[key] = value
+    }
+    if (args.length !== def.args.length) fail('Expected: cuttlely ' + [name, ...def.args].join(' '))
+    if (def.args[0] === 'ID' && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(args[0])) fail('Use a flow UUID from Studio.')
+    flags.output ??= 'text'
+    if (!['text', 'json'].includes(flags.output) && !(flags.output === 'ndjson' && flags.stream))
+        fail('Choose text or json, or ndjson with run --stream.')
+    if (flags.timeout && (!/^[1-9]\d{0,4}$/.test(flags.timeout) || Number(flags.timeout) > 86400))
+        fail('Timeout must be 1 to 86400 seconds.')
+    if (flags['chat-id'] && !/^[\w.:-]{1,128}$/.test(flags['chat-id'])) fail('Invalid chat ID.')
+    if (def.flags.includes('input') && Number('input' in flags) + Number('input-file' in flags) !== 1)
+        fail('Provide either --input TEXT or --input-file FILE|- .')
+    return { command: name, args, flags }
+}
+
+async function prompt(flags, signal, stdin) {
+    let value = flags.input
+    const path = flags['input-file']
+    if (path) {
+        const src = path === '-' ? stdin : createReadStream(path, { signal })
+        const chunks = []
+        let size = 0
+        const stop = () => src.destroy()
+        signal.addEventListener('abort', stop, { once: true })
+        try {
+            for await (const chunk of src) {
+                size += Buffer.byteLength(chunk)
+                if (size > 400000) fail('Input is too large.')
+                chunks.push(Buffer.from(chunk))
+            }
+            value = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))
+        } catch (error) {
+            if (error instanceof CliError) throw error
+            throw new CliError('input_error', 'Could not read UTF-8 input.')
+        } finally {
+            signal.removeEventListener('abort', stop)
+        }
+    }
+    if (typeof value !== 'string' || !value.trim() || value.length > 100000) fail('Input must be 1 to 100000 characters.')
+    return value
+}
+
+async function offline(command, flags, version) {
+    if (command === 'capabilities') return { version, commands: definitions }
+    const guide = await readFile(new URL('../AGENTS.md', import.meta.url), 'utf8')
+    if (!flags.out) return { guide }
+    try {
+        await writeFile(flags.out, guide, { flag: 'wx', mode: 0o600 })
+    } catch (error) {
+        if (error.code === 'EEXIST')
+            throw new CliError('file_exists', 'That file already exists. Print cuttlely agent-guide and merge it manually.', 5)
+        throw new CliError('file_error', 'Cannot write the guide. Check the destination directory.')
+    }
+    return { path: flags.out }
+}
+
+const malformed = () => {
+    throw new CliError('invalid_response', 'The server returned an unexpected response.')
+}
+async function execute(ctx) {
+    const { request, json, command, args } = ctx
+    if (command === 'doctor') {
+        const ping = await request('/ping', { auth: false })
+        if ((await ctx.text(ping)).trim() !== 'pong') malformed()
+        const { version } = await json(await request('/version', { auth: false }))
+        if (typeof version !== 'string' || !version || (await json(await request('/verify/apikey'))) !== 'OK') malformed()
+        return { server: ctx.origin, version, ready: true, bearerVerified: true, resourceAccess: 'unknown' }
+    }
+    if (command === 'run') return runPrediction(ctx)
+    if (command.startsWith('harness ')) return harnessCommand(ctx)
+    const [id] = args
+    if (command === 'flow inspect') {
+        const row = await json(await request('/chatflows/' + id))
+        if (row?.id !== id || typeof row.name !== 'string') malformed()
+        const { name, type, isPublic, updatedDate } = row
+        return { id, name, type, isPublic, updatedDate }
+    }
+    const history = await json(await request('/flow-versions/' + id))
+    if (history?.enabled === false) throw new CliError('history_disabled', 'Version history is disabled.')
+    if (history?.enabled !== true || !Array.isArray(history.versions) || history.lastError) malformed()
+    const versions = history.versions.map(({ sha, date, kind, published }) => {
+        if (typeof sha !== 'string' || !sha) malformed()
+        return { sha, date, kind, published }
+    })
+    return { id, liveSha: history.liveSha ?? null, versions }
+}
+
+export async function developerMain(argv, io, version) {
+    const env = io.env || process.env
+    const key = env.CUTTLELY_API_KEY
+    const out = io.out || console.info
+    const err = io.err || console.error
+    const controller = new AbortController()
+    const interrupt = () => controller.abort()
+    let timer
+    let command = definitions.find((d) => d.name === argv.slice(0, d.name.split(' ').length).join(' '))?.name || argv[0]
+    let format =
+        argv.includes('--output=json') || argv.some((v, i) => v === '--output' && argv[i + 1] === 'json')
+            ? 'json'
+            : argv.includes('--output=ndjson') || argv.some((v, i) => v === '--output' && argv[i + 1] === 'ndjson')
+            ? 'ndjson'
+            : 'text'
+    try {
+        const parsed = parse(argv)
+        const { flags } = parsed
+        command = parsed.command
+        format = flags.output
+        let data
+        if (commands[command].local) data = await offline(command, flags, version)
+        else {
+            process.once('SIGINT', interrupt)
+            timer = setTimeout(() => controller.abort('timeout'), Number(flags.timeout || 300) * 1000)
+            const signal = controller.signal
+            const sleep = (ms) => delay(ms, undefined, { signal })
+            const remote = createRemote({ server: flags.server ?? env.CUTTLELY_URL ?? DEFAULT_SERVER, key, signal, sleep, fetch: io.fetch })
+            const question =
+                flags.input !== undefined || flags['input-file'] ? await prompt(flags, signal, io.stdin || process.stdin) : undefined
+            signal.throwIfAborted()
+            data = await execute({
+                ...parsed,
+                ...remote,
+                signal,
+                sleep,
+                input: question,
+                event: (event) => render({ command, event }, format, out, key)
+            })
+            signal.throwIfAborted()
+        }
+        render({ ok: true, command, data }, format, out, key)
+        return 0
+    } catch (cause) {
+        return outputError({ command, cause, format, out, err, key, signal: controller.signal })
+    } finally {
+        clearTimeout(timer)
+        process.removeListener('SIGINT', interrupt)
+    }
+}

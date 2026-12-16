@@ -47,6 +47,22 @@ cuttlely --help
 cuttlely --version
 ```
 
+## Run a published flow on a remote server
+
+Remote commands need Node.js 20+ and an existing Cuttlely server. You can leave Docker off. With the CLI installed, run `cuttlely capabilities --output json` offline to check available commands. Print the [coding agent guide](./AGENTS.md) with `cuttlely agent-guide` or save a new copy with `cuttlely agent-guide --out AGENTS.md`. Existing files are protected.
+
+Ask the Studio owner for the published flow ID and a scoped key with read and prediction grants. Export `FLOW_ID` and `CUTTLELY_URL` in your shell, and supply `CUTTLELY_API_KEY` through a secret manager. Use an HTTPS origin outside loopback. A Live prediction may incur costs or trigger actions.
+
+```bash
+cuttlely doctor
+cuttlely flow inspect "$FLOW_ID"
+cuttlely run "$FLOW_ID" --input "Summarize the sample data." --output json
+```
+
+Use `flow versions ID` for history. For streaming, add `--stream` and replace `--output json` with `--output ndjson`. Both flow and Harness runs accept `--input-file FILE` or `--input-file -` instead of inline text.
+
+For a granted Harness, `cuttlely harness run NAME --input TEXT` starts work asynchronously. Use the returned ID with `cuttlely harness status NAME RUN_ID` or `cuttlely harness result NAME RUN_ID --wait`. A timeout can leave work running. Check the existing run before starting another.
+
 ## Check a draft
 
 This command needs an existing legacy key. Newly issued scoped keys cannot call the legacy draft check. For those installations, use the signed-in Publish dialog.

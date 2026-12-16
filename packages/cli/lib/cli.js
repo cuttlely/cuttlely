@@ -1,5 +1,5 @@
-// The full server needs the Python agent runtime, which ships in the Docker image.
-// This package only talks to the local Docker daemon.
+// Local Docker lifecycle, legacy check and the scoped developer client share a binary.
+import { developerHelp, developerMain, isDeveloperCommand } from './commands.js'
 import { readFileSync, statSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { get as httpGet } from 'node:http'
@@ -74,6 +74,9 @@ export function helpText() {
         '            Requires an existing legacy key. For scoped keys use the signed-in Publish dialog.',
         '            The key needs chatflows:view and chatflows:update, or agentflows:view and agentflows:update.',
         '            --dataset or --gate also needs datasets:view and evaluators:view.',
+        '',
+        'Developer commands (no Docker needed):',
+        ...developerHelp,
         '',
         'Exit codes for check:',
         '  0  The check finished. No answer was Changed, or --fail-on-changed was off. A scored check exits 0 when the server verdict is passed.',
@@ -699,6 +702,7 @@ function openBrowser(url) {
 }
 
 export async function main(argv, io = {}) {
+    if (isDeveloperCommand(argv[0])) return developerMain(argv, io, VERSION)
     const out = io.out || ((line) => console.info(line))
     const err = io.err || ((line) => console.error(line))
     let opts

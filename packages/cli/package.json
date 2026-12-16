@@ -10,6 +10,7 @@
         "bin",
         "lib",
         "README.md",
+        "AGENTS.md",
         "LICENSE"
     ],
     "license": "Apache-2.0",
@@ -32,6 +33,6 @@
         "access": "public"
     },
     "scripts": {
-        "test": "node --test test/cli.test.js"
+        "test": "node --test"
     }
 }
