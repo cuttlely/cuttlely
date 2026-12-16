@@ -106,6 +106,8 @@ Run `gh pr view NUMBER --json headRefOid,baseRefName,isDraft` followed by `gh pr
 
 For a local report from a clean verified commit, run `SOURCE_SHA=$(git rev-parse HEAD) GATE_MODE=full node scripts/ci-gate.mjs validate`. Use `GATE_MODE=quick` to validate a quick report. The optional `--fast` profile is separate. A skipped step makes a custom run partial. Run `node --test scripts/ci-gate.test.mjs scripts/release.test.mjs` for gate changes and `node packages/etl/check/sweep-recovery.mjs` for the isolated provider crash cases. Review unresolved failures before a merge. Follow [release checks](../../docs/releases.md#qualify-a-deployment) for a separately authorized rollout.
 
+CI pulls its Docker Official Images (the Postgres and Redis service containers, `node:24-trixie-slim` and `postgres:16-alpine`) anonymously from `mirror.gcr.io/library/` with the same tags, because Docker Hub can refuse anonymous pulls from GitHub-hosted runners. The image build jobs pull the base image from the mirror and tag it locally, so the root `Dockerfile` keeps `FROM node:24-trixie-slim`. A job that fails at image pull is a registry problem, not a test failure.
+
 ## Local verify
 
 For focused canvas-save work, run the queue, draft-state, API, and dirty-revision tests from `packages/ui` with no more than three workers, then lint the changed UI files. The local browser scenarios are in the separate run workspace and require a running test server; do not treat an unrun script as execution evidence.
