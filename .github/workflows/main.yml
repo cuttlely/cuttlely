@@ -154,7 +154,7 @@ jobs:
             GIT_TERMINAL_PROMPT: '0'
         services:
             postgres:
-                image: postgres:16
+                image: mirror.gcr.io/library/postgres:16
                 env:
                     POSTGRES_PASSWORD: postgres
                 ports:
@@ -303,7 +303,7 @@ jobs:
         # connect to 127.0.0.1:5432 as postgres and skip without PGPASSWORD.
         services:
             postgres:
-                image: postgres:16
+                image: mirror.gcr.io/library/postgres:16
                 env:
                     POSTGRES_PASSWORD: postgres
                 ports:
@@ -473,7 +473,7 @@ jobs:
             PUPPETEER_SKIP_DOWNLOAD: true
         services:
             postgres:
-                image: postgres:${{ matrix.postgres }}
+                image: mirror.gcr.io/library/postgres:${{ matrix.postgres }}
                 env:
                     POSTGRES_PASSWORD: postgres
                 ports:
@@ -600,7 +600,7 @@ jobs:
             PUPPETEER_SKIP_DOWNLOAD: true
         services:
             redis:
-                image: redis:7-alpine
+                image: mirror.gcr.io/library/redis:7-alpine
                 ports:
                     - 6379:6379
                 options: >-
