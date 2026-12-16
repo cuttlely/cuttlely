@@ -9,6 +9,7 @@ import {
     prepareVersionHistory,
     getVersion,
     listVersions,
+    liveVersionSha,
     recordFlowVersion,
     resetForTests,
     selectVersionHistory,
@@ -158,7 +159,8 @@ postgres('transactional publication history', () => {
         await source.transaction(async (tx: any) => {
             await expect(stageFlowPublication(tx, flow, hash(flow.flowData + ' '))).rejects.toThrow(/draft hash/)
             await expect(stage(tx, variant({ credential: 'synthetic' }))).rejects.toThrow(/candidate/)
-            await expect(stage(tx, variant({ selected: false }))).rejects.toThrow(/exact publication/)
+            await expect(stage(tx, variant({ selected: 'false' }))).rejects.toThrow(/Studio flags/)
+            await expect(stage(tx, variant({ nodePack: 'fixture' }))).rejects.toThrow(/exact publication/)
             await expect(stage(tx, { ...flow, name: 'sk-' + 'a'.repeat(18) })).rejects.toThrow(/secret-shaped/)
             await expect(stage(tx, variant({ inputs: { password: 'synthetic' } }))).rejects.toThrow(/secret-shaped/)
             await expect(stage(tx, variant({ title: 'ctu_' + 'a'.repeat(24) }))).rejects.toThrow(/secret-shaped/)
@@ -208,6 +210,30 @@ postgres('transactional publication history', () => {
         expect(JSON.parse((await getVersion(flow, live.sha))!.flowData)).toStrictEqual(canvas)
         await expect(source.transaction(stage)).rejects.toThrow(/new history revision/)
         expect(await count()).toBe(before + 1)
+    })
+
+    test('verified Studio flags survive refresh, full recovery and an ordinary subsequent save', async () => {
+        const edited = JSON.parse(flow.flowData)
+        Object.assign(edited.nodes[0], { selected: false, dragging: true })
+        edited.nodes[0].data.selected = true
+        Object.assign(edited.nodes[1], { selected: true, dragging: false })
+        edited.nodes[1].data.selected = false
+        edited.edges[0].selected = false
+        const candidate = { ...flow, id: '78b73791-bb02-4280-8481-38e418f3e4fb', flowData: JSON.stringify(edited) }
+        const staged = await source.transaction((tx: any) => stage(tx, candidate))
+        await staged.refreshAfterCommit()
+        expect(JSON.parse((await getVersion(candidate, staged.sha))!.flowData)).toStrictEqual(edited)
+        resetForTests()
+        process.env.CUTTLELY_VERSIONS_DIR = path.join(root, 'studio-recovery')
+        await selectVersionHistory(source)
+        expect(await liveVersionSha(candidate, (await listVersions(candidate.id)).versions)).toBe(staged.sha)
+        expect(JSON.parse((await getVersion(candidate, staged.sha))!.flowData)).toStrictEqual(edited)
+        await expect(source.transaction((tx: any) => stage(tx, candidate))).rejects.toThrow(/new history revision/)
+        const next = { ...candidate, name: 'Ordinary save after publication' }
+        const saved = await recordFlowVersion(next)
+        expect(saved).toBeTruthy()
+        expect(JSON.parse((await getVersion(next, saved!))!.flowData)).toStrictEqual(canvas)
+        expect(JSON.parse((await getVersion(next, staged.sha))!.flowData)).toStrictEqual(edited)
     })
 
     test('competing identical first writes serialize with ordinary history and produce just one new commit', async () => {

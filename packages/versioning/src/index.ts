@@ -288,7 +288,8 @@ async function writeFlowRevision(repo: VersionStore, flow: VersionedFlow, option
     const lookup = options.lookupCredentials || credentialNames
     const names = await lookup(flow.flowData, flow.workspaceId)
     const files: FlowFiles = serializeFlow({ id: flow.id, name: flow.name, type: flow.type, category: flow.category }, flow.flowData, {
-        credentialRef: (id) => names.get(id)
+        credentialRef: (id) => names.get(id),
+        preserveStudioFlags: strict
     })
     const hits = scanForSecrets(files)
     if (hits.length) {
