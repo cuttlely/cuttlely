@@ -1321,14 +1321,16 @@ const AgentflowCanvas = () => {
 
     if (cliPreview && !loadingCanvas) {
         return (
-            <CliDraftPreview
-                name={getSpecificChatflowApi.data.name}
-                nodes={nodes || []}
-                edges={edges || []}
-                nodeTypes={nodeTypes}
-                onBack={() => navigate('/agentflows')}
-                onRefresh={() => navigate(0)}
-            />
+            <flowContext.Provider value={{ readOnly: true }}>
+                <CliDraftPreview
+                    name={getSpecificChatflowApi.data.name}
+                    nodes={nodes || []}
+                    edges={edges || []}
+                    nodeTypes={nodeTypes}
+                    onBack={() => navigate('/agentflows')}
+                    onRefresh={() => navigate(0)}
+                />
+            </flowContext.Provider>
         )
     }
 

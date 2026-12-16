@@ -7,7 +7,6 @@ import ReactFlow from 'reactflow'
 import CliDraftPreview, { isCliDraftPreview } from './CliDraftPreview'
 
 jest.mock('reactflow', () => ({ __esModule: true, default: jest.fn(() => null), Background: () => null, Controls: () => null }))
-jest.mock('@/store/context/ReactFlowContext', () => ({ flowContext: require('react').createContext({}) }))
 
 test('only the saved, current Agentflow with the explicit server marker gets a preview', () => {
     const flow = { id: 'one', type: 'AGENTFLOW', cliUnpublished: true }
