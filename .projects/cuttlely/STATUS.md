@@ -1,3 +1,7 @@
+## Browser sign-in for the CLI
+
+The source build pairs a terminal with a signed-in Studio user in one workspace. The published 2.4.0 packages still require scoped keys. Keep both paths in the [connection guide](../../docs/how-to/connect-cli.md). A browser session covers selected private projects for eight hours. Draft editing requires explicit consent. Project creation, execution, evaluation and publication remain separate. Test permission loss, revocation and role boundaries as well as the successful pairing flow. Live identity-provider and Windows credential storage checks remain outstanding.
+
 ## Studio JSON authoring
 
 [2.4.0](https://github.com/cuttlely/cuttlely/releases/tag/v2.4.0) was published from `864daa9e` after [release preparation](https://github.com/cuttlely/cuttlely/actions/runs/49863947757/attempts/2) and [staged image checks](https://github.com/cuttlely/cuttlely/actions/runs/49891272282). Both npm packages resolved to 2.4.0. A clean npm CLI install generated and validated the three examples in the [primer](../../docs/how-to/cli-primer.md). The website replay shows local validation output. It makes no workspace requests.

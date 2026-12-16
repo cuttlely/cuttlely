@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
-version = '2.4.0'
+version = '2.5.0'
 site = Path(__file__).resolve().parents[1]
 base = f'cuttlely-cli-primer-{version}'
 archive = site / 'public' / 'downloads' / f'{base}.zip'
@@ -73,7 +73,10 @@ Open [AGENTS.md](AGENTS.md) in your coding assistant and give it this task.
 
 Local checks confirm structure. Testing the answer, credentials and data requires
 an authorized workspace. [Connect to your server](https://cuttlely.com/docs/how-to/connect-cli/)
-with a scoped access key for CLI {version}. Keep secrets outside this folder and out
+using your Studio account. With a compatible server and scoped access-key enforcement on,
+run `npx --yes cuttlely@{version} login --server https://studio.example.com` with your own origin.
+Approve one private project for reading. Check `npx --yes cuttlely@{version} whoami` and revoke
+access with `npx --yes cuttlely@{version} logout`. Keep secrets outside this folder and out
 of prompts. Follow the [Studio project guide](https://cuttlely.com/docs/how-to/developer-cli/)
 to choose approved components and save a private draft. Publishing needs separate approval.
 """

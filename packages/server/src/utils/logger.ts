@@ -267,10 +267,12 @@ function requestPath(url: string): string {
     return queryAt === -1 ? beforeHash : beforeHash.slice(0, queryAt)
 }
 
-/** First-run setup and owner routes. Their logs keep method, path, and status only. */
+/** First-run setup, CLI pairing and owner routes. Their logs keep method, path, and status only. */
 function isFirstRunSetupLog(url: string): boolean {
     const path = requestPath(url).replace(/\/+$/, '') || '/'
     const lower = path.toLowerCase()
+    if (['/cli-login', '/api/v1/apikey/cli-options', '/api/v1/apikey/cli-approve', '/api/v1/verify/apikey/cli-session'].includes(lower))
+        return true
     if (lower === '/api/v1/account/register') return true
     if (lower === '/organization-setup' || lower === '/server-setup' || lower === '/setup') return true
     return lower === '/api/v1/server-setup' || lower.startsWith('/api/v1/server-setup/')

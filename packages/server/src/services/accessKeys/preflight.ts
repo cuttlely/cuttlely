@@ -10,6 +10,7 @@ import { normalizeApiPath } from '../../identity/apiGate'
 import { authenticateRequest, authorizeFlowKey, flowOperation } from './authorization'
 import { accessData } from './data'
 import { callerPolicyAllows } from './policy'
+import { cliSessionPath } from './cliBoundary'
 import { externalAgentHeaders } from '../../utils/externalAgentAuth'
 import { RateLimiterManager } from '../../utils/rateLimit'
 
@@ -27,6 +28,11 @@ export const accessKeyPreflight: RequestHandler = (req, _res, next) => {
         return next()
     void (async () => {
         const token = bearerApiKey(req.headers.authorization)
+        if (token.startsWith('ctu_cli_')) {
+            requireAccessRollout()
+            if (!cliSessionPath(req.method, path) || req.headers.cookie || req.headers.origin)
+                throw new AccessKeyPolicyError('Use a CLI session only for approved project operations.')
+        }
         if (accessRollout() !== 'on') {
             if (/^ctu_(live|test)_[0-9a-f]{16}_[A-Za-z0-9_-]{43}$/.test(token)) requireAccessRollout()
             return // off/shadow retain established compatibility gates

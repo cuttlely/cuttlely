@@ -1,8 +1,10 @@
 # Your first Cuttlely CLI project
 
-[Download the CLI primer ZIP](https://cuttlely.com/downloads/cuttlely-cli-primer-2.4.0.zip) · Version 2.4.0
+[Download the CLI primer ZIP](https://cuttlely.com/downloads/cuttlely-cli-primer-2.5.0.zip) · Version 2.5.0
 
 Open the extracted folder in your editor. You can try the examples with Node.js 20 or later, without Docker, a server or a model key. The first `npx` command downloads the CLI from npm.
+
+Using CLI 2.4.0? [Download the previous ZIP](https://cuttlely.com/downloads/cuttlely-cli-primer-2.4.0.zip) and use the commands in its README. Browser sign-in requires 2.5.0 or later on both the CLI and server.
 
 ## Pick an example
 
@@ -17,7 +19,7 @@ Each project stands alone. The `schemas` folder gives your editor and coding age
 Prefer to start in your terminal? Generate the same guide, examples and schemas in a new folder.
 
 ```sh
-npx --yes cuttlely@2.4.0 project setup --out studio
+npx --yes cuttlely@2.5.0 project setup --out studio
 cd studio
 ```
 
@@ -26,8 +28,8 @@ cd studio
 From the folder containing `AGENTS.md`, run these commands.
 
 ```sh
-npx --yes cuttlely@2.4.0 project validate examples/harness.json
-npx --yes cuttlely@2.4.0 project inspect examples/harness.json
+npx --yes cuttlely@2.5.0 project validate examples/harness.json
+npx --yes cuttlely@2.5.0 project inspect examples/harness.json
 ```
 
 Validation reports five nodes and four connections. Inspection lists their IDs and names. The homepage demo runs the installed CLI inside `examples`, so the filenames there are shorter.
@@ -39,9 +41,9 @@ Validation reports five nodes and four connections. Inspection lists their IDs a
 In the extracted folder, try the included practice patch. It asks the planner to clarify a missing goal or deadline before suggesting a schedule.
 
 ```sh
-npx --yes cuttlely@2.4.0 project patch examples/chatflow.json --patch clarify.json --out planner.json
-npx --yes cuttlely@2.4.0 project validate planner.json
-npx --yes cuttlely@2.4.0 project diff examples/chatflow.json planner.json
+npx --yes cuttlely@2.5.0 project patch examples/chatflow.json --patch clarify.json --out planner.json
+npx --yes cuttlely@2.5.0 project validate planner.json
+npx --yes cuttlely@2.5.0 project diff examples/chatflow.json planner.json
 ```
 
 Look for one change at `/nodes/2/data/inputs/systemMessagePrompt`. The original example stays intact. If you generated the starter with `project setup`, [write the patch yourself](./developer-cli.md#make-a-reviewable-change) or download the ZIP above.
@@ -55,8 +57,8 @@ Open the folder in your coding assistant and give it this task.
 Run the checks yourself to see what changed.
 
 ```sh
-npx --yes cuttlely@2.4.0 project validate examples/chatflow.json
-npx --yes cuttlely@2.4.0 project validate examples/dashflow.json
+npx --yes cuttlely@2.5.0 project validate examples/chatflow.json
+npx --yes cuttlely@2.5.0 project validate examples/dashflow.json
 ```
 
 Expect four Chatflow nodes and three connections, and four bound Dashflow cards. If a check fails, use the reported path to compare your edit with the corresponding schema. You can regenerate the examples in a separate directory to compare files.

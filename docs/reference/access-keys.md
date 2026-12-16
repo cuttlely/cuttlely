@@ -112,6 +112,8 @@ These operations grant no prediction, sharing, Studio publication or bulk import
 
 Choose **Configure CLI project access** in the key editor. Under **Advanced**, grant only the operations, exact targets and permissions the key needs. Project operations require a named key owner with current access and enforced scoped keys. Legacy keys and **All resources** cannot use them. Use the lowercase kind `chatflow`, `harness` or `dashflow`.
 
+For an interactive terminal on a build with [browser sign-in](../how-to/connect-cli.md#sign-in-with-your-studio-account), a workspace member can approve personal access to selected projects. The server checks membership, permissions, private targets and backing Harnesses. Each session lasts up to eight hours, with read access and optional draft writes. It cannot create keys, run projects, start checks or publish. Run `cuttlely logout` to revoke it. Use dedicated keys for unattended work.
+
 #### Create a private project
 
 Select one creation scope and exactly `project:read`, `project:write` and `project:check`. This enables `GET /api/v1/projects/:kind/catalog` and `POST /api/v1/projects/:kind/create` for the chosen kind. Creation requires PostgreSQL. No existing target is required.

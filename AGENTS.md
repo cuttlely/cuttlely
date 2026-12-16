@@ -22,6 +22,8 @@ Check the exact commit and the merge result. A draft, cancelled run, partial rep
 
 ## Authoring Studio JSON
 
+For interactive CLI work, see [workspace sign-in](./docs/how-to/connect-cli.md). If the CLI and server support login, the user approves specific projects in Studio. Confirm scope with `cuttlely whoami`. Never ask for a pairing code, browser session or key in chat. Keep separate scoped keys for automation and publishing.
+
 Use the [CLI agent guide](./packages/cli/AGENTS.md) and the matching schema for [Chatflows](./packages/cli/schemas/chatflow.schema.json), [Harnesses](./packages/cli/schemas/harness.schema.json) or [Dashflows](./packages/cli/schemas/dashflow.schema.json). Run `cuttlely project setup --out DIR` to copy a matching guide, schemas and examples into a new project. Check available ports with `project nodes` and run `project validate FILE` after edits. To [create a new target](./docs/how-to/developer-cli.md#create-a-project-from-scratch), use a dedicated kind-specific creator key. Select approved components with `project catalog`, generate editable JSON with `project init --catalog`, and save a private draft with `project create`. Persist the request UUID before writing. A lost response permits only an identical retry. Pass the creation receipt to `project test`. For an approved existing target, follow the [scoped project workflow](./docs/how-to/developer-cli.md#check-and-deploy-an-existing-project). Use `project discover` and `project plan` before writing. Diagnose failures from the matching receipt, review any local repair and test the new revision. Deployment requires explicit approval and a separate key.
 
 ## While working
