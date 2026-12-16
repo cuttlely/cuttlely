@@ -1,3 +1,9 @@
+## Studio JSON projects
+
+-   [Packaged agent instructions](../../packages/cli/AGENTS.md) link to `packages/cli/schemas/`. Run `node scripts/cli-project-schemas.mjs` after changing project schemas.
+-   From a built checkout, `node scripts/cli-node-catalog.mjs` regenerates the component catalog from Studio placement logic. Both generators support `--check`.
+-   `node --test scripts/cli-project-native.test.mjs` checks the examples against Studio and Native. `bash scripts/cli-install-smoke.sh` exercises the offline tarball from an empty directory.
+
 ## Dashflow draft save and recovery checks
 
 -   `packages/ui/src/views/dashflows/index.test.js` exercises a structured report in the sample, table and evidence drawer, including sorting before paging and searching across all stored rows. `presentation.test.js` covers rejected packets and column projections.
