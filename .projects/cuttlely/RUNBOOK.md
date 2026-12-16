@@ -67,7 +67,7 @@ pnpm verify --quick   # pre-push checks without a workspace build
 ```
 
 -   One concern per pull request, against `main`. Commit messages are one plain sentence describing the user-visible change, then a short body.
--   **Gate (D138).** Run focused tests before pushing. Only the documentation paths in CONTRIBUTING.md qualify for quick CI. Require a full report for code changes on the exact head you will merge. If the head moves, run it again.
+-   **Gate (D138).** Run focused tests before pushing. Only the website and documentation paths in CONTRIBUTING.md qualify for quick CI. Require a full report for code changes on the exact head you will merge. If the head moves, run it again.
 -   **Keep up with `main`.** If `main` moved while your pull request was open, merge `origin/main` into your branch and re-run the gate. Do not rewrite a pushed branch and do not force-push.
 -   **Merge.** Squash-merge, pinned to the head you verified: `gh pr merge <n> --squash --match-head-commit <sha>`.
 -   **Hooks stay on.** Do not use `git push --no-verify`. `CUTTLELY_SKIP_VERIFY=1` and `CUTTLELY_SKIP_HANDOFF_CHECK=1` exist for emergencies and never replace the gate.

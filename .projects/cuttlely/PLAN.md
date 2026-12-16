@@ -13,7 +13,7 @@ The 2.4.0 CLI shipped. Keep the following checks for future releases. [#700](htt
 
 ## Native pipeline acceptance
 
-1. Review the exact-head artifact and merge integration on a ready code PR. Compare a Markdown-only PR, a mixed change and a cancelled run against the [verification matrix](../../CONTRIBUTING.md#verify-before-a-pull-request).
+1. Review the exact-head artifact and merge integration on a ready code PR. Compare a website or documentation PR, a mixed change and a cancelled run against the [verification matrix](../../CONTRIBUTING.md#verify-before-a-pull-request).
 2. Confirm that the required status names still match branch rules. Compare time to feedback, queue time, elapsed time and total runner minutes against [the serial run](https://github.com/cuttlely/cuttlely/actions/runs/48999030225). Check the slowest shard and confirm that rerunning failed jobs preserves successful evidence within the run. Keep larger browser and compatibility suites advisory until their reliability and failure ownership are established.
 3. With release authorization, use a manual `ci-` image to rehearse digest promotion, registry pulls and rollback. Confirm stable tags remain unchanged. Qualify customer workloads separately in their authorized environments.
 

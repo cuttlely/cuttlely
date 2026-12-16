@@ -21,7 +21,7 @@ concurrency:
     # Superseded PR runs are cancelled; scheduled and manual runs on main never are.
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-    # A failed diff fails the gate. Only an exclusively Markdown diff qualifies for fast verification.
+    # A failed diff fails the gate. Only website and documentation changes qualify for quick verification.
     changes:
         if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
         runs-on: ubuntu-latest

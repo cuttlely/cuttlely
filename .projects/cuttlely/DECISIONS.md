@@ -574,6 +574,6 @@ Stage the image by digest with provenance and an SBOM. Exercise that digest befo
 
 ## D138. Parallel verification and local feedback
 
-Extends D137. The pre-push hook checks the handoff and runs `pnpm verify --quick`, including the secret scan. This avoids repeating slow runtime checks before every push. Only documentation Markdown at the root or under `docs/`, `i18n/` or `.projects/cuttlely/` qualifies for quick CI on both diffs. Code and uncertain changes need the full gate.
+Extends D137. The pre-push hook checks the handoff and runs `pnpm verify --quick`, including the secret scan. This avoids repeating slow runtime checks before every push. Quick CI covers the standalone website, documentation and translations under `website/`, `docs/` and `i18n/`, plus Markdown at the root or under `.projects/cuttlely/`. Both the PR head and merge diff must qualify. Build the website, check links and run the site tests. Any other path or ambiguous change requires full verification.
 
 Build the exact head once. Split the slow script tests across disposable runners with serial execution inside each group. Validate every stage and file assignment against the same commit, Node version and workflow run before accepting the combined report. Keep the merge build independent and release preparation serial. Local full verification remains available with `pnpm verify`.
