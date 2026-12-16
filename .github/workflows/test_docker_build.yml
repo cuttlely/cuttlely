@@ -52,12 +52,12 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-            - name: Cache Docker Official Images from ECR Public on the runner
+            - name: Pull the Node and Postgres images from the registry mirror
               run: |
-                  docker pull public.ecr.aws/docker/library/node:24-trixie-slim
-                  docker tag public.ecr.aws/docker/library/node:24-trixie-slim node:24-trixie-slim
-                  docker pull public.ecr.aws/docker/library/postgres:16-alpine
-                  docker tag public.ecr.aws/docker/library/postgres:16-alpine postgres:16-alpine
+                  docker pull mirror.gcr.io/library/node:24-trixie-slim
+                  docker tag mirror.gcr.io/library/node:24-trixie-slim node:24-trixie-slim
+                  docker pull mirror.gcr.io/library/postgres:16-alpine
+                  docker tag mirror.gcr.io/library/postgres:16-alpine postgres:16-alpine
             - run: docker build --no-cache -t cuttlely .
             - name: Verify cached nodes on a read-only installation under an arbitrary UID
               run: docker run --rm --network none --read-only --user 12345:0 --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=64m --entrypoint node cuttlely scripts/build-node-manifests.mjs --check
@@ -101,10 +101,6 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-            - name: Cache Docker Official Images from ECR Public on the runner
-              run: |
-                  docker pull public.ecr.aws/docker/library/node:24-trixie-slim
-                  docker tag public.ecr.aws/docker/library/node:24-trixie-slim node:24-trixie-slim
             - run: docker build -f docker/ci/sqlite3-source-build.Dockerfile .
 
     published-install:

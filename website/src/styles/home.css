@@ -85,12 +85,12 @@ main:has(.home-intro) .content-panel:has(.home-intro) {
 }
 .primer-link {
     margin-block: 1rem 1.2rem;
-    font-size: .91rem;
+    font-size: 0.91rem;
     color: var(--sl-color-gray-3);
 }
 .primer-link a {
     display: inline-block;
-    margin-right: .65rem;
+    margin-right: 0.65rem;
     font-weight: 650;
 }
 .home-renewals {

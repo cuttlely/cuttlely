@@ -1,4 +1,3 @@
-
 const root = document.querySelector('.cli')
 const controls = root.querySelector('.controls')
 const buttons = [...controls.querySelectorAll('button[aria-pressed]')]
@@ -29,12 +28,20 @@ function start() {
         else show(current + 1)
     }, 4600)
 }
-buttons.forEach((button, i) => button.onclick = () => { pause(); show(i) })
+buttons.forEach(
+    (button, i) =>
+        (button.onclick = () => {
+            pause()
+            show(i)
+        })
+)
 play.onclick = () => {
     if (timer !== undefined) return pause()
     if (current === frames.length - 1) show(0)
     start()
 }
 controls.hidden = false
-motion.addEventListener('change', () => { if (motion.matches) pause() })
+motion.addEventListener('change', () => {
+    if (motion.matches) pause()
+})
 if (!motion.matches) start()
