@@ -30,6 +30,8 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
         // Import & verify lists credentials and runs saved queries. It stays a signed-in action, including
         // for a legacy key, the same way a draft check is not a scoped management operation.
         if (root === 'import-verify') throw new AppError(403, 'Sign in to import and verify a flow.')
+        const draftWrite = req.method === 'PUT' && /^\/flow-drafts\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\/cli-draft$/i.test(req.path)
+        if (draftWrite && key.accessPolicy?.legacy) throw new AccessKeyPolicyError('Draft authoring requires a scoped access key.')
         if (accessRollout() !== 'on') {
             if (!key.accessPolicy?.legacy) throw new AppError(503, 'Scoped access keys require INBOUND_ACCESS_V2=on.')
             if (root === 'dashflows') throw new AppError(403, 'Sign in to your team to use Dashflows.')
@@ -44,6 +46,7 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
         const preview = req.method === 'POST' && /^\/flow-drafts\/[0-9a-f-]{36}\/plan$/.test(route)
         const registered =
             preview ||
+            draftWrite ||
             [
                 /^(GET|PUT|DELETE) \/chatflows\/[0-9a-f-]{36}$/,
                 /^GET \/chatflows\/has-changed\/[0-9a-f-]{36}\/[^/]+$/,
@@ -64,7 +67,7 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
                 /^POST \/dashflows\/[^/]+\/refresh$/,
                 /^POST \/dashflows\/[^/]+\/accounts\/[^/]+\/report$/
             ].some((pattern) => pattern.test(method + ' ' + route))
-        if (!preview && !key.accessPolicy?.legacy && ['chatflows', 'flow-drafts', 'flow-versions'].includes(root))
+        if (!preview && !draftWrite && !key.accessPolicy?.legacy && ['chatflows', 'flow-drafts', 'flow-versions'].includes(root))
             assertSafeManagementWrite(root, req.method, parts, req.body)
         if ((!key.accessPolicy?.legacy || root === 'dashflows') && !registered)
             throw new AccessKeyPolicyError(
@@ -72,7 +75,7 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
             )
 
         if (root === 'harnesses' && parts[4] === 'diagnostics') throw new AppError(403, 'Harness diagnostics require a signed-in author.')
-        let operation: Operation = read || preview ? 'api:read' : 'api:write'
+        let operation: Operation = draftWrite ? 'draft:write' : read || preview ? 'api:read' : 'api:write'
         let resource
         const harnessIds: Record<string, string> = {}
         const data = await accessData()
@@ -90,6 +93,8 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
             if (id && /^[0-9a-f-]{36}$/.test(id)) {
                 const flow = await data.getRepository(ChatFlow).findOneBy({ id, workspaceId: key.workspaceId })
                 if (!flow) throw new AppError(404, 'Resource not found.')
+                if (draftWrite && (flow.type !== 'AGENTFLOW' || flow.apiAccessMode !== 'private' || flow.isPublic))
+                    throw new AccessKeyPolicyError('Draft authoring requires a private Agentflow.')
                 resource = flowResource(flow)
                 // Keep downstream lead middleware on the same canonical id the grant used.
                 if (root === 'leads' && req.body && typeof req.body.chatflowid === 'string') req.body.chatflowid = flow.id

@@ -127,6 +127,8 @@ async function checkKey(
     if (key.workspaceId !== workspaceId) throw new AccessKeyAuthenticationError()
     const policy = key.accessPolicy ? readPolicy(key.accessPolicy) : undefined
     if (!policy) throw new AccessKeyPolicyError('Access policy unavailable. Run database migrations.')
+    if (operation === 'draft:write' && (policy.legacy || policy.allResources || !key.ownerUserId || resource?.resourceType !== 'AGENTFLOW'))
+        throw new AccessKeyPolicyError('Draft authoring requires a scoped key with a current owner and an explicit Agentflow grant.')
     const requestedResource = resource
     // Compatibility belongs to the refreshed policy, never to an earlier request snapshot.
     if (legacyManagement && policy.legacy && ['api:read', 'api:write'].includes(operation)) resource = undefined

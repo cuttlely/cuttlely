@@ -656,7 +656,7 @@ describe('publishing', () => {
         expect(updates).toEqual([
             [
                 ['chatflowId', 'draftFlowData'],
-                ['draftBaseHash', 'draftFlowData', 'draftUpdatedBy', 'draftUpdatedDate', 'importVerify']
+                ['draftBaseHash', 'draftFlowData', 'draftGeneration', 'draftUpdatedBy', 'draftUpdatedDate', 'importVerify']
             ],
             [['chatflowId'], ['liveSha', 'publishedDate']]
         ])
@@ -1431,6 +1431,7 @@ describe('a passing test set before Publish', () => {
         expect(rows[0].publishGateThreshold).toBe(100)
         const settingsWrite = fakeRepo.update.mock.calls.find((call) => call[1]?.publishGate === true)
         expect(settingsWrite?.[1]).toEqual({
+            draftGeneration: expect.any(Function),
             publishGate: true,
             publishGateDatasetId: 'ds-1',
             publishGateEvaluatorIds: JSON.stringify(['ev-1']),

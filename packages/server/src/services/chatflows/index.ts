@@ -26,6 +26,7 @@ import { OSS_PRODUCT_ID } from '../../identity/ossPlatform'
 import { getWorkspaceSearchOptions } from '../../identity/workspaceScope'
 import { AppError } from '../../errors/appError'
 import { publicChatbotDisplayConfig } from '../../utils/sanitizeFlowData'
+import { newLiveFlow, withoutFlowRevision } from '../../utils/flowRevision'
 import { getErrorMessage } from '../../errors/utils'
 import { ScheduleBeat } from '../../schedule/ScheduleBeat'
 import documentStoreService from '../../services/documentstore'
@@ -490,23 +491,25 @@ const saveChatflow = async (
         // step 1 - save with empty flowData
         const incomingFlowData = newChatFlow.flowData
         newChatFlow.flowData = JSON.stringify({})
-        const chatflow = appServer.AppDataSource.getRepository(ChatFlow).create(newChatFlow)
+        const chatflow = appServer.AppDataSource.getRepository(ChatFlow).create(newLiveFlow(newChatFlow))
         const step1Results = newChatFlow.apikeyid
             ? await saveLegacyBoundFlow(appServer.AppDataSource, chatflow)
             : await appServer.AppDataSource.getRepository(ChatFlow).save(chatflow)
 
         // step 2 - convert base64 to file paths and update the chatflow
-        step1Results.flowData = stampNodePack(
+        const created = withoutFlowRevision(step1Results)
+        created.flowData = stampNodePack(
             await updateFlowDataWithFilePaths(step1Results.id, incomingFlowData, orgId, workspaceId, subscriptionId, usageCacheManager)
         )
-        await _checkAndUpdateDocumentStoreUsage(step1Results, newChatFlow.workspaceId)
-        dbResponse = await saveFlowPreservingAccess(appServer.AppDataSource, step1Results, step1Results)
+        await _checkAndUpdateDocumentStoreUsage(created, newChatFlow.workspaceId)
+        dbResponse = await saveFlowPreservingAccess(appServer.AppDataSource, created, created)
     } else {
-        const chatflow = appServer.AppDataSource.getRepository(ChatFlow).create(newChatFlow)
+        const chatflow = appServer.AppDataSource.getRepository(ChatFlow).create(newLiveFlow(newChatFlow))
         dbResponse = newChatFlow.apikeyid
             ? await saveLegacyBoundFlow(appServer.AppDataSource, chatflow)
             : await appServer.AppDataSource.getRepository(ChatFlow).save(chatflow)
     }
+    dbResponse = withoutFlowRevision(dbResponse)
     // A taken harness name is refused before this insert. If the sync still fails, the new row is removed
     // before history or telemetry, so the caller does not keep a canvas for another team's harness.
     await keepHarnessCanvas(dbResponse, record?.caller, () => deleteChatflowRow(dbResponse.id), skipHarnessSync)
@@ -785,6 +788,8 @@ const updateChatflow = async (
     options: UpdateChatflowOptions = {}
 ): Promise<any> => {
     const appServer = getRunningExpressApp()
+    chatflow = withoutFlowRevision(chatflow)
+    updateChatFlow = withoutFlowRevision(updateChatFlow)
     if (updateChatFlow.apiAccessMode !== undefined && !['public', 'private'].includes(updateChatFlow.apiAccessMode || ''))
         throw new AppError(400, 'Invalid API access mode.')
     if (updateChatFlow.apikeyid && updateChatFlow.apikeyid !== chatflow.apikeyid && updateChatFlow.apiAccessMode === undefined)
@@ -875,6 +880,7 @@ const updateChatflow = async (
         if (conditional) await restoreDocumentStoreUsage(chatflow.id, workspaceId)
         throw error
     }
+    dbResponse = withoutFlowRevision(dbResponse)
     // The name was checked before the write. If the sync still fails, this puts the stored row back.
     await keepHarnessCanvas(
         dbResponse,

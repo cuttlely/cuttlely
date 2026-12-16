@@ -470,7 +470,8 @@ describe('identity postgres schema', () => {
                     'HarnessRequestWindows1801500000000',
                     'AddDashDatasetVersion1801600000000',
                     'AddServerTrafficHour1801700000000',
-                    'AddDashUpload1801800000000'
+                    'AddDashUpload1801800000000',
+                    'AddFlowGenerations1801900000000'
                 ]
             )
             assert.equal((await dataSource.runMigrations()).length, 0)
@@ -594,7 +595,8 @@ describe('identity mariadb schema', () => {
                     'AddImportVerify1801400000000',
                     'AddDashDatasetVersion1801600000000',
                     'AddServerTrafficHour1801700000000',
-                    'AddDashUpload1801800000000'
+                    'AddDashUpload1801800000000',
+                    'AddFlowGenerations1801900000000'
                 ]
             )
             assert.equal((await dataSource.runMigrations()).length, 0)
@@ -797,7 +799,8 @@ describe('identity mysql 8 schema', () => {
                     'AddImportVerify1801400000000',
                     'AddDashDatasetVersion1801600000000',
                     'AddServerTrafficHour1801700000000',
-                    'AddDashUpload1801800000000'
+                    'AddDashUpload1801800000000',
+                    'AddFlowGenerations1801900000000'
                 ]
             )
             assert.equal((await dataSource.runMigrations()).length, 0)
@@ -867,7 +870,8 @@ describe('identity sqlite upgrade', () => {
                     'AddImportVerify1801400000000',
                     'AddDashDatasetVersion1801600000000',
                     'AddServerTrafficHour1801700000000',
-                    'AddDashUpload1801800000000'
+                    'AddDashUpload1801800000000',
+                    'AddFlowGenerations1801900000000'
                 ]
             )
             assert.equal((await dataSource.runMigrations()).length, 0)

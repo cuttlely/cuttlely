@@ -274,6 +274,40 @@ beforeEach(() => {
 // ─── saveChatflow ─────────────────────────────────────────────────────────────
 
 describe('saveChatflow', () => {
+    it('assigns a fresh private incarnation on each creation, including a reused promotion ID', async () => {
+        const supplied = { liveGeneration: 70, liveIncarnation: 'from-client', draftGeneration: 99 }
+        const stored: any[] = []
+        mockRepo.save.mockImplementation(async (row) => {
+            stored.push({ ...row })
+            return { ...row, liveGeneration: 1 }
+        })
+        for (let i = 0; i < 2; i++) {
+            const result = await chatflowsService.saveChatflow(makeChatflow(supplied) as any, 'org-1', 'ws-1', 'sub-1', {} as any)
+            expect(result.id).toBe('flow-1')
+            for (const field of Object.keys(supplied)) {
+                expect(result).not.toHaveProperty(field)
+                expect((flowVersionsService.recordFlowVersion as jest.Mock).mock.calls[i][0]).not.toHaveProperty(field)
+            }
+            expect(stored[i].liveIncarnation).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/)
+            expect(stored[i]).not.toHaveProperty('liveGeneration')
+            expect(stored[i]).not.toHaveProperty('draftGeneration')
+        }
+        expect(stored[0].liveIncarnation).not.toBe(stored[1].liveIncarnation)
+    })
+
+    it('keeps the generated insert fields out of the second write for uploaded files', async () => {
+        mockContainsBase64File.mockReturnValue(true)
+        mockRepo.save.mockImplementationOnce(async (row) => ({ ...row, liveGeneration: 1 }))
+        mockRepo.findOneBy.mockResolvedValue(makeChatflow())
+        mockRepo.findOneByOrFail.mockResolvedValue(makeChatflow())
+        const result = await chatflowsService.saveChatflow(makeChatflow() as any, 'org-1', 'ws-1', 'sub-1', {} as any)
+        expect(mockRepo.save.mock.calls[0][0].liveIncarnation).toMatch(/^[a-f0-9-]{36}$/)
+        for (const field of ['liveGeneration', 'liveIncarnation']) {
+            expect(mockRepo.update.mock.calls[0][1]).not.toHaveProperty(field)
+            expect(result).not.toHaveProperty(field)
+        }
+    })
+
     it('saves and returns the chatflow', async () => {
         const newFlow = makeChatflow({ type: EnumChatflowType.AGENTFLOW })
         const saved = makeChatflow()
@@ -518,6 +552,16 @@ describe('saveChatflow', () => {
 
 describe('updateChatflow', () => {
     const existingFlow = makeChatflow()
+
+    it('keeps revision fields out of the Live update patch and response', async () => {
+        const supplied = { liveGeneration: 70, liveIncarnation: 'from-client', draftGeneration: 99 }
+        mockRepo.findOneByOrFail.mockResolvedValue(makeChatflow(supplied))
+        const result = await chatflowsService.updateChatflow(existingFlow as any, { ...supplied } as any, 'org-1', 'ws-1', 'sub-1')
+        for (const field of Object.keys(supplied)) {
+            expect(mockRepo.update.mock.calls[0][1]).not.toHaveProperty(field)
+            expect(result).not.toHaveProperty(field)
+        }
+    })
 
     it('saves and returns the merged chatflow', async () => {
         const updates = makeChatflow({ flowData: makeScheduleFlowData() })

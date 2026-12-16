@@ -1,4 +1,6 @@
-import { previewCanvas } from '../../services/flow-drafts/plan'
+import { recordDraftWrite } from '../../services/accessKeys/audit'
+import { recheckDraftWrite } from '../../services/accessKeys/draftWrite'
+import { applyCanvas, previewCanvas, readDraftRequest } from '../../services/flow-drafts/plan'
 import { tryOwnerFor } from '../../utils/tryOwner'
 import { NextFunction, Request, Response } from 'express'
 import { accessContext, completeAccessKeyAdmission } from '../../services/accessKeys/authorization'
@@ -6,7 +8,7 @@ import { StatusCodes } from 'http-status-codes'
 import { AppError } from '../../errors/appError'
 import { ChatFlow } from '../../database/entities/ChatFlow'
 import chatflowsService, { validateReferencedHarnesses } from '../../services/chatflows'
-import flowDraftsService, { draftNodeRegistry, getState, redactDraftStatus } from '../../services/flow-drafts'
+import flowDraftsService, { draftNodeRegistry, portableSnapshot, redactDraftStatus } from '../../services/flow-drafts'
 import { DraftChangedError } from '../../services/flow-drafts/draftChanged'
 import flowCheckService from '../../services/flow-check'
 import { listQuestionHistory } from '../../services/flow-check/history'
@@ -58,11 +60,45 @@ const planDraft = async (req: Request, res: Response, next: NextFunction) => {
             throw new AppError(403, 'Use a scoped resource key for a canvas plan.')
         if (!req.body || Object.keys(req.body).length !== 1 || typeof req.body.flowData !== 'string')
             throw new AppError(400, 'Supply only flowData.')
-        const flow = await flowFor(req, 'view')
-        const state = await getState(flow.id)
+        const target = await flowFor(req, 'view')
+        const { flow, state } = await portableSnapshot(target.workspaceId, target.id)
         res.set('Cache-Control', 'no-store')
         return res.json(previewCanvas(flow, state, req.body.flowData, draftNodeRegistry()))
     } catch (error) {
+        next(error)
+    }
+}
+
+const applyDraft = async (req: Request, res: Response, next: NextFunction) => {
+    const flowId = req.params.chatflowId
+    const admission = accessContext(req)
+    if (
+        !admission?.routeAdmission ||
+        admission.routeAdmission.operation !== 'draft:write' ||
+        admission.key.accessPolicy?.legacy ||
+        req.user?.id ||
+        !req.user?.activeWorkspaceId ||
+        req.user.activeWorkspaceId !== admission.key.workspaceId
+    )
+        return next(new AppError(403, 'Use an authorized draft writer key.'))
+    res.set('Cache-Control', 'no-store')
+    try {
+        const input = readDraftRequest(req.body)
+        await completeAccessKeyAdmission(req, ['agentflows:update'])
+        const result = await applyCanvas(admission.key.workspaceId, flowId, input, draftNodeRegistry(), (manager, flow) =>
+            recheckDraftWrite(req, manager, flow)
+        )
+        await recordDraftWrite(req, { flowId, outcome: 'applied', liveRevision: result.liveRevision, draftHash: result.draftHash }).catch(
+            () => undefined
+        )
+        return res.json(result)
+    } catch (error) {
+        await recordDraftWrite(req, {
+            flowId,
+            outcome: 'refused',
+            liveRevision: req.body?.expectedLiveRevision,
+            draftHash: req.body?.expectedDraftHash
+        }).catch(() => undefined)
         next(error)
     }
 }
@@ -437,6 +473,7 @@ const stopCheck = async (req: Request, res: Response, next: NextFunction) => {
 }
 
 export default {
+    applyDraft,
     planDraft,
     getCheckSetup,
     getCheckHistory,

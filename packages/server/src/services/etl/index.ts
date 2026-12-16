@@ -10,6 +10,7 @@ import { getErrorMessage } from '../../errors/utils'
 import { ChatFlow, EnumChatflowType } from '../../database/entities/ChatFlow'
 import { Workspace } from '../../database/entities/identity'
 import { getRunningExpressApp } from '../../utils/getRunningExpressApp'
+import { newLiveFlow, withoutFlowRevision } from '../../utils/flowRevision'
 import { databaseEntities } from '../../utils'
 import logger from '../../utils/logger'
 import { userFacingError } from './userFacingError'
@@ -211,15 +212,17 @@ const importSample = (sampleId: string, workspaceId?: string) =>
         const repo = getRunningExpressApp().AppDataSource.getRepository(ChatFlow)
         let name = sample.name
         for (let n = 2; await api.getPipelineByName(name, workspaceId); n += 1) name = `${sample.name} ${n}`
-        const chatflow = repo.create({
-            name,
-            flowData: sample.flowData,
-            type: EnumChatflowType.ETL,
-            deployed: false,
-            isPublic: false,
-            workspaceId
-        })
-        const saved = await repo.save(chatflow)
+        const chatflow = repo.create(
+            newLiveFlow({
+                name,
+                flowData: sample.flowData,
+                type: EnumChatflowType.ETL,
+                deployed: false,
+                isPublic: false,
+                workspaceId
+            })
+        )
+        const saved = withoutFlowRevision(await repo.save(chatflow))
         const recorded = flowVersionsService.recordFlowVersion(saved)
         if (flowVersionsService.usesPostgresHistory()) await recorded
         await syncPipelineFromFlow(saved)

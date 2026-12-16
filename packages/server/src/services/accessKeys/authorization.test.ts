@@ -1236,3 +1236,53 @@ it('answers 503 when Dash Flows storage is mid-move, without charging', async ()
     expect(mockOpenDashStore).toHaveBeenCalled()
     expect(mockConsume).not.toHaveBeenCalled()
 })
+
+it('admits draft:write only for the exact private Agentflow on the dedicated PUT and charges once', async () => {
+    const target = { ...flow, type: 'AGENTFLOW', isPublic: false }
+    mockFlows.set(FLOW, target)
+    mockOwnerPermissions = ['agentflows:update']
+    const actor = { ...key({ scopes: ['draft:write'] }), ownerUserId: 'owner', permissions: ['agentflows:update'] }
+    mockKeys.set('fixture-token', actor)
+    const app = express()
+    app.use('/api/v1', accessKeyRouteGuard, admitAccessKey, (request, response) =>
+        response.json({ operation: accessContext(request)?.routeAdmission?.operation })
+    )
+    app.use((error: any, _req: Request, res: express.Response, _next: express.NextFunction) =>
+        res.status(error.statusCode || 500).json({ message: error.message })
+    )
+    const root = '/api/v1/flow-drafts/' + FLOW
+    const write = (path = root + '/cli-draft') => request(app).put(path).set('Authorization', 'Bearer fixture-token')
+    expect((await write()).status).toBe(403)
+    grant(FLOW, 'AGENTFLOW')
+    expect((await write(root)).status).toBe(403)
+    expect((await write(root + '/cli-draft/extra')).status).toBe(403)
+    expect(
+        (
+            await request(app)
+                .post(root + '/publish')
+                .set('Authorization', 'Bearer fixture-token')
+        ).status
+    ).toBe(403)
+    for (const override of [
+        { accessPolicy: parsePolicy({ scopes: ['api:write'] }) },
+        { accessPolicy: { ...actor.accessPolicy, legacy: true } },
+        { accessPolicy: { ...actor.accessPolicy, allResources: true } },
+        { permissions: ['chatflows:update'] },
+        { ownerUserId: null }
+    ]) {
+        mockKeys.set('fixture-token', { ...actor, ...override } as ApiKey)
+        expect((await write()).status).toBe(403)
+    }
+    mockKeys.set('fixture-token', actor)
+    for (const override of [{ type: 'MULTIAGENT' }, { type: 'HARNESS' }, { apiAccessMode: 'public' }, { isPublic: true }]) {
+        mockFlows.set(FLOW, { ...target, ...override })
+        expect((await write()).status).toBe(403)
+    }
+    mockFlows.set(FLOW, target)
+    expect(mockConsume).not.toHaveBeenCalled()
+    const response = await write()
+    expect(response.status).toBe(200)
+    expect(response.body.operation).toBe('draft:write')
+    expect(mockConsume).toHaveBeenCalledTimes(1)
+    expect(mockConsume.mock.calls[0]).toContain('draft:write')
+})

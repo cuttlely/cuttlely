@@ -1,8 +1,9 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { ChatFlow } from '../../database/entities/ChatFlow'
-import type { FlowVersionState } from '../../database/entities/FlowVersionState'
+import type { EntityManager } from 'typeorm'
+import { FlowVersionState } from '../../database/entities/FlowVersionState'
 import { AppError } from '../../errors/appError'
-import { canvasHash, draftBase, isDraftsEnabled } from './index'
+import { canvasHash, draftBase, draftWrite, isDraftsEnabled, isUniqueViolation, portableSnapshot, withChatflowLock } from './index'
 import { validatePortableCanvas } from './portable'
 
 type Registry = Parameters<typeof validatePortableCanvas>[1]
@@ -33,6 +34,43 @@ function changes(previous: Item[], next: Item[]) {
     }
 }
 
+const SHA = /^[a-f0-9]{64}$/
+const generation = (n?: number) => Number.isSafeInteger(n) && Number(n) > 0 && Number(n) < 2147483647
+const conflict = () => new AppError(409, 'The draft or Live base changed. Pull the latest draft and plan again.')
+
+// This is an opaque snapshot precondition, not a hash to compute on the client.
+// The state generation covers draft removal and policy edits, even with identical bytes.
+export function baseRevision(flow: ChatFlow, state: FlowVersionState | null) {
+    if (
+        !flow.liveIncarnation ||
+        !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(flow.liveIncarnation) ||
+        !generation(flow.liveGeneration) ||
+        (state && (!state.id || !generation(state.draftGeneration)))
+    )
+        throw new AppError(409, 'The server cannot verify this revision. Check the flow migration.')
+    return canvasHash(
+        JSON.stringify([
+            'studio-v1',
+            flow.workspaceId,
+            flow.id,
+            flow.type,
+            flow.liveIncarnation,
+            flow.liveGeneration,
+            canvasHash(flow.flowData),
+            state && [
+                state.id,
+                state.draftGeneration,
+                state.draftBaseHash,
+                state.publishInstantly,
+                state.publishGate,
+                state.publishGateDatasetId,
+                state.publishGateEvaluatorIds,
+                state.publishGateThreshold
+            ]
+        ])
+    )
+}
+
 export function assertPortableTarget(flow: ChatFlow, state: FlowVersionState | null) {
     if (state && (state.workspaceId !== flow.workspaceId || state.chatflowId !== flow.id)) throw new AppError(404, 'Resource not found.')
     if (flow.type !== 'AGENTFLOW' || flow.apiAccessMode !== 'private' || flow.isPublic)
@@ -52,7 +90,7 @@ export function previewCanvas(flow: ChatFlow, state: FlowVersionState | null, so
         flowId: flow.id,
         kind: flow.type,
         source: state?.draftFlowData != null ? 'draft' : 'live',
-        liveRevision: canvasHash(JSON.stringify([flow.workspaceId, flow.id, flow.type, flow.createdDate, flow.updatedDate, flow.flowData])),
+        liveRevision: baseRevision(flow, state),
         draftHash: state?.draftFlowData != null ? canvasHash(state.draftFlowData) : null,
         changed: !isDeepStrictEqual(current, proposed),
         changes: {
@@ -63,4 +101,75 @@ export function previewCanvas(flow: ChatFlow, state: FlowVersionState | null, so
         unresolvedReferences: [],
         readOnly: true
     }
+}
+
+type DraftRequest = { flowData: string; expectedLiveRevision: string; expectedDraftHash: string | null }
+
+export function readDraftRequest(body: unknown): DraftRequest {
+    const input = body as DraftRequest
+    if (
+        !input ||
+        Object.keys(input).sort().join(',') !== 'expectedDraftHash,expectedLiveRevision,flowData' ||
+        typeof input.flowData !== 'string' ||
+        Buffer.byteLength(input.flowData) > 65536 ||
+        typeof input.expectedLiveRevision !== 'string' ||
+        !SHA.test(input.expectedLiveRevision) ||
+        (input.expectedDraftHash !== null && (typeof input.expectedDraftHash !== 'string' || !SHA.test(input.expectedDraftHash)))
+    )
+        throw new AppError(400, 'Supply flowData, expectedLiveRevision and an explicit expectedDraftHash or null.')
+    return input
+}
+
+// Only the two built-in, static nodes are allowed. No upload, credential, pack,
+// execution, Live or version-history save path is invoked here.
+export async function applyCanvas(
+    workspaceId: string,
+    id: string,
+    input: DraftRequest,
+    registry: Registry,
+    authorize: (manager: EntityManager, flow: ChatFlow) => Promise<string>
+) {
+    return withChatflowLock(
+        id,
+        async (manager) => {
+            const { flow, state } = await portableSnapshot(workspaceId, id, manager)
+            const current = previewCanvas(flow, state, input.flowData, registry)
+            if (current.liveRevision !== input.expectedLiveRevision || current.draftHash !== input.expectedDraftHash) throw conflict()
+            const store = manager.getRepository(FlowVersionState)
+            const patch = {
+                draftFlowData: input.flowData,
+                draftUpdatedBy: null,
+                draftUpdatedDate: new Date(),
+                draftBaseHash: draftBase(flow),
+                publishGateResult: null
+            }
+            await authorize(manager, flow)
+            if (state) {
+                const result = await store.update(
+                    { id: state.id, workspaceId, chatflowId: id, draftGeneration: state.draftGeneration, publishInstantly: false },
+                    draftWrite(patch)
+                )
+                if (result.affected !== 1) throw conflict()
+            } else {
+                try {
+                    await store.insert({ ...patch, workspaceId, chatflowId: id, publishInstantly: false, publishGate: false })
+                } catch (error) {
+                    if (isUniqueViolation(error)) throw conflict()
+                    throw error
+                }
+            }
+            const next = await portableSnapshot(workspaceId, id, manager)
+            assertPortableTarget(next.flow, next.state)
+            if (
+                next.state?.draftFlowData !== input.flowData ||
+                next.state.draftGeneration !== (state?.draftGeneration ?? 0) + 1 ||
+                next.flow.liveGeneration !== flow.liveGeneration ||
+                next.flow.liveIncarnation !== flow.liveIncarnation
+            )
+                throw conflict()
+            const liveRevision = baseRevision(next.flow, next.state)
+            return { flowId: id, kind: flow.type, source: 'draft', liveChanged: false, liveRevision, draftHash: canvasHash(input.flowData) }
+        },
+        true
+    )
 }

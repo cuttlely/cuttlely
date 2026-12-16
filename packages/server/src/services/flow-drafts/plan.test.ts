@@ -4,15 +4,25 @@ import { ChatFlow } from '../../database/entities/ChatFlow'
 import { FlowVersionState } from '../../database/entities/FlowVersionState'
 import { realParts } from '../builder/testRealParts'
 import { canvasHash, draftBase } from './index'
-import { previewCanvas } from './plan'
+import { previewCanvas, baseRevision, readDraftRequest } from './plan'
 
 jest.mock('../../utils/getRunningExpressApp', () => ({ getRunningExpressApp: jest.fn() }))
 jest.mock('../schedule', () => ({ resolveScheduleCron: jest.fn() }))
 
 const flowData = fs.readFileSync(path.resolve(__dirname, '../../../../cli/lib/templates/agentflow.json'), 'utf8')
 const parts = realParts(['startAgentflow', 'directReplyAgentflow'])
-const flow = { id: 'flow', workspaceId: 'workspace', apiAccessMode: 'private', type: 'AGENTFLOW', flowData } as ChatFlow
+const flow = {
+    id: 'flow',
+    liveGeneration: 1,
+    liveIncarnation: '59ee6ac7-62e5-4123-950e-b74a2e8ebdb6',
+    workspaceId: 'workspace',
+    apiAccessMode: 'private',
+    type: 'AGENTFLOW',
+    flowData
+} as ChatFlow
 const draft = {
+    id: 'state',
+    draftGeneration: 1,
     workspaceId: flow.workspaceId,
     chatflowId: flow.id,
     draftBaseHash: draftBase(flow),
@@ -49,4 +59,26 @@ test('the preview detects layout changes and rejects unusable bases before compa
     for (const change of [{ apiAccessMode: 'public' }, { isPublic: true }, { type: 'CHATFLOW' as const }, { flowData: '{}' }])
         expect(() => previewCanvas({ ...flow, ...change }, null, flowData, parts)).toThrow()
     for (const value of [null, {}, '[]', '{', ' '.repeat(65537)]) expect(() => previewCanvas(flow, draft, value, parts)).toThrow()
+})
+
+test('server revisions reject absent metadata and distinguish identical edits and resource recreation', () => {
+    const before = baseRevision(flow, draft)
+    for (const change of [{ draftGeneration: 2 }, { id: 'new' }, { publishGate: true }])
+        expect(baseRevision(flow, { ...draft, ...change })).not.toBe(before)
+    expect(baseRevision({ ...flow, liveGeneration: 2 }, draft)).not.toBe(before)
+    expect(baseRevision({ ...flow, liveIncarnation: '59ee6ac7-62e5-4123-950e-b74a2e8ebdb7' }, draft)).not.toBe(before)
+    expect(baseRevision(flow, { ...draft, publishGateResult: 'result' })).toBe(before)
+    expect(() => baseRevision({ ...flow, liveIncarnation: null }, draft)).toThrow()
+    expect(() => baseRevision(flow, { ...draft, draftGeneration: undefined })).toThrow()
+    const request = { flowData, expectedLiveRevision: before, expectedDraftHash: null }
+    expect(readDraftRequest(request)).toEqual(request)
+    for (const extra of [
+        { expectedLiveRevision: '' },
+        { expectedDraftHash: 'none' },
+        { expectedDraftHash: undefined },
+        { force: true },
+        { publishInstantly: true },
+        { flowData: {} }
+    ])
+        expect(() => readDraftRequest({ ...request, ...extra })).toThrow()
 })

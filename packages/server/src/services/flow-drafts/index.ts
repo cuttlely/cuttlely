@@ -8,7 +8,7 @@
 // already has, and the first edit after drafts include harnesses creates a draft.
 import crypto from 'crypto'
 import { StatusCodes } from 'http-status-codes'
-import { IsNull, type EntityManager, type FindOptionsWhere } from 'typeorm'
+import { DataSource, IsNull, type EntityManager, type FindOptionsWhere } from 'typeorm'
 import { versionAuthor } from '@cuttlely/versioning'
 import { ChatFlow } from '../../database/entities/ChatFlow'
 import { FlowVersionState } from '../../database/entities/FlowVersionState'
@@ -91,10 +91,45 @@ function enqueueSqliteStateWrite<T>(chatflowId: string, fn: () => Promise<T>): P
 
 // Postgres, MySQL and MariaDB: lock the chatflow row so a draft save and a type change cannot pass
 // each other's check. SQLite serializes the same read-then-insert in this process, one flow at a time.
-export async function withChatflowLock<T>(chatflowId: string, fn: (manager: EntityManager) => Promise<T>): Promise<T> {
+export async function withChatflowLock<T>(chatflowId: string, fn: (manager: EntityManager) => Promise<T>, isolated = false): Promise<T> {
     const ds = getRunningExpressApp().AppDataSource as any
     const driver = ds.options?.type
     const sqlite = driver === 'sqlite' || driver === 'better-sqlite3'
+    // A scoped CLI save must commit its permission and revision reads together with the
+    // draft change. Never open a transaction on Studio's shared SQLite connection.
+    if (sqlite && isolated) {
+        return enqueueSqliteStateWrite(chatflowId, async () => {
+            const database = ds.options.database
+            if (typeof database !== 'string' || !database || database === ':memory:' || database.startsWith('file:'))
+                throw new AppError(409, 'CLI saves require a persistent application database.')
+            const isolatedData = new DataSource({
+                type: driver,
+                database,
+                entities: ds.options.entities,
+                namingStrategy: ds.options.namingStrategy,
+                entityPrefix: ds.options.entityPrefix,
+                synchronize: false,
+                migrationsRun: false,
+                dropSchema: false
+            })
+            await isolatedData.initialize()
+            try {
+                return await isolatedData.transaction(async (manager) => {
+                    // Reserve SQLite's writer before the first snapshot read. A deferred
+                    // read-to-write upgrade can otherwise deadlock with quota/audit writes.
+                    // No rows (or update triggers) are touched by this statement.
+                    const table = manager.connection.driver.escape(manager.getRepository(FlowVersionState).metadata.tableName)
+                    await manager.query(`UPDATE ${table} SET id = id WHERE 0`)
+                    return fn(manager)
+                })
+            } catch (error) {
+                if (String((error as any)?.code).startsWith('SQLITE_BUSY')) throw new AppError(409, OVERLAPPED_SAVE)
+                throw error
+            } finally {
+                await isolatedData.destroy()
+            }
+        })
+    }
     if (sqlite) return enqueueSqliteStateWrite(chatflowId, () => fn(unlockedManager(ds)))
     if (!driver || !ds.createQueryRunner) {
         if (typeof ds.transaction === 'function') return ds.transaction(fn)
@@ -221,8 +256,49 @@ export function sameCanvas(a: string, b: string): boolean {
     }
 }
 
+// Read Live and draft in a single statement. The two private columns never go into
+// a Studio response. During apply, lock Live first, then the state row.
+export async function portableSnapshot(workspaceId: string, id: string, manager?: EntityManager) {
+    const db: EntityManager = manager ?? getRunningExpressApp().AppDataSource.manager
+    const query = db
+        .getRepository(ChatFlow)
+        .createQueryBuilder('flow')
+        .addSelect(['flow.liveGeneration', 'flow.liveIncarnation'])
+        .where('flow.id = :id AND flow.workspaceId = :workspaceId', { id, workspaceId })
+    const locking = manager && !['sqlite', 'better-sqlite3'].includes(manager.connection.options.type)
+    if (locking) query.setLock('pessimistic_write')
+    else
+        query
+            .leftJoinAndMapOne(
+                'flow.versionState',
+                FlowVersionState,
+                'draft',
+                db.connection.options.type === 'postgres' ? 'draft.chatflowId = CAST(flow.id AS text)' : 'draft.chatflowId = flow.id'
+            )
+            .addSelect('draft.draftGeneration')
+    const flow = (await query.getOne()) as (ChatFlow & { versionState?: FlowVersionState | null }) | null
+    if (!flow) throw new AppError(404, 'Resource not found.')
+    const state = locking
+        ? await db
+              .getRepository(FlowVersionState)
+              .createQueryBuilder('state')
+              .addSelect('state.draftGeneration')
+              .where('state.chatflowId = :id', { id })
+              .setLock('pessimistic_write')
+              .getOne()
+        : flow.versionState ?? null
+    delete flow.versionState
+    return { flow, state }
+}
+
 export function draftNodeRegistry() {
     return getRunningExpressApp().nodesPool.componentNodes
+}
+
+// TypeORM quotes the column for the active driver. Advance in the same conditional UPDATE
+// as the candidate, even when an intervening edit has restored identical bytes.
+export function draftWrite<T extends object>(patch: T) {
+    return { ...patch, draftGeneration: () => 'draftGeneration + 1' }
 }
 
 export async function getState(chatflowId: string): Promise<FlowVersionState | null> {
@@ -534,14 +610,14 @@ export async function saveDraft(flow: DraftFlow, flowData: unknown, context: Sav
                 async () => {
                     const existing = await stateRepo.findOneBy({ chatflowId: flow.id })
                     if (!existing) throw new AppError(StatusCodes.CONFLICT, OVERLAPPED_SAVE)
-                    await stateRepo.update({ chatflowId: flow.id }, draftPatch)
+                    await stateRepo.update({ chatflowId: flow.id }, draftWrite(draftPatch))
                     saved = await stateRepo.findOneBy({ chatflowId: flow.id })
                 }
             )
             return statusFrom(flow, saved)
         }
         // Only the draft columns. A settings or gate-result write that landed after this read stays.
-        await stateRepo.update({ chatflowId: flow.id }, draftPatch)
+        await stateRepo.update({ chatflowId: flow.id }, draftWrite(draftPatch))
         return statusFrom(flow, await stateRepo.findOneBy({ chatflowId: flow.id }))
     })
     return withTestSet(flow, saved)
@@ -559,7 +635,7 @@ export async function discardDraft(flow: DraftFlow): Promise<DraftStatus> {
     const state = await getState(flow.id)
     if (!state?.draftFlowData) return withTestSet(flow, statusFrom(flow, state))
     if (draftWriteHooks.afterStateRead) await draftWriteHooks.afterStateRead()
-    await repo().update({ chatflowId: flow.id }, NO_DRAFT)
+    await repo().update({ chatflowId: flow.id }, draftWrite(NO_DRAFT))
     return getDraftStatus(flow)
 }
 
@@ -600,7 +676,7 @@ const NO_DRAFT = { draftFlowData: null, draftBaseHash: null, draftUpdatedDate: n
 // Clears the draft only while it is still exactly `expected`, in one conditional update, so a newer draft
 // saved in the meantime is kept.
 export async function clearDraftIfStill(flow: DraftFlow, expected: string): Promise<DraftStatus> {
-    await repo().update({ chatflowId: flow.id, draftFlowData: expected }, NO_DRAFT)
+    await repo().update({ chatflowId: flow.id, draftFlowData: expected }, draftWrite(NO_DRAFT))
     return getDraftStatus(flow)
 }
 
@@ -629,7 +705,7 @@ async function writeAfterLiveSet(
     published: string | undefined,
     options: { keepDraftBase?: boolean }
 ): Promise<DraftStatus> {
-    if (published !== undefined) await repo().update({ chatflowId: flow.id, draftFlowData: published }, NO_DRAFT)
+    if (published !== undefined) await repo().update({ chatflowId: flow.id, draftFlowData: published }, draftWrite(NO_DRAFT))
     const publishedDate = new Date()
     const state = await getState(flow.id)
     if (!state) {
@@ -649,7 +725,10 @@ async function writeAfterLiveSet(
             if (!existing) throw new AppError(StatusCodes.CONFLICT, OVERLAPPED_SAVE)
             await repo().update({ chatflowId: flow.id }, { liveSha: sha, publishedDate })
             if (existing.draftFlowData && !options.keepDraftBase && !isOtherType(existing.draftBaseHash, flow)) {
-                await repo().update({ chatflowId: flow.id, draftFlowData: existing.draftFlowData }, { draftBaseHash: draftBase(flow) })
+                await repo().update(
+                    { chatflowId: flow.id, draftFlowData: existing.draftFlowData },
+                    draftWrite({ draftBaseHash: draftBase(flow) })
+                )
             }
             return getDraftStatus(flow)
         }
@@ -657,7 +736,7 @@ async function writeAfterLiveSet(
     await repo().update({ chatflowId: flow.id }, { liveSha: sha, publishedDate })
     // Rebased only when it is a canvas of this flow's type; one of another type stays unpublishable.
     if (state.draftFlowData && !options.keepDraftBase && !isOtherType(state.draftBaseHash, flow)) {
-        await repo().update({ chatflowId: flow.id, draftFlowData: state.draftFlowData }, { draftBaseHash: draftBase(flow) })
+        await repo().update({ chatflowId: flow.id, draftFlowData: state.draftFlowData }, draftWrite({ draftBaseHash: draftBase(flow) }))
     }
     return getDraftStatus(flow)
 }
@@ -814,8 +893,8 @@ async function applySettingsUpdate(
     nextInstant: boolean,
     gate: { enabled: boolean; datasetId: string | null; evaluatorIds: string[]; threshold: number | null } | null
 ): Promise<void> {
-    if (hasInstant && !nextInstant) await stateRepo.update({ chatflowId: flowId }, { publishInstantly: false })
-    if (gate && !gate.enabled) await stateRepo.update({ chatflowId: flowId }, { publishGate: false })
+    if (hasInstant && !nextInstant) await stateRepo.update({ chatflowId: flowId }, draftWrite({ publishInstantly: false }))
+    if (gate && !gate.enabled) await stateRepo.update({ chatflowId: flowId }, draftWrite({ publishGate: false }))
     if (gate?.enabled) {
         await updateUnlessOtherFlag(
             stateRepo,
@@ -843,7 +922,7 @@ async function applySettingsUpdate(
     }
 }
 
-function isUniqueViolation(error: unknown): boolean {
+export function isUniqueViolation(error: unknown): boolean {
     const err = error as { code?: string; message?: string; driverError?: { code?: string } }
     const code = String(err?.code || err?.driverError?.code || '')
     if (['23505', 'ER_DUP_ENTRY', 'SQLITE_CONSTRAINT', 'SQLITE_CONSTRAINT_UNIQUE'].includes(code)) return true
@@ -898,12 +977,12 @@ async function updateUnlessOtherFlag(
         throw new AppError(StatusCodes.BAD_REQUEST, conflictingSettingsMessage(turningGateOn))
     }
     const read = () => stateRepo.findOneBy({ chatflowId: flowId })
-    const updated = await stateRepo.update(where, patch)
+    const updated = await stateRepo.update(where, draftWrite(patch))
     if (updated?.affected) return
     const row = await read()
     if (!row || otherFlagOn(row)) refuse()
     if (patchAlreadyStored(row, patch)) return
-    const retried = await stateRepo.update(where, patch)
+    const retried = await stateRepo.update(where, draftWrite(patch))
     if (retried?.affected) return
     const again = await read()
     if (patchAlreadyStored(again, patch)) return

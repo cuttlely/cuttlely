@@ -23,6 +23,7 @@ import {
     operationPermissions,
     parseGrants,
     parsePolicy,
+    requiresExactDraftGrant,
     RESOURCE_TYPES,
     ResourceGrant
 } from './policy'
@@ -148,6 +149,10 @@ async function requirements(req: Request) {
     const available = await choices(req)
     const missing: string[] = []
     let canFix = true
+    if (requiresExactDraftGrant(policy, resources)) {
+        missing.push('Choose an explicit Agentflow grant for draft:write and turn off all resources.')
+        canFix = false
+    }
     for (const resource of resources) {
         if (!available.resources.some((r) => r.resourceType === resource.resourceType && r.resourceId === resource.resourceId))
             throw unavailableGrant(

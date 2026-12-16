@@ -1,3 +1,5 @@
+import { FLOW_REVISION_FIELDS } from './flowRevision'
+
 /**
  * Fields that are managed exclusively by the server and must never be
  * overwritten by user-supplied request bodies.
@@ -11,7 +13,8 @@ export const PROTECTED_FIELDS = [
     'organizationId',
     'mcpServerConfig',
     'webhookSecret',
-    'webhookSecretConfigured'
+    'webhookSecretConfigured',
+    ...FLOW_REVISION_FIELDS
 ] as const
 
 export type ProtectedField = (typeof PROTECTED_FIELDS)[number]

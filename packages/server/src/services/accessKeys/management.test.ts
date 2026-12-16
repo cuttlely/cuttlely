@@ -166,3 +166,37 @@ it('answers 503, not 403, when validating or saving a Dash Flows grant while its
         mockActorPermissions.delete('apikeys:create')
     }
 })
+
+it('offers draft:write only to Agentflow editors and never suggests a workspace-wide grant', async () => {
+    process.env.INBOUND_ACCESS_V2 = 'on'
+    mockGrants = [{ id: 'agent', name: 'Agent', type: 'AGENTFLOW', workspaceId: 'workspace', flowData: '{}' }]
+    const body = {
+        keyName: 'Draft author',
+        permissions: ['agentflows:update'],
+        resources: [{ resourceType: 'AGENTFLOW', resourceId: 'agent' }],
+        accessPolicy: { scopes: ['draft:write'] }
+    }
+    mockActorPermissions.add('agentflows:view')
+    try {
+        expect((await request(app).get('/keys/options')).body.scopes).not.toContain('draft:write')
+        mockActorPermissions.add('agentflows:update')
+        expect((await request(app).get('/keys/options')).body.scopes).toContain('draft:write')
+        const allowed = await request(app).post('/keys/validate').send(body)
+        expect(allowed.body).toMatchObject({ valid: true, suggested: { permissions: ['agentflows:update'], resources: body.resources } })
+        mockActorPermissions.add('apikeys:grant-all')
+        for (const allResources of [false, true]) {
+            const invalid = { ...body, resources: [], confirmAllResources: true, accessPolicy: { ...body.accessPolicy, allResources } }
+            const preview = await request(app).post('/keys/validate').send(invalid)
+            expect(preview.body).toMatchObject({ valid: false, canFix: false })
+            expect(preview.body.missing.join(' ')).toContain('explicit Agentflow grant')
+            const create = await request(app).post('/keys').send(invalid)
+            expect(create.status).toBe(400)
+            expect(create.body.message).toContain('explicit Agentflow grant')
+        }
+        expect(mockTransaction).not.toHaveBeenCalled()
+    } finally {
+        mockActorPermissions.delete('agentflows:update')
+        mockActorPermissions.delete('agentflows:view')
+        mockActorPermissions.delete('apikeys:grant-all')
+    }
+})

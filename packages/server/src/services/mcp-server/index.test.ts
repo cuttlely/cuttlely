@@ -16,6 +16,7 @@ jest.mock(
         Column: () => () => {},
         CreateDateColumn: () => () => {},
         UpdateDateColumn: () => () => {},
+        VersionColumn: () => () => {},
         IsNull: () => ({ _type: 'isNull' }),
         PrimaryGeneratedColumn: () => () => {}
     }),

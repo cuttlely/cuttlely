@@ -342,6 +342,20 @@
                     "nullable": true,
                     "default": null,
                     "pk": 0
+                },
+                {
+                    "name": "liveGeneration",
+                    "type": "INTEGER",
+                    "nullable": false,
+                    "default": "1",
+                    "pk": 0
+                },
+                {
+                    "name": "liveIncarnation",
+                    "type": "varchar(36)",
+                    "nullable": true,
+                    "default": null,
+                    "pk": 0
                 }
             ],
             "foreignKeys": [
@@ -2759,6 +2773,13 @@
                     "type": "TEXT",
                     "nullable": true,
                     "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "draftGeneration",
+                    "type": "INTEGER",
+                    "nullable": false,
+                    "default": "1",
                     "pk": 0
                 }
             ],
@@ -5575,6 +5596,18 @@
                     "type": "varchar(16)",
                     "nullable": true,
                     "default": null
+                },
+                {
+                    "name": "liveGeneration",
+                    "type": "integer",
+                    "nullable": false,
+                    "default": "1"
+                },
+                {
+                    "name": "liveIncarnation",
+                    "type": "varchar(36)",
+                    "nullable": true,
+                    "default": null
                 }
             ],
             "foreignKeys": [
@@ -7364,6 +7397,12 @@
                     "type": "text",
                     "nullable": true,
                     "default": null
+                },
+                {
+                    "name": "draftGeneration",
+                    "type": "integer",
+                    "nullable": false,
+                    "default": "1"
                 }
             ],
             "foreignKeys": [],
@@ -10417,6 +10456,22 @@
                     "default": null,
                     "extra": "",
                     "collation": "utf8mb4_unicode_520_ci"
+                },
+                {
+                    "name": "liveGeneration",
+                    "type": "int(11)",
+                    "nullable": false,
+                    "default": "1",
+                    "extra": "",
+                    "collation": null
+                },
+                {
+                    "name": "liveIncarnation",
+                    "type": "varchar(36)",
+                    "nullable": true,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_unicode_520_ci"
                 }
             ],
             "foreignKeys": [
@@ -12625,6 +12680,14 @@
                     "default": null,
                     "extra": "",
                     "collation": "utf8mb4_unicode_520_ci"
+                },
+                {
+                    "name": "draftGeneration",
+                    "type": "int(11)",
+                    "nullable": false,
+                    "default": "1",
+                    "extra": "",
+                    "collation": null
                 }
             ],
             "foreignKeys": [],
@@ -16370,6 +16433,22 @@
                     "default": null,
                     "extra": "",
                     "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "liveGeneration",
+                    "type": "int(11)",
+                    "nullable": false,
+                    "default": "1",
+                    "extra": "",
+                    "collation": null
+                },
+                {
+                    "name": "liveIncarnation",
+                    "type": "varchar(36)",
+                    "nullable": true,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
                 }
             ],
             "foreignKeys": [
@@ -18578,6 +18657,14 @@
                     "default": null,
                     "extra": "",
                     "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "draftGeneration",
+                    "type": "int(11)",
+                    "nullable": false,
+                    "default": "1",
+                    "extra": "",
+                    "collation": null
                 }
             ],
             "foreignKeys": [],
