@@ -1,0 +1,143 @@
+import isEqual from 'lodash/isEqual'
+
+// Only author-owned design fields cross the file boundary. Never spread a record,
+// a card snapshot, a source catalog entry, or the destination's sharing settings.
+const position = ['id', 'kind', 'title', 'x', 'y', 'size', 'page', 'view', 'width', 'height']
+const binding = ['id', 'source', 'scope', 'valueField', 'labelField', 'seriesField']
+const advanced = [
+    'sort',
+    'unitHint',
+    'target',
+    'due',
+    'note',
+    'filterField',
+    'aggregateSql',
+    'rowsPath',
+    'completePath',
+    'selectionCountPath',
+    'selectionTotalPath'
+]
+const format = 'cuttlely.dashflow-layout.v1'
+const invalid = 'Use a dashboard definition or a template with bindings. Remove extra properties, private data and sharing settings.'
+const sensitive =
+    /^(?:__proto__|prototype|constructor|.*(?:password|secret|credential|token|api[_-]?key|private[_-]?key|authorization|cookie)|rows|snapshot|uploads?|audience)$/i
+const embedded =
+    /(?:^\s*(?:upload:|data:)|\b(?:bearer\s+\S+|(?:sk-|npm_|ghp_|github_pat_)[\w-]{12,}|-----BEGIN [^-]*PRIVATE KEY|(?:password|secret|token|api[_-]?key)\s*[:=]\s*\S+)|:\/\/[^\s/]+:[^\s/]+@)/i
+
+function scalar(value) {
+    if (typeof value === 'string' && embedded.test(value))
+        throw new Error('Remove embedded files and credentials before transferring this design.')
+    if (value !== null && !['number', 'string', 'boolean'].includes(typeof value)) throw new Error(invalid)
+    return value
+}
+function pick(item, keys) {
+    return Object.fromEntries(
+        keys.filter((key) => Object.hasOwn(item, key) && item[key] !== undefined).map((key) => [key, scalar(item[key])])
+    )
+}
+function fields(value, convert = scalar) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(invalid)
+    return Object.fromEntries(
+        Object.entries(value).map(([key, entry]) => {
+            if (sensitive.test(key)) throw new Error('Remove private fields from source parameters and formats before continuing.')
+            return [scalar(key), convert(entry)]
+        })
+    )
+}
+function bind(card) {
+    const result = { ...pick(card, binding), params: fields(card.params) }
+    if (card.columns) result.columns = card.columns.map(scalar)
+    return result
+}
+function cardDesign(card) {
+    const result = { ...pick(card, [...position, 'hash', ...advanced]), ...bind(card) }
+    if (card.lookup)
+        result.lookup = {
+            ...pick(card.lookup, ['source', 'hash', 'leftKey', 'rightKey', 'field', 'alias']),
+            params: fields(card.lookup.params)
+        }
+    if (card.comparison) result.comparison = pick(card.comparison, ['dateField', 'priorStart', 'priorEnd', 'currentStart', 'currentEnd'])
+    if (card.formats)
+        result.formats = fields(card.formats, (entry) => pick(entry, ['type', 'currency', 'decimals', 'scale', 'accounting', 'dateStyle']))
+    return result
+}
+export function portableDefinition(value) {
+    const result = {
+        ...pick(value, ['title', 'theme', 'harness', 'layout', 'accent']),
+        visibility: 'personal',
+        intervalSeconds: 0,
+        cards: value.cards.map(cardDesign)
+    }
+    if (value.blocks)
+        result.blocks = value.blocks.map((block) => {
+            if (block.kind === 'image') throw new Error('Remove uploaded images before using dashboard JSON.')
+            return pick(block, ['id', 'kind', 'text', 'x', 'y', 'width', 'height', 'page'])
+        })
+    return result
+}
+
+// A bound template resolves fresh hashes. Never silently discard advanced settings.
+export function portableBindings(value) {
+    const native = portableDefinition(value)
+    if (
+        native.layout ||
+        native.blocks ||
+        native.accent ||
+        native.cards.some((card) => [...advanced, 'lookup', 'comparison', 'formats'].some((key) => Object.hasOwn(card, key)))
+    )
+        return null
+    return {
+        template: { format, ...pick(native, ['title', 'theme']), cards: native.cards.map((card) => pick(card, position)) },
+        harness: native.harness,
+        bindings: native.cards.map((card) => {
+            const item = bind(card)
+            for (const key of ['valueField', 'labelField', 'seriesField']) if (!item[key]) delete item[key]
+            return item
+        })
+    }
+}
+
+export function parseDashboard(text) {
+    let value
+    try {
+        value = JSON.parse(text)
+    } catch {
+        throw new Error('Check the JSON syntax. Use double quotes and remove trailing commas.')
+    }
+    if (value?.format === format) throw new Error('This file contains only a layout. Choose Import layout to connect its cards.')
+    try {
+        if (!value?.harness || typeof value.harness !== 'string') throw new Error('Choose a harness from this workspace.')
+        if (value.template) {
+            const template = {
+                format,
+                ...pick(value.template, ['title', 'theme']),
+                cards: value.template.cards.map((card) => pick(card, position))
+            }
+            if (isEqual(value, { template, harness: scalar(value.harness), bindings: value.bindings.map(bind) })) return value
+        } else {
+            const portable = portableDefinition(value)
+            if (value.refreshOnOpenSeconds === 0) portable.refreshOnOpenSeconds = 0
+            if (isEqual({ ...value, visibility: value.visibility ?? 'personal' }, portable)) return portable
+        }
+    } catch (error) {
+        if (!(error instanceof TypeError)) throw error
+    }
+    throw new Error(invalid)
+}
+
+export function stageDefinition(checked, current, existing) {
+    const design = portableDefinition(checked)
+    if (current.audience && design.cards.some((card) => card.kind === 'table' && !card.columns?.length))
+        throw new Error('Name the visible columns of each table to keep this dashboard’s reader restrictions.')
+    if (existing || current.visibility) {
+        if (current.visibility === undefined) delete design.visibility
+        else design.visibility = current.visibility
+    }
+    for (const key of ['intervalSeconds', 'refreshOnOpenSeconds', 'delivery', 'audience'])
+        if (current[key] !== undefined) design[key] = current[key]
+    for (const card of design.cards) {
+        const original = current.cards.find((prior) => prior.id === card.id && prior.source === card.source)
+        if (original?.review && current.harness === design.harness) card.review = original.review
+    }
+    return design
+}

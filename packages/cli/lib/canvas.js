@@ -155,7 +155,7 @@ export function validateCanvas(canvas) {
 
 // JSON.parse accepts duplicate names, silently discarding earlier fields.
 // Scan only already-parsed JSON, counting nesting and decoded object keys.
-function checkJson(source) {
+export function checkJson(source, maxDepth = 16) {
     const stack = []
     for (const [part, key] of source.matchAll(/("(?:[^"\\]|\\.)*")(\s*:)?|[{}[\]]/g)) {
         if (key) {
@@ -166,7 +166,7 @@ function checkJson(source) {
                 set.add(name)
             }
         } else if (part === '{' || part === '[') {
-            if (stack.length >= 16) invalid('Canvas', 'exceeds 16 levels of nesting.')
+            if (stack.length >= maxDepth) invalid('Canvas', 'exceeds ' + maxDepth + ' levels of nesting.')
             stack.push(new Set())
         } else stack.pop()
     }
@@ -186,21 +186,25 @@ export function parseCanvas(source) {
 }
 
 export async function readCanvas(path) {
+    return parseCanvas(await readLocalText(path, MAX_BYTES))
+}
+
+export async function readLocalText(path, limit) {
     let file
     try {
         if (!(await lstat(path)).isFile()) invalid('Canvas', 'must be a regular file, not a link or directory.')
         file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
         if (!(await file.stat()).isFile()) invalid('Canvas', 'must be a regular file.')
-        const bytes = Buffer.alloc(MAX_BYTES + 1)
+        const bytes = Buffer.alloc(limit + 1)
         let size = 0
         while (size < bytes.length) {
             const { bytesRead } = await file.read(bytes, size, bytes.length - size)
             if (!bytesRead) break
             size += bytesRead
         }
-        if (size > MAX_BYTES) invalid('Canvas', 'exceeds 64 KiB.')
+        if (size > limit) invalid('Canvas', 'exceeds ' + limit / 1024 + ' KiB.')
         const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size))
-        return parseCanvas(source)
+        return source
     } catch (error) {
         if (error instanceof CliError) throw error
         throw new CliError('invalid_canvas', 'Expected a readable UTF-8 file containing raw Studio canvas JSON.')

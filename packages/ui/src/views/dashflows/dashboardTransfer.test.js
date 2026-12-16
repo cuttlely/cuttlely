@@ -1,0 +1,113 @@
+import { parseDashboard, portableBindings, portableDefinition, stageDefinition } from './dashboardTransfer'
+
+const binding = {
+    id: 'sales',
+    source: 'sales:0:regions',
+    params: { deal_id: '9223372036854775807' },
+    valueField: 'amount',
+    labelField: 'region',
+    scope: 'Regional sales'
+}
+const layout = { id: 'sales', title: 'Regional sales', kind: 'bar', x: 12, y: 62 }
+const card = { ...binding, ...layout, hash: 'ab'.repeat(32) }
+const native = { title: 'Sales', harness: 'Analyst', visibility: 'personal', intervalSeconds: 0, cards: [card] }
+const audience = { field: 'region', readers: [{ userId: 'internal', values: ['EU'] }] }
+const review = { messages: ['private'], resolved: false }
+
+it('exports only editable design fields and rebuilds the destination scope without reading the file for grants', () => {
+    const current = {
+        ...native,
+        visibility: 'team',
+        intervalSeconds: 604800,
+        refreshOnOpenSeconds: 86400,
+        audience,
+        snapshot: { rows: [1] },
+        publicToken: 'private',
+        cards: [{ ...card, review, credential: 'private', rows: [1] }]
+    }
+    const design = portableDefinition(current)
+    expect(design).toEqual(native)
+    expect(parseDashboard(JSON.stringify(design))).toEqual(native)
+    expect(stageDefinition(design, current, true)).toEqual({
+        ...native,
+        visibility: 'team',
+        intervalSeconds: 604800,
+        refreshOnOpenSeconds: 86400,
+        audience,
+        cards: [{ ...card, review }]
+    })
+    expect(stageDefinition(design, { ...native, visibility: undefined }, true).visibility).toBeUndefined()
+    expect(stageDefinition(design, { cards: [], title: 'New' }, false)).toEqual(native)
+})
+
+it('keeps full canvas, lookups, formatting and comparisons intact without offering lossy bound conversion', () => {
+    const advanced = {
+        ...native,
+        layout: 'canvas',
+        accent: '#123456',
+        blocks: [{ kind: 'text', id: 'a', text: 'Sales', width: 200, height: 32, x: 100, y: 120 }],
+        cards: [
+            {
+                ...card,
+                formats: { amount: { type: 'currency', currency: 'USD', decimals: 2 } },
+                lookup: {
+                    source: 'geo',
+                    hash: card.hash,
+                    params: {},
+                    leftKey: 'region',
+                    rightKey: 'name',
+                    field: 'country',
+                    alias: 'country_name'
+                }
+            },
+            {
+                ...card,
+                id: 'period',
+                aggregateSql: 'SELECT SUM(amount) AS amount FROM source',
+                comparison: {
+                    dateField: 'booked',
+                    priorStart: '2025-01-01',
+                    priorEnd: '2025-03-31',
+                    currentStart: '2026-01-01',
+                    currentEnd: '2026-03-31'
+                }
+            }
+        ]
+    }
+    expect(portableDefinition(advanced)).toEqual(advanced)
+    expect(parseDashboard(JSON.stringify(advanced))).toEqual(advanced)
+    expect(portableBindings(advanced)).toBeNull()
+})
+
+it('projects the same bound layout used by the CLI and keeps parameters exact', () => {
+    const bound = {
+        template: { format: 'cuttlely.dashflow-layout.v1', title: 'Sales', cards: [layout] },
+        harness: native.harness,
+        bindings: [binding]
+    }
+    expect(portableBindings(native)).toEqual(bound)
+    expect(parseDashboard(JSON.stringify(bound))).toEqual(bound)
+    expect(() => parseDashboard(JSON.stringify(bound.template))).toThrow(/Import layout/)
+    expect(() => parseDashboard(JSON.stringify({ ...bound, bindings: [{ ...binding, rows: ['private'] }] }))).toThrow()
+})
+it.each([
+    { audience },
+    { snapshot: { rows: [1] } },
+    { intervalSeconds: 604800 },
+    { visibility: 'team' },
+    { delivery: 'weekly' },
+    { cards: [{ ...card, review }] },
+    { cards: [{ ...card, lookup: { params: { rows: [1] } } }] },
+    { cards: [{ ...card, columns: [{ data: 1 }] }] }
+])('refuses private fields and extra data %#', (patch) => {
+    expect(() => parseDashboard(JSON.stringify({ ...native, ...patch }))).toThrow()
+})
+it.each([
+    { harness: 'upload:private' },
+    { blocks: [{ kind: 'image', src: 'data:image/png;base64,AAAA' }] },
+    { cards: [{ ...card, params: { apiKey: 'private' } }] },
+    { cards: [{ ...card, params: { filter: 'secret=abc' } }] },
+    { cards: [{ ...card, params: { deal: { rows: [1] } } }] }
+])('disables unsafe exports %#', (patch) => {
+    expect(() => portableDefinition({ ...native, ...patch })).toThrow()
+})

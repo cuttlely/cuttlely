@@ -328,6 +328,10 @@ jobs:
             - run: pnpm build
               env:
                   NODE_OPTIONS: '--max_old_space_size=4096'
+            - name: Check CLI definitions against Studio and Native
+              run: |
+                  node scripts/cli-node-catalog.mjs --check
+                  node --test scripts/cli-project-native.test.mjs
             - name: Package the merge build for browser and queue tests
               run: tar --zstd -cf "$RUNNER_TEMP/merge.tar.zst" packages/*/dist packages/ui/build
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

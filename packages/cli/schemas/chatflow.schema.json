@@ -1,0 +1,122 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "Studio Chatflow canvas",
+    "type": "object",
+    "required": ["nodes", "edges"],
+    "properties": {
+        "nodes": { "type": "array", "items": { "$ref": "#/$defs/Node" }, "minItems": 1 },
+        "edges": { "type": "array", "items": { "$ref": "#/$defs/Edge" } },
+        "viewport": {
+            "type": "object",
+            "required": ["x", "y", "zoom"],
+            "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "zoom": { "type": "number", "exclusiveMinimum": 0 } }
+        }
+    },
+    "$defs": {
+        "Node": {
+            "type": "object",
+            "required": ["id", "type", "position", "data"],
+            "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "type": { "enum": ["customNode", "stickyNote"] },
+                "position": {
+                    "type": "object",
+                    "required": ["x", "y"],
+                    "properties": { "x": { "type": "number" }, "y": { "type": "number" } }
+                },
+                "positionAbsolute": {
+                    "type": "object",
+                    "required": ["x", "y"],
+                    "properties": { "x": { "type": "number" }, "y": { "type": "number" } }
+                },
+                "data": {
+                    "type": "object",
+                    "required": ["id", "name", "category", "inputs", "inputAnchors", "inputParams", "outputAnchors"],
+                    "properties": {
+                        "id": { "type": "string", "minLength": 1 },
+                        "name": { "type": "string", "minLength": 1 },
+                        "category": { "type": "string", "minLength": 1 },
+                        "inputs": { "type": "object" },
+                        "outputs": { "type": "object" },
+                        "inputAnchors": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "required": ["id", "name", "type"],
+                                "properties": {
+                                    "id": { "type": "string", "minLength": 1 },
+                                    "name": { "type": "string", "minLength": 1 },
+                                    "type": { "type": "string", "minLength": 1 },
+                                    "list": { "type": "boolean" }
+                                }
+                            }
+                        },
+                        "inputParams": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "required": ["id", "name", "type"],
+                                "properties": {
+                                    "id": { "type": "string", "minLength": 1 },
+                                    "name": { "type": "string", "minLength": 1 },
+                                    "type": { "type": "string", "minLength": 1 },
+                                    "list": { "type": "boolean" }
+                                }
+                            }
+                        },
+                        "outputAnchors": {
+                            "type": "array",
+                            "items": {
+                                "anyOf": [
+                                    {
+                                        "type": "object",
+                                        "required": ["id", "name", "type"],
+                                        "properties": {
+                                            "id": { "type": "string", "minLength": 1 },
+                                            "name": { "type": "string", "minLength": 1 },
+                                            "type": { "type": "string", "minLength": 1 },
+                                            "list": { "type": "boolean" }
+                                        }
+                                    },
+                                    {
+                                        "type": "object",
+                                        "required": ["name", "type", "options"],
+                                        "properties": {
+                                            "name": { "type": "string", "minLength": 1 },
+                                            "type": { "const": "options" },
+                                            "options": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "object",
+                                                    "required": ["id", "name", "type"],
+                                                    "properties": {
+                                                        "id": { "type": "string", "minLength": 1 },
+                                                        "name": { "type": "string", "minLength": 1 },
+                                                        "type": { "type": "string", "minLength": 1 },
+                                                        "list": { "type": "boolean" }
+                                                    }
+                                                },
+                                                "minItems": 1
+                                            }
+                                        }
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "Edge": {
+            "type": "object",
+            "required": ["id", "source", "sourceHandle", "target", "targetHandle"],
+            "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "source": { "type": "string", "minLength": 1 },
+                "sourceHandle": { "type": "string", "minLength": 1 },
+                "target": { "type": "string", "minLength": 1 },
+                "targetHandle": { "type": "string", "minLength": 1 }
+            }
+        }
+    }
+}

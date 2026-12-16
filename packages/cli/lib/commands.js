@@ -20,6 +20,30 @@ const commands = {
     capabilities: { local: true },
     'agent-guide': { local: true, flags: ['out'] },
     doctor: {},
+    'project setup': { local: true, flags: ['out'], required: ['out'] },
+    'project init': { local: true, flags: ['kind', 'out'], required: ['kind', 'out'] },
+    'project schema': { local: true, flags: ['kind', 'out'], required: ['kind', 'out'] },
+    'project nodes': { local: true, flags: ['kind', 'name', 'search', 'out'], required: ['kind'] },
+    'project validate': { local: true, args: ['FILE'], flags: ['kind'] },
+    'project inspect': { local: true, args: ['FILE'], flags: ['kind'] },
+    'project diff': { local: true, args: ['BEFORE', 'AFTER'], flags: ['kind'] },
+    'project patch': { local: true, args: ['FILE'], flags: ['kind', 'patch', 'out'], required: ['patch', 'out'] },
+    'project add': {
+        local: true,
+        args: ['FILE'],
+        flags: ['kind', 'node', 'id', 'to', 'port', 'with', 'out'],
+        required: ['node', 'id', 'out']
+    },
+    'project connect': {
+        local: true,
+        args: ['FILE'],
+        flags: ['kind', 'from', 'to', 'port', 'out'],
+        required: ['from', 'to', 'port', 'out']
+    },
+    'project layout': { local: true, args: ['FILE'], flags: ['out'], required: ['out'] },
+    'project pull': { args: ['ID'], flags: ['out', 'draft', 'credentials'], required: ['out', 'server'] },
+    'project portable': { local: true, args: ['FILE'], flags: ['kind', 'credentials', 'out'], required: ['credentials', 'out'] },
+
     test: { flags: ['flow', 'expect-live', 'expect-draft', 'gate'], required: ['flow', 'expect-live', 'expect-draft', 'gate', 'server'] },
     'flow init': { local: true, flags: ['kind', 'out'], required: ['kind', 'out'] },
     'flow validate': { args: ['FILE'], flags: ['remote', 'flow'] },
@@ -73,7 +97,7 @@ const fail = (message) => {
     throw new CliError('usage', message)
 }
 function parse(argv) {
-    const name = ['flow', 'harness'].includes(argv[0]) ? argv.slice(0, 2).join(' ') : argv[0]
+    const name = ['flow', 'harness', 'project'].includes(argv[0]) ? argv.slice(0, 2).join(' ') : argv[0]
     const def = definitions.find((d) => d.name === name)
     if (!def) fail('Unknown subcommand. See cuttlely --help.')
     const args = []
@@ -143,6 +167,7 @@ async function prompt(flags, signal, stdin) {
 }
 
 async function offline(command, flags, version, args) {
+    if (command.startsWith('project ')) return (await import('./project/index.js')).project({ command, flags, args, version })
     if (command.startsWith('flow ')) return localCanvas(command, flags, args)
     if (command === 'capabilities') return { version, commands: definitions }
     const guide = await readFile(new URL('../AGENTS.md', import.meta.url), 'utf8')
@@ -156,6 +181,7 @@ const malformed = () => {
 }
 async function execute(ctx) {
     const { request, json, command, args } = ctx
+    if (command === 'project pull') return (await import('./project/index.js')).project(ctx)
     if (command === 'doctor') {
         const ping = await request('/ping', { auth: false })
         if ((await ctx.text(ping)).trim() !== 'pong') malformed()

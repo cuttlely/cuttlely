@@ -9,6 +9,7 @@
     "files": [
         "bin",
         "lib",
+        "schemas",
         "README.md",
         "AGENTS.md",
         "LICENSE"

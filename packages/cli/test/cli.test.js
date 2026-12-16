@@ -99,10 +99,14 @@ test('package metadata is publishable and has no runtime dependencies', () => {
     assert.equal(pkg.engines.node, '>=20')
     assert.equal(pkg.bin.cuttlely, 'bin/cuttlely.js')
     assert.equal(pkg.repository.directory, 'packages/cli')
-    assert.deepEqual(pkg.files, ['bin', 'lib', 'README.md', 'AGENTS.md', 'LICENSE'])
+    assert.deepEqual(pkg.files, ['bin', 'lib', 'schemas', 'README.md', 'AGENTS.md', 'LICENSE'])
     assert.equal(pkg.dependencies, undefined)
     assert.equal(VERSION, pkg.version)
 })
+
+// The JSON Schema dialect is a literal identifier. Loading projects stays offline.
+const schemaDialect = (file, url) =>
+    file.replaceAll('\\', '/').startsWith('lib/project/') && url === 'https://json-schema.org/draft/2020-12/schema'
 
 test('the launcher imports only Node and makes no telemetry call', () => {
     const files = [
@@ -121,7 +125,10 @@ test('the launcher imports only Node and makes no telemetry call', () => {
         const urls = text.match(/https?:\/\/[^\s"'`]+/g) || []
         for (const url of urls) {
             assert.ok(
-                url.startsWith(INSTALL_DOCS) || url.startsWith('http://127.0.0.1:') || url.startsWith('http://localhost:'),
+                url.startsWith(INSTALL_DOCS) ||
+                    schemaDialect(file, url) ||
+                    url.startsWith('http://127.0.0.1:') ||
+                    url.startsWith('http://localhost:'),
                 `${file} has ${url}`
             )
         }

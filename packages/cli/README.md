@@ -63,6 +63,34 @@ Use `flow versions ID` for history. For streaming, add `--stream` and replace `-
 
 For a granted Harness, `cuttlely harness run NAME --input TEXT` starts work asynchronously. Use the returned ID with `cuttlely harness status NAME RUN_ID` or `cuttlely harness result NAME RUN_ID --wait`. A timeout can leave work running. Check the existing run before starting another.
 
+## Build Chatflow, Harness and Dashflow JSON
+
+**Feature-branch preview.** Use the CLI built from this branch. Start offline with a new directory and Node.js 20 or newer. For a coding agent, `project setup` includes `AGENTS.md`, schemas and editable examples.
+
+```bash
+cuttlely project setup --out studio
+cd studio
+cuttlely project nodes --kind CHATFLOW --search memory --output json
+cuttlely project inspect examples/harness.json
+cuttlely project add examples/harness.json --node currentDateTime --id clock \
+  --to harnessSpecialist_0 --port attached --out team.json
+cuttlely project validate team.json
+cuttlely project diff examples/harness.json team.json
+cuttlely project layout examples/dashflow.json --out layout.json
+```
+
+Use fresh output paths. The CLI validates the resulting document before saving. Review the JSON in Git, including prompts, tool permissions and parameter values. Check the chosen components, models, credentials and tested data sources in Studio before running anything.
+
+| Goal                                       | Command                                                                                                                                    |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Start a single example or extract a schema | `project init --kind KIND --out FILE` or `project schema --kind KIND --out FILE` with `CHATFLOW`, `HARNESS` or `DASHFLOW`                  |
+| Inspect a component or extract its JSON    | `project nodes --kind KIND --name NAME --output json` or replace `--output json` with `--out FILE`                                         |
+| Add settings to a new component            | Pass `--with FILE` to `project add` with a JSON object of inputs or card settings. Dashflow cards use bindings and have no ports.          |
+| Connect existing nodes                     | `project connect FILE --from ID --to ID --port INPUT --out NEW` writes the edge and input reference.                                       |
+| Change several fields at once              | `project patch FILE --patch OPS --out NEW` reads an array of JSON Patch `test`, `add`, `remove` or `replace` operations at non-root paths. |
+
+Only `project pull ID --server ORIGIN --out FILE` contacts a server. It reads the granted Chatflow or Harness by canvas UUID. Add `--draft` for a saved draft. Use a scoped `CUTTLELY_API_KEY` with `api:read`, `chatflows:view` and a grant for that resource. For credential IDs, pass `--credentials MAP` or convert a local Studio file with `project portable FILE --credentials MAP --out NEW`. Keep the mapping outside Git. Supply an array of `{id, name, credentialName}` records with no secret values. Every ID needs an explicit match to produce a named `$credential` reference. Review the target bindings in Studio. Project commands cannot save or publish on the server.
+
 ## Edit a local Agentflow and compare it with Studio
 
 Start in a Git checkout with a new filename. These two CLI commands work offline. The Node example edits only the reply in the bundled Start → Direct Reply template.
@@ -80,7 +108,7 @@ NODE
 cuttlely flow validate flow.json
 ```
 
-Keep the raw Studio JSON in Git. Preserve node IDs, connections, order and coordinates. Only this deterministic two-node shape with plain reply text is supported. Review the file for sensitive text before committing.
+Keep the raw Studio JSON in Git. Preserve node IDs, connections, order and coordinates. Remote Agentflow edits support only this deterministic two-node shape with plain reply text. Review the file for sensitive text before committing.
 
 To start from an existing flow instead, use `cuttlely flow pull "$FLOW_ID" --out flow.json` in a fresh directory. Add `--draft` to pull the draft instead of Live. With the remote setup above, check the edited file against the target and review the differences.
 

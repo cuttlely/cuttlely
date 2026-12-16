@@ -22,7 +22,36 @@ cuttlely flow inspect "$FLOW_ID" --output json
 cuttlely run "$FLOW_ID" --input "Summarize the sample data." --stream --output ndjson
 ```
 
-## Edit a canvas in Git
+## Build and edit Studio JSON
+
+Run `cuttlely project setup --out my-project` in a parent directory, then work inside the new directory. This installs the guide, three editable examples and matching JSON Schemas. If you copied only this guide with `agent-guide`, run setup separately or export each schema with `project schema --kind HARNESS --out harness.schema.json`. Keep schemas beside the files. Add no properties to a Studio document for editor configuration.
+
+| Design   | Read first                                        | Starting file            |
+| -------- | ------------------------------------------------- | ------------------------ |
+| Chatflow | [Chatflow schema](./schemas/chatflow.schema.json) | `examples/chatflow.json` |
+| Harness  | [Harness schema](./schemas/harness.schema.json)   | `examples/harness.json`  |
+| Dashflow | [Dashflow schema](./schemas/dashflow.schema.json) | `examples/dashflow.json` |
+
+Read the schema for the requested kind. Use `project nodes` to find exact case-sensitive component names, then inspect ports, settings and a concrete example. Preserve unknown fields when editing existing designs. Each output path must be new.
+
+```bash
+cuttlely project init --kind HARNESS --out team.json
+cuttlely project inspect team.json --output json
+cuttlely project nodes --kind HARNESS --search time
+cuttlely project nodes --kind HARNESS --name currentDateTime --output json
+cuttlely project add team.json --node currentDateTime --id currentDateTime_0 --to harnessSpecialist_1 --port attached --out timed.json
+cuttlely project diff team.json timed.json
+cuttlely project validate timed.json --output json
+cuttlely project add examples/dashflow.json --node donut --id regions --out board.json
+cuttlely project layout board.json --out layout.json
+```
+
+-   Use `--with settings.json` for node inputs or card settings. For an existing pair use `project connect FILE --from ID --to ID --port NAME --out FILE`. For several dependent edits, change the JSON directly or use `project patch FILE --patch edits.json --out FILE` with an array of JSON Patch operations (`test`, `add`, `replace`, `remove` at non-root pointers). Validate the final file. Correct the first reported path and repeat.
+-   For an authorized Chatflow or Harness, `project pull ID --server ORIGIN --out FILE` reads Live. Add `--draft` for a saved draft. With credential IDs, supply `--credentials MAP` during pull or run `project portable FILE --credentials MAP --out FILE` on a local export. MAP is a private JSON array of objects with `id` (UUID), `name` (display name) and `credentialName` (type). Never commit that map or any secret. Review prompts, URLs, SQL and bindings before sharing. Exported or edited saved queries require verification in the destination workspace.
+-   Check the Studio import and test in an authorized workspace before saving. Confirm models, credential references, tools and source approvals there. For Dashflows, choose **Edit dashboard JSON**, replace sample harness, source and column names with tested ones, then **Check JSON**. Use **Import layout** for a layout without bindings. Local validation does not run a model, verify access or certify source data.
+-   Project commands have no remote write path. Keep the scoped Agentflow instructions below separate.
+
+## Edit a private Agentflow in Git
 
 `flow init --kind AGENTFLOW --out FILE` and `flow validate FILE` run offline. Use a new path in the checkout. The starter is raw Studio JSON with one Start wired to one plain-text Direct Reply. Keep node IDs, positions, configuration, edges and array order intact. Never wrap the canvas or add credentials, tools or expressions.
 

@@ -1,10 +1,73 @@
-# Build and verify a private Agentflow from an empty Git repository
+# Edit Studio JSON in Git and verify a private Agentflow
 
-**Feature-branch preview.** Use a CLI tarball and a test server built from the same reviewed branch revision. Treat these commands as unreleased. An existing 2.3.x installation may report the same version without supporting the preview routes.
+**Feature-branch preview.** Use a CLI tarball built from the reviewed branch. For server operations, use a test server built from the same revision. Treat these commands as unreleased. An existing 2.3.x installation may report the same version without supporting the preview routes.
 
-You'll write one Studio canvas, import it as a private draft and ask Anchor to check every answer. After separate approval, a release principal can publish the exact checked draft on **the same server**. You'll then verify its history and call Live. No local Docker or model credential is needed for this example.
+Use Node.js 20 or newer. A maintainer can run `npm pack --ignore-scripts` in `packages/cli` on the reviewed branch. Set `CLI_TARBALL` to the absolute path of that package. In Bash, install it in a temporary directory and keep this shell open.
 
-The preview accepts a raw `AGENTFLOW` canvas up to 64 KiB with a chat-message Start connected to a single static Direct Reply. Keep the template's IDs, handles and node metadata. Leave out tools, credentials, expressions, file references, schedules, webhooks, API overrides, analytics and chatbot settings, including post-processing. Existing Harnesses can run separately. Harness and Chatflow authoring are outside this walkthrough.
+```bash
+set -euo pipefail
+umask 077
+: "${CLI_TARBALL:?}"
+work=$(mktemp -d)
+npm install --prefix "$work/tools" --offline --ignore-scripts --no-audit "$CLI_TARBALL"
+export PATH="$work/tools/node_modules/.bin:$PATH"
+cuttlely capabilities
+```
+
+## Build a JSON project offline
+
+Start in a new directory. `project setup` writes a coding agent guide, JSON Schema 2020-12 files under `schemas/` and editable examples under `examples/`. No server, model or access key is needed.
+
+```bash
+cuttlely project setup --out "$work/studio"
+cd "$work/studio"
+git init
+for file in examples/*.json; do cuttlely project validate "$file"; done
+cuttlely project inspect examples/chatflow.json
+cuttlely project nodes --kind CHATFLOW --name chatPromptTemplate --output json
+```
+
+| Kind       | What to edit                                                                                                                      | What to verify in Studio                                                                                                           |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `CHATFLOW` | The example connects a local Ollama model, memory and a prompt to a conversation chain. Edit the system message in `data.inputs`. | Check the installed model, server-side endpoint, allowed credentials and prompt variables.                                         |
+| `HARNESS`  | Edit the chief, specialists and tool connections. Attach tools only to the specialists who need them.                             | Review routing, model access and permissions for each role.                                                                        |
+| `DASHFLOW` | Edit the layout and matching bindings. The example uses synthetic sales source names.                                             | Choose a permitted Harness and replace sample references with tested sources, parameters and columns in the destination workspace. |
+
+### Make a reviewable change
+
+This patch stops if the node at index 2 has changed. Keep `{input}` in the human message. Use new output paths so you can compare revisions.
+
+```bash
+cat > prompt.patch.json <<'JSON'
+[
+  {"op":"test","path":"/nodes/2/data/name","value":"chatPromptTemplate"},
+  {"op":"replace","path":"/nodes/2/data/inputs/systemMessagePrompt","value":"Ask for the project goal and deadline before suggesting a schedule."}
+]
+JSON
+cuttlely project patch examples/chatflow.json --patch prompt.patch.json --out planning.json
+cuttlely project validate planning.json
+cuttlely project diff examples/chatflow.json planning.json
+git add planning.json
+git diff --cached
+```
+
+Use `project add` for new nodes and `project connect` for existing ones. A Studio edge must match its target input reference. For a prompt that embeds multiple references, edit the JSON mapping explicitly. Local checks cover the file and wiring. Review the full Git diff for private details and confirm installed components, dynamic options and access in Studio before execution.
+
+To reuse a Dashflow’s layout without source bindings, run `cuttlely project layout examples/dashflow.json --out layout.json` and choose **Import layout** in Studio. For a bound design or complete definition, open **Edit dashboard JSON** in Studio, load the file and select **Check JSON**. Review the result before **Apply to draft**. Saving and publishing are separate actions.
+
+### Start from an existing Chatflow or Harness
+
+`project pull` is read-only. Set `FLOW_ID` to the saved canvas UUID and `CUTTLELY_URL` to the HTTPS origin. Supply `CUTTLELY_API_KEY` through a secret manager. Use a scoped key with `api:read`, `chatflows:view` and a grant on the exact canvas in that workspace. The server must enforce scoped keys. Add `--draft` for an existing draft. Without it the command reads Live.
+
+```bash
+cuttlely project pull "$FLOW_ID" --server "$CUTTLELY_URL" --out baseline.json
+```
+
+If the canvas references credentials by ID, supply `--credentials "$CREDENTIAL_MAP"`. Keep that local file outside Git. It contains an array of objects with only `id` (UUID), `name` (display name) and `credentialName` (type). Never include credential values. The CLI requires an explicit, unique mapping and writes named `$credential` references. For an existing Studio file use `cuttlely project portable original.json --credentials "$CREDENTIAL_MAP" --out portable.json`. Confirm every binding at the destination. Export and edit commands remove saved query approval stamps and tester details. Verify the queries in Studio before use. No `project` command writes back to the server.
+
+## Verify a private Agentflow separately
+
+The remote write workflow accepts a raw `AGENTFLOW` canvas up to 64 KiB with a chat-message Start connected to a single static Direct Reply. Keep the template's IDs, handles and node metadata. Leave out tools, credentials, expressions, file references, schedules, webhooks, API overrides, analytics and chatbot settings, including post-processing. You'll import a private draft and ask Anchor to check every answer. After separate approval, a release principal can publish the exact checked draft on **the same server**.
 
 ## Prepare the test server
 
@@ -44,15 +107,10 @@ For this exercise the creator also handles the read, save and check steps. Keep 
 
 ## Start with an empty repository
 
-Use Bash, Git, jq and Node.js 20 or newer. A maintainer can run `npm pack --ignore-scripts` from the reviewed branch’s `packages/cli` directory to supply the tarball. Set `CLI_TARBALL` to the absolute path of the approved package and `CUTTLELY_URL` to the selected HTTPS origin, with no path or query. HTTP is allowed only on loopback. Keep the same shell and origin for the exercise. Disable command tracing and inject only the current step's secret as `CUTTLELY_API_KEY`. Keep keys out of Git, flags, URLs and logs.
+Use the Bash session from the installation step, Git and jq. Set `CUTTLELY_URL` to the selected HTTPS origin, with no path or query. HTTP is allowed only on loopback. Keep the same shell and origin for the exercise. Disable command tracing and inject only the current step's secret as `CUTTLELY_API_KEY`. Keep keys out of Git, flags, URLs and logs.
 
 ```bash
-set -euo pipefail
-umask 077
-: "${CLI_TARBALL:?}" "${CUTTLELY_URL:?}"
-work=$(mktemp -d)
-npm install --prefix "$work/tools" --offline --ignore-scripts --no-audit "$CLI_TARBALL"
-export PATH="$work/tools/node_modules/.bin:$PATH"
+: "${CUTTLELY_URL:?}"
 git init "$work/greeting"
 cd "$work/greeting"
 cuttlely capabilities
