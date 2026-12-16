@@ -424,15 +424,17 @@ jobs:
 
     # npx CLI (required by the Node 20 fix): the CLI's unit tests, including the start path's health wait with
     # simulated connection resets and a never-settling fetch in a fresh process, on every Node the CLI supports
-    # (package.json engines ">=20"). No install: the CLI has no dependencies.
+    # (package.json engines ">=20"). Verify the tarball offline, without installing the monorepo.
     cli-node:
-        name: cli-node (${{ matrix.node }})
+        name: cli-node (${{ matrix.node }})${{ matrix.os != 'ubuntu-latest' && format(' {0}', matrix.os) || '' }}
         needs: changes
         if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.changes.outputs.code == 'true'
-        runs-on: ubuntu-latest
+        runs-on: ${{ matrix.os }}
         strategy:
             fail-fast: false
             matrix:
+                # Exercise the installed binary across platforms for release rehearsals.
+                os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest"]') }}
                 node: ['20', '22', '24.15.0']
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -442,7 +444,11 @@ jobs:
               uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
                   node-version: ${{ matrix.node }}
+            - name: Offline CLI install and authoring smoke
+              shell: bash
+              run: bash scripts/cli-install-smoke.sh
             - name: CLI tests
+              if: runner.os == 'Linux'
               working-directory: packages/cli
               run: node --version && node --test
 
