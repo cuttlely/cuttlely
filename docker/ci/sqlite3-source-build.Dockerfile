@@ -1,6 +1,6 @@
 # Forced cold sqlite3 source build for issue #708.
 # Proves the patched deps/extract.js removes VERSION on tar 7 (and stays ready for tar 8).
-FROM node:24-trixie-slim
+FROM mirror.gcr.io/library/node:24-trixie-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 \
