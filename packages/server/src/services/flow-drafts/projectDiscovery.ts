@@ -327,7 +327,7 @@ async function approvedSources(record: any, workspaceId: string, cards?: Card[])
         const { loadHarness } = await import('../harnesses')
         const { withDatasetVersions } = await import('../dashflows/datasets')
         const scoped = await withDatasetVersions(record, workspaceId, cards)
-        const mod = await loadHarness('dashflows.mjs')
+        const mod = await loadHarness('./dashflows.mjs')
         const keys = cards?.flatMap((card) => (card.lookup ? [card.source, card.lookup.source] : [card.source]))
         const items = await mod.catalogAsync(scoped, { requireColumns: true, keys })
         if (!items.length) return { approved, connections, stamps }
