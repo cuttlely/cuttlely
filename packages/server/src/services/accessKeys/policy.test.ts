@@ -1,4 +1,4 @@
-import { callerPolicyAllows, expiry, parseGrants, parsePolicy } from './policy'
+import { authoringConflict, missingPolicyPermissions, readPolicy, callerPolicyAllows, expiry, parseGrants, parsePolicy } from './policy'
 import { credentialActive, principalActive } from './credentials'
 import { ApiKey } from '../../database/entities/ApiKey'
 import { ApiKeyCredential } from '../../database/entities/ApiKeyCredential'
@@ -53,4 +53,49 @@ describe('access key policy', () => {
         expect(w.dayReset).toBe(Date.parse('2028-03-01T00:00:00Z'))
         expect(w.monthReset).toBe(w.dayReset)
     })
+})
+
+it('does not inherit project rights from legacy or wildcard keys', () => {
+    const scopes = ['project:read', 'project:write', 'project:check', 'project:publish', 'project:trace']
+    for (const patch of [{ legacy: true }, { allResources: true }]) {
+        expect(readPolicy({ ...parsePolicy({ scopes: [...scopes, 'api:read'] }), ...patch }).scopes).toEqual(['api:read'])
+    }
+    const read = parsePolicy({ scopes: ['project:read'] })
+    const dashboard = { resourceType: 'DASHFLOW' as const, resourceId: 'board' }
+    expect(missingPolicyPermissions(read, ['chatflows:view'], [dashboard])).toEqual(['project:read needs dashflows:design'])
+    expect(
+        missingPolicyPermissions(parsePolicy({ scopes: ['project:publish'] }), ['chatflows:view', 'dashflows:design'], [dashboard])
+    ).toEqual(['project:publish needs dashflows:publish'])
+    expect(authoringConflict(read, [{ resourceType: 'HARNESS_REF', resourceId: 'H' }])).toBeTruthy()
+    expect(authoringConflict(parsePolicy({ scopes: ['project:publish', 'project:read'] }), [dashboard])).toBeUndefined()
+})
+
+it.each(['chatflow', 'harness', 'dashflow'])('limits project creation to an explicit %s author and tester', (kind) => {
+    const scopes = ['project:create:' + kind, 'project:read', 'project:write', 'project:check']
+    const policy = parsePolicy({ scopes })
+    const references = kind === 'dashflow' ? [{ resourceType: 'HARNESS_REF' as const, resourceId: 'h' }] : []
+    const permissions =
+        kind === 'dashflow'
+            ? ['chatflows:view', 'dashflows:design']
+            : ['chatflows:create', 'chatflows:view', 'chatflows:update', 'datasets:view', 'evaluators:view']
+    expect(missingPolicyPermissions(policy, permissions, references)).toEqual([])
+    expect(references).toHaveLength(kind === 'dashflow' ? 1 : 0)
+    expect(missingPolicyPermissions(policy, permissions.slice(1), references).length).toBeGreaterThan(0)
+    for (const extra of [
+        'project:publish',
+        'draft:write',
+        'api:read',
+        'predict',
+        'project:trace',
+        kind === 'dashflow' ? 'project:create:harness' : 'project:create:dashflow'
+    ]) {
+        expect(authoringConflict(parsePolicy({ scopes: [...scopes, extra] }), references)).toBeTruthy()
+    }
+    expect(authoringConflict(parsePolicy({ scopes: scopes.slice(0, -1) }), references)).toBeTruthy()
+    for (const patch of [{ allResources: true }, { legacy: true }]) {
+        expect(authoringConflict({ ...policy, ...patch }, references)).toBeTruthy()
+        expect(readPolicy({ ...policy, ...patch }).scopes).toEqual([])
+    }
+    expect(authoringConflict(policy, [{ resourceType: kind === 'dashflow' ? 'CHATFLOW' : 'DASHFLOW', resourceId: 'foreign' }])).toBeTruthy()
+    if (kind === 'dashflow') expect(authoringConflict(policy, [])).toBeTruthy()
 })

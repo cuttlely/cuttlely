@@ -1,9 +1,134 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { AIMessageChunk } from '@langchain/core/messages'
 import { invokeChat } from '../model.mjs'
 import { runNativeToolLoop } from '../runtime/native-prime.mjs'
 
 const tools = [{ type: 'function', function: { name: 'lookup', parameters: { type: 'object' } } }]
+
+test('streaming Chat Completions assembles tool arguments and provider usage without the SDK invoke tokenizer', async () => {
+    const messages = [{ role: 'user', content: 'Look up a row.' }]
+    for (const report of [false, true]) {
+        const deltas = []
+        const chat = {
+            streaming: true,
+            _useResponsesApi: () => false,
+            invoke: assert.fail,
+            bindTools: () => ({
+                invoke: assert.fail,
+                async *stream(input, options) {
+                    assert.equal(input[0].content, messages[0].content)
+                    assert.equal(options.timeout, 5000)
+                    assert.ok(options.signal instanceof AbortSignal)
+                    yield new AIMessageChunk({
+                        content: 'Checking',
+                        tool_call_chunks: [{ index: 0, id: 'call_1', name: 'lookup', args: '{"ro' }]
+                    })
+                    assert.deepEqual(deltas, [])
+                    yield new AIMessageChunk({
+                        content: ' now.',
+                        tool_call_chunks: [{ index: 0, args: 'w":1}' }],
+                        response_metadata: { finish_reason: 'tool_calls' }
+                    })
+                    if (report)
+                        yield new AIMessageChunk({ content: '', usage_metadata: { input_tokens: 10, output_tokens: 5, total_tokens: 15 } })
+                }
+            })
+        }
+        const result = await invokeChat(
+            { nodeName: 'chatOpenAI', chat, toolCalling: true },
+            { messages, tools, timeoutMs: 5000, onDelta: (part) => deltas.push(part) }
+        )
+        assert.deepEqual(deltas, ['Checking now.'])
+        assert.deepEqual(result.toolCalls, [{ id: 'call_1', function: { name: 'lookup', arguments: '{"row":1}' } }])
+        assert.equal(result.finishReason, 'tool_calls')
+        assert.equal(result.usage?.total_tokens, report ? 15 : undefined)
+    }
+})
+
+test('an interrupted or empty tool stream cannot return a partial answer or trigger another request', async () => {
+    for (const failure of ['disconnect', 'empty', 'abort']) {
+        const deltas = []
+        const controller = new AbortController()
+        const chat = {
+            streaming: true,
+            _useResponsesApi: () => false,
+            invoke: assert.fail,
+            stream: assert.fail,
+            bindTools: () => ({
+                invoke: assert.fail,
+                async *stream() {
+                    if (failure === 'empty') return
+                    yield new AIMessageChunk({ content: 'partial' })
+                    if (failure === 'abort') controller.abort()
+                    else throw new Error('stream disconnected')
+                }
+            })
+        }
+        await assert.rejects(
+            invokeChat(
+                { nodeName: 'chatOpenAI', chat, toolCalling: true },
+                { messages: [], tools, signal: controller.signal, onDelta: (part) => deltas.push(part) }
+            ),
+            failure === 'abort' ? { name: 'AbortError' } : failure === 'empty' ? /empty response/ : /stream disconnected/
+        )
+        assert.deepEqual(deltas, [])
+    }
+})
+
+test('a rejected streamed tool request retries once and returns only the decoded JSON fallback', async () => {
+    const deltas = []
+    let retries = 0
+    const chat = {
+        streaming: true,
+        _useResponsesApi: () => false,
+        invoke: assert.fail,
+        bindTools: () => ({
+            invoke: assert.fail,
+            async stream() {
+                throw Object.assign(new Error('tools unavailable'), { status: 400 })
+            }
+        }),
+        async *stream() {
+            retries++
+            yield new AIMessageChunk({ content: '{"answer":' })
+            yield new AIMessageChunk({ content: '"done"}' })
+        }
+    }
+    const result = await invokeChat(
+        { nodeName: 'chatOpenAI', chat, toolCalling: true },
+        { messages: [{ role: 'user', content: 'Find the result.' }], tools, onDelta: (part) => deltas.push(part) }
+    )
+    assert.equal(result.content, 'done')
+    assert.deepEqual(deltas, ['done'])
+    assert.equal(retries, 1)
+})
+
+test('other providers, Responses, cached and non-streaming models keep the configured invocation path', async () => {
+    for (const overrides of [
+        { nodeName: 'anotherProvider' },
+        { _useResponsesApi: () => true },
+        { _useResponsesApi: undefined },
+        { cache: {} },
+        { disableStreaming: true },
+        { streaming: false },
+        { stream: undefined }
+    ]) {
+        const chat = {
+            streaming: true,
+            _useResponsesApi: () => false,
+            invoke: async () => ({ content: 'ordinary invoke' }),
+            stream: assert.fail,
+            bindTools() {
+                return this
+            },
+            ...overrides
+        }
+        const result = await invokeChat({ nodeName: overrides.nodeName ?? 'chatOpenAI', chat, toolCalling: true }, { messages: [], tools })
+        assert.equal(result.content, 'ordinary invoke')
+    }
+})
+
 const inputs = [
     { id: 'shared' },
     { id: 'shared_d2' },

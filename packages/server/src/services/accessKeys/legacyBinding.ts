@@ -1,3 +1,4 @@
+import { assertPublishedFlow } from '../../utils/unpublishedFlow'
 import { DataSource, EntityManager, IsNull } from 'typeorm'
 import { ApiKey } from '../../database/entities/ApiKey'
 import { ApiKeyResource } from '../../database/entities/ApiKeyResource'
@@ -26,6 +27,7 @@ export async function saveLegacyBoundFlow(data: DataSource, flow: ChatFlow, prev
                 if (!locked || (locked.apikeyid || '') !== (previous.apikeyid || '') || locked.apiAccessMode !== previous.apiAccessMode)
                     throw new AppError(409, 'The legacy binding changed. Reload before saving.')
             }
+            if (locked) assertPublishedFlow(locked)
             const formerKeyId = locked?.apikeyid || previous?.apikeyid || undefined
             const formerType = locked?.type ?? previous?.type
             // Binding allowlist is decided from the persisted row after write, not a partial caller type.
@@ -36,9 +38,15 @@ export async function saveLegacyBoundFlow(data: DataSource, flow: ChatFlow, prev
                 flow.type === undefined
             )
                 throw new AppError(403, 'This resource type does not support an inbound access-key binding.')
-            const { mcpServerConfig: _mcp, webhookSecret: _webhook, webhookSecretConfigured: _configured, ...patch } = flow
+            const {
+                cliUnpublished: _unpublished,
+                mcpServerConfig: _mcp,
+                webhookSecret: _webhook,
+                webhookSecretConfigured: _configured,
+                ...patch
+            } = flow
             if (flow.id) {
-                const result = await flows.update({ id: flow.id, workspaceId: flow.workspaceId }, patch)
+                const result = await flows.update({ id: flow.id, workspaceId: flow.workspaceId, cliUnpublished: false }, patch)
                 if (!result.affected) throw new AppError(409, 'Flow changed. Reload before saving.')
             } else {
                 const inserted = await flows.insert(patch)
@@ -117,6 +125,7 @@ export async function saveFlowPreservingAccess(
             const former = await repo.findOneBy({ id: flow.id, workspaceId: flow.workspaceId })
             if (!former || (flow.type === previous.type && former.type !== previous.type))
                 throw new AppError(409, 'Flow type changed. Reload before saving.')
+            assertPublishedFlow(former)
             if (requestedMode !== undefined) {
                 if (!['public', 'private'].includes(requestedMode || '')) throw new AppError(400, 'Invalid API access mode.')
                 // Drivers that report changed-rows (SQLite/MySQL without FOUND_ROWS) return affected=0 for a no-op.
@@ -126,6 +135,7 @@ export async function saveFlowPreservingAccess(
                         {
                             id: flow.id,
                             workspaceId: flow.workspaceId,
+                            cliUnpublished: false,
                             apikeyid: (previous.apikeyid ?? IsNull()) as any,
                             apiAccessMode: (previous.apiAccessMode ?? IsNull()) as any
                         },
@@ -143,6 +153,7 @@ export async function saveFlowPreservingAccess(
                 }
             }
             const {
+                cliUnpublished: _unpublished,
                 apikeyid: _binding,
                 apiAccessMode: _mode,
                 mcpServerConfig: _mcp,
@@ -150,7 +161,10 @@ export async function saveFlowPreservingAccess(
                 webhookSecretConfigured: _configured,
                 ...patch
             } = flow
-            const result = await repo.update({ id: flow.id, workspaceId: flow.workspaceId, type: (former.type ?? IsNull()) as any }, patch)
+            const result = await repo.update(
+                { id: flow.id, workspaceId: flow.workspaceId, cliUnpublished: false, type: (former.type ?? IsNull()) as any },
+                patch
+            )
             if (!result.affected) throw new AppError(409, 'Flow changed. Reload before saving.')
             const saved = await repo.findOneByOrFail({ id: flow.id, workspaceId: flow.workspaceId })
             await reconcileLegacyBoundTypeChange(manager, saved, former.type, former.name)

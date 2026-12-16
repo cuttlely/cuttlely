@@ -35,6 +35,12 @@ Open [http://localhost:43117](http://localhost:43117). The npm CLI launches the 
 
 [Setup details and container alternative](./docs/how-to/self-host.md) · [Try the GRASP sales dashboard](./docs/how-to/grasp-sales-demo.md)
 
+### Developer CLI preview
+
+Run a flow, stream an answer or trace a Chromata Harness run from the terminal. Starting in 2.4, `cuttlely project setup --out studio` gives a coding agent editable examples, schemas and an agent guide. An authorized agent can [create a project from scratch](./docs/how-to/developer-cli.md#create-a-project-from-scratch) using approved models, tools and sources. The [project walkthrough](./docs/how-to/developer-cli.md#check-and-deploy-an-existing-project) covers approved models and data sources, draft checks, repair and verified deployment for existing private Chatflows, Harnesses and team Dashflows. A separate [Agentflow tutorial](./docs/how-to/developer-cli.md#verify-a-private-agentflow-separately) starts with a static Direct Reply.
+
+Remote authoring needs a matching server and scoped keys. Publication requires PostgreSQL, a passing check and a separate release key. The published launcher above still targets the stable release.
+
 **The Anatomy of Intelligence.**
 
 _Specialized by design. United by Cuttlely._
@@ -63,6 +69,8 @@ npx cuttlely start
 Node 20+ and Docker
 
 [Get started in 10 minutes](https://cuttlely.com/quickstart/) · [Star on GitHub](https://github.com/cuttlely/cuttlely) · [Already have flows? Bring them over](https://cuttlely.com/flowise/)
+
+**Upcoming** · **2.4.0 brings private Agentflows to the CLI.** Edit a static reply in Git, verify it with Anchor and publish the checked draft with a separate release key.
 
 **2.3.1 shows full currency amounts in Grasp evidence.** Keep compact figures on cards and inspect the amount down to the cent. Choose **Display formatting** to adjust a field without running the query again.
 
@@ -149,7 +157,7 @@ Latest stable is **2.3.1**. Pin image `2.3.1` or install `cuttlely@2.3.1`. [2.3.
 <a href="https://cuttlely.com/media/customer-care-demo.mp4?v=8ec56722">Watch the narrated run (78 seconds, sound on)</a>
 </p>
 
-A customer writes in about a late order. A customer specialist reads the account, an operations specialist finds that the parcel never left the warehouse, and a policy specialist checks the written policy once operations is done, each with its own data and tools. Harness Prime writes the decision, the reply and the actions, with the evidence. [Try the demo](./docs/how-to/try-the-demo.md) opens this team on your own model key.
+In this earlier recording, a customer writes in about a late order. A customer specialist reads the account, an operations specialist finds that the parcel never left the warehouse, and a policy specialist checks the written policy once operations is done, each with its own data and tools. Harness Prime writes the decision, the reply and the actions, with the evidence. [Try the demo](./docs/how-to/try-the-demo.md) opens the customer care team on your own model key. New demos use read-only playbooks for the sample facts.
 
 ## Replay every change before it goes live
 
@@ -330,7 +338,7 @@ You need Docker, one model key, and a read-only PostgreSQL connection for the pr
 
 3. Open the link and create your account. The password needs at least 8 characters, including a lowercase letter, an uppercase letter, a digit and a special character. You are signed in and land on **Chatflows**. This creates only that first account; it does not designate the instance operator. Claiming the operator is a later, separate step: [Designate the instance operator](./docs/how-to/instance-operator.md).
 4. Open **Grasp → Open Dashflows**. [Check a renewal dashboard](./docs/how-to/dashflows-tutorials.md#check-the-renewal-total) with a workspace source, or [use a sample spreadsheet](./docs/how-to/dashflows-tutorials.md#try-the-sample-file). To reproduce the regional SQL example, follow the [five-deal exercise](./docs/how-to/dashflows-tutorials.md#prepare-the-practice-dataset).
-5. Or try the demo when you do not have PostgreSQL yet. **Chatflows** shows a **Try the demo** card while you have no chatflows. Once a flow is saved, that card shows only under **Harness · Agent Team**. Select **Add a model key**, choose **OpenAI API**, give it a name, paste the key, and select **Add**. The key is stored encrypted. Then select **Try the demo**: a ready-made customer care team opens with its chat open. Select the first starter question, a complaint about a late espresso machine. The run card shows Harness Prime sending the work to customer and operations at the same time, then to policy once operations has finished, and the answer gives the decision, the reply to the customer, the actions and the evidence. All the data is made up. [Try the demo](./docs/how-to/try-the-demo.md) shows each step, and the bakery quickstart on the same card.
+5. To try an agent team without PostgreSQL, find **Try the demo** on the empty **Chatflows** page or the empty **Harness · Agent Team** page. Pick a saved **Model key** or select **Add a model key**, choose **OpenAI API**, name the credential, paste the key and select **Add**. The key is stored encrypted. Select **Try the demo**, then choose the first starter question about a late espresso machine. Harness Prime asks customer and operations to investigate in parallel, then passes the parcel scans to policy. Check the decision, reply, actions and evidence. New demos use read-only playbooks with fictional data and need no Python grant. The screenshot shows an earlier run. [Try the demo](./docs/how-to/try-the-demo.md) covers both the customer care team and the bakery quickstart.
 
     ![The customer care team's chat after the first starter question. The run card says Harness Prime sent work to customer, operations and policy, each done, and the decision says the delay is Larkfield Home's fault, with a shipping refund, an Express reship arriving 2026-10-08, a recall, a store credit and a call from the Customer Care Lead.](./docs/images/try-the-demo/customer-care-run.png)
 

@@ -1,3 +1,4 @@
+import { assertPublishedFlow } from '../../utils/unpublishedFlow'
 import { randomUUID } from 'crypto'
 import { isDeepStrictEqual } from 'util'
 import fs from 'fs'
@@ -151,9 +152,11 @@ const listHarnesses = async (workspaceId?: string | null, opts: { includeIncompl
     for (const row of store.listHarnesses()) {
         const owner = await ownerOf(row)
         if (!inWorkspace(owner, ws)) continue
+        const canvas = await canvasState(row)
+        if (canvas?.state === 'unknown' || canvas?.cliUnpublished) continue
         const shown = !row.workspaceId && owner ? store.claimWorkspace(row.name, owner) || { ...row, workspaceId: owner } : row
         // An orphan stays on the list, marked, so it can be deleted from its card.
-        const marked = (await isOrphan(shown)) ? { ...shown, orphaned: true } : shown
+        const marked = canvas?.state === 'missing' ? { ...shown, orphaned: true } : shown
         const failed = bootFailures.get(marked.name)
         visible.push(failed ? { ...marked, status: 'failed', error: failed } : marked)
         if (typeof marked.chatflowId === 'string' && marked.chatflowId) canvasIds.add(marked.chatflowId)
@@ -164,7 +167,7 @@ const listHarnesses = async (workspaceId?: string | null, opts: { includeIncompl
             .AppDataSource.getRepository(ChatFlow)
             .find({
                 select: { id: true, name: true, category: true, createdDate: true, updatedDate: true },
-                where: { workspaceId: ws, type: EnumChatflowType.HARNESS }
+                where: { workspaceId: ws, type: EnumChatflowType.HARNESS, cliUnpublished: false }
             })
         for (const canvas of canvases) {
             if (canvasIds.has(canvas.id)) continue
@@ -183,8 +186,7 @@ const listHarnesses = async (workspaceId?: string | null, opts: { includeIncompl
 }
 
 const getHarness = async (name: string, workspaceId?: string | null, dataSource?: DataSource) => {
-    const harness = await requireHarness(name, workspaceId, dataSource)
-    return (await isOrphan(harness, dataSource)) ? { ...harness, orphaned: true } : harness
+    return requireHarness(name, workspaceId, dataSource, true)
 }
 
 const setHarnessCategory = async (name: string, category: unknown, workspaceId?: string | null) => {
@@ -275,6 +277,8 @@ async function saveUnderName(
             throw new AppError(StatusCodes.BAD_REQUEST, getErrorMessage(error))
         }
     }
+    if (typeof record.chatflowId === 'string') await assertRosterPublished({ chatflowId: record.chatflowId }, name)
+    if (existing) await assertRosterPublished(existing, name)
     // First, before anything is claimed or cleared: a refused save leaves the record and every profile as they were.
     // An update is checked like a new name.
     assertNoProfileConflicts(profile, record, name)
@@ -656,7 +660,13 @@ async function recoverablePublishedRoster(record: HarnessRow) {
     const app = getRunningExpressApp()
     const row = await app.AppDataSource.getRepository(ChatFlow).findOne({
         select: { flowData: true },
-        where: { id: record.chatflowId, workspaceId: record.workspaceId, name: record.name, type: EnumChatflowType.HARNESS }
+        where: {
+            id: record.chatflowId,
+            workspaceId: record.workspaceId,
+            name: record.name,
+            type: EnumChatflowType.HARNESS,
+            cliUnpublished: false
+        }
     })
     if (!row) return false
     const sync = await loadHarness('sync-from-flow.mjs')
@@ -800,7 +810,7 @@ export const harnessDeleteHooks = {
 }
 
 type HarnessRow = { name: string; chatflowId?: string | null; workspaceId?: string | null; [key: string]: unknown }
-type CanvasState = { state: 'present' | 'missing' | 'unknown'; workspaceId?: string | null; type?: string | null }
+type CanvasState = { state: 'present' | 'missing' | 'unknown'; workspaceId?: string | null; type?: string | null; cliUnpublished?: boolean }
 
 // The canvas row a harness was built from. 'unknown' is a failed lookup: callers never treat it as a missing canvas.
 export function canvasRowQuery(dataSource: DataSource, chatflowId: string) {
@@ -811,6 +821,7 @@ export function canvasRowQuery(dataSource: DataSource, chatflowId: string) {
         .select(column('id'), 'id')
         .addSelect(column('workspaceId'), 'workspaceId')
         .addSelect(column('type'), 'type')
+        .addSelect(column('cliUnpublished'), 'cliUnpublished')
         .from(table, table)
         .where(`${column('id')} = :id`, { id: chatflowId })
 }
@@ -821,7 +832,13 @@ export const harnessCanvasLookup = {
             const row = await canvasRowQuery(dataSource ?? getRunningExpressApp().AppDataSource, chatflowId).getRawOne()
             if (!row) return { state: 'missing' }
             const ws = row.workspaceId ?? row.workspaceid
-            return { state: 'present', workspaceId: typeof ws === 'string' && ws ? ws : null, type: row.type ?? null }
+            const marker = row.cliUnpublished ?? row.cliunpublished
+            return {
+                state: 'present',
+                workspaceId: typeof ws === 'string' && ws ? ws : null,
+                type: row.type ?? null,
+                cliUnpublished: marker === true || marker === 1 || marker === '1'
+            }
         } catch (error) {
             logger.warn(`[harness] canvas lookup failed: ${getErrorMessage(error)}`)
             return { state: 'unknown' }
@@ -833,6 +850,15 @@ async function canvasState(record: { chatflowId?: string | null }, dataSource?: 
     const chatflowId = typeof record?.chatflowId === 'string' ? record.chatflowId : ''
     if (!UUID.test(chatflowId)) return null
     return dataSource ? harnessCanvasLookup.find(chatflowId, dataSource) : harnessCanvasLookup.find(chatflowId)
+}
+
+// The roster store may become visible before the publishing transaction commits.
+// A named request must not use that roster until its persisted shell becomes Live.
+async function assertRosterPublished(record: { chatflowId?: string | null }, name: string, dataSource?: DataSource) {
+    const canvas = await canvasState(record, dataSource)
+    if (canvas?.state === 'unknown') throw new AppError(StatusCodes.SERVICE_UNAVAILABLE, 'The Harness canvas is unavailable. Try again.')
+    if (canvas?.cliUnpublished) throw notFound(name)
+    return canvas
 }
 
 // A harness built on a canvas whose canvas row is gone. A harness saved through the API has no canvas and is never an orphan.
@@ -1332,7 +1358,7 @@ function httpHarnessError(error: unknown) {
     return new AppError(StatusCodes.INTERNAL_SERVER_ERROR, message)
 }
 
-const requireHarness = async (name: string, workspaceId?: string | null, dataSource?: DataSource) => {
+const requireHarness = async (name: string, workspaceId?: string | null, dataSource?: DataSource, markOrphan = false) => {
     const ws = workspaceOf(workspaceId)
     const store = await loadHarness('store.mjs')
     let harness
@@ -1344,11 +1370,12 @@ const requireHarness = async (name: string, workspaceId?: string | null, dataSou
     if (!harness) throw notFound(name)
     const owner = await ownerOf(harness, dataSource)
     if (!inWorkspace(owner, ws)) throw notFound(name)
+    const canvas = await assertRosterPublished(harness, name, dataSource)
     if (!harness.workspaceId && owner) {
         const claimed = store.claimWorkspace(name, owner)
         if (claimed) harness = claimed
     }
-    return harness
+    return markOrphan && canvas?.state === 'missing' ? { ...harness, orphaned: true } : harness
 }
 
 // apiKeyId null is a signed-in person, who sees every run. A key sees only the runs it started.
@@ -1438,12 +1465,22 @@ function validateRunMode(name: string, mode: unknown, images: unknown): 'router'
     return mode
 }
 
+// A first check has no published roster to resolve. Only replayCheck can set
+// this in-process field. JSON, route options and the compiled candidate cannot.
+const firstReplay = Symbol('first private Anchor draft')
+type InitialReplay = { [firstReplay]?: () => Promise<void> }
+
 const assertRunRequest = async (
     name: string,
     body: Record<string, unknown>,
     workspaceId: string | null | undefined,
     caller: IHarnessCaller | undefined,
-    access: { allowFlow?: boolean; expectedChatflowId?: string; dataSource?: DataSource; canvasRecord?: Record<string, any> } = {}
+    access: InitialReplay & {
+        allowFlow?: boolean
+        expectedChatflowId?: string
+        dataSource?: DataSource
+        canvasRecord?: Record<string, any>
+    } = {}
 ) => {
     // A canvas run may act for a flow that has no list of its own. Named harness routes still refuse that caller.
     if (!(access.allowFlow && caller?.via === 'flow')) assertRouteCaller(name, caller)
@@ -1459,23 +1496,41 @@ const assertRunRequest = async (
     const scope: CallerScope = { apiKeyId: callerKeyId(caller as IHarnessCaller) }
     const candidate = access.canvasRecord
     let harness
-    try {
-        harness = await requireHarness(name, workspaceId, access.dataSource)
-    } catch (error) {
-        if (!candidate || caller?.via !== 'session' || !(error instanceof AppError) || error.statusCode !== StatusCodes.NOT_FOUND)
-            throw error
-        const canvas = await canvasState(candidate, access.dataSource)
+    if (access[firstReplay]) {
         if (
+            !candidate ||
+            caller?.via !== 'api_key' ||
+            !access.expectedChatflowId ||
+            candidate.chatflowId !== access.expectedChatflowId ||
             candidate.name !== name ||
-            !canvas ||
-            canvas.state !== 'present' ||
-            canvas.type !== 'HARNESS' ||
-            !inWorkspace(canvas.workspaceId ?? null, workspaceOf(workspaceId)) ||
-            candidate.workspaceId !== canvas.workspaceId
+            !workspaceId ||
+            candidate.workspaceId !== workspaceId ||
+            !candidate.tryId ||
+            candidate.tryOwner !== 'api:' + caller.apiKeyId
         )
             throw notFound(name)
-        await assertNameAvailable(name, workspaceId, { claiming: true, readOnly: true, record: candidate })
+        await access[firstReplay]()
         harness = candidate
+    } else {
+        try {
+            harness = await requireHarness(name, workspaceId, access.dataSource)
+        } catch (error) {
+            if (!candidate || caller?.via !== 'session' || !(error instanceof AppError) || error.statusCode !== StatusCodes.NOT_FOUND)
+                throw error
+            const canvas = await canvasState(candidate, access.dataSource)
+            if (
+                candidate.name !== name ||
+                !canvas ||
+                canvas.state !== 'present' ||
+                canvas.cliUnpublished ||
+                canvas.type !== 'HARNESS' ||
+                !inWorkspace(canvas.workspaceId ?? null, workspaceOf(workspaceId)) ||
+                candidate.workspaceId !== canvas.workspaceId
+            )
+                throw notFound(name)
+            await assertNameAvailable(name, workspaceId, { claiming: true, readOnly: true, record: candidate })
+            harness = candidate
+        }
     }
     if (candidate && caller?.via === 'session') {
         if (candidate.name !== name || candidate.workspaceId !== workspaceOf(workspaceId)) throw notFound(name)
@@ -1529,7 +1584,7 @@ export const runAdmissionHooks: { beforeDispatch: null | (() => Promise<void>) }
 const startRun = async (
     name: string,
     body: Record<string, unknown>,
-    opts: {
+    opts: InitialReplay & {
         recheckCanvasAccess?: () => Promise<void>
         source?: string
         signal?: AbortSignal
@@ -1559,7 +1614,8 @@ const startRun = async (
         allowFlow: opts.allowFlow === true,
         expectedChatflowId: opts.expectedChatflowId,
         dataSource: opts.runtime?.appDataSource,
-        canvasRecord: opts.record
+        canvasRecord: opts.record,
+        ...(opts.replay === true && opts[firstReplay] ? { [firstReplay]: opts[firstReplay] } : {})
     })
     await assertSelectedHarnessAvailable(name, { record: opts.record || prepared.harness, question: prepared.question })
     const apiKeyId = callerKeyId(opts.caller)
@@ -1604,6 +1660,7 @@ const startRun = async (
             draft: Boolean(opts.record)
         })
         if (runAdmissionHooks.beforeDispatch) await runAdmissionHooks.beforeDispatch()
+        if (opts[firstReplay]) await opts[firstReplay]()
         const payload = await run({
             name,
             mode: prepared.mode,
@@ -1979,6 +2036,7 @@ const startCanvasRun = async (
         runtime?: NestedFlowExecutionRuntime
     }
 ) => {
+    assertPublishedFlow(chatflow)
     const { canvas, selection: admitted, ...runOpts } = opts
     const selection =
         admitted ??
@@ -2012,14 +2070,27 @@ const replayCheck = async (
     chatflow: { id: string; name: string; flowData: string; workspaceId: string },
     flowData: string,
     body: Record<string, unknown>,
-    opts: { signal?: AbortSignal; caller: IHarnessCaller | undefined; tryOwner?: string }
+    opts: { signal?: AbortSignal; caller: IHarnessCaller | undefined; tryOwner?: string; recheckFirstDraft?: () => Promise<void> }
 ) => {
     // Another team's harness is a 404 before the canvas is read, so that file's credentials are not copied.
     // An API key that does not list this harness, or no caller at all, is refused here too.
     assertRouteCaller(chatflow.name, opts.caller)
-    await assertRunRequest(chatflow.name, body, chatflow.workspaceId, opts.caller, {
-        expectedChatflowId: opts.caller?.via === 'api_key' ? opts.caller.harnessIds?.[chatflow.name] : undefined
-    })
+    const expectedChatflowId = opts.caller?.via === 'api_key' ? opts.caller.harnessIds?.[chatflow.name] : undefined
+    const confirm = opts.recheckFirstDraft
+    const recheck =
+        confirm &&
+        (async () => {
+            opts.signal?.throwIfAborted()
+            if (!chatflow.id || !chatflow.workspaceId || expectedChatflowId !== chatflow.id || chatflow.flowData !== flowData)
+                throw notFound(chatflow.name)
+            await confirm()
+            await assertNotStaged(chatflow.name)
+            // Never borrow registry credentials, state or a previously published team.
+            if ((await loadHarness('store.mjs')).getHarness(chatflow.name)) throw notFound(chatflow.name)
+            opts.signal?.throwIfAborted()
+        })
+    if (recheck) await recheck()
+    else await assertRunRequest(chatflow.name, body, chatflow.workspaceId, opts.caller, { expectedChatflowId })
     const tryOwner = resolveTryOwner(opts.caller, opts.tryOwner)
     await assertFlowRuntimeAvailable({ ...chatflow, type: 'HARNESS' }, undefined, async () => ({ flowData, published: false, tryOwner }))
     const sync = await loadHarness('sync-from-flow.mjs')
@@ -2040,7 +2111,8 @@ const replayCheck = async (
         workspaceId: chatflow.workspaceId,
         caller: opts.caller,
         replay: true,
-        expectedChatflowId: opts.caller?.via === 'api_key' ? opts.caller.harnessIds?.[chatflow.name] : undefined,
+        expectedChatflowId,
+        ...(recheck ? { [firstReplay]: recheck, recheckCanvasAccess: recheck } : {}),
         record: roster
     })
 }

@@ -1,3 +1,4 @@
+import { assertPublishedFlow } from './unpublishedFlow'
 // Shared with the run engine, queue workers and loopback gateway, including starts outside the server.
 const availability = require('../../../harness/availability.cjs') as {
     supervisorUnavailable: (dataDir?: string) => boolean
@@ -39,7 +40,15 @@ export function isRuntimeUnavailableError(error: unknown): error is Error & {
 }
 
 type CanvasSelection = { flowData: string; published: boolean; tryOwner?: string }
-type RuntimeFlow = { id?: string; name?: string; workspaceId?: string; type?: string | null; flowData: string; apiConfig?: string | null }
+type RuntimeFlow = {
+    cliUnpublished?: boolean
+    id?: string
+    name?: string
+    workspaceId?: string
+    type?: string | null
+    flowData: string
+    apiConfig?: string | null
+}
 
 type CanvasNode = { id?: string; data?: { name?: string; inputs?: Record<string, unknown> } }
 type CanvasGraph = { nodes?: CanvasNode[]; edges?: { source?: string; target?: string }[] }
@@ -103,6 +112,7 @@ export function assertFlowRuntimeAvailable(
     readSelection?: () => Promise<CanvasSelection>,
     question?: unknown
 ) {
+    assertPublishedFlow(flow)
     const documentRequest = typeof question === 'string' ? { question } : {}
     if (flow.type === 'HARNESS') return assertSelectedHarnessAvailable(flow.name, { canvas: flow, readSelection, ...documentRequest })
     if (!supervisorUnavailable()) return

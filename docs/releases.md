@@ -1,5 +1,7 @@
 # Releases and support
 
+Version **2.4.0** introduces [CLI authoring for Harnesses, Chatflows and Dashflows](./how-to/developer-cli.md). Start offline, choose approved components and test a private draft. [Upgrade checks](./upgrading.md#upgrading-to-240).
+
 Version **2.3.0** adds guided sales reviews, meeting briefs and an optional workspace model for Grasp. [Try a renewal review](./how-to/dashflows-tutorials.md#lead-a-renewal-review) · [Upgrade checks](./upgrading.md#upgrading-to-230).
 
 Version **2.2.1** fixes the Grasp evidence drawer in the visual canvas and keeps the component library clear of cards when the screen narrows. [Upgrade checks](./upgrading.md#upgrading-to-221).

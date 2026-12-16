@@ -1,3 +1,4 @@
+import { assertPublishedFlow } from '../../utils/unpublishedFlow'
 import { spawn } from 'child_process'
 import { NextFunction, Request, Response } from 'express'
 import { StatusCodes } from 'http-status-codes'
@@ -38,6 +39,7 @@ async function flowFor(req: Request) {
     if (!(await hasAnyPermission(req, permissionFor(flow?.type)))) {
         throw new AppError(StatusCodes.FORBIDDEN, 'You do not have permission to change this type of flow.')
     }
+    assertPublishedFlow(flow)
     return flow
 }
 

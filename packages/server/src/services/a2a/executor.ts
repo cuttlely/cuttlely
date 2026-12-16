@@ -1,3 +1,4 @@
+import { assertPublishedFlow } from '../../utils/unpublishedFlow'
 import { accessContext } from '../accessKeys/authorization'
 import { randomUUID } from 'crypto'
 import { Request, Response } from 'express'
@@ -212,6 +213,7 @@ export async function executeMessage(opts: {
     if (utf8Bytes(parsed.question) > textLimit) {
         throw new A2aRpcError(A2A_RPC_CODES.invalidParams, `Question exceeds the ${textLimit}-byte store limit`)
     }
+    assertPublishedFlow(opts.chatflow)
     const caller = a2aCallerKey(opts.chatflow, accessContext(opts.req)?.key.id)
     const { contextId, ctxSrc } = resolveContext({ flow: opts.chatflow, caller, parsed })
     opts.log.ctxSrc = ctxSrc

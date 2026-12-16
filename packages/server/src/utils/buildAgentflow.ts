@@ -1,3 +1,4 @@
+import { assertPublishedFlow } from './unpublishedFlow'
 import { resolveShowToolEvents, streamChatflowSafe } from '@cuttlely/components'
 import { DataSource } from 'typeorm'
 import { v4 as uuidv4 } from 'uuid'
@@ -1789,6 +1790,7 @@ async function agentflowContinuation(
 }
 
 export const executeAgentFlow = async (params: IExecuteAgentFlowParams): Promise<any> => {
+    assertPublishedFlow(params.chatflow)
     if (!params.nestedFlowOptions) {
         const caller = params.nestedFlowCaller ?? nestedFlowCallerFromHarness(params.harnessCaller)
         if (caller) {

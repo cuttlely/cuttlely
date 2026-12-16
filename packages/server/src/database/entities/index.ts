@@ -1,3 +1,4 @@
+import { CliFlowRequest } from './CliFlowRequest'
 import { DashUpload } from './DashUpload'
 import { ServerTrafficHour } from './ServerTrafficHour'
 import { DashDatasetVersion } from './DashDatasetVersion'
@@ -82,6 +83,7 @@ export const entities = {
     FlowVersionState,
     DashDatasetVersion,
     DashUpload,
+    CliFlowRequest,
     TokenUsageDay,
     ModelPriceOverride
 }

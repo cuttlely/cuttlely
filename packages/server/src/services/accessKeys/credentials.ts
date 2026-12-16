@@ -35,11 +35,22 @@ export async function mintCredential(manager: EntityManager, key: ApiKey): Promi
     await manager.getRepository(ApiKeyCredential).save(credential)
     return { credential, secret }
 }
-export async function findCredential(data: DataSource, secret: string): Promise<{ key: ApiKey; credential: ApiKeyCredential } | undefined> {
+export async function findCredential(
+    data: DataSource | EntityManager,
+    secret: string,
+    lockForRead = false
+): Promise<{ key: ApiKey; credential: ApiKeyCredential } | undefined> {
     if (!/^ctu_(live|test)_[0-9a-f]{16}_[A-Za-z0-9_-]{43}$/.test(secret)) return undefined
-    const credential = await data.getRepository(ApiKeyCredential).findOneBy({ digest: await digest(secret) })
+    const credentials = data.getRepository(ApiKeyCredential)
+    const where = { digest: await digest(secret) }
+    const credential = lockForRead
+        ? await credentials.findOne({ where, lock: { mode: 'pessimistic_read' } })
+        : await credentials.findOneBy(where)
     if (!credential || !credentialActive(credential)) return undefined
-    const key = await data.getRepository(ApiKey).findOneBy({ id: credential.principalId })
+    const keys = data.getRepository(ApiKey)
+    const key = lockForRead
+        ? await keys.findOne({ where: { id: credential.principalId }, lock: { mode: 'pessimistic_read' } })
+        : await keys.findOneBy({ id: credential.principalId })
     return key && principalActive(key) ? { key, credential } : undefined
 }
 export async function rotateCredential(manager: EntityManager, key: ApiKey, graceSeconds: unknown = 3600) {

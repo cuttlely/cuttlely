@@ -35,6 +35,12 @@ npx cuttlely@2.3.1 start
 
 [설정 안내 및 컨테이너 실행 방법(영문)](./docs/how-to/self-host.md) · [GRASP 영업 대시보드 체험(영문)](./docs/how-to/grasp-sales-demo.md)
 
+### 개발자용 CLI 미리 보기
+
+터미널에서 플로우를 실행하고 응답을 스트리밍하거나 Chromata Harness의 실행 과정을 추적할 수 있습니다. 2.4부터 `cuttlely project setup --out studio`를 실행하면 코딩 에이전트용 예제, 스키마, 가이드가 생성됩니다. 권한이 있는 에이전트는 승인된 모델, 도구 및 데이터 소스로 [새 프로젝트를 만들 수 있습니다](./docs/how-to/developer-cli.md#create-a-project-from-scratch). [프로젝트 실습](./docs/how-to/developer-cli.md#check-and-deploy-an-existing-project)에서는 기존 비공개 Chatflow와 Harness, 팀 Dashflow를 대상으로 승인된 모델과 데이터 소스 확인, 초안 테스트, 수정, 검증 후 배포를 다룹니다. 별도의 [Agentflow 튜토리얼](./docs/how-to/developer-cli.md#verify-a-private-agentflow-separately)은 고정된 Direct Reply로 시작합니다.
+
+원격 편집에는 호환되는 서버와 권한 범위가 지정된 키가 필요합니다. 게시하려면 PostgreSQL과 통과한 검사 결과, 별도의 릴리스 키가 필요합니다. 위에서 소개한 런처는 계속 안정 버전을 사용합니다.
+
 **The Anatomy of Intelligence.**
 
 _Specialized by design. United by Cuttlely._
@@ -63,6 +69,8 @@ npx cuttlely start
 Node 20+ 및 Docker
 
 [10분 만에 시작하기](https://cuttlely.com/quickstart/) · [GitHub에서 스타 주기](https://github.com/cuttlely/cuttlely) · [이미 플로우가 있나요? 가져오세요](https://cuttlely.com/flowise/)
+
+**다음 릴리스** · **2.4.0에서는 CLI로 비공개 Agentflow를 만들 수 있습니다.** Git에서 고정 응답을 편집하고 Anchor로 검증한 다음 별도의 릴리스 키로 검증된 초안을 게시하세요.
 
 **2.3.1에서는 Grasp 근거 패널에 통화 기호와 함께 전체 금액을 표시합니다.** 카드에서는 간략한 금액을 보고 패널에서는 센트 단위까지 확인할 수 있습니다. **Display formatting**에서 쿼리를 다시 실행하지 않고 필드 표시 형식을 조정하세요.
 

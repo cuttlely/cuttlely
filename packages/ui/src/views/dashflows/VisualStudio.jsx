@@ -1166,7 +1166,14 @@ export default function VisualStudio(props) {
                                 )}
                             </>
                         )}
-                        {(panel === 'settings' || tab === 'Advanced') && !blocked && <a href={advanced}>Open advanced editor</a>}
+                        {(panel === 'settings' || tab === 'Advanced') && !blocked && (
+                            <>
+                                <a href={advanced}>Open advanced editor</a>
+                                {editing && !publicLink && !draft.harness?.startsWith('upload:') && (
+                                    <a href={advanced + '&json=1'}>Edit dashboard JSON</a>
+                                )}
+                            </>
+                        )}
                     </aside>
                 )}
             </div>

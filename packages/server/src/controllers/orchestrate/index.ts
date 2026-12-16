@@ -1,3 +1,4 @@
+import { assertPublishedFlow } from '../../utils/unpublishedFlow'
 import { accessContext } from '../../services/accessKeys/authorization'
 import { randomUUID } from 'crypto'
 import { NextFunction, Request, Response } from 'express'
@@ -47,6 +48,7 @@ const createCompletion = async (req: OrchestrateRequest, res: Response, next: Ne
             throw new ExternalAgentError(StatusCodes.NOT_FOUND, 'flow_not_found', 'invalid_request_error', 'Flow not found')
         }
 
+        assertPublishedFlow(chatflow)
         stripClientSession(req)
         const threadId = parseThreadId(req.headers['x-ibm-thread-id'])
         const mapped = mapOrchestrateRequest(req.orchestrate, chatflow, threadId, accessContext(req)?.key.id)

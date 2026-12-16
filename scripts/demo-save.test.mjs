@@ -102,10 +102,35 @@ appMod.getRunningExpressApp = () => ({
     usageCacheManager: {}
 })
 
+const { readPlaybookTool } = await import('../packages/harness/runtime/native-playbooks.mjs')
 const harnesses = serverRequire('./src/services/harnesses/index.ts')
 const chatflows = serverRequire('./src/services/chatflows/index.ts')
 chatflows.default.saveChatflow = async (chatflow) => {
     const flow = JSON.parse(chatflow.flowData)
+    for (const { data } of flow.nodes.filter(({ data }) => data.name === 'harnessSpecialist')) {
+        const { specialistName, enableCodeExecution, playbooks, instructions } = data.inputs
+        assert.equal(enableCodeExecution, false)
+        assert.equal(playbooks.length, 1)
+        assert.equal(playbooks[0].name, specialistName + '-facts')
+        assert.match(instructions, /skill_view/)
+        assert.ok(instructions.includes(playbooks[0].name))
+        assert.doesNotMatch(instructions, /execute_code|sys\.path/)
+        const source = fs.readFileSync(path.join(root, 'samples/demo/customer-care', specialistName + '.md'), 'utf8').trim()
+        assert.equal(playbooks[0].content, source)
+        const name = playbooks[0].name
+        let offset = 0
+        let actual = ''
+        do {
+            const page = readPlaybookTool(playbooks, 'skill_view', { name, offset }, 1024)
+            assert.equal(page.success, true)
+            assert.ok(!page.next_offset || page.next_offset > offset)
+            actual += page.content
+            offset = page.next_offset
+        } while (offset)
+        assert.ok(actual.includes(source))
+        const other = specialistName === 'customer' ? 'policy-facts' : 'customer-facts'
+        assert.equal(readPlaybookTool(playbooks, 'skill_view', { name: other }).success, false)
+    }
     const specialists = (flow.nodes || [])
         .filter((node) => node.data?.name === 'harnessSpecialist')
         .map((node) => ({

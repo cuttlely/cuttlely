@@ -144,7 +144,7 @@ function mounts(root) {
     const indexPath = path.join(root, 'packages/server/src/routes/index.ts')
     const source = fs.readFileSync(indexPath, 'utf8')
     const files = new Map()
-    for (const match of source.matchAll(/import\s+(\w+)\s+from\s+'\.\/([^']+)'/g)) {
+    for (const match of source.matchAll(/import\s+(\w+)(?:\s*,\s*\{[^}]*\})?\s+from\s+'\.\/([^']+)'/g)) {
         files.set(match[1], path.join(root, 'packages/server/src/routes', match[2], 'index.ts'))
     }
     const mountByFile = new Map()

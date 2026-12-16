@@ -1,3 +1,8 @@
+import { assertPublishedFlow } from '../../utils/unpublishedFlow'
+import { verifiedCheck } from '../../services/flow-drafts/verifiedCheck'
+import { recordDraftWrite } from '../../services/accessKeys/audit'
+import { recheckDraftWrite } from '../../services/accessKeys/draftWrite'
+import { applyCanvas, previewCanvas, readDraftRequest } from '../../services/flow-drafts/plan'
 import { tryOwnerFor } from '../../utils/tryOwner'
 import { NextFunction, Request, Response } from 'express'
 import { accessContext, completeAccessKeyAdmission } from '../../services/accessKeys/authorization'
@@ -5,7 +10,7 @@ import { StatusCodes } from 'http-status-codes'
 import { AppError } from '../../errors/appError'
 import { ChatFlow } from '../../database/entities/ChatFlow'
 import chatflowsService, { validateReferencedHarnesses } from '../../services/chatflows'
-import flowDraftsService, { redactDraftStatus } from '../../services/flow-drafts'
+import flowDraftsService, { draftNodeRegistry, portableSnapshot, redactDraftStatus } from '../../services/flow-drafts'
 import { DraftChangedError } from '../../services/flow-drafts/draftChanged'
 import flowCheckService from '../../services/flow-check'
 import { listQuestionHistory } from '../../services/flow-check/history'
@@ -34,6 +39,7 @@ async function flowFor(req: Request, action: 'view' | 'update', admit = true) {
     if (!(await hasAnyPermission(req, permissionFor(flow.type, action)))) {
         throw new AppError(StatusCodes.FORBIDDEN, `You do not have permission to ${action} this type of flow.`)
     }
+    if (action === 'update') assertPublishedFlow(flow)
     if (admit) await completeAccessKeyAdmission(req, [permissionFor(flow.type, action)])
     return flow
 }
@@ -43,6 +49,61 @@ async function shownStatus<T>(req: Request, status: T): Promise<T> {
         datasets: await hasAnyPermission(req, 'datasets:view'),
         evaluators: await hasAnyPermission(req, 'evaluators:view')
     })
+}
+
+const planDraft = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const admission = accessContext(req)
+        if (
+            !admission?.routeAdmission ||
+            admission.routeAdmission.operation !== 'api:read' ||
+            admission.key.accessPolicy?.legacy ||
+            req.user?.id
+        )
+            throw new AppError(403, 'Use a scoped resource key for a canvas plan.')
+        if (!req.body || Object.keys(req.body).length !== 1 || typeof req.body.flowData !== 'string')
+            throw new AppError(400, 'Supply only flowData.')
+        const target = await flowFor(req, 'view')
+        const { flow, state } = await portableSnapshot(target.workspaceId, target.id)
+        res.set('Cache-Control', 'no-store')
+        return res.json(previewCanvas(flow, state, req.body.flowData, draftNodeRegistry()))
+    } catch (error) {
+        next(error)
+    }
+}
+
+const applyDraft = async (req: Request, res: Response, next: NextFunction) => {
+    const flowId = req.params.chatflowId
+    const admission = accessContext(req)
+    if (
+        !admission?.routeAdmission ||
+        admission.routeAdmission.operation !== 'draft:write' ||
+        admission.key.accessPolicy?.legacy ||
+        req.user?.id ||
+        !req.user?.activeWorkspaceId ||
+        req.user.activeWorkspaceId !== admission.key.workspaceId
+    )
+        return next(new AppError(403, 'Use an authorized draft writer key.'))
+    res.set('Cache-Control', 'no-store')
+    try {
+        const input = readDraftRequest(req.body)
+        await completeAccessKeyAdmission(req, ['agentflows:update'])
+        const result = await applyCanvas(admission.key.workspaceId, flowId, input, draftNodeRegistry(), (manager, flow) =>
+            recheckDraftWrite(req, manager, flow)
+        )
+        await recordDraftWrite(req, { flowId, outcome: 'applied', liveRevision: result.liveRevision, draftHash: result.draftHash }).catch(
+            () => undefined
+        )
+        return res.json(result)
+    } catch (error) {
+        await recordDraftWrite(req, {
+            flowId,
+            outcome: 'refused',
+            liveRevision: req.body?.expectedLiveRevision,
+            draftHash: req.body?.expectedDraftHash
+        }).catch(() => undefined)
+        next(error)
+    }
 }
 
 const getDraft = async (req: Request, res: Response, next: NextFunction) => {
@@ -414,7 +475,21 @@ const stopCheck = async (req: Request, res: Response, next: NextFunction) => {
     }
 }
 
+const checkAction = (action: 'start' | 'stop' | 'read') => async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        res.set('Cache-Control', 'no-store')
+        return res.json(await verifiedCheck(req, action))
+    } catch (error) {
+        next(error)
+    }
+}
+
 export default {
+    startVerifiedCheck: checkAction('start'),
+    readVerifiedCheck: checkAction('read'),
+    stopVerifiedCheck: checkAction('stop'),
+    applyDraft,
+    planDraft,
     getCheckSetup,
     getCheckHistory,
     startCheck,

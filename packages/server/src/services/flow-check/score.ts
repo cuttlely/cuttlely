@@ -150,13 +150,14 @@ export function questionsFromDataset(rows: Array<{ input?: unknown; output?: unk
     return askedRowsFromDataset(rows).map((row) => ({ question: row.input, expected: row.expected }))
 }
 
-async function readDatasetRows(datasetId: string, workspaceId: string) {
+async function readDatasetRows(datasetId: string, workspaceId: string, take?: number) {
     // A missing workspace matches nothing, the same as a dataset that belongs to another workspace.
     if (!workspaceId) return null
     const app = getRunningExpressApp()
     const dataset = await app.AppDataSource.getRepository(Dataset).findOneBy({ id: datasetId, workspaceId })
     if (!dataset) return null
     return app.AppDataSource.getRepository(DatasetRow).find({
+        ...(take === undefined ? {} : { take }),
         where: { datasetId: dataset.id },
         order: { sequenceNo: 'ASC', id: 'ASC' }
     })
@@ -176,9 +177,41 @@ export interface LoadedTestSet {
     contentHash: string
 }
 
+export function assertApprovedTestSet(rows: DatasetRow[], evaluators: EvaluatorDTO[], contentHash: string, approvedHash: string): void {
+    // The legacy comparison intentionally skips invalid questions and truncates long answers.
+    // A restricted receipt instead certifies every full row of one approved constant-answer set.
+    const evaluator = evaluators[0]
+    if (
+        !/^[a-f0-9]{64}$/.test(approvedHash) ||
+        contentHash !== approvedHash ||
+        !rows.length ||
+        rows.length !== askedRowsFromDataset(rows).length ||
+        evaluators.length !== 1 ||
+        evaluator.type !== 'text' ||
+        evaluator.operator !== 'StartsWith' ||
+        typeof evaluator.value !== 'string' ||
+        !evaluator.value.trim() ||
+        rows.some(
+            (row) =>
+                row.needsExpectedAnswer ||
+                typeof row.input !== 'string' ||
+                row.input !== row.input.trim() ||
+                typeof row.output !== 'string' ||
+                row.output.length > MAX_EXPECTED_CHARS ||
+                row.output !== evaluator.value
+        )
+    )
+        throw new AppError(StatusCodes.CONFLICT, 'The approved test set is unavailable or incomplete.')
+}
+
 // One read of the rows and the evaluator records. The cases, the scores, and the hash all use this copy.
-export async function loadTestSet(datasetId: string, evaluatorIds: string[], workspaceId: string): Promise<LoadedTestSet> {
-    const rows = await readDatasetRows(datasetId, workspaceId)
+export async function loadTestSet(
+    datasetId: string,
+    evaluatorIds: string[],
+    workspaceId: string,
+    approvedHash?: string
+): Promise<LoadedTestSet> {
+    const rows = await readDatasetRows(datasetId, workspaceId, approvedHash === undefined ? undefined : compareCountMax() + 1)
     if (!rows) throw new AppError(StatusCodes.NOT_FOUND, `Dataset ${datasetId} not found`)
     const asked = askedRowsFromDataset(rows)
     const hashed = rowsForTestSetHash(rows)
@@ -196,10 +229,12 @@ export async function loadTestSet(datasetId: string, evaluatorIds: string[], wor
         }
         shapes.push({ id: row.id, type: String(row.type || ''), config: String(row.config ?? '') })
     }
+    const contentHash = testSetHash(hashed, shapes)
+    if (approvedHash !== undefined) assertApprovedTestSet(rows, evaluators, contentHash, approvedHash)
     return {
         cases: asked.map((row) => ({ question: row.input, expected: row.expected })),
         evaluators,
-        contentHash: testSetHash(hashed, shapes)
+        contentHash
     }
 }
 

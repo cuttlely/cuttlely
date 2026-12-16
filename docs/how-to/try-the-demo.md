@@ -1,83 +1,79 @@
 # Try the demo
 
-The demo shows an agent team at work in about a minute. A customer writes in about a late order from Larkfield Home, a made-up online home goods store, and three specialists work out what happened: a customer specialist reads the account, an operations specialist traces the parcel, and a policy specialist checks the written service policy. Harness Prime writes the decision, the reply to the customer, the actions and the evidence. You bring one model key. Everything else ships with Cuttlely, and all the data is made up.
+Ask an agent team to investigate a late espresso machine order from Larkfield Home. Three specialists check the account, trace the parcel and apply the store's policy. Harness Prime drafts a reply and shows the evidence behind it. The store, customers and orders are fictional. You need one chat model key. No customer data or database connection is required.
 
-A smaller bakery team is on the same card as a [quickstart](#the-bakery-quickstart).
+The same card also offers a [bakery quickstart](#the-bakery-quickstart). The screenshots in this guide show earlier runs. New demos use read-only playbooks, so the tools and charts can look different.
 
 ## Open it
 
-1. Sign in. While you have no chatflows, **Chatflows** shows a **Try the demo** card.
+1. Sign in and find **Try the demo** on the empty **Chatflows** page or the empty **Harness · Agent Team** page.
 
-    ![The Chatflows page with the Try the demo card above What are you building. The card says: Watch an agent team resolve a late-order complaint. A customer specialist reads the account, an operations specialist traces the parcel, a policy specialist checks the written policy, and Harness Prime writes the reply and the actions, with the evidence. Bring one model key. Everything else is included, and all the data is made up. Model key is OpenAI demo (OpenAI API), with Add another key, Try the demo and Or start with the bakery quickstart.](../images/try-the-demo/try-the-demo-card.png)
+    ![The Try the demo card on the Chatflows page, above What are you building.](../images/try-the-demo/try-the-demo-card.png)
 
-2. Select **Add a model key**, pick your provider (for example **OpenAI API**), give the key a name, paste it and select **Add**. The list shows only key types a chat model can use, the popular ones first. A key you saved earlier is picked for you, and **Model key** lets you choose when you have more than one.
+2. Pick a saved **Model key** or select **Add a model key**. Choose your provider, such as **OpenAI API**, name the credential, paste the key in the credential form and select **Add**.
 
-    ![The Try the demo card with OpenAI demo (OpenAI API) picked under Model key, an Add another key link, the Try the demo button and an Or start with the bakery quickstart link.](../images/try-the-demo/try-the-demo-key.png)
+    ![The Try the demo card with OpenAI demo selected, Add another key, Try the demo and Or start with the bakery quickstart.](../images/try-the-demo/try-the-demo-key.png)
 
-3. Select **Try the demo**. Cuttlely sets up the **customer-care-demo** team on your key and opens it with the test chat open and three starter questions:
+3. Select **Try the demo**. Cuttlely saves **customer-care-demo** and opens the test chat. The three starters cover Maya's refund request for order LH-20417, Daniel's missing duvet set for order LH-20398 and a list of orders held in the warehouse.
 
-    - Maya Okafor wrote in on 6 Oct about order LH-20417: "My espresso machine was due Friday. Tracking hasn't moved in a week, and it's your second late order. I want a refund."
-    - Daniel Reyes wrote in on 6 Oct about order LH-20398: "My duvet set was due Saturday and it still isn't here. Where is it?"
-    - Which orders are held in a warehouse right now, and which of those customers are Plus or Premier?
+    ![The customer-care-demo chat over its canvas with the three starter questions.](../images/try-the-demo/customer-care-open.png)
 
-    ![The customer-care-demo team's chat, expanded over its dark canvas, with the greeting Hi there! How can I help? and the three starter questions in full: Maya Okafor's refund request about order LH-20417, Daniel Reyes's order LH-20398, and which orders are held in a warehouse.](../images/try-the-demo/customer-care-open.png)
+4. Select Maya's question. Harness Prime asks `customer` and `operations` to investigate in parallel, then sends the findings from operations to `policy`. Expand a row in the run card to inspect the task and tools.
 
-4. Select the first question. The run card shows Harness Prime sending the work to `customer` and `operations` at the same time, then to `policy` once operations has finished, with the model, the time and the tokens each step took. Open a row to see the task Harness Prime gave that specialist and the tools it ran.
+    ![Earlier run for Maya's late espresso machine. The policy step is open and the decision lists a $9.95 shipping refund, a reship by October 8 and $55.80 in store credit.](../images/try-the-demo/customer-care-policy.png)
 
-    ![Customer care demo run for Maya Okafor's late espresso machine order. Harness Prime sent work to customer, operations, then policy. The policy step is open, and the decision refunds the $9.95 shipping, reships by 2026-10-08 and gives a $55.80 store credit.](../images/try-the-demo/customer-care-policy.png)
+5. Read the **Decision**, **Reply to the customer**, **Actions** and **Evidence**. The checklist describes what a support team could do. The demo sends no customer emails and issues no refunds.
 
-5. Scroll down for the rest of the answer: the reply to send the customer, the actions for the team, and the evidence from each specialist with the policy sections it rests on.
-
-    ![The reply letter to Maya with the $9.95 shipping refund, reship from Reno and $55.80 store credit, followed by the Actions list and the Evidence from each specialist, citing the Service Recovery Policy.](../images/try-the-demo/customer-care-answer.png)
-
-On a laptop the answer usually arrives in 15 to 20 seconds. If the service is still starting, wait until it is ready before trying the demo. The wording changes from run to run, but the facts, the amounts and the policy sections come from the specialists' tools.
+    ![Reply to Maya with the shipping refund, reship from Reno and store credit, followed by actions and evidence.](../images/try-the-demo/customer-care-answer.png)
 
 ## Why the answer is not the obvious one
 
-Maya's tracking page has not moved in a week, so it looks like a carrier delay. Under the policy a carrier delay gets a goodwill credit, and Maya already had one 52 days ago, so she would get nothing more. The specialists find something else:
+Maya's tracking page has been stuck for a week. The sample records show why.
 
--   **operations** sees that the parcel was packed, failed the warehouse's outbound scale check (9.8 kg expected, 4.1 kg measured) and went to an exception cage. The carrier only ever scanned "Label created": it never had the parcel. Four other orders from the same packing wave are held for the same reason, and the Reno warehouse can reship by Express for Thursday.
--   **policy** reads that a delay before the carrier's first pickup scan is Larkfield's fault, so the goodwill limit does not apply, and prints the remedy for every tier from the policy tables.
--   **customer** finds that Maya is a Plus customer whose last order was 3 days late, 52 days ago. A second late delivery in 120 days lifts her to the Premier remedy: 20% of the item price as store credit, and a call from the Customer Care Lead.
+-   **Operations** finds that the parcel weighed 4.1 kg at the outbound scale, well below the expected 9.8 kg. The warehouse held it along with four others. The carrier only has a label creation event and never picked it up.
+-   **Policy** assigns responsibility to Larkfield Home because the delay began before pickup. The policy allows a store credit even though Maya already received a goodwill credit.
+-   **Customer** finds that Maya is a Plus member who had another late delivery 52 days ago. The 120-day repeat rule qualifies her for the Premier remedy.
 
-Harness Prime puts it together: whose fault it was, which remedy applies and why, and every action, including the operations incident because the problem held more than 3 orders.
+Look for the choice between a full refund and an Express reship from Reno arriving October 8, 2026. The reship option includes a $9.95 shipping refund, $55.80 in store credit and a call from the Customer Care Lead. The actions should include recalling the held parcel and opening an incident for packing wave `W-0929-B`.
 
-The second starter is the contrast. Daniel's duvet set was picked up on time and held by a road closure for snow, so it is the carrier's fault. Daniel is a Standard customer, so he gets a carrier trace and a $10 goodwill credit, and a reship only if the carrier has no new scan for 3 business days.
+Try Daniel's question next. The carrier picked up his parcel before a snow closure delayed it. The expected response is a carrier trace and a $10 goodwill credit. A reship requires three business days without a scan or a declaration that the parcel is lost.
 
-![Daniel Reyes asks about his late duvet set. The operations step is open, and the decision says the carrier is at fault because of a road closure for snow: open a trace, wait 3 business days before reshipping and give a $10.00 goodwill credit.](../images/try-the-demo/customer-care-carrier.png)
+![Earlier answer to Daniel's complaint with the operations step expanded and the carrier trace and goodwill credit in the decision.](../images/try-the-demo/customer-care-carrier.png)
 
-The third starter crosses both systems in the other order: operations lists the held orders, then customer looks up who placed them.
+The third starter asks which held orders belong to Plus or Premier customers. Operations finds five held orders. The customer specialist matches LH-20417 and LH-20420 to Plus members and LH-20409 to a Premier member.
 
-![Answer to which orders are held in a warehouse: five orders in exception cage E-2 at CMH after failed scale checks on 2026-09-29, each with the customer's name and tier.](../images/try-the-demo/customer-care-held.png)
+![Five orders in exception cage E-2 after failed scale checks, with each customer's name and tier.](../images/try-the-demo/customer-care-held.png)
 
 ## What the demo makes
 
--   **customer-care-demo**, an agent team under **Harness · Agent Team**, with Harness Prime and three specialists. Each specialist runs Python in its own folder, with its own made-up data and a small tool file.
--   **customer** has the support desk: a SQLite database of customers, orders and past contacts, and `support_desk.py` with `account_snapshot()`.
--   **operations** has the fulfillment systems: a SQLite database of warehouse scans, shipments, carrier scans, stock and transit times, and `fulfillment.py` with `investigate()`, `held_orders()` and `stock()`.
--   **policy** has the Larkfield Home Service Recovery Policy as a Markdown file, and `policy_book.py` with `read_policy()` and `remedy_table()`, which works the amounts out from the policy's tables so they are exact.
+On a new **customer-care-demo** canvas, each specialist uses `skill_view` to read its own approved playbook. `customer-facts` covers account history, `operations-facts` covers scans and stock, and `policy-facts` contains the Service Recovery Policy and precomputed remedy tables for both complaints. No Python grant or host file access is needed.
 
-The files are in `samples/demo/customer-care` in the repository. [How the customer care demo works](./customer-care-demo.md) walks through them and shows how to build the same kind of team on your own data.
-
-All of it uses the key you picked. Selecting **Try the demo** again opens the same team (the card then says **Open the demo**). Change the team like any other: open a card, edit a specialist, or rebuild it with **Build with AI**.
-
-**Hide** removes the card for this browser. The card also goes away once you have a chatflow.
+The [customer care guide](./customer-care-demo.md) shows how to check each specialist's evidence and build a similar team. **Open the demo** reopens the saved canvas with its existing settings and edits.
 
 ## The bakery quickstart
 
-Select **Or start with the bakery quickstart** on the card for a smaller team on a made-up bakery with two shops: an analyst queries a small sales database and draws charts, and a librarian searches the shop handbook.
+Select **Or start with the bakery quickstart** to open **bakery-demo**. Try the three starters in order.
 
--   **bakery-demo** has three starter questions: the products that brought in the most revenue from January to June as a bar chart, the Old Town shop's opening hours and the items with nuts, and which shop sold more croissants in March 2026.
--   **analyst** answers with Python on a SQLite database of made-up sales from January to June 2026, and draws charts with a small chart helper.
--   **librarian** searches the **Bakery Handbook**, a knowledge pipeline under **ETL** built from a made-up shop handbook. It runs once when the team is set up, with local embeddings, so it needs no second key.
+1. Ask which products brought in the most revenue from January through June 2026. The analyst reads [`sales-facts`](../../samples/demo/bakery/sales.md) with `skill_view`. Look for an inline text bar chart with dollar labels. Croissants lead with $46,908.75 across both shops.
+2. Ask about Old Town's opening hours and which items contain nuts. The librarian uses `skill_view` to read `handbook-facts`, a read-only playbook built from the [sample handbook pages](../../samples/etl/data/bakery-handbook). Check that Old Town closes on Mondays and the lemon tart contains almonds. Both kitchens handle tree nuts, so the handbook offers no nut-free guarantee.
+3. Compare March 2026 croissant sales in units. Riverside sold 1,346 and Old Town sold 1,011, a difference of 335.
 
-![The bakery-demo team's chat, expanded over its dark canvas, with Hi there! How can I help? and three starter questions: which products brought in the most revenue from January to June as a bar chart, the Old Town shop's opening hours and items with nuts, and which shop sold more croissants in March 2026.](../images/try-the-demo/demo-open.png)
+![The bakery-demo chat with starters for revenue, shop hours and allergens, and March croissant sales.](../images/try-the-demo/demo-open.png)
 
-The March croissant starter answers in units. Riverside sold 335 more croissants than Old Town in March 2026: 1346 against 1011.
+The older run below shows an image chart. New bakery demos show charts as text in the reply and produce no PNG attachment.
 
-![Bakery demo answer to which shop sold more croissants in March 2026: a bar chart shows Riverside 1,346 and Old Town 1,011, and the text says Riverside sold 335 more.](../images/try-the-demo/demo-chart.png)
+![Earlier bakery run with an image chart comparing 1,346 croissants at Riverside with 1,011 at Old Town.](../images/try-the-demo/demo-chart.png)
 
-`POST /api/v1/demo` with `{"credentialId": "<id>"}` makes the customer care team. Add `"demo": "bakery"` for the bakery team.
+## Troubleshooting
+
+-   **Can't find the card?** Each list shows the card only while that list is empty. **Hide** dismisses it in this browser. Open a saved demo directly from **Harness · Agent Team**.
+-   **Can't start a new demo?** Select a compatible chat model key. If you cannot see or add a key, ask your administrator for help with a model credential.
+-   **Seeing a Python request?** An older saved canvas keeps its original tools. Check **Additional Parameters** → **Playbooks** on the specialist. To try the new setup while keeping your existing work, use a fresh test installation. Leave execution permissions unchanged.
+-   **No Bakery Handbook pipeline?** New bakery demos read the handbook directly from the librarian’s playbook. Setup creates no ETL pipeline. To explore ETL separately, [import a sample](./etl.md#import-a-sample) and choose **Bakery Handbook**.
+
+## Use the API
+
+With an authorized session, `POST /api/v1/demo` with `{"credentialId": "<id>"}` creates or returns the customer care team. Add `"demo": "bakery"` for the bakery. Use the saved credential ID in the request body and keep the key in **Credentials**.
 
 ## Next
 

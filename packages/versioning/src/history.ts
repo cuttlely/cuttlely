@@ -199,7 +199,9 @@ function nodesOf(files: FlowFiles): Map<string, NodeView> {
         const content: Record<string, string> = {}
         const data = node.data || {}
         for (const [key, value] of Object.entries(data)) {
-            if (key === 'inputs') continue
+            // Verified publication retains Studio selection for restore. Ordinary saves
+            // omit it, so selection alone must not make the recorded Live SHA disappear.
+            if (key === 'inputs' || (key === 'selected' && typeof value === 'boolean')) continue
             content[key] = JSON.stringify(value)
         }
         for (const [name, value] of Object.entries((data.inputs || {}) as Record<string, any>)) {

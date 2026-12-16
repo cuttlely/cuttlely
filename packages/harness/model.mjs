@@ -272,9 +272,14 @@ export function modelReplayCharacters(message) {
     return modelFrames.get(message)?.characters || 0
 }
 
+function usesResponsesApi(chat, options, resolved) {
+    const sdk = typeof chat._useResponsesApi === 'function' ? chat : resolved?.chat || chat
+    return sdk._useResponsesApi?.({ ...sdk.defaultOptions, ...chat.kwargs, ...options }) ?? sdk.useResponsesApi
+}
+
 function toLangChain(messages, chat, options, resolved) {
     const sdk = typeof chat._useResponsesApi === 'function' ? chat : resolved?.chat || chat
-    const responses = sdk._useResponsesApi?.({ ...sdk.defaultOptions, ...chat.kwargs, ...options }) ?? sdk.useResponsesApi
+    const responses = usesResponsesApi(chat, options, resolved)
     const converted = (messages || []).flatMap((message) => {
         if (
             message instanceof SystemMessage ||
@@ -610,12 +615,35 @@ async function streamChat(chat, messages, options, json, onDelta, resolved) {
         const piece = messageText(chunk?.content)
         if (!piece) continue
         content += piece
-        onDelta(piece)
+        onDelta?.(piece)
+    }
+    if (!onDelta) {
+        options.signal.throwIfAborted()
+        if (!combined) throw new Error('Received empty response from chat model call.')
     }
     if (combined && typeof combined.concat === 'function') return chatResult(combined, json, resolved)
     const reply = chatResult(combined, json, resolved)
     reply.content = json ? lenientJson(content) : content
     return reply
+}
+
+// The bundled Chat Completions SDK estimates tokens after streamed invoke(), even with
+// reported usage. Its tokenizer download can stall offline runs. Consume the same
+// stream directly, keeping intermediate text and tool arguments private until complete.
+async function bufferedChat(chat, messages, options, json, resolved) {
+    const model = resolved.chat
+    if (
+        resolved.nodeName === 'chatOpenAI' &&
+        model.streaming === true &&
+        !model.disableStreaming &&
+        !model.cache &&
+        typeof model._useResponsesApi === 'function' &&
+        typeof chat.stream === 'function' &&
+        usesResponsesApi(chat, options, resolved) === false
+    ) {
+        return streamChat(chat, messages, options, json, undefined, resolved)
+    }
+    return chatResult(await chat.invoke(toLangChain(messages, chat, options, resolved), options), json, resolved)
 }
 
 async function bindTools(chat, tools, toolChoice) {
@@ -694,15 +722,11 @@ export async function invokeChat(
         if (temperature != null) options.temperature = temperature
         if (maxTokens != null) options.maxTokens = maxTokens
         if (stop != null) options.stop = stop
-        const useFallback = async (retries) => {
+        const runFallback = async (retries) => {
             let usage = null
             const choice = await fallbackToolChoice(
                 async (nextMessages) => {
-                    const parsed = chatResult(
-                        await chat.invoke(toLangChain(nextMessages, chat, options, resolved), options),
-                        false,
-                        resolved
-                    )
+                    const parsed = await bufferedChat(chat, nextMessages, options, false, resolved)
                     usage = combineRetryUsage(usage, openAiUsage(parsed.usage))
                     return parsed
                 },
@@ -714,31 +738,29 @@ export async function invokeChat(
             return { ...choice, usage }
         }
         if (tools?.length && toolChoice !== 'none') {
-            if (!resolved.toolCalling) return await useFallback(1)
+            if (!resolved.toolCalling) return await runFallback(1)
             let bound = chat
             try {
                 bound = await bindTools(chat, tools, toolChoice)
             } catch (error) {
                 await toolRejectionDiagnostic(resolved, error, 'binding')
-                return await useFallback(1)
+                return await runFallback(1)
             }
             try {
-                const result = await bound.invoke(toLangChain(prepared, bound, options, resolved), options)
-                const parsed = chatResult(result, json, resolved)
+                const parsed = await bufferedChat(bound, prepared, options, json, resolved)
                 deliverText(onDelta, parsed.content)
                 return parsed
             } catch (error) {
                 if (!rejectsToolCalls(error)) throw error
                 await toolRejectionDiagnostic(resolved, error, 'provider')
                 // The provider rejection is the one retry. Its reply is the answer when it is not a tool choice.
-                return await useFallback(0)
+                return await runFallback(0)
             }
         }
         if (typeof onDelta === 'function' && typeof chat.stream === 'function') {
             return streamChat(chat, prepared, options, json, onDelta, resolved)
         }
-        const result = await chat.invoke(toLangChain(prepared, chat, options, resolved), options)
-        const parsed = chatResult(result, json, resolved)
+        const parsed = await bufferedChat(chat, prepared, options, json, resolved)
         deliverText(onDelta, parsed.content)
         return parsed
     } catch (error) {

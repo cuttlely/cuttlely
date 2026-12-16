@@ -9,10 +9,22 @@ import path from 'path'
 import { runGit, VersionStore } from './store'
 
 type Tx = { query(sql: string, params?: unknown[]): Promise<any[]> }
-export type HistorySource = { transaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> }
+// Structural subset of the application's EntityManager. History never owns this transaction.
+export type HistoryManager = Tx & {
+    readonly connection: { readonly options: { readonly type: string } }
+    readonly queryRunner?: { readonly manager: unknown; readonly isTransactionActive: boolean; readonly isReleased: boolean }
+}
+export type HistorySource = {
+    transaction<T>(work: (tx: Tx) => Promise<T>): Promise<T>
+    ownsConnection?(candidate: unknown): boolean
+}
 const bundles = 'cuttlely_versions.bundles'
 const chunks = 'cuttlely_versions.chunks'
 const block = 1024 * 1024
+
+async function lockHistory(tx: Tx) {
+    await tx.query("SELECT pg_advisory_xact_lock(hashtextextended('cuttlely-version-history',516))")
+}
 
 async function git(dir: string, args: string[]) {
     return (await runGit(dir, ['-c', 'core.hooksPath=' + os.devNull, ...args])).stdout.trim()
@@ -112,7 +124,7 @@ export class PostgresHistory {
 
     private locked<T>(work: (tx: Tx) => Promise<T>) {
         return this.source.transaction(async (tx) => {
-            await tx.query("SELECT pg_advisory_xact_lock(hashtextextended('cuttlely-version-history',516))")
+            await lockHistory(tx)
             return work(tx)
         })
     }
@@ -156,10 +168,10 @@ export class PostgresHistory {
         })
     }
 
-    private async sync(tx: Tx, local: string | null): Promise<string | null> {
+    private async sync(tx: Tx, local: string | null, dir = this.repo.dir): Promise<string | null> {
         const [latest] = await tx.query('SELECT head FROM ' + bundles + ' ORDER BY id DESC LIMIT 1')
         if (!latest) {
-            if (local) await saveBundle(tx, this.repo.dir, local, null)
+            if (local) await saveBundle(tx, dir, local, null)
             return local
         }
         if (latest.head === local) return local
@@ -169,16 +181,16 @@ export class PostgresHistory {
             if (!known) throw new Error('The local and PostgreSQL version histories differ. Preserve both copies before recovery.')
             after = known.id
         } else {
-            await init(this.repo.dir)
+            await init(dir)
         }
         const rows = await tx.query('SELECT id,head,base,parts,digest FROM ' + bundles + ' WHERE id>$1 ORDER BY id', [after])
         let parent = local
         for (const row of rows) {
             if (row.base !== parent) throw new Error('The PostgreSQL version history chain is incomplete.')
-            await readBundle(tx, this.repo.dir, row)
+            await readBundle(tx, dir, row)
             parent = row.head
         }
-        await git(this.repo.dir, ['merge', '--ff-only', '--no-edit', latest.head])
+        await git(dir, ['merge', '--ff-only', '--no-edit', latest.head])
         return latest.head
     }
 
@@ -201,28 +213,88 @@ export class PostgresHistory {
         })
     }
 
-    refresh() {
-        return this.locked(async (tx) => this.sync(tx, await localVersionHead(this.repo.dir)))
+    refresh(requiredSha?: string) {
+        return this.locked(async (tx) => {
+            if (requiredSha && !(await tx.query('SELECT id FROM ' + bundles + ' WHERE head=$1', [requiredSha])).length)
+                throw new Error('The publication bundle was not committed.')
+            return this.sync(tx, await localVersionHead(this.repo.dir))
+        })
+    }
+
+    // The caller first locks the flow and its release dependencies, then takes the same history
+    // lock as ordinary saves. Never await the process queue or start another transaction here.
+    async stagePublication(
+        tx: HistoryManager,
+        work: (repo: VersionStore) => Promise<string | null>,
+        verify: (repo: VersionStore, sha: string) => Promise<void>
+    ): Promise<string> {
+        const runner = tx.queryRunner
+        if (
+            !runner?.isTransactionActive ||
+            runner.isReleased ||
+            runner.manager !== tx ||
+            tx.connection?.options.type !== 'postgres' ||
+            (!Object.is(tx.connection, this.source) && this.source.ownsConnection?.(tx.connection) !== true)
+        )
+            throw new Error('Publication requires an active transaction on the selected PostgreSQL history database.')
+        // An earlier snapshot could miss a concurrent commit made while waiting for the advisory lock.
+        const [isolation] = await tx.query('SHOW transaction_isolation')
+        if (isolation.transaction_isolation !== 'read committed') throw new Error('Publication requires READ COMMITTED.')
+        await lockHistory(tx)
+        await tx.query('SAVEPOINT cuttlely_publication_history')
+        try {
+            const sha = await scratch(async (dir) => {
+                // Recover the base solely from durable history. Only the writer uses alternates.
+                // Replay its persisted increment back into the clean base before returning a SHA.
+                const local = await localVersionHead(this.repo.dir)
+                if (local && !(await tx.query('SELECT id FROM ' + bundles + ' WHERE head=$1', [local])).length)
+                    throw new Error('The local checkout has diverged from PostgreSQL history.')
+                const base = await this.sync(tx, null, dir)
+                if (!base) throw new Error('The PostgreSQL history base is missing.')
+                const entries = await git(dir, ['ls-files', '--stage', '--', 'flows'])
+                if (/^(120000|160000) /m.test(entries)) throw new Error('Unexpected link in publication history.')
+                const head = await this.stage(tx, dir, base, work)
+                if (!head || !/^[a-f0-9]{40}$/.test(head) || head === base) throw new Error('Publication requires a new history revision.')
+                if (
+                    (await this.sync(tx, base, dir)) !== head ||
+                    (await localVersionHead(dir)) !== head ||
+                    (await git(dir, ['rev-parse', 'HEAD^'])) !== base
+                )
+                    throw new Error('The publication history revision could not be recovered.')
+                await verify(new VersionStore(dir), head)
+                return head
+            })
+            await tx.query('RELEASE SAVEPOINT cuttlely_publication_history')
+            return sha
+        } catch (error) {
+            await tx.query('ROLLBACK TO SAVEPOINT cuttlely_publication_history')
+            await tx.query('RELEASE SAVEPOINT cuttlely_publication_history')
+            throw error
+        }
+    }
+
+    private stage(tx: Tx, dir: string, base: string | null, work: (repo: VersionStore) => Promise<string | null>) {
+        return scratch(async (tmp) => {
+            const stage = new VersionStore(tmp)
+            if (base) {
+                await init(tmp)
+                const objects = path.join(dir, '.git', 'objects')
+                if (/[\r\n]/.test(objects)) throw new Error('Unsupported newline in the versions directory path.')
+                await fs.writeFile(path.join(tmp, '.git', 'objects', 'info', 'alternates'), objects + '\n')
+                await git(tmp, ['reset', '--hard', base])
+            }
+            await stage.ensure()
+            const sha = await work(stage)
+            if (sha) await saveBundle(tx, tmp, sha, base)
+            return sha
+        })
     }
 
     async write(work: (repo: VersionStore) => Promise<string | null>) {
         // Stage the new commit in a private checkout. A failed database transaction never advances the live checkout.
         const result = await this.locked(async (tx) => {
             const base = await this.sync(tx, await localVersionHead(this.repo.dir))
-            return scratch(async (tmp) => {
-                const stage = new VersionStore(tmp)
-                if (base) {
-                    await init(tmp)
-                    const objects = path.join(this.repo.dir, '.git', 'objects')
-                    if (/[\r\n]/.test(objects)) throw new Error('Unsupported newline in the versions directory path.')
-                    await fs.writeFile(path.join(tmp, '.git', 'objects', 'info', 'alternates'), objects + '\n')
-                    await git(tmp, ['reset', '--hard', base])
-                }
-                await stage.ensure()
-                const sha = await work(stage)
-                if (sha) await saveBundle(tx, tmp, sha, base)
-                return sha
-            })
+            return this.stage(tx, this.repo.dir, base, work)
         })
         if (result) await this.refresh()
         return result

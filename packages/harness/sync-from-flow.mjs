@@ -1,3 +1,4 @@
+import { compileWithSettingUndo } from './side-store-postgres.mjs'
 import { bindCanvasOwner } from './canvas-ownership.mjs'
 import { normalizeEvidenceBytes } from './evidence-budget.mjs'
 import { parsePinFirstRules } from './pin-first.mjs'
@@ -322,9 +323,10 @@ export function assertFlowLimits({ name, flowData }) {
 }
 
 // A save names who made it, a person or an API key. A key writes only a harness on its own list.
-export async function syncHarnessFromFlow(args) {
+export async function syncHarnessFromFlow(args, onRecordSaved) {
     assertHarnessCaller(args?.name, args?.caller, { allow: SAVE_CALLERS })
-    const roster = rosterFromFlow(args)
+    const createOnly = args?.createOnly === true
+    const roster = rosterFromFlow(args, { inheritSavedFields: !createOnly })
     assertPinnedQueryRoster(roster)
     // Stamp first, then the existing no-await window through the conflict check, save and compile.
     const stamp = await credentialStampAsync(credentialIdsFor(roster))
@@ -339,8 +341,15 @@ export async function syncHarnessFromFlow(args) {
                 .join(', ')} belongs to another harness. Rename the harness or the specialist.`
         )
     }
-    const saved = saveHarness(roster, { overwrite: true })
-    compileProfileCached(saved, { credentialStamp: stamp })
+    const saved = saveHarness(roster, { overwrite: !createOnly })
+    // A transactional caller may need to restore this exact write if compile or SQL commit fails.
+    const compile = () => compileProfileCached(saved, { credentialStamp: stamp })
+    if (createOnly && typeof onRecordSaved === 'function') {
+        compileWithSettingUndo(compile, (restore) => onRecordSaved(JSON.stringify(saved, null, 2), restore))
+    } else {
+        if (typeof onRecordSaved === 'function') onRecordSaved(JSON.stringify(saved, null, 2))
+        compile()
+    }
     if (!args?.componentNodes && !args?.loadNode && !args?.flowOptions) return saved
     let warnings = []
     try {
