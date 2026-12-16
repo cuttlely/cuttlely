@@ -10,6 +10,7 @@ import { runPrediction } from './run.js'
 import { render, outputError } from './output.js'
 
 const input = ['input', 'input-file']
+const applyOptions = ['file', 'expect-live', 'expect-draft']
 const remoteOptions = ['server', 'timeout']
 const commands = {
     capabilities: { local: true },
@@ -19,6 +20,7 @@ const commands = {
     'flow validate': { args: ['FILE'], flags: ['remote', 'flow'] },
     'flow pull': { args: ['ID'], flags: ['out', 'draft'], required: ['out'] },
     'flow plan': { args: ['ID'], flags: ['file'], required: ['file'] },
+    'flow apply': { args: ['ID'], flags: applyOptions, required: applyOptions },
     'flow inspect': { args: ['ID'] },
     'flow versions': { args: ['ID'] },
     run: { args: ['ID'], flags: [...input, 'stream'] },
@@ -92,7 +94,7 @@ function parse(argv) {
     if (name === 'flow validate' && ((!flags.remote && (flags.server || flags.flow || flags.timeout)) || (flags.remote && !flags.flow)))
         fail('For server validation use --remote --flow ID.')
     const id = def.args[0] === 'ID' ? args[0] : flags.flow
-    if (id && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)) fail('Use a flow UUID from Studio.')
+    if (id !== undefined && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)) fail('Use a flow UUID from Studio.')
     flags.output ??= 'text'
     if (!['text', 'json'].includes(flags.output) && !(flags.output === 'ndjson' && flags.stream))
         fail('Choose text or json, or ndjson with run --stream.')
@@ -152,7 +154,7 @@ async function execute(ctx) {
         if (typeof version !== 'string' || !version || (await json(await request('/verify/apikey'))) !== 'OK') malformed()
         return { server: ctx.origin, version, ready: true, bearerVerified: true, resourceAccess: 'unknown' }
     }
-    if (['flow pull', 'flow plan', 'flow validate'].includes(command)) return remoteCanvas(ctx)
+    if (['flow pull', 'flow plan', 'flow validate', 'flow apply'].includes(command)) return remoteCanvas(ctx)
     if (command === 'run') return runPrediction(ctx)
     if (command.startsWith('harness ')) return harnessCommand(ctx)
     const [id] = args
@@ -200,7 +202,9 @@ export async function developerMain(argv, io, version) {
             timer = setTimeout(() => controller.abort('timeout'), Number(flags.timeout || 300) * 1000)
             const signal = controller.signal
             const sleep = (ms) => delay(ms, undefined, { signal })
-            const remote = createRemote({ server: flags.server ?? env.CUTTLELY_URL ?? DEFAULT_SERVER, key, signal, sleep, fetch: io.fetch })
+            const server = flags.server ?? env.CUTTLELY_URL
+            if (command === 'flow apply' && !server) fail('Select a server with --server or CUTTLELY_URL before applying a draft.')
+            const remote = createRemote({ server: server ?? DEFAULT_SERVER, key, signal, sleep, fetch: io.fetch })
             const question =
                 flags.input !== undefined || flags['input-file'] ? await prompt(flags, signal, io.stdin || process.stdin) : undefined
             signal.throwIfAborted()

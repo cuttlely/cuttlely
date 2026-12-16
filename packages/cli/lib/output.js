@@ -51,6 +51,7 @@ export function outputError({ command, cause, format, out, err, key, signal }) {
         error.code = timedOut ? 'timeout' : 'interrupted'
         error.message =
             (timedOut ? 'Deadline reached.' : 'Interrupted.') + ' Remote work may still be running. Check its status before retrying.'
+        if (command === 'flow apply') error.message += ' Run flow plan and inspect the current draft before another write.'
         exit = timedOut ? 2 : 130
     }
     const payload = { ok: false, command, error, data }

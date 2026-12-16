@@ -93,6 +93,20 @@ The plan compares your file with the existing draft, or Live if there is no draf
 
 Choose a private AGENTFLOW with private API access and drafts enabled. You need an exact grant, `api:read` and `agentflows:view`. For a 403 check permissions. For a 404 confirm the ID, workspace and server support for `/plan` with the owner.
 
+## Save a reviewed draft
+
+Use `flow apply ID --file FILE --expect-live REVISION --expect-draft HASH` only with approval to edit this private target. Request an exact grant with `draft:write` and `agentflows:update` in addition to plan access. The server must enforce scoped keys. Studio must have drafts enabled and Publish instantly off.
+
+1. Review `cuttlely flow plan "$FLOW_ID" --file flow.json --output json`. Stop if the file is unchanged.
+2. Copy the returned `liveRevision` to `LIVE_REVISION`. Copy `draftHash` to `DRAFT_HASH`, using the literal `none` only for JSON null.
+3. Save the reviewed file once.
+
+```bash
+cuttlely flow apply "$FLOW_ID" --file flow.json --expect-live "$LIVE_REVISION" --expect-draft "$DRAFT_HASH"
+```
+
+Reopen the draft in Studio. The revision protects the combined Live and draft state, so a save advances it even though Live stays unchanged. Runs still use Live. After a conflict or lost response, pull the current draft into a new file and compare it. Replan before deciding whether another save is needed. Never force or replay a write.
+
 ## Check a draft
 
 This command needs an existing legacy key. Newly issued scoped keys cannot call the legacy draft check. For those installations, use the signed-in Publish dialog.

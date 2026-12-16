@@ -79,7 +79,7 @@ export function createRemote({ server, key, signal, fetch: fetchImpl = globalThi
     const origin = serverOrigin(server)
     const pause = sleep ?? ((ms) => delay(ms, undefined, { signal }))
 
-    async function request(path, { body, stream, auth = true } = {}) {
+    async function request(path, { body, stream, auth = true, method } = {}) {
         const url = origin + route(path)
         const headers = { Accept: stream ? 'text/event-stream' : 'application/json' }
         if (auth) {
@@ -89,7 +89,8 @@ export function createRemote({ server, key, signal, fetch: fetchImpl = globalThi
             headers.Authorization = 'Bearer ' + key
         }
         const read = body === undefined
-        const options = { method: read ? 'GET' : 'POST', headers, signal, redirect: 'manual' }
+        if (method !== undefined && (read || method !== 'PUT')) throw new CliError('invalid_method', 'Expected a PUT with a JSON body.')
+        const options = { method: read ? 'GET' : method ?? 'POST', headers, signal, redirect: 'manual' }
         if (!read) {
             headers['Content-Type'] = 'application/json'
             try {

@@ -2,7 +2,7 @@
 
 Studio authors design and publish flows. Chromata runs them and coordinates Harness specialists. Anchor verifies results, Grasp presents insights, and SQWD manages operations and access.
 
-You can edit a local canvas, compare it with an existing target and run **Live**. Runs require a published target. The canvas commands cannot create, import or change a server flow, test a draft, publish or deploy. Never claim a deployment, use a legacy-key workaround or call undocumented APIs.
+You can edit a local canvas, compare it with an existing target and run **Live**. Runs require a published target. You can save a reviewed draft with explicit write access. The canvas commands cannot create or import a server flow, test a draft, publish or deploy. Never claim a deployment, use a legacy-key workaround or call undocumented APIs.
 
 ## Run a published flow
 
@@ -42,6 +42,20 @@ cuttlely flow validate flow.json
 For an existing target, `flow pull ID --out FILE` copies Live to a new path. Add `--draft` to copy the draft. Review the file before committing it. Use `flow validate FILE --remote --flow ID` for server checks. `flow plan ID --file FILE` compares against the draft when one exists, otherwise Live. Neither runs the canvas or saves it.
 
 Remote canvas checks need a supported AGENTFLOW with drafts and private API access, a server with `/plan` support, `api:read`, `agentflows:view` and an exact grant. On 403 check permissions. On 404 confirm the target and server support with the owner. Policy can conceal targets.
+
+## Save a reviewed draft
+
+Use `flow apply ID --file FILE --expect-live REVISION --expect-draft HASH` only with approval to edit this private target. Request an exact grant with `draft:write` and `agentflows:update` in addition to plan access. The server must enforce scoped keys. Studio must have drafts enabled and Publish instantly off.
+
+1. Review `cuttlely flow plan "$FLOW_ID" --file flow.json --output json`. Stop if the file is unchanged.
+2. Copy the returned `liveRevision` to `LIVE_REVISION`. Copy `draftHash` to `DRAFT_HASH`, using the literal `none` only for JSON null.
+3. Save the reviewed file once.
+
+```bash
+cuttlely flow apply "$FLOW_ID" --file flow.json --expect-live "$LIVE_REVISION" --expect-draft "$DRAFT_HASH"
+```
+
+Reopen the draft in Studio. The revision protects the combined Live and draft state, so a save advances it even though Live stays unchanged. Runs still use Live. After a conflict or lost response, pull the current draft into a new file and compare it. Replan before deciding whether another save is needed. Never force or replay a write.
 
 ## Commands and access
 
