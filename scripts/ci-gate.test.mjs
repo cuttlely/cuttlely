@@ -15,7 +15,7 @@ const workflow = (file) => yaml.load(readFileSync(new URL(file, dir), 'utf8'))
 const jobs = workflow('main.yml').jobs
 const head = 'a'.repeat(40)
 
-test('only an unambiguous Markdown-only PR can take the fast path', () => {
+test('ambiguous diffs and non-PR runs cannot take the quick path', () => {
     assert.ok(docsOnly(['.projects/cuttlely/PLAN.md', 'docs/Quick start.markdown']))
     for (const path of ['a.md.js', 'x.test.ts', 'package.json', '.projects/tool.sh', 'old.js\nnew.md', '.github/workflows/x.yml']) {
         assert.equal(docsOnly(['README.md', path]), false)
@@ -43,6 +43,46 @@ test('only an unambiguous Markdown-only PR can take the fast path', () => {
         'full'
     )
     assert.deepEqual(workflow('test_docker_build.yml').jobs.changes, jobs.changes)
+})
+
+test('site code, downloads and documentation media take quick QA on both sides', () => {
+    const site = [
+        'website/src/components/Hero.astro',
+        'website/scripts/check-site.mjs',
+        'website/package-lock.json',
+        'website/public/downloads/primer.zip',
+        'website/render.yaml',
+        'docs/how-to/cli-primer.md',
+        'docs/images/cli/harness.png',
+        'docs/images/example.gif',
+        'i18n/README-ZH.md',
+        'README.md',
+        '.projects/cuttlely/STATUS.md'
+    ]
+    const classify = (merge, head) => gateMode('pull_request', (_, args) => (args.includes('HEAD^2') ? head : merge).join('\0') + '\0')
+    assert.equal(classify(site, site), 'quick')
+    for (const path of [
+        'website-old/app.mjs',
+        'docs/../../runtime.js',
+        'docs//foo',
+        'website/./src',
+        'packages/server/app.ts',
+        '.github/workflows/main.yml',
+        'scripts/release.mjs',
+        'website/src/a\nb'
+    ]) {
+        assert.equal(classify(site, [...site, path]), 'full', path)
+        assert.equal(classify([...site, path], site), 'full', path)
+    }
+    assert.equal(gateMode('workflow_dispatch'), 'full')
+})
+
+test('the website is built, checked and tested even for quick PRs', () => {
+    const site = jobs['check-site']
+    assert.equal(site.if, undefined)
+    const commands = site.steps.map((step) => step.run).filter(Boolean)
+    const build = commands.indexOf('cd website && npm ci && npm run build')
+    assert.ok(build >= 0 && commands.indexOf('npm --prefix website test') > build)
 })
 
 test('reports require the current revision, mode, Node 24 and every expected result', () => {

@@ -58,7 +58,7 @@ jobs:
               run: node scripts/check-tar-reach.mjs --ignored-builds
             - run: pnpm lint
 
-    # A failed diff fails the gate. Only an exclusively Markdown diff qualifies for fast verification.
+    # A failed diff fails the gate. Only website and documentation changes qualify for quick verification.
     changes:
         if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
         runs-on: ubuntu-latest
@@ -93,6 +93,14 @@ jobs:
                   cache-dependency-path: website/package-lock.json
             - name: Build the website and check links
               run: cd website && npm ci && npm run build
+            - name: Ensure the browser tests can generate video fixtures
+              run: |
+                  if ! command -v ffmpeg >/dev/null; then
+                      sudo apt-get update -qq
+                      sudo apt-get install -y --no-install-recommends ffmpeg
+                  fi
+            - name: Test the built site
+              run: npm --prefix website test
 
     # Build the PR commit once. Integration builds the proposed merge separately.
     compile:
@@ -242,7 +250,7 @@ jobs:
                   package-manager-cache: false
             - run: pnpm install --frozen-lockfile
               if: env.GATE_MODE == 'quick'
-            - name: Verify documentation on the exact commit
+            - name: Verify website and documentation changes on the exact commit
               if: env.GATE_MODE == 'quick'
               run: |
                   pnpm verify --quick

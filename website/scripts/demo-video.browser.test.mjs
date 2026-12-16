@@ -65,6 +65,9 @@ test('a real browser fetches no video until the visitor clicks play', { skip: ch
         chrome,
         [
             '--headless=new',
+            '--no-first-run',
+            '--no-default-browser-check',
+            '--remote-debugging-port=0',
             '--no-sandbox',
             '--disable-gpu',
             '--disable-dev-shm-usage',
@@ -73,16 +76,22 @@ test('a real browser fetches no video until the visitor clicks play', { skip: ch
             `--user-data-dir=${dir}`,
             `http://127.0.0.1:${port}/`
         ],
-        { stdio: 'ignore' }
+        { stdio: ['ignore', 'ignore', 'pipe'] }
     )
+    let diagnostics = ''
+    browser.stderr.on('data', (chunk) => {
+        diagnostics = (diagnostics + chunk).slice(-1200)
+    })
     try {
-        const deadline = Date.now() + 8000
-        while (Date.now() < deadline && !(ready && paths.size >= 1)) {
+        // Wait for the page to initialize. A successful test never requests a video.
+        const deadline = Date.now() + 15000
+        while (!ready && browser.exitCode === null && Date.now() < deadline) {
             await new Promise((resolve) => setTimeout(resolve, 50))
         }
-        // Give a late play() time to open the other five, which is what the cap forbids.
+        assert.equal(ready, true, `the page script did not run (${seen.join(' ')}) ${diagnostics}`)
+        // Keep watching after initialization so deferred autoplay cannot pass unnoticed.
         await new Promise((resolve) => setTimeout(resolve, 1000))
-        assert.equal(ready, true, `the page script did not run (${seen.join(' ')})`)
+        assert.equal(browser.exitCode, null, diagnostics)
         assert.deepEqual([...paths].sort(), [], `requests: ${seen.join(' ')}`)
     } finally {
         browser.kill('SIGKILL')
@@ -764,6 +773,20 @@ function connectChrome(port, debugPort) {
             }
             return result.result.value
         }
+        // Chrome advertises a target before its initial about:blank document has
+        // been replaced. Wait for the real page before sending any test actions.
+        const loaded = Date.now() + 15000
+        let ready = false
+        while (Date.now() < loaded) {
+            try {
+                ready = await evalValue(`location.origin === 'http://127.0.0.1:${port}' && document.readyState !== 'loading'`)
+                if (ready) break
+            } catch (error) {
+                if (!/execution context was destroyed|cannot find context/i.test(error.message)) throw error
+            }
+            await new Promise((resolve) => setTimeout(resolve, 50))
+        }
+        assert.ok(ready, 'Chrome did not finish navigating to the test page')
         return {
             send,
             evalValue,
