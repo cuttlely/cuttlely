@@ -34,7 +34,7 @@ export type ProjectTarget =
     | {
           id: string
           workspaceId: string
-          definition: { visibility?: string; harness: string }
+          definition: { visibility?: string; harness: string; title?: string }
           publicToken: string | null
       }
 
@@ -123,7 +123,12 @@ async function grant(data: DataSource | EntityManager, principalId: string, reso
 
 // A dependency grant pins the actual runtime canvas ID. It cannot be used as a
 // first-class Harness target or to run arbitrary questions through that Harness.
-async function dependencies(target: ProjectTarget, principalId: string, data: DataSource, manager?: EntityManager) {
+async function resolveDependencies(
+    target: ProjectTarget,
+    reference: (grant: ResourceGrant) => Promise<void>,
+    data: DataSource,
+    manager?: EntityManager
+) {
     const ids = new Map<string, string>()
     const locked = !!manager && lockRows(manager)
     const names = new Set('definition' in target ? [target.definition.harness] : await namesFor(target))
@@ -142,15 +147,18 @@ async function dependencies(target: ProjectTarget, principalId: string, data: Da
             : resolved
         if (!flow || flow.cliUnpublished || resourceFor(flow).resourceType !== 'HARNESS')
             throw new AccessKeyPolicyError('A referenced Harness is unavailable.')
-        await grant(manager || data, principalId, { resourceType: 'HARNESS_REF', resourceId: flow.id }, locked)
+        await reference({ resourceType: 'HARNESS_REF', resourceId: flow.id })
         ids.set(name, flow.id)
         for (const next of await namesFor(flow)) names.add(next)
     }
     return Object.fromEntries(ids)
 }
 
-export async function projectAdmission(data: DataSource, key: ApiKey, resource: ResourceGrant) {
-    const workspaceId = key.workspaceId
+async function dependencies(target: ProjectTarget, principalId: string, data: DataSource, manager?: EntityManager) {
+    return resolveDependencies(target, (ref) => grant(manager || data, principalId, ref, !!manager && lockRows(manager)), data, manager)
+}
+
+async function currentTarget(data: DataSource, workspaceId: string, resource: ResourceGrant) {
     const id = resource.resourceId
     let target: ProjectTarget | null
     if (resource.resourceType === 'DASHFLOW') {
@@ -167,7 +175,27 @@ export async function projectAdmission(data: DataSource, key: ApiKey, resource: 
     } else target = await data.getRepository(ChatFlow).findOneBy({ id, workspaceId })
     if (!target || target.workspaceId !== workspaceId || target.id !== id || resourceFor(target).resourceType !== resource.resourceType)
         throw new AccessKeyPolicyError('Check the project kind and target ID.')
+    return target
+}
+
+export async function projectAdmission(data: DataSource, key: ApiKey, resource: ResourceGrant) {
+    const target = await currentTarget(data, key.workspaceId, resource)
     return dependencies(await dependencySource(data, target), key.id, data)
+}
+
+// Session approval uses exactly the private-target and transitive reference rules of project admission.
+// It never accepts an independently selected dependency or a creator's unpublished shell.
+export async function cliProject(data: DataSource, workspaceId: string, resource: ResourceGrant, references: Set<string>) {
+    const target = await currentTarget(data, workspaceId, resource)
+    if (!('definition' in target) && target.cliUnpublished) throw new AccessKeyPolicyError('Choose an existing private project.')
+    await resolveDependencies(
+        target,
+        async (ref) => {
+            references.add(ref.resourceId)
+        },
+        data
+    )
+    return ('definition' in target ? target.definition.title : target.name) || target.id
 }
 
 function transactionSource(manager: EntityManager): DataSource {

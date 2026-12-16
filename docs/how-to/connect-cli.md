@@ -1,8 +1,51 @@
 # Connect the CLI to your workspace
 
-Use this guide to check a private Harness, Chatflow or Dashflow on an existing Cuttlely server. The two checks below read the server version and the project's revision. They leave the project unchanged.
+Use the CLI to check an existing Studio project. Reading its revision leaves the live project and any saved draft untouched.
 
-**Using Cuttlely 2.4.0?** Use the scoped key steps below. You need Node.js 20 or later and a terminal. Docker is unnecessary for a remote connection. To try sample projects without signing in, [start with the primer](./cli-primer.md).
+| Your situation | Start here |
+| --- | --- |
+| Your CLI lists `login` in `cuttlely --help` and the server supports browser approval | [Sign in with your Studio account](#sign-in-with-your-studio-account) |
+| You have Cuttlely 2.4.0, or you are setting up unattended automation | [Use a scoped project key](#use-a-scoped-project-key) |
+| You want to try examples without a server | [Download the primer](./cli-primer.md) |
+
+## Sign in with your Studio account
+
+Use a terminal on a device you trust. Start in a shell without `CUTTLELY_API_KEY` set. Replace the example server with your own HTTPS address. Leave off the path after the hostname.
+
+```sh
+cuttlely login --server https://studio.example.com
+```
+
+1. A browser opens. Sign in normally, including any single sign-on or second factor your organization requires. On a remote machine, use `--no-browser` and open the terminal link yourself.
+2. Check your account and workspace. Switching workspace here also changes your active workspace in Studio.
+3. Pick one private project to try. Leave **Allow draft edits** off for your first check.
+4. Enter the pairing code shown in **your own terminal**, then choose **Connect CLI**. Keep the link and code private. Wait for confirmation in the terminal.
+
+![The Connect your terminal screen with the City guide Chatflow selected for read-only access in a sample workspace.](../images/cli/connect-terminal.png)
+
+Check which projects you approved. Replace the sample name and kind with one from `whoami`.
+
+```sh
+cuttlely whoami
+cuttlely doctor
+cuttlely project state "City guide" --kind CHATFLOW
+```
+
+Look for `liveRevision` and `draftHash`. Use `HARNESS` for a team or `DASHFLOW` for a dashboard. If names repeat, use the project UUID. Use IDs for `project discover`, `project plan` and `project apply`.
+
+**What you can do.** Inspect and plan changes to the selected projects. With explicit approval and current edit rights you can also save drafts. Creating projects, executing runs, starting evaluations and publishing require separate scoped keys. Your team permissions still apply on the server.
+
+The CLI remembers one server and workspace for up to eight hours. Keep the session file in your private user profile. To revoke access or switch workspaces, run the following command before signing in again.
+
+```sh
+cuttlely logout
+```
+
+**Trouble connecting?** Check that you opened the current terminal link on the right server. If the pairing code was mistyped or the login timed out, start a fresh login. If a project is missing, check your workspace, project privacy and current permissions. If the server reports that access-key enforcement is off, [ask the operator to review the installation](#for-the-instance-operator).
+
+## Use a scoped project key
+
+The published 2.4.0 CLI uses this method. You need Node.js 20 or later and a terminal. Docker is unnecessary for a remote connection.
 
 ## 1. Find your server and project
 

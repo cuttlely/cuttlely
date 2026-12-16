@@ -9,7 +9,7 @@ Build a Harness, Chatflow or Dashflow from JSON with the Cuttlely CLI. The [priv
 ## Cuttlely CLI
 
 -   [Download the primer and validate your first project](./cli-primer.md).
--   [Connect to your workspace](./connect-cli.md). Check the server, sign in with a scoped key and verify one project.
+-   [Connect to your workspace](./connect-cli.md). Sign in through Studio on compatible builds. For 2.4.0, use a scoped key and verify one project.
 -   [Make a small edit and review the diff](./developer-cli.md#make-a-reviewable-change).
 -   [Create a private draft from scratch](./developer-cli.md#create-a-project-from-scratch) with workspace-approved components.
 -   [Check and deploy an existing project](./developer-cli.md#check-and-deploy-an-existing-project) with separate approval for publishing.

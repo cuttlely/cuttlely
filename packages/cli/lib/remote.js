@@ -15,7 +15,7 @@ const READ_DELAYS = [250, 500]
 const MAX_RETRY_AFTER_MS = 30000
 const TRANSIENT = new Set([408, 429, 500, 502, 503, 504])
 
-function serverOrigin(server) {
+export function serverOrigin(server) {
     const invalid = new CliError(
         'invalid_server',
         'Use a bare HTTPS server URL without credentials, paths, query or fragment. HTTP is allowed only on loopback.'
@@ -111,10 +111,12 @@ export function createRemote({ server, key, signal, fetch: fetchImpl = globalThi
                 throw new CliError('invalid_key', 'Check CUTTLELY_API_KEY for invalid characters.')
             headers.Authorization = 'Bearer ' + key
         }
-        const read = body === undefined
-        if (method !== undefined && (read || method !== 'PUT')) throw new CliError('invalid_method', 'Expected a PUT with a JSON body.')
+        const revoke = method === 'DELETE' && path === '/verify/apikey/cli-session' && body === undefined
+        const read = body === undefined && !revoke
+        if (!revoke && method !== undefined && (read || method !== 'PUT'))
+            throw new CliError('invalid_method', 'Expected a PUT with a JSON body.')
         const options = { method: read ? 'GET' : method ?? 'POST', headers, signal, redirect: 'manual' }
-        if (!read) {
+        if (body !== undefined) {
             headers['Content-Type'] = 'application/json'
             try {
                 options.body = JSON.stringify(body)

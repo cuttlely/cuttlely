@@ -2,9 +2,56 @@
 
 Run [Cuttlely](https://cuttlely.com) locally, call a published application or edit its Studio canvas in Git.
 
-This package starts the server from its Docker image. `npx cuttlely` pulls `ghcr.io/cuttlely/cuttlely` and runs it.
+Use Node.js 20 or newer. Install the CLI once to use the commands in this guide. Docker is needed only to [launch a local server](#run-a-server).
 
-Use Node.js 20 or newer. Docker is needed only for the local server launcher. Remote operations use the server URL and a scoped Access Key.
+```bash
+npm install -g cuttlely
+cuttlely --version
+```
+
+Prefer to try it without a global install? Use the [starter ZIP and pinned commands](https://cuttlely.com/docs/how-to/cli-primer/).
+
+## Start with an example
+
+[Download the CLI primer ZIP](https://cuttlely.com/downloads/cuttlely-cli-primer-2.4.0.zip) to try three editable projects and a one-field practice patch. Or generate the examples and schemas that match this installed CLI.
+
+```bash
+cuttlely project setup --out studio
+cd studio
+cuttlely project validate examples/harness.json
+cuttlely project inspect examples/harness.json
+```
+
+The example team has five nodes and four connections. Open `AGENTS.md` to try a change with a coding agent. A local check validates the project structure. Test the real connections and model in your workspace.
+
+## Connect to an existing workspace
+
+**Check your version first.** The published 2.4.0 CLI uses [scoped access keys](https://cuttlely.com/docs/how-to/connect-cli/). Browser sign-in requires a CLI and server that support it. Check for `login` in `cuttlely --help`. Use a shell without `CUTTLELY_API_KEY` set, since that variable selects key-based project access.
+
+Replace the example origin with your server’s HTTPS address. Leave off `/api/v1` and the workspace path.
+
+```bash
+cuttlely login --server https://studio.example.com
+```
+
+Sign in through your usual browser. Confirm the account and workspace and enter the code from your own terminal. Choose the projects to share. Leave draft editing off for a first look. For a remote terminal, add `--no-browser` and open the printed link yourself.
+
+```bash
+cuttlely whoami
+cuttlely project state "City guide" --kind HARNESS
+```
+
+Replace `City guide` with an exact Harness name from `whoami`. If two names match, use the project ID. A successful check returns `liveRevision` and `draftHash`. You can also choose `CHATFLOW` or `DASHFLOW`.
+
+Use the displayed ID for `project discover`, `project plan` and, with draft editing approved, `project apply`. The session remembers the server. Run `cuttlely logout` when finished or before switching workspaces. Use separate scoped keys for unattended automation, execution, creation, tests or publishing.
+
+| What you see | What to check |
+| --- | --- |
+| No browser opens | Open the terminal link yourself. Verify the origin before entering the code. |
+| The project is missing | Check the active workspace and approved projects in `cuttlely whoami`. Sign out and reconnect to change your selection. |
+| Your key works but a project command says `Missing --server` | Key-based access needs an explicit server origin and a project ID. Follow the [connection guide](https://cuttlely.com/docs/how-to/connect-cli/). |
+
+## Prepare a local installation
 
 The launcher normally keeps SQLite and files in a Docker volume. Back up that volume and the original installation key before updating. For a host with disposable application storage, 1.7.15 can recover from PostgreSQL alone or with a private S3-compatible bucket. Migrate the original database and local files before replacing an existing SQLite installation. [Storage modes and migration procedures](https://github.com/cuttlely/cuttlely/blob/main/docs/how-to/postgres-side-stores.md).
 
@@ -31,7 +78,7 @@ npx cuttlely start --port 8080 --tag 2.4.0 --env-file .env --no-open
 | `--env-file` | Passed through to `docker run`. The port and data paths above still win. |
 | `--no-open`  | Print the URL and skip the browser.                                      |
 
-A global install works the same way: `npm install -g cuttlely`, then `cuttlely start`.
+With a global install, run `cuttlely start`.
 
 If Docker is missing or not running, the command says so and links to the [install guide](https://github.com/cuttlely/cuttlely/blob/main/docs/how-to/docker.md).
 

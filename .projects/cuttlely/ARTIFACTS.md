@@ -1,5 +1,6 @@
 ## Studio JSON projects
 
+-   [Workspace sign-in](../../docs/how-to/connect-cli.md). The terminal lives in `packages/cli/lib/session.js`, the browser approval page in `packages/ui/src/views/auth/cliLogin.jsx` and the server handlers in `packages/server/src/services/accessKeys/cliSession.ts`. The loopback test uses the CLI executable, a synthetic identity and a disposable store.
 -   [CLI primer](../../docs/how-to/cli-primer.md). Regenerate the versioned ZIP and terminal output with [the website procedure](../../website/README.md#refresh-the-cli-primer-and-terminal-replay). The ZIP contains the guide, three schemas, three examples and a README.
 
 -   [Create a draft from approved components](../../docs/how-to/developer-cli.md#create-a-project-from-scratch). See `packages/cli/lib/project/starter.js` and `packages/server/src/services/flow-drafts/projectCreate.ts`. The matching component policy is in `projectPolicy.ts`. Test catalog starters with `node --test scripts/cli-project-native.test.mjs` in a built checkout.

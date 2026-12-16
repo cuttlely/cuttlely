@@ -6,7 +6,7 @@ const privateField =
     /^(?:authorization|auth|cookie|setcookie|password|passphrase|secret|clientsecret|sessiontoken|refreshtoken|accesstoken|idtoken|apikey|bearer|credentials?|headers|stack|stacktrace|agentflowexecuteddata|base64|runfilereceipt|flowdata|toolinput|tooloutput)$/i
 function redactKeys(value, key) {
     const s = key ? value.replaceAll(key, () => '[redacted]') : value
-    return s.replace(/ctu_(?:live|test)_[0-9a-f]{16}_[A-Za-z0-9_-]{43}/g, '[redacted]')
+    return s.replace(/ctu_(?:(?:live|test)_[0-9a-f]{16}|cli)_[A-Za-z0-9_-]{43}/g, '[redacted]')
 }
 
 // A model may echo an access key across several token frames. Keep only the
@@ -53,6 +53,17 @@ function human({ ok, command, data, error }) {
     if (!ok) return [error.message, data?.runId && 'Run ID ' + data.runId].filter(Boolean).join('\n')
     if (command === 'agent-guide') return data.guide?.trimEnd() ?? 'Wrote ' + data.path
     if (command === 'capabilities') return data.commands.map((c) => c.name + '  ' + c.flags.map((f) => '--' + f).join(' ')).join('\n')
+    if (command === 'login' || command === 'whoami') {
+        const access = data.scopes.includes('project:write') ? 'Draft editing' : 'Read only'
+        return [
+            'Signed in · ' + data.workspaceName + ' · ' + data.server,
+            access + ' · Expires ' + data.expiresAt,
+            ...(command === 'login'
+                ? ['Run cuttlely whoami to list your projects.']
+                : data.projects.map((p) => [p.kind, p.name, p.id].join(' · ')))
+        ].join('\n')
+    }
+    if (command === 'logout') return 'Signed out of ' + data.server
     if (command === 'doctor')
         return 'Ready · ' + data.server + ' · Cuttlely ' + data.version + '\nBearer verified. Resource access depends on the selected flow.'
     if (command === 'run' && typeof data.text === 'string') return data.text
@@ -79,6 +90,9 @@ export function outputError({ command, cause, format, out, err, key, signal }) {
         error.code = timedOut ? 'timeout' : 'interrupted'
         error.message =
             (timedOut ? 'Deadline reached.' : 'Interrupted.') + ' Remote work may still be running. Check its status before retrying.'
+        if (command === 'login')
+            error.message = timedOut ? 'Sign-in timed out. Run cuttlely login again for a fresh code.' : 'Sign-in cancelled.'
+        if (command === 'logout') error.message = 'Sign-out was interrupted. Run cuttlely logout again to confirm revocation.'
         if (command === 'project apply') error.message += ' Run project plan and inspect the current draft before another write.'
         if (command === 'flow apply') error.message += ' Run flow plan and inspect the current draft before another write.'
         if (command === 'flow create' || command === 'flow import' || command === 'project create')
