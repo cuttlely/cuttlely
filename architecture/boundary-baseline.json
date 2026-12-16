@@ -1174,6 +1174,21 @@
             "reason": "Access keys owns inbound principals, credentials, grants and management; its adapters retain the existing flow, runtime, request and storage integration boundaries."
         },
         {
+            "from": "packages/server/src/services/accessKeys/draftWrite.test.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "Scoped draft writes recheck bearer identity against ChatFlow; integration tests cover the application data source, import service and generation counters."
+        },
+        {
+            "from": "packages/server/src/services/accessKeys/draftWrite.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "Scoped draft writes recheck bearer identity against ChatFlow; integration tests cover the application data source, import service and generation counters."
+        },
+        {
+            "from": "packages/server/src/services/accessKeys/draftWrite.ts",
+            "to": "packages/server/src/utils/apiKey.ts",
+            "reason": "Scoped draft writes recheck bearer identity against ChatFlow; integration tests cover the application data source, import service and generation counters."
+        },
+        {
             "from": "packages/server/src/services/accessKeys/errors.ts",
             "to": "packages/server/src/errors/appError/index.ts",
             "reason": "Access keys owns inbound principals, credentials, grants and management; its adapters retain the existing flow, runtime, request and storage integration boundaries."
@@ -1451,6 +1466,16 @@
             "to": "packages/server/src/errors/utils.ts"
         },
         {
+            "from": "packages/server/src/services/export-import/flowRevision.test.ts",
+            "to": "packages/server/src/services/export-import/index.ts",
+            "reason": "Scoped draft writes recheck bearer identity against ChatFlow; integration tests cover the application data source, import service and generation counters."
+        },
+        {
+            "from": "packages/server/src/services/export-import/flowRevision.test.ts",
+            "to": "packages/server/src/utils/getRunningExpressApp.ts",
+            "reason": "Scoped draft writes recheck bearer identity against ChatFlow; integration tests cover the application data source, import service and generation counters."
+        },
+        {
             "from": "packages/server/src/services/flow-check/harness.ts",
             "to": "packages/server/src/errors/appError/index.ts",
             "reason": "The harness publish check reports bad questions through the shared server error class."
@@ -1548,6 +1573,11 @@
             "from": "packages/server/src/services/flow-drafts/draftChanged.ts",
             "to": "packages/server/src/errors/appError/index.ts",
             "reason": "The draft conflict error and dialog reuse the shared server error class and the shared button, as the other draft files do."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/generation.test.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "Scoped draft writes recheck bearer identity against ChatFlow; integration tests cover the application data source, import service and generation counters."
         },
         {
             "from": "packages/server/src/services/flow-drafts/harnessLimits.ts",

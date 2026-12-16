@@ -77,7 +77,7 @@ it.each(['postgres', 'mysql', 'mariadb', 'sqlite'])('rechecks the granted princi
     expect(locks).toEqual(type === 'sqlite' ? [] : ['ApiKeyCredential', 'ApiKey', 'ApiKeyResource'])
 })
 
-const changed: [string, (fixture: ReturnType<typeof fixture>) => void][] = [
+const changed: [string, (state: ReturnType<typeof fixture>) => void][] = [
     ['session caller', ({ req }) => Object.assign(req.user!, { id: 'session' })],
     ['missing quota admission', ({ context }) => context.admitted.clear()],
     ['wrong route', ({ context }) => (context.routeAdmission.operation = 'api:write')],
