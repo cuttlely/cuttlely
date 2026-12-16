@@ -241,3 +241,78 @@ test('reject application envelopes, misplaced access settings and masked values 
         assert.equal((await call(['project', 'validate', file])).exit, 2)
     }
 })
+
+test('broken Harnesses remain inspectable and diagnostics point to valid destinations and expected instance references', async (t) => {
+    const f = await temp(t)
+    const original = await fromTemplate('harness')
+    const working = await save(f('working'), original)
+    const validRole = original.nodes[2].data.inputs.specialistName
+    const invalid = structuredClone(original)
+    invalid.nodes[1].data.inputs.defaultSpecialist = 'missing'
+    invalid.nodes[2].data.inputs.attached = ['{{unknown.data.instance}}']
+    await save(f('broken'), invalid)
+    const status = await run('inspect', f('broken'))
+    assert.equal(status.valid, false)
+    assert.ok(status.elements.some((entry) => entry.specialistName === validRole))
+    const validation = await call(['project', 'validate', f('broken')])
+    assert.equal(validation.exit, 2)
+    assert.ok(validation.data.issues.some((issue) => issue.choices?.includes(validRole)))
+    assert.ok(validation.data.issues.some((issue) => issue.expectedReferences?.includes('{{calculator_0.data.instance}}')))
+    const changes = await run('diff', working, f('broken'))
+    assert.ok(changes.afterIssues.length >= 2)
+    assert.ok(changes.paths.includes('/nodes/1/data/inputs/defaultSpecialist'))
+    const sensitive = await save(f('blocked'), { ...invalid, secret: 'private-sample' })
+    for (const args of [
+        ['inspect', sensitive],
+        ['diff', working, sensitive]
+    ]) {
+        const result = await call(['project', ...args])
+        assert.equal(result.exit, 2)
+        assert.ok(!JSON.stringify(result).includes('private-sample'))
+    }
+})
+
+test('successive additions place roles below siblings and the attached clock beside its reviewer', async (t) => {
+    const f = await temp(t)
+    const original = await fromTemplate('harness')
+    const file = await save(f('team'), original)
+    await run(
+        'add',
+        file,
+        '--node',
+        'harnessSpecialist',
+        '--id',
+        'reviewer_0',
+        '--to',
+        'harnessChief_0',
+        '--port',
+        'specialists',
+        '--out',
+        f('team2')
+    )
+    await run(
+        'add',
+        f('team2'),
+        '--node',
+        'currentDateTime',
+        '--id',
+        'clock_0',
+        '--to',
+        'reviewer_0',
+        '--port',
+        'attached',
+        '--out',
+        f('team3')
+    )
+    const { nodes } = await read(f('team3'))
+    const [role, clock] = nodes.slice(-2)
+    const sibling = original.nodes[3]
+    assert.deepEqual(
+        nodes.slice(0, -2).map((n) => n.position),
+        original.nodes.map((n) => n.position)
+    )
+    assert.equal(role.position.x, sibling.position.x)
+    assert.ok(role.position.y >= sibling.position.y + sibling.height + 80)
+    assert.ok(clock.position.x + clock.width < role.position.x)
+    assert.equal(clock.position.y, role.position.y)
+})

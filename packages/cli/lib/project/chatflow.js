@@ -261,7 +261,7 @@ function checkNode(node, index, issue) {
 // visible edges and the actual component instances consumed at runtime.
 export function validateClassic(value) {
     const issues = []
-    const issue = (path, message) => issues.push({ path, message })
+    const issue = (path, message, hint) => issues.push({ path, message, ...hint })
     if (!Array.isArray(value?.nodes) || !value.nodes.length || !Array.isArray(value.edges))
         return [{ path: 'nodes', message: 'Supply a nonempty Studio nodes array and an edges array.' }]
     if (Object.keys(value).some((key) => !Object.hasOwn(schema.properties, key)))
@@ -336,7 +336,13 @@ export function validateClassic(value) {
                     path + pin.name,
                     pin.list
                         ? 'Match the list of instance references to its edges.'
-                        : 'Use one matching {{sourceId.data.instance}} reference and edge.'
+                        : 'Use one matching {{sourceId.data.instance}} reference and edge.',
+                    {
+                        expectedReferences: [...sources]
+                            .filter((id) => /^[a-z0-9_-]{1,128}$/i.test(id))
+                            .slice(0, 32)
+                            .map(reference)
+                    }
                 )
         }
     }

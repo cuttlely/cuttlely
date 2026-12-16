@@ -12,6 +12,7 @@ createRequire(new URL('../packages/server/package.json', import.meta.url))('ts-n
     transpileOnly: true,
     compilerOptions: { module: 'CommonJS', target: 'ES2020', esModuleInterop: true, allowJs: true }
 })
+const { estimateNodeSize } = require('../packages/ui/src/utils/tidyHarnessLayout.js')
 const { initNode } = require('../packages/ui/src/utils/nodePlacement.js')
 const { visibleInPalette } = require('../packages/ui/src/utils/nodePalette.js')
 const { withNewNodeDefaults } = require('../packages/ui/src/utils/newNodeDefaults.js')
@@ -58,7 +59,7 @@ for (const entry of nodes) {
     for (const field of data.inputParams) {
         if (['password', 'credential'].includes(field.type)) assert.ok(!field.default && !data.inputs[field.name], name)
     }
-    rows.push(JSON.stringify({ kinds, data, harnessInputs }))
+    rows.push(JSON.stringify({ kinds, data, harnessInputs, size: estimateNodeSize(data) }))
 }
 const json = '[\n' + rows.join(',\n') + '\n]\n'
 if (process.argv.includes('--check')) {

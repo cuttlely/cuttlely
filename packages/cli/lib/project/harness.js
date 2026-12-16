@@ -227,7 +227,7 @@ function analystText(value) {
 export function validate(value) {
     const issues = validateClassic(value)
     if (!Array.isArray(value?.nodes) || !Array.isArray(value?.edges)) return issues
-    const report = (path, message) => issues.push({ path, message })
+    const report = (path, message, hint) => issues.push({ path, message, ...hint })
     const chiefs = value.nodes.filter((node) => node?.data?.name === prime)
     if (chiefs.length !== 1) report('nodes', 'Add exactly one Harness Prime.')
     if (!value.nodes.some((node) => node?.data?.name === specialist)) report('nodes', 'Add at least one specialist.')
@@ -287,6 +287,8 @@ export function validate(value) {
     })
     const fallback = chiefs[0]?.data.inputs?.defaultSpecialist
     if (!optional(fallback) && (!text(fallback) || !names.has(fallback.trim())))
-        report('nodes[' + value.nodes.indexOf(chiefs[0]) + '].data.inputs.defaultSpecialist', 'Choose a specialist name from this team.')
+        report('nodes[' + value.nodes.indexOf(chiefs[0]) + '].data.inputs.defaultSpecialist', 'Choose a specialist name from this team.', {
+            choices: [...names].filter((name) => text(name) && /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(name)).slice(0, 32)
+        })
     return issues
 }

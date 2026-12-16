@@ -51,6 +51,8 @@ git add planning.json
 git diff --cached
 ```
 
+When a design fails validation, `project inspect FILE --output json` still lists its nodes, specialist names and structural issues. Look for `choices` on an invalid default specialist or `expectedReferences` on a mismatched input. Compare with a working revision using `project diff BEFORE AFTER`. Both commands can read broken wiring, so use `project validate FILE` to check the repair. Secret checks still apply.
+
 Use `project add` for new nodes and `project connect` for existing ones. A Studio edge must match its target input reference. For a prompt that embeds multiple references, edit the JSON mapping explicitly. Local checks cover the file and wiring. Review the full Git diff for private details and confirm installed components, dynamic options and access in Studio before execution.
 
 To reuse a Dashflow’s layout without source bindings, run `cuttlely project layout examples/dashflow.json --out layout.json` and choose **Import layout** in Studio. For a bound design or complete definition, open **Edit dashboard JSON** in Studio, load the file and select **Check JSON**. Review the result before **Apply to draft**. Saving and publishing are separate actions.

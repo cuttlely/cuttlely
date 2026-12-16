@@ -36,7 +36,9 @@ const load = async (file) => parse(await readLocalText(file, limit))
 function check(issues) {
     if (!issues.length) return
     const first = issues[0]
-    throw new CliError('invalid_project', first.path + ' — ' + first.message, 2, {
+    const options = first.choices ?? first.expectedReferences
+    const hint = options?.length ? ' Available here — ' + options.join(', ') : ''
+    throw new CliError('invalid_project', first.path + ' — ' + first.message + hint, 2, {
         data: { issues: issues.slice(0, 30), count: issues.length }
     })
 }
@@ -54,15 +56,44 @@ function kindOf(value, expected) {
     return name
 }
 
-function review(value, kind) {
+function problems(value, kind) {
     check(validateSecrets(value))
     kindOf(value, kind)
-    check(formats[kind].validate(value))
+    const issues = formats[kind].validate(value)
     if (kind === 'DASHFLOW' && Buffer.byteLength(encode(value)) > 512 * 1024)
-        invalid('Reduce the dashboard design to 512 KiB for Studio import.')
+        issues.push({ path: '$', message: 'Reduce the dashboard design to 512 KiB for Studio import.' })
+    return issues
+}
+function summary(value, kind) {
     return kind === 'DASHFLOW'
-        ? { kind, cards: (value.template ?? value).cards.length, format: value.template ? 'bound' : value.format ? 'layout' : 'definition' }
-        : { kind, nodes: value.nodes.length, edges: value.edges.length }
+        ? {
+              kind,
+              cards: (value.template ?? value).cards?.length ?? 0,
+              format: value.template ? 'bound' : value.format ? 'layout' : 'definition'
+          }
+        : { kind, nodes: value.nodes.length, edges: value.edges?.length ?? 0 }
+}
+function review(value, kind) {
+    check(problems(value, kind))
+    return summary(value, kind)
+}
+
+// Diagnostics must also work on the broken graph the agent is trying to repair.
+// Only project identifiers and structural hints follow the secret check.
+function inspect(value, kind) {
+    const issues = problems(value, kind)
+    const label = (name) => (typeof name === 'string' && name.length <= 128 ? name : undefined)
+    const items = kind === 'DASHFLOW' ? (value.template ?? value).cards : value.nodes
+    const elements = Array.isArray(items)
+        ? items.map((item) => {
+              const id = label(item?.id)
+              if (kind === 'DASHFLOW') return { id, kind: label(item?.kind) }
+              const name = label(item?.data?.name)
+              const specialistName = name === 'harnessSpecialist' ? label(item?.data?.inputs?.specialistName) : undefined
+              return { id, name, specialistName }
+          })
+        : []
+    return { ...summary(value, kind), valid: issues.length === 0, issues: issues.slice(0, 30), elements }
 }
 
 async function setup(dir) {
@@ -135,6 +166,23 @@ function addCard(value, example, id, settings) {
     } else cards.push(card)
 }
 
+// Preserve the user's existing layout. Keep similar cards in the same column
+// and position a new input near its consumer, below any overlapping cards.
+function placement(nodes, node, targetId) {
+    const placed = nodes.filter((n) => !n?.parentNode && !n?.parentId && Number.isFinite(n?.position?.x) && Number.isFinite(n?.position?.y))
+    const target = placed.find((n) => n.id === targetId)
+    const sibling = placed.find((n) => n.data?.name === node.data.name) ?? placed.find((n) => n.data?.category === node.data.category)
+    const dimension = (value, fallback) => (Number.isFinite(value) && value > 0 ? value : fallback)
+    const width = dimension(node.width, 360)
+    const x = sibling?.position.x ?? (target ? target.position.x - width - 90 : 40)
+    let y = target?.position.y ?? 40
+    for (const n of placed) {
+        if (n.position.x + dimension(n.width, 360) <= x || n.position.x >= x + width) continue
+        y = Math.max(y, n.position.y + dimension(n.height, n.data?.name === 'harnessSpecialist' ? 1800 : 1200) + 80)
+    }
+    return { x, y }
+}
+
 async function add(value, kind, flags) {
     if (!/^[A-Za-z][\w-]{0,127}$/.test(flags.id))
         invalid('Choose an ID starting with a letter and using letters, digits, underscores or hyphens.')
@@ -157,7 +205,7 @@ async function add(value, kind, flags) {
                 if (item.id?.startsWith(old + '-')) item.id = flags.id + item.id.slice(old.length)
             }
     }
-    node.position = { x: 0, y: value.nodes.reduce((y, n) => Math.max(y, (n?.position?.y ?? 0) + 400), 0) }
+    node.position = placement(value.nodes, node, flags.to)
     const known = new Set([
         ...Object.keys(node.data.inputs ?? {}),
         ...[...node.data.inputParams, ...node.data.inputAnchors].map((field) => field.name)
@@ -214,19 +262,17 @@ export async function project(ctx) {
     const value = flags.credentials ? mapCredentials(input.value, await load(flags.credentials)) : input.value
     check(validateSecrets(value))
     if (command === 'project validate') return review(value, kind)
-    if (command === 'project inspect') {
-        const summary = review(value, kind)
-        const elements =
-            kind === 'DASHFLOW'
-                ? (value.template ?? value).cards.map(({ id, kind }) => ({ id, kind }))
-                : value.nodes.map(({ id, data }) => ({ id, name: data.name }))
-        return { ...summary, elements }
-    }
+    if (command === 'project inspect') return inspect(value, kind)
     if (command === 'project diff') {
         const other = await load(args[1])
-        review(value, kind)
-        review(other, kind)
-        return { kind, ...diff(value, other) }
+        const beforeIssues = problems(value, kind)
+        const afterIssues = problems(other, kind)
+        return {
+            kind,
+            ...diff(value, other),
+            ...(beforeIssues.length ? { beforeIssues: beforeIssues.slice(0, 30) } : {}),
+            ...(afterIssues.length ? { afterIssues: afterIssues.slice(0, 30) } : {})
+        }
     }
     if (command === 'project layout') {
         if (kind !== 'DASHFLOW') invalid('Choose a Dashflow to export its layout.')

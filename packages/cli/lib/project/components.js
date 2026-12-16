@@ -8,13 +8,13 @@ export function components(kind) {
     json ??= readFileSync(new URL('./components.json', import.meta.url), 'utf8')
     return JSON.parse(json)
         .filter((entry) => entry.kinds.includes(kind))
-        .map(({ data, harnessInputs }) => {
+        .map(({ data, harnessInputs, size }) => {
             if (kind === 'HARNESS' && harnessInputs) data.inputs = harnessInputs
             const { id, name, label, category, description, type, version, baseClasses, nodePack } = data
             const credential = data.inputParams.find((field) => field.type === 'credential')
             const inputs = [...data.inputAnchors, ...data.inputParams.filter((field) => field !== credential)]
             const outputs = data.outputAnchors.flatMap((anchor) => anchor.options ?? [anchor])
-            const example = { id, type: type === 'StickyNote' ? 'stickyNote' : 'customNode', position: { x: 0, y: 0 }, data }
+            const example = { id, type: type === 'StickyNote' ? 'stickyNote' : 'customNode', position: { x: 0, y: 0 }, ...size, data }
             return { name, label, category, description, type, version, baseClasses, nodePack, credential, inputs, outputs, example }
         })
 }
