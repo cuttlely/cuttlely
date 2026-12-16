@@ -1,15 +1,12 @@
 # Create and verify Studio projects from the CLI
 
-**Feature-branch preview.** Use a CLI tarball built from the reviewed branch. For server operations, use a test server built from the same revision. Treat these commands as unreleased. An existing 2.3.x installation may report the same version without supporting the preview routes.
-
-Use Node.js 20 or newer. A maintainer can run `npm pack --ignore-scripts` in `packages/cli` on the reviewed branch. Set `CLI_TARBALL` to the absolute path of that package. In Bash, install it in a temporary directory and keep this shell open.
+Use Node.js 20 or newer and the Cuttlely 2.4 CLI. Remote project commands need a matching server. The following Bash commands install the CLI in a temporary directory. Keep this shell open for the walkthrough.
 
 ```bash
 set -euo pipefail
 umask 077
-: "${CLI_TARBALL:?}"
 work=$(mktemp -d)
-npm install --prefix "$work/tools" --offline --ignore-scripts --no-audit "$CLI_TARBALL"
+npm install --prefix "$work/tools" --ignore-scripts --no-audit cuttlely@2.4.0
 export PATH="$work/tools/node_modules/.bin:$PATH"
 cuttlely capabilities
 ```

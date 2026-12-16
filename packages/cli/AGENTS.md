@@ -141,7 +141,7 @@ target=("$TARGET_ID" "${remote[@]}")
 
 ### Work on an existing project target
 
-These preview commands require matching server support and explicit authorization for each action. Use an existing private Chatflow or Harness, or an eligible team Dashflow without a public link. Confirm the kind, target UUID and origin with the owner. Use an exact grant for the target, required `HARNESS_REF` grants for dependencies, and the corresponding project scope. Preserve Live model, tool and credential settings. Confirm proposed components and connections with the server plan. Have the secret manager supply each scoped key. Never substitute an Agentflow grant.
+These commands require matching server support and explicit authorization for each action. Use an existing private Chatflow or Harness, or an eligible team Dashflow without a public link. Confirm the kind, target UUID and origin with the owner. Use an exact grant for the target, required `HARNESS_REF` grants for dependencies, and the corresponding project scope. Preserve Live model, tool and credential settings. Confirm proposed components and connections with the server plan. Have the secret manager supply each scoped key. Never substitute an Agentflow grant.
 
 For Bash, set `KIND` to `CHATFLOW`, `HARNESS` or `DASHFLOW`, `TARGET_ID` to the target UUID and `CUTTLELY_URL` to the server origin. Keep receipts private and outside Git. Start with `project:read`.
 

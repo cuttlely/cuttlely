@@ -65,7 +65,7 @@ For a granted Harness, `cuttlely harness run NAME --input TEXT` starts work asyn
 
 ## Build Chatflow, Harness and Dashflow JSON
 
-**Feature-branch preview.** Use the CLI built from this branch. Start offline with a new directory and Node.js 20 or newer. For a coding agent, `project setup` includes `AGENTS.md`, schemas and editable examples.
+**Available in 2.4.** Use a matching Cuttlely server for remote operations. Start offline with a new directory and Node.js 20 or newer. For a coding agent, `project setup` includes `AGENTS.md`, schemas and editable examples.
 
 ```bash
 cuttlely project setup --out studio
@@ -127,7 +127,7 @@ Use the returned `data.id` and complete creation receipt directly with `project 
 
 ### Check and publish an existing project
 
-These preview commands require a compatible server, explicit `--kind CHATFLOW|HARNESS|DASHFLOW`, `--server ORIGIN`, workspace permissions and an exact resource grant. Agentflow grants do not carry over. Target an existing private Chatflow or Harness, or an eligible team dashboard without a public link. Referenced Harnesses can require separate grants.
+These commands require a compatible server, explicit `--kind CHATFLOW|HARNESS|DASHFLOW`, `--server ORIGIN`, workspace permissions and an exact resource grant. Agentflow grants do not carry over. Target an existing private Chatflow or Harness, or an eligible team dashboard without a public link. Referenced Harnesses can require separate grants.
 
 | Scope             | Action                                                                                                                                                    |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
