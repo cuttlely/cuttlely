@@ -4,7 +4,15 @@ Step-by-step guides for building, installing, signing in and running Cuttlely. E
 
 ## New in 2.4.0
 
-[Build a private Agentflow from Git](./developer-cli.md). Start with a static reply, check the exact draft with Anchor and use a separate release key to publish on the same server.
+Build a Harness, Chatflow or Dashflow from JSON with the Cuttlely CLI. The [private Agentflow preview](./developer-cli.md#verify-a-private-agentflow-separately) supports a simple static reply.
+
+## Cuttlely CLI
+
+-   [Download the primer and validate your first project](./cli-primer.md).
+-   [Make a small edit and review the diff](./developer-cli.md#make-a-reviewable-change).
+-   [Create a private draft from scratch](./developer-cli.md#create-a-project-from-scratch) with workspace-approved components.
+-   [Check and deploy an existing project](./developer-cli.md#check-and-deploy-an-existing-project) with separate approval for publishing.
+-   [Configure scoped project keys](../reference/access-keys.md#scoped-cli-projects).
 
 ## New in 2.3.1
 

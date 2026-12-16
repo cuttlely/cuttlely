@@ -12,6 +12,8 @@ Run `node --test --test-name-pattern='Sales overview' packages/harness/dashflows
 
 ## Disposable verification services
 
+Node CI pulls its PostgreSQL service containers from the Docker Official Images namespace on ECR Public. Test Docker Build preloads the matching Node and PostgreSQL images from there on the runner. When a Dockerfile or storage fixture changes its base tag, keep the preload tags in `.github/workflows/test_docker_build.yml` in sync. Check the registry manifest digests against the corresponding Docker Hub tags. Release workflows and end-user images retain their own registry settings.
+
 For a disposable PostgreSQL service on a nondefault port, set `PGPORT` and `CUTTLELY_TEST_PG_PORT` to the same port. Price, usage, evaluation and identity fixtures use `PGPORT` for both their admin and TypeORM connections. Full application/recovery fixtures need normal application connection capacity; the ETL helper's six-connection temporary cluster is insufficient. Provision the pinned native verification assets and set `CUTTLELY_NATIVE_FILE_SEARCH` to the installed search executable when it differs from the image default.
 
 ## Native provider replay and caller JSON checks

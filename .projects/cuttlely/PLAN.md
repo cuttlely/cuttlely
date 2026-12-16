@@ -1,15 +1,15 @@
 # Plan
 
-## Developer CLI roadmap
+## Developer CLI milestones for [2.4.0](https://github.com/cuttlely/cuttlely/releases/tag/v2.4.0)
 
-Maintainer owns the release decision. [#700](https://github.com/cuttlely/cuttlely/issues/700), [#533](https://github.com/cuttlely/cuttlely/issues/533) and [#486](https://github.com/cuttlely/cuttlely/issues/486) provide context for the demo and installation checks. Repeat the self-host and starter checks at each handoff. Pause feature work for a new blocking regression.
+The 2.4.0 CLI shipped. Keep the following checks for future releases. [#700](https://github.com/cuttlely/cuttlely/issues/700), [#533](https://github.com/cuttlely/cuttlely/issues/533) and [#486](https://github.com/cuttlely/cuttlely/issues/486) provide context for the demo and installation checks. Repeat the self-host and starter checks at each handoff. Pause feature work for a new blocking regression.
 
 1. Record the current server contracts, approved runtime and flow kinds, credential boundaries, access checks, history and publication semantics.
 2. Extend the dependency-free Node 20 launcher with remote inspection, Live prediction, streaming, owned Harness runs and a packaged consumer guide. Prove the packed client works in a clean project with no Docker. Retain legacy launcher and check behavior.
 3. Keep Studio's raw canvas as the file format. Test local creation, validation, pull, read-only comparison and a Studio round trip.
 4. Require scoped write authority and a server-side comparison of both draft and Live revisions before saving. Record the actor. Run Anchor against the exact candidate with a separate scoped key. Reject incomplete, stale and errored results.
 5. After security review, add idempotent private creation and import. Keep new drafts non-executable. Require an explicit release principal, current checks and recorded history for deployment.
-6. Qualify 2.4.0 only after a coding agent can take a new project through import, test, publication and execution on an isolated server, with all security and release checks green on the candidate and its proposed merge.
+6. Qualify each release only after a coding agent can take a new project through import, test, publication and execution on an isolated server, with all security and release checks green on the candidate and its proposed merge.
 
 ## Native pipeline acceptance
 

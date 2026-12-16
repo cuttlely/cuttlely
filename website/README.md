@@ -77,3 +77,13 @@ The 1.7.0 docs describe the security-exception release features: operator-only s
 ## Review the served documentation
 
 For a final website review, run `npm run build` and `npm run preview` from the website directory, then test actual HTTP routes as well as the build’s file/link checks. A running development server can retain stale documentation routes after content synchronization and builds. If generated docs exist but the development preview returns 404, restart it or review the built site with `preview`. Validate the destination page after following product tutorial links; a passing static link check alone does not establish that the running preview serves the guide.
+
+### Refresh the CLI primer and terminal replay
+
+Use the exact CLI version in `scripts/cli-primer.py` on your PATH and run
+`python3 scripts/cli-primer.py` from this folder. The script calls `project setup`
+in a temporary directory, validates all three examples and packages only the
+guide, schemas, examples and README. It updates the recorded CLI output under
+`src/data` and the versioned ZIP under `public/downloads`. Run it when the CLI
+examples change. Update the download link in `docs/how-to/cli-primer.md` and
+recapture the terminal examples if their output changes. No API key is needed.

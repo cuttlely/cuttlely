@@ -83,6 +83,16 @@ main:has(.home-intro) .content-panel:has(.home-intro) {
     background: var(--sl-color-black);
     overflow: clip;
 }
+.primer-link {
+    margin-block: 1rem 1.2rem;
+    font-size: .91rem;
+    color: var(--sl-color-gray-3);
+}
+.primer-link a {
+    display: inline-block;
+    margin-right: .65rem;
+    font-weight: 650;
+}
 .home-renewals {
     position: relative;
 }
@@ -116,7 +126,7 @@ main:has(.home-intro) .content-panel:has(.home-intro) {
     position: absolute;
     pointer-events: none;
     right: 2%;
-    bottom: calc(100% - 2.55rem);
+    bottom: calc(100% - 1rem);
     width: clamp(6rem, 8vw, 8.5rem);
     height: auto;
     filter: drop-shadow(0 0.45rem 0.35rem #06175726);

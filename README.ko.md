@@ -70,7 +70,7 @@ Node 20+ 및 Docker
 
 [10분 만에 시작하기](https://cuttlely.com/quickstart/) · [GitHub에서 스타 주기](https://github.com/cuttlely/cuttlely) · [이미 플로우가 있나요? 가져오세요](https://cuttlely.com/flowise/)
 
-**2.4.0에서는 CLI로 비공개 Agentflow를 만들 수 있습니다.** Git에서 고정 응답을 편집하고 Anchor로 검증한 다음 별도의 릴리스 키로 검증된 초안을 게시하세요.
+**2.4.0에서는 CLI로 에이전트 팀, 채팅, 대시보드를 만들 수 있습니다.** [CLI 시작 가이드](./docs/how-to/cli-primer.md)를 따라 JSON을 편집하고 로컬에서 검증한 다음, 권한 범위가 제한된 키로 비공개 초안을 만드세요.
 
 **2.3.1에서는 Grasp 근거 패널에 통화 기호와 함께 전체 금액을 표시합니다.** 카드에서는 간략한 금액을 보고 패널에서는 센트 단위까지 확인할 수 있습니다. **Display formatting**에서 쿼리를 다시 실행하지 않고 필드 표시 형식을 조정하세요.
 
