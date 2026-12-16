@@ -22,7 +22,7 @@ Check the exact commit and the merge result. A draft, cancelled run, partial rep
 
 ## Authoring Studio JSON
 
-Use the [CLI agent guide](./packages/cli/AGENTS.md) and the matching schema for [Chatflows](./packages/cli/schemas/chatflow.schema.json), [Harnesses](./packages/cli/schemas/harness.schema.json) or [Dashflows](./packages/cli/schemas/dashflow.schema.json). Run `cuttlely project setup --out DIR` to copy a matching guide, schemas and examples into a new project. Check available ports with `project nodes` and run `project validate FILE` after edits. Confirm workspace bindings and permissions in Studio.
+Use the [CLI agent guide](./packages/cli/AGENTS.md) and the matching schema for [Chatflows](./packages/cli/schemas/chatflow.schema.json), [Harnesses](./packages/cli/schemas/harness.schema.json) or [Dashflows](./packages/cli/schemas/dashflow.schema.json). Run `cuttlely project setup --out DIR` to copy a matching guide, schemas and examples into a new project. Check available ports with `project nodes` and run `project validate FILE` after edits. For an approved existing target, follow the [scoped project workflow](./docs/how-to/developer-cli.md#check-and-deploy-an-existing-project). Use `project discover` and `project plan` before writing. Diagnose failures from the matching receipt, review any local repair and test the new revision. Deployment requires explicit approval and a separate key.
 
 ## While working
 
