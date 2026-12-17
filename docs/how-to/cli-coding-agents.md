@@ -9,25 +9,25 @@ Running on a hosted machine? Jump to [cloud agents and Grokbot VMs](#cloud-agent
 Use Node.js 20 or newer in **the environment where your agent runs commands**. Start in a parent folder where `studio` doesn’t exist yet. In VS Code, use **Terminal → New Terminal**. If the agent runs in WSL, a container or a cloud workspace, install the CLI there.
 
 ```sh
-npm install --global cuttlely@2.5.0
+npm install --global cuttlely@2.5.1
 cuttlely --version
 cuttlely project setup --out studio
 cd studio
 cuttlely project validate examples/harness.json
 ```
 
-Expect version `2.5.0` and a Harness with five nodes and four connections. The folder contains `AGENTS.md`, editable examples and matching JSON schemas. Already downloaded the [primer ZIP](./cli-primer.md)? Open the extracted folder containing `AGENTS.md` and skip `project setup`.
+Expect version `2.5.1` and a Harness with five nodes and four connections. The folder contains `AGENTS.md`, editable examples and matching JSON schemas. Already downloaded the [primer ZIP](./cli-primer.md)? Open the extracted folder containing `AGENTS.md` and skip `project setup`.
 
 ![Harness validation reports five nodes and four connections.](../images/cli/harness.png)
 
 ## 2. Open the same folder in your agent
 
-| Where you work | What to do |
-| --- | --- |
-| Claude Code | Start `claude` from inside `studio` if installed. Explicitly ask it to read `AGENTS.md`. |
-| Codex | Open `studio` as the project, or start `codex` there if you use its CLI. For a hosted task, include the starter files in the accessible repository and install Cuttlely in that environment. |
-| Grokbot | Give the agent access to the `studio` directory and a terminal that can run `cuttlely`. If your client only supports chat, have it propose a JSON patch and [run the check yourself](./developer-cli.md#make-a-reviewable-change). |
-| VS Code | Use **File → Open Folder** on `studio`. Start the agent in that workspace. Confirm its terminal can run `cuttlely --version`. |
+| Where you work | What to do                                                                                                                                                                                                                         |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code    | Start `claude` from inside `studio` if installed. Explicitly ask it to read `AGENTS.md`.                                                                                                                                           |
+| Codex          | Open `studio` as the project, or start `codex` there if you use its CLI. For a hosted task, include the starter files in the accessible repository and install Cuttlely in that environment.                                       |
+| Grokbot        | Give the agent access to the `studio` directory and a terminal that can run `cuttlely`. If your client only supports chat, have it propose a JSON patch and [run the check yourself](./developer-cli.md#make-a-reviewable-change). |
+| VS Code        | Use **File → Open Folder** on `studio`. Start the agent in that workspace. Confirm its terminal can run `cuttlely --version`.                                                                                                      |
 
 Paste this into the agent chat. It needs permission to read the example, write a new local file and run the validation commands.
 
@@ -59,7 +59,7 @@ Look for four nodes, three connections and exactly one change at `/nodes/2/data/
 cuttlely login --server https://studio.example.com
 ```
 
-For a trusted remote terminal without a browser, add `--no-browser`. Open the printed link yourself. Confirm the server, account and workspace, select one private project and leave **Allow draft edits** off. Enter the code from your terminal in Studio and choose **Connect CLI**. Never paste the link, code, token or session file into agent chat.
+For a trusted remote terminal without a browser, add `--no-browser`. Open the printed link yourself. Confirm the server, account and workspace, select one private project and leave **Allow draft edits** off. On server 2.5.1, **Select all eligible projects** skips projects that fail the access checks, and **Unavailable for CLI access** lists the ones it skipped ([step 3](./connect-cli.md#sign-in-with-your-studio-account)). Enter the code from your terminal in Studio and choose **Connect CLI**. Never paste the link, code, token or session file into agent chat.
 
 ![Studio approval with one private project selected for reading.](../images/cli/connect-terminal.png)
 
@@ -94,7 +94,7 @@ Give the agent a checkout containing the `studio` folder from step 1, including 
 
 ```sh
 node --version
-npm install --global --prefix "$HOME/.local" cuttlely@2.5.0
+npm install --global --prefix "$HOME/.local" cuttlely@2.5.1
 "$HOME/.local/bin/cuttlely" --version
 ```
 
@@ -108,11 +108,11 @@ cuttlely project validate examples/harness.json
 
 Look for five nodes and four connections. If the command is missing, check that setup and the task use the same user and filesystem. If they differ, install in the task environment or bake the CLI into its base image.
 
-| Agent | Where to configure it |
-| --- | --- |
+| Agent                                                                              | Where to configure it                                                                                                                                                                                                                                                               |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [Codex Cloud](https://developers.openai.com/codex/environments/cloud-environments) | In **Settings → Codex Cloud → Environments**, edit the environment for this repository. Add the install commands to its install script, allow the Studio host for connected tasks, then publish the prepared environment and start a new task. Keep sign-in out of the saved image. |
-| [Claude Code on the web](https://code.claude.com/docs/en/cloud-environments) | Open the environment selector under the new session box. Edit the setup script and add your Studio hostname to the network allowlist. Start the session with that environment and the branch containing `studio/`. |
-| [Grokbot VM](https://docs.grok.com/grok-bot/computer-and-apps) | Open the Bot’s computer, take control and use its terminal. Put the starter folder on that computer. Run the setup there and tell the Bot the exact folder to use. Check who shares the computer before granting any access. |
+| [Claude Code on the web](https://code.claude.com/docs/en/cloud-environments)       | Open the environment selector under the new session box. Edit the setup script and add your Studio hostname to the network allowlist. Start the session with that environment and the branch containing `studio/`.                                                                  |
+| [Grokbot VM](https://docs.grok.com/grok-bot/computer-and-apps)                     | Open the Bot’s computer, take control and use its terminal. Put the starter folder on that computer. Run the setup there and tell the Bot the exact folder to use. Check who shares the computer before granting any access.                                                        |
 
 Installation needs access to your npm registry. A live task also needs HTTPS access to the Studio host **while the agent runs**. Use the server address reachable from that VM. `localhost` points to the VM. If the server is private, use an approved runner with network access or keep the task offline.
 
@@ -128,11 +128,11 @@ Leave the command running. Open its link in your browser, select the workspace a
 
 **The runner works unattended or has no private terminal.** Create a short-lived [scoped project key](./connect-cli.md#use-a-scoped-project-key) for one project with `project:read` and the listed permissions. Configure these values for the trusted task only.
 
-| Name | Where it goes |
-| --- | --- |
-| `CUTTLELY_API_KEY` | A protected runtime secret exposed to the CLI process. Anyone able to run commands with this variable can use the key. |
-| `CUTTLELY_URL` | A task variable containing your HTTPS Studio origin, such as `https://studio.example.com`. |
-| `PROJECT_ID` and `KIND` | The exact project UUID and one of `HARNESS`, `CHATFLOW` or `DASHFLOW`. |
+| Name                    | Where it goes                                                                                                          |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `CUTTLELY_API_KEY`      | A protected runtime secret exposed to the CLI process. Anyone able to run commands with this variable can use the key. |
+| `CUTTLELY_URL`          | A task variable containing your HTTPS Studio origin, such as `https://studio.example.com`.                             |
+| `PROJECT_ID` and `KIND` | The exact project UUID and one of `HARNESS`, `CHATFLOW` or `DASHFLOW`.                                                 |
 
 On a [Grok Team Bot](https://docs.grok.com/grok-bot/vault) you manage, use **Secrets → Add secret** for the key. A setup-only secret disappears before the task runs. An HTTP header injection rule alone does not supply the environment variable the CLI reads. If the runner cannot provide a protected runtime variable, run the live check in a trusted job and give the agent only the sanitized result.
 
@@ -157,10 +157,10 @@ print the environment, initiate login, write a remote draft or publish.
 
 ## If it works for you but not for the agent
 
-- **Command missing** — Run `cuttlely --version` inside the agent’s terminal. Check the installation and PATH there.
-- **No session** — A cloud runner or container has its own home directory. Keep the agent offline if you can’t sign in there securely. For unattended jobs, inject a scoped key through the runner’s secret manager. Keep session files out of Git.
-- **Wrong server or missing project** — Check `cuttlely whoami` privately. A configured `CUTTLELY_API_KEY` selects key-based project access. Use a clean shell for browser login. If the project is missing, reconnect with the right workspace and selection.
-- **Draft write denied** — Read-only approval is the default. Reconnect with draft editing enabled only for intended projects if your team permissions allow it.
+-   **Command missing** — Run `cuttlely --version` inside the agent’s terminal. Check the installation and PATH there.
+-   **No session** — A cloud runner or container has its own home directory. Keep the agent offline if you can’t sign in there securely. For unattended jobs, inject a scoped key through the runner’s secret manager. Keep session files out of Git.
+-   **Wrong server or missing project** — Check `cuttlely whoami` privately. A configured `CUTTLELY_API_KEY` selects key-based project access. Use a clean shell for browser login. If the project is missing, reconnect with the right workspace and selection.
+-   **Draft write denied** — Read-only approval is the default. Reconnect with draft editing enabled only for intended projects if your team permissions allow it.
 
 Sessions last up to eight hours. Revoke access when you’re done or before switching workspaces.
 
