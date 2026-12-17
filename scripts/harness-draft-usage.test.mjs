@@ -158,6 +158,8 @@ describe('harness draft try usage', () => {
             workspaceId: WORKSPACE
         }
 
+        await dataSource.query('CREATE TABLE chat_flow (id TEXT PRIMARY KEY, workspaceId TEXT, type TEXT, cliUnpublished INTEGER NOT NULL)')
+        await dataSource.query('INSERT INTO chat_flow VALUES (?, ?, ?, 0)', [chatflow.id, WORKSPACE, chatflow.type])
         await harnesses.startRun(
             'bakery-team',
             { question: 'How many loaves?' },

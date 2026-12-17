@@ -117,6 +117,19 @@ describe('restore a version', () => {
         savesAndRecords('1234567aaaa')
     })
 
+    it('cannot restore or promote over a protected empty shell', async () => {
+        const shell = { ...FLOW, cliUnpublished: true }
+        getChatflowByIdForWorkspace.mockResolvedValue(shell)
+        const next = jest.fn()
+        await controller.restoreVersion(request(), response(), next)
+        expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 409 }))
+        await expect(putVersionLive(request(), shell as any, 'abcdef1', { kind: 'promote', verb: 'Promoted' })).rejects.toMatchObject({
+            statusCode: 409
+        })
+        expect(updateChatflow).not.toHaveBeenCalled()
+        expect(drafts.saveDraft).not.toHaveBeenCalled()
+    })
+
     it('passes on where secret-looking text was hidden in the restored version', async () => {
         const hidden = [{ node: 'n1', label: 'Harness Prime', input: 'instructions', inputLabel: 'Instructions', count: 1 }]
         versions.getVersion.mockResolvedValue({

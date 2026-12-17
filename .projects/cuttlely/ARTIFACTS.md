@@ -1,3 +1,15 @@
+## Studio JSON projects
+
+-   [Workspace sign-in](../../docs/how-to/connect-cli.md). The terminal lives in `packages/cli/lib/session.js`, the browser approval page in `packages/ui/src/views/auth/cliLogin.jsx` and the server handlers in `packages/server/src/services/accessKeys/cliSession.ts`. The picker and approval both use `checkCliTarget` in `packages/server/src/services/accessKeys/projects.ts` to check private projects and nested Harnesses. Approval reloads the selection before issuing any grants. See `cliSession.test.ts` for the loopback CLI test with a synthetic identity and disposable store, and `cliLogin.test.js` for exclusions and retries.
+-   [Cloud agent and VM setup](../../docs/how-to/cli-coding-agents.md#cloud-agents-and-grokbot-vms) covers private terminal pairing and separate scoped access for unattended tasks.
+-   [CLI primer](../../docs/how-to/cli-primer.md). Regenerate the versioned ZIP and terminal output with [the website procedure](../../website/README.md#refresh-the-cli-primer-and-terminal-replay). The ZIP contains the guide, three schemas, three examples and a README.
+
+-   [Create a draft from approved components](../../docs/how-to/developer-cli.md#create-a-project-from-scratch). See `packages/cli/lib/project/starter.js` and `packages/server/src/services/flow-drafts/projectCreate.ts`. The matching component policy is in `projectPolicy.ts`. Test catalog starters with `node --test scripts/cli-project-native.test.mjs` in a built checkout.
+-   [Scoped project walkthrough](../../docs/how-to/developer-cli.md#check-and-deploy-an-existing-project) and [grant matrix](../../docs/reference/access-keys.md#scoped-cli-projects). The command client lives in `packages/cli/lib/project/remoteProject.js`. The matching router lives in `packages/server/src/routes/flow-drafts/projects.ts`. Run `node --test packages/cli/test/project-*.test.js` for local diagnosis, repair and synthetic remote checks.
+-   [Packaged agent instructions](../../packages/cli/AGENTS.md) link to `packages/cli/schemas/`. Run `node scripts/cli-project-schemas.mjs` after changing project schemas.
+-   From a built checkout, `node scripts/cli-node-catalog.mjs` regenerates the component catalog from Studio placement logic. Both generators support `--check`.
+-   `node --test scripts/cli-project-native.test.mjs` checks the examples against Studio and Native. `bash scripts/cli-install-smoke.sh` exercises the offline tarball from an empty directory.
+
 ## Dashflow draft save and recovery checks
 
 -   `packages/ui/src/views/dashflows/index.test.js` exercises a structured report in the sample, table and evidence drawer, including sorting before paging and searching across all stored rows. `presentation.test.js` covers rejected packets and column projections.

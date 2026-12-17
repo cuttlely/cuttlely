@@ -1,6 +1,6 @@
 {
     "name": "Bakery Handbook",
-    "description": "Reads the made-up bakery handbook (Markdown), splits it, and stores local hash embeddings. Used by the Try the demo team.",
+    "description": "Reads the made-up bakery handbook (Markdown), splits it, and stores local hash embeddings. Uses the same pages as the bakery demo.",
     "flowData": {
         "nodes": [
             {

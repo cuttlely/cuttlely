@@ -173,6 +173,33 @@ describe('flow file serializer', () => {
         expect(all).not.toContain('"dragging"')
     })
 
+    test('only verified publication keeps Studio boolean flags, using the existing file format', () => {
+        const node = { id: 'start', selected: false, dragging: true, data: { selected: true } }
+        const edge = { id: 'e1', selected: false }
+        const flow = { nodes: [node], edges: [edge] }
+        const ordinary = serializeFlow(meta, flow)
+        const published = serializeFlow(meta, flow, { preserveStudioFlags: true })
+        expect(deserializeFlow(published).flowData).toStrictEqual(flow)
+        expect(deserializeFlow(ordinary).flowData).toStrictEqual({ nodes: [{ id: 'start', data: {} }], edges: [{ id: 'e1' }] })
+        expect(Object.keys(published).sort()).toEqual(Object.keys(ordinary).sort())
+        expect(published['flow.json']).toBe(ordinary['flow.json'])
+    })
+
+    test('verified publication refuses unexpected or nonboolean Studio flags', () => {
+        for (const [node, data, edge] of [
+            [{ selected: 'true' }, {}, {}],
+            [{ dragging: 1 }, {}, {}],
+            [{ resizing: false }, {}, {}],
+            [{}, { selected: null }, {}],
+            [{}, { dragging: true }, {}],
+            [{}, {}, { selected: {} }],
+            [{}, {}, { dragging: false }]
+        ]) {
+            const flow = { nodes: [{ id: 'start', ...node, data }], edges: [{ id: 'e1', ...edge }] }
+            expect(() => serializeFlow(meta, flow, { preserveStudioFlags: true })).toThrow(/Studio flags/)
+        }
+    })
+
     test('an unknown credential id is written as null, never as the id', () => {
         const files = serializeFlow(meta, sampleFlow(), { credentialRef: () => undefined })
         const node = JSON.parse(files['nodes/chatOpenAI_0.json'])

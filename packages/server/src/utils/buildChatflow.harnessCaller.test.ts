@@ -67,6 +67,8 @@ jest.mock('../services/apikey', () => ({
     __esModule: true,
     default: { getApiKeyById: (...args: unknown[]) => getApiKeyById(...args) }
 }))
+// The first-run notice schedules a settings write after the request returns. It has its own tests.
+jest.mock('./itWorked', () => ({ notifyFirstSuccess: jest.fn() }))
 jest.mock('./logger', () => ({
     __esModule: true,
     default: { debug: jest.fn(), error: jest.fn(), info: jest.fn(), warn: jest.fn() }

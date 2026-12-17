@@ -747,6 +747,11 @@
             "to": "packages/server/src/utils/getRunningExpressApp.ts"
         },
         {
+            "from": "packages/server/src/database/migrations/AddCliFlowRequest.test.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "Private Agentflow lifecycle uses the platform ChatFlow entity, error mapper, service registry and existing quota checks. The migration test checks the original Live entity."
+        },
+        {
             "from": "packages/server/src/database/migrations/mariadb/1783000000000-HashApiKey.ts",
             "to": "packages/server/src/utils/apiKey.ts"
         },
@@ -1174,6 +1179,21 @@
             "reason": "Access keys owns inbound principals, credentials, grants and management; its adapters retain the existing flow, runtime, request and storage integration boundaries."
         },
         {
+            "from": "packages/server/src/services/accessKeys/draftWrite.test.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "Scoped draft writes recheck bearer identity against ChatFlow; integration tests cover the application data source, import service and generation counters."
+        },
+        {
+            "from": "packages/server/src/services/accessKeys/draftWrite.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "Scoped draft writes recheck bearer identity against ChatFlow; integration tests cover the application data source, import service and generation counters."
+        },
+        {
+            "from": "packages/server/src/services/accessKeys/draftWrite.ts",
+            "to": "packages/server/src/utils/apiKey.ts",
+            "reason": "Scoped draft writes recheck bearer identity against ChatFlow; integration tests cover the application data source, import service and generation counters."
+        },
+        {
             "from": "packages/server/src/services/accessKeys/errors.ts",
             "to": "packages/server/src/errors/appError/index.ts",
             "reason": "Access keys owns inbound principals, credentials, grants and management; its adapters retain the existing flow, runtime, request and storage integration boundaries."
@@ -1451,6 +1471,16 @@
             "to": "packages/server/src/errors/utils.ts"
         },
         {
+            "from": "packages/server/src/services/export-import/flowRevision.test.ts",
+            "to": "packages/server/src/services/export-import/index.ts",
+            "reason": "Scoped draft writes recheck bearer identity against ChatFlow; integration tests cover the application data source, import service and generation counters."
+        },
+        {
+            "from": "packages/server/src/services/export-import/flowRevision.test.ts",
+            "to": "packages/server/src/utils/getRunningExpressApp.ts",
+            "reason": "Scoped draft writes recheck bearer identity against ChatFlow; integration tests cover the application data source, import service and generation counters."
+        },
+        {
             "from": "packages/server/src/services/flow-check/harness.ts",
             "to": "packages/server/src/errors/appError/index.ts",
             "reason": "The harness publish check reports bad questions through the shared server error class."
@@ -1505,6 +1535,21 @@
             "reason": "The publish check reads stored form lines with the same parser that restores a form from an execution."
         },
         {
+            "from": "packages/server/src/services/flow-check/portable.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-check/portable.ts",
+            "to": "packages/server/src/Interface.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-check/portable.ts",
+            "to": "packages/server/src/utils/getRunningExpressApp.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
             "from": "packages/server/src/services/flow-check/score.ts",
             "to": "packages/server/src/database/entities/Dataset.ts",
             "reason": "The publish check reads a saved dataset and scores answers with the existing evaluator runners."
@@ -1545,9 +1590,89 @@
             "reason": "The publish check reads a saved dataset and scores answers with the existing evaluator runners."
         },
         {
+            "from": "packages/server/src/services/flow-drafts/checkInputs.test.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/checkInputs.test.ts",
+            "to": "packages/server/src/database/entities/Dataset.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/checkInputs.test.ts",
+            "to": "packages/server/src/database/entities/DatasetRow.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/checkInputs.test.ts",
+            "to": "packages/server/src/database/entities/Evaluator.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/checkInputs.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/checkInputs.ts",
+            "to": "packages/server/src/database/entities/Dataset.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/checkInputs.ts",
+            "to": "packages/server/src/database/entities/DatasetRow.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/checkInputs.ts",
+            "to": "packages/server/src/database/entities/Evaluator.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/checkInputs.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/checkInputs.ts",
+            "to": "packages/server/src/Interface.Evaluation.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/create.test.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Private Agentflow lifecycle uses the platform ChatFlow entity, error mapper, service registry and existing quota checks. The migration test checks the original Live entity."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/create.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "Private Agentflow lifecycle uses the platform ChatFlow entity, error mapper, service registry and existing quota checks. The migration test checks the original Live entity."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/create.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Private Agentflow lifecycle uses the platform ChatFlow entity, error mapper, service registry and existing quota checks. The migration test checks the original Live entity."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/create.ts",
+            "to": "packages/server/src/utils/getRunningExpressApp.ts",
+            "reason": "Private Agentflow lifecycle uses the platform ChatFlow entity, error mapper, service registry and existing quota checks. The migration test checks the original Live entity."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/create.ts",
+            "to": "packages/server/src/utils/quotaUsage.ts",
+            "reason": "Private Agentflow lifecycle uses the platform ChatFlow entity, error mapper, service registry and existing quota checks. The migration test checks the original Live entity."
+        },
+        {
             "from": "packages/server/src/services/flow-drafts/draftChanged.ts",
             "to": "packages/server/src/errors/appError/index.ts",
             "reason": "The draft conflict error and dialog reuse the shared server error class and the shared button, as the other draft files do."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/generation.test.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "Scoped draft writes recheck bearer identity against ChatFlow; integration tests cover the application data source, import service and generation counters."
         },
         {
             "from": "packages/server/src/services/flow-drafts/harnessLimits.ts",
@@ -1580,6 +1705,51 @@
         {
             "from": "packages/server/src/services/flow-drafts/index.ts",
             "to": "packages/server/src/utils/getRunningExpressApp.ts"
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/plan.test.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "Portable draft comparison uses the existing ChatFlow entity, AppError mapping and canonical validation test to keep Studio and CLI behavior aligned."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/plan.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "Portable draft comparison uses the existing ChatFlow entity, AppError mapping and canonical validation test to keep Studio and CLI behavior aligned."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/plan.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Portable draft comparison uses the existing ChatFlow entity, AppError mapping and canonical validation test to keep Studio and CLI behavior aligned."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/portable.test.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Portable draft comparison uses the existing ChatFlow entity, AppError mapping and canonical validation test to keep Studio and CLI behavior aligned."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/portable.test.ts",
+            "to": "packages/server/src/services/validation/index.ts",
+            "reason": "Portable draft comparison uses the existing ChatFlow entity, AppError mapping and canonical validation test to keep Studio and CLI behavior aligned."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/portable.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Portable draft comparison uses the existing ChatFlow entity, AppError mapping and canonical validation test to keep Studio and CLI behavior aligned."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/publish.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "Private Agentflow lifecycle uses the platform ChatFlow entity, error mapper, service registry and existing quota checks. The migration test checks the original Live entity."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/publish.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Private Agentflow lifecycle uses the platform ChatFlow entity, error mapper, service registry and existing quota checks. The migration test checks the original Live entity."
+        },
+        {
+            "from": "packages/server/src/services/flow-drafts/verifiedCheck.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "The protected Anchor path uses existing flow, dataset and evaluator entities, native node registry, DTO and application error contract, with their real fixtures."
         },
         {
             "from": "packages/server/src/services/flow-promote/index.test.ts",
@@ -2261,6 +2431,11 @@
             "from": "packages/server/src/utils/tryOwner.ts",
             "to": "packages/server/src/Interface.ts",
             "reason": "The Try owner helper only takes the IHarnessCaller type from the shared server interface and the shared AppError for a missing owner"
+        },
+        {
+            "from": "packages/server/src/utils/unpublishedFlow.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Private Agentflow lifecycle uses the platform ChatFlow entity, error mapper, service registry and existing quota checks. The migration test checks the original Live entity."
         },
         {
             "from": "packages/server/src/utils/uploadFileCors.test.ts",
@@ -3292,6 +3467,21 @@
             "to": "packages/ui/src/ui-component/cards/MainCard.jsx"
         },
         {
+            "from": "packages/ui/src/views/webhooklistener/WebhookListenerDrawer.test.js",
+            "to": "packages/ui/src/api/webhooklistener.js",
+            "reason": "Exercise real webhook listener reconnect and cleanup in the UI test, with its API and React Flow context mocked. No new runtime imports."
+        },
+        {
+            "from": "packages/ui/src/views/webhooklistener/WebhookListenerDrawer.test.js",
+            "to": "packages/ui/src/store/context/ReactFlowContext.jsx",
+            "reason": "Exercise real webhook listener reconnect and cleanup in the UI test, with its API and React Flow context mocked. No new runtime imports."
+        },
+        {
+            "from": "packages/ui/src/views/webhooklistener/WebhookListenerDrawer.test.js",
+            "to": "packages/ui/src/views/webhooklistener/WebhookListenerDrawer.jsx",
+            "reason": "Exercise real webhook listener reconnect and cleanup in the UI test, with its API and React Flow context mocked. No new runtime imports."
+        },
+        {
             "from": "packages/ui/src/views/workspace-ui/navigation.js",
             "to": "packages/ui/src/menu-items/dashboard.js",
             "reason": "The workspace shell reuses the established navigation, role checks and feature API clients."
@@ -3758,10 +3948,6 @@
             "reason": "Cache and memory backend nodes live in the caches and memory pack. Memory that needs no outside service stays in components."
         },
         {
-            "path": "packages/node-pack-caches-memory/gulpfile.ts",
-            "reason": "Cache and memory backend nodes live in the caches and memory pack. Memory that needs no outside service stays in components."
-        },
-        {
             "path": "packages/node-pack-caches-memory/nodes/cache/InMemoryCache/InMemoryCache.ts",
             "reason": "Cache and memory backend nodes live in the caches and memory pack. Memory that needs no outside service stays in components."
         },
@@ -3867,10 +4053,6 @@
         },
         {
             "path": "packages/node-pack-legacy-chains/credentials/ReplicateApi.credential.ts",
-            "reason": "Completion model and chain nodes live in the legacy chains pack."
-        },
-        {
-            "path": "packages/node-pack-legacy-chains/gulpfile.ts",
             "reason": "Completion model and chain nodes live in the legacy chains pack."
         },
         {
@@ -4132,10 +4314,6 @@
         {
             "path": "packages/node-pack-tools-mcp/credentials/WolframAlphaApp.credential.ts",
             "reason": "Tool and MCP nodes in the optional pack import the components package the same way the vector store pack does."
-        },
-        {
-            "path": "packages/node-pack-tools-mcp/gulpfile.ts",
-            "reason": "The tools pack manifest and build files ship with the pack, the same way the vector store pack does."
         },
         {
             "path": "packages/node-pack-tools-mcp/nodes/tools/Arxiv/arxiv.png",
@@ -4496,10 +4674,6 @@
         {
             "path": "packages/node-pack-vector-stores/credentials/WeaviateApi.credential.ts",
             "reason": "Vector store nodes live in the vector store pack. The local vector store stays with knowledge pipelines."
-        },
-        {
-            "path": "packages/node-pack-vector-stores/gulpfile.ts",
-            "reason": "Pack manifest files ship with the vector store pack."
         },
         {
             "path": "packages/node-pack-vector-stores/nodes/vectorstores/Astra/astra.svg",

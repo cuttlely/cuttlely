@@ -61,6 +61,7 @@ import DashboardLaunch from './DashboardLaunch'
 import AssistedDashboard, { CardSample } from './AssistedDashboard'
 import GuidedCard, { chartLabels } from './GuidedCard'
 import LayoutImport from './LayoutImport'
+import DashboardJson from './DashboardJson'
 import PublishedDashboards from './PublishedDashboards'
 import ReaderScopes from './ReaderScopes'
 import PeriodComparison from './PeriodComparison'
@@ -381,6 +382,8 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const [fileOpen, setFileOpen] = useState(false)
     const fileBoard = definition.harness?.startsWith('upload:')
     const [importingLayout, setImportingLayout] = useState(false)
+    const [editingJson, setEditingJson] = useState(false)
+    const openJson = !visual && new URLSearchParams(window.location.search).has('json')
     const [history, setHistory] = useState(null)
     const [evidence, setEvidence] = useState(null)
     const [flow, setFlow] = useState(null)
@@ -516,6 +519,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
         setSamples(new Map())
         setAssisted(false)
         setImportingLayout(false)
+        setEditingJson(false)
         setLoadOnSave(false)
         setDirty(false)
         setError('')
@@ -528,7 +532,14 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     )
                     if (active) {
                         adopt(data)
-                        if (designer && !published && !publicToken && data.definition.refreshOnOpenSeconds && !data.definition.archived) {
+                        if (
+                            !openJson &&
+                            designer &&
+                            !published &&
+                            !publicToken &&
+                            data.definition.refreshOnOpenSeconds &&
+                            !data.definition.archived
+                        ) {
                             const started = await client.post(path(id) + '/refresh', { ifStale: true })
                             if (active && started.data.refreshing) setRecord((current) => ({ ...current, ...started.data }))
                         }
@@ -562,6 +573,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                             }
                         }
                         setHarnesses(teams.data.filter((h) => !h.incomplete && !h.orphaned))
+                        if (designer && openJson) setEditingJson(true)
                     }
                 }
             } catch (e) {
@@ -574,7 +586,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
         return () => {
             active = false
         }
-    }, [id, published, workspaceId, publicToken, user, designer, adopt])
+    }, [id, published, workspaceId, publicToken, user, designer, adopt, openJson])
     useEffect(
         () => () => {
             saveAbort.current?.abort()
@@ -970,6 +982,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                 (published
                     ? record?.definition?.layout === 'canvas'
                     : editable &&
+                      !dirty &&
                       (!id || (record && (definition.layout === 'canvas' || new URLSearchParams(window.location.search).has('visual')))) &&
                       !error)))
     )
@@ -1217,6 +1230,14 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                 {editable && (
                     <MenuItem disabled={busy || dirty} onClick={() => setImportingLayout(true)}>
                         Import layout
+                    </MenuItem>
+                )}
+                {editable && !fileBoard && (
+                    <MenuItem
+                        disabled={!loaded || busy || Boolean(record?.refreshing || drafts.backup || conflict || (id && !record))}
+                        onClick={() => setEditingJson(true)}
+                    >
+                        Edit dashboard JSON
                     </MenuItem>
                 )}
                 {editable && id && (
@@ -2112,6 +2133,35 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                 </DialogActions>
             </Dialog>
             {launch && fileDialog}
+            {editingJson &&
+                editable &&
+                !fileBoard &&
+                !busy &&
+                !drafts.backup &&
+                !conflict &&
+                !record?.refreshing &&
+                (!id || record?.id === id) && (
+                    <DashboardJson
+                        key={JSON.stringify([workspaceId, user, id, record?.revision])}
+                        client={client}
+                        harnesses={harnesses}
+                        definition={definition}
+                        existing={Boolean(id)}
+                        download={downloadFile}
+                        onClose={() => setEditingJson(false)}
+                        onApply={(next) => {
+                            drafts.remember()
+                            restore(next)
+                            setSamples(new Map())
+                            setPage(PAGE)
+                            setLoadOnSave(false)
+                            setBuilding(true)
+                            setEditingJson(false)
+                            setError('')
+                            setNotice('JSON applied to this tab. Review your cards, then choose Save draft or Undo.')
+                        }}
+                    />
+                )}
             {importingLayout && editable && (
                 <LayoutImport
                     client={client}

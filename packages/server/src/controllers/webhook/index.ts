@@ -1,3 +1,4 @@
+import { assertPublishedFlow } from '../../utils/unpublishedFlow'
 import { Request, Response, NextFunction } from 'express'
 import { StatusCodes } from 'http-status-codes'
 import { RateLimiterManager } from '../../utils/rateLimit'
@@ -70,6 +71,7 @@ const createWebhook = async (req: Request, res: Response, next: NextFunction) =>
         if (!chatflow) {
             throw new AppError(StatusCodes.NOT_FOUND, `Chatflow ${req.params.id} not found`)
         }
+        assertPublishedFlow(chatflow)
         const owned = bindRequestSession(req, { chatflow, isInternal: false, failClosed: isResume })
         const executionChatId = owned.chatId
         req.body.chatId = executionChatId

@@ -34,10 +34,29 @@ const ChunkMissing = () => {
 
 const buttonNamed = (container, name) => Array.from(container.querySelectorAll('button')).find((button) => button.textContent === name)
 
+// jsdom 26 (jest-environment-jsdom 30) keeps window.location non-configurable: delete +
+// assign no longer replaces it, and reload is not spy-able on the Location wrapper.
+// LocationImpl.prototype.reload is writable, so tests stub that instead.
+const mockLocationReload = () => {
+    const reload = jest.fn()
+    const implSymbol = Object.getOwnPropertySymbols(window.location).find((symbol) => String(symbol) === 'Symbol(impl)')
+    const proto = Object.getPrototypeOf(window.location[implSymbol])
+    const original = proto.reload
+    proto.reload = function mockReload() {
+        reload()
+    }
+    return {
+        reload,
+        restore() {
+            proto.reload = original
+        }
+    }
+}
+
 describe('RouteErrorPage', () => {
     let root
     let router
-    const originalLocation = window.location
+    let locationReloadMock
 
     beforeEach(() => {
         // React and the router log the thrown error; the test expects it.
@@ -56,7 +75,8 @@ describe('RouteErrorPage', () => {
         root = null
         router = null
         document.body.innerHTML = ''
-        window.location = originalLocation
+        locationReloadMock?.restore()
+        locationReloadMock = undefined
         jest.restoreAllMocks()
     })
 
@@ -103,15 +123,12 @@ describe('RouteErrorPage', () => {
 
     it('reloads the page from Reload', async () => {
         const container = await renderAt('/broken')
-        // jsdom cannot reload, so the location is swapped for this click only.
-        const reload = jest.fn()
-        delete window.location
-        window.location = { reload }
+        // jsdom cannot reload; stub LocationImpl.reload for this click only.
+        locationReloadMock = mockLocationReload()
         await act(async () => {
             buttonNamed(container, 'Reload').click()
         })
-        window.location = originalLocation
-        expect(reload).toHaveBeenCalledTimes(1)
+        expect(locationReloadMock.reload).toHaveBeenCalledTimes(1)
     })
 
     describe('when a code chunk failed to load', () => {
@@ -120,9 +137,8 @@ describe('RouteErrorPage', () => {
 
         beforeEach(() => {
             jest.useFakeTimers()
-            reload = jest.fn()
-            delete window.location
-            window.location = { reload }
+            locationReloadMock = mockLocationReload()
+            reload = locationReloadMock.reload
         })
 
         afterEach(() => {

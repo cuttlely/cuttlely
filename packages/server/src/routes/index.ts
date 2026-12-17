@@ -74,7 +74,7 @@ import webhookListenerRouter from './webhook-listener'
 
 import harnessesRouter from './harnesses'
 import flowVersionsRouter from './flow-versions'
-import flowDraftsRouter from './flow-drafts'
+import flowDraftsRouter, { projectsRouter } from './flow-drafts'
 import importVerifyRouter from './import-verify'
 import etlRouter from './etl'
 import {
@@ -125,6 +125,7 @@ router.use('/public-dashflows', publicDashflowsRouter)
 router.use('/harnesses', harnessesRouter)
 router.use('/flow-versions', flowVersionsRouter)
 router.use('/flow-drafts', flowDraftsRouter)
+router.use('/projects', projectsRouter)
 router.use('/import-verify', importVerifyRouter)
 router.use('/pinned-queries', pinnedQueriesRouter)
 router.use('/etl', etlRouter)

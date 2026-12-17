@@ -9,6 +9,11 @@ on:
         # Daily full run on main (UTC). There are no push-to-main runs.
         - cron: '17 9 * * *'
     workflow_dispatch:
+        inputs:
+            publishedInstall:
+                description: Also check the published CLI and image for this release
+                type: boolean
+                default: false
 permissions:
     contents: read
 concurrency:
@@ -16,7 +21,7 @@ concurrency:
     # Superseded PR runs are cancelled; scheduled and manual runs on main never are.
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-    # A failed diff fails the gate. Only an exclusively Markdown diff qualifies for fast verification.
+    # A failed diff fails the gate. Only website and documentation changes qualify for quick verification.
     changes:
         if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
         runs-on: ubuntu-latest
@@ -47,6 +52,12 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
+            - name: Pull the Node and Postgres images from the registry mirror
+              run: |
+                  docker pull mirror.gcr.io/library/node:24-trixie-slim
+                  docker tag mirror.gcr.io/library/node:24-trixie-slim node:24-trixie-slim
+                  docker pull mirror.gcr.io/library/postgres:16-alpine
+                  docker tag mirror.gcr.io/library/postgres:16-alpine postgres:16-alpine
             - run: docker build --no-cache -t cuttlely .
             - name: Verify cached nodes on a read-only installation under an arbitrary UID
               run: docker run --rm --network none --read-only --user 12345:0 --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=64m --entrypoint node cuttlely scripts/build-node-manifests.mjs --check
@@ -91,3 +102,16 @@ jobs:
               with:
                   persist-credentials: false
             - run: docker build -f docker/ci/sqlite3-source-build.Dockerfile .
+
+    published-install:
+        if: github.event_name == 'workflow_dispatch' && inputs.publishedInstall
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version: 24.15.0
+            - run: node scripts/verify-self-host.mjs

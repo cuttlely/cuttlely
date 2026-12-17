@@ -1,3 +1,4 @@
+import { assertPublishedFlow } from './unpublishedFlow'
 import { publishedCanvasRevision } from './publishedCanvasRevision'
 import { accessContext } from '../services/accessKeys/authorization'
 import { Request } from 'express'
@@ -1290,6 +1291,7 @@ export const utilBuildChatflow = async (
     if (!chatflow) {
         throw new AppError(StatusCodes.NOT_FOUND, `Chatflow ${chatflowid} not found`)
     }
+    assertPublishedFlow(chatflow)
     // Only the canvas test chat runs the draft. The copy is in memory; the chatflow row is never saved here.
     if (options.testDraft) chatflow.flowData = await flowDraftsService.flowDataForTestChat(chatflow)
 

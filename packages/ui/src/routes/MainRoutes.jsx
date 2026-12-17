@@ -1,4 +1,5 @@
 import { lazy } from 'react'
+import { cliReturnPath } from '@/views/auth/cliReturn'
 import { Navigate } from 'react-router-dom'
 import { useWorkspaceUi, AppearanceSettings } from '@/views/workspace-ui/preference'
 
@@ -22,6 +23,8 @@ const WorkspaceLanding = () => {
 
 const WorkspaceStart = () => {
     const { enabled } = useWorkspaceUi()
+    const cli = cliReturnPath()
+    if (cli) return <Navigate to={cli} replace state={{ resumed: true }} />
     return enabled ? <Navigate to='/workspace/home' replace /> : <DefaultRedirect />
 }
 

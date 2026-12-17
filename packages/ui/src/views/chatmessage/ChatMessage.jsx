@@ -1292,7 +1292,8 @@ const ChatMessage = ({ open, chatflowid, isAgentCanvas, isDialog, previews, setP
             async onclose() {
                 closeResponse()
             },
-            async onerror(err) {
+            // Only a synchronous throw stops fetch-event-source from retrying this POST.
+            onerror(err) {
                 if (controller.signal.aborted) throw err
                 closeResponse()
                 throw err
@@ -1440,7 +1441,8 @@ const ChatMessage = ({ open, chatflowid, isAgentCanvas, isDialog, previews, setP
                 cleanupCalledTools()
                 closeResponse()
             },
-            async onerror(err) {
+            // Only a synchronous throw stops fetch-event-source from retrying this POST.
+            onerror(err) {
                 if (controller.signal.aborted) throw err
                 console.error('EventSource Error: ', err)
                 closeResponse()

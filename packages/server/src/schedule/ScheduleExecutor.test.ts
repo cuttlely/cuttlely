@@ -680,3 +680,9 @@ describe('executeScheduleJob — agentflow execution error', () => {
         expect(scheduleService.updateScheduleAfterRun).not.toHaveBeenCalled()
     })
 })
+
+it('never dispatches a schedule for a CLI shell even if a schedule record exists', async () => {
+    mockFindOneBy.mockResolvedValueOnce(makeRecord()).mockResolvedValueOnce({ ...makeChatFlow(), cliUnpublished: true })
+    await expect(executeScheduleJob(mockCtx, 'rec-1')).rejects.toMatchObject({ statusCode: 409 })
+    expect(mockExecuteAgentFlow).not.toHaveBeenCalled()
+})

@@ -1,12 +1,14 @@
 # Fail a build when answers change
 
+**Using a scoped key on the feature branch?** Follow [Build and verify a private Agentflow from an empty Git repository](./developer-cli.md) for the preview `cuttlely test` command and the separate release approval. This page covers the existing `cuttlely check` command.
+
 A pipeline can run the same check as the Publish dialog. `cuttlely check` starts a check on a flow's draft, waits until it finishes, and prints how many answers came back the same, changed, or with an error.
 
 The check asks the flow's recent questions again, once on Live and once on the draft. It uses the flow's model and costs tokens. It never publishes, and it never changes Live or the draft. What the check does and refuses: [Publish check](../reference/drafts-api.md#publish-check). How it looks in the app: [Check recent questions before you publish](./versioning.md#check-recent-questions-before-you-publish).
 
 ## Run it
 
-The command reads the API key from `CUTTLELY_API_KEY`. It does not take the key as a flag. This command requires an existing legacy key: new scoped keys cannot invoke draft test/check routes, even with `api:write`. Legacy issuance is disabled by this branch’s rollout gate; do not create a new scoped key for this command. Use the signed-in Publish dialog for draft checks. A retained legacy key needs both permissions for the flow's type. Starting the check needs update, and reading the result needs view. A key with only the update permission can start the check, and the command then gets 403 when it reads the result.
+The command reads the API key from `CUTTLELY_API_KEY`. It does not take the key as a flag. This command requires an existing legacy key: the legacy check routes reject scoped keys, even with `api:write`. Legacy issuance is disabled by this branch’s rollout gate; do not create a new scoped key for this command. Use the signed-in Publish dialog for draft checks. A retained legacy key needs both permissions for the flow's type. Starting the check needs update, and reading the result needs view. A key with only the update permission can start the check, and the command then gets 403 when it reads the result.
 
 | Flow      | Permissions the key needs                 |
 | --------- | ----------------------------------------- |

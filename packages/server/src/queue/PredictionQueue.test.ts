@@ -69,3 +69,10 @@ describe('PredictionQueue processJob It worked prompt', () => {
         expect(notifyFirstSuccess).not.toHaveBeenCalled()
     })
 })
+
+it('does not dispatch a queued shell with internal replay flags', async () => {
+    mockExecuteFlow.mockReset()
+    const payload = { ...job, chatflow: { ...job.chatflow, cliUnpublished: true }, isInternal: true, replay: true }
+    await expect(queueWithoutAbortPool().processJob(payload)).rejects.toMatchObject({ statusCode: 409 })
+    expect(mockExecuteFlow).not.toHaveBeenCalled()
+})

@@ -2,6 +2,28 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
+## New in 2.5.1
+
+[Connect a coding agent](./cli-coding-agents.md) and select eligible projects together. Review excluded projects before approval.
+
+## New in 2.5.0
+
+[Sign in to the CLI with Studio](./connect-cli.md). Approve specific projects in a workspace and use `cuttlely whoami` to check your selection.
+
+## New in 2.4.0
+
+Build a Harness, Chatflow or Dashflow from JSON with the Cuttlely CLI. The [private Agentflow preview](./developer-cli.md#verify-a-private-agentflow-separately) supports a simple static reply.
+
+## Cuttlely CLI
+
+-   [Use Claude Code, Codex or Grokbot](./cli-coding-agents.md). Try a local edit and connect to a workspace from your agent’s terminal.
+-   [Download the primer and validate your first project](./cli-primer.md).
+-   [Connect to your workspace](./connect-cli.md). Sign in through Studio on compatible builds. For 2.4.0, use a scoped key and verify one project.
+-   [Make a small edit and review the diff](./developer-cli.md#make-a-reviewable-change).
+-   [Create a private draft from scratch](./developer-cli.md#create-a-project-from-scratch) with workspace-approved components.
+-   [Check and deploy an existing project](./developer-cli.md#check-and-deploy-an-existing-project) with separate approval for publishing.
+-   [Configure scoped project keys](../reference/access-keys.md#scoped-cli-projects).
+
 ## New in 2.3.1
 
 [Format amounts and dates](./dashflows.md#format-amounts-and-dates) on a Grasp card. Open **Behind the numbers** to check the full amount and inspect the original source value.
