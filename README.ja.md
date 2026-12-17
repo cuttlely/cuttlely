@@ -70,6 +70,8 @@ Node 20+ と Docker
 
 [10 分で始める](https://cuttlely.com/quickstart/) · [GitHub でスターを付ける](https://github.com/cuttlely/cuttlely) · [フローをお持ちですか？持ち込めます](https://cuttlely.com/flowise/)
 
+**次回** · **2.5.2 では GitHub から消えたファイルを管理者が確認できます。** 内部の履歴を保存しながら、[フローのファイルを復元](./docs/how-to/versioning.md#review-missing-github-files)できます。
+
 **2.5.1 では CLI サインイン時に関連する Harness を事前に確認します。** [コーディングエージェントを接続](./docs/how-to/cli-coding-agents.md)し、利用可能なプロジェクトを選択します。
 
 **2.5.0 では Studio アカウントで CLI にサインインできます。** [ターミナルを接続](./docs/how-to/connect-cli.md)し、ワークスペースとプロジェクトを選択します。既定は読み取り専用で、必要に応じて下書きの編集を許可できます。

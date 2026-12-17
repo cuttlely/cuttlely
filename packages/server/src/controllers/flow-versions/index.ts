@@ -342,9 +342,14 @@ const disconnectGithub = async (_req: Request, res: Response, next: NextFunction
     }
 }
 
-const pushGithub = async (_req: Request, res: Response, next: NextFunction) => {
+const pushGithub = async (req: Request, res: Response, next: NextFunction) => {
     try {
-        return res.json(await flowVersionsService.getGithub().tryNow())
+        const reviewId = req.body?.reviewId
+        if (reviewId !== undefined && (typeof reviewId !== 'string' || !/^[a-f0-9]{64}$/.test(reviewId))) {
+            throw new GithubError(400, 'Invalid review. Check GitHub again.')
+        }
+        const github = flowVersionsService.getGithub()
+        return res.json(reviewId ? await github.tryNow(reviewId) : await github.tryNow())
     } catch (error) {
         next(githubError(error))
     }

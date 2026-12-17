@@ -1,5 +1,7 @@
 # Releases and support
 
+Version **2.5.2** adds [review and recovery for missing GitHub copies](./how-to/versioning.md#review-missing-github-files). [Upgrade checks](./upgrading.md#upgrading-to-252).
+
 Version **2.5.1** fixes project selection in [CLI sign-in](./how-to/connect-cli.md). [Upgrade checks](./upgrading.md#upgrading-to-251).
 
 Version **2.5.0** adds [CLI sign-in through Studio](./how-to/connect-cli.md). Choose projects in your workspace, review their state and optionally save drafts. [Upgrade checks](./upgrading.md#upgrading-to-250).

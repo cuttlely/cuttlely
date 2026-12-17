@@ -9,7 +9,9 @@ jest.mock('../../services/chatflows', () => ({
 }))
 
 const EMPTY_DIFF = { added: [], removed: [], changed: [], moved: [], edgesChanged: false, renamed: null }
+const tryNow = jest.fn()
 const versions = {
+    getGithub: () => ({ tryNow }),
     isVersioningEnabled: jest.fn(() => true),
     getVersion: jest.fn(),
     listVersions: jest.fn(),
@@ -644,4 +646,17 @@ describe('a version from Dev put Live by Promote', () => {
         expect(updateChatflow).toHaveBeenCalled()
         expect(result.body.missingCredentials).toHaveLength(1)
     })
+})
+
+test('GitHub copy accepts only a review ID and never forwards paths from the browser', async () => {
+    const next = jest.fn()
+    const res = response()
+    const reviewId = 'a'.repeat(64)
+    await controller.pushGithub({ ...request(), body: { reviewId: ['invalid'] } }, res, next)
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ message: 'Invalid review. Check GitHub again.' }))
+    expect(tryNow).not.toHaveBeenCalled()
+    await controller.pushGithub({ ...request(), body: { reviewId, restore: ['README.md'] } }, res, next)
+    expect(tryNow).toHaveBeenCalledWith(reviewId)
+    await controller.pushGithub(request(), res, next)
+    expect(tryNow).toHaveBeenLastCalledWith()
 })

@@ -1197,6 +1197,43 @@ describe('copying history to a repository', () => {
         expect(
             execFileSync('git', ['--git-dir', bare, 'ls-tree', '-r', '--name-only', changed], { encoding: 'utf8', env: cleanEnv() })
         ).not.toContain(file)
+
+        expect(status.recovery?.restore).toEqual([file])
+        expect(status.recovery?.keepDeleted).toEqual([])
+        const review = status.recovery!.reviewId
+        expect((await sync.tryNow()).state).toBe('stopped')
+        expect(bareMain(bare)).toBe(changed)
+        await expect(sync.tryNow('0'.repeat(64))).rejects.toThrow()
+        expect((await sync.tryNow(review)).state).toBe('up-to-date')
+        expect(bareFile(bare, bareMain(bare)!, file)).toContain(ID)
+        await expect(sync.tryNow(review)).rejects.toThrow()
+        await save('Three')
+        await settle()
+        expect((await sync.status()).state).toBe('up-to-date')
+    })
+
+    test.each(['local', 'remote', 'edited file'])('review becomes stale after a %s change', async (change) => {
+        await save('One')
+        await sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)
+        const folder = `flows/${flowFolderName({ id: ID, name: 'Bakery helper' })}`
+        commitGithubChange(bare, path.join(tmp, 'lost'), (work) => fs.unlinkSync(path.join(work, folder, 'edges.json')), 'Delete edges')
+        await save('Two')
+        await settle()
+        const review = (await sync.status()).recovery!.reviewId
+        if (change === 'local') await save('Three')
+        else
+            commitGithubChange(
+                bare,
+                path.join(tmp, 'edited'),
+                (work) => fs.writeFileSync(path.join(work, change === 'remote' ? 'other.txt' : folder + '/flow.json'), 'edited'),
+                'Edit'
+            )
+        const before = bareMain(bare)
+        const stopped = await sync.tryNow(review)
+        expect(stopped.state).toBe('stopped')
+        expect(stopped.recovery?.reviewId).not.toBe(review)
+        expect(bareMain(bare)).toBe(before)
+        if (change === 'edited file') expect((await sync.tryNow()).recovery).toBeUndefined()
     })
 
     test.each([
@@ -1226,6 +1263,12 @@ describe('copying history to a repository', () => {
         expect(status.message).not.toContain('Move that file')
         expect(bareMain(bare)).toBe(changed)
         expect(ownedPathRecords()[0].paths.some((entry) => entry.startsWith(`${folder}/`))).toBe(true)
+
+        expect(status.recovery?.restore).toEqual([])
+        expect(status.recovery?.keepDeleted).toContain(folder + '/edges.json')
+        expect((await sync.tryNow(status.recovery!.reviewId)).state).toBe('up-to-date')
+        expect(ownedPathRecords()[0].paths.some((entry) => entry.startsWith(folder + '/'))).toBe(false)
+        expect(bareMode(bare, bareMain(bare)!, folder + '/edges.json')).toBe('')
     })
 
     test.each([
@@ -1269,6 +1312,28 @@ describe('copying history to a repository', () => {
         expect(names).not.toContain(file)
     })
 
+    test('a directory in place of a missing file cannot be approved', async () => {
+        await save('One')
+        await sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)
+        const changed = commitGithubChange(
+            bare,
+            path.join(tmp, 'collision'),
+            (work) => {
+                const target = path.join(work, 'flows', flowFolderName({ id: ID, name: 'Bakery helper' }), 'edges.json')
+                fs.unlinkSync(target)
+                fs.mkdirSync(target)
+                fs.writeFileSync(path.join(target, 'keep.txt'), 'protected')
+            },
+            'Replace with directory'
+        )
+        await save('Two')
+        await settle()
+        const status = await sync.status()
+        expect(status.state).toBe('stopped')
+        expect(status.recovery).toBeUndefined()
+        expect(bareMain(bare)).toBe(changed)
+    })
+
     test('a GitHub deletion of the root README stops the next direct copy and leaves the remote unchanged', async () => {
         await save('One')
         await sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)
@@ -1285,6 +1350,7 @@ describe('copying history to a repository', () => {
         const status = await sync.status()
         expect(status.state).toBe('stopped')
         expect(status.message).toContain('README.md')
+        expect(status.recovery).toBeUndefined()
         expect(status.message).toContain('never overwrites GitHub')
         expect(bareMain(bare)).toBe(changed)
         expect(
@@ -1636,8 +1702,10 @@ describe('copying history to a repository', () => {
         })
         const status = await sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)
         expect(status.state).toBe('stopped')
-        expect(status.message).toContain('secret-shaped text (sk)')
-        expect(status.message).not.toContain('aaaa')
+        const shortId = plainGit(versionsDir(), 'rev-parse', 'HEAD').trim().slice(0, 7)
+        expect(status.message).toBe(
+            `Not copied to GitHub: version ${shortId} has secret-shaped text (sk) in flows/leak.txt. Nothing was copied.`
+        )
         expect(bareMain(bare)).toBeNull()
     })
 
@@ -1650,8 +1718,10 @@ describe('copying history to a repository', () => {
         expect(plainGit(versionsDir(), 'log', '-1', '--format=%B')).toContain(leaked)
         const status = await sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)
         expect(status.state).toBe('stopped')
-        expect(status.message).toContain('secret-shaped text (sk) in its title or details')
-        expect(status.message).not.toContain('bbbb')
+        const shortId = plainGit(versionsDir(), 'rev-parse', 'HEAD').trim().slice(0, 7)
+        expect(status.message).toBe(
+            `Not copied to GitHub: version ${shortId} has secret-shaped text (sk) in its title or details. Nothing was copied.`
+        )
         expect(bareMain(bare)).toBeNull()
     })
 

@@ -1,3 +1,7 @@
+## Version History
+
+-   [Review missing GitHub files](../../docs/how-to/versioning.md#review-missing-github-files) and [the copy API](../../docs/reference/versioning-api.md) cover operator approval. Direct and grafted Git fixtures live in `packages/versioning/src/github.test.ts`. The review panel lives in `packages/ui/src/views/versionsettings/GithubCard.jsx`.
+
 ## Studio JSON projects
 
 -   [Workspace sign-in](../../docs/how-to/connect-cli.md). The terminal lives in `packages/cli/lib/session.js`, the browser approval page in `packages/ui/src/views/auth/cliLogin.jsx` and the server handlers in `packages/server/src/services/accessKeys/cliSession.ts`. The picker and approval both use `checkCliTarget` in `packages/server/src/services/accessKeys/projects.ts` to check private projects and nested Harnesses. Approval reloads the selection before issuing any grants. See `cliSession.test.ts` for the loopback CLI test with a synthetic identity and disposable store, and `cliLogin.test.js` for exclusions and retries.
