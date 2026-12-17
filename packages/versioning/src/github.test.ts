@@ -1702,8 +1702,10 @@ describe('copying history to a repository', () => {
         })
         const status = await sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)
         expect(status.state).toBe('stopped')
-        expect(status.message).toContain('secret-shaped text (sk)')
-        expect(status.message).not.toContain('aaaa')
+        const shortId = plainGit(versionsDir(), 'rev-parse', 'HEAD').trim().slice(0, 7)
+        expect(status.message).toBe(
+            `Not copied to GitHub: version ${shortId} has secret-shaped text (sk) in flows/leak.txt. Nothing was copied.`
+        )
         expect(bareMain(bare)).toBeNull()
     })
 
@@ -1716,8 +1718,10 @@ describe('copying history to a repository', () => {
         expect(plainGit(versionsDir(), 'log', '-1', '--format=%B')).toContain(leaked)
         const status = await sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)
         expect(status.state).toBe('stopped')
-        expect(status.message).toContain('secret-shaped text (sk) in its title or details')
-        expect(status.message).not.toContain('bbbb')
+        const shortId = plainGit(versionsDir(), 'rev-parse', 'HEAD').trim().slice(0, 7)
+        expect(status.message).toBe(
+            `Not copied to GitHub: version ${shortId} has secret-shaped text (sk) in its title or details. Nothing was copied.`
+        )
         expect(bareMain(bare)).toBeNull()
     })
 
