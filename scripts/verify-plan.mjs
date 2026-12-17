@@ -14,6 +14,7 @@ const groups = {
         'website-docs',
         'boundaries',
         'media-size',
+        'tar-reach',
         'handoff',
         'handoff-test',
         'render-blueprint',
@@ -41,8 +42,27 @@ function testLane(file) {
     return 'scripts'
 }
 
-const quick = ['lint', 'boundaries', 'website-docs', 'version-consistency', 'media-size', 'secrets', 'handoff-test', 'render-blueprint']
-const quickTests = ['verify', 'ci-gate', 'check-boundaries', 'version-consistency', 'readme-translations', 'media-size', 'pr-text-banned']
+const quick = [
+    'lint',
+    'boundaries',
+    'website-docs',
+    'version-consistency',
+    'media-size',
+    'tar-reach',
+    'secrets',
+    'handoff-test',
+    'render-blueprint'
+]
+const quickTests = [
+    'verify',
+    'ci-gate',
+    'check-boundaries',
+    'version-consistency',
+    'readme-translations',
+    'media-size',
+    'check-tar-reach',
+    'pr-text-banned'
+]
 
 export function quickPlan(steps, ci = process.env.CI) {
     const selected = steps.filter(({ name }) => quick.includes(name))

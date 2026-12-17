@@ -417,7 +417,7 @@ Changing a schedule needs the same permissions as starting a run, and an API key
 
 ### Delete a harness
 
-`DELETE /api/v1/harnesses/<name>` needs `chatflows:delete` or `agentflows:delete`. The API is unchanged and does not ask for the harness name. New scoped keys cannot delete Harnesses through this route; sign in. Legacy API keys also need the Harness on their compatibility list. It removes things in a fixed order, and stops at the first step that fails:
+`DELETE /api/v1/harnesses/<name>` needs `chatflows:delete` or `agentflows:delete`. This route is unchanged and does not ask for the harness name. New scoped keys cannot delete Harnesses through this route; sign in. Legacy API keys also need the Harness on their compatibility list. It removes things in a fixed order, and stops at the first step that fails:
 
 1. The harness name is removed from every API key's harness list in its team, in one transaction.
 2. Its schedule is removed.

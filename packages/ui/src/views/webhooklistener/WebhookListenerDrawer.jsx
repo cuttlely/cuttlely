@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import PropTypes from 'prop-types'
 import { useSelector } from 'react-redux'
 import { fetchEventSource } from '@microsoft/fetch-event-source'
@@ -322,10 +322,6 @@ const WebhookListenerDrawer = ({ open, chatflowid, onClose, onStatusChange }) =>
     const [width, setWidth] = useState(DEFAULT_W)
     const [maximized, setMaximized] = useState(false)
 
-    // Refs for lifecycle objects (the EventSource and abort controller)
-    const abortRef = useRef(null)
-    const listenerIdRef = useRef(null)
-
     // Keep parent FAB pulse in sync with internal status
     useEffect(() => {
         if (onStatusChange) onStatusChange(status)
@@ -367,20 +363,18 @@ const WebhookListenerDrawer = ({ open, chatflowid, onClose, onStatusChange }) =>
 
     // ── Open the SSE connection (call after register())
     const openStream = useCallback(
-        async (id) => {
-            const ctrl = new AbortController()
-            abortRef.current = ctrl
-
+        async (id, signal) => {
             try {
+                // Leave GET retries to fetch-event-source so it honors the default or server-provided delay.
                 await fetchEventSource(`${baseURL}/api/v1/webhook-listener/${chatflowid}/stream/${id}`, {
                     openWhenHidden: true,
-                    signal: ctrl.signal,
+                    signal,
                     headers: { 'x-request-from': 'internal' },
                     async onopen() {
                         // Server sends `listenerReady` as the first event — flip to listening there
                     },
-                    async onmessage(ev) {
-                        if (!ev.data) return
+                    onmessage(ev) {
+                        if (signal.aborted || !ev.data) return
                         let payload
                         try {
                             payload = JSON.parse(ev.data)
@@ -445,15 +439,10 @@ const WebhookListenerDrawer = ({ open, chatflowid, onClose, onStatusChange }) =>
                             default:
                                 break
                         }
-                    },
-                    async onerror(err) {
-                        // Surface as 'error' but let fetch-event-source retry connect transparently
-                        // unless the user closed the drawer (signal aborted).
-                        if (ctrl.signal.aborted) throw err
                     }
                 })
             } catch (err) {
-                if (!ctrl.signal.aborted) {
+                if (!signal.aborted) {
                     setErrorMessage(err?.message || 'Listener disconnected')
                     setStatus('error')
                 }
@@ -466,30 +455,27 @@ const WebhookListenerDrawer = ({ open, chatflowid, onClose, onStatusChange }) =>
     useEffect(() => {
         if (!open || !chatflowid) return
 
-        let cancelled = false
+        const controller = new AbortController()
+        let listenerId
+        const unregister = () => webhookListenerApi.unregister(chatflowid, listenerId).catch(() => {})
         setStatus('connecting')
         ;(async () => {
             try {
                 const resp = await webhookListenerApi.register(chatflowid)
-                const id = resp?.data?.listenerId
-                if (cancelled || !id) return
-                listenerIdRef.current = id
-                openStream(id)
+                listenerId = resp?.data?.listenerId
+                if (!listenerId) return
+                if (controller.signal.aborted) return unregister()
+                openStream(listenerId, controller.signal)
             } catch (err) {
-                if (cancelled) return
+                if (controller.signal.aborted) return
                 setErrorMessage(err?.response?.data?.message || err?.message || 'Failed to register listener')
                 setStatus('error')
             }
         })()
 
         return () => {
-            cancelled = true
-            abortRef.current?.abort()
-            const id = listenerIdRef.current
-            if (id) {
-                webhookListenerApi.unregister(chatflowid, id).catch(() => {})
-                listenerIdRef.current = null
-            }
+            controller.abort()
+            if (listenerId) unregister()
             setStatus('idle')
             resetRun()
         }

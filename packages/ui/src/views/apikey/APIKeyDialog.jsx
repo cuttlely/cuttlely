@@ -1,4 +1,4 @@
-import AccessPolicyEditor, { newAccessPolicy } from './AccessPolicyEditor'
+import AccessPolicyEditor, { creatorScopes, creatorPolicy, projectCreator, newAccessPolicy } from './AccessPolicyEditor'
 import { accessKeyExamples } from './endpointAccess'
 import { closeSnackbar as closeSnackbarAction, enqueueSnackbar as enqueueSnackbarAction } from '@/store/actions'
 import PropTypes from 'prop-types'
@@ -52,6 +52,16 @@ import { HIDE_CANVAS_DIALOG, SHOW_CANVAS_DIALOG } from '@/store/actions'
 
 import './APIKeyDialog.css'
 
+const presetScopes = { project: [], call: ['predict'], read: ['api:read'], creator: creatorScopes, release: ['draft:publish'] }
+const presetHelp = {
+    project:
+        'Select project operations and exact resources under Advanced. Select backing Harnesses as references. Review permissions before creating the key.',
+    call: 'Pick chatflows, agentflows or Harnesses your app will call. Required view permission and Harness run access are included automatically.',
+    read: 'Pick resources to read through the API. This preset cannot run or edit them.',
+    creator:
+        'Start without a flow. Your server operator must link this key to an approved dataset and evaluator. The key can create, read, edit and check private Agentflow drafts. Publishing requires a separate key.',
+    release: 'Choose the private Agentflows this key may publish. Each release requires a current passing check from a different key.'
+}
 const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
     const portalElement = document.getElementById('portal')
 
@@ -67,6 +77,7 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
     const closeSnackbar = (...args) => dispatch(closeSnackbarAction(...args))
 
     const [keyName, setKeyName] = useState('')
+    const [createdPrincipal, setCreatedPrincipal] = useState('')
     const [createdSecret, setCreatedSecret] = useState('')
     const [anchorEl, setAnchorEl] = useState(null)
     const openPopOver = Boolean(anchorEl)
@@ -84,14 +95,14 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
     const [formError, setFormError] = useState('')
     const validationSequence = useRef(0)
     const presetFlowApplied = useRef('')
+    const suggestedKeyName = useRef('')
     const getAllPermissionsApi = useApi(authApi.getAllPermissions)
     const { hasPermission } = useAuth()
     const canViewChatflows = hasPermission('chatflows:view')
     useEffect(() => {
         const required = new Set()
         if (policy.scopes.some((scope) => ['predict', 'stream', 'upload', 'api:read', 'feedback:read', 'feedback:write'].includes(scope))) {
-            if (policy.allResources || !resources.length || resources.some((r) => r.resourceType === 'CHATFLOW'))
-                required.add('chatflows:view')
+            if (policy.allResources || resources.some((r) => r.resourceType === 'CHATFLOW')) required.add('chatflows:view')
             if (policy.allResources || resources.some((r) => r.resourceType === 'AGENTFLOW')) required.add('agentflows:view')
         }
         if (policy.scopes.some((scope) => scope.startsWith('harness:')))
@@ -137,16 +148,21 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
         setResources(selected)
         setValidation(null)
         setFormError('')
-        const nextPolicy = { ...policy, allResources: false, scopes: [nextPreset === 'read' ? 'api:read' : 'predict'] }
+        const nextPolicy = { ...policy, allResources: false, scopes: presetScopes[nextPreset] }
         setPolicy(nextPolicy)
         setConfirmed(false)
-        if (!selected.length) {
+        if (!selected.length && nextPreset !== 'creator') {
             setBusy(false)
             return
         }
-        const first = options.resources?.find((r) => r.resourceId === selected[0].resourceId)
-        const suggestedName = keyName || `${nextPreset === 'read' ? 'Read' : 'Call'} ${first?.name || 'my flow'}`
-        if (!keyName) setKeyName(suggestedName)
+        const first = options.resources?.find((r) => r.resourceId === selected[0]?.resourceId)
+        const verb = { read: 'Read', release: 'Publish', call: 'Call' }[nextPreset]
+        const automaticName = nextPreset === 'creator' ? 'CLI creator' : `${verb} ${first?.name || 'my flow'}`
+        const suggestedName = !keyName || keyName === suggestedKeyName.current ? automaticName : keyName
+        if (suggestedName === automaticName) {
+            suggestedKeyName.current = automaticName
+            setKeyName(automaticName)
+        }
         setBusy(true)
         try {
             const result = await apikeyApi.validate({
@@ -208,6 +224,7 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
         setBusy(false)
         validationSequence.current += 1
         presetFlowApplied.current = ''
+        suggestedKeyName.current = ''
         apikeyApi
             .options()
             .then((r) => setOptions(r.data))
@@ -215,6 +232,7 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
                 if (setError) setError(error)
             })
         setCreatedSecret('')
+        setCreatedPrincipal('')
         return () => {
             setSelectedPermissions({})
         }
@@ -308,7 +326,7 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
                     updatedCategoryPermissions['templates:marketplace'] = true
                     updatedCategoryPermissions['templates:custom'] = true
                 }
-            } else {
+            } else if (category !== 'dashflows') {
                 const viewPermissionKey = `${category}:view`
                 if (key !== viewPermissionKey) {
                     const hasEnabledPermissions = Object.entries(updatedCategoryPermissions).some(
@@ -394,6 +412,7 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
                     }
                 })
                 if (revealed && revealed.apiKey) {
+                    setCreatedPrincipal(revealed.id)
                     setCreatedSecret(revealed.apiKey)
                     return
                 }
@@ -468,8 +487,11 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
         }
     }
 
+    const createKind = projectCreator(policy)
     const checkDisabled = () => {
-        if (busy || (dialogProps.type === 'ADD' && (!policy.scopes.length || (!resources.length && !policy.allResources)))) return true
+        if (createKind === 'dashflow' && !resources.some((r) => r.resourceType === 'HARNESS_REF')) return true
+        const needsResource = !resources.length && !policy.allResources && !creatorPolicy(policy) && !createKind
+        if (busy || (dialogProps.type === 'ADD' && (!policy.scopes.length || needsResource))) return true
         if (!keyName || keyName === '') {
             return true
         }
@@ -478,7 +500,15 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
         return false
     }
     const exampleFlow = resources.find((r) => ['CHATFLOW', 'AGENTFLOW', 'HARNESS'].includes(r.resourceType))
-    const examples = exampleFlow ? accessKeyExamples(window.location.origin, exampleFlow, !policy.scopes.includes('predict')) : null
+    const presetResources = (options.resources || []).filter(({ resourceType }) => {
+        if (preset === 'creator' || preset === 'project') return false
+        if (preset === 'release') return resourceType === 'AGENTFLOW'
+        return ['CHATFLOW', 'AGENTFLOW', 'HARNESS'].includes(resourceType)
+    })
+    const examples =
+        exampleFlow && policy.scopes.some((scope) => scope === 'predict' || scope === 'api:read')
+            ? accessKeyExamples(window.location.origin, exampleFlow, !policy.scopes.includes('predict'))
+            : null
 
     const component = show ? (
         <Dialog
@@ -557,6 +587,19 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
                                 </Typography>
                             </Popover>
                         </Stack>
+                        {creatorPolicy(policy) && createdPrincipal && (
+                            <Alert severity='info'>
+                                Give your server operator this principal ID to configure CUTTLELY_CLI_CREATORS with the workspace and
+                                approved test settings. Keep the secret above private. Principal ID <code>{createdPrincipal}</code>
+                            </Alert>
+                        )}
+                        {createKind && createKind !== 'dashflow' && createdPrincipal && (
+                            <Alert severity='info'>
+                                Give your operator this principal ID to approve the components and Anchor checks in
+                                CUTTLELY_PROJECT_CREATORS or CUTTLELY_PROJECT_CREATORS_FILE. Keep the secret private. Principal ID{' '}
+                                <code>{createdPrincipal}</code>
+                            </Alert>
+                        )}
                         {examples && (
                             <>
                                 <Typography>
@@ -647,6 +690,14 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
                                     onChange={(event) => {
                                         const next = event.target.value
                                         setPreset(next)
+                                        if (
+                                            ['creator', 'release', 'project'].includes(next) ||
+                                            ['creator', 'release', 'project'].includes(preset)
+                                        ) {
+                                            setSelectedPermissions({})
+                                            void selectPresetFlows([], next)
+                                            return
+                                        }
                                         void selectPresetFlows(
                                             resources.filter((r) => ['CHATFLOW', 'AGENTFLOW', 'HARNESS'].includes(r.resourceType)),
                                             next
@@ -655,50 +706,52 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
                                 >
                                     <MenuItem value='call'>Call one chatflow/agentflow</MenuItem>
                                     <MenuItem value='read'>Read-only API</MenuItem>
-                                </TextField>
-                                <Typography sx={{ mt: 1 }}>
-                                    {preset === 'call'
-                                        ? 'Pick chatflows, agentflows or Harnesses your app will call. Required view permission and Harness run access are included automatically.'
-                                        : 'Pick resources to read through the API. This preset cannot run or edit them.'}
-                                </Typography>
-                                {(options.resources || [])
-                                    .filter((r) => ['CHATFLOW', 'AGENTFLOW', 'HARNESS'].includes(r.resourceType))
-                                    .map((resource) => (
-                                        <FormControlLabel
-                                            key={resource.resourceType + ':' + resource.resourceId}
-                                            label={resource.name}
-                                            control={
-                                                <Checkbox
-                                                    checked={resources.some(
-                                                        (r) =>
-                                                            r.resourceType === resource.resourceType && r.resourceId === resource.resourceId
-                                                    )}
-                                                    onChange={(event) => {
-                                                        const selected = resources.filter(
-                                                            (r) =>
-                                                                !(
-                                                                    r.resourceType === resource.resourceType &&
-                                                                    r.resourceId === resource.resourceId
-                                                                )
-                                                        )
-                                                        if (event.target.checked)
-                                                            selected.push({
-                                                                resourceType: resource.resourceType,
-                                                                resourceId: resource.resourceId
-                                                            })
-                                                        void selectPresetFlows(selected)
-                                                    }}
-                                                />
-                                            }
-                                        />
-                                    ))}
-                                {options.resources &&
-                                    !options.resources.some((r) => ['CHATFLOW', 'AGENTFLOW', 'HARNESS'].includes(r.resourceType)) && (
-                                        <Alert severity='info'>
-                                            Create a chatflow, agentflow or Harness first, or ask your admin for view access. Then return
-                                            here to create its key.
-                                        </Alert>
+                                    {options.scopes?.some((scope) => scope.startsWith('project:')) && (
+                                        <MenuItem value='project'>Configure CLI project access</MenuItem>
                                     )}
+                                    {creatorScopes.every((scope) => options.scopes?.includes(scope)) && (
+                                        <MenuItem value='creator'>Create private Agentflows with the CLI</MenuItem>
+                                    )}
+                                    {options.scopes?.includes('draft:publish') && (
+                                        <MenuItem value='release'>Publish verified Agentflows with the CLI</MenuItem>
+                                    )}
+                                </TextField>
+                                <Typography sx={{ mt: 1 }}>{presetHelp[preset]}</Typography>
+                                {presetResources.map((resource) => (
+                                    <FormControlLabel
+                                        key={resource.resourceType + ':' + resource.resourceId}
+                                        label={resource.name}
+                                        control={
+                                            <Checkbox
+                                                checked={resources.some(
+                                                    (r) => r.resourceType === resource.resourceType && r.resourceId === resource.resourceId
+                                                )}
+                                                onChange={(event) => {
+                                                    const selected = resources.filter(
+                                                        (r) =>
+                                                            !(
+                                                                r.resourceType === resource.resourceType &&
+                                                                r.resourceId === resource.resourceId
+                                                            )
+                                                    )
+                                                    if (event.target.checked)
+                                                        selected.push({
+                                                            resourceType: resource.resourceType,
+                                                            resourceId: resource.resourceId
+                                                        })
+                                                    void selectPresetFlows(selected)
+                                                }}
+                                            />
+                                        }
+                                    />
+                                ))}
+                                {options.resources && !presetResources.length && preset !== 'creator' && preset !== 'project' && (
+                                    <Alert severity='info'>
+                                        {preset === 'release'
+                                            ? 'Ask for access to a private Agentflow before issuing its release key.'
+                                            : 'Create a chatflow, agentflow or Harness first, or ask your admin for view access. Then return here to create its key.'}
+                                    </Alert>
+                                )}
                                 {resources.some((r) => r.resourceType === 'HARNESS') && (
                                     <Typography>
                                         Included Harnesses:{' '}
@@ -731,7 +784,11 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
                                 onChange={(e) => setKeyName(e.target.value)}
                             />
                         </Box>
-                        <Accordion defaultExpanded={dialogProps.type === 'EDIT'} sx={{ mt: 2 }}>
+                        <Accordion
+                            key={preset === 'project' ? 'project' : 'standard'}
+                            defaultExpanded={dialogProps.type === 'EDIT' || preset === 'project'}
+                            sx={{ mt: 2 }}
+                        >
                             <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{ '&:hover': { bgcolor: 'action.hover' } }}>
                                 Advanced: permissions, API operations and resources
                             </AccordionSummary>
@@ -760,45 +817,56 @@ const APIKeyDialog = ({ show, dialogProps, onCancel, onConfirm, setError }) => {
                                             )}
                                         </div>
                                         {permissions &&
-                                            Object.keys(permissions).map((category) => (
-                                                <div key={category} className='permission-category'>
-                                                    <div className='category-header'>
-                                                        <h3>
-                                                            {category
-                                                                .replace(/([A-Z])/g, ' $1')
-                                                                .trim()
-                                                                .toUpperCase()}
-                                                        </h3>
-                                                        <button type='button' onClick={() => handleSelectAll(category)}>
-                                                            Select All
-                                                        </button>
+                                            Object.keys(permissions)
+                                                .filter(
+                                                    (category) =>
+                                                        category !== 'dashflows' ||
+                                                        preset === 'project' ||
+                                                        policy.scopes.some((scope) => scope.startsWith('project:'))
+                                                )
+                                                .map((category) => (
+                                                    <div key={category} className='permission-category'>
+                                                        <div className='category-header'>
+                                                            <h3>
+                                                                {category
+                                                                    .replace(/([A-Z])/g, ' $1')
+                                                                    .trim()
+                                                                    .toUpperCase()}
+                                                            </h3>
+                                                            <button type='button' onClick={() => handleSelectAll(category)}>
+                                                                Select All
+                                                            </button>
+                                                        </div>
+                                                        <div className='permissions-list'>
+                                                            {permissions[category].map((permission, index) => (
+                                                                <div
+                                                                    key={permission.key}
+                                                                    className={`permission-item ${
+                                                                        index % 2 === 0 ? 'left-column' : 'right-column'
+                                                                    }`}
+                                                                >
+                                                                    <label>
+                                                                        <input
+                                                                            type='checkbox'
+                                                                            checked={
+                                                                                selectedPermissions[category]?.[permission.key] || false
+                                                                            }
+                                                                            disabled={isCheckboxDisabled(
+                                                                                selectedPermissions,
+                                                                                category,
+                                                                                permission.key
+                                                                            )}
+                                                                            onChange={() =>
+                                                                                handlePermissionChange(category, permission.key)
+                                                                            }
+                                                                        />
+                                                                        {permission.value}
+                                                                    </label>
+                                                                </div>
+                                                            ))}
+                                                        </div>
                                                     </div>
-                                                    <div className='permissions-list'>
-                                                        {permissions[category].map((permission, index) => (
-                                                            <div
-                                                                key={permission.key}
-                                                                className={`permission-item ${
-                                                                    index % 2 === 0 ? 'left-column' : 'right-column'
-                                                                }`}
-                                                            >
-                                                                <label>
-                                                                    <input
-                                                                        type='checkbox'
-                                                                        checked={selectedPermissions[category]?.[permission.key] || false}
-                                                                        disabled={isCheckboxDisabled(
-                                                                            selectedPermissions,
-                                                                            category,
-                                                                            permission.key
-                                                                        )}
-                                                                        onChange={() => handlePermissionChange(category, permission.key)}
-                                                                    />
-                                                                    {permission.value}
-                                                                </label>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            ))}
+                                                ))}
                                     </div>
                                 </div>
                                 <AccessPolicyEditor

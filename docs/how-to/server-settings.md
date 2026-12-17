@@ -10,6 +10,10 @@ The host-designated instance operator must be signed in with a real browser sess
 
 **Upgrade/setup requirement:** Legacy installations without an actual host binding use **Admin > Server settings > Instance operator** for an explicit one-time claim with a code printed only to the host log. Only verified host CLI bindings grandfather automatically; no legacy account, login method or owner role is inferred. The panel supports transfer, revocation with a durable Disabled tombstone, and separately confirmed host-proof recovery/rebind. The CLI is emergency recovery only. Any defined `CUTTLELY_INSTANCE_OPERATOR` value disables panel lifecycle changes; JSON/`none` precedence and invalid/empty fail-closed behavior remain. See [operator onboarding and recovery](./instance-operator.md).
 
+### Grasp AI designer
+
+Workspace owners can [choose a model for Grasp](./dashflows.md#choose-a-workspace-ai-designer) under **Advanced → Dashboards**. Owners without server-wide access see a separate workspace card. Choose a workspace credential, test the model and save. The harness still controls data access. To restore the default, choose **Use the selected harness model** and save.
+
 ### Community prompt
 
 After the first successful flow run on an install, Cuttlely may show a local-only "It worked!" prompt: one line in the server log and a dismissible UI toast with a link to the project on GitHub. It never calls out on its own — the link opens only when you click it — and it shows at most once per install or user. Set `CUTTLELY_DISABLE_IT_WORKED=true` to turn it off everywhere.

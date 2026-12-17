@@ -1,5 +1,5 @@
-// The full server needs the Python agent runtime, which ships in the Docker image.
-// This package only talks to the local Docker daemon.
+// Local Docker lifecycle, legacy check and the scoped developer client share a binary.
+import { developerHelp, developerMain, isDeveloperCommand } from './commands.js'
 import { readFileSync, statSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { get as httpGet } from 'node:http'
@@ -71,8 +71,12 @@ export function helpText() {
         '  logs      Show container logs. --follow keeps streaming.',
         '  upgrade   Pull the image and start it again.',
         '  check     Run the Publish check on a flow draft. Reads CUTTLELY_API_KEY.',
+        '            Requires an existing legacy key. For scoped keys use the signed-in Publish dialog.',
         '            The key needs chatflows:view and chatflows:update, or agentflows:view and agentflows:update.',
         '            --dataset or --gate also needs datasets:view and evaluators:view.',
+        '',
+        'Developer commands (no Docker needed):',
+        ...developerHelp,
         '',
         'Exit codes for check:',
         '  0  The check finished. No answer was Changed, or --fail-on-changed was off. A scored check exits 0 when the server verdict is passed.',
@@ -391,7 +395,7 @@ export function containerRunArgs({ image, port, envFile }) {
         '-e',
         'CUTTLELY_INSTALL=docker',
         '--health-cmd',
-        `curl -fsS "http://127.0.0.1:${port}/api/v1/ping"`,
+        `curl -fsS "http://127.0.0.1:${port}/api/v1/ping/live"`,
         '--health-interval',
         '15s',
         '--health-timeout',
@@ -546,7 +550,7 @@ export function httpHealthFetch(url, { signal, timeoutMs = HEALTH_TRY_TIMEOUT_MS
     })
 }
 
-async function reportReady(ctx) {
+async function reportReady(ctx, firstStart = false) {
     const url = publicUrl(ctx.opts.port)
     const ping = healthUrl(ctx.opts.port)
     ctx.out(`Waiting for Cuttlely at ${ping}`)
@@ -566,6 +570,7 @@ async function reportReady(ctx) {
         return 1
     }
     ctx.out(`Cuttlely is ready. Open ${url}`)
+    if (firstStart) ctx.out('First account? Find the one-time setup link with npx cuttlely logs. Keep it private.')
     if (ctx.opts.open) ctx.open(url)
     return 0
 }
@@ -621,7 +626,7 @@ async function launch(ctx, { restart }) {
         ctx.err([detail, hint].filter(Boolean).join('\n'))
         return 1
     }
-    return reportReady(ctx)
+    return reportReady(ctx, !current)
 }
 
 async function stop(ctx) {
@@ -697,6 +702,7 @@ function openBrowser(url) {
 }
 
 export async function main(argv, io = {}) {
+    if (isDeveloperCommand(argv[0])) return developerMain(argv, { open: openBrowser, ...io }, VERSION)
     const out = io.out || ((line) => console.info(line))
     const err = io.err || ((line) => console.error(line))
     let opts

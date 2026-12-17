@@ -12,12 +12,39 @@ export const OPERATIONS = {
     'harness:read': ['chatflows:view', 'agentflows:view'],
     'dashflow:read': ['chatflows:view'],
     'dashflow:report': ['chatflows:update'],
+    'project:create:chatflow': ['chatflows:create', 'chatflows:view', 'chatflows:update', 'datasets:view', 'evaluators:view'],
+    'project:create:harness': ['chatflows:create', 'chatflows:view', 'chatflows:update', 'datasets:view', 'evaluators:view'],
+    'project:create:dashflow': ['chatflows:view', 'dashflows:design'],
+    'project:read': ['chatflows:view'],
+    'project:write': ['chatflows:view', 'chatflows:update'],
+    'project:check': ['chatflows:view', 'chatflows:update', 'datasets:view', 'evaluators:view'],
+    'project:publish': ['chatflows:view', 'chatflows:update'],
+    'project:trace': ['chatflows:view', 'chatflows:update'],
+    'flow:create': ['agentflows:create', 'agentflows:update', 'agentflows:view', 'datasets:view', 'evaluators:view'],
+    'draft:publish': ['agentflows:update'],
+    'draft:write': ['agentflows:update'],
+    'draft:check': ['agentflows:update', 'agentflows:view', 'datasets:view', 'evaluators:view'],
     'api:read': ['chatflows:view', 'agentflows:view'],
     'api:write': ['chatflows:update', 'agentflows:update']
 } as const
 export type Operation = keyof typeof OPERATIONS
 export const RESOURCE_TYPES = ['CHATFLOW', 'AGENTFLOW', 'HARNESS', 'DASHFLOW'] as const
-export type ResourceType = (typeof RESOURCE_TYPES)[number]
+// HARNESS_REF is a dependency, never an operation target or part of a wildcard.
+export type ResourceType = (typeof RESOURCE_TYPES)[number] | 'HARNESS_REF'
+export type ProjectOperation = Extract<Operation, `project:${string}`>
+export const isProjectOperation = (operation: Operation): operation is ProjectOperation => operation.startsWith('project:')
+
+export type ProjectCreation = Extract<ProjectOperation, `project:create:${string}`>
+export const isProjectCreation = (operation: Operation): operation is ProjectCreation => operation.startsWith('project:create:')
+export function creatorTarget(policy: AccessPolicy): ResourceGrant | undefined {
+    const scope = policy.scopes.find(isProjectCreation)
+    if (!scope) return
+    return {
+        resourceType: scope === 'project:create:chatflow' ? 'CHATFLOW' : scope === 'project:create:harness' ? 'HARNESS' : 'DASHFLOW',
+        resourceId: ''
+    }
+}
+
 export interface ResourceGrant {
     resourceType: ResourceType
     resourceId: string
@@ -107,7 +134,7 @@ export function parseGrants(raw: unknown): ResourceGrant[] {
     return raw.map((r) => {
         if (
             !r ||
-            !RESOURCE_TYPES.includes(r.resourceType) ||
+            (!RESOURCE_TYPES.includes(r.resourceType) && r.resourceType !== 'HARNESS_REF') ||
             typeof r.resourceId !== 'string' ||
             !/^[a-zA-Z0-9_-]{1,64}$/.test(r.resourceId)
         )
@@ -151,6 +178,13 @@ export function expiry(raw: unknown, defaultDays = 90): Date | null {
 
 /** Runtime scopes preserve the owning flow type's RBAC boundary. */
 export function operationPermissions(operation: Operation, resource?: ResourceGrant): readonly string[] {
+    if (isProjectCreation(operation)) return OPERATIONS[operation]
+    if (isProjectOperation(operation)) {
+        if (resource?.resourceType === 'DASHFLOW')
+            return operation === 'project:publish'
+                ? ['chatflows:view', 'dashflows:design', 'dashflows:publish']
+                : ['chatflows:view', 'dashflows:design']
+    }
     if (resource && ['predict', 'stream', 'upload', 'feedback:read', 'feedback:write', 'api:read', 'api:write'].includes(operation)) {
         const prefix = resource.resourceType === 'AGENTFLOW' ? 'agentflows' : 'chatflows'
         return [`${prefix}:${operation === 'api:write' ? 'update' : 'view'}`]
@@ -158,21 +192,99 @@ export function operationPermissions(operation: Operation, resource?: ResourceGr
     return OPERATIONS[operation]
 }
 
+/** Each group is required. Ordinary scopes accept any permission within their single group. */
+export function permissionGroups(operation: Operation, resource?: ResourceGrant): readonly (readonly string[])[] {
+    const permissions = operationPermissions(operation, resource)
+    return isProjectOperation(operation) || operation === 'draft:check' || operation === 'flow:create'
+        ? permissions.map((permission) => [permission])
+        : [permissions]
+}
+
+export function isDraftOperation(operation: Operation): operation is 'draft:write' | 'draft:check' | 'draft:publish' {
+    return operation === 'draft:write' || operation === 'draft:check' || operation === 'draft:publish'
+}
+
+const creatorScopes: Operation[] = ['flow:create', 'api:read', 'draft:write', 'draft:check']
+/** A grant applies to all key operations. Never attach automatic grants to a release or runtime principal. */
+export function authoringConflict(policy: AccessPolicy, resources?: ResourceGrant[]): string | undefined {
+    const creatorTargetGrant = creatorTarget(policy)
+    if (creatorTargetGrant) {
+        const required: Operation[] = ['project:read', 'project:write', 'project:check']
+        if (policy.legacy || policy.allResources || policy.scopes.length !== 4 || required.some((scope) => !policy.scopes.includes(scope)))
+            return 'Use one project creation scope with exactly project:read, project:write and project:check, with all resources off.'
+        if (resources?.some((r) => r.resourceType !== creatorTargetGrant.resourceType && r.resourceType !== 'HARNESS_REF'))
+            return 'Select only projects of the creation type and their private Harness references.'
+        if (creatorTargetGrant.resourceType === 'DASHFLOW' && resources && !resources.some((r) => r.resourceType === 'HARNESS_REF'))
+            return 'Select a published private Harness reference to back new dashboards.'
+        return
+    }
+    if (policy.scopes.some(isProjectOperation)) {
+        if (
+            policy.legacy ||
+            policy.allResources ||
+            (resources &&
+                (!resources.some((r) => ['CHATFLOW', 'HARNESS', 'DASHFLOW'].includes(r.resourceType)) ||
+                    resources.some((r) => r.resourceType === 'AGENTFLOW')))
+        )
+            return 'Select exact Chatflow, Harness or Dashflow project targets and turn off all resources.'
+        const trace = policy.scopes.includes('project:trace')
+        if (trace && resources && !resources.some((r) => r.resourceType === 'HARNESS'))
+            return 'Trace access requires a specific Harness grant.'
+        if (policy.scopes.includes('project:publish') && policy.scopes.some((s) => s !== 'project:publish' && s !== 'project:read'))
+            return 'Use a separate release key with project:publish and optionally project:read.'
+        if (
+            policy.scopes.some((s) => !isProjectOperation(s)) &&
+            (!trace || policy.scopes.some((s) => !['project:trace', 'harness:read', 'harness:run'].includes(s)))
+        )
+            return 'Use a dedicated project key. Only project:trace can accompany Harness run and read scopes.'
+        return
+    }
+    if (resources?.some((r) => r.resourceType === 'HARNESS_REF')) return 'Harness references belong only to scoped project keys.'
+    const creator = policy.scopes.includes('flow:create')
+    const publisher = policy.scopes.includes('draft:publish')
+    if (!creator && !publisher) return
+    if (policy.legacy || policy.allResources || resources?.some((grant) => grant.resourceType !== 'AGENTFLOW'))
+        return 'Creation and release require scoped keys with Agentflow grants only and all resources turned off.'
+    if (creator && (policy.scopes.length !== creatorScopes.length || creatorScopes.some((scope) => !policy.scopes.includes(scope))))
+        return 'A creator key requires exactly flow:create, api:read, draft:write and draft:check.'
+    if (publisher && policy.scopes.some((scope) => scope !== 'draft:publish' && scope !== 'api:read'))
+        return 'Use a separate release key with draft:publish and optionally api:read.'
+}
+
 /** The same prerequisites apply at save time and at runtime. Scopes never grant edit rights implicitly. */
+export function requiresExactDraftGrant(policy: AccessPolicy, resources: ResourceGrant[]): boolean {
+    return (
+        !policy.scopes.includes('flow:create') &&
+        policy.scopes.some(isDraftOperation) &&
+        (policy.allResources || !resources.some((grant) => grant.resourceType === 'AGENTFLOW'))
+    )
+}
+
 export function missingPolicyPermissions(policy: AccessPolicy, permissions: string[], resources: ResourceGrant[]): string[] {
     const missing = new Set<string>()
-    const grants = policy.allResources ? RESOURCE_TYPES.map((resourceType) => ({ resourceType, resourceId: '*' })) : resources
+    const conflict = authoringConflict(policy, resources)
+    if (conflict) missing.add(conflict)
+    if (requiresExactDraftGrant(policy, resources))
+        missing.add('Draft operations need an explicit Agentflow grant and cannot use all resources')
+    const grants = policy.allResources ? RESOURCE_TYPES.map((resourceType) => ({ resourceType, resourceId: '*' })) : [...resources]
+    const creator = creatorTarget(policy)
+    if (creator) grants.push(creator)
     for (const operation of policy.scopes) {
         const applicable = grants.filter((grant) => operationAppliesTo(operation, grant))
         for (const grant of applicable.length ? applicable : [undefined]) {
-            const required = operationPermissions(operation, grant)
-            if (!required.some((p) => permissions.includes(p))) missing.add(`${operation} needs ${required.join(' or ')}`)
+            for (const required of permissionGroups(operation, grant))
+                if (!required.some((p) => permissions.includes(p))) missing.add(`${operation} needs ${required.join(' or ')}`)
         }
     }
     return [...missing]
 }
 
 export function operationAppliesTo(operation: Operation, grant: ResourceGrant): boolean {
+    if (grant.resourceType === 'HARNESS_REF') return false
+    if (isProjectCreation(operation)) return grant.resourceType.toLowerCase() === operation.slice('project:create:'.length)
+    if (isProjectOperation(operation))
+        return operation === 'project:trace' ? grant.resourceType === 'HARNESS' : grant.resourceType !== 'AGENTFLOW'
+    if (isDraftOperation(operation) || operation === 'flow:create') return grant.resourceType === 'AGENTFLOW'
     return operation.startsWith('harness:')
         ? grant.resourceType === 'HARNESS'
         : operation.startsWith('dashflow:')
@@ -197,6 +309,11 @@ export function readPolicy(raw: unknown): AccessPolicy {
             policy.legacy = true
             policy.allResources = false
         }
+        // New authoring capabilities require explicit grants. Inherited scope lists never enable them.
+        if (policy.legacy || policy.allResources)
+            policy.scopes = policy.scopes.filter(
+                (scope) => scope !== 'flow:create' && !isDraftOperation(scope) && !isProjectOperation(scope)
+            )
         return policy
     } catch {
         throw new AppError(403, 'Access policy unavailable.')

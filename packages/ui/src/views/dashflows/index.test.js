@@ -2,6 +2,7 @@
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import EvidencePanel from './EvidencePanel'
+import { CardSample } from './AssistedDashboard'
 import { filterCardSnapshot } from './cachedViews'
 import { act } from 'react-dom/test-utils'
 import { assignParamValue, DashboardCard, DashFlowsOff, pollDashboard, REFRESH_OPTIONS } from './index'
@@ -193,4 +194,58 @@ test('a first-column critical risk stays visible and opens evidence', () => {
     expect(container.querySelector('.df-account-link .df-risk-high')?.textContent).toBe('Critical')
     act(() => container.querySelector('.df-account-link').click())
     expect(inspect).toHaveBeenCalledWith(data.card, data.snapshot, 0)
+})
+
+it('opens a stored report as sortable rows and searches beyond the first hundred without querying', () => {
+    const table = { ...card, kind: 'table' }
+    const inspect = jest.fn()
+    const rows = Array.from({ length: 265 }, (_, i) => [
+        'OP-' + i,
+        'Synthetic account ' + i,
+        '2027-01-02',
+        i === 264 ? '2000000' : '950000'
+    ])
+    const packet = {
+        headers: ['Opportunity ID', 'Account', 'Renewal date', 'Renewal ACV'],
+        complete_rows: rows,
+        total_rows: 265,
+        cohort_total_rows: 265,
+        complete: true,
+        truncated: false
+    }
+    const snapshot = { rows: [{ ready_csv_report: '| Opportunity ID | Account |', table_payload: packet }], source: { selection: null } }
+    act(() => root.render(createElement(DashboardCard, { data: { card: table, snapshot, inspect } })))
+    expect(container.textContent).not.toMatch(/ready csv report/i)
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(10)
+    const sort = Array.from(container.querySelectorAll('.df-sort-header')).find((el) => el.textContent.includes('Renewal ACV'))
+    act(() => sort.click())
+    act(() => sort.click())
+    expect(container.querySelector('tbody tr').textContent).toContain('$2m')
+    act(() => container.querySelector('.df-account-link').click())
+    expect(inspect).toHaveBeenCalledWith(table, snapshot, 264)
+    const drawer = (row) =>
+        act(() =>
+            root.render(
+                createElement(EvidencePanel, { evidence: { card: table, snapshot, row }, harness: 'synthetic', onClose: jest.fn() })
+            )
+        )
+    drawer(264)
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(1)
+    expect(container.textContent).toContain('Synthetic account 264')
+    drawer()
+    expect(container.textContent).toContain('265 matching records')
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(100)
+    act(() => container.querySelector('button[aria-label="Next page"]').click())
+    expect(container.textContent).toContain('Synthetic account 155')
+    const input = container.querySelector('input')
+    act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'account 264')
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(1)
+    expect(container.textContent).toContain('Synthetic account 264')
+    expect(snapshot.rows).toHaveLength(1)
+    act(() => root.render(createElement(CardSample, { card: table, preview: { count: 1, rows: snapshot.rows } })))
+    expect(container.textContent).toContain('3 of 265 rows')
+    expect(container.textContent).toContain('$950k')
 })

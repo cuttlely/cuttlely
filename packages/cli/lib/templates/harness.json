@@ -1,0 +1,1085 @@
+{
+    "nodes": [
+        {
+            "id": "chatOllama_0",
+            "position": {
+                "x": 940,
+                "y": 40
+            },
+            "positionAbsolute": {
+                "x": 940,
+                "y": 40
+            },
+            "type": "customNode",
+            "width": 360,
+            "height": 1432,
+            "data": {
+                "id": "chatOllama_0",
+                "label": "Ollama",
+                "version": 5,
+                "name": "chatOllama",
+                "type": "ChatOllama",
+                "baseClasses": ["ChatOllama", "ChatOllama", "BaseChatModel", "BaseLanguageModel", "Runnable"],
+                "category": "Chat Models",
+                "description": "Chat completion using open-source LLM on Ollama",
+                "icon": "Ollama.svg",
+                "inputParams": [
+                    {
+                        "label": "Connect Credential",
+                        "name": "credential",
+                        "type": "credential",
+                        "credentialNames": ["ollamaApi"],
+                        "optional": true,
+                        "id": "chatOllama_0-input-credential-credential"
+                    },
+                    {
+                        "label": "Base URL",
+                        "name": "baseUrl",
+                        "type": "string",
+                        "default": "http://localhost:11434",
+                        "id": "chatOllama_0-input-baseUrl-string"
+                    },
+                    {
+                        "label": "Model Name",
+                        "name": "modelName",
+                        "type": "string",
+                        "placeholder": "llama2",
+                        "id": "chatOllama_0-input-modelName-string"
+                    },
+                    {
+                        "label": "Temperature",
+                        "name": "temperature",
+                        "type": "number",
+                        "description": "The temperature of the model. Increasing the temperature will make the model answer more creatively. (Default: 0.8). Refer to <a target=\"_blank\" href=\"https://github.com/jmorganca/ollama/blob/main/docs/modelfile.md#valid-parameters-and-values\">docs</a> for more details",
+                        "step": 0.1,
+                        "default": 0.9,
+                        "optional": true,
+                        "id": "chatOllama_0-input-temperature-number"
+                    },
+                    {
+                        "label": "Streaming",
+                        "name": "streaming",
+                        "type": "boolean",
+                        "default": true,
+                        "optional": true,
+                        "additionalParams": true,
+                        "id": "chatOllama_0-input-streaming-boolean"
+                    },
+                    {
+                        "label": "Allow Image Uploads",
+                        "name": "allowImageUploads",
+                        "type": "boolean",
+                        "description": "Allow image input. Refer to the <a href=\"https://github.com/cuttlely/cuttlely/blob/main/README.md#prediction-uploads\" target=\"_blank\">docs</a> for more details.",
+                        "default": false,
+                        "optional": true,
+                        "id": "chatOllama_0-input-allowImageUploads-boolean"
+                    },
+                    {
+                        "label": "Think",
+                        "name": "think",
+                        "type": "boolean",
+                        "description": "Whether the model supports reasoning. Only applicable for reasoning models",
+                        "default": false,
+                        "optional": true,
+                        "id": "chatOllama_0-input-think-boolean"
+                    },
+                    {
+                        "label": "JSON Mode",
+                        "name": "jsonMode",
+                        "type": "boolean",
+                        "description": "Coerces model outputs to only return JSON. Specify in the system prompt to return JSON. Ex: Format all responses as JSON object",
+                        "optional": true,
+                        "additionalParams": true,
+                        "id": "chatOllama_0-input-jsonMode-boolean"
+                    },
+                    {
+                        "label": "Keep Alive",
+                        "name": "keepAlive",
+                        "type": "string",
+                        "description": "How long to keep connection alive. A duration string (such as \"10m\" or \"24h\")",
+                        "default": "5m",
+                        "optional": true,
+                        "additionalParams": true,
+                        "id": "chatOllama_0-input-keepAlive-string"
+                    },
+                    {
+                        "label": "Top P",
+                        "name": "topP",
+                        "type": "number",
+                        "description": "Works together with top-k. A higher value (e.g., 0.95) will lead to more diverse text, while a lower value (e.g., 0.5) will generate more focused and conservative text. (Default: 0.9). Refer to <a target=\"_blank\" href=\"https://github.com/jmorganca/ollama/blob/main/docs/modelfile.md#valid-parameters-and-values\">docs</a> for more details",
+                        "step": 0.1,
+                        "optional": true,
+                        "additionalParams": true,
+                        "id": "chatOllama_0-input-topP-number"
+                    },
+                    {
+                        "label": "Top K",
+                        "name": "topK",
+                        "type": "number",
+                        "description": "Reduces the probability of generating nonsense. A higher value (e.g. 100) will give more diverse answers, while a lower value (e.g. 10) will be more conservative. (Default: 40). Refer to <a target=\"_blank\" href=\"https://github.com/jmorganca/ollama/blob/main/docs/modelfile.md#valid-parameters-and-values\">docs</a> for more details",
+                        "step": 1,
+                        "optional": true,
+                        "additionalParams": true,
+                        "id": "chatOllama_0-input-topK-number"
+                    },
+                    {
+                        "label": "Mirostat",
+                        "name": "mirostat",
+                        "type": "number",
+                        "description": "Enable Mirostat sampling for controlling perplexity. (default: 0, 0 = disabled, 1 = Mirostat, 2 = Mirostat 2.0). Refer to <a target=\"_blank\" href=\"https://github.com/jmorganca/ollama/blob/main/docs/modelfile.md#valid-parameters-and-values\">docs</a> for more details",
+                        "step": 1,
+                        "optional": true,
+                        "additionalParams": true,
+                        "id": "chatOllama_0-input-mirostat-number"
+                    },
+                    {
+                        "label": "Mirostat ETA",
+                        "name": "mirostatEta",
+                        "type": "number",
+                        "description": "Influences how quickly the algorithm responds to feedback from the generated text. A lower learning rate will result in slower adjustments, while a higher learning rate will make the algorithm more responsive. (Default: 0.1) Refer to <a target=\"_blank\" href=\"https://github.com/jmorganca/ollama/blob/main/docs/modelfile.md#valid-parameters-and-values\">docs</a> for more details",
+                        "step": 0.1,
+                        "optional": true,
+                        "additionalParams": true,
+                        "id": "chatOllama_0-input-mirostatEta-number"
+                    },
+                    {
+                        "label": "Mirostat TAU",
+                        "name": "mirostatTau",
+                        "type": "number",
+                        "description": "Controls the balance between coherence and diversity of the output. A lower value will result in more focused and coherent text. (Default: 5.0) Refer to <a target=\"_blank\" href=\"https://github.com/jmorganca/ollama/blob/main/docs/modelfile.md#valid-parameters-and-values\">docs</a> for more details",
+                        "step": 0.1,
+                        "optional": true,
+                        "additionalParams": true,
+                        "id": "chatOllama_0-input-mirostatTau-number"
+                    },
+                    {
+                        "label": "Context Window Size",
+                        "name": "numCtx",
+                        "type": "number",
+                        "description": "Sets the size of the context window used to generate the next token. (Default: 2048) Refer to <a target=\"_blank\" href=\"https://github.com/jmorganca/ollama/blob/main/docs/modelfile.md#valid-parameters-and-values\">docs</a> for more details",
+                        "step": 1,
+                        "optional": true,
+                        "additionalParams": true,
+                        "id": "chatOllama_0-input-numCtx-number"
+                    },
+                    {
+                        "label": "Number of GPU",
+                        "name": "numGpu",
+                        "type": "number",
+                        "description": "The number of layers to send to the GPU(s). On macOS it defaults to 1 to enable metal support, 0 to disable. Refer to <a target=\"_blank\" href=\"https://github.com/jmorganca/ollama/blob/main/docs/modelfile.md#valid-parameters-and-values\">docs</a> for more details",
+                        "step": 1,
+                        "optional": true,
+                        "additionalParams": true,
+                        "id": "chatOllama_0-input-numGpu-number"
+                    },
+                    {
+                        "label": "Number of Thread",
+                        "name": "numThread",
+                        "type": "number",
+                        "description": "Sets the number of threads to use during computation. By default, Ollama will detect this for optimal performance. It is recommended to set this value to the number of physical CPU cores your system has (as opposed to the logical number of cores). Refer to <a target=\"_blank\" href=\"https://github.com/jmorganca/ollama/blob/main/docs/modelfile.md#valid-parameters-and-values\">docs</a> for more details",
+                        "step": 1,
+                        "optional": true,
+                        "additionalParams": true,
+                        "id": "chatOllama_0-input-numThread-number"
+                    },
+                    {
+                        "label": "Repeat Last N",
+                        "name": "repeatLastN",
+                        "type": "number",
+                        "description": "Sets how far back for the model to look back to prevent repetition. (Default: 64, 0 = disabled, -1 = num_ctx). Refer to <a target=\"_blank\" href=\"https://github.com/jmorganca/ollama/blob/main/docs/modelfile.md#valid-parameters-and-values\">docs</a> for more details",
+                        "step": 1,
+                        "optional": true,
+                        "additionalParams": true,
+                        "id": "chatOllama_0-input-repeatLastN-number"
+                    },
+                    {
+                        "label": "Repeat Penalty",
+                        "name": "repeatPenalty",
+                        "type": "number",
+                        "description": "Sets how strongly to penalize repetitions. A higher value (e.g., 1.5) will penalize repetitions more strongly, while a lower value (e.g., 0.9) will be more lenient. (Default: 1.1). Refer to <a target=\"_blank\" href=\"https://github.com/jmorganca/ollama/blob/main/docs/modelfile.md#valid-parameters-and-values\">docs</a> for more details",
+                        "step": 0.1,
+                        "optional": true,
+                        "additionalParams": true,
+                        "id": "chatOllama_0-input-repeatPenalty-number"
+                    },
+                    {
+                        "label": "Stop Sequence",
+                        "name": "stop",
+                        "type": "string",
+                        "rows": 4,
+                        "placeholder": "AI assistant:",
+                        "description": "Sets the stop sequences to use. Use comma to seperate different sequences. Refer to <a target=\"_blank\" href=\"https://github.com/jmorganca/ollama/blob/main/docs/modelfile.md#valid-parameters-and-values\">docs</a> for more details",
+                        "optional": true,
+                        "additionalParams": true,
+                        "id": "chatOllama_0-input-stop-string"
+                    },
+                    {
+                        "label": "Tail Free Sampling",
+                        "name": "tfsZ",
+                        "type": "number",
+                        "description": "Tail free sampling is used to reduce the impact of less probable tokens from the output. A higher value (e.g., 2.0) will reduce the impact more, while a value of 1.0 disables this setting. (Default: 1). Refer to <a target=\"_blank\" href=\"https://github.com/jmorganca/ollama/blob/main/docs/modelfile.md#valid-parameters-and-values\">docs</a> for more details",
+                        "step": 0.1,
+                        "optional": true,
+                        "additionalParams": true,
+                        "id": "chatOllama_0-input-tfsZ-number"
+                    }
+                ],
+                "inputAnchors": [
+                    {
+                        "label": "Cache",
+                        "name": "cache",
+                        "type": "BaseCache",
+                        "optional": true,
+                        "id": "chatOllama_0-input-cache-BaseCache"
+                    }
+                ],
+                "inputs": {
+                    "cache": "",
+                    "baseUrl": "http://localhost:11434",
+                    "modelName": "llama3.1",
+                    "temperature": 0,
+                    "streaming": true,
+                    "allowImageUploads": false,
+                    "think": false,
+                    "jsonMode": "",
+                    "keepAlive": "5m",
+                    "topP": "",
+                    "topK": "",
+                    "mirostat": "",
+                    "mirostatEta": "",
+                    "mirostatTau": "",
+                    "numCtx": "",
+                    "numGpu": "",
+                    "numThread": "",
+                    "repeatLastN": "",
+                    "repeatPenalty": "",
+                    "stop": "",
+                    "tfsZ": ""
+                },
+                "outputAnchors": [
+                    {
+                        "id": "chatOllama_0-output-chatOllama-ChatOllama|ChatOllama|BaseChatModel|BaseLanguageModel|Runnable",
+                        "name": "chatOllama",
+                        "label": "ChatOllama",
+                        "description": "Chat completion using open-source LLM on Ollama",
+                        "type": "ChatOllama | ChatOllama | BaseChatModel | BaseLanguageModel | Runnable"
+                    }
+                ],
+                "outputs": {},
+                "credential": "",
+                "selected": false
+            }
+        },
+        {
+            "id": "harnessChief_0",
+            "position": {
+                "x": 940,
+                "y": 1552
+            },
+            "positionAbsolute": {
+                "x": 940,
+                "y": 1552
+            },
+            "type": "customNode",
+            "width": 360,
+            "height": 1192,
+            "data": {
+                "id": "harnessChief_0",
+                "label": "Harness Prime",
+                "version": 1.9,
+                "name": "harnessChief",
+                "type": "HarnessChief",
+                "baseClasses": ["HarnessChief"],
+                "category": "Harness",
+                "description": "Harness Prime of a named harness. Requires a chat model. If that node needs a credential, select it there. Specialists without their own chat model use the same model and credential.",
+                "icon": "harness.svg",
+                "inputParams": [
+                    {
+                        "label": "Execution Mode",
+                        "name": "executionMode",
+                        "type": "options",
+                        "default": "router",
+                        "options": [
+                            {
+                                "label": "Router",
+                                "name": "router",
+                                "description": "Cuttlely schedules and runs the specialist tasks."
+                            },
+                            {
+                                "label": "Agent",
+                                "name": "agent",
+                                "description": "Harness Prime decides when to call specialists and writes the answer."
+                            }
+                        ],
+                        "description": "Default mode for this harness. Try uses the saved draft. Publish to apply the change to live runs.",
+                        "id": "harnessChief_0-input-executionMode-options"
+                    },
+                    {
+                        "label": "Instructions",
+                        "name": "instructions",
+                        "type": "string",
+                        "rows": 4,
+                        "optional": true,
+                        "placeholder": "How Harness Prime should brief the specialists",
+                        "id": "harnessChief_0-input-instructions-string"
+                    },
+                    {
+                        "label": "Default Specialist",
+                        "name": "defaultSpecialist",
+                        "type": "string",
+                        "optional": true,
+                        "additionalParams": true,
+                        "placeholder": "knowledge",
+                        "description": "Optional. When the routing reply cannot be read, even after one retry, the request goes to this specialist only. Empty means the first specialist on the roster.",
+                        "id": "harnessChief_0-input-defaultSpecialist-string"
+                    }
+                ],
+                "inputAnchors": [
+                    {
+                        "label": "Chat Model",
+                        "name": "chatModel",
+                        "type": "BaseChatModel",
+                        "description": "Required. Connect a chat model. If that node needs a credential, select it there.",
+                        "id": "harnessChief_0-input-chatModel-BaseChatModel"
+                    },
+                    {
+                        "label": "Fallback Chat Model",
+                        "name": "fallbackModel",
+                        "type": "BaseChatModel",
+                        "optional": true,
+                        "description": "Optional. Used when the chat model is slow or returns 503. Connect another chat model and select its credential there. With nothing connected, that failure is returned as-is.",
+                        "id": "harnessChief_0-input-fallbackModel-BaseChatModel"
+                    },
+                    {
+                        "label": "Specialists",
+                        "name": "specialists",
+                        "type": "HarnessSpecialist",
+                        "list": true,
+                        "optional": true,
+                        "description": "Connect every specialist on this roster.",
+                        "id": "harnessChief_0-input-specialists-HarnessSpecialist"
+                    }
+                ],
+                "inputs": {
+                    "chatModel": "{{chatOllama_0.data.instance}}",
+                    "fallbackModel": "",
+                    "specialists": ["{{harnessSpecialist_0.data.instance}}", "{{harnessSpecialist_1.data.instance}}"],
+                    "executionMode": "router",
+                    "instructions": "Route calculations to metrics and writing to brief. For a report with calculations, ask metrics first, then pass its results to brief. Preserve source amounts, dates and units. Ask for a missing input before calculating.",
+                    "defaultSpecialist": "brief"
+                },
+                "outputAnchors": [
+                    {
+                        "id": "harnessChief_0-output-harnessChief-HarnessChief",
+                        "name": "harnessChief",
+                        "label": "HarnessChief",
+                        "description": "Harness Prime of a named harness. Requires a chat model. If that node needs a credential, select it there. Specialists without their own chat model use the same model and credential.",
+                        "type": "HarnessChief"
+                    }
+                ],
+                "outputs": {},
+                "credential": "",
+                "selected": false
+            }
+        },
+        {
+            "id": "harnessSpecialist_0",
+            "position": {
+                "x": 490,
+                "y": 40
+            },
+            "positionAbsolute": {
+                "x": 490,
+                "y": 40
+            },
+            "type": "customNode",
+            "width": 360,
+            "height": 1772,
+            "data": {
+                "id": "harnessSpecialist_0",
+                "label": "Metrics",
+                "version": 2.6,
+                "name": "harnessSpecialist",
+                "type": "HarnessSpecialist",
+                "baseClasses": ["HarnessSpecialist"],
+                "category": "Harness",
+                "description": "Specialist on a harness roster. Uses Harness Prime's chat model unless you connect its own chat model. If that node needs a credential, select it there. Attach its tools.",
+                "icon": "harness.svg",
+                "inputParams": [
+                    {
+                        "label": "Name",
+                        "name": "specialistName",
+                        "type": "string",
+                        "placeholder": "researcher",
+                        "id": "harnessSpecialist_0-input-specialistName-string"
+                    },
+                    {
+                        "label": "Preset",
+                        "name": "preset",
+                        "type": "options",
+                        "optional": true,
+                        "additionalParams": true,
+                        "default": "none",
+                        "options": [
+                            {
+                                "label": "None",
+                                "name": "none",
+                                "description": "Only the instructions and tools set here."
+                            },
+                            {
+                                "label": "Assets",
+                                "name": "assets",
+                                "description": "Makes PDF, DOCX, XLSX, CSV and PNG files with a shared style kit and sends them to the chat. Turns on Code execution and Files. An empty Name becomes assets."
+                            }
+                        ],
+                        "description": "Optional. A ready-made specialist. Its instructions come first; Instructions here are added after them.",
+                        "id": "harnessSpecialist_0-input-preset-options"
+                    },
+                    {
+                        "label": "Instructions",
+                        "name": "instructions",
+                        "type": "string",
+                        "rows": 4,
+                        "optional": true,
+                        "id": "harnessSpecialist_0-input-instructions-string"
+                    },
+                    {
+                        "label": "Routing summary",
+                        "name": "routingSummary",
+                        "type": "string",
+                        "rows": 2,
+                        "optional": true,
+                        "description": "Optional. What this specialist does, in up to 300 characters. Harness Prime reads it to choose specialists. Leave empty to use the start of the instructions.",
+                        "id": "harnessSpecialist_0-input-routingSummary-string"
+                    },
+                    {
+                        "label": "Playbooks",
+                        "name": "playbooks",
+                        "type": "array",
+                        "optional": true,
+                        "additionalParams": true,
+                        "description": "Optional. Long rules this specialist loads only when a question needs them. It sees each name and \"when to use\" line, and reads the content on demand. The specialist runs in Hermes.",
+                        "array": [
+                            {
+                                "label": "Name",
+                                "name": "name",
+                                "type": "string",
+                                "placeholder": "refund-rules"
+                            },
+                            {
+                                "label": "When to use",
+                                "name": "description",
+                                "type": "string",
+                                "placeholder": "Questions about refunds and credits"
+                            },
+                            {
+                                "label": "Content",
+                                "name": "content",
+                                "type": "string",
+                                "rows": 8
+                            }
+                        ],
+                        "id": "harnessSpecialist_0-input-playbooks-array"
+                    },
+                    {
+                        "label": "Answer direct",
+                        "name": "answerDirect",
+                        "type": "boolean",
+                        "default": false,
+                        "optional": true,
+                        "additionalParams": true,
+                        "description": "Return this specialist's answer as the reply when it is the only step and it succeeded. Harness Prime's instructions, persona and Handoff limit do not apply to that reply.",
+                        "id": "harnessSpecialist_0-input-answerDirect-boolean"
+                    },
+                    {
+                        "label": "Trusted outputs",
+                        "name": "trustedOutputs",
+                        "type": "json",
+                        "optional": true,
+                        "additionalParams": true,
+                        "description": "Optional pin-to-output contracts. Each names a tested pin and hash, with mode markdown (source field paths), monthly-utilization-png or table-payload-csv. Markdown can use renderWhen: {path, equals, otherwisePath?}. Matching complete outcomes render their report; when none match, otherwisePath can deliver exact source-authored clarification without business interpretation. Other outcomes remain resolution evidence. Consumes the actual server result for exact factual output/files and skips Harness Prime rewriting. Interpret protected evidence can add a separate source-grounded readout before those facts. Empty is off.",
+                        "id": "harnessSpecialist_0-input-trustedOutputs-json"
+                    },
+                    {
+                        "label": "Unmapped output policy",
+                        "name": "trustedOutputPolicy",
+                        "type": "options",
+                        "options": [
+                            {
+                                "label": "Require a trusted contract",
+                                "name": "strict"
+                            },
+                            {
+                                "label": "Allow other verified pinned queries",
+                                "name": "verified-passthrough"
+                            },
+                            {
+                                "label": "Allow verified read-only SQL fallback",
+                                "name": "verified-query-passthrough"
+                            }
+                        ],
+                        "default": "strict",
+                        "optional": true,
+                        "additionalParams": true,
+                        "description": "Applies only with Trusted outputs. Passthrough keeps ordinary answers/files for independently stamped unmapped queries, or non-data clarifications without files. The guarded SQL option also accepts native, read-only query evidence with turn identity and statement hash, with a server-set allowance per specialist turn (default 2). Corrections and pages count; saved queries do not. Mapped factual output is never replaced by model output.",
+                        "id": "harnessSpecialist_0-input-trustedOutputPolicy-options"
+                    },
+                    {
+                        "label": "Interpret protected evidence",
+                        "name": "trustedInterpretation",
+                        "type": "boolean",
+                        "default": false,
+                        "optional": true,
+                        "additionalParams": true,
+                        "description": "Let the specialist read bounded source evidence and lead with a labeled interpretation. Source-owned factual output remains unchanged. Unsupported numeric, date or currency claims suppress the interpretation.",
+                        "id": "harnessSpecialist_0-input-trustedInterpretation-boolean"
+                    },
+                    {
+                        "label": "Evidence budget (bytes)",
+                        "name": "evidenceBytes",
+                        "type": "number",
+                        "optional": true,
+                        "additionalParams": true,
+                        "description": "Optional protected source evidence budget, 4096 to 262144 bytes. Blank inherits Admin → Agent runtime (default 40000). Larger budgets expose more source detail to the model and can increase token use; they do not change output tokens or report validation.",
+                        "id": "harnessSpecialist_0-input-evidenceBytes-number"
+                    },
+                    {
+                        "label": "Interpretation evidence paths",
+                        "name": "trustedInterpretationPaths",
+                        "type": "json",
+                        "optional": true,
+                        "additionalParams": true,
+                        "description": "Optional JSON array of source-result paths, in priority order, such as [\"rows.0.report\", \"rows.0.notes\"]. Missing optional paths are disclosed; source context is bounded and never a source completeness claim.",
+                        "id": "harnessSpecialist_0-input-trustedInterpretationPaths-json"
+                    },
+                    {
+                        "label": "Pin first",
+                        "name": "pinFirst",
+                        "type": "boolean",
+                        "default": false,
+                        "optional": true,
+                        "additionalParams": true,
+                        "description": "Run one matching pinned query before the specialist model. A matching success is shown as written; Harness Prime's persona and Handoff limit do not apply to that reply. Interpret protected evidence takes precedence: the specialist model runs the matching source and explains it instead of using this model-free shortcut.",
+                        "id": "harnessSpecialist_0-input-pinFirst-boolean"
+                    },
+                    {
+                        "label": "Pin first rules",
+                        "name": "pinFirstRules",
+                        "type": "json",
+                        "optional": true,
+                        "additionalParams": true,
+                        "description": "Optional array of rules with id, pin, when, params and answer. Rules contain named parameter values only.",
+                        "id": "harnessSpecialist_0-input-pinFirstRules-json"
+                    },
+                    {
+                        "label": "Capacity wait (seconds)",
+                        "name": "capacityWaitSeconds",
+                        "type": "number",
+                        "optional": true,
+                        "additionalParams": true,
+                        "default": 0,
+                        "description": "Optional. Wait up to 60 seconds when the agent runtime rejects a new run because all slots are busy. Default 0, off. Honors Retry-After and the existing turn time limit. Never retries a run that was accepted or a tool that already ran.",
+                        "id": "harnessSpecialist_0-input-capacityWaitSeconds-number"
+                    },
+                    {
+                        "label": "Handoff limit",
+                        "name": "handoffChars",
+                        "type": "number",
+                        "optional": true,
+                        "additionalParams": true,
+                        "placeholder": "4000",
+                        "description": "Optional. How many characters of this specialist's answer Harness Prime reads before it writes the reply. A decimal is rounded down first. Default 4,000. Empty or 0 means the default. -1 means no limit: Harness Prime reads the whole answer, but a full context still shortens it. Other values are kept from 160 to 20,000: a lower value is read as 160, a higher one as 20,000. Any other negative number, or text, means the default. A long knowledge answer may need more.",
+                        "id": "harnessSpecialist_0-input-handoffChars-number"
+                    },
+                    {
+                        "label": "Shell",
+                        "name": "enableShell",
+                        "type": "boolean",
+                        "default": false,
+                        "optional": true,
+                        "description": "Off unless this specialist needs a shell.",
+                        "id": "harnessSpecialist_0-input-enableShell-boolean"
+                    },
+                    {
+                        "label": "Browser",
+                        "name": "enableBrowser",
+                        "type": "boolean",
+                        "default": false,
+                        "optional": true,
+                        "id": "harnessSpecialist_0-input-enableBrowser-boolean"
+                    },
+                    {
+                        "label": "Code execution",
+                        "name": "enableCodeExecution",
+                        "type": "boolean",
+                        "default": false,
+                        "optional": true,
+                        "description": "Runs Python scripts with execute_code.",
+                        "id": "harnessSpecialist_0-input-enableCodeExecution-boolean"
+                    },
+                    {
+                        "label": "Files",
+                        "name": "enableFileAccess",
+                        "type": "boolean",
+                        "default": false,
+                        "optional": true,
+                        "description": "Reads and writes files in this specialist workspace.",
+                        "id": "harnessSpecialist_0-input-enableFileAccess-boolean"
+                    }
+                ],
+                "inputAnchors": [
+                    {
+                        "label": "Chat Model",
+                        "name": "chatModel",
+                        "type": "BaseChatModel",
+                        "optional": true,
+                        "description": "Optional. Leave empty to use Harness Prime's chat model. When connected, this specialist uses only that node. If that node needs a credential, select it there.",
+                        "id": "harnessSpecialist_0-input-chatModel-BaseChatModel"
+                    },
+                    {
+                        "label": "Fallback Chat Model",
+                        "name": "fallbackModel",
+                        "type": "BaseChatModel",
+                        "optional": true,
+                        "description": "Optional. Used when this specialist's chat model is slow or returns 503. With nothing connected here, Harness Prime's fallback model is used if it has one.",
+                        "id": "harnessSpecialist_0-input-fallbackModel-BaseChatModel"
+                    },
+                    {
+                        "label": "Attached",
+                        "name": "attached",
+                        "type": "BaseRetriever | Tool | VectorStore | Document | Embeddings | TextSplitter | BaseDocumentTransformer",
+                        "list": true,
+                        "optional": true,
+                        "description": "Connect a retriever, tool, MCP server, vector store, or the loader and splitter that feed them.",
+                        "id": "harnessSpecialist_0-input-attached-BaseRetriever | Tool | VectorStore | Document | Embeddings | TextSplitter | BaseDocumentTransformer"
+                    }
+                ],
+                "inputs": {
+                    "chatModel": "",
+                    "fallbackModel": "",
+                    "attached": ["{{calculator_0.data.instance}}"],
+                    "specialistName": "metrics",
+                    "preset": "none",
+                    "instructions": "Use the calculator for arithmetic. Show inputs, units and the formula. Flag missing figures and zero denominators.",
+                    "routingSummary": "Calculate totals, rates and changes from the figures the user supplies.",
+                    "playbooks": "",
+                    "answerDirect": false,
+                    "trustedOutputs": "",
+                    "trustedOutputPolicy": "strict",
+                    "trustedInterpretation": false,
+                    "evidenceBytes": "",
+                    "trustedInterpretationPaths": "",
+                    "pinFirst": false,
+                    "pinFirstRules": "",
+                    "capacityWaitSeconds": 0,
+                    "handoffChars": "",
+                    "enableShell": false,
+                    "enableBrowser": false,
+                    "enableCodeExecution": false,
+                    "enableFileAccess": false
+                },
+                "outputAnchors": [
+                    {
+                        "id": "harnessSpecialist_0-output-harnessSpecialist-HarnessSpecialist",
+                        "name": "harnessSpecialist",
+                        "label": "HarnessSpecialist",
+                        "description": "Specialist on a harness roster. Uses Harness Prime's chat model unless you connect its own chat model. If that node needs a credential, select it there. Attach its tools.",
+                        "type": "HarnessSpecialist"
+                    }
+                ],
+                "outputs": {},
+                "credential": "",
+                "selected": false
+            }
+        },
+        {
+            "id": "harnessSpecialist_1",
+            "position": {
+                "x": 490,
+                "y": 1892
+            },
+            "positionAbsolute": {
+                "x": 490,
+                "y": 1892
+            },
+            "type": "customNode",
+            "width": 360,
+            "height": 1772,
+            "data": {
+                "id": "harnessSpecialist_1",
+                "label": "Executive brief",
+                "version": 2.6,
+                "name": "harnessSpecialist",
+                "type": "HarnessSpecialist",
+                "baseClasses": ["HarnessSpecialist"],
+                "category": "Harness",
+                "description": "Specialist on a harness roster. Uses Harness Prime's chat model unless you connect its own chat model. If that node needs a credential, select it there. Attach its tools.",
+                "icon": "harness.svg",
+                "inputParams": [
+                    {
+                        "label": "Name",
+                        "name": "specialistName",
+                        "type": "string",
+                        "placeholder": "researcher",
+                        "id": "harnessSpecialist_1-input-specialistName-string"
+                    },
+                    {
+                        "label": "Preset",
+                        "name": "preset",
+                        "type": "options",
+                        "optional": true,
+                        "additionalParams": true,
+                        "default": "none",
+                        "options": [
+                            {
+                                "label": "None",
+                                "name": "none",
+                                "description": "Only the instructions and tools set here."
+                            },
+                            {
+                                "label": "Assets",
+                                "name": "assets",
+                                "description": "Makes PDF, DOCX, XLSX, CSV and PNG files with a shared style kit and sends them to the chat. Turns on Code execution and Files. An empty Name becomes assets."
+                            }
+                        ],
+                        "description": "Optional. A ready-made specialist. Its instructions come first; Instructions here are added after them.",
+                        "id": "harnessSpecialist_1-input-preset-options"
+                    },
+                    {
+                        "label": "Instructions",
+                        "name": "instructions",
+                        "type": "string",
+                        "rows": 4,
+                        "optional": true,
+                        "id": "harnessSpecialist_1-input-instructions-string"
+                    },
+                    {
+                        "label": "Routing summary",
+                        "name": "routingSummary",
+                        "type": "string",
+                        "rows": 2,
+                        "optional": true,
+                        "description": "Optional. What this specialist does, in up to 300 characters. Harness Prime reads it to choose specialists. Leave empty to use the start of the instructions.",
+                        "id": "harnessSpecialist_1-input-routingSummary-string"
+                    },
+                    {
+                        "label": "Playbooks",
+                        "name": "playbooks",
+                        "type": "array",
+                        "optional": true,
+                        "additionalParams": true,
+                        "description": "Optional. Long rules this specialist loads only when a question needs them. It sees each name and \"when to use\" line, and reads the content on demand. The specialist runs in Hermes.",
+                        "array": [
+                            {
+                                "label": "Name",
+                                "name": "name",
+                                "type": "string",
+                                "placeholder": "refund-rules"
+                            },
+                            {
+                                "label": "When to use",
+                                "name": "description",
+                                "type": "string",
+                                "placeholder": "Questions about refunds and credits"
+                            },
+                            {
+                                "label": "Content",
+                                "name": "content",
+                                "type": "string",
+                                "rows": 8
+                            }
+                        ],
+                        "id": "harnessSpecialist_1-input-playbooks-array"
+                    },
+                    {
+                        "label": "Answer direct",
+                        "name": "answerDirect",
+                        "type": "boolean",
+                        "default": false,
+                        "optional": true,
+                        "additionalParams": true,
+                        "description": "Return this specialist's answer as the reply when it is the only step and it succeeded. Harness Prime's instructions, persona and Handoff limit do not apply to that reply.",
+                        "id": "harnessSpecialist_1-input-answerDirect-boolean"
+                    },
+                    {
+                        "label": "Trusted outputs",
+                        "name": "trustedOutputs",
+                        "type": "json",
+                        "optional": true,
+                        "additionalParams": true,
+                        "description": "Optional pin-to-output contracts. Each names a tested pin and hash, with mode markdown (source field paths), monthly-utilization-png or table-payload-csv. Markdown can use renderWhen: {path, equals, otherwisePath?}. Matching complete outcomes render their report; when none match, otherwisePath can deliver exact source-authored clarification without business interpretation. Other outcomes remain resolution evidence. Consumes the actual server result for exact factual output/files and skips Harness Prime rewriting. Interpret protected evidence can add a separate source-grounded readout before those facts. Empty is off.",
+                        "id": "harnessSpecialist_1-input-trustedOutputs-json"
+                    },
+                    {
+                        "label": "Unmapped output policy",
+                        "name": "trustedOutputPolicy",
+                        "type": "options",
+                        "options": [
+                            {
+                                "label": "Require a trusted contract",
+                                "name": "strict"
+                            },
+                            {
+                                "label": "Allow other verified pinned queries",
+                                "name": "verified-passthrough"
+                            },
+                            {
+                                "label": "Allow verified read-only SQL fallback",
+                                "name": "verified-query-passthrough"
+                            }
+                        ],
+                        "default": "strict",
+                        "optional": true,
+                        "additionalParams": true,
+                        "description": "Applies only with Trusted outputs. Passthrough keeps ordinary answers/files for independently stamped unmapped queries, or non-data clarifications without files. The guarded SQL option also accepts native, read-only query evidence with turn identity and statement hash, with a server-set allowance per specialist turn (default 2). Corrections and pages count; saved queries do not. Mapped factual output is never replaced by model output.",
+                        "id": "harnessSpecialist_1-input-trustedOutputPolicy-options"
+                    },
+                    {
+                        "label": "Interpret protected evidence",
+                        "name": "trustedInterpretation",
+                        "type": "boolean",
+                        "default": false,
+                        "optional": true,
+                        "additionalParams": true,
+                        "description": "Let the specialist read bounded source evidence and lead with a labeled interpretation. Source-owned factual output remains unchanged. Unsupported numeric, date or currency claims suppress the interpretation.",
+                        "id": "harnessSpecialist_1-input-trustedInterpretation-boolean"
+                    },
+                    {
+                        "label": "Evidence budget (bytes)",
+                        "name": "evidenceBytes",
+                        "type": "number",
+                        "optional": true,
+                        "additionalParams": true,
+                        "description": "Optional protected source evidence budget, 4096 to 262144 bytes. Blank inherits Admin → Agent runtime (default 40000). Larger budgets expose more source detail to the model and can increase token use; they do not change output tokens or report validation.",
+                        "id": "harnessSpecialist_1-input-evidenceBytes-number"
+                    },
+                    {
+                        "label": "Interpretation evidence paths",
+                        "name": "trustedInterpretationPaths",
+                        "type": "json",
+                        "optional": true,
+                        "additionalParams": true,
+                        "description": "Optional JSON array of source-result paths, in priority order, such as [\"rows.0.report\", \"rows.0.notes\"]. Missing optional paths are disclosed; source context is bounded and never a source completeness claim.",
+                        "id": "harnessSpecialist_1-input-trustedInterpretationPaths-json"
+                    },
+                    {
+                        "label": "Pin first",
+                        "name": "pinFirst",
+                        "type": "boolean",
+                        "default": false,
+                        "optional": true,
+                        "additionalParams": true,
+                        "description": "Run one matching pinned query before the specialist model. A matching success is shown as written; Harness Prime's persona and Handoff limit do not apply to that reply. Interpret protected evidence takes precedence: the specialist model runs the matching source and explains it instead of using this model-free shortcut.",
+                        "id": "harnessSpecialist_1-input-pinFirst-boolean"
+                    },
+                    {
+                        "label": "Pin first rules",
+                        "name": "pinFirstRules",
+                        "type": "json",
+                        "optional": true,
+                        "additionalParams": true,
+                        "description": "Optional array of rules with id, pin, when, params and answer. Rules contain named parameter values only.",
+                        "id": "harnessSpecialist_1-input-pinFirstRules-json"
+                    },
+                    {
+                        "label": "Capacity wait (seconds)",
+                        "name": "capacityWaitSeconds",
+                        "type": "number",
+                        "optional": true,
+                        "additionalParams": true,
+                        "default": 0,
+                        "description": "Optional. Wait up to 60 seconds when the agent runtime rejects a new run because all slots are busy. Default 0, off. Honors Retry-After and the existing turn time limit. Never retries a run that was accepted or a tool that already ran.",
+                        "id": "harnessSpecialist_1-input-capacityWaitSeconds-number"
+                    },
+                    {
+                        "label": "Handoff limit",
+                        "name": "handoffChars",
+                        "type": "number",
+                        "optional": true,
+                        "additionalParams": true,
+                        "placeholder": "4000",
+                        "description": "Optional. How many characters of this specialist's answer Harness Prime reads before it writes the reply. A decimal is rounded down first. Default 4,000. Empty or 0 means the default. -1 means no limit: Harness Prime reads the whole answer, but a full context still shortens it. Other values are kept from 160 to 20,000: a lower value is read as 160, a higher one as 20,000. Any other negative number, or text, means the default. A long knowledge answer may need more.",
+                        "id": "harnessSpecialist_1-input-handoffChars-number"
+                    },
+                    {
+                        "label": "Shell",
+                        "name": "enableShell",
+                        "type": "boolean",
+                        "default": false,
+                        "optional": true,
+                        "description": "Off unless this specialist needs a shell.",
+                        "id": "harnessSpecialist_1-input-enableShell-boolean"
+                    },
+                    {
+                        "label": "Browser",
+                        "name": "enableBrowser",
+                        "type": "boolean",
+                        "default": false,
+                        "optional": true,
+                        "id": "harnessSpecialist_1-input-enableBrowser-boolean"
+                    },
+                    {
+                        "label": "Code execution",
+                        "name": "enableCodeExecution",
+                        "type": "boolean",
+                        "default": false,
+                        "optional": true,
+                        "description": "Runs Python scripts with execute_code.",
+                        "id": "harnessSpecialist_1-input-enableCodeExecution-boolean"
+                    },
+                    {
+                        "label": "Files",
+                        "name": "enableFileAccess",
+                        "type": "boolean",
+                        "default": false,
+                        "optional": true,
+                        "description": "Reads and writes files in this specialist workspace.",
+                        "id": "harnessSpecialist_1-input-enableFileAccess-boolean"
+                    }
+                ],
+                "inputAnchors": [
+                    {
+                        "label": "Chat Model",
+                        "name": "chatModel",
+                        "type": "BaseChatModel",
+                        "optional": true,
+                        "description": "Optional. Leave empty to use Harness Prime's chat model. When connected, this specialist uses only that node. If that node needs a credential, select it there.",
+                        "id": "harnessSpecialist_1-input-chatModel-BaseChatModel"
+                    },
+                    {
+                        "label": "Fallback Chat Model",
+                        "name": "fallbackModel",
+                        "type": "BaseChatModel",
+                        "optional": true,
+                        "description": "Optional. Used when this specialist's chat model is slow or returns 503. With nothing connected here, Harness Prime's fallback model is used if it has one.",
+                        "id": "harnessSpecialist_1-input-fallbackModel-BaseChatModel"
+                    },
+                    {
+                        "label": "Attached",
+                        "name": "attached",
+                        "type": "BaseRetriever | Tool | VectorStore | Document | Embeddings | TextSplitter | BaseDocumentTransformer",
+                        "list": true,
+                        "optional": true,
+                        "description": "Connect a retriever, tool, MCP server, vector store, or the loader and splitter that feed them.",
+                        "id": "harnessSpecialist_1-input-attached-BaseRetriever | Tool | VectorStore | Document | Embeddings | TextSplitter | BaseDocumentTransformer"
+                    }
+                ],
+                "inputs": {
+                    "chatModel": "",
+                    "fallbackModel": "",
+                    "attached": "",
+                    "specialistName": "brief",
+                    "preset": "none",
+                    "instructions": "Draft a short update with the result, next steps and unanswered questions. Preserve the figures and cite only information provided in the request or specialist findings.",
+                    "routingSummary": "Turn supplied notes and verified calculations into a concise business update.",
+                    "playbooks": "",
+                    "answerDirect": false,
+                    "trustedOutputs": "",
+                    "trustedOutputPolicy": "strict",
+                    "trustedInterpretation": false,
+                    "evidenceBytes": "",
+                    "trustedInterpretationPaths": "",
+                    "pinFirst": false,
+                    "pinFirstRules": "",
+                    "capacityWaitSeconds": 0,
+                    "handoffChars": "",
+                    "enableShell": false,
+                    "enableBrowser": false,
+                    "enableCodeExecution": false,
+                    "enableFileAccess": false
+                },
+                "outputAnchors": [
+                    {
+                        "id": "harnessSpecialist_1-output-harnessSpecialist-HarnessSpecialist",
+                        "name": "harnessSpecialist",
+                        "label": "HarnessSpecialist",
+                        "description": "Specialist on a harness roster. Uses Harness Prime's chat model unless you connect its own chat model. If that node needs a credential, select it there. Attach its tools.",
+                        "type": "HarnessSpecialist"
+                    }
+                ],
+                "outputs": {},
+                "credential": "",
+                "selected": false
+            }
+        },
+        {
+            "id": "calculator_0",
+            "position": {
+                "x": 40,
+                "y": 40
+            },
+            "positionAbsolute": {
+                "x": 40,
+                "y": 40
+            },
+            "type": "customNode",
+            "width": 360,
+            "height": 420,
+            "data": {
+                "id": "calculator_0",
+                "label": "Calculator",
+                "version": 1,
+                "name": "calculator",
+                "type": "Calculator",
+                "baseClasses": ["Calculator", "Tool", "StructuredTool", "Runnable"],
+                "category": "Tools",
+                "description": "Perform calculations on response",
+                "icon": "calculator.svg",
+                "inputParams": [],
+                "inputAnchors": [],
+                "inputs": {},
+                "outputAnchors": [
+                    {
+                        "id": "calculator_0-output-calculator-Calculator|Tool|StructuredTool|Runnable",
+                        "name": "calculator",
+                        "label": "Calculator",
+                        "description": "Perform calculations on response",
+                        "type": "Calculator | Tool | StructuredTool | Runnable"
+                    }
+                ],
+                "outputs": {},
+                "credential": "",
+                "selected": false
+            }
+        }
+    ],
+    "edges": [
+        {
+            "source": "chatOllama_0",
+            "sourceHandle": "chatOllama_0-output-chatOllama-ChatOllama|ChatOllama|BaseChatModel|BaseLanguageModel|Runnable",
+            "target": "harnessChief_0",
+            "targetHandle": "harnessChief_0-input-chatModel-BaseChatModel",
+            "type": "buttonedge",
+            "id": "chatOllama_0-chatOllama_0-output-chatOllama-ChatOllama|ChatOllama|BaseChatModel|BaseLanguageModel|Runnable-harnessChief_0-harnessChief_0-input-chatModel-BaseChatModel"
+        },
+        {
+            "source": "calculator_0",
+            "sourceHandle": "calculator_0-output-calculator-Calculator|Tool|StructuredTool|Runnable",
+            "target": "harnessSpecialist_0",
+            "targetHandle": "harnessSpecialist_0-input-attached-BaseRetriever | Tool | VectorStore | Document | Embeddings | TextSplitter | BaseDocumentTransformer",
+            "type": "buttonedge",
+            "id": "calculator_0-calculator_0-output-calculator-Calculator|Tool|StructuredTool|Runnable-harnessSpecialist_0-harnessSpecialist_0-input-attached-BaseRetriever | Tool | VectorStore | Document | Embeddings | TextSplitter | BaseDocumentTransformer"
+        },
+        {
+            "source": "harnessSpecialist_0",
+            "sourceHandle": "harnessSpecialist_0-output-harnessSpecialist-HarnessSpecialist",
+            "target": "harnessChief_0",
+            "targetHandle": "harnessChief_0-input-specialists-HarnessSpecialist",
+            "type": "buttonedge",
+            "id": "harnessSpecialist_0-harnessSpecialist_0-output-harnessSpecialist-HarnessSpecialist-harnessChief_0-harnessChief_0-input-specialists-HarnessSpecialist"
+        },
+        {
+            "source": "harnessSpecialist_1",
+            "sourceHandle": "harnessSpecialist_1-output-harnessSpecialist-HarnessSpecialist",
+            "target": "harnessChief_0",
+            "targetHandle": "harnessChief_0-input-specialists-HarnessSpecialist",
+            "type": "buttonedge",
+            "id": "harnessSpecialist_1-harnessSpecialist_1-output-harnessSpecialist-HarnessSpecialist-harnessChief_0-harnessChief_0-input-specialists-HarnessSpecialist"
+        }
+    ],
+    "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.5
+    }
+}

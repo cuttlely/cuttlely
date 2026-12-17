@@ -399,6 +399,8 @@ function fixture(upcoming = '1.1.0') {
         fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true })
         fs.writeFileSync(path.join(repo, file), contents)
     }
+    fs.mkdirSync(path.join(repo, 'website/src/data'), { recursive: true })
+    fs.writeFileSync(path.join(repo, 'website/src/data/brands.mjs'), "const series = '1.0'\n")
     fs.mkdirSync(path.join(repo, '.projects/cuttlely'), { recursive: true })
     fs.writeFileSync(path.join(repo, '.projects/cuttlely/README.md'), 'Source version for this checkout is 1.0.0.\n')
 

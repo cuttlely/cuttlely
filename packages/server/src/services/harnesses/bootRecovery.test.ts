@@ -52,7 +52,7 @@ describe('bundled external queue after loss of a published profile', () => {
 
     test('validates the exact saved published workspace, canvas, chief and specialists', async () => {
         await recompileOutdatedHarnessProfiles()
-        expect(mockFindOne.mock.calls[0][0].where).toEqual({ id: chatflowId, workspaceId, name, type: 'HARNESS' })
+        expect(mockFindOne.mock.calls[0][0].where).toEqual({ id: chatflowId, workspaceId, name, type: 'HARNESS', cliUnpublished: false })
         expect(compile).toHaveBeenCalledWith([saved], expect.objectContaining({ recoverMissing: true }))
     })
 

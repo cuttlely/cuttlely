@@ -59,6 +59,7 @@ describe('permission catalogs', () => {
         expect(rows.map((row) => row.key).some((key) => key.startsWith('workspace:'))).toBe(false)
         expect(rows.map((row) => row.key)).not.toContain('users:manage')
         expect(rows.map((row) => row.key)).not.toContain('roles:manage')
+        expect(visible.dashflows.map((row) => row.key).sort()).toEqual(['dashflows:design', 'dashflows:publish'])
         expect(rows.map((row) => row.key)).not.toContain('logs:view')
         expect(rows.map((row) => row.key)).not.toContain('audit:view')
     })

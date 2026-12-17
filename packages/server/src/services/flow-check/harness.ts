@@ -207,6 +207,7 @@ export async function replayHarnessQuestion(args: {
     signal: AbortSignal | AbortController
     caller: IHarnessCaller | undefined
     tryOwner?: string
+    recheckFirstDraft?: () => Promise<void>
 }): Promise<{ text: string; metrics?: unknown[]; lines?: UsageLine[] }> {
     const signal = abortSignalOf(args.signal)
     if (harnessReplayHooks.run) {
@@ -234,7 +235,12 @@ export async function replayHarnessQuestion(args: {
         },
         args.flowData,
         { question: args.question, chatId: `check-${randomUUID()}` },
-        { signal, caller: args.caller, tryOwner: args.tryOwner }
+        {
+            signal,
+            caller: args.caller,
+            tryOwner: args.tryOwner,
+            ...(args.recheckFirstDraft ? { recheckFirstDraft: args.recheckFirstDraft } : {})
+        }
     )
     const payload = outcome?.payload as
         | { text?: string; trace?: unknown; report?: { tokens?: { prompt?: number | null; completion?: number | null } } }

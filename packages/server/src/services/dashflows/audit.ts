@@ -11,6 +11,8 @@ type DashboardAction =
     | 'transfer-owner'
     | 'archive'
     | 'restore'
+    | 'set-designer-model'
+    | 'reset-designer-model'
 
 // Audit only stable identifiers and the action. Cards, audience values, source SQL and public links are private.
 export async function auditDashboard(req: Request, workspaceId: string, dashboardId: string, action: DashboardAction) {

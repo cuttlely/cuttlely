@@ -299,3 +299,17 @@ describe('manual sample approval admission', () => {
         expect(executeVerify).not.toHaveBeenCalled()
     })
 })
+
+test('a protected draft cannot be replaced or force verified through Studio import', async () => {
+    jest.clearAllMocks()
+    ;(chatflowsService.getChatflowByIdForWorkspace as jest.Mock).mockResolvedValueOnce({
+        id: 'flow-1',
+        type: 'AGENTFLOW',
+        cliUnpublished: true
+    })
+    const next = jest.fn()
+    await controller.start(request(), response() as any, next)
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 409 }))
+    expect(flowDraftsService.saveDraft).not.toHaveBeenCalled()
+    expect(executeVerify).not.toHaveBeenCalled()
+})

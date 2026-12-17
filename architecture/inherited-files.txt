@@ -128,7 +128,6 @@ packages/components/credentials/XaiApi.credential.ts
 packages/components/credentials/ZepMemoryApi.credential.ts
 packages/components/evaluation/EvaluationRunTracer.ts
 packages/components/evaluation/EvaluationRunner.ts
-packages/components/gulpfile.ts
 packages/components/jest.config.js
 packages/components/load-coverage-transformer.cjs
 packages/components/models.json
@@ -652,7 +651,6 @@ packages/node-pack-caches-memory/credentials/Mem0MemoryApi.credential.ts
 packages/node-pack-caches-memory/credentials/MomentoCacheApi.credential.ts
 packages/node-pack-caches-memory/credentials/UpstashRedisApi.credential.ts
 packages/node-pack-caches-memory/credentials/UpstashRedisMemoryApi.credential.ts
-packages/node-pack-caches-memory/gulpfile.ts
 packages/node-pack-caches-memory/nodes/cache/InMemoryCache/InMemoryCache.ts
 packages/node-pack-caches-memory/nodes/cache/InMemoryCache/InMemoryEmbeddingCache.ts
 packages/node-pack-caches-memory/nodes/cache/InMemoryCache/Memory.svg
@@ -680,7 +678,6 @@ packages/node-pack-caches-memory/nodes/memory/ZepMemoryCloud/zep.svg
 packages/node-pack-caches-memory/package.json
 packages/node-pack-caches-memory/tsconfig.json
 packages/node-pack-legacy-chains/credentials/ReplicateApi.credential.ts
-packages/node-pack-legacy-chains/gulpfile.ts
 packages/node-pack-legacy-chains/nodes/chains/ApiChain/GETApiChain.ts
 packages/node-pack-legacy-chains/nodes/chains/ApiChain/OpenAPIChain.ts
 packages/node-pack-legacy-chains/nodes/chains/ApiChain/POSTApiChain.ts
@@ -746,7 +743,6 @@ packages/node-pack-tools-mcp/credentials/TavilyApi.credential.ts
 packages/node-pack-tools-mcp/credentials/TeradataBearerToken.credential.ts
 packages/node-pack-tools-mcp/credentials/TeradataTD2.credential.ts
 packages/node-pack-tools-mcp/credentials/WolframAlphaApp.credential.ts
-packages/node-pack-tools-mcp/gulpfile.ts
 packages/node-pack-tools-mcp/nodes/tools/AWSSNS/AWSSNS.ts
 packages/node-pack-tools-mcp/nodes/tools/AWSSNS/awssns.svg
 packages/node-pack-tools-mcp/nodes/tools/Arxiv/Arxiv.ts
@@ -837,7 +833,6 @@ packages/node-pack-vector-stores/credentials/SupabaseApi.credential.ts
 packages/node-pack-vector-stores/credentials/UpstashVectorApi.credential.ts
 packages/node-pack-vector-stores/credentials/VectaraApi.credential.ts
 packages/node-pack-vector-stores/credentials/WeaviateApi.credential.ts
-packages/node-pack-vector-stores/gulpfile.ts
 packages/node-pack-vector-stores/nodes/vectorstores/Astra/Astra.ts
 packages/node-pack-vector-stores/nodes/vectorstores/Astra/astra.svg
 packages/node-pack-vector-stores/nodes/vectorstores/Chroma/Chroma.ts

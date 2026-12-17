@@ -4,8 +4,26 @@
 -   `packages/ui/src/views/harnesses/index.jsx` is the list dialog. `packages/ui/src/views/harnesses/harnessDelete.test.js` covers the typed name, Enter, cancel, an incomplete canvas, a 403 and a successful reload.
 -   `docs/how-to/harnesses.md` and `docs/api.md`. The delete route does not ask for the name. `CHANGELOG.md` records the change under `## [Unreleased]`.
 
+## Version History
+
+-   [Review missing GitHub files](../../docs/how-to/versioning.md#review-missing-github-files) and [the copy API](../../docs/reference/versioning-api.md) cover operator approval. Direct and grafted Git fixtures live in `packages/versioning/src/github.test.ts`. The review panel lives in `packages/ui/src/views/versionsettings/GithubCard.jsx`.
+
+## Studio JSON projects
+
+-   [Workspace sign-in](../../docs/how-to/connect-cli.md). The terminal lives in `packages/cli/lib/session.js`, the browser approval page in `packages/ui/src/views/auth/cliLogin.jsx` and the server handlers in `packages/server/src/services/accessKeys/cliSession.ts`. The picker and approval both use `checkCliTarget` in `packages/server/src/services/accessKeys/projects.ts` to check private projects and nested Harnesses. Approval reloads the selection before issuing any grants. See `cliSession.test.ts` for the loopback CLI test with a synthetic identity and disposable store, and `cliLogin.test.js` for exclusions and retries.
+-   [Cloud agent and VM setup](../../docs/how-to/cli-coding-agents.md#cloud-agents-and-grokbot-vms) covers private terminal pairing and separate scoped access for unattended tasks.
+-   [CLI primer](../../docs/how-to/cli-primer.md). Regenerate the versioned ZIP and terminal output with [the website procedure](../../website/README.md#refresh-the-cli-primer-and-terminal-replay). The ZIP contains the guide, three schemas, three examples and a README.
+
+-   [Create a draft from approved components](../../docs/how-to/developer-cli.md#create-a-project-from-scratch). See `packages/cli/lib/project/starter.js` and `packages/server/src/services/flow-drafts/projectCreate.ts`. The matching component policy is in `projectPolicy.ts`. Test catalog starters with `node --test scripts/cli-project-native.test.mjs` in a built checkout.
+-   [Scoped project walkthrough](../../docs/how-to/developer-cli.md#check-and-deploy-an-existing-project) and [grant matrix](../../docs/reference/access-keys.md#scoped-cli-projects). The command client lives in `packages/cli/lib/project/remoteProject.js`. The matching router lives in `packages/server/src/routes/flow-drafts/projects.ts`. Run `node --test packages/cli/test/project-*.test.js` for local diagnosis, repair and synthetic remote checks.
+-   [Packaged agent instructions](../../packages/cli/AGENTS.md) link to `packages/cli/schemas/`. Run `node scripts/cli-project-schemas.mjs` after changing project schemas.
+-   From a built checkout, `node scripts/cli-node-catalog.mjs` regenerates the component catalog from Studio placement logic. Both generators support `--check`.
+-   `node --test scripts/cli-project-native.test.mjs` checks the examples against Studio and Native. `bash scripts/cli-install-smoke.sh` exercises the offline tarball from an empty directory.
+
 ## Dashflow draft save and recovery checks
 
+-   `packages/ui/src/views/dashflows/index.test.js` exercises a structured report in the sample, table and evidence drawer, including sorting before paging and searching across all stored rows. `presentation.test.js` covers rejected packets and column projections.
+-   `packages/harness/dashflows.test.mjs` checks that a card skips unrelated SQL, rechecks its current source and lets pending work run during large catalog scans. `packages/ui/src/views/dashflows/requestLimits.js` sets the editor wait for source checks separately from server SQL deadlines.
 -   `packages/harness/dashflows-route.mjs` exercises a twelve-card draft on SQLite and PostgreSQL. It counts source calls for layout edits, stale revisions, refresh locks and a changed query parameter. `packages/harness/dashflows.test.mjs` checks that presentation edits preserve the snapshot and that publication stays frozen.
 -   `packages/ui/src/views/dashflows/draftSave.test.js` covers lost replies, a single guarded retry for separate presentation edits and conflicts. `scripts/live-e2e/dashflows-ui.mjs` exercises progress, lost replies, edits in another tab, recovery as a personal copy after reload and account health button contrast with synthetic data.
 
@@ -419,15 +437,17 @@ Answer table sorting: `packages/chat-widget/src/tables.js` owns the shared row-i
 
 ## Dashflows
 
--   The six `docs/images/grasp-*.png` screenshots show the canvas, prompt, risk donut, input calculation, Reading view and audience preview. Capture them using the synthetic six-contract fixture below. Check the drawer fits without horizontal scrolling. The five captioned Grasp lessons live in `website/public/media/grasp/` and are registered in `website/src/data/product-content.mjs`.
+-   `docs/images/grasp-designer-settings.png` illustrates workspace model selection with synthetic provider and credential labels. `packages/ui/src/views/serversettings/GraspDesigner.test.js` exercises test, save and reset. `packages/server/src/services/dashflows/proposal.test.ts` covers source selection, report containers and access checks. `scripts/live-e2e/dashflows-chromata.mjs` exercises inline clarification with the original question intact.
 
--   [Your first dashboard on the canvas](../../docs/how-to/dashflows-tutorials.md#your-first-dashboard-on-the-canvas) links to the narrated `website/public/media/grasp/visual-canvas.mp4` and captions. With the UI running locally, set `DASHFLOW_UI_PORT` to its port and run `GRASP_STUDIO=1 node scripts/live-e2e/dashflows-chromata.mjs` for the visual workflow with synthetic data and in-memory SQLite. Without recording, the visual workflow clicks **Inspect evidence**, expands the calculation, checks the input count and closes the drawer in edit, preview and narrow layouts. Omit `GRASP_STUDIO` to exercise advanced authoring.
+-   `docs/images/grasp-sales-reviews.png` shows the start screen for a workspace with a source. Other canvas screenshots in `docs/images/` show the canvas, prompt, risk donut, input calculation, Reading view and audience preview. Capture them using the synthetic six-contract fixture below. Check the drawer fits without horizontal scrolling. The meeting brief and Reading view screenshots use the same six renewals as the homepage walkthrough. The five captioned Grasp lessons with Jane narration live in `website/public/media/grasp/` and are registered in `website/src/data/product-content.mjs`.
+
+-   [Your first dashboard on the canvas](../../docs/how-to/dashflows-tutorials.md#your-first-dashboard-on-the-canvas) links to the narrated `website/public/media/grasp/visual-canvas.mp4` and captions. With the UI running locally, set `DASHFLOW_UI_PORT` to its port and run `GRASP_STUDIO=1 node scripts/live-e2e/dashflows-chromata.mjs` for the visual workflow with synthetic data and in-memory SQLite. Without recording, the visual workflow clicks **Inspect evidence**, expands the calculation, checks the input count and closes the drawer in edit, preview and narrow layouts. The same test checks that a meeting brief opens stored evidence without requesting a new proposal or writing to the dashboard and that public viewers have no brief control. Omit `GRASP_STUDIO` to exercise advanced authoring.
 
 -   `packages/ui/src/utils/newNodeDefaults.js` enables team SQL datasets when placing a new PostgreSQL MCP node on a harness. `postgresPanel.js` exposes the current switch on older nodes without changing saved grants. `sqlSources.js` groups approved tables by name while retaining each node ID. The server checks each workspace credential and table selection before reading metadata.
 
 -   `packages/ui/src/views/dashflows/reportStarters.js` defines renewal risk, past churn and action reports. Its tests cover source selection, date boundaries and preview help. `scripts/live-e2e/dashflows-chromata.mjs` exercises retry after a simulated outage.
 -   `packages/ui/src/views/dashflows/SqlConnectionHelp.jsx` shows the published PostgreSQL node requirements in both SQL setup screens. `business.test.js` checks connection discovery after setup without losing the question.
--   `website/public/media/grasp/` contains four narrated walkthroughs and their English captions. `website/README.md` documents the narration source.
+-   `website/public/media/grasp/` contains five narrated walkthroughs and their English captions. `website/README.md` documents the narration source.
 -   `docs/how-to/dashflows-tutorials.md` walks through a synthetic sales dashboard, AI edits, dataset preparation and evidence drilldown.
 
 -   `docs/how-to/dashflows.md`: builder, source contracts, refresh, team publication and operating limits.
@@ -481,7 +501,7 @@ WorkOS upgrade readiness: `scripts/settings-workos-warning.test.cjs` uses a fres
 
 -   [Canonical brand architecture and full rollout checklist](../../docs/reference/brand-architecture.md).
 -   [Reusable product, demonstration, social and release messaging](../../assets/brand/cuttlely-2-messaging.md).
--   `website/src/data/brands.mjs`: shared platform and five-tower definitions, links and availability. The registry edition is CUTTLELY 2.1. The Grasp availability line says Dashflows is available by default and on by default, that administrators manage it under Server Settings → Advanced, and that an existing explicit off setting stays off.
+-   `website/src/data/brands.mjs`: shared platform and five-tower definitions, links and availability. Stable release preparation updates the shared major and minor series in this file. The homepage uses the release version from the manifest. The Grasp availability line says Dashflows is available by default and on by default, that administrators manage it under Server Settings → Advanced, and that an existing explicit off setting stays off.
 -   `website/src/data/brand-artwork.mjs`: imports the Cuttlely character poses for splash sections and tower cards. `assets/brand/mascots/` holds the distinct CHROMATA conductor, SQWD network, ANCHOR detective and GRASP analytics transparent PNGs, with final prompts in its README.
 -   `website/src/pages/platform.astro` and `website/src/pages/products/[tower].astro`: connected overview and product pages.
 -   `node website/scripts/generate-brand-assets.mjs`: regenerates README splashes, light/dark social cards, website social card and GitHub preview from canonical copy and existing artwork.

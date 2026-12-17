@@ -55,3 +55,5 @@ export class AccessKeyLimitError extends AppError {
 export function isMissingAccessResource(error: unknown): boolean {
     return error instanceof AppError && error.statusCode === 404
 }
+
+export { AppError }

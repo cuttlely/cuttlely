@@ -1,4 +1,14 @@
-import { compactMoney, exactMoney, fieldLabel, formatValue, humanColumns, rowLabel, sourceRecords } from './presentation'
+import {
+    displayValue,
+    compactMoney,
+    exactMoney,
+    fieldLabel,
+    formatValue,
+    humanColumns,
+    rowLabel,
+    reportTable,
+    sourceRecords
+} from './presentation'
 
 it('uses account and opportunity names for ID-based chart bindings without guessing missing names', () => {
     expect(rowLabel({ account_id: '001000000000000AAA', account_name: 'Example company' }, 'account_id')).toBe('Example company')
@@ -67,4 +77,91 @@ it('formats at-risk revenue as currency and keeps counts and percentages numeric
     expect(compactMoney('1520000', 'sum_revenue_at_risk')).toBe('$1.5m')
     expect(compactMoney(3, 'count_revenue_at_risk')).toBeNull()
     expect(compactMoney(33, 'revenue_pct')).toBeNull()
+})
+
+describe('structured report evidence', () => {
+    const card = { kind: 'table' }
+    const packet = {
+        headers: ['Account', 'Renewal ACV'],
+        complete_rows: [['<b>Example</b>', '123456.789']],
+        complete: true,
+        truncated: false,
+        total_rows: 1
+    }
+    const source = (payload) => ({ rows: [{ ready_csv_report: '| Account | Renewal ACV |', table_payload: payload }] })
+    it('preserves source precision and never fabricates values from the text rendition', () => {
+        expect(reportTable(card, source(JSON.stringify(packet)))).toEqual({
+            rows: [{ account_name: '<b>Example</b>', renewal_acv: '123456.789' }],
+            total: 1
+        })
+        expect(reportTable(card, source(null))).toBeNull()
+        expect(reportTable(card, source({ ...packet, complete_rows: [], total_rows: 0 }))).toEqual({ rows: [], total: 0 })
+    })
+    it.each([
+        { complete: false },
+        { truncated: true },
+        { total_rows: 12 },
+        { cohort_total_rows: 0 },
+        { complete_rows: [['short']] },
+        { complete_rows: [[{}, '12']] },
+        { headers: ['Account', 'Account name'] },
+        { headers: ['Account ID', 'Name'] },
+        { headers: ['__proto__', 'Name'] },
+        { headers: ['Revenue', 'Constructor'] }
+    ])('rejects malformed, incomplete or unsafe packets %j', (patch) => {
+        expect(reportTable(card, source({ ...packet, ...patch }))).toBeNull()
+    })
+    it('respects projections and leaves ordinary, filtered and aggregate sources alone', () => {
+        for (const patch of [
+            { columns: ['ready_csv_report'] },
+            { kind: 'metric' },
+            { filterField: 'region' },
+            { aggregateSql: 'count(*)' }
+        ]) {
+            expect(reportTable({ ...card, ...patch }, source(packet))).toBeNull()
+        }
+        const { rows } = source(packet)
+        expect(reportTable(card, { rows: [...rows, ...rows] })).toBeNull()
+        expect(reportTable(card, { rows: [{ ...rows[0], notes: 'do not hide' }] })).toBeNull()
+        expect(reportTable(card, { rows, evidenceRows: [] })).toBeNull()
+        expect(reportTable(card, { rows, source: { selection: { total: 1, shown: 1 } } })).toBeNull()
+    })
+})
+
+describe('display units on a saved card', () => {
+    it('applies the reporting symbol only to monetary measures', () => {
+        for (const field of ['closed_baseline', 'sum_closed_baseline', 'renewal_baseline', 'total_racv', 'mrr']) {
+            expect(displayValue('104133920.57000000001500000', field, {}, true)).toBe('$104,133,920.57')
+            expect(displayValue('104133920.57000000001500000', field)).toBe('$104.1m')
+        }
+        for (const field of [
+            'baseline',
+            'count_closed_baseline',
+            'churn_flag',
+            'risk_score',
+            'acv_count',
+            'churn_probability',
+            'acv_rate'
+        ]) {
+            expect(displayValue('12', field)).toBe('12')
+        }
+        expect(displayValue('18.40', 'churn_pct')).toBe('18.40%')
+        expect(displayValue('0', 'closed_baseline', {}, true)).toBe('$0.00')
+        expect(displayValue(null, 'closed_baseline')).toBe('Not provided')
+    })
+    it('prefers manual overrides and declared units, with no currency conversion', () => {
+        const card = { valueField: 'total', unitHint: 'currency' }
+        expect(displayValue(12000, 'total', card)).toBe('$12k')
+        card.sourceUnits = { total: 'percent' }
+        expect(displayValue(12, 'total', card)).toBe('12%')
+        card.formats = { total: { type: 'currency', currency: 'EUR', decimals: 2, scale: 'millions', accounting: true } }
+        expect(displayValue('-1234567.899', 'total', card)).toBe('(€1.23m)')
+        expect(displayValue('-1234567.899', 'total', card, true)).toBe('(€1,234,567.90)')
+        expect(displayValue('1.005', 'total', card, true, { currency_iso_code: 'GBP' })).toBe('£1.01')
+        expect(displayValue('9007199254740993.1234565', 'total', { formats: { total: { type: 'number', decimals: 6 } } })).toBe(
+            '9,007,199,254,740,993.123457'
+        )
+        expect(displayValue('00042', 'account_id', { formats: { account_id: { type: 'currency' } } })).toBe('00042')
+        expect(displayValue('2026-07-01T00:00:00Z', 'start', { formats: { start: { type: 'date', dateStyle: 'iso' } } })).toBe('2026-07-01')
+    })
 })

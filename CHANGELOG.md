@@ -8,6 +8,91 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 -   Deleting an agent team from the list asks you to type the harness name. Delete stays off until that name matches. Leading and trailing spaces are ignored, and capitals matter.
 
+## [2.5.2] - 2026-12-17
+
+### Fixed
+
+-   Version History now shows a single warning when GitHub copying stops. Operators can review missing files previously copied by this server, restore them from queued versions or keep a flow deleted when it is gone on both sides. A changed review requires another check. Existing conflicting files remain protected.
+
+### Upgrade notes
+
+-   Upgrade the server and choose **Try again** in Version History to check a paused copy. Internal history keeps saving published versions independently. No migration is required.
+
+## [2.5.1] - 2026-12-17
+
+### Fixed
+
+-   CLI sign-in checks linked Harnesses before offering projects. Select all skips unavailable projects and lets you review the exclusions. If access changes, approval still checks the whole selection. You can correct a refused selection without losing the form.
+
+### Changed
+
+-   The homepage links directly to the [coding agent guide](https://cuttlely.com/docs/how-to/cli-coding-agents/) for Codex, Claude Code and Grokbot.
+
+### Upgrade notes
+
+-   Upgrade the server to update the browser approval screen. The 2.5.0 CLI remains compatible. No permission changes or database migration are needed.
+
+## [2.5.0] - 2026-12-17
+
+### Added
+
+-   Sign in to the CLI with your Studio account. Run `cuttlely login --server https://your-server.example`, choose a workspace and approve specific projects. Check access with `cuttlely whoami` and revoke it with `cuttlely logout`. Sessions last up to eight hours. Reading is the default. Saving drafts requires explicit approval and current team permissions.
+-   Try a [guided CLI exercise](https://cuttlely.com/docs/how-to/cli-primer/) for Harnesses, Chatflows and Dashflows. The downloadable starter includes JSON schemas, coding-agent instructions and a practice patch. Watch the examples take shape in the homepage terminal replay.
+
+### Changed
+
+-   Website and documentation pull requests get focused checks, including a site build and link checks. Application and workflow changes retain full CI. CI pulls official base images through a registry mirror.
+
+### Upgrade notes
+
+-   [Browser sign-in](https://cuttlely.com/docs/how-to/connect-cli/) requires a compatible CLI and server with scoped access-key enforcement on. Existing settings stay unchanged. Keep separate keys for automation, creation, execution, evaluations and publishing.
+
+## [2.4.0] - 2026-12-16
+
+### Added
+
+-   Start a [new Harness, Chatflow or Dashflow](docs/how-to/developer-cli.md#create-a-project-from-scratch) with a coding agent or the CLI. Choose approved components with `project catalog`, generate editable JSON with `project init` and save the first draft with `project create`. A saved request ID makes a lost response recoverable without creating a second project.
+-   The [scoped project CLI](docs/how-to/developer-cli.md#check-and-deploy-an-existing-project) discovers approved connections, diagnoses Harness runs and checks proposed repairs. Separate release keys can publish checked versions of existing private Chatflows and Harnesses and team Dashflows.
+-   Coding agents can build and edit Chatflow, Harness and Dashflow JSON offline with `cuttlely project setup`, packaged schemas, node discovery and validation. Dashflow authors can check a design against workspace sources before applying it to a draft.
+-   Developers and coding agents can inspect and run existing flows, recover background Harness runs and read a packaged guide with `cuttlely agent-guide`.
+-   The [private Agentflow CLI preview](docs/how-to/developer-cli.md) supports a static Start → Direct Reply canvas. Import a draft, check the exact reply through Anchor and publish on the same server with separate release authority. Creation and publication require PostgreSQL, version history and explicitly enabled scoped access. Upgrade all writers before enabling the preview.
+
+### Fixed
+
+-   Studio shows private CLI targets as read-only until first verified publication. Version history can restore reviewed Studio selection and drag metadata.
+-   Chat and webhook listeners stop repeated requests after a failed stream. Fresh starter teams use bundled playbooks for local customer care and sales examples.
+
+### Upgrade notes
+
+-   [Back up the stores and upgrade every writer](docs/upgrading.md#upgrading-to-240) before enabling remote authoring. The migration records flow revisions, unpublished drafts and creation receipts. Creation requires PostgreSQL and explicit per-kind access. A separate release key publishes a checked revision.
+
+## [2.3.1] - 2026-12-15
+
+### Added
+
+-   Tar reach guard freezes the approved `tar` / `node-pre-gyp` / `cmake-js` reachability facts (#708, #709, #711).
+
+### Fixed
+
+-   Grasp shows renewal baselines and other monetary measures as currency across cards and evidence. Inspect a compact amount to see the full value with cents. Use **Display formatting** on a card to adjust units, precision, scale or dates without querying the source again.
+-   sqlite3 source-build extract works on tar 7 and tar 8 (#708).
+
+## [2.3.0] - 2026-12-15
+
+### Added
+
+-   Start a Grasp dashboard with **Renewal risk**, **Past churn**, **Action items**, or a spreadsheet. Edit the suggested question, then build a private draft.
+-   Open **Meeting brief** on a saved canvas to review signals, check source dates and inspect the supporting evidence. Copy the notes for your meeting. Public links keep the brief private.
+-   Workspace owners can test and save a dedicated [Grasp AI designer](https://cuttlely.com/docs/how-to/dashflows/#choose-a-workspace-ai-designer). Existing workspaces continue to use the selected harness model until an owner chooses another one. The harness still controls data access.
+
+### Fixed
+
+-   Answer follow-up questions in place without losing the original request. Grasp retains verified cards when a multi-card preview has gaps and identifies what is missing.
+-   Regional Commit ACV requests distinguish past and upcoming close dates. Account details and report tables keep their evidence attached.
+
+-   Dashflows renders complete structured reports as sortable evidence tables, including saved snapshots that previously showed one cell of report text.
+-   Dashflows checks only the sources a card uses and gives other requests time to run during large source scans. Heavy previews and draft validation can now wait up to ten minutes in the editor.
+
 ## [2.2.1] - 2026-12-15
 
 ### Fixed
@@ -1462,7 +1547,13 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.2.1...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.5.2...HEAD
+[2.5.2]: https://github.com/cuttlely/cuttlely/compare/v2.5.1...v2.5.2
+[2.5.1]: https://github.com/cuttlely/cuttlely/compare/v2.5.0...v2.5.1
+[2.5.0]: https://github.com/cuttlely/cuttlely/compare/v2.4.0...v2.5.0
+[2.4.0]: https://github.com/cuttlely/cuttlely/compare/v2.3.1...v2.4.0
+[2.3.1]: https://github.com/cuttlely/cuttlely/compare/v2.3.0...v2.3.1
+[2.3.0]: https://github.com/cuttlely/cuttlely/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/cuttlely/cuttlely/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/cuttlely/cuttlely/compare/v2.1.5...v2.2.0
 [2.1.5]: https://github.com/cuttlely/cuttlely/compare/v2.1.4...v2.1.5

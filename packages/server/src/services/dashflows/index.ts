@@ -16,7 +16,7 @@ export async function sources(name: string, workspace: string, actor?: string) {
     if (isUpload(name)) return { harness: name, sources: [(await openUpload(workspace, actor, name)).item] }
     const record = await withDatasetVersions(await harnessesService.getHarness(name, workspace), workspace)
     const mod = await runtime()
-    return { harness: name, sources: mod.catalog(record) }
+    return { harness: name, sources: await mod.catalogAsync(record) }
 }
 
 async function uploadedSnapshot(definition: any, workspace: string, actor?: string) {
@@ -30,11 +30,14 @@ async function uploadedSnapshot(definition: any, workspace: string, actor?: stri
     }
 }
 
-async function checkedDashboard(input: unknown, workspace: string, previous?: unknown) {
+async function checkedDashboard(input: unknown, workspace: string, previous?: unknown, catalogOnly = false) {
     const mod = await runtime()
     const definition = mod.validateDefinition(input)
-    const record = await withDatasetVersions(await harnessesService.getHarness(definition.harness, workspace), workspace, definition.cards)
-    const items = mod.catalog(record)
+    const team = await harnessesService.getHarness(definition.harness, workspace)
+    if (catalogOnly && (team.workspaceId !== workspace || team.orphaned)) throw new AppError(404, 'Team harness not found.')
+    const record = await withDatasetVersions(team, workspace, definition.cards)
+    const keys = definition.cards.flatMap((card: any) => (card.lookup ? [card.source, card.lookup.source] : [card.source]))
+    const items = await mod.catalogAsync(record, { keys })
     const read = designReader(mod, record)
     // Recheck current pins and arguments. Only unchanged dynamic bindings may
     // reuse the previous validation instead of executing SQL to discover columns.
@@ -47,12 +50,15 @@ async function checkedDashboard(input: unknown, workspace: string, previous?: un
             if (item.hash !== ref.hash) throw new AppError(409, 'The tested source changed. Select it again.')
             return { item, params: ref.params }
         })
+        if (catalogOnly && bindings.some(({ item }) => !item.columns?.length)) {
+            throw new AppError(422, 'This source needs column discovery. Test it in the dashboard editor before importing JSON.')
+        }
         if (layoutOnly && bindings.some(({ item }) => !item.columns.length)) {
             for (const { item, params } of bindings) mod.checkSourceArguments(item, params)
         } else cards.push(card)
     }
     const checked = { ...definition, cards }
-    const resolved = await resolveBindings(mod, record, checked, items, read)
+    const resolved = catalogOnly ? items : await resolveBindings(mod, record, checked, items, read)
     const problems = mod.validateBindings(checked, resolved)
     if (problems.length) {
         const error = new AppError(422, problems.map((problem: { message: string }) => problem.message).join(' '))
@@ -60,6 +66,41 @@ async function checkedDashboard(input: unknown, workspace: string, previous?: un
         throw error
     }
     return { mod, record, definition, read, resolved }
+}
+
+// Preflight for the signed-in editor. Resolve approved pins from this workspace
+// without querying records, persisting a draft or accepting a sharing policy.
+export async function validateDashboardJson(body: unknown, workspace: string) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new AppError(422, 'Choose a dashboard JSON object.')
+    const input = body as Record<string, unknown>
+    const { template, harness, bindings } = input
+    if (typeof harness !== 'string' || !harness.trim() || harness.length > 300 || isUpload(harness))
+        throw new AppError(422, 'Choose a workspace harness for this dashboard.')
+    const allowed = template
+        ? ['template', 'harness', 'bindings']
+        : ['title', 'harness', 'cards', 'layout', 'theme', 'accent', 'blocks', 'visibility', 'intervalSeconds', 'refreshOnOpenSeconds']
+    if (
+        Object.keys(input).some((key) => !allowed.includes(key)) ||
+        (Array.isArray(input.blocks) && input.blocks.some((block) => block?.kind === 'image' || block?.src !== undefined)) ||
+        (Array.isArray(input.cards) && input.cards.some((card) => card?.review !== undefined)) ||
+        (input.visibility !== undefined && input.visibility !== 'personal') ||
+        (input.intervalSeconds !== undefined && input.intervalSeconds !== 0) ||
+        (input.refreshOnOpenSeconds !== undefined && input.refreshOnOpenSeconds !== 0)
+    )
+        throw new AppError(422, 'Import only the design. Keep data, sharing, delivery and refresh schedules out of this file.')
+    let candidate: unknown = { ...input, visibility: 'personal', intervalSeconds: 0 }
+    if (template) {
+        const mod = await runtime()
+        const team = await harnessesService.getHarness(harness, workspace)
+        if (team.workspaceId !== workspace || team.orphaned) throw new AppError(404, 'Team harness not found.')
+        const catalog = await mod.catalogAsync(await withDatasetVersions(team, workspace))
+        try {
+            candidate = mod.bindLayoutTemplate(template, harness, bindings, catalog)
+        } catch {
+            throw new AppError(422, 'Check the dashboard layout and bind every card to a tested source in this workspace.')
+        }
+    }
+    return (await checkedDashboard(candidate, workspace, undefined, true)).definition
 }
 
 export async function saveDashboard(req: Request, workspace: string) {
@@ -111,6 +152,7 @@ export async function previewCard(harness: string, card: unknown, workspace: str
         return {
             source: result.source.pin,
             observation: result.source.observation,
+            ...(result.source.units ? { units: result.source.units } : {}),
             count: result.rows.length,
             rows: result.rows.slice(0, 20)
         }

@@ -11,9 +11,14 @@ jest.mock('../../metrics/tracing', () => ({ openHarnessRunTrace: () => ({ event:
 jest.mock('../../services/usage', () => ({ recordCompletedRun: jest.fn() }))
 jest.mock('../../utils/nestedFlowCall', () => ({ nestedFlowCallerFromHarness: () => undefined }))
 
-// Node 24 can load the real ESM runner outside Jest's CommonJS transformer.
-const nativeRequire = process.getBuiltinModule('module').createRequire(__filename)
+// Jest 30's installGetBuiltinModule routes process.getBuiltinModule('module') through a
+// mocked Module whose createRequire uses Jest's CJS loader and throws createRequireEsmError
+// for .mjs (jest-runtime build/index.js). The mocked class extends host Module, so the
+// real createRequire on the prototype still loads ESM the way Node 24 does outside Jest.
+// Host-loaded modules read the host process.env, not Jest's sandbox copy, so keep both in sync.
+const nativeRequire = Object.getPrototypeOf(process.getBuiltinModule('module')).createRequire(__filename)
 const runtimeEnv = process.getBuiltinModule('process').env
+const hostEnv = nativeRequire('process').env
 const realStartRun = service.startRun
 const name = 'disconnect-fixture'
 let dir: string
@@ -24,11 +29,13 @@ let lock: any
 const envKeys = ['HOME', 'DATABASE_PATH', 'CUTTLELY_DATA_DIR', 'CUTTLELY_HERMES_HOME'] as const
 const previousEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]))
 const previousRuntimeEnv = Object.fromEntries(envKeys.map((key) => [key, runtimeEnv[key]]))
+const previousHostEnv = Object.fromEntries(envKeys.map((key) => [key, hostEnv[key]]))
 
 beforeAll(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'harness-client-disconnect-'))
     for (const key of envKeys) {
-        process.env[key] = runtimeEnv[key] = key === 'CUTTLELY_HERMES_HOME' ? path.join(dir, 'runtime') : dir
+        const value = key === 'CUTTLELY_HERMES_HOME' ? path.join(dir, 'runtime') : dir
+        process.env[key] = runtimeEnv[key] = hostEnv[key] = value
     }
     engine = nativeRequire('../../../../harness/run.mjs')
     history = nativeRequire('../../../../harness/history.mjs')
@@ -56,6 +63,8 @@ afterAll(() => {
         else process.env[key] = previousEnv[key]
         if (previousRuntimeEnv[key] === undefined) delete runtimeEnv[key]
         else runtimeEnv[key] = previousRuntimeEnv[key]
+        if (previousHostEnv[key] === undefined) delete hostEnv[key]
+        else hostEnv[key] = previousHostEnv[key]
     }
 })
 

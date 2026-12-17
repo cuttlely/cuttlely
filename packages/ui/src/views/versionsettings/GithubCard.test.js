@@ -276,3 +276,22 @@ describe('GithubCard environment names', () => {
         expect(three).toContain('Disconnect GitHub before changing what this server reads or copies')
     })
 })
+
+test('review lists both actions only for a stopped copy and avoids duplicate error text', () => {
+    const recovery = {
+        reviewId: 'review',
+        remote: 'abc12345',
+        local: 'def12345',
+        restore: ['flows/one/edges.json'],
+        keepDeleted: ['flows/two/flow.json']
+    }
+    const stopped = status({ role: 'copy', state: 'stopped', message: 'Missing a copied path' })
+    expect(wrap(stopped).split(stopped.message)).toHaveLength(2)
+    const html = wrap({ ...stopped, recovery })
+    expect(html).toContain('Review missing files (2)')
+    expect(html).toContain(recovery.restore[0])
+    expect(html).toContain(recovery.keepDeleted[0])
+    expect(html).toContain('Approve and resume copying')
+    expect(html).not.toContain(stopped.message)
+    expect(wrap({ ...stopped, recovery, role: 'read' })).not.toContain('Approve and resume copying')
+})
