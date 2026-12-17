@@ -33,7 +33,7 @@ jobs:
         timeout-minutes: 60
         services:
             postgres:
-                image: postgres:16
+                image: mirror.gcr.io/library/postgres:16
                 env:
                     POSTGRES_PASSWORD: postgres
                 ports:
@@ -82,7 +82,7 @@ jobs:
             RELEASE_VERSION: ${{ inputs.version }}
         services:
             postgres:
-                image: postgres:16
+                image: mirror.gcr.io/library/postgres:16
                 env:
                     POSTGRES_PASSWORD: postgres
                 ports:

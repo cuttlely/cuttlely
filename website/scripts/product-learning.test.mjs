@@ -235,5 +235,42 @@ test('the cover leads to the working examples and every chapter has a unique des
     assert.match(hero, /srcset=/)
     const cover = html.match(/<div class="home-stage"[^>]*>([\s\S]*?)<nav aria-label="Explore Cuttlely"/)?.[1]
     assert.match(cover, /<img[^>]*cuttlefish-engraving[^>]*>/)
-    assert.match(cover, /<img[^>]*cuttlely-grasp-analytics[^>]*>/)
+    assert.match(cover, /<img[^>]*cuttlely-mascot-laptop[^>]*>/)
+})
+
+test('the CLI primer, replay and docs refer to the same three project examples', () => {
+    const { version, results } = JSON.parse(fs.readFileSync(path.join(site, 'src/data/cli-primer.json'), 'utf8'))
+    const download = `/downloads/cuttlely-cli-primer-${version}.zip`
+    assert.ok(fs.statSync(path.join(site, 'public', download)).size > 0)
+    const guide = fs.readFileSync(path.join(repo, 'docs/how-to/cli-primer.md'), 'utf8')
+    assert.ok(guide.includes(download))
+    assert.deepEqual(
+        results.map((result) => result.kind),
+        ['HARNESS', 'CHATFLOW', 'DASHFLOW']
+    )
+    for (const result of results) assert.ok(guide.includes(`project validate examples/${result.kind.toLowerCase()}.json`))
+    for (const file of ['docs/README.md', 'docs/how-to/README.md']) {
+        assert.match(fs.readFileSync(path.join(repo, file), 'utf8'), /## Cuttlely CLI[\s\S]*cli-primer\.md/)
+    }
+    const file = path.join(site, 'dist/index.html')
+    if (!fs.existsSync(file)) return
+    const html = fs.readFileSync(file, 'utf8')
+    assert.ok(html.includes(`href="${download}"`))
+    for (const result of results) assert.ok(html.includes(`cuttlely project validate ${result.kind.toLowerCase()}.json`))
+    assert.match(html, /href="\/docs\/how-to\/cli-primer\/"/)
+})
+
+test('the CLI replay shows the validated structure for every primer file', (t) => {
+    const file = path.join(site, 'dist/index.html')
+    if (!fs.existsSync(file)) return t.skip('build the website to check the CLI replay')
+    const html = fs.readFileSync(file, 'utf8')
+    const { results } = JSON.parse(fs.readFileSync(path.join(site, 'src/data/cli-primer.json'), 'utf8'))
+    const diagrams = [...html.matchAll(/<svg [^>]*class="project-map"[^>]*>(.*?)<\/svg>/gs)]
+    assert.equal(diagrams.length, results.length)
+    for (const [index, result] of results.entries()) {
+        const diagram = diagrams[index][1]
+        assert.equal((diagram.match(/<rect /g) || []).length, result.nodes ?? result.cards)
+        assert.equal((diagram.match(/<path /g) || []).length, result.edges ?? 0)
+    }
+    assert.match(html, /<progress[^>]*aria-label="Example playback"/)
 })

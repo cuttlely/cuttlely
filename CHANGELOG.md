@@ -6,6 +6,21 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Added
 
+-   Sign in to the CLI with your Studio account. Run `cuttlely login --server https://your-server.example`, choose a workspace and approve specific projects. Check access with `cuttlely whoami` and revoke it with `cuttlely logout`. Sessions last up to eight hours. Reading is the default. Saving drafts requires explicit approval and current team permissions.
+-   Try a [guided CLI exercise](https://cuttlely.com/docs/how-to/cli-primer/) for Harnesses, Chatflows and Dashflows. The downloadable starter includes JSON schemas, coding-agent instructions and a practice patch. Watch the examples take shape in the homepage terminal replay.
+
+### Changed
+
+-   Website and documentation pull requests get focused checks, including a site build and link checks. Application and workflow changes retain full CI. CI pulls official base images through a registry mirror.
+
+### Upgrade notes
+
+-   [Browser sign-in](https://cuttlely.com/docs/how-to/connect-cli/) requires a compatible CLI and server with scoped access-key enforcement on. Existing settings stay unchanged. Keep separate keys for automation, creation, execution, evaluations and publishing.
+
+## [2.4.0] - 2026-12-16
+
+### Added
+
 -   Start a [new Harness, Chatflow or Dashflow](docs/how-to/developer-cli.md#create-a-project-from-scratch) with a coding agent or the CLI. Choose approved components with `project catalog`, generate editable JSON with `project init` and save the first draft with `project create`. A saved request ID makes a lost response recoverable without creating a second project.
 -   The [scoped project CLI](docs/how-to/developer-cli.md#check-and-deploy-an-existing-project) discovers approved connections, diagnoses Harness runs and checks proposed repairs. Separate release keys can publish checked versions of existing private Chatflows and Harnesses and team Dashflows.
 -   Coding agents can build and edit Chatflow, Harness and Dashflow JSON offline with `cuttlely project setup`, packaged schemas, node discovery and validation. Dashflow authors can check a design against workspace sources before applying it to a draft.
@@ -1502,7 +1517,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.3.1...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/cuttlely/cuttlely/compare/v2.3.1...v2.4.0
 [2.3.1]: https://github.com/cuttlely/cuttlely/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/cuttlely/cuttlely/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/cuttlely/cuttlely/compare/v2.2.0...v2.2.1

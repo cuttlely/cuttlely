@@ -4,6 +4,15 @@ Studio authors design and publish flows. Chromata runs them and coordinates Harn
 
 You can edit a local canvas, compare it with an existing target and run **Live**. Runs require a published target. You can save a reviewed draft with explicit write access. Private creation, Anchor verification and publication require separate grants as described below. Never claim a deployment, use a legacy-key workaround or call undocumented APIs.
 
+## Check your access before working online
+
+Start offline. Validate the JSON locally first. Ask the user to identify the target workspace and project and confirm any intended write. Keep credentials, sign-in links, pairing codes and session files out of the project, prompts and logs.
+
+-   Published CLI 2.4.0 uses scoped Access Keys. For automation, use the [connection guide](https://cuttlely.com/docs/how-to/connect-cli/) and the dedicated grants for the requested operation. Never read or echo the secret.
+-   On builds with `login` in `cuttlely --help`, the user can run `cuttlely login --server https://studio.example.com` with their own server address and approve projects in the browser. Let the user handle pairing. On a remote terminal add `--no-browser` so the user can open the link manually. The user can disconnect with `cuttlely logout`. A configured `CUTTLELY_API_KEY` takes precedence for project commands.
+-   In an authorized session, use `cuttlely whoami` privately to confirm the workspace, approved targets and scopes. Run `cuttlely project state "City guide" --kind HARNESS` with the exact name or ID of the selected project. Use the ID for `project discover`, `project plan` and an approved `project apply`. These commands can use the remembered server.
+-   If the session expires or the workspace does not match, stop and have the user sign in to the correct workspace. Browser sessions cannot create, run, test or publish projects. Never widen access to complete a task.
+
 ## Run a published flow
 
 Use Node.js 20+ with an approved CLI package. Remote use needs no local Docker. Obtain the server origin and exact flow ID (UUID) from the owner. Never invent IDs or enumerate a workspace. Have a secret manager inject a scoped Access Key as `CUTTLELY_API_KEY`. Keep it out of command arguments, URLs, logs and files.

@@ -42,5 +42,11 @@ export function applyDocumentFrameHeaders(
 /** True for setup and owner-recovery documents that must never be framed or cached. */
 export function isSetupDocumentPath(path: string): boolean {
     const name = path.split('?')[0].replace(/\/+$/, '') || '/'
-    return name === '/setup' || name === '/organization-setup' || name === '/server-setup' || name === '/owner-recovery'
+    return (
+        name.toLowerCase() === '/cli-login' ||
+        name === '/setup' ||
+        name === '/organization-setup' ||
+        name === '/server-setup' ||
+        name === '/owner-recovery'
+    )
 }

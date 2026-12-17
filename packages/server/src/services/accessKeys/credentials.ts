@@ -1,14 +1,19 @@
-import { createHmac, randomBytes, randomUUID } from 'crypto'
+import { createHash, createHmac, randomBytes, randomUUID } from 'crypto'
 import { DataSource, EntityManager } from 'typeorm'
 import { ApiKey } from '../../database/entities/ApiKey'
 import { ApiKeyCredential } from '../../database/entities/ApiKeyCredential'
 import { AppError } from '../../errors/appError'
 
-async function digest(secret: string): Promise<string> {
+export const CLI_SESSION_SERVICE = 'cuttlely-cli-session-v1'
+export function isCliToken(secret: string): boolean {
+    return /^ctu_cli_[A-Za-z0-9_-]{43}$/.test(secret)
+}
+
+async function digest(secret: string, cli = false): Promise<string> {
     // Domain-separated HMAC using the installation's existing durable secret. Never a process-random pepper.
     const { getEncryptionKey } = await import('../../utils')
     return createHmac('sha256', await getEncryptionKey())
-        .update('cuttlely-inbound-key-v1\0')
+        .update(cli ? 'cuttlely-cli-session-v1\0' : 'cuttlely-inbound-key-v1\0')
         .update(secret)
         .digest('hex')
 }
@@ -35,14 +40,33 @@ export async function mintCredential(manager: EntityManager, key: ApiKey): Promi
     await manager.getRepository(ApiKeyCredential).save(credential)
     return { credential, secret }
 }
+// Approval sees only the challenge. Its unique, peppered digest stays reserved after logout
+// or expiry. Replaying a browser approval cannot issue or rebind a second session.
+export async function bindCliCredential(manager: EntityManager, key: ApiKey, challenge: string) {
+    if (!/^[a-f0-9]{64}$/.test(challenge) || key.accessPolicy?.service !== CLI_SESSION_SERVICE || !key.expiresAt)
+        throw new AppError(400, 'Invalid CLI pairing request.')
+    const credentials = manager.getRepository(ApiKeyCredential)
+    await credentials.save({
+        id: randomUUID(),
+        principalId: key.id,
+        digest: await digest(challenge, true),
+        displayPrefix: 'ctu_cli_',
+        lastFour: '****',
+        createdAt: new Date(),
+        expiresAt: key.expiresAt,
+        revokedAt: null
+    })
+}
+
 export async function findCredential(
     data: DataSource | EntityManager,
     secret: string,
     lockForRead = false
 ): Promise<{ key: ApiKey; credential: ApiKeyCredential } | undefined> {
-    if (!/^ctu_(live|test)_[0-9a-f]{16}_[A-Za-z0-9_-]{43}$/.test(secret)) return undefined
+    const cli = isCliToken(secret)
+    if (!cli && !/^ctu_(live|test)_[0-9a-f]{16}_[A-Za-z0-9_-]{43}$/.test(secret)) return undefined
     const credentials = data.getRepository(ApiKeyCredential)
-    const where = { digest: await digest(secret) }
+    const where = { digest: cli ? await digest(createHash('sha256').update(secret).digest('hex'), true) : await digest(secret) }
     const credential = lockForRead
         ? await credentials.findOne({ where, lock: { mode: 'pessimistic_read' } })
         : await credentials.findOneBy(where)
@@ -51,7 +75,10 @@ export async function findCredential(
     const key = lockForRead
         ? await keys.findOne({ where: { id: credential.principalId }, lock: { mode: 'pessimistic_read' } })
         : await keys.findOneBy({ id: credential.principalId })
-    return key && principalActive(key) ? { key, credential } : undefined
+    if (!key || !principalActive(key)) return undefined
+    if (cli && (key.accessPolicy?.service !== CLI_SESSION_SERVICE || !credential.expiresAt || !key.expiresAt || !key.ownerUserId))
+        return undefined
+    return { key, credential }
 }
 export async function rotateCredential(manager: EntityManager, key: ApiKey, graceSeconds: unknown = 3600) {
     if (typeof graceSeconds !== 'number' || !Number.isInteger(graceSeconds) || graceSeconds < 0 || graceSeconds > 86400)
