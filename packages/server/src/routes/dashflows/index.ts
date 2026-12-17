@@ -410,7 +410,7 @@ router.get(
 router.post(
     '/validate-json',
     interactive,
-    edit,
+    design,
     action(async (req, res, ws) => res.json({ definition: await validateDashboardJson(req.body, ws) }))
 )
 router.post(
