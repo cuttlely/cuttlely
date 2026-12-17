@@ -65,7 +65,16 @@ export type GithubState = 'off' | 'not-connected' | 'up-to-date' | 'waiting' | '
 // LIST_UNREADABLE is the environment file. CONNECTION_UNREADABLE is the connection file.
 export type GithubStatusCode = 'LIST_UNREADABLE' | 'CONNECTION_UNREADABLE' | null
 
+interface MissingFileReview {
+    reviewId: string
+    remote: string
+    local: string
+    restore: string[]
+    keepDeleted: string[]
+}
+
 export interface GithubStatus {
+    recovery?: MissingFileReview
     // History is on. With history off there is nothing to copy.
     enabled: boolean
     connected: boolean
@@ -557,6 +566,7 @@ export class GithubSync {
     private lastCheckedAt: string | null = null
     // A non-retryable copy failure. Reads keep polling, but the copy stays stopped until Try again, disconnect, or connect.
     private copyHold: string | null = null
+    private recovery?: MissingFileReview
     // The commit and list fingerprint whose note was read back from the remote. A later pass still reads it again.
     private notedHead: string | null = null
     private notedFingerprint: string | null = null
@@ -920,6 +930,7 @@ export class GithubSync {
             state,
             message,
             code: statusCode(message),
+            ...(state === 'stopped' && this.copyHold && this.recovery ? { recovery: this.recovery } : {}),
             waiting,
             lastCopiedAt: this.lastCopiedAt,
             lastCopiedVersion: this.lastCopiedVersion,
@@ -1956,6 +1967,78 @@ export class GithubSync {
         return file.toLowerCase() === KEPT_PATH.toLowerCase()
     }
 
+    // Review only ordinary flow files this server demonstrably copied. Existing remote entries,
+    // even case changes, remain subject to every normal conflict check.
+    private async reviewMissing(
+        config: ActiveConfig,
+        branch: string,
+        remote: string,
+        published: string,
+        local: string,
+        first: string,
+        owned: Set<string>,
+        trees: Map<string, IndexedTree>
+    ): Promise<MissingFileReview | undefined> {
+        const latest = await this.latestCopy(config.repo, config.url, branch)
+        if (!latest) return
+        const recorded = await this.readOwnedPaths(config.repo, config.url, branch, latest)
+        if (!recorded) return
+        const previous = await this.indexedTree(published, trees)
+        const copied = await this.indexedTree(latest, trees)
+        const tip = await this.indexedTree(remote, trees)
+        const next = await this.indexedTree(first, trees)
+        const head = await this.indexedTree(local, trees)
+        const restore: string[] = []
+        const keepDeleted: string[] = []
+        const occupied = new Set<string>()
+        for (const tree of [tip, next, head]) {
+            for (const key of tree.folded.keys()) {
+                if (key === 'flows') return
+                if (key.startsWith('flows/')) occupied.add(key.split('/')[1])
+            }
+        }
+        for (const file of [...owned].sort()) {
+            const key = file.toLowerCase()
+            if (tip.folded.has(key) || !previous.files.has(file)) continue
+            const entry = copied.files.get(file)
+            if (
+                !recorded.has(file) ||
+                !/^flows\/[a-z0-9_-]+\/[a-zA-Z0-9_./-]+$/.test(file) ||
+                !entry ||
+                entry.mode !== '100644' ||
+                !sameTreeEntry(entry, previous.files.get(file)!)
+            )
+                return
+            if (next.files.get(file)?.mode === '100644') restore.push(file)
+            else {
+                // A retired flow must be absent as a whole from both ends and the queued version.
+                if (occupied.has(key.split('/')[1])) return
+                keepDeleted.push(file)
+            }
+        }
+        const missing = new Set([...restore, ...keepDeleted])
+        if (!missing.size || (await this.clashPath(remote, published, first, owned, trees, missing))) return
+        const reviewId = createHash('sha256')
+            .update(
+                JSON.stringify([
+                    config.url,
+                    config.credential.id,
+                    config.connectedAt,
+                    branch,
+                    this.generation,
+                    remote,
+                    published,
+                    latest,
+                    local,
+                    first,
+                    restore,
+                    keepDeleted
+                ])
+            )
+            .digest('hex')
+        return { reviewId, remote, local, restore, keepDeleted }
+    }
+
     // The first path this version would replace. A README already on the remote is kept in any capitalization.
     // A path this server already copied may change when the remote still has those exact bytes.
     // A file and a directory that would occupy the same path, in any capitalization, is a clash.
@@ -1964,7 +2047,8 @@ export class GithubSync {
         publishedSha: string | null,
         localSha: string,
         ownedPaths: Set<string>,
-        trees: Map<string, IndexedTree>
+        trees: Map<string, IndexedTree>,
+        approvedMissing?: ReadonlySet<string>
     ): Promise<PathClash | null> {
         const tip = await this.indexedTree(tipSha, trees)
         const published = publishedSha ? await this.indexedTree(publishedSha, trees) : null
@@ -1993,7 +2077,8 @@ export class GithubSync {
                 return tipName === file ? { file: tipName, kind: 'different' } : { file: publishedName || file, kind: 'missing' }
             }
             const publishedName = published?.folded.get(fold)
-            if (publishedName && (!this.keptName(file) || owned.has(fold))) return { file: publishedName, kind: 'missing' }
+            if (publishedName && !approvedMissing?.has(file) && (!this.keptName(file) || owned.has(fold)))
+                return { file: publishedName, kind: 'missing' }
             for (const other of tipPaths) {
                 const left = fold
                 const right = other.toLowerCase()
@@ -2013,6 +2098,7 @@ export class GithubSync {
                 const fold = file.toLowerCase()
                 if (!owned.has(fold) || local.folded.has(fold) || this.keptName(file)) continue
                 const tipName = tip.folded.get(fold)
+                if (!tipName && approvedMissing?.has(file)) continue
                 if (!tipName) return { file, kind: 'missing' }
                 const existing = tip.files.get(tipName)!
                 const previous = published.files.get(file)!
@@ -2412,11 +2498,33 @@ export class GithubSync {
     }
 
     // Copy now, without waiting for the next try.
-    async tryNow(): Promise<GithubStatus> {
+    async tryNow(reviewId?: string): Promise<GithubStatus> {
         const config = await this.config()
         if (!config) throw new GithubError(409, 'GitHub is not connected.')
+        if (reviewId !== undefined) {
+            await this.withStorage(async () => {
+                const review = this.recovery
+                if (
+                    typeof reviewId !== 'string' ||
+                    !review ||
+                    review.reviewId !== reviewId ||
+                    !this.copyHold ||
+                    this.running ||
+                    this.state !== 'stopped'
+                ) {
+                    throw new GithubError(409, 'This review is no longer current. Try again to check GitHub.')
+                }
+                this.clearTimer()
+                this.failures = 0
+                this.copyHold = null
+                this.recovery = undefined
+                await this.syncBody(undefined, review)
+            })
+            return this.status()
+        }
         this.clearTimer()
         this.failures = 0
+        this.recovery = undefined
         // Try again is the operator intervening. A stopped copy may run once more.
         this.copyHold = null
         await this.sync()
@@ -2458,6 +2566,7 @@ export class GithubSync {
         this.lastCopiedVersion = null
         this.lastCheckedAt = null
         this.copyHold = null
+        this.recovery = undefined
         this.notedHead = null
         this.notedFingerprint = null
     }
@@ -2494,7 +2603,7 @@ export class GithubSync {
         return this.withStorage(() => this.syncBody(pinned))
     }
 
-    private syncBody(pinned?: ActivePlan): Promise<void> {
+    private syncBody(pinned?: ActivePlan, approval?: MissingFileReview): Promise<void> {
         if (pinned) this.pinnedPlan = pinned
         if (this.running) {
             this.again = true
@@ -2523,7 +2632,9 @@ export class GithubSync {
                     // A read that is not ready must not be followed by a copy in the same pass.
                     // A copy that already stopped for a reason the operator has to fix is not retried by the next read.
                     const readReady = !plan.reads || this.state === 'up-to-date'
-                    if (plan.copies && readReady && !this.copyHold) await this.pushOnce(plan)
+                    if (plan.copies && readReady && !this.copyHold) await this.pushOnce(plan, approval)
+                    // An approval applies to exactly one attempt, never a retry or another queued pass.
+                    approval = undefined
                     if (this.copyHold) {
                         this.state = 'stopped'
                         this.message = this.copyHold
@@ -2555,7 +2666,7 @@ export class GithubSync {
         return gate.run
     }
 
-    private async pushOnce(plan: ActivePlan): Promise<void> {
+    private async pushOnce(plan: ActivePlan, approval?: MissingFileReview): Promise<void> {
         const generation = this.generation
         if (!this.deps.enabled()) return
         const branch = plan.publishBranch
@@ -2594,6 +2705,10 @@ export class GithubSync {
             return
         }
         const remoteTip = looked.kind === 'tip' ? looked.sha : ''
+        if (approval && (approval.local !== head || approval.remote !== remoteTip)) {
+            this.holdCopy('Versions changed during review. Try again to check the latest files.')
+            return
+        }
         if (!(await this.remoteDescendsLatestCopy(config.repo, config.url, branch, remoteTip))) {
             this.holdCopy(this.notOurHistory(config.repo, true))
             return
@@ -2632,11 +2747,15 @@ export class GithubSync {
             return
         }
         if (graft) {
-            await this.pushGraft(config, plan, generation, store, head, base, graft, branch)
+            await this.pushGraft(config, plan, generation, store, head, base, graft, branch, approval)
             return
         }
         if (looked.kind === 'tip' && base && !(await this.isAncestor(looked.sha, head)) && (await this.isAncestor(base, looked.sha))) {
-            await this.pushGraft(config, plan, generation, store, head, base, looked.sha, branch)
+            await this.pushGraft(config, plan, generation, store, head, base, looked.sha, branch, approval)
+            return
+        }
+        if (approval) {
+            this.holdCopy('The copy path changed. Try again to check the latest files.')
             return
         }
         if (looked.kind === 'tip' && !(await this.isAncestor(looked.sha, head))) {
@@ -2718,7 +2837,8 @@ export class GithubSync {
         head: string,
         base: string | null,
         graft: string,
-        branch: string
+        branch: string,
+        approval?: MissingFileReview
     ): Promise<void> {
         const dir = store.dir
         const looked = await this.lookupTip(config, branch)
@@ -2795,6 +2915,8 @@ export class GithubSync {
         }
         const trees = new Map<string, IndexedTree>()
         let owned = await this.ownedPaths(config.repo, config.url, branch)
+        const reviewedBase = approval && (await this.latestCopy(config.repo, config.url, branch))
+        let confirmed = false
         let baseline = remoteTip
         let publishedBaseline = published
         let created = false
@@ -2806,6 +2928,22 @@ export class GithubSync {
             let clash: PathClash | null = null
             try {
                 clash = await this.clashPath(baseline, publishedBaseline, sha, owned, trees)
+                if (baseline === remoteTip && publishedBaseline && clash?.kind === 'missing') {
+                    const review = await this.reviewMissing(config, branch, remoteTip, publishedBaseline, head, sha, owned, trees)
+                    if (generation !== this.generation) return
+                    if (!review || review.reviewId !== approval?.reviewId) {
+                        this.holdCopy(this.overwriteMessage(config.repo, clash, true))
+                        this.recovery = review
+                        return
+                    }
+                    for (const file of review.keepDeleted) owned.delete(file)
+                    confirmed = true
+                    clash = null
+                }
+                if (approval && !confirmed) {
+                    this.holdCopy('The conflict changed. Try again to check the latest files.')
+                    return
+                }
             } catch {
                 this.holdCopy(this.notOurHistory(config.repo, true))
                 return
@@ -2835,6 +2973,11 @@ export class GithubSync {
         if (created) {
             this.state = 'copying'
             const acceptedBefore = await this.latestCopy(config.repo, config.url, branch)
+            if (approval && (!confirmed || acceptedBefore !== reviewedBase || (await this.refSha('refs/heads/main')) !== head)) {
+                this.holdCopy('Versions changed during review. Try again to check the latest files.')
+                return
+            }
+            if (generation !== this.generation) return
             await this.rememberPendingCopy(config.repo, config.url, branch, acceptedBefore, parent, owned)
             const result = await this.git(
                 ['push', '--porcelain', '--no-verify', config.url, `${parent}:refs/heads/${branch}`],
@@ -2899,6 +3042,7 @@ export class GithubSync {
 
     // Remembers a copy that needs the operator. Later reads must not clear it or try the copy again.
     private holdCopy(message: string): void {
+        this.recovery = undefined
         this.copyHold = message
         this.state = 'stopped'
         this.message = message

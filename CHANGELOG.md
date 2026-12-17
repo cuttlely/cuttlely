@@ -4,6 +4,14 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+-   Version History now shows a single warning when GitHub copying stops. Operators can review missing files previously copied by this server, restore them from queued versions or keep a flow deleted when it is gone on both sides. A changed review requires another check. Existing conflicting files remain protected.
+
+### Upgrade notes
+
+-   Upgrade the server and choose **Try again** in Version History to check a paused copy. Internal history keeps saving published versions independently. No migration is required.
+
 ## [2.5.1] - 2026-12-17
 
 ### Fixed

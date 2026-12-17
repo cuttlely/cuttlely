@@ -70,6 +70,8 @@ Node 20+ 및 Docker
 
 [10분 만에 시작하기](https://cuttlely.com/quickstart/) · [GitHub에서 스타 주기](https://github.com/cuttlely/cuttlely) · [이미 플로우가 있나요? 가져오세요](https://cuttlely.com/flowise/)
 
+**다음 릴리스** · **2.5.2에서는 운영자가 GitHub에서 사라진 파일을 검토할 수 있습니다.** 내부 버전 기록을 유지하면서 [플로 파일을 복구](./docs/how-to/versioning.md#review-missing-github-files)할 수 있습니다.
+
 **2.5.1에서는 CLI 로그인 시 연결된 Harness를 미리 확인합니다.** [코딩 에이전트를 연결](./docs/how-to/cli-coding-agents.md)하고 사용 가능한 프로젝트를 선택하세요.
 
 **2.5.0에서는 Studio 계정으로 CLI에 로그인할 수 있습니다.** [터미널을 연결](./docs/how-to/connect-cli.md)하고 워크스페이스와 프로젝트를 선택하세요. 기본값은 읽기 전용이며 필요한 경우 초안 편집을 허용할 수 있습니다.

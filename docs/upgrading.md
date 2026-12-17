@@ -6,6 +6,10 @@ Read the release's entry in the [changelog](../CHANGELOG.md) first. Anything you
 
 On the starting page after an in-place restart, liveness can already answer 200 while sign-in and `/api` still answer 503. Wait for startup to finish before signing in or calling the API.
 
+## Upgrading to 2.5.2
+
+Upgrade the server. No migration or new permissions are required. If GitHub copying stopped after a file disappeared, open **Version History** and choose **Try again**. [Review the missing files](./how-to/versioning.md#review-missing-github-files) before approving recovery. Upgrading alone does not approve any changes.
+
 ## Upgrading to 2.5.1
 
 Upgrade the server to get the corrected project picker. The 2.5.0 CLI remains compatible. No migration or access policy change is required.

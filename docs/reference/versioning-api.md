@@ -321,7 +321,9 @@ Cuttlely forgets the active repository connection. Nothing on GitHub changes. Th
 
 `POST /api/v1/flow-versions/github/push`
 
-No body. Copies at once, and answers when the copy is done or has failed. 409 `GitHub is not connected.` when there is no connection.
+With no body, check and copy now. A missing file still stops the copy. A stopped copy can include an optional `recovery` object with the GitHub and local commit IDs (`remote`, `local`), paths to restore (`restore`), retired paths (`keepDeleted`) and a `reviewId`.
+
+After explicit review, the owner with instance operator access can send `{"reviewId":"<64 lowercase hex characters>"}` to the same endpoint. The server computes the paths again. A malformed ID returns 400. A disconnected server or unavailable review returns 409. Check the returned status even on HTTP 200. A change to either tip can leave the copy stopped and require a fresh review. Ordinary retries never supply approval.
 
 ### List repositories
 

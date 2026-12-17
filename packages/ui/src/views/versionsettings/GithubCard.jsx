@@ -223,6 +223,8 @@ const GithubCard = ({ onStatus, initialStatus = null, initialStep = 'idle' }) =>
     const connected = Boolean(status?.connected)
     // Prod only reads the repository: new versions from Dev arrive there to promote.
     const reading = status?.role === 'read'
+    const needsAttention = status?.state === 'retrying' || status?.state === 'stopped'
+    const recovery = status?.state === 'stopped' && status.role === 'copy' && status.recovery
     const reviews = reading || Boolean(status?.promotes)
     const [incoming, setIncoming] = useState(null)
     useEffect(() => {
@@ -372,12 +374,12 @@ const GithubCard = ({ onStatus, initialStatus = null, initialStep = 'idle' }) =>
         }
     }
 
-    const syncNow = async () => {
+    const syncNow = async (reviewId) => {
         setBusy('sync')
         setError('')
         try {
             setStatus({ ...status, state: 'copying' })
-            const res = await flowVersionsApi.syncGithub()
+            const res = await flowVersionsApi.syncGithub(reviewId)
             setStatus(res.data)
         } catch (err) {
             setError(messageOf(err))
@@ -489,13 +491,72 @@ const GithubCard = ({ onStatus, initialStatus = null, initialStep = 'idle' }) =>
                                             )}
                                         </Typography>
                                         {status.branch && <Typography variant='caption'>Branch: {status.branch}</Typography>}
-                                        <Typography variant='body2' color='text.secondary'>
-                                            {(reading ? readLine(status, (iso) => timeAgo(iso)) : syncLine(status)) || status.message}
-                                        </Typography>
+                                        {!needsAttention && (
+                                            <Typography variant='body2' color='text.secondary'>
+                                                {(reading ? readLine(status, (iso) => timeAgo(iso)) : syncLine(status)) || status.message}
+                                            </Typography>
+                                        )}
                                     </Box>
                                 </Stack>
-                                {(status.state === 'retrying' || status.state === 'stopped') && (
-                                    <Alert severity={status.state === 'retrying' ? 'warning' : 'error'}>{status.message}</Alert>
+                                {recovery ? (
+                                    <Alert severity='warning' sx={{ '& .MuiAlert-message': { minWidth: 0 } }}>
+                                        <Stack spacing={1}>
+                                            <Typography variant='subtitle1'>GitHub is missing files from a previous copy</Typography>
+                                            <Typography variant='body2'>
+                                                This server continues to save published versions. Copying to GitHub is paused.
+                                            </Typography>
+                                            <Box
+                                                component='details'
+                                                key={recovery.reviewId}
+                                                sx={{ '& summary': { cursor: 'pointer', fontWeight: 600 }, overflowWrap: 'anywhere' }}
+                                            >
+                                                <summary>
+                                                    Review missing files ({recovery.restore.length + recovery.keepDeleted.length})
+                                                </summary>
+                                                <Typography variant='body2' sx={{ my: 1 }}>
+                                                    GitHub {recovery.remote.slice(0, 8)} · This server {recovery.local.slice(0, 8)}
+                                                </Typography>
+                                                {[
+                                                    ['Restore from queued versions', recovery.restore],
+                                                    ['Keep deleted on both sides', recovery.keepDeleted]
+                                                ].map(
+                                                    ([label, paths]) =>
+                                                        paths.length > 0 && (
+                                                            <Box key={label}>
+                                                                <strong>{label}</strong>
+                                                                <Box
+                                                                    component='ul'
+                                                                    sx={{ mt: 0.5, pl: 2.5, maxHeight: 210, overflowY: 'auto' }}
+                                                                >
+                                                                    {paths.map((path) => (
+                                                                        <li key={path}>
+                                                                            <code>{path}</code>
+                                                                        </li>
+                                                                    ))}
+                                                                </Box>
+                                                            </Box>
+                                                        )
+                                                )}
+                                                <Typography variant='body2'>
+                                                    Approve only if these changes are expected. All waiting versions will be copied in
+                                                    order, including later deletions. To resolve this yourself, restore the original files
+                                                    on GitHub and choose Try again.
+                                                </Typography>
+                                                <Button
+                                                    sx={{ mt: 1.5 }}
+                                                    variant='contained'
+                                                    disabled={Boolean(busy)}
+                                                    onClick={() => syncNow(recovery.reviewId)}
+                                                >
+                                                    Approve and resume copying
+                                                </Button>
+                                            </Box>
+                                        </Stack>
+                                    </Alert>
+                                ) : (
+                                    needsAttention && (
+                                        <Alert severity={status.state === 'retrying' ? 'warning' : 'error'}>{status.message}</Alert>
+                                    )
                                 )}
                                 <Typography variant='caption' color='text.secondary'>
                                     Signed in with the credential{' '}
@@ -544,7 +605,7 @@ const GithubCard = ({ onStatus, initialStatus = null, initialStep = 'idle' }) =>
                                             busy === 'sync' ? <CircularProgress size={16} color='inherit' /> : <IconRefresh size={18} />
                                         }
                                         disabled={Boolean(busy)}
-                                        onClick={syncNow}
+                                        onClick={() => syncNow()}
                                     >
                                         {status.state === 'retrying' || status.state === 'stopped'
                                             ? 'Try again'
