@@ -11,7 +11,7 @@
         }
     },
     "scripts": {
-        "build": "tsc && gulp",
+        "build": "tsc && node ../../scripts/copy-node-icons.mjs",
         "clean": "rimraf dist"
     },
     "dependencies": {
@@ -34,9 +34,7 @@
         "uuid": "^11.1.1"
     },
     "devDependencies": {
-        "@types/gulp": "4.0.9",
         "@types/object-hash": "^3.0.2",
-        "gulp": "^4.0.2",
         "rimraf": "^5.0.5",
         "typescript": "^5.4.5"
     }
