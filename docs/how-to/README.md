@@ -12,6 +12,7 @@ Build a Harness, Chatflow or Dashflow from JSON with the Cuttlely CLI. The [priv
 
 ## Cuttlely CLI
 
+-   [Use Claude Code, Codex or Grokbot](./cli-coding-agents.md). Try a local edit and connect to a workspace from your agent’s terminal.
 -   [Download the primer and validate your first project](./cli-primer.md).
 -   [Connect to your workspace](./connect-cli.md). Sign in through Studio on compatible builds. For 2.4.0, use a scoped key and verify one project.
 -   [Make a small edit and review the diff](./developer-cli.md#make-a-reviewable-change).

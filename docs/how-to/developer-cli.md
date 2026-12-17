@@ -1,16 +1,18 @@
 # Create and verify Studio projects from the CLI
 
+[Use Claude Code, Codex or Grokbot](./cli-coding-agents.md) with a copyable first task and a read-only workspace check.
+
 **Already have a server?** [Connect the CLI to your workspace](./connect-cli.md) and verify your first project before editing.
 
 [New to the CLI? Download the primer and try three projects locally.](./cli-primer.md)
 
-Use Node.js 20 or newer and the Cuttlely 2.4 CLI. Remote project commands need a matching server. The following Bash commands install the CLI in a temporary directory. Keep this shell open for the walkthrough.
+Use Node.js 20 or newer and the Cuttlely 2.5 CLI. Remote project commands need a matching server. The following Bash commands install the CLI in a temporary directory. Keep this shell open for the walkthrough.
 
 ```bash
 set -euo pipefail
 umask 077
 work=$(mktemp -d)
-npm install --prefix "$work/tools" --ignore-scripts --no-audit cuttlely@2.4.0
+npm install --prefix "$work/tools" --ignore-scripts --no-audit cuttlely@2.5.0
 export PATH="$work/tools/node_modules/.bin:$PATH"
 cuttlely capabilities
 ```

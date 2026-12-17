@@ -1,5 +1,7 @@
 # Your first Cuttlely CLI project
 
+[Use Claude Code, Codex or Grokbot](./cli-coding-agents.md) with a copyable first task and a read-only workspace check.
+
 [Download the CLI primer ZIP](https://cuttlely.com/downloads/cuttlely-cli-primer-2.5.0.zip) · Version 2.5.0
 
 Open the extracted folder in your editor. You can try the examples with Node.js 20 or later, without Docker, a server or a model key. The first `npx` command downloads the CLI from npm.
