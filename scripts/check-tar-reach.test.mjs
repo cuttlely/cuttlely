@@ -59,7 +59,7 @@ function lockfileV9({ version = '9.0', snapshots = null, importers = null } = {}
         'node-gyp@12.4.0': { dependencies: { tar: '7.5.24' } },
         'cmake-js@7.3.0': { dependencies: { tar: '7.5.24' } },
         '@mapbox/node-pre-gyp@1.0.11(encoding@0.1.13)': { dependencies: { tar: '7.5.24' } },
-        'grpc-tools@1.12.4(encoding@0.1.13)': { dependencies: { '@mapbox/node-pre-gyp': '1.0.11(encoding@0.1.13)' } },
+        'canvas@2.11.2(encoding@0.1.13)': { dependencies: { '@mapbox/node-pre-gyp': '1.0.11(encoding@0.1.13)' } },
         'couchbase@4.4.1': { dependencies: { 'cmake-js': '7.3.0' } },
         'faiss-node@0.5.1': { dependencies: { 'prebuild-install': '7.1.3' } }
     }
@@ -136,10 +136,10 @@ describe('tar reach helpers', () => {
     it('parses ignored-builds output from pnpm 10.33.4', () => {
         const names = parseIgnoredBuilds(`Automatically ignored builds during installation:
   esbuild
-  grpc-tools
+  canvas
   couchbase
 hint: To allow the execution of build scripts for a package, add its name to "pnpm.onlyBuiltDependencies"`)
-        assert.equal(names.has('grpc-tools'), true)
+        assert.equal(names.has('canvas'), true)
         assert.equal(names.has('couchbase'), true)
         assert.equal(names.has('esbuild'), true)
     })
@@ -182,7 +182,7 @@ describe('tar reach checks', () => {
                     'cmake-js@7.3.0': { dependencies: { tar: '7.5.24' } },
                     '@mapbox/node-pre-gyp@1.0.11': { dependencies: { tar: '7.5.24' } },
                     'left-pad@1.0.0': { dependencies: { tar: '7.5.24' } },
-                    'grpc-tools@1.12.4': { dependencies: { '@mapbox/node-pre-gyp': '1.0.11' } },
+                    'canvas@2.11.2': { dependencies: { '@mapbox/node-pre-gyp': '1.0.11' } },
                     'couchbase@4.4.1': { dependencies: { 'cmake-js': '7.3.0' } }
                 }
             })
@@ -237,7 +237,7 @@ describe('tar reach checks', () => {
                     'node-gyp@12.4.0': { dependencies: { tar: '7.5.24' } },
                     'cmake-js@7.3.0': { dependencies: { tar: '7.5.24' } },
                     '@mapbox/node-pre-gyp@1.0.11': { dependencies: { tar: '7.5.24' } },
-                    'grpc-tools@1.12.4': { dependencies: { '@mapbox/node-pre-gyp': '1.0.11' } },
+                    'canvas@2.11.2': { dependencies: { '@mapbox/node-pre-gyp': '1.0.11' } },
                     'couchbase@4.4.1': { dependencies: { 'cmake-js': '7.3.0' } }
                 }
             })
@@ -263,7 +263,7 @@ describe('tar reach checks', () => {
                     'node-gyp@13.2.0': { dependencies: { tar: '8.0.2' } },
                     'cmake-js@7.3.0': { dependencies: { tar: '8.0.2' } },
                     '@mapbox/node-pre-gyp@1.0.11': { dependencies: { tar: '8.0.2' } },
-                    'grpc-tools@1.12.4': { dependencies: { '@mapbox/node-pre-gyp': '1.0.11' } },
+                    'canvas@2.11.2': { dependencies: { '@mapbox/node-pre-gyp': '1.0.11' } },
                     'couchbase@4.4.1': { dependencies: { 'cmake-js': '7.3.0' } }
                 }
             })
@@ -279,7 +279,7 @@ describe('tar reach checks', () => {
                     'node-gyp@13.2.0': { dependencies: { tar: '7.5.24' } },
                     'cmake-js@7.3.0': { dependencies: { tar: '7.5.24' } },
                     '@mapbox/node-pre-gyp@1.0.11': { dependencies: { tar: '7.5.24' } },
-                    'grpc-tools@1.12.4': { dependencies: { '@mapbox/node-pre-gyp': '1.0.11' } },
+                    'canvas@2.11.2': { dependencies: { '@mapbox/node-pre-gyp': '1.0.11' } },
                     'couchbase@4.4.1': { dependencies: { 'cmake-js': '7.3.0' } }
                 }
             })
@@ -300,7 +300,7 @@ describe('tar reach checks', () => {
                     'node-gyp@12.4.0': { dependencies: { tar: '8.0.2' } },
                     'cmake-js@7.3.0': { dependencies: { tar: '8.0.2' } },
                     '@mapbox/node-pre-gyp@1.0.11': { dependencies: { tar: '8.0.2' } },
-                    'grpc-tools@1.12.4': { dependencies: { '@mapbox/node-pre-gyp': '1.0.11' } },
+                    'canvas@2.11.2': { dependencies: { '@mapbox/node-pre-gyp': '1.0.11' } },
                     'couchbase@4.4.1': { dependencies: { 'cmake-js': '7.3.0' } }
                 }
             })
@@ -309,15 +309,15 @@ describe('tar reach checks', () => {
         assert.equal(rules(failures).includes('G7'), true)
     })
 
-    it('G6 skips canvas when overrides pin it to "-" and still requires grpc-tools', () => {
+    it('G6 skips canvas when overrides pin it to "-" and still requires couchbase', () => {
         const baseline = structuredClone(BASELINE)
         const pkg = { pnpm: { overrides: { canvas: '-' } } }
         const missing = checkIgnoredBuilds(baseline, 'Automatically ignored builds during installation:\n  esbuild\n', pkg)
         assert.equal(
-            missing.some((f) => /grpc-tools/.test(f.detail)),
+            missing.some((f) => /couchbase/.test(f.detail)),
             true
         )
-        const ok = checkIgnoredBuilds(baseline, 'Automatically ignored builds during installation:\n  grpc-tools\n  couchbase\n', pkg)
+        const ok = checkIgnoredBuilds(baseline, 'Automatically ignored builds during installation:\n  couchbase\n', pkg)
         assert.deepEqual(ok, [])
     })
 
