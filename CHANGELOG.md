@@ -4,6 +4,18 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+-   CLI sign-in checks linked Harnesses before offering projects. Select all skips unavailable projects and lets you review the exclusions. If access changes, approval still checks the whole selection. You can correct a refused selection without losing the form.
+
+### Changed
+
+-   The homepage links directly to the [coding agent guide](https://cuttlely.com/docs/how-to/cli-coding-agents/) for Codex, Claude Code and Grokbot.
+
+### Upgrade notes
+
+-   Upgrade the server to update the browser approval screen. The 2.5.0 CLI remains compatible. No permission changes or database migration are needed.
+
 ## [2.5.0] - 2026-12-17
 
 ### Added

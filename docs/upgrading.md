@@ -6,6 +6,12 @@ Read the release's entry in the [changelog](../CHANGELOG.md) first. Anything you
 
 On the starting page after an in-place restart, liveness can already answer 200 while sign-in and `/api` still answer 503. Wait for startup to finish before signing in or calling the API.
 
+## Upgrading to 2.5.1
+
+Upgrade the server to get the corrected project picker. The 2.5.0 CLI remains compatible. No migration or access policy change is required.
+
+Start a new [CLI sign-in](./how-to/connect-cli.md). Review the workspace and any excluded projects. Approve only the projects you need, then check the selection with `cuttlely whoami` and end the session with `cuttlely logout`.
+
 ## Upgrading to 2.5.0
 
 Upgrade both the server and CLI for browser sign-in. Existing scoped keys continue to work. No database migration or settings change is required to keep using existing integrations.

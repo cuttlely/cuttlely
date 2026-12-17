@@ -25,7 +25,7 @@ const mockStore: any = {
         const matches = (where: any) => (row: any) => Object.entries(where).every(([key, value]) => value === row[key])
         return {
             findBy: async (where: any) => rows.filter(matches(where)),
-            find: async ({ where }: any) => rows.filter(matches(where)),
+            find: async ({ where, skip = 0, take = rows.length }: any) => rows.filter(matches(where)).slice(skip, skip + take),
             findOneBy: async (where: any) => rows.find(matches(where)),
             create: (object: any) => object,
             save: async (object: any) => {
@@ -206,6 +206,7 @@ it('rejects stale approvals, API-key actors, invalid inputs, other teams, excess
         .send({ accessPolicy: { service: CLI_SESSION_SERVICE } })
         .expect(400)
     mockMode = 'off'
+    expect((await request(app).get('/options').expect(503)).body.code).toBe('CLI_ENFORCEMENT_REQUIRED')
     await request(app).post('/approve').send(approval).expect(503)
     expect(mockRows.ApiKey || []).toHaveLength(0)
 })
@@ -291,3 +292,55 @@ it('pairs a terminal on loopback, remembers the team for whoami and revokes on l
         rmSync(home, { recursive: true, force: true })
     }
 }, 20000)
+
+it('offers only projects that can be approved together when a linked Harness is public', async () => {
+    mockPermissions = ['chatflows:view', 'dashflows:design']
+    mockRows.ChatFlow[1].isPublic = true
+    const { body } = await request(app).get('/options').expect(200)
+    expect(body.projects).toEqual([{ ...chat, name: 'Chat', canEdit: false }])
+    expect(body.unavailable).toEqual([{ kind: 'DASHFLOW', name: 'Board' }])
+    expect(JSON.stringify(body)).not.toContain(harness.id)
+    const projects = body.projects.map(({ kind, id }: any) => ({ kind, id }))
+    await request(app)
+        .post('/approve')
+        .send({ ...approval, projects })
+        .expect(200)
+    expect((await session()).body.projects).toEqual([{ ...chat, name: 'Chat' }])
+})
+it('checks nested references and dashboard visibility before selection without exposing dependency details', async () => {
+    mockPermissions = ['chatflows:view', 'dashflows:design']
+    mockRows.ChatFlow[0].flowData = JSON.stringify({ dependencies: ['Team'] })
+    mockRows.ChatFlow[1].flowData = JSON.stringify({ dependencies: ['hidden-name'] })
+    const { body } = await request(app).get('/options').expect(200)
+    expect(body.projects).toEqual([])
+    expect(body.unavailable).toHaveLength(3)
+    expect(JSON.stringify(body)).not.toContain('hidden-name')
+    mockRows.ChatFlow[1].flowData = '{}'
+    mockRows.boards[0].definition.visibility = 'private'
+    expect((await request(app).get('/options')).body.projects.map((p: any) => p.id)).toEqual([chat.id, harness.id])
+})
+it('rechecks every selection after listing and never approves a partial grant when a link changes', async () => {
+    mockPermissions = ['chatflows:view', 'dashflows:design']
+    const projects = (await request(app).get('/options')).body.projects.map(({ kind, id }: any) => ({ kind, id }))
+    expect(projects).toEqual([chat, harness, board])
+    mockRows.boards[0].definition.harness = 'Unavailable'
+    await request(app)
+        .post('/approve')
+        .send({ ...approval, projects })
+        .expect(403)
+    expect(mockRows.ApiKey || []).toHaveLength(0)
+    await request(app).post('/approve').send(approval).expect(200)
+})
+
+it('lists eligible projects across page boundaries without exposing canvas data', async () => {
+    for (let n = 0; n < 30; n++) {
+        mockRows.ChatFlow.push({
+            ...mockRows.ChatFlow[0],
+            id: n.toString().padStart(8, '0') + chat.id.slice(8),
+            flowData: '{"internal":"private-content"}'
+        })
+    }
+    const { body } = await request(app).get('/options').expect(200)
+    expect(new Set(body.projects.map((p: any) => p.id)).size).toBe(32)
+    expect(JSON.stringify(body)).not.toContain('private-content')
+})

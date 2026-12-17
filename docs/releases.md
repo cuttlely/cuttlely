@@ -1,5 +1,7 @@
 # Releases and support
 
+Version **2.5.1** fixes project selection in [CLI sign-in](./how-to/connect-cli.md). [Upgrade checks](./upgrading.md#upgrading-to-251).
+
 Version **2.5.0** adds [CLI sign-in through Studio](./how-to/connect-cli.md). Choose projects in your workspace, review their state and optionally save drafts. [Upgrade checks](./upgrading.md#upgrading-to-250).
 
 Version **2.4.0** introduces [CLI authoring for Harnesses, Chatflows and Dashflows](./how-to/developer-cli.md). Start offline, choose approved components and test a private draft. [Upgrade checks](./upgrading.md#upgrading-to-240).

@@ -22,7 +22,7 @@ export const cliBrowserOnly: RequestHandler = (req, res, next) => {
         req.get('x-request-from') !== 'internal' ||
         (site && site !== 'same-origin')
     ) {
-        res.status(403).json({ message: 'Sign in to Studio to approve a terminal.' })
+        res.status(403).json({ code: 'CLI_BROWSER_REQUIRED', message: 'Sign in to Studio to approve a terminal.' })
         return
     }
     if (req.method === 'POST') {
@@ -30,7 +30,7 @@ export const cliBrowserOnly: RequestHandler = (req, res, next) => {
         const origin = req.get('origin')
         const local = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/.test(host || '')
         if (!host || !req.is('application/json') || (origin !== 'https://' + host && !(local && origin === 'http://' + host))) {
-            res.status(403).json({ message: 'Open the approval page on the same server as Studio.' })
+            res.status(403).json({ code: 'CLI_ORIGIN_REQUIRED', message: 'Open the approval page on the same server as Studio.' })
             return
         }
     }
