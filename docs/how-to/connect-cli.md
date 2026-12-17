@@ -1,5 +1,7 @@
 # Connect the CLI to your workspace
 
+[Use Claude Code, Codex or Grokbot](./cli-coding-agents.md) with a copyable first task and a read-only workspace check.
+
 Use the CLI to check an existing Studio project. Reading its revision leaves the live project and any saved draft untouched.
 
 | Your situation                                                                       | Start here                                                            |

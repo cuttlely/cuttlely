@@ -13,6 +13,7 @@ Start with [Your first 10 minutes](../README.md#your-first-10-minutes) to get st
 
 ## Cuttlely CLI
 
+-   [Use Claude Code, Codex or Grokbot](./how-to/cli-coding-agents.md). Try a local edit and connect to a workspace from your agent’s terminal.
 -   [Connect the CLI to your workspace](./how-to/connect-cli.md). Verify access to an existing project in two read-only checks.
 -   [Start with the CLI primer](./how-to/cli-primer.md). Download three editable projects and validate them locally with your coding agent.
 -   [Create and verify Studio projects](./how-to/developer-cli.md). Discover approved components, create a private draft and test it before publication.
