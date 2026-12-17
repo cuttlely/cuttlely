@@ -1,0 +1,20 @@
+{
+    "version": "2.5.0",
+    "results": [
+        {
+            "kind": "HARNESS",
+            "nodes": 5,
+            "edges": 4
+        },
+        {
+            "kind": "CHATFLOW",
+            "nodes": 4,
+            "edges": 3
+        },
+        {
+            "kind": "DASHFLOW",
+            "cards": 4,
+            "format": "bound"
+        }
+    ]
+}

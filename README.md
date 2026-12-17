@@ -70,7 +70,9 @@ Node 20+ and Docker
 
 [Get started in 10 minutes](https://cuttlely.com/quickstart/) · [Star on GitHub](https://github.com/cuttlely/cuttlely) · [Already have flows? Bring them over](https://cuttlely.com/flowise/)
 
-**2.4.0 brings private Agentflows to the CLI.** Edit a static reply in Git, verify it with Anchor and publish the checked draft with a separate release key.
+**Upcoming** · **2.5.0 lets you sign in to the CLI with your Studio account.** [Connect your terminal](./docs/how-to/connect-cli.md), select a workspace and approve individual projects. Start with read access and allow draft edits when needed.
+
+**2.4.0 brings agent teams, chats and dashboards to the CLI.** [Try the CLI primer](./docs/how-to/cli-primer.md) to edit JSON, check your work locally and create a private draft with a scoped key.
 
 **2.3.1 shows full currency amounts in Grasp evidence.** Keep compact figures on cards and inspect the amount down to the cent. Choose **Display formatting** to adjust a field without running the query again.
 

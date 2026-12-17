@@ -702,7 +702,7 @@ function openBrowser(url) {
 }
 
 export async function main(argv, io = {}) {
-    if (isDeveloperCommand(argv[0])) return developerMain(argv, io, VERSION)
+    if (isDeveloperCommand(argv[0])) return developerMain(argv, { open: openBrowser, ...io }, VERSION)
     const out = io.out || ((line) => console.info(line))
     const err = io.err || ((line) => console.error(line))
     let opts

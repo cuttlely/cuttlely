@@ -14,7 +14,7 @@ import { hasAnyPermission } from '../../identity/rbac'
 import { accessData } from './data'
 import apikeyService, { validatePermissions } from '../apikey'
 import { referencedHarnessNames } from '../harnesses/apiAccess'
-import { mintCredential, rotateCredential } from './credentials'
+import { CLI_SESSION_SERVICE, mintCredential, rotateCredential } from './credentials'
 import {
     authoringConflict,
     creatorTarget,
@@ -69,6 +69,7 @@ export async function target(req: Request): Promise<ApiKey> {
     return row
 }
 async function assertTarget(req: Request, row: ApiKey, grants: ApiKeyResource[]): Promise<void> {
+    if (row.accessPolicy?.service === CLI_SESSION_SERVICE) throw new AppError(403, 'CLI sessions cannot be managed as access keys.')
     // Reauthorize the target, including its stored permissions, before editing or revoking it.
     const permitted = await hasAnyPermission(req, 'apikeys:grant-all')
     if (row.accessPolicy?.allResources && !permitted) throw new AppError(403, 'Managing a workspace-wide grant requires apikeys:grant-all.')
@@ -180,6 +181,7 @@ export const accessKeyOptions: RequestHandler = action(async (req) => {
 /** Preview explicit additions; only a subsequent, confirmed save grants access. */
 async function requirements(req: Request) {
     const policy = parsePolicy(req.body.accessPolicy)
+    if (policy.service.trim().toLowerCase() === CLI_SESSION_SERVICE) throw new AppError(400, 'Reserved service name.')
     const resources = parseGrants(req.body.resources)
     const permissions: string[] = Array.isArray(req.body.permissions) ? [...req.body.permissions] : []
     const available = await choices(req)
@@ -327,6 +329,7 @@ async function policyInput(req: Request, checkDependencies = true) {
     requireAccessRollout()
     const user = interactive(req)
     const policy = parsePolicy(req.body.accessPolicy)
+    if (policy.service.trim().toLowerCase() === CLI_SESSION_SERVICE) throw new AppError(400, 'Reserved service name.')
     const resources = parseGrants(req.body.resources)
     const available = await choices(req)
     if (policy.allResources && (!available.canGrantAll || req.body.confirmAllResources !== true))
@@ -381,7 +384,7 @@ export async function presentAccessKey(row: ApiKey) {
         usage: await data.getRepository(ApiKeyUsage).findBy({ principalId: row.id })
     }
 }
-async function audit(req: Request, key: ApiKey, event: string, detail: Record<string, unknown> = {}) {
+export async function audit(req: Request, key: ApiKey, event: string, detail: Record<string, unknown> = {}) {
     try {
         const data = await accessData()
         const workspace = await data.getRepository(Workspace).findOneBy({ id: key.workspaceId })
@@ -390,8 +393,8 @@ async function audit(req: Request, key: ApiKey, event: string, detail: Record<st
             type: 'api_key_change',
             organizationId: workspace.organizationId,
             workspaceId: key.workspaceId,
-            userId: req.user?.id || null,
-            actorId: req.user?.id || null,
+            userId: req.user?.id || key.ownerUserId || null,
+            actorId: req.user?.id || key.ownerUserId || null,
             summary: `Access key ${event}`,
             detail: { keyId: key.id, event, ...detail }
         })

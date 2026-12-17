@@ -1,3 +1,4 @@
+import { browserSession, readSession, sessionCommand, sessionProject } from './session.js'
 import { releaseCommand } from './release.js'
 import { anchorCommand } from './anchor.js'
 import { localCanvas, remoteCanvas } from './flow.js'
@@ -19,6 +20,9 @@ const remoteOptions = ['server', 'timeout']
 const commands = {
     capabilities: { local: true },
     'agent-guide': { local: true, flags: ['out'] },
+    login: { flags: ['no-browser'], required: ['server'] },
+    whoami: {},
+    logout: {},
     doctor: {},
     'project diagnose': { local: true, args: ['REPORT'] },
     'project repair': { local: true, args: ['FILE'], flags: ['report', 'patch', 'out', 'kind'], required: ['report', 'patch', 'out'] },
@@ -77,7 +81,7 @@ const commands = {
     'harness status': { args: ['NAME', 'RUN_ID'] },
     'harness result': { args: ['NAME', 'RUN_ID'], flags: ['wait'] }
 }
-const switches = new Set(['stream', 'wait', 'remote', 'draft', 'gate'])
+const switches = new Set(['no-browser', 'stream', 'wait', 'remote', 'draft', 'gate'])
 const definitions = Object.entries(commands).map(([name, spec]) => ({
     name,
     args: spec.args || [],
@@ -104,6 +108,9 @@ export const developerHelp = definitions
         ].join(' ')
     )
     .concat([
+        '  After browser login, omit --server for project state, discover, plan and apply.',
+        '  Use whoami to list your projects. For project state the ID can also be an exact, unique name.',
+        '  Use logout to revoke the saved session.',
         '  Remote options: --server URL, --timeout SECONDS. Reads CUTTLELY_URL and CUTTLELY_API_KEY.',
         '  --output text|json for these commands. Use --output ndjson with run --stream.'
     ])
@@ -112,7 +119,7 @@ export const isDeveloperCommand = (word) => definitions.some((d) => d.name.split
 const fail = (message) => {
     throw new CliError('usage', message)
 }
-function parse(argv) {
+function parse(argv, useSession) {
     const name = ['flow', 'harness', 'project'].includes(argv[0]) ? argv.slice(0, 2).join(' ') : argv[0]
     const def = definitions.find((d) => d.name === name)
     if (!def) fail('Unknown subcommand. See cuttlely --help.')
@@ -139,11 +146,12 @@ function parse(argv) {
         flags[key] = value
     }
     if (args.length !== def.args.length) fail('Expected: cuttlely ' + [name, ...def.args].join(' '))
-    for (const key of def.required) if (!flags[key]) fail('Missing --' + key)
+    for (const key of def.required) if (!flags[key] && !(useSession && sessionProject(name) && key === 'server')) fail('Missing --' + key)
     if (name === 'flow validate' && ((!flags.remote && (flags.server || flags.flow || flags.timeout)) || (flags.remote && !flags.flow)))
         fail('For server validation use --remote --flow ID.')
     const id = def.args[0] === 'ID' ? args[0] : flags.flow
-    if (id !== undefined && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)) fail('Use a flow UUID from Studio.')
+    if (id !== undefined && !(useSession && name === 'project state') && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))
+        fail('Use a flow UUID from Studio.')
     flags.output ??= 'text'
     if (!['text', 'json'].includes(flags.output) && !(flags.output === 'ndjson' && flags.stream))
         fail('Choose text or json, or ndjson with run --stream.')
@@ -203,7 +211,9 @@ async function execute(ctx) {
         const ping = await request('/ping', { auth: false })
         if ((await ctx.text(ping)).trim() !== 'pong') malformed()
         const { version } = await json(await request('/version', { auth: false }))
-        if (typeof version !== 'string' || !version || (await json(await request('/verify/apikey'))) !== 'OK') malformed()
+        if (typeof version !== 'string' || !version) malformed()
+        if (ctx.session) await readSession(ctx)
+        else if ((await json(await request('/verify/apikey'))) !== 'OK') malformed()
         return { server: ctx.origin, version, ready: true, bearerVerified: true, resourceAccess: 'unknown' }
     }
     if (['flow pull', 'flow plan', 'flow validate', 'flow apply'].includes(command)) return remoteCanvas(ctx)
@@ -230,7 +240,8 @@ async function execute(ctx) {
 
 export async function developerMain(argv, io, version) {
     const env = io.env || process.env
-    const key = env.CUTTLELY_API_KEY
+    let key = env.CUTTLELY_API_KEY
+    let session
     const out = io.out || console.info
     const err = io.err || console.error
     const controller = new AbortController()
@@ -244,7 +255,7 @@ export async function developerMain(argv, io, version) {
             ? 'ndjson'
             : 'text'
     try {
-        const parsed = parse(argv)
+        const parsed = parse(argv, !key)
         const { flags } = parsed
         command = parsed.command
         format = flags.output
@@ -256,7 +267,25 @@ export async function developerMain(argv, io, version) {
             timer = setTimeout(() => controller.abort('timeout'), Number(flags.timeout || 300) * 1000)
             const signal = controller.signal
             const sleep = (ms) => delay(ms, undefined, { signal })
-            const server = flags.server ?? env.CUTTLELY_URL
+            let server = flags.server ?? env.CUTTLELY_URL
+            if (command === 'login' && key)
+                fail('Unset CUTTLELY_API_KEY before signing in. An environment key takes precedence for project commands.')
+            if (sessionCommand(command) || (!key && (command === 'doctor' || sessionProject(command)))) {
+                session = await browserSession({
+                    ...parsed,
+                    io,
+                    server,
+                    err,
+                    sleep,
+                    remote: (token, origin = server) => createRemote({ server: origin, key: token, signal, sleep, fetch: io.fetch })
+                })
+                if (session.data) {
+                    render({ ok: true, command, data: session.data }, format, out, key)
+                    return 0
+                }
+                server = session.origin
+                key = session.key
+            }
             if (command === 'flow apply' && !server) fail('Select a server with --server or CUTTLELY_URL before applying a draft.')
             const remote = createRemote({ server: server ?? DEFAULT_SERVER, key, signal, sleep, fetch: io.fetch })
             const question =
@@ -265,6 +294,7 @@ export async function developerMain(argv, io, version) {
             data = await execute({
                 ...parsed,
                 ...remote,
+                session: Boolean(session),
                 cleanupRemote: (signal) => createRemote({ server: remote.origin, key, signal, fetch: io.fetch }),
                 signal,
                 sleep,
@@ -275,7 +305,15 @@ export async function developerMain(argv, io, version) {
         }
         render({ ok: true, command, data }, format, out, key)
         return 0
-    } catch (cause) {
+    } catch (error) {
+        const cause =
+            (session || command === 'whoami') && error?.code === 'authentication_failed'
+                ? new CliError(
+                      'authentication_failed',
+                      'Session no longer valid. Run cuttlely logout, then cuttlely login --server URL.',
+                      3
+                  )
+                : error
         return outputError({ command, cause, format, out, err, key, signal: controller.signal })
     } finally {
         clearTimeout(timer)
