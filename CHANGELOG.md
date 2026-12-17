@@ -4,6 +4,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-17
+
 ### Added
 
 -   Sign in to the CLI with your Studio account. Run `cuttlely login --server https://your-server.example`, choose a workspace and approve specific projects. Check access with `cuttlely whoami` and revoke it with `cuttlely logout`. Sessions last up to eight hours. Reading is the default. Saving drafts requires explicit approval and current team permissions.
@@ -1517,7 +1519,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.4.0...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.5.0...HEAD
+[2.5.0]: https://github.com/cuttlely/cuttlely/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/cuttlely/cuttlely/compare/v2.3.1...v2.4.0
 [2.3.1]: https://github.com/cuttlely/cuttlely/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/cuttlely/cuttlely/compare/v2.2.1...v2.3.0
