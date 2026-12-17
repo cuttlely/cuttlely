@@ -4,6 +4,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.5.2] - 2026-12-17
+
 ### Fixed
 
 -   Version History now shows a single warning when GitHub copying stops. Operators can review missing files previously copied by this server, restore them from queued versions or keep a flow deleted when it is gone on both sides. A changed review requires another check. Existing conflicting files remain protected.
@@ -1541,7 +1543,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.5.1...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.5.2...HEAD
+[2.5.2]: https://github.com/cuttlely/cuttlely/compare/v2.5.1...v2.5.2
 [2.5.1]: https://github.com/cuttlely/cuttlely/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/cuttlely/cuttlely/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/cuttlely/cuttlely/compare/v2.3.1...v2.4.0
