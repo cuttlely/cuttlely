@@ -224,11 +224,11 @@ pnpm install --frozen-lockfile
 pnpm verify --quick
 ```
 
-| Change                                                                                  | Local checks                                                             | Ready pull request                                                                             |
-| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| Only `website/`, `docs/`, `i18n/` or Markdown at the root or in `.projects/cuttlely/`   | Quick profile and focused site tests                                     | Quick profile on the head, merge lint, secret scan, site build, link checks and website tests  |
-| Changes outside those paths, mixed or uncertain changes                                 | Quick profile and focused tests                                          | Full head verification plus merge integration with PostgreSQL, ETL recovery and the CLI matrix |
-| CI or release logic                                                                     | Also run `node --test scripts/ci-gate.test.mjs scripts/release.test.mjs` | Review success and failure cases. Test publication only with explicit authorization            |
+| Change                                                                                | Local checks                                                             | Ready pull request                                                                             |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| Only `website/`, `docs/`, `i18n/` or Markdown at the root or in `.projects/cuttlely/` | Quick profile and focused site tests                                     | Quick profile on the head, merge lint, secret scan, site build, link checks and website tests  |
+| Changes outside those paths, mixed or uncertain changes                               | Quick profile and focused tests                                          | Full head verification plus merge integration with PostgreSQL, ETL recovery and the CLI matrix |
+| CI or release logic                                                                   | Also run `node --test scripts/ci-gate.test.mjs scripts/release.test.mjs` | Review success and failure cases. Test publication only with explicit authorization            |
 
 Both the proposed merge and the PR head must fit the quick profile. Website scripts, images and downloads count as website changes. A rename out of an application package still needs full CI.
 

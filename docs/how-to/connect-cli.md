@@ -2,11 +2,11 @@
 
 Use the CLI to check an existing Studio project. Reading its revision leaves the live project and any saved draft untouched.
 
-| Your situation | Start here |
-| --- | --- |
+| Your situation                                                                       | Start here                                                            |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
 | Your CLI lists `login` in `cuttlely --help` and the server supports browser approval | [Sign in with your Studio account](#sign-in-with-your-studio-account) |
-| You have Cuttlely 2.4.0, or you are setting up unattended automation | [Use a scoped project key](#use-a-scoped-project-key) |
-| You want to try examples without a server | [Download the primer](./cli-primer.md) |
+| You have Cuttlely 2.4.0, or you are setting up unattended automation                 | [Use a scoped project key](#use-a-scoped-project-key)                 |
+| You want to try examples without a server                                            | [Download the primer](./cli-primer.md)                                |
 
 ## Sign in with your Studio account
 
@@ -51,10 +51,10 @@ The published 2.4.0 CLI uses this method. You need Node.js 20 or later and a ter
 
 Open Studio, switch to your workspace and open the project. Take two values from your address bar.
 
-| If the address looks like this | Copy this part |
-| --- | --- |
-| `https://studio.example.com/harnesscanvas/12345678-1234-4000-8000-123456789abc` | Server → `https://studio.example.com` |
-| The same address | Project ID → `12345678-1234-4000-8000-123456789abc` |
+| If the address looks like this                                                  | Copy this part                                      |
+| ------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `https://studio.example.com/harnesscanvas/12345678-1234-4000-8000-123456789abc` | Server → `https://studio.example.com`               |
+| The same address                                                                | Project ID → `12345678-1234-4000-8000-123456789abc` |
 
 Use your own server and UUID. Leave off the canvas path, `/api/v1`, and any query string. Confirm the server name before providing a credential.
 
@@ -68,11 +68,11 @@ Already have a scoped project key? [Go to the terminal](#3-check-the-connection)
 4. Check **Allow server callers without an Origin header** for the terminal. Keep your team's IP restrictions and expiry policy.
 5. Choose **Add**, review any missing access and save the one-time secret in your secret manager. Keep it out of source files, chat, screenshots and command history.
 
-| Project | Kind for the terminal | Permissions and targets |
-| --- | --- | --- |
-| Private Harness | `HARNESS` | `chatflows:view` and the Harness itself |
-| Private Chatflow | `CHATFLOW` | `chatflows:view` and the Chatflow |
-| Team dashboard without a public link | `DASHFLOW` | `chatflows:view`, `dashflows:design` and the dashboard |
+| Project                              | Kind for the terminal | Permissions and targets                                |
+| ------------------------------------ | --------------------- | ------------------------------------------------------ |
+| Private Harness                      | `HARNESS`             | `chatflows:view` and the Harness itself                |
+| Private Chatflow                     | `CHATFLOW`            | `chatflows:view` and the Chatflow                      |
+| Team dashboard without a public link | `DASHFLOW`            | `chatflows:view`, `dashflows:design` and the dashboard |
 
 Select backing or nested Harnesses under **Harness references**. A reference allows the dependency. To inspect a Harness directly, select it under **Harnesses**.
 
@@ -107,13 +107,13 @@ unset CUTTLELY_API_KEY
 
 ## If a check fails
 
-| What you see | What to check |
-| --- | --- |
-| Missing `--server` or invalid URL | Use the HTTPS origin and include `--server "$CUTTLELY_URL"` in the project command. |
-| Sign-in page or unexpected response | Confirm that your network reaches this server and its API. Ask the operator whether a proxy is redirecting API requests. |
-| 401 or key rejected | Check the server, expiry and revocation. An npm token, provider key or Studio password cannot sign in to the project API. |
-| Doctor passes but the project returns 403 or 404 | Recheck workspace, project ID, kind, private status, exact grant, dependencies and the key owner's current permissions. |
-| Project access is missing or enforcement is off | Ask the instance operator to check the settings below before changing any access. |
+| What you see                                     | What to check                                                                                                             |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Missing `--server` or invalid URL                | Use the HTTPS origin and include `--server "$CUTTLELY_URL"` in the project command.                                       |
+| Sign-in page or unexpected response              | Confirm that your network reaches this server and its API. Ask the operator whether a proxy is redirecting API requests.  |
+| 401 or key rejected                              | Check the server, expiry and revocation. An npm token, provider key or Studio password cannot sign in to the project API. |
+| Doctor passes but the project returns 403 or 404 | Recheck workspace, project ID, kind, private status, exact grant, dependencies and the key owner's current permissions.   |
+| Project access is missing or enforcement is off  | Ask the instance operator to check the settings below before changing any access.                                         |
 
 ### For the instance operator
 

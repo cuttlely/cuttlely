@@ -47,10 +47,10 @@ Replace `City guide` with an exact Harness name from `whoami`. If two names matc
 
 Use the displayed ID for `project discover`, `project plan` and, with draft editing approved, `project apply`. The session remembers the server. Run `cuttlely logout` when finished or before switching workspaces. Use separate scoped keys for unattended automation, execution, creation, tests or publishing.
 
-| What you see | What to check |
-| --- | --- |
-| No browser opens | Open the terminal link yourself. Verify the origin before entering the code. |
-| The project is missing | Check the active workspace and approved projects in `cuttlely whoami`. Sign out and reconnect to change your selection. |
+| What you see                                                 | What to check                                                                                                                                    |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| No browser opens                                             | Open the terminal link yourself. Verify the origin before entering the code.                                                                     |
+| The project is missing                                       | Check the active workspace and approved projects in `cuttlely whoami`. Sign out and reconnect to change your selection.                          |
 | Your key works but a project command says `Missing --server` | Key-based access needs an explicit server origin and a project ID. Follow the [connection guide](https://cuttlely.com/docs/how-to/connect-cli/). |
 
 ## Prepare a local installation

@@ -32,7 +32,7 @@ function draw() {
 
 function show(index) {
     current = index
-    examples.forEach(({frame, caption, button}, i) => {
+    examples.forEach(({ frame, caption, button }, i) => {
         frame.hidden = i !== current
         caption.setAttribute('aria-hidden', String(i !== current))
         button.setAttribute('aria-pressed', String(i === current))
@@ -54,11 +54,14 @@ function sync() {
     if (running) timer = setInterval(tick, 48)
 }
 
-examples.forEach(({button}, i) => button.onclick = () => {
-    playing = false
-    sync()
-    show(i)
-})
+examples.forEach(
+    ({ button }, i) =>
+        (button.onclick = () => {
+            playing = false
+            sync()
+            show(i)
+        })
+)
 play.onclick = () => {
     playing = !playing
     if (playing && step === progress.max) show(current)
