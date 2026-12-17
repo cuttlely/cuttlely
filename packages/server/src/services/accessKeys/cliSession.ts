@@ -12,11 +12,11 @@ import { authenticateRequest, callerToken } from './authorization'
 import { bindCliCredential, CLI_SESSION_SERVICE, isCliToken } from './credentials'
 import { accessData } from './data'
 import { recheckOwner } from './draftWrite'
-import { AppError } from './errors'
+import { AccessKeyPolicyError, AccessKeyUnavailableError, AppError } from './errors'
 import { serial } from './limiter'
 import { audit } from './management'
 import { operationPermissions, parseGrants, parsePolicy, ResourceGrant } from './policy'
-import { cliProject } from './projects'
+import { checkCliTarget, cliProject, ProjectTarget } from './projects'
 import { requireAccessRollout } from './rollout'
 
 const duration = 8 * 60 * 60 * 1000
@@ -26,10 +26,18 @@ const handle =
     (req, res, next) => {
         res.setHeader('Cache-Control', 'no-store')
         void (async () => {
-            requireAccessRollout()
+            try {
+                requireAccessRollout()
+            } catch (error) {
+                if (!(error instanceof AppError) || error.statusCode !== 503) throw error
+                res.status(503).json({ code: 'CLI_ENFORCEMENT_REQUIRED', message: 'CLI sign-in requires access-key enforcement.' })
+                return
+            }
             return action(req, await accessData())
         })().then(
-            (result) => res.json(result),
+            (result) => {
+                if (!res.headersSent) res.json(result)
+            },
             (error) => next(error instanceof AppError ? error : new AppError(503, 'CLI session service unavailable.'))
         )
     }
@@ -51,29 +59,67 @@ export const cliOptions: RequestHandler = handle(async (req, data) => {
     const access = await resolveTeamAccess(userId, workspaceId)
     const has = (permission: string) => access.owner || access.permissions?.includes(permission) === true
     const projects: { id: string; kind: string; name: string; canEdit: boolean }[] = []
+    const unavailable: { kind: string; name: string }[] = []
+    // Only disclose labels already visible to this user. Never return a linked name, ID or server error.
+    async function offer(target: ProjectTarget, kind: string, name: string, canEdit: boolean) {
+        if (target.workspaceId !== workspaceId) return
+        const references = new Set<string>()
+        try {
+            await checkCliTarget(data, target, references)
+        } catch (error) {
+            if (!(error instanceof AccessKeyPolicyError || error instanceof AccessKeyUnavailableError)) throw error
+            unavailable.push({ kind, name })
+            return
+        }
+        if (references.size >= 500) unavailable.push({ kind, name })
+        else projects.push({ id: target.id, kind, name, canEdit })
+    }
     if (has('chatflows:view')) {
-        const flows = await data.getRepository(ChatFlow).find({
-            where: { workspaceId, apiAccessMode: 'private' },
-            select: { id: true, name: true, type: true, isPublic: true, cliUnpublished: true }
-        })
-        for (const flow of flows) {
-            if (!uuid.test(flow.id) || flow.isPublic || flow.cliUnpublished || (flow.type !== 'HARNESS' && flow.type !== 'CHATFLOW'))
-                continue
-            projects.push({ id: flow.id, kind: flow.type, name: flow.name, canEdit: has('chatflows:update') })
+        // Canvas JSON can be large. Keep only one page in memory and never send it to the browser.
+        const take = 25
+        for (let skip = 0; ; skip += take) {
+            const flows = await data.getRepository(ChatFlow).find({
+                where: { workspaceId, apiAccessMode: 'private' },
+                select: {
+                    id: true,
+                    name: true,
+                    type: true,
+                    isPublic: true,
+                    cliUnpublished: true,
+                    workspaceId: true,
+                    apiAccessMode: true,
+                    flowData: true
+                },
+                order: { id: 'ASC' },
+                take,
+                skip
+            })
+            for (const flow of flows) {
+                if (!uuid.test(flow.id) || flow.isPublic || flow.cliUnpublished || (flow.type !== 'HARNESS' && flow.type !== 'CHATFLOW'))
+                    continue
+                await offer(flow, flow.type, flow.name, has('chatflows:update'))
+            }
+            if (flows.length < take) break
         }
         if (has('dashflows:design') && dashFlowsEnabled()) {
             const { runtime } = await import('../dashflows')
             const store = (await runtime()).dashStore()
             for (const row of await store.list(workspaceId)) {
                 if (!uuid.test(row.id) || !row.definition?.harness || row.definition.harness.startsWith('upload:')) continue
-                if (row.published && (await store.get(row.id, workspaceId)).publicToken !== null) continue
-                projects.push({ id: row.id, kind: 'DASHFLOW', name: row.definition.title || row.id, canEdit: true })
+                const publicToken = row.published ? (await store.get(row.id, workspaceId)).publicToken : null
+                if (publicToken !== null) continue
+                await offer(
+                    { id: row.id, definition: row.definition, workspaceId, publicToken },
+                    'DASHFLOW',
+                    row.definition.title || row.id,
+                    true
+                )
             }
         }
     }
     const workspaces = req.user?.assignedWorkspaces?.map(({ id, name }) => ({ id, name })) || []
     if (!workspaces.some((w) => w.id === workspaceId)) workspaces.push({ id: workspaceId, name })
-    return { userId, userEmail: req.user?.email, workspaceId, workspaceName: name, workspaces, projects }
+    return { userId, userEmail: req.user?.email, workspaceId, workspaceName: name, workspaces, projects, unavailable }
 })
 
 function selection(req: Request) {

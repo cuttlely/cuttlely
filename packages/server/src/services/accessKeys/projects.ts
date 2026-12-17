@@ -187,6 +187,14 @@ export async function projectAdmission(data: DataSource, key: ApiKey, resource: 
 // It never accepts an independently selected dependency or a creator's unpublished shell.
 export async function cliProject(data: DataSource, workspaceId: string, resource: ResourceGrant, references: Set<string>) {
     const target = await currentTarget(data, workspaceId, resource)
+    await checkCliTarget(data, target, references)
+    return ('definition' in target ? target.definition.title : target.name) || target.id
+}
+
+// The picker can check a page of workspace-scoped candidates without reloading every canvas.
+// Approval and session use always reload the target and its dependencies independently.
+export async function checkCliTarget(data: DataSource, target: ProjectTarget, references: Set<string>) {
+    resourceFor(target)
     if (!('definition' in target) && target.cliUnpublished) throw new AccessKeyPolicyError('Choose an existing private project.')
     await resolveDependencies(
         target,
@@ -195,7 +203,6 @@ export async function cliProject(data: DataSource, workspaceId: string, resource
         },
         data
     )
-    return ('definition' in target ? target.definition.title : target.name) || target.id
 }
 
 function transactionSource(manager: EntityManager): DataSource {

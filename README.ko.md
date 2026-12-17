@@ -70,6 +70,8 @@ Node 20+ 및 Docker
 
 [10분 만에 시작하기](https://cuttlely.com/quickstart/) · [GitHub에서 스타 주기](https://github.com/cuttlely/cuttlely) · [이미 플로우가 있나요? 가져오세요](https://cuttlely.com/flowise/)
 
+**다음 릴리스** · **2.5.1에서는 CLI 로그인 시 연결된 Harness를 미리 확인합니다.** [코딩 에이전트를 연결](./docs/how-to/cli-coding-agents.md)하고 사용 가능한 프로젝트를 선택하세요.
+
 **2.5.0에서는 Studio 계정으로 CLI에 로그인할 수 있습니다.** [터미널을 연결](./docs/how-to/connect-cli.md)하고 워크스페이스와 프로젝트를 선택하세요. 기본값은 읽기 전용이며 필요한 경우 초안 편집을 허용할 수 있습니다.
 
 **2.4.0에서는 CLI로 에이전트 팀, 채팅, 대시보드를 만들 수 있습니다.** [CLI 시작 가이드](./docs/how-to/cli-primer.md)를 따라 JSON을 편집하고 로컬에서 검증한 다음, 권한 범위가 제한된 키로 비공개 초안을 만드세요.

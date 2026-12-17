@@ -20,7 +20,7 @@ cuttlely login --server https://studio.example.com
 
 1. A browser opens. Sign in normally, including any single sign-on or second factor your organization requires. On a remote machine, use `--no-browser` and open the terminal link yourself.
 2. Check your account and workspace. Switching workspace here also changes your active workspace in Studio.
-3. Pick one private project to try. Leave **Allow draft edits** off for your first check.
+3. Pick one private project to try. Leave **Allow draft edits** off for your first check. For a larger selection, **Select all eligible projects** skips projects that fail the access checks. Expand **Unavailable for CLI access** to review them. Each linked Harness must also be private and available in this workspace.
 4. Enter the pairing code shown in **your own terminal**, then choose **Connect CLI**. Keep the link and code private. Wait for confirmation in the terminal.
 
 ![The Connect your terminal screen with the City guide Chatflow selected for read-only access in a sample workspace.](../images/cli/connect-terminal.png)

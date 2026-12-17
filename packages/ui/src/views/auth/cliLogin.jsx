@@ -16,8 +16,12 @@ function unavailable(error) {
     if (status === 409)
         return 'This pairing was already used or your workspace changed. Run cuttlely login again and review the new request.'
     if (status === 400) return 'Check the pairing code and select fewer projects. Their linked Harnesses also count toward the limit.'
-    if (status === 403 || status === 503)
-        return 'Ask your operator to check project access and confirm access-key enforcement is On for this server.'
+    if (status === 403 && error.response?.data?.code === 'CLI_ORIGIN_REQUIRED')
+        return 'Open the terminal link on the same address as Studio. If that address matches, ask the operator to check the proxy host.'
+    if (status === 403) return 'Check that you are signed in to Studio on this server and have access to this workspace.'
+    if (status === 503 && error.response?.data?.code === 'CLI_ENFORCEMENT_REQUIRED')
+        return 'Ask your operator to check access-key enforcement on this server.'
+    if (status === 503) return 'CLI sign-in is temporarily unavailable. Try again shortly.'
     if (status === 401) return 'Sign in again, then reopen the link from your terminal.'
     if (status === 404) return 'This server may need an update. Ask your operator to check that it supports CLI sign-in.'
     return 'Could not load your projects. Check your connection and try again.'
@@ -35,6 +39,7 @@ function Approval({ client, workspaceSwitchSuccess, Logo }) {
     const challenge = cliChallenge(location.search)
     const [options, setOptions] = useState(null)
     const [error, setError] = useState('')
+    const [refusal, setRefusal] = useState('')
     const [attempt, setAttempt] = useState(0)
     const [done, setDone] = useState(null)
     const [selected, setSelected] = useState(new Set())
@@ -73,6 +78,7 @@ function Approval({ client, workspaceSwitchSuccess, Logo }) {
     const ready = !busy && validCode && chosen.length > 0 && chosen.length <= limit && (!edit || canEdit)
 
     function select(items, checked) {
+        setRefusal('')
         const next = new Set(selected)
         for (const item of items) {
             if (checked) next.add(keyOf(item))
@@ -107,6 +113,7 @@ function Approval({ client, workspaceSwitchSuccess, Logo }) {
         if (!ready || !valid || !options || done) return
         setBusy(true)
         setError('')
+        setRefusal('')
         setCode('')
         try {
             const { data } = await client.post(
@@ -123,9 +130,18 @@ function Approval({ client, workspaceSwitchSuccess, Logo }) {
             if (data?.workspaceId !== options.workspaceId || !Number.isFinite(Date.parse(data.expiresAt))) throw new Error()
             setDone(data)
         } catch (err) {
+            const status = err.response?.status
+            if (status === 400 || (status === 403 && !err.response?.data?.code)) {
+                setRefusal(
+                    status === 400
+                        ? unavailable(err)
+                        : 'Could not approve this selection. Check your permissions or choose fewer projects, then enter the code again.'
+                )
+                return
+            }
             setOptions(null)
             setError(
-                [400, 401, 403, 409].includes(err.response?.status)
+                [401, 403, 409].includes(status) || err.response?.data?.code === 'CLI_ENFORCEMENT_REQUIRED'
                     ? unavailable(err)
                     : 'Could not confirm approval. Check your terminal before starting a new sign-in with cuttlely login.'
             )
@@ -199,6 +215,26 @@ function Approval({ client, workspaceSwitchSuccess, Logo }) {
                                 <Typography variant='h4'>{options.workspaceName}</Typography>
                             )}
                         </Box>
+                        {options.unavailable?.length > 0 && (
+                            <Alert severity='info'>
+                                <details>
+                                    <summary style={{ cursor: 'pointer' }}>
+                                        Unavailable for CLI access ({options.unavailable.length})
+                                    </summary>
+                                    <Typography variant='body2' sx={{ my: 1 }}>
+                                        These projects are excluded from Select all. Ask the owner to check project privacy and linked
+                                        Harnesses.
+                                    </Typography>
+                                    <Box component='ul' sx={{ m: 0, pl: 2, maxHeight: 130, overflowY: 'auto', overflowWrap: 'anywhere' }}>
+                                        {options.unavailable.map((p, i) => (
+                                            <li key={i}>
+                                                {p.name} · {kinds[p.kind]}
+                                            </li>
+                                        ))}
+                                    </Box>
+                                </details>
+                            </Alert>
+                        )}
                         {!projects.length ? (
                             <Alert severity='info'>
                                 No eligible projects in this workspace. Choose another workspace or ask the owner for access to a private
@@ -238,7 +274,7 @@ function Approval({ client, workspaceSwitchSuccess, Logo }) {
                                                 onChange={(e) => select(visible, e.target.checked)}
                                             />
                                         }
-                                        label={filter ? 'Select all matches' : 'Select all projects'}
+                                        label={filter ? 'Select all matches' : 'Select all eligible projects'}
                                     />
                                     <Stack
                                         role='group'
@@ -302,6 +338,7 @@ function Approval({ client, workspaceSwitchSuccess, Logo }) {
                                 <Alert severity='warning'>
                                     Only enter a code from a sign-in you started in your own terminal. Never use a code someone sent you.
                                 </Alert>
+                                {refusal && <Alert severity='error'>{refusal}</Alert>}
                                 <TextField
                                     label='Pairing code'
                                     error={code.length >= 8 && !validCode}

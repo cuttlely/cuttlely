@@ -70,6 +70,8 @@ Node 20+ と Docker
 
 [10 分で始める](https://cuttlely.com/quickstart/) · [GitHub でスターを付ける](https://github.com/cuttlely/cuttlely) · [フローをお持ちですか？持ち込めます](https://cuttlely.com/flowise/)
 
+**次回** · **2.5.1 では CLI サインイン時に関連する Harness を事前に確認します。** [コーディングエージェントを接続](./docs/how-to/cli-coding-agents.md)し、利用可能なプロジェクトを選択します。
+
 **2.5.0 では Studio アカウントで CLI にサインインできます。** [ターミナルを接続](./docs/how-to/connect-cli.md)し、ワークスペースとプロジェクトを選択します。既定は読み取り専用で、必要に応じて下書きの編集を許可できます。
 
 **2.4.0 では、CLI でエージェントチーム、チャット、ダッシュボードを作成できます。** [CLI 入門ガイド](./docs/how-to/cli-primer.md)に沿って JSON を編集し、ローカルで検証してから、権限を限定したキーで非公開の下書きを作成できます。
