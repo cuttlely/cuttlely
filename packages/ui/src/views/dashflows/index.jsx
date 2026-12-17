@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import DisplaySettings from './DisplaySettings'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as Router from 'react-router-dom'
 import { useSelector } from 'react-redux'
 import ReactFlow, { Background, Controls } from 'reactflow'
@@ -43,6 +44,7 @@ import { useWorkspaceUi } from '@/views/workspace-ui/preference'
 import './dashflows.css'
 import './studio.css'
 import VisualStudio from './VisualStudio'
+import { DASHFLOW_QUERY_TIMEOUT_MS } from './requestLimits'
 import BusinessView from './BusinessView'
 import ReviewThread from './ReviewThread'
 import ResizeHandle from './ResizeHandle'
@@ -59,6 +61,7 @@ import DashboardLaunch from './DashboardLaunch'
 import AssistedDashboard, { CardSample } from './AssistedDashboard'
 import GuidedCard, { chartLabels } from './GuidedCard'
 import LayoutImport from './LayoutImport'
+import DashboardJson from './DashboardJson'
 import PublishedDashboards from './PublishedDashboards'
 import ReaderScopes from './ReaderScopes'
 import PeriodComparison from './PeriodComparison'
@@ -71,7 +74,7 @@ import { RANGE_OPTIONS, rangeDates } from './ranges'
 import { filterCardSnapshot, selectPipelineView } from './cachedViews'
 import RefreshStatus, { SaveStatus } from './RefreshStatus'
 import { createDraft, saveExisting } from './draftSave'
-import { compactMoney, formatValue } from './presentation'
+import { displayValue, formatValue, reportTable, withUnits } from './presentation'
 export { default as SourceTable } from './SourceTable'
 import Chart from './Charts'
 import GroupedChart from './GroupedChart'
@@ -134,12 +137,14 @@ const cardTypes = {
 }
 
 export function DashboardCard({ data }) {
-    const { card, snapshot, inspect, remove, edit } = data
+    const { snapshot, inspect, remove, edit } = data
+    const card = useMemo(() => withUnits(data.card, snapshot), [data.card, snapshot])
     const element = useRef(null)
     useEffect(() => {
         if (data.sample && !element.current?.closest('.react-flow')) element.current?.scrollIntoView?.({ block: 'center' })
     }, [data.sample])
-    const rows = snapshot?.rows || []
+    const report = useMemo(() => (data.displayOnly ? null : reportTable(card, snapshot)), [card, snapshot, data.displayOnly])
+    const rows = report?.rows || snapshot?.rows || []
     const [resizing, setResizing] = useState(null)
     const dimensions = (data.resize && resizing) || card
     const custom = dimensions.width !== undefined
@@ -168,7 +173,11 @@ export function DashboardCard({ data }) {
                         </button>
                     )}
                     {edit && (
-                        <button className='nodrag df-edit' aria-label={`Filters and settings for ${card.title}`} onClick={() => edit(card)}>
+                        <button
+                            className='nodrag df-edit'
+                            aria-label={`Filters and settings for ${card.title}`}
+                            onClick={() => edit(data.card)}
+                        >
                             <IconSettings size={15} aria-hidden='true' />
                         </button>
                     )}
@@ -181,10 +190,11 @@ export function DashboardCard({ data }) {
                 <h3>{card.title}</h3>
                 {card.scope && <p className='df-scope'>{card.scope}</p>}
                 {card.comparison && rows.length === 2 && snapshot?.source?.periodChange != null && (
-                    <p>
-                        Change from earlier period ·{' '}
-                        {compactMoney(snapshot.source.periodChange, card.valueField) ??
-                            formatValue(snapshot.source.periodChange, card.valueField)}
+                    <p>Change from earlier period · {displayValue(snapshot.source.periodChange, card.valueField, card)}</p>
+                )}
+                {report && rows.length > 10 && (
+                    <p className='df-selection'>
+                        Showing 10 of {formatValue(rows.length)} report rows · Inspect evidence to search all rows
                     </p>
                 )}
                 {snapshot?.source?.selection && (
@@ -212,8 +222,7 @@ export function DashboardCard({ data }) {
                             aria-label={`View evidence for ${card.title}`}
                         >
                             <span data-exact-value={cell(rows[0][card.valueField])}>
-                                {compactMoney(rows[0][card.valueField], card.valueField) ??
-                                    formatValue(rows[0][card.valueField], card.valueField)}
+                                {displayValue(rows[0][card.valueField], card.valueField, card, false, rows[0])}
                             </span>
                         </button>
                     </ExecutiveTooltip>
@@ -232,7 +241,7 @@ export function DashboardCard({ data }) {
                     <Chart card={card} rows={rows} snapshot={snapshot} inspect={(index) => inspect(card, snapshot, index)} />
                 )}
                 {edit && card.review && (
-                    <Button className='nodrag' onClick={() => edit(card)}>
+                    <Button className='nodrag' onClick={() => edit(data.card)}>
                         {card.review.messages.length} review comments · {card.review.resolved ? 'Resolved' : 'Open'}
                     </Button>
                 )}
@@ -382,6 +391,8 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const [fileOpen, setFileOpen] = useState(false)
     const fileBoard = definition.harness?.startsWith('upload:')
     const [importingLayout, setImportingLayout] = useState(false)
+    const [editingJson, setEditingJson] = useState(false)
+    const openJson = !visual && new URLSearchParams(window.location.search).has('json')
     const [history, setHistory] = useState(null)
     const [evidence, setEvidence] = useState(null)
     const [flow, setFlow] = useState(null)
@@ -517,6 +528,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
         setSamples(new Map())
         setAssisted(false)
         setImportingLayout(false)
+        setEditingJson(false)
         setLoadOnSave(false)
         setDirty(false)
         setError('')
@@ -532,6 +544,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                         const openRefresh = data.can ? data.can.refresh : designer
                         if (
                             openRefresh &&
+                            !openJson &&
                             !published &&
                             !publicToken &&
                             data.definition.refreshOnOpenSeconds &&
@@ -570,6 +583,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                             }
                         }
                         setHarnesses(teams.data.filter((h) => !h.incomplete && !h.orphaned))
+                        if (designer && openJson) setEditingJson(true)
                     }
                 }
             } catch (e) {
@@ -582,7 +596,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
         return () => {
             active = false
         }
-    }, [id, published, workspaceId, publicToken, user, designer, opensPersonal, adopt])
+    }, [id, published, workspaceId, publicToken, user, designer, opensPersonal, adopt, openJson])
     useEffect(
         () => () => {
             saveAbort.current?.abort()
@@ -957,6 +971,20 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                 Opening Dashflows…
             </main>
         )
+    const fileDialog = !id && editable && fileOpen && (
+        <FileDashboard
+            initial={fileOpen.question}
+            key={JSON.stringify([workspaceId, user])}
+            harnesses={harnesses}
+            client={client}
+            onClose={() => setFileOpen(false)}
+            onSave={async (draft) => {
+                if (drafts.backup) throw new Error('Recover or discard your backed-up draft before saving a new dashboard.')
+                await save(draft, true)
+                setFileOpen(false)
+            }}
+        />
+    )
     if (
         !fileBoard &&
         ((record?.publicMode === 'display' && publicLink) ||
@@ -964,30 +992,35 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                 (published
                     ? record?.definition?.layout === 'canvas'
                     : editable &&
+                      !dirty &&
                       (!id || (record && (definition.layout === 'canvas' || new URLSearchParams(window.location.search).has('visual')))) &&
                       !error)))
     )
         return (
-            <VisualStudio
-                client={client}
-                initial={record}
-                definition={definition}
-                sources={harnesses}
-                Card={DashboardCard}
-                {...{
-                    user,
-                    workspaceId,
-                    dashboards,
-                    intent,
-                    canPublish: id ? !!caps?.publish : canPublish,
-                    canShare: id ? !!caps?.publicShare : canShare,
-                    published,
-                    publicLink
-                }}
-                authorSql={canPrepare}
-                manage={hasPermission('dashflows:manage')}
-                canRun={hasPermission('chatflows:create,chatflows:update,agentflows:create')}
-            />
+            <>
+                <VisualStudio
+                    onFile={!id && !drafts.backup ? (question) => setFileOpen({ question }) : undefined}
+                    client={client}
+                    initial={record}
+                    definition={definition}
+                    sources={harnesses}
+                    Card={DashboardCard}
+                    {...{
+                        user,
+                        workspaceId,
+                        dashboards,
+                        intent,
+                        canPublish: id ? !!caps?.publish : canPublish,
+                        canShare: id ? !!caps?.publicShare : canShare,
+                        published,
+                        publicLink
+                    }}
+                    authorSql={canPrepare}
+                    manage={hasPermission('dashflows:manage')}
+                    canRun={hasPermission('chatflows:create,chatflows:update,agentflows:create')}
+                />
+                {fileDialog}
+            </>
         )
     const launch = !id && editable && !building && !definition.cards.length && !dirty
     const suggestedHarness = definition.harness || (harnesses.length === 1 ? harnesses[0].name : '')
@@ -1261,6 +1294,14 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                         Import layout
                     </MenuItem>
                 )}
+                {editable && !fileBoard && (
+                    <MenuItem
+                        disabled={!loaded || busy || Boolean(record?.refreshing || drafts.backup || conflict || (id && !record))}
+                        onClick={() => setEditingJson(true)}
+                    >
+                        Edit dashboard JSON
+                    </MenuItem>
+                )}
                 {editable && id && (
                     <MenuItem disabled={busy || dirty || !record} onClick={() => run(exportLayout)}>
                         Export layout (JSON)
@@ -1357,7 +1398,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     catalog={async (name, signal) =>
                         (await client.get('/dashflows/sources/' + encodeURIComponent(name), { signal, timeout: 30000 })).data.sources
                     }
-                    preview={(body, signal) => client.post('/dashflows/proposal', body, { signal, timeout: 240000 })}
+                    preview={(body, signal) => client.post('/dashflows/proposal', body, { signal, timeout: DASHFLOW_QUERY_TIMEOUT_MS })}
                     prepare={
                         canPrepare
                             ? (q) => {
@@ -2199,20 +2240,36 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     <Button onClick={() => setHistory(null)}>Close</Button>
                 </DialogActions>
             </Dialog>
-            {launch && fileOpen && (
-                <FileDashboard
-                    initial={fileOpen.question}
-                    key={JSON.stringify([workspaceId, user])}
-                    harnesses={harnesses}
-                    client={client}
-                    onClose={() => setFileOpen(false)}
-                    onSave={async (draft) => {
-                        if (drafts.backup) throw new Error('Recover or discard your backed-up draft before saving a new dashboard.')
-                        await save(draft, true)
-                        setFileOpen(false)
-                    }}
-                />
-            )}
+            {launch && fileDialog}
+            {editingJson &&
+                editable &&
+                !fileBoard &&
+                !busy &&
+                !drafts.backup &&
+                !conflict &&
+                !record?.refreshing &&
+                (!id || record?.id === id) && (
+                    <DashboardJson
+                        key={JSON.stringify([workspaceId, user, id, record?.revision])}
+                        client={client}
+                        harnesses={harnesses}
+                        definition={definition}
+                        existing={Boolean(id)}
+                        download={downloadFile}
+                        onClose={() => setEditingJson(false)}
+                        onApply={(next) => {
+                            drafts.remember()
+                            restore(next)
+                            setSamples(new Map())
+                            setPage(PAGE)
+                            setLoadOnSave(false)
+                            setBuilding(true)
+                            setEditingJson(false)
+                            setError('')
+                            setNotice('JSON applied to this tab. Review your cards, then choose Save draft or Undo.')
+                        }}
+                    />
+                )}
             {importingLayout && editable && (
                 <LayoutImport
                     client={client}
@@ -2425,6 +2482,8 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                     setEditor({
                                         ...editor,
                                         source: e.target.value,
+                                        formats: undefined,
+                                        unitHint: undefined,
                                         comparison: undefined,
                                         lookup: undefined,
                                         paramsText: '{}',
@@ -2629,6 +2688,12 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                         ))}
                                 </TextField>
                             )}
+                            <DisplaySettings
+                                card={editor}
+                                snapshot={preview}
+                                columns={outputSource?.columns?.map((c) => c.name)}
+                                onChange={(formats) => setEditor({ ...editor, formats })}
+                            />
                             {preview && (
                                 <section>
                                     <h3>Dataset preview</h3>
@@ -2636,7 +2701,12 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                         {preview.rows.length} of {preview.count} rows · {preview.source}
                                         {preview.observation ? ' · source data through ' + date(preview.observation.last) : ''}
                                     </p>
-                                    <SourceTable rows={preview.rows} selectedColumns={editor.columns} limit={20} />
+                                    <SourceTable
+                                        card={withUnits(editor, preview)}
+                                        rows={preview.rows}
+                                        selectedColumns={editor.columns}
+                                        limit={20}
+                                    />
                                 </section>
                             )}
                             {error && <Alert severity='error'>{error}</Alert>}

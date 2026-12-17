@@ -157,3 +157,11 @@ describe('runtime admission', () => {
         expect(() => assertRuntimeAvailable()).not.toThrow()
     })
 })
+
+test('unpublished Agentflows are unavailable even with a healthy runtime and override flags', () => {
+    const flow = { type: 'AGENTFLOW', cliUnpublished: true, flowData: '{"nodes":[],"edges":[]}' }
+    expect(() => assertFlowRuntimeAvailable(flow, { isInternal: true, evaluation: true, replay: true, cliUnpublished: false })).toThrow(
+        /first verified CLI publish/
+    )
+    expect(() => assertFlowRuntimeAvailable({ ...flow, cliUnpublished: false })).not.toThrow()
+})

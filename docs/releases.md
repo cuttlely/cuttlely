@@ -1,5 +1,15 @@
 # Releases and support
 
+Version **2.5.2** adds [review and recovery for missing GitHub copies](./how-to/versioning.md#review-missing-github-files). [Upgrade checks](./upgrading.md#upgrading-to-252).
+
+Version **2.5.1** fixes project selection in [CLI sign-in](./how-to/connect-cli.md). [Upgrade checks](./upgrading.md#upgrading-to-251).
+
+Version **2.5.0** adds [CLI sign-in through Studio](./how-to/connect-cli.md). Choose projects in your workspace, review their state and optionally save drafts. [Upgrade checks](./upgrading.md#upgrading-to-250).
+
+Version **2.4.0** introduces [CLI authoring for Harnesses, Chatflows and Dashflows](./how-to/developer-cli.md). Start offline, choose approved components and test a private draft. [Upgrade checks](./upgrading.md#upgrading-to-240).
+
+Version **2.3.0** adds guided sales reviews, meeting briefs and an optional workspace model for Grasp. [Try a renewal review](./how-to/dashflows-tutorials.md#lead-a-renewal-review) · [Upgrade checks](./upgrading.md#upgrading-to-230).
+
 Version **2.2.1** fixes the Grasp evidence drawer in the visual canvas and keeps the component library clear of cards when the screen narrows. [Upgrade checks](./upgrading.md#upgrading-to-221).
 
 Version **2.2.0** introduces the [visual dashboard canvas](./how-to/dashflows.md#design-on-the-canvas), workspace source defaults, private autosave, Reading view and [snapshot audiences](./how-to/dashflows.md#sharing-a-snapshot).

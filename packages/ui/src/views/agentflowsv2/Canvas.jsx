@@ -21,6 +21,7 @@ import { useTheme } from '@mui/material/styles'
 
 // project imports
 import CanvasNode from './AgentFlowNode'
+import CliDraftPreview, { isCliDraftPreview } from './CliDraftPreview'
 import IterationNode from './IterationNode'
 import AgentFlowEdge from './AgentFlowEdge'
 import ConnectionLine from './ConnectionLine'
@@ -153,7 +154,10 @@ const AgentflowCanvas = () => {
         openRequestSignalFor: openRequest.signalFor,
         routeKey: saveQueueRouteKey
     })
-    const canvasBlocked = canvasLoadBlocked(routeFlowId, draftStatusLoad)
+    const getSpecificChatflowApi = useApi(chatflowsApi.getSpecificChatflow, { currentOnly: true })
+    const cliPreview = isCliDraftPreview(routeFlowId, getSpecificChatflowApi.data)
+    const loadingCanvas = canvasLoadBlocked(routeFlowId, draftStatusLoad)
+    const canvasBlocked = loadingCanvas || cliPreview
     const setDraftStatus = (status) => {
         draftStatusRef.current = status
         setDraftStatusState(status)
@@ -224,7 +228,6 @@ const AgentflowCanvas = () => {
 
     const getNodesApi = useApi(nodesApi.getAllNodes)
     const [duplicateSourceId, setDuplicateSourceId] = useState('')
-    const getSpecificChatflowApi = useApi(chatflowsApi.getSpecificChatflow, { currentOnly: true })
     // The flow id of the latest saved-flow request; a result counts only while it matches the route (flowLoadAction).
     const requestedFlowIdRef = useRef(null)
     const requestFlow = (id) => {
@@ -1315,6 +1318,21 @@ const AgentflowCanvas = () => {
             setPanelProps({})
         }
     }, [nodes, panelNodeId, panelProps])
+
+    if (cliPreview && !loadingCanvas) {
+        return (
+            <flowContext.Provider value={{ readOnly: true }}>
+                <CliDraftPreview
+                    name={getSpecificChatflowApi.data.name}
+                    nodes={nodes || []}
+                    edges={edges || []}
+                    nodeTypes={nodeTypes}
+                    onBack={() => navigate('/agentflows')}
+                    onRefresh={() => navigate(0)}
+                />
+            </flowContext.Provider>
+        )
+    }
 
     return (
         <CanvasLoadGuard

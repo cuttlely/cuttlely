@@ -15,7 +15,7 @@ const listGithubBranches = (body) => client.post('/flow-versions/github/branches
 const createGithubRepo = (body) => client.post('/flow-versions/github/repos/new', body)
 const connectGithub = (body) => client.put('/flow-versions/github', body)
 const disconnectGithub = () => client.delete('/flow-versions/github')
-const syncGithub = () => client.post('/flow-versions/github/push')
+const syncGithub = (reviewId) => client.post('/flow-versions/github/push', reviewId ? { reviewId } : undefined)
 const setEnvironment = (environment, environments) =>
     client.put('/flow-versions/environment', environments ? { environment, environments } : { environment })
 

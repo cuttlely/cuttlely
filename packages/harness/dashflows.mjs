@@ -1,3 +1,4 @@
+import { setImmediate as yieldToServer } from 'node:timers/promises'
 import { displayPublication } from './dashflow-audience.mjs'
 import { lookupRows, lookupColumns } from './dashflow-lookup.mjs'
 import { validAudience, scopeReady } from './dashflow-audience.mjs'
@@ -17,7 +18,7 @@ import { randomUUID, createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { dataRoot } from './paths.mjs'
-import { reviewedAggregate, reportingColumns, reportingRows } from './dashflow-source-contracts.mjs'
+import { reviewedAggregate, reportingColumns, reportingRows, reviewedTable } from './dashflow-source-contracts.mjs'
 import { parsePinnedQueries, validPinnedQueryName } from './pinned-names.mjs'
 import { collectParamProblems, compilePinned, pinnedStatementLimit, validateArgs } from './runtime/pinned-query.mjs'
 
@@ -33,44 +34,106 @@ const fail = (message, status) => {
 const object = (v) => v && typeof v === 'object' && !Array.isArray(v)
 const text = (v, max = 160) => typeof v === 'string' && v.trim() && v.length <= max
 const safeField = (v) => text(v) && !['__proto__', 'constructor', 'prototype'].includes(v)
-export function catalog(record) {
-    const items = []
+// Presentation only. Never accept executable formatting expressions, arbitrary templates or provider options.
+const formatKeys = new Set(['type', 'currency', 'scale', 'decimals', 'accounting', 'dateStyle'])
+function displaySettings(card) {
+    const { formats, unitHint } = card
+    const settings = {}
+    if (unitHint !== undefined) {
+        if (!['currency', 'percent', 'number', 'integer'].includes(unitHint)) fail('Choose a supported measure unit.')
+        settings.unitHint = unitHint
+    }
+    if (formats === undefined) return settings
+    if (!object(formats) || Object.keys(formats).length > 12) fail('Format up to 12 visible fields per card.')
+    const visible = card.kind === 'table' ? card.columns : [card.valueField, card.labelField, card.seriesField]
+    const entries = []
+    for (const [field, format] of Object.entries(formats)) {
+        if (
+            !safeField(field) ||
+            !object(format) ||
+            Object.keys(format).some((key) => !formatKeys.has(key)) ||
+            !['currency', 'percent', 'number', 'integer', 'date'].includes(format.type) ||
+            (format.decimals !== undefined && (!Number.isInteger(format.decimals) || format.decimals < 0 || format.decimals > 6)) ||
+            (format.currency !== undefined &&
+                (format.type !== 'currency' || typeof format.currency !== 'string' || !/^[A-Z]{3}$/.test(format.currency))) ||
+            (format.scale !== undefined && !['auto', 'full', 'thousands', 'millions', 'billions'].includes(format.scale)) ||
+            (format.accounting !== undefined && typeof format.accounting !== 'boolean') ||
+            (format.dateStyle !== undefined && !['regional', 'short', 'long', 'iso'].includes(format.dateStyle))
+        )
+            fail('Choose a supported display format and 0 to 6 decimal places.')
+        // Drop stale overrides when a binding is edited.
+        if (!visible || visible.includes(field)) entries.push([field, format])
+    }
+    if (entries.length) settings.formats = Object.fromEntries(entries)
+    return settings
+}
+// Resolve against this request's record. A card or lookup must not recompile
+// every SQL statement in every specialist or reuse a previous request's grant.
+function* sourceCandidates(record, keys) {
     for (const specialist of record.specialists || []) {
         const bindings = [...(specialist.modules || []), ...(specialist.mcpServers || [])]
-        bindings.forEach((binding, bindingIndex) => {
-            if (binding.nodeName !== 'postgreSQLMCP') return
+        for (const [bindingIndex, binding] of bindings.entries()) {
+            if (binding.nodeName !== 'postgreSQLMCP') continue
+            const prefix = `${specialist.name}:${bindingIndex}:`
+            if (keys && !keys.some((key) => typeof key === 'string' && key.startsWith(prefix))) continue
             for (const pin of parsePinnedQueries(binding.inputs?.pinnedQueries)) {
+                const key = prefix + pin.id
+                if (keys && !keys.includes(key)) continue
                 if (!validPinnedQueryName(pin.name) || !pin.testedStamp || pin.needsRetest || pin.params?.some((p) => p.secure)) continue
-                try {
-                    const compiled = compilePinned(pin)
-                    items.push({
-                        key: `${specialist.name}:${bindingIndex}:${pin.id}`,
-                        specialist: specialist.name,
-                        bindingIndex,
-                        name: pin.name,
-                        ...(specialist.dashboardDataset === true
-                            ? { displayName: pin.purpose + ' · v' + pin.version, datasetMetadata: pin.datasetMetadata }
-                            : {}),
-                        purpose: pin.purpose || pin.description || pin.name,
-                        version: pin.version,
-                        hash: compiled.statementHash,
-                        params: (pin.params || []).map(({ name, type, required, default: defaultValue, allowedValues, min, max }) => ({
-                            name,
-                            type,
-                            required,
-                            ...(defaultValue !== undefined ? { default: defaultValue } : {}),
-                            ...(allowedValues ? { allowedValues } : {}),
-                            ...(min !== undefined ? { min } : {}),
-                            ...(max !== undefined ? { max } : {})
-                        })),
-                        columns: reportingColumns(pin.name, compiled.statementHash, pin.testedColumns || []),
-                        testedAt: pin.testedAt || null
-                    })
-                } catch {
-                    /* Invalid pins cannot become dashboard sources. */
-                }
+                yield { key, specialist, bindingIndex, pin }
             }
-        })
+        }
+    }
+}
+function describeSource({ key, specialist, bindingIndex, pin }) {
+    try {
+        const compiled = compilePinned(pin)
+        return {
+            key,
+            specialist: specialist.name,
+            bindingIndex,
+            name: pin.name,
+            ...(specialist.dashboardDataset === true
+                ? { displayName: pin.purpose + ' · v' + pin.version, datasetMetadata: pin.datasetMetadata }
+                : {}),
+            purpose: pin.purpose || pin.description || pin.name,
+            version: pin.version,
+            hash: compiled.statementHash,
+            params: (pin.params || []).map(({ name, type, required, default: defaultValue, allowedValues, min, max }) => ({
+                name,
+                type,
+                required,
+                ...(defaultValue !== undefined ? { default: defaultValue } : {}),
+                ...(allowedValues ? { allowedValues } : {}),
+                ...(min !== undefined ? { min } : {}),
+                ...(max !== undefined ? { max } : {})
+            })),
+            columns: reportingColumns(pin.name, compiled.statementHash, pin.testedColumns || []),
+            testedAt: pin.testedAt || null
+        }
+    } catch {
+        // Invalid pins cannot become dashboard sources.
+        return null
+    }
+}
+export function catalog(record) {
+    return Array.from(sourceCandidates(record), describeSource).filter(Boolean)
+}
+
+// Full source discovery can involve megabytes of SQL. Let health checks,
+// cancellation and other requests run between batches, even for invalid pins.
+export async function catalogAsync(record, { keys, requireColumns = false } = {}) {
+    const items = []
+    let lastYield = performance.now()
+    let batchSize = 0
+    for (const candidate of sourceCandidates(record, keys)) {
+        const item = describeSource(candidate)
+        if (item && (!requireColumns || namedColumns(item).length)) items.push(item)
+        if (++batchSize >= 32 || performance.now() - lastYield >= 12) {
+            batchSize = 0
+            await yieldToServer()
+            lastYield = performance.now()
+        }
     }
     return items
 }
@@ -100,14 +163,11 @@ export function eligibleCardSources(record) {
     return catalog(record).filter((item) => namedColumns(item).length > 0)
 }
 export function sourceFor(record, key) {
-    const item = catalog(record).find((p) => p.key === key)
-    if (!item) fail('This tested source is no longer available. Select and test the source again.', 409)
-    const specialist = record.specialists.find((s) => s.name === item.specialist)
-    const binding = [...(specialist.modules || []), ...(specialist.mcpServers || [])][item.bindingIndex]
-    const pin = parsePinnedQueries(binding.inputs.pinnedQueries).find(
-        (p) => p.name === item.name && `${specialist.name}:${item.bindingIndex}:${p.id}` === key
-    )
-    return { item, pin }
+    for (const candidate of sourceCandidates(record, [key])) {
+        const item = describeSource(candidate)
+        if (item) return { item, pin: candidate.pin }
+    }
+    fail('This tested source is no longer available. Select and test the source again.', 409)
 }
 const safePath = (value) =>
     typeof value === 'string' && value.length <= 300 && value.split('.').every((part) => /^[A-Za-z0-9_]+$/.test(part) && safeField(part))
@@ -278,6 +338,7 @@ export function validateDefinition(value) {
         ids.add(c.id)
         return {
             id: c.id,
+            ...displaySettings(c),
             ...(c.page ? { page } : {}),
             ...(c.view ? { view: c.view } : {}),
             ...(c.target !== undefined ? { target: c.target } : {}),
@@ -644,8 +705,10 @@ export function validateSnapshot(raw, pin, card, lookup = null) {
     let rows
     try {
         rows = reportingRows(pin.name, compiled.statementHash, result.rows)
+        const table = card.source && reviewedTable(pin.name, compiled.statementHash, rows, card)
+        if (table) rows = [table]
     } catch {
-        fail('The source returned an invalid booking summary.', 422)
+        fail('The source could not verify the report scope, freshness or values.', 422)
     }
     if (card.rowsPath) {
         if (!aggregate && !selection) fail('Nested rows need an explicit source completeness or selected-row contract.', 422)
@@ -673,10 +736,17 @@ export function validateSnapshot(raw, pin, card, lookup = null) {
             fail(error.message, 422)
         }
     }
+    const units = new Map()
+    const measures = pin.datasetMetadata?.measures
+    for (const item of Array.isArray(measures) ? measures : []) {
+        if (safeField(item?.field) && ['currency', 'percent', 'count', 'number'].includes(item.unit)) units.set(item.field, item.unit)
+    }
     let measureInputs, groupBy, periodChange
     if (card.aggregateSql) {
         try {
             const measure = describeAggregate(card.aggregateSql, fields)
+            if (measure.operation === 'COUNT') units.set(measure.alias, 'count')
+            else if (units.has(measure.field)) units.set(measure.alias, units.get(measure.field))
             measureInputs = rows
             groupBy = measure.dimension ?? null
             if (card.comparison) {
@@ -732,6 +802,7 @@ export function validateSnapshot(raw, pin, card, lookup = null) {
         source: {
             harness: null,
             pin: receipt.name,
+            ...(units.size ? { units: Object.fromEntries(units) } : {}),
             observation: sourceObservation(result.rows),
             ...(card.aggregateSql ? { groupBy } : {}),
             ...(card.comparison ? { periodChange } : {}),
@@ -1088,7 +1159,7 @@ function sqliteDashStore(file) {
         },
         saveDesignerSettings(workspace, settings) {
             db.prepare(
-                'INSERT INTO dash_flow_designer(workspace,preferences) VALUES(?,?) ON CONFLICT(workspace) DO UPDATE SET preferences=excluded.preferences'
+                'INSERT INTO dash_flow_designer(workspace,preferences) VALUES(?,?) ON CONFLICT(workspace) DO UPDATE SET preferences=json_patch(dash_flow_designer.preferences,excluded.preferences)'
             ).run(workspace, JSON.stringify(settings))
         },
         assertVisible(id, workspace, actor) {

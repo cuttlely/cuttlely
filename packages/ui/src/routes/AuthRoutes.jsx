@@ -1,10 +1,14 @@
 import { lazy } from 'react'
 
+import client from '@/api/client'
+import { workspaceSwitchSuccess } from '@/store/reducers/authSlice'
+import Logo from '@/ui-component/extended/Logo'
 import Loadable from '@/ui-component/loading/Loadable'
 import AuthLayout from '@/layout/AuthLayout'
 import { RequireAuth } from '@/routes/RequireAuth'
 import { GITHUB_STEP_PATH } from '@/utils/firstRun'
 
+const CliLogin = Loadable(lazy(() => import('@/views/auth/cliLogin')))
 const ResolveLoginPage = Loadable(lazy(() => import('@/views/auth/login')))
 const SignInPage = Loadable(lazy(() => import('@/views/auth/signIn')))
 const OwnerRecoveryPage = Loadable(lazy(() => import('@/views/auth/ownerRecovery')))
@@ -25,6 +29,11 @@ const AuthRoutes = {
     path: '/',
     element: <AuthLayout />,
     children: [
+        {
+            // The interactive options request verifies the session, including a fresh SSO return.
+            path: '/cli-login',
+            element: <CliLogin client={client} workspaceSwitchSuccess={workspaceSwitchSuccess} Logo={Logo} />
+        },
         {
             path: '/login',
             element: <ResolveLoginPage />

@@ -1,0 +1,102 @@
+{
+    "nodes": [
+        {
+            "id": "startAgentflow_0",
+            "type": "agentFlow",
+            "position": {
+                "x": 8,
+                "y": 0
+            },
+            "data": {
+                "id": "startAgentflow_0",
+                "label": "Start",
+                "name": "startAgentflow",
+                "type": "Start",
+                "category": "Agent Flows",
+                "inputs": {
+                    "startInputType": "chatInput"
+                },
+                "outputs": {},
+                "inputParams": [
+                    {
+                        "label": "Input Type",
+                        "name": "startInputType",
+                        "type": "options",
+                        "options": [
+                            {
+                                "label": "Chat Input",
+                                "name": "chatInput",
+                                "description": "Start the conversation with chat input"
+                            },
+                            {
+                                "label": "Form Input",
+                                "name": "formInput",
+                                "description": "Start the workflow with form inputs",
+                                "client": ["agentflowv2"]
+                            },
+                            {
+                                "label": "Webhook Trigger",
+                                "name": "webhookTrigger",
+                                "description": "Trigger the workflow via an external webhook",
+                                "client": ["agentflowv2"]
+                            },
+                            {
+                                "label": "Schedule Input",
+                                "name": "scheduleInput",
+                                "description": "Start the workflow on a recurring schedule (cron)",
+                                "client": ["agentflowv2"]
+                            }
+                        ],
+                        "default": "chatInput"
+                    }
+                ],
+                "version": 1.4,
+                "inputAnchors": [],
+                "outputAnchors": [],
+                "baseClasses": ["Start"]
+            }
+        },
+        {
+            "id": "directReplyAgentflow_0",
+            "type": "agentFlow",
+            "position": {
+                "x": 300,
+                "y": 0
+            },
+            "data": {
+                "id": "directReplyAgentflow_0",
+                "label": "Reply",
+                "name": "directReplyAgentflow",
+                "type": "DirectReply",
+                "category": "Agent Flows",
+                "inputs": {
+                    "directReplyMessage": "Hello! How can I help you today?"
+                },
+                "outputs": {},
+                "inputParams": [
+                    {
+                        "label": "Message",
+                        "name": "directReplyMessage",
+                        "type": "string",
+                        "rows": 4,
+                        "acceptVariable": true
+                    }
+                ],
+                "version": 1,
+                "inputAnchors": [],
+                "outputAnchors": [],
+                "baseClasses": ["DirectReply"]
+            }
+        }
+    ],
+    "edges": [
+        {
+            "id": "e-start-reply",
+            "source": "startAgentflow_0",
+            "target": "directReplyAgentflow_0",
+            "sourceHandle": "startAgentflow_0-output-startAgentflow",
+            "targetHandle": "directReplyAgentflow_0",
+            "type": "agentFlow"
+        }
+    ]
+}

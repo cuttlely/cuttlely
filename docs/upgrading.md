@@ -6,6 +6,36 @@ Read the release's entry in the [changelog](../CHANGELOG.md) first. Anything you
 
 On the starting page after an in-place restart, liveness can already answer 200 while sign-in and `/api` still answer 503. Wait for startup to finish before signing in or calling the API.
 
+## Upgrading to 2.5.2
+
+Upgrade the server. No migration or new permissions are required. If GitHub copying stopped after a file disappeared, open **Version History** and choose **Try again**. [Review the missing files](./how-to/versioning.md#review-missing-github-files) before approving recovery. Upgrading alone does not approve any changes.
+
+## Upgrading to 2.5.1
+
+Upgrade the server to get the corrected project picker. The 2.5.0 CLI remains compatible. No migration or access policy change is required.
+
+Start a new [CLI sign-in](./how-to/connect-cli.md). Review the workspace and any excluded projects. Approve only the projects you need, then check the selection with `cuttlely whoami` and end the session with `cuttlely logout`.
+
+## Upgrading to 2.5.0
+
+Upgrade both the server and CLI for browser sign-in. Existing scoped keys continue to work. No database migration or settings change is required to keep using existing integrations.
+
+1. Check that `cuttlely --help` lists `login`. Follow the [connection guide](./how-to/connect-cli.md) on a trusted terminal. The instance operator must already have enabled scoped access-key enforcement. Review [compatibility](./how-to/access-keys.md#1-prepare-enforcement-with-the-instance-operator) before changing that setting.
+2. Approve one private project with read access. Confirm the workspace and project with `cuttlely whoami`, then check the revision with `cuttlely project state` as shown in the guide.
+3. Run `cuttlely logout` to revoke the session when finished or before rolling back the server. Use separate scoped keys for automation, creation, running, evaluation and publishing.
+
+## Upgrading to 2.4.0
+
+Back up the application database, history and Harness stores together. Keep the installation key. Allow time for migrations that assign existing flows a revision and add draft generations, first-publication markers and CLI creation receipts. Stop older writers and upgrade all web and worker processes before using remote authoring. To roll back after new writes, restore the matching backups together.
+
+After startup, check sign-in, open an existing flow and run a known safe question. Verify a saved dashboard still has its expected audience. Offline JSON authoring works without a server. To enable creation, follow the [workspace setup](./how-to/developer-cli.md#prepare-the-workspace-once) for PostgreSQL, approved components, Anchor checks and scoped access keys. Test with a private draft and check its receipt before granting a separate publisher access. Existing keys gain no creation scopes during the upgrade.
+
+## Upgrading to 2.3.0
+
+Back up the application and dashboard stores and keep the installation key. Existing dashboards retain their access rules. Grasp continues to use the harness model unless a workspace owner [configures a designer](./how-to/dashflows.md#choose-a-workspace-ai-designer). Review the provider’s data policy before sending questions, source descriptions and dashboard context. Test with the built-in sample before saving a model.
+
+After the upgrade, open a saved dashboard and check **Inspect evidence**. On a new canvas, choose **Renewal risk**, review the time windows and choose **Build**. Once the snapshot loads, open **Meeting brief** and compare a figure with its evidence. A public viewer should have no meeting brief control.
+
 ## Upgrading to 2.2.1
 
 This patch needs no new grants or database migration from 2.2.0. Wait for a private draft to finish saving before reloading. Open a calculated chart and choose **Inspect evidence → Calculation and inputs**. Check the input count, close the panel and repeat in **Preview**. On a narrow screen, use **Components** to show or hide the chart library.

@@ -1,0 +1,17 @@
+{
+    "onlyBuiltDependencies": ["faiss-node", "sqlite3"],
+    "tarConsumers": ["@mapbox/node-pre-gyp", "cmake-js", "node-gyp", "sqlite3"],
+    "allowedParents": {
+        "@mapbox/node-pre-gyp": ["canvas", "grpc-tools"],
+        "cmake-js": ["couchbase"]
+    },
+    "rebuildAllowed": ["sqlite3", "faiss-node"],
+    "mustStayIgnoredBuilds": ["canvas", "grpc-tools", "couchbase"],
+    "allowedBuilderInstallScripts": {
+        "faiss-node@0.5.1": "prebuild-install --runtime napi --verbose || (git clone -b v1.7.4 --depth 1 https://github.com/facebookresearch/faiss.git deps/faiss && npm i cmake-js && npm run build)",
+        "sqlite3@6.0.1": "prebuild-install -r napi || node-gyp rebuild"
+    },
+    "g4Exemptions": {
+        "docker/ci/sqlite3-source-build.Dockerfile": "Forced cold sqlite3 source-build CI job for issue #708; sets npm_config_build_from_source."
+    }
+}

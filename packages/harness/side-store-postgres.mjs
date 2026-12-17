@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import { createCipheriv, createHmac, randomBytes } from 'node:crypto'
 import path from 'node:path'
@@ -245,6 +246,25 @@ export const dropDraftPostgres = (scope) => request({ scope: 'draft:' + scope, o
 export const tryProfileLease = (key, owner) => request({ op: 'tryLease', key, owner })
 export const releaseProfileLease = (owner) => request({ op: 'releaseLease', owner })
 
+// Compilation is synchronous, but it can fail after writing some settings.
+// Keep encrypted snapshots only in this publication's closure, never in the
+// roster, response or history. Replay in reverse if a file was written twice.
+const pendingSettings = new AsyncLocalStorage()
+export function compileWithSettingUndo(compile, register) {
+    const writes = []
+    const storage = config
+    register(() => {
+        if (config !== storage) return false
+        let complete = true
+        while (writes.length) {
+            const write = writes.pop()
+            if (!request({ op: 'restoreRuntimeSetting', ...write })) complete = false
+        }
+        return complete
+    })
+    return pendingSettings.run(writes, compile)
+}
+
 export function saveRuntimeSetting(file, content) {
     if (!config) return
     const name = path.relative(hermesHome(), file).split(path.sep).join('/')
@@ -263,5 +283,7 @@ export function saveRuntimeSetting(file, content) {
     const cipher = createCipheriv('aes-256-gcm', key, nonce)
     cipher.setAAD(Buffer.from(name))
     const payload = Buffer.concat([nonce, cipher.update(content), cipher.final(), cipher.getAuthTag()])
-    request({ op: 'saveRuntimeSetting', key: name, payload })
+    const writes = pendingSettings.getStore()
+    const previous = request({ op: 'saveRuntimeSetting', key: name, payload, action: writes ? 'snapshot' : undefined })
+    if (writes) writes.push({ key: name, payload, previous })
 }

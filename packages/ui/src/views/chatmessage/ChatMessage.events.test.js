@@ -137,7 +137,7 @@ test('the canvas busy handler preserves the refused message and restores the inp
     expect(source).toContain("<Typography variant='caption'>Not sent</Typography>")
 })
 
-test.each(['harness', 'chatflow'])('%s chat handles HTTP and stream busy responses through the real callbacks', async (kind) => {
+test.each(['harness', 'chatflow'])('%s chat rejects failed POSTs without replay and handles streamed busy responses', async (kind) => {
     const start = source.indexOf(kind === 'harness' ? '    const fetchHarnessRun =' : '    const fetchResponseFromEventStream =')
     const stop = source.indexOf(
         kind === 'harness' ? '    const fetchResponseFromEventStream =' : '\n    useEffect(() => {\n        chatMountedRef.current',
@@ -149,6 +149,7 @@ test.each(['harness', 'chatflow'])('%s chat handles HTTP and stream busy respons
     const dependencies = {
         FormData,
         AbortController,
+        console: { error: jest.fn() },
         baseURL: '',
         harnessCanvasRunPath,
         harnessResponseError,
@@ -166,9 +167,10 @@ test.each(['harness', 'chatflow'])('%s chat handles HTTP and stream busy respons
         showHarnessBusy,
         updateErrorMessage
     }
-    for (const streaming of [false, true]) {
+    const refused = 'The agent runtime is unavailable.'
+    for (const status of [503, 409, 200]) {
         const fetchEventSource = async (_url, callbacks) => {
-            if (streaming) {
+            if (status === 200) {
                 await callbacks.onmessage({
                     data: JSON.stringify({
                         event: 'error',
@@ -178,13 +180,21 @@ test.each(['harness', 'chatflow'])('%s chat handles HTTP and stream busy respons
                     })
                 })
                 await callbacks.onclose()
-            } else {
+                return
+            }
+            try {
                 await callbacks.onopen({
                     ok: false,
-                    status: 409,
+                    status,
                     headers: { get: () => 'application/json' },
-                    text: async () => JSON.stringify({ message: HARNESS_BUSY_MESSAGE })
+                    text: async () => JSON.stringify({ message: status === 409 ? HARNESS_BUSY_MESSAGE : refused })
                 })
+            } catch (error) {
+                // fetch-event-source treats ANY return value (including a rejected promise)
+                // as a retry delay. Only a synchronous throw stops this POST from replaying.
+                const interval = callbacks.onerror(error)
+                await Promise.resolve(interval).catch(() => {})
+                throw new Error('Scheduled a retry of the prediction POST')
             }
         }
         const run = new Function(...Object.keys(dependencies), 'fetchEventSource', source.slice(start, stop) + `\nreturn ${method}`)(
@@ -192,10 +202,10 @@ test.each(['harness', 'chatflow'])('%s chat handles HTTP and stream busy respons
             fetchEventSource
         )
         const result = run('flow', kind === 'harness' ? 'Keep this question' : { question: 'Keep this question', chatId: 'same' })
-        if (streaming) {
+        if (status === 200) {
             await result
             expect(showHarnessBusy).toHaveBeenCalledWith('Keep this question', HARNESS_BUSY_MESSAGE)
             expect(updateErrorMessage).not.toHaveBeenCalled()
-        } else await expect(result).rejects.toMatchObject({ status: 409, message: HARNESS_BUSY_MESSAGE })
+        } else await expect(result).rejects.toMatchObject({ status, message: status === 409 ? HARNESS_BUSY_MESSAGE : refused })
     }
 })

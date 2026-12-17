@@ -1,4 +1,4 @@
-import { compactMoney, formatValue, rowLabel } from './presentation'
+import { displayValue, rowLabel } from './presentation'
 
 export const PAGE = 'Overview'
 export const views = {
@@ -77,17 +77,17 @@ export function arrange(cards, page) {
     })
 }
 export const numeric = (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v))
-export const display = (v, key) => compactMoney(v, key) ?? formatValue(v, key)
+export const display = displayValue
 export function points(card, rows) {
     return rows.flatMap((r, index) =>
         numeric(r[card.valueField])
             ? [
                   {
                       index,
-                      name: rowLabel(r, card.labelField),
+                      name: rowLabel(r, card.labelField, card),
                       raw: r[card.labelField],
                       value: Number(r[card.valueField]),
-                      group: card.seriesField ? rowLabel(r, card.seriesField) : ''
+                      group: card.seriesField ? rowLabel(r, card.seriesField, card) : ''
                   }
               ]
             : []
@@ -135,9 +135,9 @@ export function describe(card, snapshot, analysis = 'overview') {
             ' → ' +
             b[card.labelField] +
             ' · ' +
-            display(a[card.valueField], card.valueField) +
+            display(a[card.valueField], card.valueField, card) +
             ' → ' +
-            display(b[card.valueField], card.valueField)
+            display(b[card.valueField], card.valueField, card)
         )
     }
     const leading = p.reduce((a, b) => ((analysis === 'lowest' ? a.value < b.value : a.value > b.value) ? a : b))
@@ -145,17 +145,17 @@ export function describe(card, snapshot, analysis = 'overview') {
         const low = p.reduce((a, b) => (a.value < b.value ? a : b))
         return (
             'Range · ' +
-            display(rows[low.index][card.valueField], card.valueField) +
+            display(rows[low.index][card.valueField], card.valueField, card) +
             ' to ' +
-            display(rows[leading.index][card.valueField], card.valueField)
+            display(rows[leading.index][card.valueField], card.valueField, card)
         )
     }
-    const exact = display(rows[leading.index][card.valueField], card.valueField)
+    const exact = display(rows[leading.index][card.valueField], card.valueField, card)
     if (card.kind === 'metric') return exact
     if (card.comparison && ['movement', 'overview'].includes(analysis))
         return snapshot.source?.periodChange == null
             ? 'Comparison unavailable'
-            : 'Change ' + display(snapshot.source.periodChange, card.valueField)
+            : 'Change ' + display(snapshot.source.periodChange, card.valueField, card)
     return (
         (analysis === 'lowest' ? 'Lowest · ' : 'Highest · ') +
         leading.name +
@@ -239,7 +239,7 @@ export function movementByGroup(card, rows) {
         ' · Largest observed changes · ' +
         changes
             .slice(0, 3)
-            .map(({ group, delta }) => String(group) + ' ' + (delta > 0 ? '+' : '') + display(delta.toFixed(2), card.valueField))
+            .map(({ group, delta }) => String(group) + ' ' + (delta > 0 ? '+' : '') + display(delta.toFixed(2), card.valueField, card))
             .join(', ') +
         ' · ' +
         changes.length +
@@ -259,9 +259,9 @@ export function attention(card, snapshot) {
     const value = rows[0]?.[key]
     if (card.kind === 'metric' && rows.length === 1 && numeric(value) && numeric(card.target)) {
         if (card.view === 'threshold' && Number(value) >= Number(card.target))
-            return { label: 'Limit reached', detail: display(value, key) + ' against a limit of ' + display(card.target, key) }
+            return { label: 'Limit reached', detail: display(value, key, card) + ' against a limit of ' + display(card.target, key, card) }
         if (['bullet', 'goal'].includes(card.view) && Number(card.target) > 0 && Number(value) < Number(card.target))
-            return { label: 'Below goal', detail: display(value, key) + ' of ' + display(card.target, key) }
+            return { label: 'Below goal', detail: display(value, key, card) + ' of ' + display(card.target, key, card) }
     }
     if (card.kind === 'table') {
         const flagged = rows.filter((row) =>
@@ -291,6 +291,6 @@ export function attention(card, snapshot) {
         return null
     return {
         label: direction > 0 ? 'Two monthly increases' : 'Two monthly declines',
-        detail: last[0].period + ' – ' + last[2].period + ' · ' + last.map((p) => display(p.value, key)).join(' → ')
+        detail: last[0].period + ' – ' + last[2].period + ' · ' + last.map((p) => display(p.value, key, card)).join(' → ')
     }
 }

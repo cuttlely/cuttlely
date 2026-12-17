@@ -51,10 +51,14 @@ jobs:
                   cache-dependency-path: 'pnpm-lock.yaml'
             - name: boundaries
               run: node scripts/check-boundaries.mjs && node --test scripts/check-boundaries.test.mjs
+            - name: tar reach
+              run: node scripts/check-tar-reach.mjs && node --test scripts/check-tar-reach.test.mjs
             - run: pnpm install --frozen-lockfile
+            - name: tar reach ignored builds
+              run: node scripts/check-tar-reach.mjs --ignored-builds
             - run: pnpm lint
 
-    # A failed diff fails the gate. Only an exclusively Markdown diff qualifies for fast verification.
+    # A failed diff fails the gate. Only website and documentation changes qualify for quick verification.
     changes:
         if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
         runs-on: ubuntu-latest
@@ -89,6 +93,14 @@ jobs:
                   cache-dependency-path: website/package-lock.json
             - name: Build the website and check links
               run: cd website && npm ci && npm run build
+            - name: Ensure the browser tests can generate video fixtures
+              run: |
+                  if ! command -v ffmpeg >/dev/null; then
+                      sudo apt-get update -qq
+                      sudo apt-get install -y --no-install-recommends ffmpeg
+                  fi
+            - name: Test the built site
+              run: npm --prefix website test
 
     # Build the PR commit once. Integration builds the proposed merge separately.
     compile:
@@ -150,7 +162,7 @@ jobs:
             GIT_TERMINAL_PROMPT: '0'
         services:
             postgres:
-                image: postgres:16
+                image: mirror.gcr.io/library/postgres:16
                 env:
                     POSTGRES_PASSWORD: postgres
                 ports:
@@ -238,7 +250,7 @@ jobs:
                   package-manager-cache: false
             - run: pnpm install --frozen-lockfile
               if: env.GATE_MODE == 'quick'
-            - name: Verify documentation on the exact commit
+            - name: Verify website and documentation changes on the exact commit
               if: env.GATE_MODE == 'quick'
               run: |
                   pnpm verify --quick
@@ -299,7 +311,7 @@ jobs:
         # connect to 127.0.0.1:5432 as postgres and skip without PGPASSWORD.
         services:
             postgres:
-                image: postgres:16
+                image: mirror.gcr.io/library/postgres:16
                 env:
                     POSTGRES_PASSWORD: postgres
                 ports:
@@ -324,6 +336,10 @@ jobs:
             - run: pnpm build
               env:
                   NODE_OPTIONS: '--max_old_space_size=4096'
+            - name: Check CLI definitions against Studio and Native
+              run: |
+                  node scripts/cli-node-catalog.mjs --check
+                  node --test scripts/cli-project-native.test.mjs
             - name: Package the merge build for browser and queue tests
               run: tar --zstd -cf "$RUNNER_TEMP/merge.tar.zst" packages/*/dist packages/ui/build
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -420,15 +436,17 @@ jobs:
 
     # npx CLI (required by the Node 20 fix): the CLI's unit tests, including the start path's health wait with
     # simulated connection resets and a never-settling fetch in a fresh process, on every Node the CLI supports
-    # (package.json engines ">=20"). No install: the CLI has no dependencies.
+    # (package.json engines ">=20"). Verify the tarball offline, without installing the monorepo.
     cli-node:
-        name: cli-node (${{ matrix.node }})
+        name: cli-node (${{ matrix.node }})${{ matrix.os != 'ubuntu-latest' && format(' {0}', matrix.os) || '' }}
         needs: changes
         if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.changes.outputs.code == 'true'
-        runs-on: ubuntu-latest
+        runs-on: ${{ matrix.os }}
         strategy:
             fail-fast: false
             matrix:
+                # Exercise the installed binary across platforms for release rehearsals.
+                os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest"]') }}
                 node: ['20', '22', '24.15.0']
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -438,9 +456,13 @@ jobs:
               uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
                   node-version: ${{ matrix.node }}
+            - name: Offline CLI install and authoring smoke
+              shell: bash
+              run: bash scripts/cli-install-smoke.sh
             - name: CLI tests
+              if: runner.os == 'Linux'
               working-directory: packages/cli
-              run: node --version && node --test test/cli.test.js
+              run: node --version && node --test
 
     # Analyst table selection against every supported Postgres major (advisory): same gating as build. The scope
     # check reads Postgres query trees and catalogs, so each major runs the selection tests and parity corpus.
@@ -459,7 +481,7 @@ jobs:
             PUPPETEER_SKIP_DOWNLOAD: true
         services:
             postgres:
-                image: postgres:${{ matrix.postgres }}
+                image: mirror.gcr.io/library/postgres:${{ matrix.postgres }}
                 env:
                     POSTGRES_PASSWORD: postgres
                 ports:
@@ -586,7 +608,7 @@ jobs:
             PUPPETEER_SKIP_DOWNLOAD: true
         services:
             redis:
-                image: redis:7-alpine
+                image: mirror.gcr.io/library/redis:7-alpine
                 ports:
                     - 6379:6379
                 options: >-

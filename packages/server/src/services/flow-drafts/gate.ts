@@ -10,6 +10,7 @@ function refuse(message: string): never {
 export const PUBLISH_GATE_TYPES = new Set(['CHATFLOW', 'AGENTFLOW'])
 
 export interface GateSettings {
+    projectOnly?: boolean
     enabled: boolean
     datasetId: string | null
     evaluatorIds: string[]
@@ -82,6 +83,7 @@ export function normalizeEvaluatorIds(value: unknown): string[] {
 }
 
 export function parseGateInput(value: unknown): {
+    projectOnly?: boolean
     enabled: boolean
     datasetId: string | null
     evaluatorIds: string[]
@@ -100,7 +102,9 @@ export function parseGateInput(value: unknown): {
     }
     const evaluatorIds = normalizeEvaluatorIds(body.evaluatorIds)
     const threshold = parseStoredThreshold(body.threshold)
-    return { enabled: true, datasetId: body.datasetId.trim(), evaluatorIds, threshold }
+    if (body.projectOnly === true && threshold === 0) refuse('Choose a positive passing threshold for a project gate.')
+    if (body.projectOnly !== undefined && body.projectOnly !== true) refuse('Use projectOnly: true to configure a harness project gate.')
+    return { enabled: true, datasetId: body.datasetId.trim(), evaluatorIds, threshold, ...(body.projectOnly ? { projectOnly: true } : {}) }
 }
 
 function parseStoredThreshold(value: unknown): number {
@@ -229,6 +233,22 @@ export function postProcessChangedReason(threshold: number, result: GateResult):
     return `${need} The last result was ${rate} and ${result.verdict}. The answer post-processing has changed since that check.`
 }
 
+// Existing Studio gates store a plain array. A separate tagged shape prevents
+// an old ignored harness flag from becoming approval for project execution.
+export function projectEvaluatorIds(stored?: string | null): string[] | null {
+    try {
+        const value = JSON.parse(stored || 'null')
+        if (value?.projectOnly !== true || !Array.isArray(value.evaluatorIds)) return null
+        const ids = normalizeEvaluatorIds(value.evaluatorIds)
+        return JSON.stringify({ projectOnly: true, evaluatorIds: ids }) === stored ? ids : null
+    } catch {
+        return null
+    }
+}
+export function gateEvaluatorRecord(gate: GateSettings): string {
+    return JSON.stringify(gate.projectOnly ? { projectOnly: true, evaluatorIds: gate.evaluatorIds } : gate.evaluatorIds)
+}
+
 export function readEvaluatorIdList(stored: string | null | undefined): string[] {
     if (!stored) return []
     try {
@@ -240,14 +260,37 @@ export function readEvaluatorIdList(stored: string | null | undefined): string[]
     }
 }
 
-export function readGateResult(stored: string | null | undefined): GateResult | null {
+export function readGateResult(stored: string | null | undefined, channel: 'studio' | 'portable' = 'studio'): GateResult | null {
     if (!stored) return null
     try {
         const parsed = JSON.parse(stored) as Partial<GateResult>
         if (!parsed || typeof parsed !== 'object') return null
+        // A portable verdict requires an exact revision and dependency check. Never
+        // reuse it in Studio's content-only gate, including after an edit and revert.
+        if ('portable' in parsed !== (channel === 'portable')) return null
         if (typeof parsed.draftHash !== 'string' || typeof parsed.datasetId !== 'string') return null
         if (typeof parsed.threshold !== 'number' || (parsed.verdict !== 'passed' && parsed.verdict !== 'failed')) return null
         if (!Array.isArray(parsed.evaluatorIds)) return null
+        if (channel === 'portable') {
+            const { passed, failed, errored, passRate } = parsed
+            if (
+                typeof passed !== 'number' ||
+                typeof failed !== 'number' ||
+                typeof errored !== 'number' ||
+                ![passed, failed, errored].every((n) => Number.isSafeInteger(n) && n >= 0) ||
+                parsed.evaluatorIds.length !== 1 ||
+                typeof parsed.evaluatorIds[0] !== 'string'
+            )
+                return null
+            const total = passed + failed + errored
+            if (
+                !Number.isSafeInteger(total) ||
+                total === 0 ||
+                passRate !== Math.round((passed / total) * 1000) / 10 ||
+                (parsed.verdict === 'passed') !== (passed === total)
+            )
+                return null
+        }
         return {
             draftHash: parsed.draftHash,
             datasetId: parsed.datasetId,

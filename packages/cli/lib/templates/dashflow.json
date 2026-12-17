@@ -1,0 +1,55 @@
+{
+    "template": {
+        "format": "cuttlely.dashflow-layout.v1",
+        "title": "Quarterly sales overview",
+        "theme": "executive",
+        "cards": [
+            { "id": "total", "kind": "metric", "title": "Quarterly revenue", "x": 0, "y": 0, "width": 320, "height": 300 },
+            { "id": "monthly", "kind": "trend", "title": "Revenue by month", "x": 344, "y": 0, "width": 656, "height": 300 },
+            {
+                "id": "segments",
+                "kind": "stacked",
+                "title": "Revenue by region and segment",
+                "x": 0,
+                "y": 324,
+                "width": 480,
+                "height": 360
+            },
+            { "id": "evidence", "kind": "table", "title": "Regional sales detail", "x": 504, "y": 324, "width": 496, "height": 360 }
+        ]
+    },
+    "harness": "sample-sales",
+    "bindings": [
+        {
+            "id": "total",
+            "source": "sample-analyst:0:totals",
+            "params": { "quarter_start": "2026-01-01" },
+            "scope": "2026 Q1 · all regions",
+            "valueField": "revenue"
+        },
+        {
+            "id": "monthly",
+            "source": "sample-analyst:0:monthly",
+            "params": { "quarter_start": "2026-01-01" },
+            "scope": "2026 Q1 · calendar months",
+            "valueField": "revenue",
+            "labelField": "month_start"
+        },
+        {
+            "id": "segments",
+            "source": "sample-analyst:0:regions",
+            "params": { "quarter_start": "2026-01-01" },
+            "scope": "2026 Q1 · all regions and segments",
+            "valueField": "revenue",
+            "labelField": "region",
+            "seriesField": "segment"
+        },
+        {
+            "id": "evidence",
+            "source": "sample-analyst:0:regions",
+            "params": { "quarter_start": "2026-01-01" },
+            "scope": "2026 Q1 · all regions and segments",
+            "columns": ["region", "segment", "orders", "revenue"]
+        }
+    ]
+}

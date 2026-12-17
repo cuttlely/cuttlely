@@ -1,28 +1,44 @@
 WEBVTT
 
-00:00:00.520 --> 00:00:02.757
-Let's make two charts with one question.
+00:00:00.460 --> 00:00:02.580
+Let's ask for two things at once.
 
-00:00:03.520 --> 00:00:06.875
-Ask for median sales by region, and total sales.
+00:00:02.800 --> 00:00:05.090
+What's the median sale in each region,
 
-00:00:07.470 --> 00:00:09.473
-Pick a file, or use the sample.
+00:00:05.120 --> 00:00:07.200
+and how much did we sell overall?
 
-00:00:11.150 --> 00:00:12.856
-Leave out any private columns.
+00:00:07.860 --> 00:00:09.620
+I'll open the sample file,
 
-00:00:14.100 --> 00:00:19.259
-The model gets your question, column names, and
-types. Your rows stay out of the prompt.
+00:00:09.840 --> 00:00:12.260
+and leave out that
+column of private notes.
 
-00:00:19.700 --> 00:00:22.606
-Here's the regional breakdown. And there's our
-total.
+00:00:13.260 --> 00:00:16.720
+The model sees my question,
+the column names and their types.
 
-00:00:23.860 --> 00:00:26.631
-One quick check. Add a row count in Freestyle.
+00:00:17.000 --> 00:00:18.940
+The rows stay out of the prompt.
 
-00:00:27.840 --> 00:00:31.205
-Six rows. Exactly what we expected! Let's save
-it.
+00:00:20.470 --> 00:00:23.040
+Here's my regional breakdown,
+and there's the total.
+
+00:00:23.070 --> 00:00:25.660
+Before we save, let's use
+Freestyle to count the rows,
+
+00:00:25.690 --> 00:00:27.410
+just to make sure we got them all.
+
+00:00:28.300 --> 00:00:30.370
+Six rows. Perfect!
+
+00:00:30.400 --> 00:00:32.860
+That matches our spreadsheet.
+Let's save it.
+
+NOTE Synthetic narration using Kyutai Pocket TTS (https://huggingface.co/kyutai/pocket-tts-without-voice-cloning), preset Jane, CSTR VCTK Corpus v0.92 p339, Yamagishi, Veaux and MacDonald (https://doi.org/10.7488/ds/2645). CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ . Original script, timing and mix by Cuttlely.

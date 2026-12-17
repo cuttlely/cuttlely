@@ -67,6 +67,8 @@ async function ensureSchema(tx) {
     // Existing installations already have the table. ADD COLUMN IF NOT EXISTS is a no-op once the column is there,
     // and the update fills only rows that never recorded an editor, using the creator stored in owner.
     await q(`ALTER TABLE ${S}.dash_flow ADD COLUMN IF NOT EXISTS last_editor TEXT`)
+    await q(`ALTER TABLE ${S}.dash_flow ADD COLUMN IF NOT EXISTS project_receipt TEXT,
+        ADD COLUMN IF NOT EXISTS publication_generation BIGINT NOT NULL DEFAULT 0`)
     await q(`UPDATE ${S}.dash_flow SET last_editor = owner WHERE last_editor IS NULL`)
 }
 
@@ -89,7 +91,7 @@ export async function openPostgresDashStore(source) {
     return postgresDashStore(source)
 }
 
-function postgresDashStore(source) {
+function postgresDashStore(source, preserveSchedule = false) {
     const query = async (sql, params = []) => normalize(await source.query(sql, params))
     // Each write takes a per-dashboard advisory lock before it reads, in place of SQLite's BEGIN IMMEDIATE.
     const write = (key, work) =>
@@ -156,9 +158,64 @@ function postgresDashStore(source) {
             ON CONFLICT (dashboard,workspace) DO UPDATE SET token=EXCLUDED.token, progress=EXCLUDED.progress`,
             [id, workspace, token, JSON.stringify(progress)]
         )
+    function projectTransaction(manager, workspace) {
+        const runner = manager?.queryRunner
+        if (!runner?.isTransactionActive || source.ownsConnection?.(manager.connection) !== true)
+            fail('Dashboard projects require the same active PostgreSQL transaction.', 409)
+        if (!workspace) fail('Workspace required.', 403)
+        const tx = { query: async (sql, params = []) => (await runner.query(sql, params, true)).records }
+        return { tx, store: postgresDashStore({ ...tx, transaction: (task) => task(tx) }, true) }
+    }
     return {
         backend: 'postgres',
         close() {},
+        async createProject(manager, workspace, author, input) {
+            const { tx, store } = projectTransaction(manager, workspace)
+            const definition = validateDefinition(input)
+            if (
+                !author ||
+                !definition.cards.length ||
+                definition.visibility ||
+                definition.audience ||
+                definition.delivery ||
+                definition.refreshOnOpenSeconds ||
+                definition.intervalSeconds ||
+                definition.harness.startsWith('upload:')
+            )
+                fail('Choose a workspace draft with on-demand refresh and no sharing.', 422)
+            // Serialise first saves by workspace, including separate request IDs for the same name.
+            await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['dashflow-create:' + workspace])
+            const [duplicate] = await tx.query(
+                `SELECT 1 FROM ${S}.dash_flow WHERE workspace=$1 AND lower(btrim(definition::jsonb->>'title'))=lower($2) LIMIT 1`,
+                [workspace, definition.title]
+            )
+            if (duplicate) fail('Choose a different dashboard title.', 409)
+            return store.save(null, workspace, author, definition)
+        },
+        // Reuse the native store inside an already open, authorized application transaction.
+        // Holding both locks also fences direct unpublish and scheduled refresh writes.
+        async lockProject(manager, id, workspace) {
+            const { tx, store } = projectTransaction(manager, workspace)
+            await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [lockKey(id, workspace)])
+            const [row] = normalize(await tx.query(`SELECT * FROM ${S}.dash_flow WHERE id=$1 AND workspace=$2 FOR UPDATE`, [id, workspace]))
+            if (!row) fail('Dashboard not found.', 404)
+            return {
+                store,
+                row: await decode(tx.query, row),
+                owner: row.owner,
+                sequence: row.seq,
+                publicationHash: createHash('sha256')
+                    .update(JSON.stringify([row.publication_generation, row.published]))
+                    .digest('hex'),
+                receipt: row.project_receipt ? JSON.parse(row.project_receipt) : null,
+                saveReceipt: (receipt) =>
+                    tx.query(`UPDATE ${S}.dash_flow SET project_receipt=$1 WHERE id=$2 AND workspace=$3`, [
+                        JSON.stringify(receipt),
+                        id,
+                        workspace
+                    ])
+            }
+        },
         async queryCache(id, workspace, claim) {
             await rowFor(query, id, workspace)
             return {
@@ -196,7 +253,9 @@ function postgresDashStore(source) {
         },
         async saveDesignerSettings(workspace, settings) {
             await query(
-                'INSERT INTO ' + S + '.dash_flow_store_meta(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+                'INSERT INTO ' +
+                    S +
+                    '.dash_flow_store_meta(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=jsonb_strip_nulls(dash_flow_store_meta.value::jsonb || excluded.value::jsonb)::text',
                 ['designer:' + workspace, JSON.stringify(settings)]
             )
         },
@@ -364,8 +423,8 @@ function postgresDashStore(source) {
                     const keepSnapshot = sameDashboardData(currentDefinition(old), definition)
                     // owner stays the creator. The person saving is recorded as last_editor.
                     const changed = await q(
-                        `UPDATE ${S}.dash_flow SET definition=$1,last_editor=$2,revision=revision+1${
-                            keepSnapshot ? '' : ',snapshot=NULL,error=NULL,next_refresh=0'
+                        `UPDATE ${S}.dash_flow SET definition=$1,last_editor=$2,project_receipt=NULL,revision=revision+1${
+                            keepSnapshot ? '' : ',snapshot=NULL,error=NULL' + (preserveSchedule ? '' : ',next_refresh=0')
                         }
                         WHERE id=$3 AND workspace=$4 AND revision=$5 AND lease_until<=$6 RETURNING id`,
                         [saveRevision(old, definition), editor, id, workspace, revision ?? null, Date.now()]
@@ -425,13 +484,19 @@ function postgresDashStore(source) {
                         )
                     }
                 }
-                await q(`UPDATE ${S}.dash_flow SET published=$1 WHERE id=$2 AND workspace=$3`, [JSON.stringify(publication), id, workspace])
+                await q(
+                    `UPDATE ${S}.dash_flow SET published=$1,publication_generation=publication_generation+1,project_receipt=NULL WHERE id=$2 AND workspace=$3`,
+                    [JSON.stringify(publication), id, workspace]
+                )
                 return publication
             })
         },
         async unpublish(id, workspace) {
             await rowFor(query, id, workspace)
-            await query(`UPDATE ${S}.dash_flow SET published=NULL WHERE id=$1 AND workspace=$2`, [id, workspace])
+            await query(
+                `UPDATE ${S}.dash_flow SET published=NULL,publication_generation=publication_generation+1,project_receipt=NULL WHERE id=$1 AND workspace=$2`,
+                [id, workspace]
+            )
         },
         assertActive: (id, workspace, claim) => assertActive(id, workspace, claim),
         async heartbeat(id, workspace, claim) {
@@ -448,7 +513,9 @@ function postgresDashStore(source) {
                 if (!runId || row.lease !== runId)
                     fail('The refresh changed or already finished. Reload its status before cancelling.', 409)
                 await q(
-                    `UPDATE ${S}.dash_flow SET lease=NULL,lease_until=0,next_refresh=$1,error=NULL WHERE id=$2 AND workspace=$3 AND lease=$4`,
+                    `UPDATE ${S}.dash_flow SET lease=NULL,lease_until=0,
+                    next_refresh=CASE WHEN project_receipt::jsonb->>'checkId' = lease THEN next_refresh ELSE $1 END,
+                    error=NULL WHERE id=$2 AND workspace=$3 AND lease=$4`,
                     [JSON.parse(row.definition).intervalSeconds === 604800 ? Date.now() + 604800000 : 0, id, workspace, runId]
                 )
                 const [stored] = await q(
@@ -513,7 +580,9 @@ function postgresDashStore(source) {
                 const next = claim.definition.intervalSeconds === 604800 ? Date.now() + 604800 * 1000 : 0
                 // Refresh updates the draft. Published snapshots change only on explicit Publish.
                 const changed = await q(
-                    `UPDATE ${S}.dash_flow SET snapshot=COALESCE($1::text,snapshot),error=$2::text,next_refresh=$3,lease=NULL,lease_until=0
+                    `UPDATE ${S}.dash_flow SET snapshot=COALESCE($1::text,snapshot),error=$2::text,
+                    next_refresh=CASE WHEN project_receipt::jsonb->>'checkId' = lease THEN next_refresh ELSE $3 END,
+                    lease=NULL,lease_until=0
                     WHERE id=$4 AND workspace=$5 AND lease=$6 AND revision=$7 RETURNING id`,
                     [snapshot ? JSON.stringify(snapshot) : null, error || null, next, id, workspace, claim.token, claim.revision]
                 )

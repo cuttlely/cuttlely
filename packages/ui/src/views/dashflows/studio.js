@@ -64,9 +64,17 @@ export function questionRequest(draft, question, slot, page, preferred) {
     return { harness, question, mode: 'edit', dashboard: outline(draft), page: context }
 }
 export function addVerified(draft, result, slot, page, uuid = () => crypto.randomUUID()) {
-    const cards = result.definition?.cards
-    if (!cards?.length || (slot && (cards.length !== 1 || (slot.kind && cards[0].kind !== slot.kind))))
+    const requested = result.definition?.cards
+    if (!requested?.length || (slot && (requested.length !== 1 || (slot.kind && requested[0].kind !== slot.kind))))
         throw Error(result.clarification || 'I could not verify that chart. Try naming the amount, grouping or time period.')
+    const skipped = []
+    const cards = requested.filter((card) => {
+        const preview = result.previews?.find((p) => p.cardId === card.id)
+        if (preview?.count > 0 && preview.rows?.length && !preview.invalidComposition) return true
+        skipped.push(card.title)
+        return false
+    })
+    if (!cards.length) throw Error('No verified rows for this question. Try a different date range or filter.')
     const previous = draft.cards.find((c) => c.id === slot?.replace)
     const rest = draft.cards.filter((c) => c !== previous)
     if (rest.length + cards.length > 36 || rest.filter((c) => pageOf(c) === page).length + cards.length > 12)
@@ -75,8 +83,6 @@ export function addVerified(draft, result, slot, page, uuid = () => crypto.rando
     const occupied = here(draft, page)
     const added = cards.map((c) => {
         const preview = result.previews?.find((p) => p.cardId === c.id)
-        if (!preview?.count || !preview.rows?.length)
-            throw Error('No verified rows for this question. Try a different date range or filter.')
         const id = previous?.id || uuid()
         const position = slot?.x !== undefined ? slot : cardPosition(occupied)
         const dimensions = c.kind === 'table' && !c.width ? { width: 752, height: 420 } : {}
@@ -102,7 +108,8 @@ export function addVerified(draft, result, slot, page, uuid = () => crypto.rando
             ...(initial ? { title: slot ? added[0].title : result.definition.title } : {}),
             cards: previous ? draft.cards.map((c) => (c === previous ? added[0] : c)) : [...rest, ...placed]
         },
-        samples
+        samples,
+        skipped
     }
 }
 export function displayRows(card, data, scope) {

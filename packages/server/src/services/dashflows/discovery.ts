@@ -174,6 +174,76 @@ export function selectedSources(mod: any, choices: any, items: any[], limit: num
     })
 }
 
+// A bounded author preview uses the same complete typed table as the canvas.
+// Never parse prose, promote an embedded ID, or undo a projection or selection.
+export function previewTable(card: any, snapshot: any) {
+    if (
+        card.kind !== 'table' ||
+        card.columns ||
+        card.aggregateSql ||
+        card.lookup ||
+        card.rowsPath ||
+        card.filterField ||
+        snapshot.evidenceRows ||
+        snapshot.source?.selection ||
+        snapshot.rows.length !== 1
+    )
+        return
+    const row = snapshot.rows[0]
+    if (!row?.table_payload || Object.keys(row).some((k) => !['table_payload', 'ready_csv_report'].includes(k))) return
+    let packet = row.table_payload
+    try {
+        if (typeof packet === 'string') packet = JSON.parse(packet)
+    } catch {
+        return
+    }
+    const headers = packet?.headers,
+        lines = packet?.complete_rows
+    if (
+        !Array.isArray(headers) ||
+        !headers.length ||
+        headers.length > 12 ||
+        !Array.isArray(lines) ||
+        lines.length > 10000 ||
+        packet.complete !== true ||
+        (packet.truncated != null && packet.truncated !== false) ||
+        (packet.total_rows != null && Number(packet.total_rows) !== lines.length)
+    )
+        return
+    const total = Number(packet.cohort_total_rows ?? lines.length)
+    if (!Number.isSafeInteger(total) || total < lines.length) return
+    const fields = headers.map((v: any) =>
+        typeof v === 'string' && v.length <= 80
+            ? v
+                  .trim()
+                  .toLowerCase()
+                  .replace(/[ -]+/g, '_')
+                  .replace(/^account$/, 'account_name')
+            : ''
+    )
+    if (
+        new Set(fields).size !== fields.length ||
+        fields.some(
+            (k) =>
+                !/^[a-z][a-z0-9_]*$/.test(k) ||
+                ['account_id', 'constructor', 'prototype', 'original_record'].includes(k) ||
+                k.endsWith('_markdown')
+        )
+    )
+        return
+    if (
+        !lines.every(
+            (line: any) =>
+                Array.isArray(line) &&
+                line.length === fields.length &&
+                line.every((v) => v === null || ['string', 'number', 'boolean'].includes(typeof v))
+        )
+    )
+        return
+    // Keep the original count without building thousands of throwaway objects.
+    return { count: lines.length, rows: lines.slice(0, 3).map((line: any[]) => Object.fromEntries(fields.map((k, i) => [k, line[i]]))) }
+}
+
 export async function previewDesign(mod: any, record: any, definition: any, items: any[], read: ReturnType<typeof designReader>) {
     const cards = []
     const previews = []
@@ -185,13 +255,23 @@ export async function previewDesign(mod: any, record: any, definition: any, item
             const scoped = await resolveBindings(mod, record, one, items, read)
             if (mod.validateBindings(one, scoped).length) throw new mod.DashFlowError('Unsupported fields', 422)
             const snapshot = await mod.materialize(one, record, read)
-            const { rows } = snapshot.cards[0]
+            const report = previewTable(card, snapshot.cards[0])
+            const { rows } = report || snapshot.cards[0]
             const source = scoped.find((i: any) => i.key === card.source)
             schemas.set(source.key, { key: source.key, hash: source.hash, columns: source.columns })
             cards.push(card)
             previews.push({
                 cardId: card.id,
-                count: rows.length,
+                ...(snapshot.cards[0].source?.units ? { units: snapshot.cards[0].source.units } : {}),
+                count: report?.count ?? rows.length,
+                ...(card.kind === 'donut' &&
+                (!rows.some((r: any) => Number(r[card.valueField]) > 0) ||
+                    rows.some(
+                        (r: any) =>
+                            r[card.valueField] == null || !Number.isFinite(Number(r[card.valueField])) || Number(r[card.valueField]) < 0
+                    ))
+                    ? { invalidComposition: true }
+                    : {}),
                 rows: rows.slice(0, card.kind === 'table' ? 3 : 20).map((row: any) => {
                     const keys =
                         card.kind === 'table'

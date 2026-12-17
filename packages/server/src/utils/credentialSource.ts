@@ -1,7 +1,9 @@
 import fs from 'fs'
 import path from 'path'
 import { pathToFileURL } from 'url'
-import { DataSource, In } from 'typeorm'
+import { createHash } from 'node:crypto'
+import { DataSource, In, type EntityManager } from 'typeorm'
+import { WorkspaceShared } from '../database/entities/identity/WorkspaceShared'
 import { Credential } from '../database/entities/Credential'
 
 // The server build targets CommonJS, and tsc rewrites import() into require().
@@ -63,4 +65,39 @@ export async function registerAppCredentialSource(dataSource: DataSource): Promi
     if (!shouldRegisterCredentialSource(dataSource.options?.type)) return
     const { setCredentialSource } = await loadCredentialStore()
     setCredentialSource(makeSource(dataSource))
+}
+
+export type ScopedCredential = Pick<Credential, 'id' | 'name' | 'credentialName' | 'workspaceId' | 'updatedDate'> & { revision?: string }
+
+// Only return credentials already referenced by the locked target. Include same-name
+// candidates in the ambiguity check, without loading their encrypted values.
+export async function workspaceCredentialBindings(manager: EntityManager, workspaceId: string, ids: string[], hashContent = false) {
+    if (!workspaceId || !ids.length || !manager.queryRunner?.isTransactionActive) throw new Error('Expected a locked credential scope.')
+    const lock = manager.connection.options.type === 'postgres' ? { mode: 'pessimistic_read' as const } : undefined
+    const shares = await manager
+        .getRepository(WorkspaceShared)
+        .find({ select: { sharedItemId: true }, where: { workspaceId, itemType: 'credential' }, lock })
+    const sharedIds = new Set(shares.map((s) => s.sharedItemId))
+    const repo = manager.getRepository(Credential)
+    const granted = await repo.find({
+        select: { id: true, name: true, credentialName: true, workspaceId: true, updatedDate: true, encryptedData: hashContent },
+        where: [{ workspaceId, id: In(ids) }, { id: In(ids.filter((id) => sharedIds.has(id))) }],
+        lock
+    })
+    const names = In(granted.map((row) => row.name))
+    const visible = await repo.find({
+        select: { id: true, name: true, credentialName: true },
+        where: [
+            { workspaceId, name: names },
+            { id: In([...sharedIds]), name: names }
+        ],
+        lock
+    })
+    return {
+        granted: granted.map(
+            ({ encryptedData, ...row }): ScopedCredential =>
+                hashContent ? { ...row, revision: createHash('sha256').update(encryptedData).digest('hex') } : row
+        ),
+        visible
+    }
 }

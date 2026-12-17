@@ -244,6 +244,19 @@ const pgTest = (name, fn) =>
         }
     })
 
+pgTest('designer model changes preserve source preferences and stay in the workspace', async () => {
+    await init(tempFile(), capture().log)
+    const store = dashStore()
+    const designerModel = { nodeName: 'fixtureChat', credential: 'ref', modelName: 'demo' }
+    await store.saveDesignerSettings('team-a', { canvasId: 'a' })
+    await store.saveDesignerSettings('team-a', { designerModel })
+    await store.saveDesignerSettings('team-a', { canvasId: 'b' })
+    assert.deepEqual(await store.designerSettings('team-a'), { canvasId: 'b', designerModel })
+    assert.deepEqual(await store.designerSettings('team-b'), {})
+    await store.saveDesignerSettings('team-a', { designerModel: null })
+    assert.deepEqual(await store.designerSettings('team-a'), { canvasId: 'b' })
+})
+
 pgTest('AC1 switch off on a Postgres host creates no schema', async () => {
     const file = tempFile()
     await seed(file)
@@ -998,4 +1011,126 @@ test('dashboard source test receives typed result columns even for an empty page
         { name: 'deals', type: 'int4' }
     ])
     assert.equal(result.columns, undefined)
+})
+
+pgTest('project receipts share the dashboard transaction, require connection affinity and stay off Studio reads', async () => {
+    await init(tempFile(), capture().log)
+    const store = dashStore()
+    const ws = 'team-a'
+    const { id } = await store.save(null, ws, 'creator', weekly('Before'))
+    const connection = {}
+    pg.source.ownsConnection = (candidate) => candidate === connection
+    const transaction = (fn) =>
+        pg.source.transaction((tx) =>
+            fn({
+                connection,
+                queryRunner: { isTransactionActive: true, query: async (sql, args) => ({ records: await tx.query(sql, args) }) }
+            })
+        )
+    const receipt = { author: 'project-author' }
+    try {
+        await transaction(async (manager) => {
+            await assert.rejects(store.lockProject({ ...manager, connection: {} }, id, ws), { status: 409 })
+            await assert.rejects(store.lockProject({ ...manager, queryRunner: {} }, id, ws), { status: 409 })
+            await assert.rejects(store.lockProject(manager, id, 'another-team'), { status: 404 })
+            const locked = await store.lockProject(manager, id, ws)
+            assert.equal(locked.owner, 'creator')
+            assert.equal(locked.receipt, null)
+            await locked.store.save(id, ws, 'project-author', weekly('After'), locked.row.revision)
+            await locked.saveReceipt(receipt)
+            assert.deepEqual((await store.lockProject(manager, id, ws)).receipt, receipt)
+            throw new Error('simulate revoked grant')
+        }).then(
+            () => assert.fail('transaction was not rolled back'),
+            (error) => assert.match(error.message, /revoked grant/)
+        )
+        assert.equal((await store.get(id, ws)).definition.title, 'Before')
+        await transaction(async (manager) => {
+            const locked = await store.lockProject(manager, id, ws)
+            assert.equal(locked.receipt, null)
+            await locked.saveReceipt(receipt)
+        })
+        assert.equal(JSON.stringify(await store.get(id, ws)).includes('project-author'), false)
+        const before = await transaction((manager) => store.lockProject(manager, id, ws))
+        assert.deepEqual(before.receipt, receipt)
+        await store.settle(id, ws, await store.claim(id, ws), snapshot('test'), null)
+        await store.publish(id, ws, 1)
+        await store.unpublish(id, ws)
+        const after = await transaction((manager) => store.lockProject(manager, id, ws))
+        assert.notEqual(after.publicationHash, before.publicationHash)
+        assert.equal(after.receipt, null)
+        // Project edits and refreshes never move the creator's next scheduled refresh.
+        const due = after.row.nextRefresh
+        assert.ok(due)
+        await transaction(async (manager) => {
+            const locked = await store.lockProject(manager, id, ws)
+            const edit = { ...weekly('Change'), cards: [{ ...card, kind: 'trend' }] }
+            const updated = await locked.store.save(id, ws, 'editor', edit, locked.row.revision)
+            assert.equal(updated.nextRefresh, due)
+        })
+        for (const outcome of ['completed', 'failed', 'cancelled']) {
+            const claim = await transaction(async (manager) => {
+                const locked = await store.lockProject(manager, id, ws)
+                const started = await locked.store.claim(id, ws)
+                await locked.saveReceipt({ ...receipt, checkId: started.token })
+                return started
+            })
+            if (outcome === 'cancelled') await store.cancel(id, ws, claim.token)
+            else
+                await store.settle(
+                    id,
+                    ws,
+                    claim,
+                    outcome === 'completed' ? snapshot('test') : null,
+                    outcome === 'failed' ? 'Failure' : null
+                )
+            assert.equal((await store.get(id, ws)).nextRefresh, due)
+        }
+    } finally {
+        delete pg.source.ownsConnection
+    }
+})
+
+pgTest('new CLI team drafts roll back with their grant and concurrent creators cannot reuse one workspace title', async () => {
+    await init(tempFile(), capture().log)
+    const store = dashStore()
+    const connection = {}
+    pg.source.ownsConnection = (candidate) => candidate === connection
+    const create = (workspace, definition, rollback = false) =>
+        pg.source.transaction(async (tx) => {
+            const manager = {
+                connection,
+                queryRunner: { isTransactionActive: true, query: async (sql, args) => ({ records: await tx.query(sql, args) }) }
+            }
+            const row = await store.createProject(manager, workspace, 'creator-key', definition)
+            const locked = await store.lockProject(manager, row.id, workspace)
+            assert.equal(locked.owner, 'creator-key')
+            assert.equal(locked.row.lastEditor, 'creator-key')
+            assert.equal(locked.row.published, false)
+            assert.equal(locked.row.publicToken, null)
+            assert.equal(locked.row.snapshot, null)
+            assert.equal(locked.row.nextRefresh, null)
+            if (rollback) throw new Error('grant failed')
+            return row
+        })
+    try {
+        const definition = onDemand('New team draft')
+        await assert.rejects(create('team', definition, true), /grant failed/)
+        assert.equal((await pgRows('dash_flow')).length, 0)
+        for (const invalid of [
+            weekly('Weekly'),
+            { ...definition, visibility: 'personal' },
+            { ...definition, refreshOnOpenSeconds: 3600 },
+            { ...definition, cards: [] }
+        ]) {
+            await assert.rejects(create('team', invalid))
+        }
+        const pair = await Promise.allSettled([create('team', definition), create('team', onDemand('  new TEAM draft  '))])
+        assert.equal(pair.filter((result) => result.status === 'fulfilled').length, 1)
+        assert.equal(pair.find((result) => result.status === 'rejected').reason.status, 409)
+        await create('other', definition)
+        assert.equal((await pgRows('dash_flow')).length, 2)
+    } finally {
+        delete pg.source.ownsConnection
+    }
 })

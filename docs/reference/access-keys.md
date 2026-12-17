@@ -94,6 +94,56 @@ Harness canvas item, draft and version reads use `api:read`, the exact Harness c
 
 The registry is closed: adding a handler beneath a route prefix does not automatically expose it to scoped keys. New management operations must be explicitly registered. Management scopes do not imply prediction or Harness execution. A scoped key cannot change execution configuration, publish/restore a canvas, change a schedule, change public/private access or legacy bindings, or invoke draft test/check routes or Import & verify through a management scope. Import & verify stays a signed-in action. Metadata edits bypass the canvas-save path so an existing schedule cannot be re-enabled as a side effect.
 
+### Private Agentflow CLI preview
+
+The [CLI walkthrough](../how-to/developer-cli.md#review-the-key-permissions) lists the required workspace permissions and setup. With access-key enforcement on, the following routes under `/api/v1/flow-drafts` accept dedicated, nonlegacy keys. Only the static Start → Direct Reply Agentflow is eligible. An existing target requires an exact grant in the current workspace.
+
+| Request                                                                                      | Operation and constraint                                                                                                                         |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /cli-create`                                                                           | Operator-approved creator with exactly `flow:create`, `api:read`, `draft:write` and `draft:check`. The new target is private and cannot run yet. |
+| `POST /:id/plan`                                                                             | `api:read` for a read-only comparison.                                                                                                           |
+| `PUT /:id/cli-draft`                                                                         | `draft:write` with the expected Live and draft revisions.                                                                                        |
+| `POST /:id/cli-checks`, `GET /:id/cli-checks/:checkId`, `POST /:id/cli-checks/:checkId/stop` | `draft:check` for the approved gate and the caller's own check.                                                                                  |
+| `POST /:id/cli-publish`                                                                      | `draft:publish` with a current passing check and a release principal distinct from the creator, draft author and tester.                         |
+
+These operations grant no prediction, sharing, Studio publication or bulk import rights. An `api:write` grant alone cannot use them.
+
+### Scoped CLI projects
+
+Choose **Configure CLI project access** in the key editor. Under **Advanced**, grant only the operations, exact targets and permissions the key needs. Project operations require a named key owner with current access and enforced scoped keys. Legacy keys and **All resources** cannot use them. Use the lowercase kind `chatflow`, `harness` or `dashflow`.
+
+For an interactive terminal on a build with [browser sign-in](../how-to/connect-cli.md#sign-in-with-your-studio-account), a workspace member can approve personal access to selected projects. The server checks membership, permissions, private targets and backing Harnesses. Each session lasts up to eight hours, with read access and optional draft writes. It cannot create keys, run projects, start checks or publish. Run `cuttlely logout` to revoke it. Use dedicated keys for unattended work.
+
+#### Create a private project
+
+Select one creation scope and exactly `project:read`, `project:write` and `project:check`. This enables `GET /api/v1/projects/:kind/catalog` and `POST /api/v1/projects/:kind/create` for the chosen kind. Creation requires PostgreSQL. No existing target is required.
+
+| Creation scope            | Required workspace permissions                                                               | Before creation                                                          |
+| ------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `project:create:chatflow` | `chatflows:create`, `chatflows:view`, `chatflows:update`, `datasets:view`, `evaluators:view` | Configure operator approval and Anchor checks.                           |
+| `project:create:harness`  | Same as Chatflow creation                                                                    | Configure operator approval and Anchor checks.                           |
+| `project:create:dashflow` | `chatflows:view`, `dashflows:design`                                                         | Select a published private backing Harness under **Harness references**. |
+
+For Chatflows and Harnesses, give the operator the key's principal ID. Keep the bearer secret private. The operator approves the workspace, principal, components, dataset, evaluators and threshold through `CUTTLELY_PROJECT_CREATORS` or `CUTTLELY_PROJECT_CREATORS_FILE`. Include grants for any nested Harness references. If approval changes, review the project before trying again.
+
+A successful creation records an exact resource grant for the new private draft. Use a separate publisher key to release it. An unpublished Chatflow or Harness is eligible for project operations only with a matching creation record. An unpublished Harness cannot back other projects.
+
+#### Work with a specific project
+
+The following routes are relative to `/api/v1/projects/:kind/:id`. Use the target UUID in this workspace.
+
+| Request                                      | Scope             | Chatflow or Harness permissions                                    | Dashflow permissions                      |
+| -------------------------------------------- | ----------------- | ------------------------------------------------------------------ | ----------------------------------------- |
+| `GET /discovery`, `GET /state`, `POST /plan` | `project:read`    | `chatflows:view`                                                   | `chatflows:view` and `dashflows:design`   |
+| `PUT /draft`                                 | `project:write`   | View and `chatflows:update`                                        | Same as read                              |
+| `POST /checks`, `GET /checks/:checkId`       | `project:check`   | Write permissions plus `datasets:view` and `evaluators:view`       | Same as read                              |
+| `POST /publish`                              | `project:publish` | Same as write                                                      | Read permissions plus `dashflows:publish` |
+| `GET /trace/:runId`                          | `project:trace`   | Harness only, view and update permissions, for this key’s own runs | Unavailable                               |
+
+Use private Chatflows and Harnesses or a team dashboard without a public link. Select the dashboard’s backing Harness and any nested Harnesses under **Harness references** (`HARNESS_REF`). Each reference is tied to a specific private Harness canvas ID. It allows that dependency only. Selecting the same canvas under **Harnesses** grants the key’s operations on the Harness itself.
+
+Use a separate release key with `project:publish` and optionally `project:read`. The author and tester must still have access at publication. Keep project keys separate from management, Agentflow drafts and runtime keys. The one exception is a Harness execution key with `project:trace` and `harness:run` or `harness:read` for its own runs.
+
 ### Management requests
 
 The existing `/api/v1/apikey` path remains stable. `GET /options` lists the operations, resource choices and privileged-grant availability for the signed-in actor. `POST /validate` checks a proposed policy and returns plain-language missing prerequisites, `canFix` and a `suggested` policy/resources/permissions body without creating or changing a key. Save rechecks authority and dependencies; preview is not authorization to issue a secret. `POST /` creates a principal; `PUT /:id` replaces its policy and grants. The body includes `keyName`, `permissions`, `accessPolicy`, `resources` and `expiresAt`. Use explicit `null` for no expiry; omit it on creation for the 90-day default. Each resource contains `resourceType` and `resourceId`. `accessPolicy.allResources: true` also requires top-level `confirmAllResources: true`. Updates replace the policy and grants; send the complete desired body, including expiry. An omitted expiry uses the 90-day default on update too; it does not preserve the previous expiry.

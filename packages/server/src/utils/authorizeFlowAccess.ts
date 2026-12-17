@@ -102,7 +102,7 @@ export const authorizeFlowAccess =
             }
 
             const chatflow = await getRunningExpressApp().AppDataSource.getRepository(ChatFlow).findOneBy({ id: chatflowId })
-            if (!chatflow) {
+            if (!chatflow || chatflow.cliUnpublished) {
                 throw new AppError(StatusCodes.NOT_FOUND, `Chatflow ${chatflowId} not found`)
             }
 

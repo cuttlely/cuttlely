@@ -1,5 +1,5 @@
 /* eslint-disable */
-import { Entity, Column, CreateDateColumn, UpdateDateColumn, PrimaryGeneratedColumn } from 'typeorm'
+import { Entity, Column, CreateDateColumn, UpdateDateColumn, PrimaryGeneratedColumn, VersionColumn } from 'typeorm'
 import { ChatflowType, IChatFlow } from '../../Interface'
 
 export enum EnumChatflowType {
@@ -18,6 +18,18 @@ export const EXPLICIT_LEGACY_PUBLIC = 'public'
 export class ChatFlow implements IChatFlow {
     @PrimaryGeneratedColumn('uuid')
     id: string
+
+    // TypeORM increments this inside every Live UPDATE, including conditional query builders.
+    @VersionColumn({ select: false, insert: false, update: false, default: 1 })
+    liveGeneration?: number
+
+    // Server-assigned on creation. Promotion can reuse the id of a previously deleted flow.
+    @Column({ type: 'varchar', length: 36, nullable: true, select: false, update: false })
+    liveIncarnation?: string | null
+
+    // A private CLI shell cannot serve traffic until its verified release clears this marker.
+    @Column({ type: 'boolean', default: false })
+    cliUnpublished?: boolean
 
     @Column()
     name: string

@@ -125,3 +125,23 @@ export function previewHelp(error) {
         return 'The preview service is temporarily unavailable. Your request is still here. Check your connection and retry.'
     return 'Preview failed. Try a different harness or use your own data.'
 }
+
+// Only an unchanged, deliberately selected starter may bind the prepared
+// layout. An edited question always goes through normal intent discovery.
+export async function canvasProposal(client, body, starter, options, progress) {
+    if (starter && body.discover && body.question === starter.question) {
+        progress('Looking for a saved report')
+        try {
+            const { data } = await client.get('/dashflows/sources/' + encodeURIComponent(body.harness), options)
+            const layout = reportTemplate(starter, data.sources || [])
+            if (layout && !options.signal.aborted) {
+                progress('Checking ' + layout.cards.length + ' report cards')
+                return await client.post('/dashflows/proposal', { harness: body.harness, question: body.question, ...layout }, options)
+            }
+        } catch (e) {
+            if (e.response?.status !== 422 || options.signal.aborted) throw e
+        }
+        progress('Looking for other approved sources')
+    }
+    if (!options.signal.aborted) return client.post('/dashflows/proposal', body, options)
+}

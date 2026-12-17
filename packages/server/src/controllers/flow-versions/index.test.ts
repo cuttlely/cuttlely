@@ -9,7 +9,9 @@ jest.mock('../../services/chatflows', () => ({
 }))
 
 const EMPTY_DIFF = { added: [], removed: [], changed: [], moved: [], edgesChanged: false, renamed: null }
+const tryNow = jest.fn()
 const versions = {
+    getGithub: () => ({ tryNow }),
     isVersioningEnabled: jest.fn(() => true),
     getVersion: jest.fn(),
     listVersions: jest.fn(),
@@ -115,6 +117,19 @@ describe('restore a version', () => {
             ]
         })
         savesAndRecords('1234567aaaa')
+    })
+
+    it('cannot restore or promote over a protected empty shell', async () => {
+        const shell = { ...FLOW, cliUnpublished: true }
+        getChatflowByIdForWorkspace.mockResolvedValue(shell)
+        const next = jest.fn()
+        await controller.restoreVersion(request(), response(), next)
+        expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 409 }))
+        await expect(putVersionLive(request(), shell as any, 'abcdef1', { kind: 'promote', verb: 'Promoted' })).rejects.toMatchObject({
+            statusCode: 409
+        })
+        expect(updateChatflow).not.toHaveBeenCalled()
+        expect(drafts.saveDraft).not.toHaveBeenCalled()
     })
 
     it('passes on where secret-looking text was hidden in the restored version', async () => {
@@ -631,4 +646,17 @@ describe('a version from Dev put Live by Promote', () => {
         expect(updateChatflow).toHaveBeenCalled()
         expect(result.body.missingCredentials).toHaveLength(1)
     })
+})
+
+test('GitHub copy accepts only a review ID and never forwards paths from the browser', async () => {
+    const next = jest.fn()
+    const res = response()
+    const reviewId = 'a'.repeat(64)
+    await controller.pushGithub({ ...request(), body: { reviewId: ['invalid'] } }, res, next)
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ message: 'Invalid review. Check GitHub again.' }))
+    expect(tryNow).not.toHaveBeenCalled()
+    await controller.pushGithub({ ...request(), body: { reviewId, restore: ['README.md'] } }, res, next)
+    expect(tryNow).toHaveBeenCalledWith(reviewId)
+    await controller.pushGithub(request(), res, next)
+    expect(tryNow).toHaveBeenLastCalledWith()
 })

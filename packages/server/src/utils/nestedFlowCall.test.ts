@@ -165,3 +165,19 @@ it('refuses self-calls and excessive in-process nesting before resolving a targe
     })
     expect(repository.findOneBy).not.toHaveBeenCalled()
 })
+
+it('denies a private unpublished nested target before executing any draft or dispatching to a team', async () => {
+    const target = { ...privateFlow('AGENTFLOW'), cliUnpublished: true }
+    const options = nestedFlowNodeOptions({
+        parentFlowId: '11111111-1111-4111-8111-111111111111',
+        parentWorkspaceId: 'one',
+        caller: { via: 'session' },
+        depth: 0,
+        appDataSource: { getRepository: () => ({ findOneBy: async () => target }) }
+    } as any)
+    await expect(
+        options.runNestedFlow({ targetFlowId: target.id, question: 'hello', overrideConfig: { cliUnpublished: false } })
+    ).rejects.toMatchObject({ statusCode: 409 })
+    expect(mockExecuteFlow).not.toHaveBeenCalled()
+    expect(mockStartCanvasRun).not.toHaveBeenCalled()
+})

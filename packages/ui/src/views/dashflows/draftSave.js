@@ -1,3 +1,4 @@
+import { DASHFLOW_QUERY_TIMEOUT_MS } from './requestLimits'
 import isEqual from 'lodash/isEqual'
 
 // These are presentation fields only. Never merge changes to bindings, scope or access.
@@ -47,7 +48,7 @@ export async function saveExisting(client, url, record, draft, signal) {
     let definition = normalized(draft)
     for (;;) {
         try {
-            const { data } = await client.put(url, { definition, revision }, { timeout: 90000, signal })
+            const { data } = await client.put(url, { definition, revision }, { timeout: DASHFLOW_QUERY_TIMEOUT_MS, signal })
             return { data }
         } catch (error) {
             const status = error.response?.status
@@ -73,7 +74,7 @@ export async function saveExisting(client, url, record, draft, signal) {
 // Only reconnect to a unique, fresh draft with the exact author's submitted content.
 export async function createDraft(client, draft, known, user, signal) {
     try {
-        return await client.post('/dashflows', { definition: draft }, { timeout: 300000, signal })
+        return await client.post('/dashflows', { definition: draft }, { timeout: DASHFLOW_QUERY_TIMEOUT_MS, signal })
     } catch (error) {
         const status = error.response?.status
         if (signal.aborted || (status && status < 500)) throw error

@@ -1,3 +1,4 @@
+import { assertPublishedFlow } from '../../utils/unpublishedFlow'
 import { tryOwnerFor } from '../../utils/tryOwner'
 // Promote, on a server labeled Prod: the flows with a new version from Dev, one flow's version with what it
 // changes and the credentials it needs, the behavior check against Live, and Promote. Owner only (routes).
@@ -158,6 +159,7 @@ const promote = async (req: Request, res: Response, next: NextFunction) => {
 async function checkTarget(req: Request): Promise<{ flow: ChatFlow; candidate: Candidate }> {
     const workspaceId = workspaceOf(req)
     const flow = await chatflowsService.getChatflowByIdForWorkspace(req.params.chatflowId, workspaceId)
+    assertPublishedFlow(flow)
     const incoming = await flowPromoteService.incomingCanvas(flow, workspaceId)
     const candidate: Candidate = {
         key: `${flow.id}:promote`,

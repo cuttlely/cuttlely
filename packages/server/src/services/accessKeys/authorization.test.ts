@@ -2,7 +2,7 @@ import express, { Request } from 'express'
 import request from 'supertest'
 import { ApiKey } from '../../database/entities/ApiKey'
 import { ChatFlow } from '../../database/entities/ChatFlow'
-import { parsePolicy } from './policy'
+import { OPERATIONS, parsePolicy } from './policy'
 import { AccessKeyLimitError } from './errors'
 import { rateLimit } from 'express-rate-limit'
 
@@ -642,7 +642,7 @@ it('edits metadata without entering the canvas save path or changing an existing
     expect(response.status).toBe(200)
     expect(canvasSave).not.toHaveBeenCalled()
     expect(mockMetadataUpdate).toHaveBeenCalledWith(
-        { id: FLOW, workspaceId: 'one', type: 'CHATFLOW' },
+        { id: FLOW, workspaceId: 'one', type: 'CHATFLOW', cliUnpublished: false },
         { name: 'Updated name', category: 'Fixture' }
     )
     expect(scheduled.flowData).toBe('{"existingSchedule":true}')
@@ -1352,4 +1352,394 @@ it('answers 503 when Dash Flows storage is mid-move, without charging', async ()
     expect(response.body.message).toBe('Dash Flows storage is mid-move; check the start log.')
     expect(mockOpenDashStore).toHaveBeenCalled()
     expect(mockConsume).not.toHaveBeenCalled()
+})
+
+it('admits draft:write only for the exact private Agentflow on the dedicated PUT and charges once', async () => {
+    const target = { ...flow, type: 'AGENTFLOW', isPublic: false }
+    mockFlows.set(FLOW, target)
+    mockOwnerPermissions = ['agentflows:update']
+    const actor = { ...key({ scopes: ['draft:write'] }), ownerUserId: 'owner', permissions: ['agentflows:update'] }
+    mockKeys.set('fixture-token', actor)
+    const app = express()
+    app.use('/api/v1', accessKeyRouteGuard, admitAccessKey, (request, response) =>
+        response.json({ operation: accessContext(request)?.routeAdmission?.operation })
+    )
+    app.use((error: any, _req: Request, res: express.Response, _next: express.NextFunction) =>
+        res.status(error.statusCode || 500).json({ message: error.message })
+    )
+    const root = '/api/v1/flow-drafts/' + FLOW
+    const write = (path = root + '/cli-draft') => request(app).put(path).set('Authorization', 'Bearer fixture-token')
+    expect((await write()).status).toBe(403)
+    grant(FLOW, 'AGENTFLOW')
+    expect((await write(root)).status).toBe(403)
+    expect((await write(root + '/cli-draft/extra')).status).toBe(403)
+    expect(
+        (
+            await request(app)
+                .post(root + '/publish')
+                .set('Authorization', 'Bearer fixture-token')
+        ).status
+    ).toBe(403)
+    for (const override of [
+        { accessPolicy: parsePolicy({ scopes: ['api:write'] }) },
+        { accessPolicy: { ...actor.accessPolicy, legacy: true } },
+        { accessPolicy: { ...actor.accessPolicy, allResources: true } },
+        { permissions: ['chatflows:update'] },
+        { ownerUserId: null }
+    ]) {
+        mockKeys.set('fixture-token', { ...actor, ...override } as ApiKey)
+        expect((await write()).status).toBe(403)
+    }
+    mockKeys.set('fixture-token', actor)
+    for (const override of [{ type: 'MULTIAGENT' }, { type: 'HARNESS' }, { apiAccessMode: 'public' }, { isPublic: true }]) {
+        mockFlows.set(FLOW, { ...target, ...override })
+        expect((await write()).status).toBe(403)
+    }
+    mockFlows.set(FLOW, target)
+    expect(mockConsume).not.toHaveBeenCalled()
+    const response = await write()
+    expect(response.status).toBe(200)
+    expect(response.body.operation).toBe('draft:write')
+    expect(mockConsume).toHaveBeenCalledTimes(1)
+    expect(mockConsume.mock.calls[0]).toContain('draft:write')
+})
+
+it('admits only start, status and stop with a scoped draft:check grant and all four current permissions', async () => {
+    const target = { ...flow, type: 'AGENTFLOW', isPublic: false }
+    mockFlows.set(FLOW, target)
+    const permissions = ['agentflows:update', 'agentflows:view', 'datasets:view', 'evaluators:view']
+    mockOwnerPermissions = permissions
+    const actor = { ...key({ scopes: ['draft:check'] }), ownerUserId: 'owner', permissions }
+    mockKeys.set('fixture-token', actor)
+    const app = express()
+    app.use('/api/v1', accessKeyRouteGuard, admitAccessKey, (request, response) =>
+        response.json({ operation: accessContext(request)?.routeAdmission?.operation })
+    )
+    app.use((error: any, _req: Request, res: express.Response, _next: express.NextFunction) =>
+        res.status(error.statusCode || 500).json({ message: error.message })
+    )
+    const root = '/api/v1/flow-drafts/' + FLOW
+    const checks = root + '/cli-checks'
+    const status = checks + '/5b58b413-d404-4418-b972-201807e22b7f'
+    const post = (path: string) => request(app).post(path).set('Authorization', 'Bearer fixture-token')
+    const get = (path: string) => request(app).get(path).set('Authorization', 'Bearer fixture-token')
+    expect((await post(checks)).status).toBe(403)
+    grant(FLOW, 'AGENTFLOW')
+    for (const path of [checks, status + '/stop', checks + '/other', status + '/extra', root + '/gate']) {
+        expect((await get(path)).status).toBe(403)
+    }
+    for (const path of [status, status + '/stop/extra', root + '/publish', root + '/checks', root + '/plan'])
+        expect((await post(path)).status).toBe(403)
+    expect(
+        (
+            await request(app)
+                .put(root + '/cli-draft')
+                .set('Authorization', 'Bearer fixture-token')
+        ).status
+    ).toBe(403)
+    for (const permission of permissions) {
+        const reduced = permissions.filter((p) => p !== permission)
+        mockKeys.set('fixture-token', { ...actor, permissions: reduced })
+        expect((await post(checks)).status).toBe(403)
+        mockKeys.set('fixture-token', actor)
+        mockOwnerPermissions = reduced
+        expect((await get(status)).status).toBe(403)
+        mockOwnerPermissions = permissions
+    }
+    for (const override of [
+        { accessPolicy: parsePolicy({ scopes: ['api:read', 'api:write', 'draft:write'] }) },
+        { accessPolicy: { ...actor.accessPolicy, legacy: true } },
+        { accessPolicy: { ...actor.accessPolicy, allResources: true } },
+        { ownerUserId: null }
+    ]) {
+        mockKeys.set('fixture-token', { ...actor, ...override } as ApiKey)
+        expect((await get(status)).status).toBe(403)
+        expect((await post(status + '/stop')).status).toBe(403)
+        expect((await post(checks)).status).toBe(403)
+    }
+    mockKeys.set('fixture-token', actor)
+    mockFlows.set(FLOW, { ...target, isPublic: true })
+    expect((await post(checks)).status).toBe(403)
+    mockFlows.set(FLOW, target)
+    expect(mockConsume).not.toHaveBeenCalled()
+    for (const response of [await post(checks), await get(status), await post(status + '/stop')]) {
+        expect(response.status).toBe(200)
+        expect(response.body.operation).toBe('draft:check')
+    }
+    expect(mockConsume).toHaveBeenCalledTimes(3)
+})
+
+it('reserves the resource-free create endpoint for an explicitly bound creator and publish for a separate grantee', async () => {
+    const prior = process.env.CUTTLELY_CLI_CREATORS
+    const permissions = ['agentflows:update', 'agentflows:view', 'agentflows:create', 'datasets:view', 'evaluators:view']
+    const scopes = ['flow:create', 'draft:write', 'draft:check', 'api:read']
+    const actor = { ...key({ scopes }), ownerUserId: 'owner', permissions }
+    mockOwnerPermissions = permissions
+    mockKeys.set('fixture-token', actor)
+    mockFlows.set(FLOW, { ...flow, type: 'AGENTFLOW', isPublic: false })
+    const app = express()
+    app.use('/api/v1', accessKeyRouteGuard, admitAccessKey, (request, response) => response.json(accessContext(request)?.routeAdmission))
+    app.use((error: any, _req: Request, res: express.Response, _next: express.NextFunction) =>
+        res.status(error.statusCode || 500).json({ message: error.message })
+    )
+    const path = '/api/v1/flow-drafts/'
+    const create = path + 'cli-create'
+    const publish = path + FLOW + '/cli-publish'
+    const post = (url: string) => request(app).post(url).set('Authorization', 'Bearer fixture-token')
+    try {
+        delete process.env.CUTTLELY_CLI_CREATORS
+        expect((await post(create)).status).toBe(403)
+        process.env.CUTTLELY_CLI_CREATORS = JSON.stringify([
+            { workspaceId: 'one', principalId: 'key', datasetId: 'approved', evaluatorId: 'match' }
+        ])
+        for (const policy of [
+            { scopes: scopes.slice(1) },
+            { scopes: scopes.slice(0, 3) },
+            { scopes: [...scopes, 'predict'] },
+            { scopes: [...scopes, 'draft:publish'] },
+            { scopes, allResources: true }
+        ]) {
+            mockKeys.set('fixture-token', { ...actor, accessPolicy: parsePolicy(policy) })
+            expect((await post(create)).status).toBe(403)
+        }
+        mockKeys.set('fixture-token', actor)
+        for (const url of [create + '/extra', path + FLOW + '/cli-create', '/api/v1/chatflows', publish])
+            expect((await post(url)).status).toBe(403)
+        expect(mockConsume).not.toHaveBeenCalled()
+        const created = await post(create)
+        expect(created.status).toBe(200)
+        expect(created.body).toMatchObject({ workspaceId: 'one', operation: 'flow:create' })
+        expect(created.body).not.toHaveProperty('resource')
+        expect(mockConsume).toHaveBeenCalledTimes(1)
+        const publisher = {
+            ...actor,
+            id: 'release',
+            accessPolicy: parsePolicy({ scopes: ['draft:publish'] }),
+            permissions: ['agentflows:update']
+        }
+        mockKeys.set('fixture-token', publisher)
+        expect((await post(publish)).status).toBe(403)
+        grant(FLOW, 'AGENTFLOW', 'release')
+        expect((await post(create)).status).toBe(403)
+        expect((await post(path + FLOW + '/publish')).status).toBe(403)
+        expect((await post(path + FLOW + '/cli-checks')).status).toBe(403)
+        expect((await post(publish + '/force')).status).toBe(403)
+        expect((await request(app).get(publish).set('Authorization', 'Bearer fixture-token')).status).toBe(403)
+        for (const accessPolicy of [
+            parsePolicy({ scopes: ['draft:publish', 'draft:write'] }),
+            parsePolicy({ scopes: ['draft:publish'], allResources: true }),
+            { ...publisher.accessPolicy, legacy: true }
+        ]) {
+            mockKeys.set('fixture-token', { ...publisher, accessPolicy } as ApiKey)
+            expect((await post(publish)).status).toBe(403)
+        }
+        mockKeys.set('fixture-token', publisher)
+        const published = await post(publish)
+        expect(published.status).toBe(200)
+        expect(published.body).toMatchObject({ operation: 'draft:publish', resource: { resourceId: FLOW, resourceType: 'AGENTFLOW' } })
+        expect(mockConsume).toHaveBeenCalledTimes(2)
+    } finally {
+        if (prior === undefined) delete process.env.CUTTLELY_CLI_CREATORS
+        else process.env.CUTTLELY_CLI_CREATORS = prior
+    }
+})
+
+it.each(['legacy', 'wildcard', 'explicit'])(
+    'retains ordinary %s access when a client enumerates all operations without admitting CLI authoring',
+    async (mode) => {
+        const target = { ...flow, type: 'AGENTFLOW', isPublic: false }
+        mockFlows.set(FLOW, target)
+        const permissions = ['agentflows:view', 'agentflows:update', 'agentflows:create', 'datasets:view', 'evaluators:view']
+        mockOwnerPermissions = permissions
+        const actor = {
+            ...key(),
+            ownerUserId: 'owner',
+            permissions,
+            accessPolicy: {
+                ...parsePolicy({ scopes: Object.keys(OPERATIONS), allResources: mode === 'wildcard' }),
+                legacy: mode === 'legacy'
+            }
+        }
+        mockKeys.set('fixture-token', actor)
+        if (mode !== 'wildcard') grant(FLOW, 'AGENTFLOW')
+        const app = express()
+        app.use('/api/v1', accessKeyRouteGuard, admitAccessKey, (request, response) =>
+            response.json(accessContext(request)?.routeAdmission)
+        )
+        app.use((error: any, _req: Request, res: express.Response, _next: express.NextFunction) =>
+            res.status(error.statusCode || 500).json({ message: error.message })
+        )
+        const root = '/api/v1/flow-drafts/' + FLOW
+        const get = await request(app).get(root).set('Authorization', 'Bearer fixture-token')
+        expect(get.status).toBe(200)
+        for (const path of ['/api/v1/flow-drafts/cli-create', root + '/cli-checks', root + '/cli-publish']) {
+            expect((await request(app).post(path).set('Authorization', 'Bearer fixture-token')).status).toBe(403)
+        }
+        expect(
+            (
+                await request(app)
+                    .put(root + '/cli-draft')
+                    .set('Authorization', 'Bearer fixture-token')
+            ).status
+        ).toBe(403)
+        expect(mockConsume).toHaveBeenCalledTimes(1)
+    }
+)
+
+describe('scoped CLI projects', () => {
+    const endpoint = (kind: string, id: string, action: string) => '/api/v1/projects/' + kind + '/' + id + '/' + action
+    const app = express()
+    app.use('/api/v1', accessKeyRouteGuard, admitAccessKey, (req, res) => res.json(accessContext(req)?.routeAdmission))
+    app.use((error: any, _req: Request, res: express.Response, _next: express.NextFunction) =>
+        res.status(error.statusCode || 500).json({ message: error.message })
+    )
+    const run = (method: 'get' | 'put' | 'post' | 'delete' | 'head', path: string) =>
+        request(app)[method](path).set('Authorization', 'Bearer fixture-token')
+    function issue(scopes: string[], permissions = ['chatflows:view', 'chatflows:update']) {
+        const actor = { ...key({ scopes }), permissions, ownerUserId: 'owner' }
+        mockKeys.set('fixture-token', actor)
+        mockOwnerPermissions = [...permissions]
+        return actor
+    }
+    it.each(['chatflow', 'harness', 'dashflow'])(
+        'keeps %s catalog and creation separate from targeted and generic API routes',
+        async (kind) => {
+            const path = '/api/v1/projects/' + kind
+            const permissions =
+                kind === 'dashflow'
+                    ? ['chatflows:view', 'dashflows:design']
+                    : ['chatflows:create', 'chatflows:view', 'chatflows:update', 'datasets:view', 'evaluators:view']
+            const operation = 'project:create:' + kind
+            const scopes = [operation, 'project:read', 'project:write', 'project:check']
+            issue(scopes, permissions)
+            if (kind === 'dashflow') grant(HARNESS, 'HARNESS_REF')
+            for (const [method, suffix] of [
+                ['get', 'catalog'],
+                ['post', 'create']
+            ] as const) {
+                const result = await run(method, path + '/' + suffix)
+                expect(result.status).toBe(200)
+                expect(result.body).toEqual({ operation, workspaceId: flow.workspaceId, harnessIds: {} })
+            }
+            expect((await run('post', path + '/catalog')).status).toBe(403)
+            expect((await run('get', path + '/create')).status).toBe(403)
+            expect((await run('post', path + '/' + FLOW + '/create')).status).toBe(403)
+            expect((await run('post', '/api/v1/projects/' + (kind === 'dashflow' ? 'chatflow' : 'dashflow') + '/create')).status).toBe(403)
+            issue(scopes, permissions.slice(1))
+            expect((await run('post', path + '/create')).status).toBe(403)
+            issue([...scopes, 'project:publish'], permissions)
+            expect((await run('post', path + '/create')).status).toBe(403)
+            expect(mockConsume).toHaveBeenCalledTimes(2)
+        }
+    )
+    const methods = [
+        ['get', 'discovery', 'project:read'],
+        ['get', 'state', 'project:read'],
+        ['post', 'plan', 'project:read'],
+        ['put', 'draft', 'project:write'],
+        ['post', 'checks', 'project:check'],
+        ['get', 'checks/' + TARGET, 'project:check'],
+        ['post', 'publish', 'project:publish']
+    ] as const
+    it.each(methods)('classifies %s %s and charges the exact operation once', async (method, action, operation) => {
+        const permissions = ['chatflows:view', 'chatflows:update', 'datasets:view', 'evaluators:view']
+        const path = endpoint('chatflow', FLOW, action)
+        issue([operation], permissions)
+        expect((await run(method, path)).status).toBe(403)
+        grant()
+        issue(['api:read', 'api:write'], permissions)
+        expect((await run(method, path)).status).toBe(403)
+        issue([operation], permissions)
+        const response = await run(method, path)
+        expect(response.status).toBe(200)
+        expect(response.body).toMatchObject({ operation, resource: { resourceType: 'CHATFLOW', resourceId: FLOW } })
+        expect(mockConsume).toHaveBeenCalledTimes(1)
+        expect(mockConsume.mock.calls[0]).toContain(operation)
+    })
+    it('refuses broad, mixed release, expired role, wrong route and cross-team requests without charging', async () => {
+        const path = endpoint('chatflow', FLOW, 'publish')
+        grant()
+        const actor = issue(['project:publish'])
+        for (const policy of [
+            { ...actor.accessPolicy, legacy: true },
+            { ...actor.accessPolicy, allResources: true },
+            ...['project:check', 'project:write', 'harness:run', 'api:read', 'api:write', 'draft:publish'].map((scope) =>
+                parsePolicy({ scopes: ['project:publish', scope] })
+            )
+        ]) {
+            mockKeys.set('fixture-token', { ...actor, accessPolicy: policy } as ApiKey)
+            expect((await run('post', path)).status).toBe(403)
+        }
+        issue(['project:publish'])
+        for (const change of [
+            { workspaceId: 'other' },
+            { type: 'AGENTFLOW' },
+            { isPublic: true },
+            { apiAccessMode: 'public' },
+            { cliUnpublished: true }
+        ]) {
+            mockFlows.set(FLOW, { ...flow, ...change })
+            expect((await run('post', path)).status).toBe(403)
+        }
+        mockFlows.set(FLOW, flow)
+        mockOwnerPermissions = ['chatflows:view']
+        expect((await run('post', path)).status).toBe(403)
+        issue(['project:read', 'project:publish'])
+        for (const bad of [
+            path + '/',
+            path + '/force',
+            path.replace('chatflow', 'CHATFLOW'),
+            path.replace(FLOW, 'not-an-id'),
+            path.replace('publish', 'cli-publish')
+        ])
+            expect((await run('post', bad)).status).toBe(403)
+        expect((await run('get', path)).status).toBe(403)
+        expect((await run('head', endpoint('chatflow', FLOW, 'state'))).status).toBe(403)
+        expect(mockConsume).not.toHaveBeenCalled()
+    })
+    it('never allows an exact backing reference to act as a publication grant', async () => {
+        mockFlows.set(FLOW, { ...flow, flowData: JSON.stringify({ nodes: [{ data: { inputs: { harnessName: 'demo' } } }] }) })
+        mockFlows.set(HARNESS, { ...flow, name: 'demo', type: 'HARNESS', id: HARNESS })
+        issue(['project:publish'])
+        grant()
+        const publish = endpoint('chatflow', FLOW, 'publish')
+        expect((await run('post', publish)).status).toBe(403)
+        grant(HARNESS, 'HARNESS_REF')
+        const response = await run('post', publish)
+        expect(response.status).toBe(200)
+        expect(response.body.harnessIds).toEqual({ demo: HARNESS })
+        expect((await run('post', endpoint('harness', HARNESS, 'publish'))).status).toBe(403)
+        mockFlows.delete(HARNESS)
+        mockFlows.set(TARGET, { ...flow, name: 'demo', type: 'HARNESS', id: TARGET })
+        expect((await run('post', publish)).status).toBe(403)
+    })
+    it('admits trace only for the named Harness on a trace-enabled execution key', async () => {
+        mockFlows.set(HARNESS, { ...flow, name: 'demo', type: 'HARNESS', id: HARNESS })
+        const path = endpoint('harness', HARNESS, 'trace/run_abcde-1234')
+        grant(HARNESS, 'HARNESS')
+        issue(['harness:run', 'harness:read'])
+        expect((await run('get', path)).status).toBe(403)
+        issue(['project:trace', 'harness:run', 'harness:read'])
+        expect((await run('get', path)).body).toMatchObject({ operation: 'project:trace', harnessIds: { demo: HARNESS } })
+        expect((await run('get', path.replace('harness', 'chatflow'))).status).toBe(403)
+        expect((await run('get', path + '/more')).status).toBe(403)
+    })
+    it('requires a nonpublic team dashboard, design and publish permissions, and pinned backing Harness', async () => {
+        mockFlows.set(HARNESS, { ...flow, name: 'demo', type: 'HARNESS', id: HARNESS })
+        grant(FLOW, 'DASHFLOW')
+        const path = endpoint('dashflow', FLOW, 'publish')
+        const board = { id: FLOW, revision: 1, definition: { harness: 'demo' }, publicToken: null }
+        const publish = (patch = {}) => {
+            mockDashStore.get.mockReturnValueOnce({ ...board, ...patch })
+            return run('post', path)
+        }
+        issue(['project:publish'], ['chatflows:view', 'dashflows:design', 'dashflows:publish'])
+        expect((await publish()).status).toBe(403)
+        grant(HARNESS, 'HARNESS_REF')
+        expect((await publish({ publicToken: 'public' })).status).toBe(403)
+        expect((await publish({ definition: { harness: 'demo', visibility: 'personal' } })).status).toBe(403)
+        expect((await publish()).body).toMatchObject({ operation: 'project:publish', harnessIds: { demo: HARNESS } })
+        issue(['project:publish'], ['chatflows:view', 'dashflows:design'])
+        expect((await run('post', path)).status).toBe(403)
+    })
 })

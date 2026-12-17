@@ -209,7 +209,7 @@ npx cuttlely-server start --PORT=3000 --DEBUG=true
 
 ## Docs
 
-If your change alters what users see or run, update the matching page under `docs/` and the README section in the same pull request. Markdown-only pull requests can use the fast path below.
+If your change alters what users see or run, update the matching page under `docs/` and the README section in the same pull request. Standalone website and documentation changes qualify for quick QA below.
 
 ## Native runtime
 
@@ -224,29 +224,32 @@ pnpm install --frozen-lockfile
 pnpm verify --quick
 ```
 
-| Change                                                                                  | Local checks                                                             | Ready pull request                                                                             |
-| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| Documentation Markdown only at the root or in `docs/`, `i18n/` or `.projects/cuttlely/` | Quick profile                                                            | Quick profile on the head, merge lint, secret scan, website and link checks                    |
-| Code, runtime Markdown, tests, workflows, configuration, mixed or uncertain changes     | Quick profile and focused tests                                          | Full head verification plus merge integration with PostgreSQL, ETL recovery and the CLI matrix |
-| CI or release logic                                                                     | Also run `node --test scripts/ci-gate.test.mjs scripts/release.test.mjs` | Review success and failure cases. Test publication only with explicit authorization            |
+| Change                                                                                | Local checks                                                             | Ready pull request                                                                             |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| Only `website/`, `docs/`, `i18n/` or Markdown at the root or in `.projects/cuttlely/` | Quick profile and focused site tests                                     | Quick profile on the head, merge lint, secret scan, site build, link checks and website tests  |
+| Changes outside those paths, mixed or uncertain changes                               | Quick profile and focused tests                                          | Full head verification plus merge integration with PostgreSQL, ETL recovery and the CLI matrix |
+| CI or release logic                                                                   | Also run `node --test scripts/ci-gate.test.mjs scripts/release.test.mjs` | Review success and failure cases. Test publication only with explicit authorization            |
 
-Node CI builds the PR head once and distributes that build across five isolated runners. The final report requires all stages and tested files for the same commit and workflow run. The `verify-test` duration sums time across runners. Use job timestamps to measure elapsed time. The proposed merge has a separate build. Review the stable `build (ubuntu-latest, 24.15.0)` result, `lint` and all checks in `gh pr checks NUMBER --required`. Inspect broader PostgreSQL, Cypress and queue failures. A confirmed correctness defect still blocks a merge.
+Both the proposed merge and the PR head must fit the quick profile. Website scripts, images and downloads count as website changes. A rename out of an application package still needs full CI.
+
+For full verification, Node CI builds the PR head once and distributes that build across five isolated runners. The final report requires all stages and tested files for the same commit and workflow run. The `verify-test` duration sums time across runners. Use job timestamps to measure elapsed time. The proposed merge has a separate build. Review the stable `build (ubuntu-latest, 24.15.0)` result, `lint` and all checks in `gh pr checks NUMBER --required`. Inspect broader PostgreSQL, Cypress and queue failures. A confirmed correctness defect still blocks a merge.
 
 To reproduce the complete check locally, run `node scripts/ci-gate.mjs preflight` and `pnpm verify` on a compatible Linux runner. Keep the [Native sandbox and recovery tests](./docs/reference/kraken-native-runtime.md#native-distribution-and-workers) enabled. The optional `pnpm verify --fast` still uses a previous build. Only the full profile qualifies code changes for merge.
 
 1. Add a focused test for the behavior or failure window. For compound requests, check successful output and refusals. For storage, interrupt before and after the external write and verify recovery, counters and isolation. Keep credentials and customer data out of fixtures.
-2. Update the affected public notes in `.projects/cuttlely/` alongside code. Run the handoff refresh before pushing. Keep the hooks enabled. A tests-only change still needs full verification.
-3. Check `git rev-parse HEAD` against the PR head and `.verify/verify-report.json` (or `.verify/quick-report.json` for documentation). The Node CI summary lists timings. Its seven-day artifact identifies the checked commit and attempt. Inspect the first failing job. Reproduce locally and compare against the base before classifying a failure as environmental. A retry needs a reason.
+2. Update the affected public notes in `.projects/cuttlely/` alongside code. Run the handoff refresh before pushing. Keep the hooks enabled. Changes to application tests still need full verification.
+3. Check `git rev-parse HEAD` against the PR head and `.verify/verify-report.json` (or `.verify/quick-report.json` for website and documentation changes). The Node CI summary lists timings. Its seven-day artifact identifies the checked commit and attempt. Inspect the first failing job. Reproduce locally and compare against the base before classifying a failure as environmental. A retry needs a reason.
 4. Refresh a stale base and reverify after any commit change. When approved to merge, use `gh pr merge NUMBER --squash --match-head-commit SHA`. Plan releases separately with the [release guide](./docs/releases.md).
 
 The run ends with a timing table of the steps that ran, slowest first, and `.verify/verify-summary.md` or `.verify/quick-summary.md` keeps each step's time.
 
 Verification gives its subprocesses a private temporary directory and removes only that run's files after completion or failure. On Linux, Python 3 supervises the run's descendants so detached test servers stop before cleanup. Jest files and the standalone CLI, startup and harness fixtures also clean their own temporary scopes. Existing temporary folders and concurrent runs are preserved; `.verify/` reports remain in the checkout.
 
-Two checks guard what a pull request can add:
+Three checks guard what a pull request can add:
 
 -   **Media size.** An image or video file over 5 MB fails `pnpm verify` (including `--fast` and the pre-push hook) and the required `lint` CI job. Compress it or host it outside the repository. `scripts/media-size.allowlist` lists the large files that were committed before the check. Do not add a new file there. Remove a line when that file is deleted or shrinks under 5 MB; the check fails until you do. Run it alone with `node scripts/media-size.mjs`.
 -   **Proprietary paths.** `extensions/`, `apps/` other than `apps/oss-app/`, and the commercial identity tree are refused by the required `lint` CI job. `pnpm verify` does not run it. Run it locally with `node scripts/proprietary-paths.mjs`.
+-   **Tar reach.** The packages that still depend on `tar`, `@mapbox/node-pre-gyp` and `cmake-js`, and the build settings that keep those paths unreachable, are frozen in `scripts/tar-reach-baseline.json`. A change that widens reachability fails `pnpm verify` (including `--quick`) and the required `lint` CI job. Re-run the review in issues #709 and #711, then update the baseline in the same pull request. Run it alone with `node scripts/check-tar-reach.mjs`.
 
 `pnpm harness:check` is the offline harness check (no model key). `pnpm etl:check` is the offline ETL check. `node harness/check.mjs` and `node etl/check.mjs` still run those checks for one release.
 

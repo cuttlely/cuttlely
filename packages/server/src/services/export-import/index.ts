@@ -30,6 +30,7 @@ import variableService from '../variables'
 import { ChatMessageRatingType, ChatType, Platform } from '../../Interface'
 import { sanitizeNullBytes } from '../../utils/sanitize.util'
 import { stampFlowRecords } from '../../utils/nodePacks'
+import { newLiveFlow } from '../../utils/flowRevision'
 
 type ExportInput = {
     agentflow: boolean
@@ -812,13 +813,13 @@ const importData = async (importData: ExportData, orgId: string, activeWorkspace
 
             await queryRunner.startTransaction()
 
-            if (importData.AgentFlow.length > 0) await queryRunner.manager.save(ChatFlow, importData.AgentFlow)
-            if (importData.AgentFlowV2.length > 0) await queryRunner.manager.save(ChatFlow, importData.AgentFlowV2)
-            if (importData.AssistantFlow.length > 0) await queryRunner.manager.save(ChatFlow, importData.AssistantFlow)
+            if (importData.AgentFlow.length > 0) await queryRunner.manager.insert(ChatFlow, importData.AgentFlow.map(newLiveFlow))
+            if (importData.AgentFlowV2.length > 0) await queryRunner.manager.insert(ChatFlow, importData.AgentFlowV2.map(newLiveFlow))
+            if (importData.AssistantFlow.length > 0) await queryRunner.manager.insert(ChatFlow, importData.AssistantFlow.map(newLiveFlow))
             if (importData.AssistantCustom.length > 0) await queryRunner.manager.save(Assistant, importData.AssistantCustom)
             if (importData.AssistantOpenAI.length > 0) await queryRunner.manager.save(Assistant, importData.AssistantOpenAI)
             if (importData.AssistantAzure.length > 0) await queryRunner.manager.save(Assistant, importData.AssistantAzure)
-            if (importData.ChatFlow.length > 0) await queryRunner.manager.save(ChatFlow, importData.ChatFlow)
+            if (importData.ChatFlow.length > 0) await queryRunner.manager.insert(ChatFlow, importData.ChatFlow.map(newLiveFlow))
             if (importData.ChatMessage.length > 0) await saveBatch(queryRunner.manager, ChatMessage, importData.ChatMessage)
             if (importData.ChatMessageFeedback.length > 0)
                 await queryRunner.manager.save(ChatMessageFeedback, importData.ChatMessageFeedback)

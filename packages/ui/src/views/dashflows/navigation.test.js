@@ -120,6 +120,7 @@ function openDashboard(path) {
 
 beforeEach(() => {
     mockPost.mockReset()
+    window.sessionStorage.clear()
     window.localStorage.setItem('cuttlely.workspace-ui.designer', 'new')
 })
 
@@ -375,4 +376,128 @@ it('asks for the missing window inline and preserves the original request when a
     await screen.findByText('Which measure?')
     expect(mockPost.mock.calls[1][1].question).toMatch(/revenue at risk by region.*donut.*\nAdditional detail: Next 30 days/)
     expect(mockPost).toHaveBeenCalledTimes(2)
+})
+
+it('checks a bound JSON file against this workspace and stages it only on explicit confirmation, with Undo', async () => {
+    const binding = {
+        id: 'sales',
+        source: 'dest-pin',
+        params: { deal_id: '9223372036854775807' },
+        scope: 'Approved deal records',
+        valueField: 'amount',
+        labelField: 'region'
+    }
+    const bound = { template: mockLayout, harness: 'Destination', bindings: [binding] }
+    const definition = { ...mockImported.definition, cards: [{ ...mockLayout.cards[0], ...binding, hash: 'ab'.repeat(32) }] }
+    mockPost.mockResolvedValueOnce({ data: { definition } })
+    openDashboard('/dashflows/renewals')
+    await screen.findByRole('heading', { name: 'Renewal dashboard' })
+    fireEvent.click(screen.getByRole('button', { name: 'More dashboard actions' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit dashboard JSON' }))
+    const file = { size: 500, text: async () => JSON.stringify(bound) }
+    fireEvent.change(screen.getByLabelText('Dashboard JSON file'), { target: { files: [file] } })
+    await waitFor(() => expect(screen.getByLabelText('Dashboard JSON').value).toBe(JSON.stringify(bound)))
+    expect(mockPost).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Check JSON' }))
+    const confirm = await screen.findByRole('button', { name: 'Apply to draft' })
+    expect(mockPost).toHaveBeenCalledWith('/dashflows/validate-json', bound)
+    fireEvent.click(confirm)
+    expect(await screen.findByRole('heading', { name: 'Portable sales' })).toBeTruthy()
+    expect(screen.getByText(/JSON applied to this tab/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(await screen.findByRole('heading', { name: 'Renewal dashboard' })).toBeTruthy()
+    expect(mockPost).toHaveBeenCalledTimes(1)
+})
+
+it('opens the JSON editor directly, refuses unauthorized sources and invalidates checks on edit', async () => {
+    window.history.replaceState(null, '', '/dashflows?advanced=1&json=1')
+    try {
+        openDashboard('/dashflows')
+        const editor = await screen.findByLabelText('Dashboard JSON')
+        const definition = {
+            ...mockImported.definition,
+            cards: [{ ...mockImported.definition.cards[0], params: {}, scope: 'Sales', hash: 'ab'.repeat(32) }]
+        }
+        const paste = (obj) => fireEvent.change(editor, { target: { value: JSON.stringify(obj) } })
+        const check = () => fireEvent.click(screen.getByRole('button', { name: 'Check JSON' }))
+        paste({ ...definition, harness: 'Different team' })
+        check()
+        expect(await screen.findByText(/Choose a harness available/)).toBeTruthy()
+        expect(mockPost).not.toHaveBeenCalled()
+        mockPost.mockRejectedValueOnce({ response: { status: 403 } }).mockResolvedValueOnce({ data: { definition } })
+        paste(definition)
+        check()
+        expect(await screen.findByText(/Could not check this design/)).toBeTruthy()
+        expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull()
+        check()
+        await screen.findByRole('button', { name: 'Apply to draft' })
+        paste({ ...definition, title: 'Edited after validation' })
+        expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+        expect(mockPost).toHaveBeenCalledTimes(2)
+        expect(mockPost).toHaveBeenCalledWith('/dashflows/validate-json', definition)
+    } finally {
+        window.history.replaceState(null, '', '/')
+    }
+})
+
+it('downloads a native definition or bound template, keeping the scheduled destination out of both files', async () => {
+    const prior = mockImported.definition
+    const definition = {
+        ...prior,
+        intervalSeconds: 604800,
+        refreshOnOpenSeconds: 86400,
+        delivery: 'weekly',
+        cards: [
+            {
+                ...prior.cards[0],
+                params: {},
+                scope: 'Sales',
+                hash: 'ab'.repeat(32),
+                review: { messages: ['private text'], resolved: false }
+            }
+        ]
+    }
+    mockImported.definition = definition
+    const createUrl = jest.fn(() => 'blob:definition')
+    const restoreCreate = Object.getOwnPropertyDescriptor(URL, 'createObjectURL')
+    const restoreRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL')
+    Object.defineProperties(URL, {
+        createObjectURL: { configurable: true, value: createUrl },
+        revokeObjectURL: { configurable: true, value: jest.fn() }
+    })
+    window.history.replaceState(null, '', '/dashflows/imported?advanced=1&json=1')
+    try {
+        const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+        const { unmount } = openDashboard('/dashflows/imported')
+        fireEvent.click(await screen.findByText('Export current definition'))
+        fireEvent.click(screen.getByRole('button', { name: 'Export bound template' }))
+        expect(click.mock.instances.map((a) => a.download)).toEqual(['dashboard.definition.json', 'dashboard.bound.json'])
+        unmount()
+        const [native, bound] = await Promise.all(
+            createUrl.mock.calls.map(
+                ([blob]) =>
+                    new Promise((resolve, reject) => {
+                        const reader = new FileReader()
+                        reader.onload = () => resolve(JSON.parse(reader.result))
+                        reader.onerror = reject
+                        reader.readAsText(blob)
+                    })
+            )
+        )
+        expect(native).toEqual({ ...prior, cards: [{ ...prior.cards[0], scope: 'Sales', params: {}, hash: 'ab'.repeat(32) }] })
+        expect(bound).toEqual({
+            template: mockLayout,
+            harness: 'Destination',
+            bindings: [{ id: 'sales', source: 'dest-pin', params: {}, scope: 'Sales', valueField: 'amount', labelField: 'region' }]
+        })
+        expect(mockPost).not.toHaveBeenCalled()
+    } finally {
+        mockImported.definition = prior
+        window.history.replaceState(null, '', '/')
+        if (restoreCreate) Object.defineProperty(URL, 'createObjectURL', restoreCreate)
+        else delete URL.createObjectURL
+        if (restoreRevoke) Object.defineProperty(URL, 'revokeObjectURL', restoreRevoke)
+        else delete URL.revokeObjectURL
+    }
 })

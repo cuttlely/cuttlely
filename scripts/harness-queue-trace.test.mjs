@@ -87,14 +87,20 @@ delete process.env.CUTTLELY_OTEL_TRACES_CONTENT
 const tracing = serverRequire('./src/metrics/tracing.ts')
 const memory = tracing.installInMemoryTraces()
 const appMod = serverRequire('./src/utils/getRunningExpressApp.ts')
+const { DataSource } = serverRequire('typeorm')
+const dataSource = await new DataSource({ type: 'sqlite', database: ':memory:' }).initialize()
+await dataSource.query('CREATE TABLE chat_flow (id TEXT PRIMARY KEY, workspaceId TEXT, type TEXT, cliUnpublished INTEGER NOT NULL)')
+await dataSource.query('INSERT INTO chat_flow VALUES (?, ?, ?, 0)', ['22222222-2222-4222-8222-222222222222', WORKSPACE, 'HARNESS'])
+dataSource.getRepository = () => ({ findOneBy: async () => null })
 appMod.getRunningExpressApp = () => ({
-    AppDataSource: { getRepository: () => ({ findOneBy: async () => null }) },
+    AppDataSource: dataSource,
     nodesPool: { componentNodes: {} },
     cachePool: {}
 })
 const harnesses = serverRequire('./src/services/harnesses/index.ts').default
 
 after(async () => {
+    await dataSource.destroy()
     await rm(stubDir, { recursive: true, force: true })
     delete process.env.CUTTLELY_OTEL_TRACES
     delete process.env.CUTTLELY_HARNESS_QUEUE
@@ -106,6 +112,24 @@ function rootSpan() {
 }
 
 describe('harness queue run id on the trace', () => {
+    it('refuses a staged roster before dispatch even when the native store already knows its name', async () => {
+        await dataSource.query('UPDATE chat_flow SET cliUnpublished = 1')
+        memory.reset()
+        try {
+            await assert.rejects(
+                harnesses.startRun(
+                    'bakery',
+                    { question: 'How many loaves?', chatId: CHAT },
+                    { source: 'api', workspaceId: WORKSPACE, caller: { via: 'session' } }
+                ),
+                { statusCode: 404 }
+            )
+            assert.equal(rootSpan()?.attributes['run.id'], undefined)
+        } finally {
+            await dataSource.query('UPDATE chat_flow SET cliUnpublished = 0')
+        }
+    })
+
     it('an external queue run keeps its saved id when newer runs fill the history list', async () => {
         process.env.CUTTLELY_HARNESS_QUEUE = 'external'
         delete process.env.CUTTLELY_HARNESS_STUB_FAIL

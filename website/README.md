@@ -6,9 +6,9 @@ The docs are written in [`docs/`](../docs) and nowhere else. Before every build,
 
 The workspace section shows four local captures of the 2.x **New UI** in `src/assets/workspace/`. Capture the agent team, approval workflow, renewal evidence and sales dashboard in a local demo workspace with synthetic data. Use the current canvas cards and workspace navigation. Review the full-size images for credentials and customer information before committing. Keep the image descriptions and guide links in `src/data/product-screenshots.mjs` in sync with the captures.
 
-The four Grasp videos use original scripts and synthesized English narration with the Alba preset of [Pocket TTS by Kyutai](https://huggingface.co/kyutai/pocket-tts-without-voice-cloning), via the [ONNX conversion by KevinAHM](https://huggingface.co/KevinAHM/pocket-tts-onnx) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The voice takes are edited, mixed and synchronized with captions.
+The five Grasp videos use original scripts and synthesized English narration with the Jane preset of [Pocket TTS by Kyutai](https://huggingface.co/kyutai/pocket-tts-without-voice-cloning). The preset uses p339 from the [CSTR VCTK Corpus v0.92, Yamagishi, Veaux and MacDonald](https://doi.org/10.7488/ds/2645) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Voice takes are edited, mixed and synchronized with English captions. Keep attribution in the caption files and video metadata.
 
-The homepage and platform tour share the illustrated renewal example in `src/data/renewal-run.mjs` and four narrated lessons with English captions in `public/media/grasp/`. The sales example uses the five qualifying records from the [Dashflows tutorial](../docs/how-to/dashflows-tutorials.md). The renewal API response is illustrative and uses the same six synthetic deals as the dashboard. The region disclosures use static tutorial data. Check the screenshot selector, request and response switch, and regional totals with JavaScript disabled as well as enabled.
+The homepage and platform tour share the illustrated renewal example in `src/data/renewal-run.mjs` and five narrated lessons with English captions in `public/media/grasp/`. The sales example uses the five qualifying records from the [Dashflows tutorial](../docs/how-to/dashflows-tutorials.md). The renewal API response is illustrative and uses the same six synthetic deals as the dashboard. The region disclosures use static tutorial data. Check the screenshot selector, request and response switch, and regional totals with JavaScript disabled as well as enabled.
 
 Content screenshots on the home page and in the docs open in a full-screen viewer (zoom, pan, keyboard and touch). With JavaScript off, the same images are links to the full image file. Logos, icons and the mascot are not part of that.
 
@@ -77,3 +77,18 @@ The 1.7.0 docs describe the security-exception release features: operator-only s
 ## Review the served documentation
 
 For a final website review, run `npm run build` and `npm run preview` from the website directory, then test actual HTTP routes as well as the build’s file/link checks. A running development server can retain stale documentation routes after content synchronization and builds. If generated docs exist but the development preview returns 404, restart it or review the built site with `preview`. Validate the destination page after following product tutorial links; a passing static link check alone does not establish that the running preview serves the guide.
+
+### Refresh the CLI primer and terminal replay
+
+Use the exact CLI version in `scripts/cli-primer.py` on your PATH and run
+`python3 scripts/cli-primer.py` from this folder. The script calls `project setup`
+in a temporary directory, validates all three examples and packages only the
+guide, schemas, examples, practice patch and README. It updates the recorded CLI output under
+`src/data` and the versioned ZIP under `public/downloads`. Run it when the CLI
+examples change. Update the download link in `docs/how-to/cli-primer.md` and
+recapture the terminal examples if their output changes. No API key is needed.
+
+Run `python3 scripts/cli-primer.py --check` to test the committed download offline
+with the repository CLI. This also runs during `npm test` with Python 3 and Node.
+It checks the archive contents, validates each example, compares the results
+with the homepage replay and confirms the practice patch changes only the prompt.

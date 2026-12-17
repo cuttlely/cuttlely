@@ -8,6 +8,14 @@ export class FlowVersionState {
     @PrimaryGeneratedColumn('uuid')
     id: string
 
+    // Only candidate and policy changes advance this counter. A gate result must not invalidate itself.
+    @Column({ type: 'int', default: 1, insert: false, select: false })
+    draftGeneration?: number
+
+    // Verified publication rechecks the exact key principal that wrote this draft.
+    @Column({ type: 'varchar', length: 64, nullable: true, select: false })
+    cliDraftPrincipalId?: string | null
+
     @Index({ unique: true })
     @Column({ type: 'varchar' })
     chatflowId: string

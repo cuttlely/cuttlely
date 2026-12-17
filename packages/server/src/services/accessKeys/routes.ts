@@ -9,8 +9,16 @@ import { AccessKeyDashFlowsMidMoveError, AccessKeyUnavailableError } from './err
 import { normalizeApiPath } from '../../identity/apiGate'
 import { accessData } from './data'
 import { accessContext, authenticateRequest, authorizeKey, flowResource } from './authorization'
-import { Operation } from './policy'
+import { isProjectCreation, Operation } from './policy'
 import { authorizeDashboard } from '../dashflows/policy'
+import { projectRoute, projectAdmission } from './projects'
+
+const UUID_SEGMENT = '[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
+const DRAFT_PUBLISH = new RegExp(`^POST /flow-drafts/${UUID_SEGMENT}/cli-publish$`, 'i')
+const DRAFT_WRITE = new RegExp(`^PUT /flow-drafts/${UUID_SEGMENT}/cli-draft$`, 'i')
+const CHECK_START = new RegExp(`^POST /flow-drafts/${UUID_SEGMENT}/cli-checks$`, 'i')
+const CHECK_STATUS = new RegExp(`^GET /flow-drafts/${UUID_SEGMENT}/cli-checks/${UUID_SEGMENT}$`, 'i')
+const CHECK_STOP = new RegExp(`^POST /flow-drafts/${UUID_SEGMENT}/cli-checks/${UUID_SEGMENT}/stop$`, 'i')
 
 /**
  * Defense in depth for workspace APIs. Public flow transports do their resource resolution in their own middleware.
@@ -31,6 +39,20 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
         // Import & verify lists credentials and runs saved queries. It stays a signed-in action, including
         // for a legacy key, the same way a draft check is not a scoped management operation.
         if (root === 'import-verify') throw new AppError(403, 'Sign in to import and verify a flow.')
+        const project = root === 'projects' ? projectRoute(req.method, req.path) : undefined
+        if (project && key.accessPolicy?.legacy) throw new AccessKeyPolicyError('Project operations require a scoped key.')
+        const endpoint = req.method + ' ' + req.path
+        const draftOperation =
+            endpoint === 'POST /flow-drafts/cli-create'
+                ? 'flow:create'
+                : DRAFT_PUBLISH.test(endpoint)
+                ? 'draft:publish'
+                : DRAFT_WRITE.test(endpoint)
+                ? 'draft:write'
+                : CHECK_START.test(endpoint) || CHECK_STATUS.test(endpoint) || CHECK_STOP.test(endpoint)
+                ? 'draft:check'
+                : undefined
+        if (draftOperation && key.accessPolicy?.legacy) throw new AccessKeyPolicyError('Draft operations require a scoped access key.')
         if (accessRollout() !== 'on') {
             if (!key.accessPolicy?.legacy) throw new AppError(503, 'Scoped access keys require INBOUND_ACCESS_V2=on.')
             if (root === 'dashflows') throw new AppError(403, 'Sign in to your team to use Dashflows.')
@@ -40,27 +62,34 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
         const read = ['GET', 'HEAD'].includes(req.method)
         const route = '/' + parts.join('/')
         const method = req.method === 'HEAD' ? 'GET' : req.method
-        const registered = [
-            /^(GET|PUT|DELETE) \/chatflows\/[0-9a-f-]{36}$/,
-            /^GET \/chatflows\/has-changed\/[0-9a-f-]{36}\/[^/]+$/,
-            /^(GET|PUT|DELETE) \/flow-drafts\/[0-9a-f-]{36}$/,
-            /^POST \/flow-drafts\/[0-9a-f-]{36}\/(publish|rollback)$/,
-            /^GET \/flow-versions\/[0-9a-f-]{36}(\/[^/]+(\/diff)?)?$/,
-            /^POST \/flow-versions\/[0-9a-f-]{36}\/[^/]+\/restore$/,
-            /^(GET|DELETE) \/chatmessage\/[0-9a-f-]{36}$/,
-            /^PUT \/chatmessage\/abort\/[0-9a-f-]{36}\/[^/]+$/,
-            /^GET \/leads\/[0-9a-f-]{36}$/,
-            /^POST \/leads$/,
-            /^GET \/chatflows-(streaming|uploads)\/[0-9a-f-]{36}$/,
-            /^GET \/harnesses\/[^/]+\/runs(\/[^/]+(\/(result|diagnostics))?)?$/,
-            /^GET \/harnesses\/[^/]+\/runs\/run_[a-z0-9-]{8,80}\/artifacts\/[0-7]$/i,
-            /^POST \/harnesses\/[^/]+\/runs(\/async)?$/,
-            /^GET \/dashflows\/[^/]+\/(published|refresh-status)$/,
-            /^GET \/dashflows\/[^/]+\/reports\/[^/]+$/,
-            /^POST \/dashflows\/[^/]+\/refresh$/,
-            /^POST \/dashflows\/[^/]+\/accounts\/[^/]+\/report$/
-        ].some((pattern) => pattern.test(method + ' ' + route))
-        if (!key.accessPolicy?.legacy && ['chatflows', 'flow-drafts', 'flow-versions'].includes(root))
+        // POST carries the proposed canvas for read-only comparison. Admit only this
+        // exact operation as a read. Every existing Studio write remains closed.
+        const preview = req.method === 'POST' && /^\/flow-drafts\/[0-9a-f-]{36}\/plan$/.test(route)
+        const registered =
+            preview ||
+            !!draftOperation ||
+            !!project ||
+            [
+                /^(GET|PUT|DELETE) \/chatflows\/[0-9a-f-]{36}$/,
+                /^GET \/chatflows\/has-changed\/[0-9a-f-]{36}\/[^/]+$/,
+                /^(GET|PUT|DELETE) \/flow-drafts\/[0-9a-f-]{36}$/,
+                /^POST \/flow-drafts\/[0-9a-f-]{36}\/(publish|rollback)$/,
+                /^GET \/flow-versions\/[0-9a-f-]{36}(\/[^/]+(\/diff)?)?$/,
+                /^POST \/flow-versions\/[0-9a-f-]{36}\/[^/]+\/restore$/,
+                /^(GET|DELETE) \/chatmessage\/[0-9a-f-]{36}$/,
+                /^PUT \/chatmessage\/abort\/[0-9a-f-]{36}\/[^/]+$/,
+                /^GET \/leads\/[0-9a-f-]{36}$/,
+                /^POST \/leads$/,
+                /^GET \/chatflows-(streaming|uploads)\/[0-9a-f-]{36}$/,
+                /^GET \/harnesses\/[^/]+\/runs(\/[^/]+(\/(result|diagnostics))?)?$/,
+                /^GET \/harnesses\/[^/]+\/runs\/run_[a-z0-9-]{8,80}\/artifacts\/[0-7]$/i,
+                /^POST \/harnesses\/[^/]+\/runs(\/async)?$/,
+                /^GET \/dashflows\/[^/]+\/(published|refresh-status)$/,
+                /^GET \/dashflows\/[^/]+\/reports\/[^/]+$/,
+                /^POST \/dashflows\/[^/]+\/refresh$/,
+                /^POST \/dashflows\/[^/]+\/accounts\/[^/]+\/report$/
+            ].some((pattern) => pattern.test(method + ' ' + route))
+        if (!preview && !draftOperation && !key.accessPolicy?.legacy && ['chatflows', 'flow-drafts', 'flow-versions'].includes(root))
             assertSafeManagementWrite(root, req.method, parts, req.body)
         if ((!key.accessPolicy?.legacy || root === 'dashflows') && !registered)
             throw new AccessKeyPolicyError(
@@ -68,11 +97,15 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
             )
 
         if (root === 'harnesses' && parts[4] === 'diagnostics') throw new AppError(403, 'Harness diagnostics require a signed-in author.')
-        let operation: Operation = read ? 'api:read' : 'api:write'
+        let operation: Operation = project?.operation || draftOperation || (read || preview ? 'api:read' : 'api:write')
         let resource
-        const harnessIds: Record<string, string> = {}
+        let harnessIds: Record<string, string> = {}
         const data = await accessData()
-        if (
+        if (project) {
+            resource = project.resource
+            await authorizeKey(req, operation, key.workspaceId, resource, false)
+            if (resource) harnessIds = await projectAdmission(data, key, resource)
+        } else if (
             ['chatflows', 'flow-versions', 'flow-drafts', 'chatmessage', 'leads', 'chatflows-streaming', 'chatflows-uploads'].includes(root)
         ) {
             const raw =
@@ -86,6 +119,8 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
             if (id && /^[0-9a-f-]{36}$/.test(id)) {
                 const flow = await data.getRepository(ChatFlow).findOneBy({ id, workspaceId: key.workspaceId })
                 if (!flow) throw new AppError(404, 'Resource not found.')
+                if (draftOperation && (flow.type !== 'AGENTFLOW' || flow.apiAccessMode !== 'private' || flow.isPublic))
+                    throw new AccessKeyPolicyError('Draft operations require a private Agentflow.')
                 resource = flowResource(flow)
                 // Keep downstream lead middleware on the same canonical id the grant used.
                 if (root === 'leads' && req.body && typeof req.body.chatflowid === 'string') req.body.chatflowid = flow.id
@@ -153,7 +188,8 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
             }
         }
         if (!key.accessPolicy?.legacy) {
-            if (!resource) throw new AppError(403, 'This route is not available to scoped access keys.')
+            if (!resource && operation !== 'flow:create' && !isProjectCreation(operation))
+                throw new AppError(403, 'This route is not available to scoped access keys.')
             // Dashboard editing/publishing and scheduler changes remain interactive-session operations.
             if (
                 root === 'dashflows' &&

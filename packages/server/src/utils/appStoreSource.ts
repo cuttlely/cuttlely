@@ -21,6 +21,7 @@ type SessionDiagnostics = {
     backendPid?: number
 }
 export type AppStoreSource = {
+    ownsConnection: (candidate: unknown) => boolean
     dialect: string
     session: () => Promise<{
         execute: (
@@ -47,6 +48,8 @@ export function makeAppStoreSource(dataSource: DataSource): AppStoreSource {
         .toLowerCase()
     return {
         dialect,
+        // Verify transaction affinity without exposing the underlying pool or its configuration.
+        ownsConnection: (candidate) => candidate === dataSource,
         async session() {
             if (dialect !== 'postgres') throw new Error('ETL sessions require PostgreSQL.')
             const driver = dataSource.driver as PostgresDriver

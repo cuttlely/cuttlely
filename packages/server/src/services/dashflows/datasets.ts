@@ -4,8 +4,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import { Request } from 'express'
 import { DashDatasetVersion } from '../../database/entities/DashDatasetVersion'
 import { AppError } from '../../errors/appError'
-import { nodeGuard, testDatasetPin, describeDatasetRelation, datasetCredentialReadable } from '../pinned-queries'
+import { nodeGuard, testDatasetPin, describeDatasetRelation, datasetCredentialReadable, pinnedSourceVerifier } from '../pinned-queries'
 import { loadHarness } from '../harnesses'
+import { queryReady, type SavedQuery } from '../import-verify/stamps'
 import { assertExactKeys } from '../pinned-queries/sql'
 
 async function repository() {
@@ -359,4 +360,17 @@ export async function removeUpload(workspace: string, actor: string | undefined,
     const deleted = await repo.delete({ ...where, id })
     if (!deleted.affected) throw new AppError(404, 'Private dataset not found.')
     return { deleted: true }
+}
+
+// Project discovery and publication require an active, verified pin. A saved
+// stamp alone cannot authorize a changed query, workspace or SQL guard.
+export async function datasetSourceVerifier(workspaceId: string) {
+    const verify = await pinnedSourceVerifier(workspaceId)
+    return (pin: SavedQuery, inputs: Record<string, unknown>, credential: string) =>
+        queryReady(pin) &&
+        !!pin.id &&
+        pin.version != null &&
+        !!pin.name &&
+        /^pq_[a-z0-9_]{1,61}$/.test(pin.name) &&
+        verify(pin, inputs, credential)
 }

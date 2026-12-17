@@ -6,6 +6,7 @@ import path from 'node:path'
 import { after, before, test } from 'node:test'
 import {
     catalog,
+    catalogAsync,
     eligibleCardSources,
     materializeCached,
     pipelinePeriods,
@@ -143,6 +144,74 @@ test('catalog exposes tested source metadata, never SQL, credentials or secure p
     record.specialists[0].modules[0].inputs.pinnedQueries[0].params[0].secure = true
     assert.deepEqual(catalog(record), [])
 })
+test('a card compiles only its selected pin and rechecks the binding on every read', async () => {
+    let unrelated = 0
+    const other = {
+        ...pin,
+        id: 'other',
+        name: queryName('other'),
+        get sql() {
+            unrelated++
+            return pin.sql
+        }
+    }
+    const selected = { ...pin }
+    const record = structuredClone(harness)
+    record.specialists[0].modules[0].inputs.pinnedQueries = [other, selected]
+    const snapshot = await materialize(definition, record, result)
+    assert.equal(snapshot.cards.length, 1)
+    assert.equal(unrelated, 0)
+    selected.needsRetest = true
+    await assert.rejects(materialize(definition, record, result), { status: 409 })
+    selected.needsRetest = false
+    selected.sql = pin.sql.replace('100', '99')
+    await assert.rejects(materialize(definition, record, result), { status: 409 })
+})
+
+test('interactive discovery matches the synchronous catalog and filters selected cards before compilation', async () => {
+    const record = structuredClone(harness)
+    const inputs = record.specialists[0].modules[0].inputs
+    const dynamic = { ...pin, id: 'dynamic', name: queryName('dynamic'), testedColumns: [] }
+    inputs.pinnedQueries = JSON.stringify([
+        { ...pin, sql: 'invalid' },
+        pin,
+        dynamic,
+        { ...pin, id: 'secure', params: [{ ...pin.params[0], secure: true }] },
+        { ...pin, id: 'old', needsRetest: true }
+    ])
+    assert.deepEqual(await catalogAsync(record), catalog(record))
+    assert.deepEqual(await catalogAsync(record, { requireColumns: true }), eligibleCardSources(record))
+    assert.deepEqual(await catalogAsync(record, { keys: [card.source] }), [catalog(record)[0]])
+    assert.deepEqual(await catalogAsync(record, { keys: [] }), [])
+    assert.deepEqual(await catalogAsync(record, { keys: ['other:0:sample-pin'] }), [])
+    assert.deepEqual((await materialize(definition, record, result)).cards.length, 1)
+})
+
+test('large catalogs let the server handle pending work before discovery finishes', async () => {
+    const record = structuredClone(harness)
+    record.specialists[0].modules[0].inputs.pinnedQueries = Array.from({ length: 65 }, (_, i) => ({
+        ...pin,
+        id: 'id-' + i,
+        name: queryName('measure_' + i)
+    }))
+    let ran = false
+    setImmediate(() => {
+        ran = true
+    })
+    const items = await catalogAsync(record)
+    assert.equal(ran, true)
+    assert.equal(items.length, 65)
+    assert.deepEqual(items, catalog(record))
+})
+
+test('cast checks survive deep expressions, qualified types and many unrelated aliases', () => {
+    const aliases = Array.from({ length: 400 }, (_, i) => `(1 + 2) AS col_${i}`).join(', ')
+    for (const expression of ['cast((1 + (2)) as oid)', 'CAST((3) AS pg_catalog.regclass)', '4::regrole']) {
+        assert.throws(() => compilePinned({ sql: `SELECT ${aliases}, ${expression} FROM demo LIMIT 1` }), { code: 'param_cast' })
+    }
+    assert.doesNotThrow(() => compilePinned({ sql: `SELECT ${aliases}, cast((1 + 2) as numeric) AS oid FROM demo LIMIT 1` }))
+})
+
 test('materialization executes the named pin with exact parameters and retains decimal bytes and provenance', async () => {
     const calls = []
     const snapshot = await materialize(definition, harness, async (source, args) => {
@@ -1701,6 +1770,12 @@ backendTest('canvas defaults stay in the active workspace and a failed refresh c
     await store.saveDesignerSettings('team-a', defaults)
     assert.deepEqual(await store.designerSettings('team-a'), defaults)
     assert.deepEqual(await store.designerSettings('team-b'), {})
+    await store.saveDesignerSettings('team-a', { designerModel: { credential: 'ref', nodeName: 'fixture', modelName: 'small' } })
+    await store.saveDesignerSettings('team-a', defaults)
+    assert.equal((await store.designerSettings('team-a')).designerModel.credential, 'ref')
+    assert.deepEqual(await store.designerSettings('team-b'), {})
+    await store.saveDesignerSettings('team-a', { designerModel: null })
+    assert.deepEqual(await store.designerSettings('team-a'), defaults)
     const draft = await store.save(null, 'team-a', 'editor', { ...definition, layout: 'canvas' })
     const snap = await materialize(draft.definition, harness, async () => result())
     await store.settle(draft.id, 'team-a', await store.claim(draft.id, 'team-a'), snap, null)
@@ -1728,5 +1803,132 @@ test('display links include only the visible scalar cells and no identifiers or 
     for (const columns of [undefined, [], ['account_id'], ['opportunity_id'], ['original_record']]) {
         view.definition.cards[0].columns = columns
         assert.throws(() => displayPublication(view))
+    }
+})
+
+test('reviewed business reports separate pre-cap totals from the displayed records and reject stale or unresolved evidence', async () => {
+    const { reportingColumns, reportingRows, reviewedTable } = await import('./dashflow-source-contracts.mjs')
+    const name = 'pq_named_bookings_report'
+    const hash = 'b334e48986e3ccd9c073751f76cc213f6f372c7ea8bf4b9169b800291dd15ac9'
+    const packet = {
+        identity_state: 'resolved',
+        window_status: 'valid',
+        closed_won_opportunities: 7,
+        total_booked_acv: '1345.66',
+        nacv: '0',
+        direct_racv: null,
+        gross_racv: '1345.66',
+        returned_opportunities: 1,
+        headers: ['account_id', 'account_name', 'gross_racv'],
+        complete_rows: [['001000000000000AAA', 'Example', '345.66']]
+    }
+    const example = (p) => [{ named_booking_payload: JSON.stringify(p) }]
+    const columns = [{ name: 'named_booking_payload', type: 'jsonb' }]
+    assert.equal(reportingColumns(name, hash, columns).find((c) => c.name === 'closed_won_opportunities').type, 'numeric')
+    assert.equal(reportingColumns(name, 'other', columns).length, 1)
+    const rows = reportingRows(name, hash, example(packet))
+    assert.equal(rows[0].closed_won_opportunities, 7)
+    assert.equal(rows[0].total_booked_acv, '1345.66')
+    assert.equal(rows[0].direct_racv, null)
+    const card = { kind: 'table' }
+    const display = reviewedTable(name, hash, rows, card).table_payload
+    assert.deepEqual(display.headers, ['account_name', 'gross_racv'])
+    assert.equal(display.cohort_total_rows, 7)
+    assert.equal(display.total_rows, 1)
+    assert.equal(reviewedTable(name, hash, rows, { ...card, columns: ['nacv'] }), undefined)
+    assert.equal(reviewedTable(name, 'edited', rows, card), undefined)
+    assert.throws(() => reviewedTable(name, hash, example({ ...packet, returned_opportunities: 2 }), card))
+    for (const patch of [{ identity_state: 'ambiguous' }, { window_status: 'invalid_bounds' }, { total_booked_acv: '$1k' }])
+        assert.throws(() => reportingRows(name, hash, example({ ...packet, ...patch })))
+    const churn = 'pq_realized_churn_scope_named',
+        chash = '75ca4f9a5952c0c52cb525f4ff62a42966199a7d18658cbe6453294327c609f3'
+    const realized_churn_payload = {
+        identity_state: 'resolved',
+        window_status: 'valid',
+        freshness_status: 'fresh',
+        realized_churn_amount: null,
+        realized_churn_events: 0,
+        realized_churn_opportunities: 0
+    }
+    assert.equal(reportingRows(churn, chash, [{ realized_churn_payload }])[0].realized_churn_events, 0)
+    assert.throws(() => reportingRows(churn, chash, [{ realized_churn_payload: { ...realized_churn_payload, freshness_status: 'stale' } }]))
+})
+
+test('forecast summaries use the threshold count rather than the displayed rank or one packet', async () => {
+    const { reportingRows, reviewedTable } = await import('./dashflow-source-contracts.mjs')
+    const name = 'pq_effective_forecast_opportunities',
+        hash = 'dfa8e17dcf7f56199ee32fa81b7cf49d5d35778a519b8a4780540c3fd83dd4d9'
+    const packet = {
+        scope: { identity_state: 'resolved' },
+        capability: { source_populated: true, column_available: true },
+        summary: {
+            total_open_opportunities: 9,
+            in_period_open_opportunities: 5,
+            recorded_forecast_opportunities: 4,
+            threshold_matching_opportunities: 3,
+            no_amount_opportunities: 1,
+            total_recorded_forecast_amount: 5000
+        },
+        displayed_opportunities: 1,
+        rows: [
+            {
+                rank: 1,
+                opportunity_name: 'Demo',
+                contract_renewal_date: '2027-01-01',
+                effective_forecasted_churn_amount: '2000',
+                opportunity_id: 'S1'
+            }
+        ]
+    }
+    const rows = reportingRows(name, hash, [{ forecast_payload: packet }])
+    assert.throws(() => reviewedTable(name, hash, [{ forecast_payload: { ...packet, rows: [{}] } }], { kind: 'table' }))
+    assert.equal(rows[0].threshold_matching_opportunities, 3)
+    assert.equal(reviewedTable(name, hash, rows, { kind: 'table' }).table_payload.cohort_total_rows, 5)
+    assert.throws(() => reportingRows(name, hash, [{ forecast_payload: { ...packet, scope: { identity_state: 'unknown' } } }]))
+})
+
+test('card display settings persist without invalidating data or changing publication scope', async () => {
+    const { sameDashboardData, displayPublication } = await import('./dashflows.mjs')
+    const formats = { amount: { type: 'currency', decimals: 2, scale: 'millions', currency: 'EUR', accounting: true } }
+    const next = validateDefinition({ ...definition, cards: [{ ...card, formats, unitHint: 'number' }] })
+    assert.deepEqual(next.cards[0].formats, formats)
+    assert.equal(sameDashboardData(definition, next), true)
+    assert.equal(sameDashboardData(definition, { ...next, cards: [{ ...next.cards[0], valueField: 'other' }] }), false)
+    for (const invalid of [
+        { type: 'sql' },
+        { type: 'currency', currency: '$' },
+        { type: 'number', scale: 'script' },
+        { type: 'number', decimals: -1 },
+        { type: 'number', decimals: 7 },
+        { type: 'percent', raw: 'hidden' }
+    ]) {
+        assert.throws(() => validateDefinition({ ...definition, cards: [{ ...card, formats: { amount: invalid } }] }), /display format/)
+    }
+    const item = {
+        cardId: card.id,
+        rows: [{ region: 'East', amount: '123.4500000', private_value: '1' }],
+        source: { units: { amount: 'currency', private_value: 'number' } }
+    }
+    const publication = displayPublication({ definition: next, snapshot: { cards: [item] } })
+    assert.deepEqual(publication.definition.cards[0].formats, formats)
+    assert.deepEqual(publication.snapshot.cards[0].source.units, { amount: 'currency' })
+    assert.equal(JSON.stringify(publication).includes('private_value'), false)
+    assert.equal(publication.snapshot.cards[0].rows[0].amount, '123.4500000')
+})
+test('dataset units follow calculated measures but a count of amounts remains a count', () => {
+    const tagged = { ...pin, datasetMetadata: { measures: [{ field: 'amount', unit: 'currency' }] } }
+    for (const [op, unit] of [
+        ['SUM', 'currency'],
+        ['COUNT', 'count']
+    ]) {
+        const snapshot = validateSnapshot(result(), tagged, {
+            ...card,
+            kind: 'metric',
+            valueField: 'baseline',
+            labelField: '',
+            aggregateSql: 'SELECT ' + op + '(amount) AS baseline FROM source'
+        })
+        assert.equal(snapshot.source.units.baseline, unit)
+        assert.equal(snapshot.source.units.amount, 'currency')
     }
 })

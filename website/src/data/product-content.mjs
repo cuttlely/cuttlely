@@ -5,12 +5,13 @@ const feature = (title, text, href, status = 'Available today') => ({ title, tex
 
 export const demoLibrary = {
     'visual-canvas': {
-        title: 'Grasp 2.2 · The visual canvas',
+        title: 'Grasp · The visual canvas',
         file: '/media/grasp/visual-canvas.mp4',
         poster: '/media/grasp/visual-canvas.webp',
         captions: '/media/grasp/visual-canvas.vtt',
-        duration: '0:40',
-        summary: 'Ask which renewals are due in the next 30 days. In Reading view, check the $1.6m at risk against the two contracts and see who should call first.',
+        duration: '0:48',
+        summary:
+            'Ask which renewals are due in the next 30 days. In Reading view, check the $1.6m at risk against the two contracts and see who should call first. Copy the meeting brief for your team.',
         guide: '/docs/how-to/dashflows-tutorials/#your-first-dashboard-on-the-canvas'
     },
     'renewal-review': {
@@ -333,7 +334,7 @@ export const productContent = {
     grasp: {
         headline: 'Ask a question. Build a dashboard.',
         overview:
-            'On the Grasp 2.2 visual canvas, describe a whole dashboard or drag in one chart and ask a question. Check the results against your approved data, rearrange the cards and share a snapshot when you’re ready.',
+            'Start with renewal risk, past churn or next actions. Ask for a chart, check its numbers against the source records and copy a meeting brief from the saved dashboard.',
         cta: 'Try the visual canvas',
         start: '/docs/how-to/dashflows-tutorials/#your-first-dashboard-on-the-canvas',
         highlights: ['Prompt or SQL', 'Risk and regional breakdowns', 'Calculations and source rows'],

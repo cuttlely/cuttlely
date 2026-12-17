@@ -2,6 +2,21 @@ import PropTypes from 'prop-types'
 import { useEffect, useState } from 'react'
 import { Alert, Box, Button, Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography } from '@mui/material'
 
+export const projectCreator = (policy) => {
+    const scope = policy.scopes.find((op) => op.startsWith('project:create:'))
+    if (
+        !scope ||
+        policy.allResources ||
+        policy.scopes.length !== 4 ||
+        !['project:read', 'project:write', 'project:check'].every((op) => policy.scopes.includes(op))
+    )
+        return null
+    return scope.slice('project:create:'.length)
+}
+export const creatorScopes = ['flow:create', 'api:read', 'draft:write', 'draft:check']
+export const creatorPolicy = (policy) =>
+    !policy.allResources && policy.scopes.length === creatorScopes.length && creatorScopes.every((scope) => policy.scopes.includes(scope))
+
 export const newAccessPolicy = () => ({
     version: 1,
     environment: 'live',
@@ -36,6 +51,12 @@ export default function AccessPolicyEditor({
             return { value: !expiresAt ? 'none' : days ? String(days) : 'custom', expiresAt }
         })
     }, [expiresAt])
+    const project = policy.scopes.some((scope) => scope.startsWith('project:'))
+    const createKind = projectCreator(policy)
+    const creating = policy.scopes.find((scope) => scope.startsWith('project:create:'))
+    const choices = [...(options.resources || []), ...(options.harnessReferences || [])]
+    const types = project ? ['CHATFLOW', 'HARNESS', 'DASHFLOW', 'HARNESS_REF'] : ['CHATFLOW', 'AGENTFLOW', 'HARNESS', 'DASHFLOW']
+    if (!project && resources.some((r) => r.resourceType === 'HARNESS_REF')) types.push('HARNESS_REF')
     const update = (name, value) => setPolicy((current) => ({ ...current, [name]: value }))
     const toggleScope = (scope) =>
         update('scopes', policy.scopes.includes(scope) ? policy.scopes.filter((s) => s !== scope) : [...policy.scopes, scope])
@@ -43,7 +64,7 @@ export default function AccessPolicyEditor({
     const unavailable = resources.filter(
         (grant) =>
             !(options.dashFlowsMidMove && grant.resourceType === 'DASHFLOW') &&
-            !(options.resources || []).some((r) => r.resourceType === grant.resourceType && r.resourceId === grant.resourceId)
+            !choices.some((r) => r.resourceType === grant.resourceType && r.resourceId === grant.resourceId)
     )
     return (
         <Stack spacing={2} sx={{ mt: 2 }}>
@@ -125,7 +146,7 @@ export default function AccessPolicyEditor({
                 execution.
             </Typography>
             <Typography variant='body2'>
-                API write edits names and categories only. Sign in to change canvases, schedules, publication or execution transports.
+                API write edits names and categories only. Schedules and execution transports require sign-in.
             </Typography>
             <Box>
                 {(options.scopes || []).map((scope) => (
@@ -136,12 +157,56 @@ export default function AccessPolicyEditor({
                     />
                 ))}
             </Box>
+            {options.scopes?.some((scope) => scope.startsWith('draft:')) && (
+                <Stack spacing={0.5}>
+                    <Typography variant='subtitle1'>Private Agentflows in the CLI</Typography>
+                    {options.scopes.includes('draft:write') && (
+                        <Typography variant='body2'>
+                            <strong>draft:write</strong> saves a supported canvas as a draft. Live stays unchanged.
+                        </Typography>
+                    )}
+                    {options.scopes.includes('draft:check') && (
+                        <Typography variant='body2'>
+                            <strong>draft:check</strong> runs, reads and stops this key’s checks using the approved test settings.
+                        </Typography>
+                    )}
+                    {options.scopes.includes('flow:create') && (
+                        <Typography variant='body2'>
+                            <strong>flow:create</strong> requires operator approval and exactly api:read, draft:write and draft:check
+                            alongside it. You can start with no resources.
+                        </Typography>
+                    )}
+                    {options.scopes.includes('draft:publish') && (
+                        <Typography variant='body2'>
+                            <strong>draft:publish</strong> releases a verified draft. Use a separate key with a specific Agentflow grant.
+                            Only api:read may be added.
+                        </Typography>
+                    )}
+                </Stack>
+            )}
             <Typography variant='h5'>Resources this key may access</Typography>
             <Typography variant='body2'>
-                New keys access no resources. A flow that calls a Harness also requires that Harness and harness:run. Granting a resource
-                does not make a public flow private; use the flow’s API access setting.
+                {project
+                    ? 'Choose private project targets and team dashboards without public links. A Harness reference allows a dependency only. A Harness target grants the selected operations on the Harness itself.'
+                    : 'New keys access no resources. A flow that calls a Harness also requires that Harness and harness:run. Set API access on the flow to make it private.'}
             </Typography>
-            {options.canGrantAll && (
+            {project && (
+                <Alert severity='info'>
+                    Use project:read to discover and plan, project:write to save drafts and project:check to verify them. Use a separate key
+                    for project:publish, optionally with project:read. For traces of this key’s own runs, combine project:trace with
+                    harness:read and harness:run.
+                </Alert>
+            )}
+            {creating && (
+                <Alert severity='info'>
+                    Choose one creation scope with exactly project:read, project:write and project:check. The key receives access to each
+                    new private project it creates. Publication requires an independent key.{' '}
+                    {creating === 'project:create:dashflow'
+                        ? 'Select a published private Harness under Harness references. You can start without an existing dashboard.'
+                        : 'You can start without an existing project. Your operator must approve the components and tests for this key.'}
+                </Alert>
+            )}
+            {options.canGrantAll && (!project || policy.allResources) && (
                 <FormControlLabel
                     control={
                         <Checkbox
@@ -164,12 +229,20 @@ export default function AccessPolicyEditor({
                 </Alert>
             )}
             {!policy.allResources &&
-                ['CHATFLOW', 'AGENTFLOW', 'HARNESS', 'DASHFLOW'].map((type) => (
+                types.map((type) => (
                     <Box key={type}>
                         <Typography variant='subtitle1'>
-                            {{ CHATFLOW: 'Chatflows', AGENTFLOW: 'Agentflows', HARNESS: 'Harnesses', DASHFLOW: 'Dashflows' }[type]}
+                            {
+                                {
+                                    CHATFLOW: 'Chatflows',
+                                    AGENTFLOW: 'Agentflows',
+                                    HARNESS: 'Harnesses',
+                                    DASHFLOW: 'Dashflows',
+                                    HARNESS_REF: 'Harness references'
+                                }[type]
+                            }
                         </Typography>
-                        {(options.resources || [])
+                        {choices
                             .filter((r) => r.resourceType === type)
                             .map((r) => {
                                 const selected = resources.some((g) => g.resourceType === type && g.resourceId === r.resourceId)
@@ -179,6 +252,14 @@ export default function AccessPolicyEditor({
                                             control={
                                                 <Checkbox
                                                     checked={selected}
+                                                    disabled={
+                                                        project &&
+                                                        !selected &&
+                                                        (r.projectUnavailable === true ||
+                                                            (!!creating &&
+                                                                type !== 'HARNESS_REF' &&
+                                                                creating !== 'project:create:' + type.toLowerCase()))
+                                                    }
                                                     onChange={() =>
                                                         setResources(
                                                             selected
@@ -190,11 +271,18 @@ export default function AccessPolicyEditor({
                                                     }
                                                 />
                                             }
-                                            label={r.name}
+                                            label={
+                                                type === 'HARNESS_REF'
+                                                    ? r.name + ' (reference only)'
+                                                    : project && r.projectUnavailable
+                                                    ? r.name + ' (unavailable for projects)'
+                                                    : r.name
+                                            }
                                         />
                                         {r.requiredHarnesses?.length > 0 && (
                                             <Typography variant='caption'>
-                                                Requires Harness grants: {r.requiredHarnesses.join(', ')}
+                                                {project ? 'Requires Harness references' : 'Requires Harness grants'} ·{' '}
+                                                {r.requiredHarnesses.join(', ')}
                                             </Typography>
                                         )}
                                     </Box>
@@ -247,11 +335,21 @@ export default function AccessPolicyEditor({
                 onChange={(e) => update('ips', e.target.value.split('\n'))}
                 helperText='Empty list allows any IP. Uses the server’s trusted proxy configuration.'
             />
-            <Alert severity={policy.allResources || resources.length ? 'info' : 'warning'}>
+            <Alert
+                severity={
+                    policy.allResources || resources.length || creatorPolicy(policy) || (createKind && createKind !== 'dashflow')
+                        ? 'info'
+                        : 'warning'
+                }
+            >
                 Policy preview: {policy.scopes.length} operations;{' '}
                 {policy.allResources ? 'all current and future resources in this workspace' : `${resources.length} selected resources`};{' '}
                 {expiresAt ? `expires ${expiresAt}` : 'no expiry'}.{' '}
-                {policy.scopes.length === 0 || (!policy.allResources && resources.length === 0)
+                {creatorPolicy(policy)
+                    ? 'Your server operator must approve this key before it can create private Agentflows.'
+                    : createKind && createKind !== 'dashflow'
+                    ? 'Each new project gets an exact grant when it is created.'
+                    : policy.scopes.length === 0 || (!policy.allResources && resources.length === 0)
                     ? 'This key cannot execute requests yet.'
                     : 'Each request must also pass workspace permissions and caller restrictions.'}
             </Alert>

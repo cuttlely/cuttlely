@@ -154,9 +154,17 @@ export function rolePermissionCatalog(): Record<string, PermissionChoice[]> {
     return group(catalogKeys())
 }
 
-/** Prediction keys. Workspace, user, and role grants are not offered. */
+// Project keys can design and publish specific team dashboards. SQL authoring,
+// exports, public sharing and workspace administration stay out of the key editor.
 export function apiKeyPermissionCatalog(): Record<string, PermissionChoice[]> {
-    return group(catalogKeys().filter((key) => key !== 'apikeys:grant-all' && !API_KEY_EXCLUDED_PREFIXES.has(key.split(':')[0] || '')))
+    return group(
+        catalogKeys().filter(
+            (key) =>
+                key === 'dashflows:design' ||
+                key === 'dashflows:publish' ||
+                (key !== 'apikeys:grant-all' && !API_KEY_EXCLUDED_PREFIXES.has(key.split(':')[0] || ''))
+        )
+    )
 }
 
 export function isCatalogPermission(key: string): boolean {
