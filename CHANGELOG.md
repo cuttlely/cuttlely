@@ -4,6 +4,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-17
+
 ### Fixed
 
 -   CLI sign-in checks linked Harnesses before offering projects. Select all skips unavailable projects and lets you review the exclusions. If access changes, approval still checks the whole selection. You can correct a refused selection without losing the form.
@@ -1531,7 +1533,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.5.1...HEAD
+[2.5.1]: https://github.com/cuttlely/cuttlely/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/cuttlely/cuttlely/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/cuttlely/cuttlely/compare/v2.3.1...v2.4.0
 [2.3.1]: https://github.com/cuttlely/cuttlely/compare/v2.3.0...v2.3.1
