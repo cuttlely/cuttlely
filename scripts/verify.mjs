@@ -165,7 +165,11 @@ export const STEPS = [
             path.join(ROOT, 'scripts', 'omit-geoip-database.test.mjs'),
             path.join(ROOT, 'scripts', 'omit-node-packs.test.mjs'),
             path.join(ROOT, 'scripts', 'node-pack-index.test.mjs'),
-            path.join(ROOT, 'packages', 'cli', 'test', 'cli.test.js'),
+            ...fs
+                .readdirSync(path.join(ROOT, 'packages', 'cli', 'test'))
+                .filter((f) => f.endsWith('.test.js'))
+                .sort()
+                .map((f) => path.join(ROOT, 'packages', 'cli', 'test', f)),
             path.join(ROOT, 'scripts', 'ci-examples.test.mjs'),
             path.join(ROOT, 'scripts', 'orchestrate-mcp-sample.test.mjs'),
             path.join(ROOT, 'scripts', 'upgrade-check.test.mjs'),

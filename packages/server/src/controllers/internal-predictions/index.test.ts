@@ -146,3 +146,29 @@ describe.each([
         }
     })
 })
+
+test('an unpublished canvas cannot be run through Studio or a replay flag before streaming', async () => {
+    chatflows().getChatflowByIdForWorkspace.mockResolvedValueOnce({
+        id: 'flow-1',
+        type: 'AGENTFLOW',
+        cliUnpublished: true,
+        flowData: '{"nodes":[],"edges":[]}'
+    })
+    utilBuildChatflow.mockClear()
+    startCanvasRun.mockClear()
+    const next = jest.fn()
+    const res = { flushHeaders: jest.fn() }
+    await controller.createInternalPrediction(
+        {
+            params: { id: 'flow-1' },
+            body: { streaming: true, replay: true, isInternal: true, cliUnpublished: false },
+            user: { id: 'user-1', activeWorkspaceId: 'team-a' }
+        } as any,
+        res as any,
+        next
+    )
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 409 }))
+    expect(res.flushHeaders).not.toHaveBeenCalled()
+    expect(utilBuildChatflow).not.toHaveBeenCalled()
+    expect(startCanvasRun).not.toHaveBeenCalled()
+})

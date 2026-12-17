@@ -1,3 +1,4 @@
+import { assertPublishedFlow } from '../../utils/unpublishedFlow'
 import { Request, Response, NextFunction } from 'express'
 import { StatusCodes } from 'http-status-codes'
 import { AppError } from '../../errors/appError'
@@ -14,6 +15,7 @@ const assertChatflowIsWebhookTriggered = async (chatflowid: string, workspaceId?
     if (!chatflow) {
         throw new AppError(StatusCodes.NOT_FOUND, `Chatflow ${chatflowid} not found`)
     }
+    assertPublishedFlow(chatflow)
     const parsedFlowData: IReactFlowObject = JSON.parse(chatflow.flowData)
     const startNode = parsedFlowData.nodes.find((node) => node.data.name === 'startAgentflow')
     const startInputType = startNode?.data?.inputs?.startInputType as StartInputType | undefined

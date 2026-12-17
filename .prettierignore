@@ -17,3 +17,6 @@ samples/orchestrate/demo.chatflow.json
 
 # Vendored A2A v0.3.0 JSON Schema. Keep the upstream bytes.
 packages/server/src/services/a2a/__fixtures__/a2a-v0.3.0.json
+
+# Machine-generated offline Studio palette, one complete component per line.
+packages/cli/lib/project/components.json

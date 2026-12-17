@@ -737,3 +737,33 @@ export async function readOnlyRows(input: { workspaceId: string; node: any; sql:
 }
 
 export { PinnedRequestError }
+
+// Same HMAC as PostgreSQLMCP.getPinnedTools. Keep key material within the
+// signing service and never invoke the SQL runner to verify an existing pin.
+export async function pinnedSourceVerifier(workspaceId: string) {
+    const used = deps()
+    refuseIfOff(process.env, used.pinnedQueriesEnabled)
+    if (!workspaceId) throw new PinnedRequestError(403, 'A workspace is required.')
+    const [key, stamp, sql] = await Promise.all([
+        used.getPinnedQueryKey(),
+        importEsm(pathToFileURL(runtimeFile('pinned-stamp.mjs')).href),
+        importEsm(pathToFileURL(runtimeFile('pinned-query.mjs')).href)
+    ])
+    return (pin: Record<string, unknown>, inputs: Record<string, unknown>, cred: string): boolean => {
+        try {
+            const guard = nodeGuard().nodeGuardSettings(inputs)
+            const payload = stamp.stampPayload({
+                workspaceId,
+                cred,
+                statementHash: sql.compilePinned(pin).statementHash,
+                params: Array.isArray(pin.params) ? pin.params : [],
+                relations: guard.relations,
+                allowedFunctions: guard.stampFunctions,
+                testedColumns: pin.testedColumns
+            })
+            return stamp.verifyStamp(key, payload, pin.testedStamp)
+        } catch {
+            return false
+        }
+    }
+}

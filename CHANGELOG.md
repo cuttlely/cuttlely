@@ -4,6 +4,38 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+-   Sign in to the CLI with your Studio account. Run `cuttlely login --server https://your-server.example`, choose a workspace and approve specific projects. Check access with `cuttlely whoami` and revoke it with `cuttlely logout`. Sessions last up to eight hours. Reading is the default. Saving drafts requires explicit approval and current team permissions.
+-   Try a [guided CLI exercise](https://cuttlely.com/docs/how-to/cli-primer/) for Harnesses, Chatflows and Dashflows. The downloadable starter includes JSON schemas, coding-agent instructions and a practice patch. Watch the examples take shape in the homepage terminal replay.
+
+### Changed
+
+-   Website and documentation pull requests get focused checks, including a site build and link checks. Application and workflow changes retain full CI. CI pulls official base images through a registry mirror.
+
+### Upgrade notes
+
+-   [Browser sign-in](https://cuttlely.com/docs/how-to/connect-cli/) requires a compatible CLI and server with scoped access-key enforcement on. Existing settings stay unchanged. Keep separate keys for automation, creation, execution, evaluations and publishing.
+
+## [2.4.0] - 2026-12-16
+
+### Added
+
+-   Start a [new Harness, Chatflow or Dashflow](docs/how-to/developer-cli.md#create-a-project-from-scratch) with a coding agent or the CLI. Choose approved components with `project catalog`, generate editable JSON with `project init` and save the first draft with `project create`. A saved request ID makes a lost response recoverable without creating a second project.
+-   The [scoped project CLI](docs/how-to/developer-cli.md#check-and-deploy-an-existing-project) discovers approved connections, diagnoses Harness runs and checks proposed repairs. Separate release keys can publish checked versions of existing private Chatflows and Harnesses and team Dashflows.
+-   Coding agents can build and edit Chatflow, Harness and Dashflow JSON offline with `cuttlely project setup`, packaged schemas, node discovery and validation. Dashflow authors can check a design against workspace sources before applying it to a draft.
+-   Developers and coding agents can inspect and run existing flows, recover background Harness runs and read a packaged guide with `cuttlely agent-guide`.
+-   The [private Agentflow CLI preview](docs/how-to/developer-cli.md) supports a static Start → Direct Reply canvas. Import a draft, check the exact reply through Anchor and publish on the same server with separate release authority. Creation and publication require PostgreSQL, version history and explicitly enabled scoped access. Upgrade all writers before enabling the preview.
+
+### Fixed
+
+-   Studio shows private CLI targets as read-only until first verified publication. Version history can restore reviewed Studio selection and drag metadata.
+-   Chat and webhook listeners stop repeated requests after a failed stream. Fresh starter teams use bundled playbooks for local customer care and sales examples.
+
+### Upgrade notes
+
+-   [Back up the stores and upgrade every writer](docs/upgrading.md#upgrading-to-240) before enabling remote authoring. The migration records flow revisions, unpublished drafts and creation receipts. Creation requires PostgreSQL and explicit per-kind access. A separate release key publishes a checked revision.
+
 ## [2.3.1] - 2026-12-15
 
 ### Added
@@ -1485,7 +1517,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.3.1...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/cuttlely/cuttlely/compare/v2.3.1...v2.4.0
 [2.3.1]: https://github.com/cuttlely/cuttlely/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/cuttlely/cuttlely/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/cuttlely/cuttlely/compare/v2.2.0...v2.2.1

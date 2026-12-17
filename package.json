@@ -1,6 +1,6 @@
 {
     "name": "cuttlely-workspace",
-    "version": "2.3.1",
+    "version": "2.4.0",
     "private": true,
     "license": "Apache-2.0",
     "description": "Context-aware agent orchestration. Open source, Apache-2.0.",
@@ -155,6 +155,7 @@
             "shell-quote": "^1.9.0",
             "flatted": "^3.4.2",
             "glob@10": "^14.0.8",
+            "glob@13": "^14.0.8",
             "immutable@4": "^4.3.9",
             "joi@17": "^17.13.7",
             "js-yaml@3": "^3.15.2",

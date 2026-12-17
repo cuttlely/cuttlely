@@ -1,3 +1,4 @@
+jest.mock('../../utils/getRunningExpressApp', () => ({ getRunningExpressApp: jest.fn() }))
 const getChatflowByIdForWorkspace = jest.fn()
 const updateChatflow = jest.fn()
 jest.mock('../../services/chatflows', () => ({
@@ -985,4 +986,31 @@ describe('the publish check', () => {
         expect(JSON.stringify(detailed.json.mock.calls)).not.toContain(secret)
         expect(JSON.stringify(res.json.mock.calls)).not.toContain(secret)
     })
+})
+
+test('Studio can view a private CLI shell but cannot change the draft, publish or weaken its gate', async () => {
+    getChatflowByIdForWorkspace.mockResolvedValue({ ...FLOW, type: 'AGENTFLOW', cliUnpublished: true })
+    granted.add('agentflows:view')
+    granted.add('agentflows:update')
+    const res = response()
+    await controller.getDraft(request(), res, jest.fn())
+    expect(res.json).toHaveBeenCalled()
+    for (const handler of [
+        controller.saveDraft,
+        controller.discardDraft,
+        controller.updateSettings,
+        controller.publishDraft,
+        controller.rollbackLive
+    ]) {
+        const next = jest.fn()
+        await handler(
+            request({ flowData: '{}', publishInstantly: true, publishGate: { enabled: false }, cliUnpublished: false }),
+            response(),
+            next
+        )
+        expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 409 }))
+    }
+    expect(drafts.saveDraft).not.toHaveBeenCalled()
+    expect(drafts.updateDraftSettings).not.toHaveBeenCalled()
+    expect(updateChatflow).not.toHaveBeenCalled()
 })

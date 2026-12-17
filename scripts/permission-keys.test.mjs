@@ -48,6 +48,12 @@ describe('roles and permissions guide', () => {
         assert.deepEqual(problems, [], problems.join('\n'))
     })
 
+    it('distinguishes a relative Dashflows module path from a dotted permission in the same source', () => {
+        const source = "const mod = await loadHarness('./dashflows.mjs')\nrequirePermission('dashflows.design')"
+        const problems = permissionLiteralProblems(source, { catalog: ['dashflows:design'], prefixes: ['dashflows'] })
+        assert.deepEqual(problems, ['dashflows.design uses a dot; permission keys use a colon'])
+    })
+
     it('fails when a permission literal is not in the catalog', () => {
         const catalog = new Set(['chatflows:create', 'agentflows:create'])
         const prefixes = new Set(['chatflows', 'agentflows'])

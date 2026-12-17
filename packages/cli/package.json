@@ -1,7 +1,7 @@
 {
     "name": "cuttlely",
-    "version": "2.3.1",
-    "description": "Start Cuttlely in Docker. Context-aware agent orchestration. Open source, Apache-2.0.",
+    "version": "2.4.0",
+    "description": "Build and validate Cuttlely Harnesses, Chatflows and Dashflows as JSON, work with Studio projects or launch a local server.",
     "type": "module",
     "bin": {
         "cuttlely": "bin/cuttlely.js"
@@ -9,7 +9,9 @@
     "files": [
         "bin",
         "lib",
+        "schemas",
         "README.md",
+        "AGENTS.md",
         "LICENSE"
     ],
     "license": "Apache-2.0",
@@ -23,7 +25,11 @@
         "cuttlely",
         "agents",
         "cli",
-        "docker"
+        "docker",
+        "chatflow",
+        "dashflow",
+        "harness",
+        "json-schema"
     ],
     "engines": {
         "node": ">=20"
@@ -32,6 +38,6 @@
         "access": "public"
     },
     "scripts": {
-        "test": "node --test test/cli.test.js"
+        "test": "node --test"
     }
 }

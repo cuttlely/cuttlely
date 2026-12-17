@@ -1,3 +1,4 @@
+import { assertPublishedFlow } from '../../utils/unpublishedFlow'
 import { IsNull } from 'typeorm'
 import { StatusCodes } from 'http-status-codes'
 import crypto from 'crypto'
@@ -54,10 +55,11 @@ function parseMcpConfig(chatflow: ChatFlow): IMcpServerConfig | null {
 
 /** Reject stale transport writes so description edits cannot undo rotation or disablement. */
 async function persistMcpConfig(flow: ChatFlow, config: IMcpServerConfig): Promise<void> {
+    assertPublishedFlow(flow)
     const result = await getRunningExpressApp()
         .AppDataSource.getRepository(ChatFlow)
         .update(
-            { id: flow.id, workspaceId: flow.workspaceId, mcpServerConfig: flow.mcpServerConfig ?? IsNull() },
+            { id: flow.id, workspaceId: flow.workspaceId, cliUnpublished: false, mcpServerConfig: flow.mcpServerConfig ?? IsNull() },
             { mcpServerConfig: JSON.stringify(config) }
         )
     if (!result.affected) throw new AppError(409, 'MCP configuration changed. Reload before saving.')
@@ -223,7 +225,7 @@ const getChatflowByIdAndVerifyToken = async (chatflowId: string, token: string):
             where: { id: chatflowId }
         })
 
-        if (!chatflow) {
+        if (!chatflow || chatflow.cliUnpublished) {
             throw new AppError(StatusCodes.NOT_FOUND, 'MCP server not found')
         }
 

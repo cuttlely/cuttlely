@@ -1,3 +1,4 @@
+import { assertPublishedFlow } from '../../utils/unpublishedFlow'
 import { IsNull } from 'typeorm'
 import { AppError } from '../../errors/appError'
 
@@ -36,6 +37,7 @@ export const scopedFlowMetadataUpdate: import('express').RequestHandler = (req, 
         const where = { id: req.params.id, workspaceId: context.key.workspaceId }
         const current = await repo.findOneBy(where)
         if (!current) throw new AppError(404, 'Resource not found.')
+        assertPublishedFlow(current)
         if (current.type === 'HARNESS' && 'name' in req.body) throw new AppError(403, 'Sign in to rename a Harness.')
         const patch: { name?: string; category?: string } = {}
         if ('name' in req.body) {
@@ -52,7 +54,7 @@ export const scopedFlowMetadataUpdate: import('express').RequestHandler = (req, 
         await completeAccessKeyAdmission(req)
         if (Object.keys(patch).length) {
             // A concurrent type conversion cannot turn a scoped metadata edit into a Harness rename.
-            const result = await repo.update({ ...where, type: (current.type ?? IsNull()) as any }, patch)
+            const result = await repo.update({ ...where, cliUnpublished: false, type: (current.type ?? IsNull()) as any }, patch)
             if (!result.affected) throw new AppError(409, 'Flow type changed. Reload before saving.')
         }
         res.json(redactTransportSecrets(await repo.findOneBy(where)))

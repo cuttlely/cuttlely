@@ -31,6 +31,12 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
+            - name: Pull the Node and Postgres images from the registry mirror
+              run: |
+                  docker pull mirror.gcr.io/library/node:24-trixie-slim
+                  docker tag mirror.gcr.io/library/node:24-trixie-slim node:24-trixie-slim
+                  docker pull mirror.gcr.io/library/postgres:16-alpine
+                  docker tag mirror.gcr.io/library/postgres:16-alpine postgres:16-alpine
             - name: Verify and build the native source tree
               run: |
                   set -o pipefail

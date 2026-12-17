@@ -12,6 +12,8 @@ export const RELEASE_DOC_FIXTURE = {
     'i18n/README-ZH.md': '# Cuttlely\n\n最新稳定版是 **2.3.4**。`cuttlely@2.3.4`。\n',
     'i18n/README-TW.md': '# Cuttlely\n\n最新穩定版是 **2.3.4**。`cuttlely@2.3.4`。\n',
     'docs/how-to/README.md': '# How-to guides\n\n## New in 2.3.4\n\nCurrent features.\n',
+    'docs/how-to/self-host.md':
+        'npx cuttlely@2.3.4 start\nRun `npx cuttlely@2.3.4 logs` and `npx cuttlely@2.3.4 stop`.\nUse ghcr.io/cuttlely/cuttlely:2.3.4\n',
     'docs/how-to/docker.md':
         '# Docker\n\nUse `ghcr.io/cuttlely/cuttlely:latest` by default.\n\n- **Pin a release.** Set `CUTTLELY_IMAGE=ghcr.io/cuttlely/cuttlely:X.Y.Z`, for example `ghcr.io/cuttlely/cuttlely:2.3.4`.\n',
     'docs/how-to/share-and-embed.md': '# Embed\n\nPin `npm install @cuttlely/chat@2.3.4` for a 2.3.4 server.\n',

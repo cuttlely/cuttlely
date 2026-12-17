@@ -6,8 +6,25 @@
  */
 import fs from 'fs'
 import path from 'path'
-import { createRequire } from 'module'
-import type { DataSource } from 'typeorm'
+
+// Use the same real TypeORM instance for DataSource and migration helpers such
+// as TableColumn. The shared Jest stub lacks the migration constructors.
+jest.mock('typeorm', () => {
+    const fs = require('node:fs')
+    const path = require('node:path')
+    const { createRequire } = require('node:module')
+    const candidates = [
+        path.join(__dirname, '../../node_modules/typeorm/package.json'),
+        path.join(__dirname, '../../../../node_modules/typeorm/package.json')
+    ]
+    const pkgPath = candidates.find((candidate) => fs.existsSync(candidate))
+    if (!pkgPath) throw new Error('typeorm package was not found')
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as { main?: string }
+    const entry = path.join(path.dirname(pkgPath), pkg.main || 'index.js')
+    return createRequire(pkgPath)(entry)
+})
+
+import { DataSource, Table, TableColumn, TableIndex } from 'typeorm'
 import { mysqlMigrations } from '../database/migrations/mysql'
 import { mariadbMigrations } from '../database/migrations/mariadb'
 import { SqlIdentityStore, SqlSetupCodeStore } from './sqlStore'
@@ -26,20 +43,6 @@ import {
 
 const SCRATCH = 'cuttlely_setup_code_live'
 const HOUR = 60 * 60 * 1000
-
-/** Jest maps the package name `typeorm` to a stub. Load the real package by its directory. */
-function loadDataSource(): typeof DataSource {
-    const candidates = [
-        path.join(__dirname, '../../node_modules/typeorm/package.json'),
-        path.join(__dirname, '../../../../node_modules/typeorm/package.json')
-    ]
-    const pkgPath = candidates.find((candidate) => fs.existsSync(candidate))
-    if (!pkgPath) throw new Error('typeorm package was not found')
-    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as { main?: string }
-    const entry = path.join(path.dirname(pkgPath), pkg.main || 'index.js')
-    const loaded = createRequire(pkgPath)(entry) as { DataSource: typeof DataSource }
-    return loaded.DataSource
-}
 
 function hmac(char: string): string {
     return char.repeat(64)
@@ -67,6 +70,10 @@ function targetFrom(url: string): MysqlTarget {
 }
 
 describe('setup code sql', () => {
+    it('loads the driver and migration constructors together even without database URLs', () => {
+        for (const ctor of [DataSource, Table, TableColumn, TableIndex]) expect(typeof ctor).toBe('function')
+    })
+
     it('writes MySQL and MariaDB setup rows in a transaction', () => {
         const source = fs.readFileSync(path.join(__dirname, 'sqlStore.ts'), 'utf8')
         expect(source.includes('@setup_keep')).toBe(false)
@@ -78,7 +85,6 @@ describe('setup code sql', () => {
 })
 
 async function exercise(kind: 'mysql' | 'mariadb', url: string): Promise<void> {
-    const DataSourceCtor = loadDataSource()
     const target = targetFrom(url)
     const migrations = kind === 'mysql' ? mysqlMigrations : mariadbMigrations
     const common = {
@@ -93,7 +99,7 @@ async function exercise(kind: 'mysql' | 'mariadb', url: string): Promise<void> {
         entities: [] as [],
         extra: { connectTimeout: 5000 }
     }
-    const admin = new DataSourceCtor({ ...common, database: 'mysql' })
+    const admin = new DataSource({ ...common, database: 'mysql' })
     await admin.initialize()
     let version = ''
     try {
@@ -106,8 +112,8 @@ async function exercise(kind: 'mysql' | 'mariadb', url: string): Promise<void> {
         await admin.destroy()
     }
 
-    const ds = new DataSourceCtor({ ...common, database: SCRATCH, migrations })
-    const second = new DataSourceCtor({ ...common, database: SCRATCH })
+    const ds = new DataSource({ ...common, database: SCRATCH, migrations })
+    const second = new DataSource({ ...common, database: SCRATCH })
     await ds.initialize()
     try {
         const applied = await ds.runMigrations()
@@ -117,6 +123,23 @@ async function exercise(kind: 'mysql' | 'mariadb', url: string): Promise<void> {
             [SCRATCH]
         )
         expect(tables.length).toBe(1)
+
+        const cliColumns: { name: string }[] = await ds.query(
+            `SELECT CONCAT(TABLE_NAME, '.', COLUMN_NAME) AS name FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = ? AND TABLE_NAME IN ('chat_flow', 'flow_version_state', 'cli_flow_request')`,
+            [SCRATCH]
+        )
+        expect(cliColumns.map(({ name }) => name)).toEqual(
+            expect.arrayContaining([
+                'chat_flow.liveGeneration',
+                'chat_flow.liveIncarnation',
+                'chat_flow.cliUnpublished',
+                'flow_version_state.draftGeneration',
+                'flow_version_state.cliDraftPrincipalId',
+                'cli_flow_request.requestId',
+                'cli_flow_request.policyHash'
+            ])
+        )
 
         const oidcTables: { name?: string }[] = await ds.query(
             `SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME IN (?, ?, ?, ?)`,
@@ -255,7 +278,7 @@ async function exercise(kind: 'mysql' | 'mariadb', url: string): Promise<void> {
     } finally {
         if (second.isInitialized) await second.destroy()
         if (ds.isInitialized) await ds.destroy()
-        const cleanup = new DataSourceCtor({ ...common, database: 'mysql' })
+        const cleanup = new DataSource({ ...common, database: 'mysql' })
         await cleanup.initialize()
         try {
             await cleanup.query(`DROP DATABASE IF EXISTS \`${SCRATCH}\``)

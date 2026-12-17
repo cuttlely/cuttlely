@@ -3,7 +3,8 @@ import { Image } from 'astro:assets'
 import { brandArtwork } from '../data/brand-artwork.mjs'
 import engraving from '../assets/cuttlefish-engraving.png'
 import RenewalStory from './RenewalStory.astro'
-import ProductVideo from './ProductVideo.astro'
+import CliDemo from './CliDemo.astro'
+import primer from '../data/cli-primer.json'
 import GuidedTour from './GuidedTour.astro'
 import RegionalSalesExample from './RegionalSalesExample.astro'
 import { Icon } from '@astrojs/starlight/components'
@@ -24,17 +25,14 @@ const chapters = [
 
 <section class="home-intro not-content" aria-labelledby="_top">
     <div class="home-stage">
-        <Image class="home-engraving" src={engraving} alt="" widths={[540, 920]} sizes="100vw" format="avif" quality={43} loading="eager" fetchpriority="high" />
+        <Image class="home-engraving" src={engraving} alt="" widths={[480, 760]} sizes="100vw" format="avif" quality={38} loading="eager" fetchpriority="high" />
         <div class="home-pitch">
             <a class="home-label source-link" href={`${REPO_URL}?ref=home-hero`}><Icon name="github" size="1.45em" /> Open source <span>/</span> Cuttlely {version}</a>
-            <h1 id="_top" class="cl-display cl-hero-title">Which renewals <em>need a call today?</em></h1>
-            <p>Ask <a href="/grasp/">Grasp {version.split('.').slice(0, 2).join('.')}</a> in plain English. <a href="/chromata/">Chromata</a> checks your approved sources. You get an editable dashboard with the deals, dollars and next steps behind each risk.</p>
+            <h1 id="_top" class="cl-display cl-hero-title">Build agent apps <em>visually or in code.</em></h1>
+            <p>Connect tools and models in <a href="/studio/">Studio</a> or build the same project with your coding agent and the CLI. <a href="/chromata/">Chromata</a> runs your agents. Check its answers in <a href="/anchor/">Anchor</a> and turn the results into a dashboard in <a href="/grasp/">Grasp</a>.</p>
             <div class="home-actions">
-                <a class="cl-button cl-button-primary" href="/quickstart/?ref=home-hero">Get Started <Icon name="right-arrow" size="1.1em" /></a>
-                <a class="home-tour" href="#guided-tour">
-                    <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 2l11 7L4 16z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"/></svg>
-                    More walkthroughs
-                </a>
+                <a class="cl-button cl-button-primary" href="/quickstart/?ref=home-hero">Start with Studio <Icon name="right-arrow" size="1.1em" /></a>
+                <a class="home-tour" href="/docs/how-to/cli-primer/">Build with the CLI →</a>
             </div>
             <div class="home-setup">
                 <div class="home-install" role="group" aria-label="Start Cuttlely with one command">
@@ -44,6 +42,7 @@ const chapters = [
                 <small>Node 20+ and Docker · <a href="/quickstart/?ref=home-hero#docker-not-running">Docker not running?</a></small>
                 {Number(version.split('.')[0]) < 2 && <p>The command installs the published release.</p>}
             </div>
+            <div class="primer-link"><a href={`/downloads/cuttlely-cli-primer-${primer.version}.zip`} download>Download CLI primer ↓</a> ZIP · {primer.version} · 3 examples and schemas</div>
             <div class="home-news">
                 <span><strong data-release-version={version}>New in {version}:</strong> {releaseHeadline(version)}</span>
                 <a href="/changelog/">Release notes</a>
@@ -51,8 +50,8 @@ const chapters = [
             </div>
         </div>
         <div class="home-renewals">
-            <ProductVideo demoId="visual-canvas" prefix="hero" featured />
-            <Image class="home-mascot" format="avif" quality={58} src={brandArtwork['grasp-analytics'].image} alt="" width={576} height={576} widths={[120, 264]} sizes="(max-width: 60rem) 96px, 8vw" loading="eager" />
+            <CliDemo />
+            <Image class="home-mascot" format="avif" quality={58} src={brandArtwork.laptop.image} alt="" width={576} height={576} widths={[120, 264]} sizes="(max-width: 60rem) 96px, 8vw" loading="eager" />
         </div>
     </div>
     <nav aria-label="Explore Cuttlely" class="home-contents">

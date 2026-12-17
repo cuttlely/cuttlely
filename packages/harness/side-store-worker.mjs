@@ -233,7 +233,7 @@ async function pollJobs(params, deadline) {
     }
 }
 
-async function execute({ scope, op, sql, params, owner, key, payload, usage, deadline, action }) {
+async function execute({ scope, op, sql, params, owner, key, payload, usage, deadline, action, previous }) {
     if (op === 'open' && key && !action && !transactions.has(scope) && (await adoptPreparedSession(scope, key))) return true
     if (op === 'pollJobs') {
         if (scope !== 'queue') throw new Error('Job polling requires the queue store.')
@@ -241,23 +241,47 @@ async function execute({ scope, op, sql, params, owner, key, payload, usage, dea
         // currently holds another connection for a synchronous write transaction.
         return pollJobs(params, deadline)
     }
-    if (op === 'saveRuntimeSetting') {
+    if (op === 'saveRuntimeSetting' || op === 'restoreRuntimeSetting') {
         const client = await pool.connect()
         try {
             await client.query('BEGIN')
             await client.query('SET LOCAL synchronous_commit = on')
             await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,519))', ['setting/' + key])
-            await client.query(
-                'INSERT INTO cuttlely_runtime.runtime_settings(scope,payload) VALUES($1,$2) ON CONFLICT(scope) DO UPDATE SET payload=excluded.payload',
-                [key, Buffer.from(payload)]
-            )
+            let result
+            if (op === 'restoreRuntimeSetting') {
+                // A later writer owns its bytes. Even an identical plaintext
+                // edit has fresh ciphertext and cannot match this predicate.
+                const restored =
+                    previous === null
+                        ? await client.query('DELETE FROM cuttlely_runtime.runtime_settings WHERE scope=$1 AND payload=$2', [
+                              key,
+                              Buffer.from(payload)
+                          ])
+                        : await client.query('UPDATE cuttlely_runtime.runtime_settings SET payload=$3 WHERE scope=$1 AND payload=$2', [
+                              key,
+                              Buffer.from(payload),
+                              Buffer.from(previous)
+                          ])
+                result = restored.rowCount === 1
+            } else {
+                if (action === 'snapshot') {
+                    const prior = await client.query('SELECT payload FROM cuttlely_runtime.runtime_settings WHERE scope=$1 FOR UPDATE', [
+                        key
+                    ])
+                    result = prior.rows[0]?.payload ?? null
+                }
+                await client.query(
+                    'INSERT INTO cuttlely_runtime.runtime_settings(scope,payload) VALUES($1,$2) ON CONFLICT(scope) DO UPDATE SET payload=excluded.payload',
+                    [key, Buffer.from(payload)]
+                )
+            }
             await client.query('COMMIT')
             client.release()
+            return result
         } catch (error) {
             client.release(true)
             throw error
         }
-        return
     }
     if (op === 'tryLease') {
         const client = new Client(workerData)

@@ -8,7 +8,15 @@ import { listActiveWorkspaceMembers, readWorkspaceUserByUserId, requireWorkspace
 import { harnessRunRateLimit } from '../../services/harnesses/apiAccess'
 import { WorkspaceUserStatus } from '../../database/entities/identity/enums'
 import { auditDashboard } from '../../services/dashflows/audit'
-import { runtime, previewUpload, previewCard, saveDashboard, sources, startDashboardRefresh } from '../../services/dashflows'
+import {
+    runtime,
+    previewUpload,
+    previewCard,
+    saveDashboard,
+    validateDashboardJson,
+    sources,
+    startDashboardRefresh
+} from '../../services/dashflows'
 import { dashFlowsEnabled } from '../../services/dashflows/enabled'
 import harnessesService from '../../services/harnesses'
 import { AppError } from '../../errors/appError'
@@ -340,6 +348,12 @@ router.get(
         const record = await mod.dashStore().get(req.params.id, ws)
         return res.json(mod.layoutTemplate(record.definition))
     })
+)
+router.post(
+    '/validate-json',
+    interactive,
+    edit,
+    action(async (req, res, ws) => res.json({ definition: await validateDashboardJson(req.body, ws) }))
 )
 router.post(
     '/from-template',

@@ -41,6 +41,8 @@ it('reads rows through the app pool and releases every runner', async () => {
     const { dataSource, runners } = fakeDataSource()
     const source = makeAppStoreSource(dataSource)
     expect(source.dialect).toBe('postgres')
+    expect(source.ownsConnection(dataSource)).toBe(true)
+    expect(source.ownsConnection(fakeDataSource().dataSource)).toBe(false)
     expect(await source.query('UPDATE t SET a=$1 RETURNING id', [1])).toEqual([{ sql: 'UPDATE t SET a=$1 RETURNING id' }])
     expect(runners[0].query).toHaveBeenCalledWith('UPDATE t SET a=$1 RETURNING id', [1], true)
     expect(runners[0].release).toHaveBeenCalled()

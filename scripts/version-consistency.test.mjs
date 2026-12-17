@@ -26,7 +26,7 @@ function fixture(t, changes = {}) {
 test('all designated release spots match the root package version', (t) => {
     const result = checkVersionConsistency(fixture(t))
     assert.equal(result.expected, EXPECTED)
-    assert.equal(result.spots, 17)
+    assert.equal(result.spots, 19)
     assert.deepEqual(result.errors, [])
 })
 
@@ -244,7 +244,7 @@ test('the command exits successfully for a matching tree and nonzero with action
     const env = { ...process.env }
     delete env.NODE_TEST_CONTEXT
     for (const [changes, status, diagnostic] of [
-        [{}, 0, /VERSION-CONSISTENCY: 17 release spots match 2\.3\.4/],
+        [{}, 0, /VERSION-CONSISTENCY: 19 release spots match 2\.3\.4/],
         [{ 'FAQ.md': '# Cuttlely FAQ (2.3.3)\n' }, 1, /FAQ\.md:1 .*found 2\.3\.3; expected 2\.3\.4/],
         [{ 'FAQ.md': '# Missing title\n' }, 1, /FAQ\.md:1 .*found <missing spot>; expected 2\.3\.4/]
     ]) {
@@ -319,4 +319,17 @@ test('the shared browser and website series follows stable minor releases only',
     assert.equal(releaseDocText(file, before, '2.2.1', '2.3.0-rc.1'), before)
     assert.equal(releaseDocText(file, before, '2.3.0-rc.1', '2.3.0', '2.2.1'), "const series = '2.3'\n// Historical 2.2")
     assert.equal(releaseDocText(file, before, '2.2.1', '2.2.2'), before)
+})
+
+test('the self-host launcher and image advance together without promoting prereleases', (t) => {
+    const file = 'docs/how-to/self-host.md'
+    const sample = CONTENTS[file] + 'Also supports Node 24.15.0.\n'
+    assert.equal(releaseDocText(file, sample, EXPECTED, '2.4.0-rc.1'), sample)
+    assert.equal(releaseDocText(file, sample, EXPECTED, '2.4.0'), sample.replaceAll(EXPECTED, '2.4.0'))
+    for (const pin of ['cuttlely@2.3.4 stop', 'ghcr.io/cuttlely/cuttlely:2.3.4']) {
+        const stale = sample.replace(pin, pin.replace(EXPECTED, STALE))
+        const errors = checkVersionConsistency(fixture(t, { [file]: stale })).errors
+        assert.equal(errors.length, 1)
+        assert.ok(errors[0].includes(file))
+    }
 })

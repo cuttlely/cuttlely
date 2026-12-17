@@ -1,3 +1,4 @@
+import { assertPublishedFlow } from '../../utils/unpublishedFlow'
 import {
     reconcileLegacyBoundTypeChange,
     saveFlowPreservingAccess,
@@ -26,6 +27,7 @@ import { OSS_PRODUCT_ID } from '../../identity/ossPlatform'
 import { getWorkspaceSearchOptions } from '../../identity/workspaceScope'
 import { AppError } from '../../errors/appError'
 import { publicChatbotDisplayConfig } from '../../utils/sanitizeFlowData'
+import { newLiveFlow, withoutFlowRevision } from '../../utils/flowRevision'
 import { getErrorMessage } from '../../errors/utils'
 import { ScheduleBeat } from '../../schedule/ScheduleBeat'
 import documentStoreService from '../../services/documentstore'
@@ -189,7 +191,7 @@ const deleteChatflow = async (
                     .delete()
                     .from(ApiKeyResource)
                     .where('resourceId = :chatflowId', { chatflowId })
-                    .andWhere('resourceType IN (:...flowTypes)', { flowTypes: ['CHATFLOW', 'AGENTFLOW', 'HARNESS'] })
+                    .andWhere('resourceType IN (:...flowTypes)', { flowTypes: ['CHATFLOW', 'AGENTFLOW', 'HARNESS', 'HARNESS_REF'] })
                     .andWhere(`principalId IN (${principals.getQuery()})`)
                     .setParameters(principals.getParameters())
                     .execute()
@@ -482,6 +484,15 @@ const saveChatflow = async (
     await validateEtlCanvas(newChatFlow)
     const appServer = getRunningExpressApp()
 
+    const repo = appServer.AppDataSource.getRepository(ChatFlow)
+    const createRow = async () => {
+        const chatflow = repo.create(newLiveFlow(newChatFlow))
+        if (newChatFlow.apikeyid) return saveLegacyBoundFlow(appServer.AppDataSource, chatflow)
+        if (!chatflow.id) return repo.save(chatflow)
+        // Promotion can supply the ID. Never upsert over a concurrent creation or a private shell.
+        await repo.insert(chatflow)
+        return repo.findOneByOrFail({ id: chatflow.id, workspaceId })
+    }
     let dbResponse: ChatFlow
     if (containsBase64File(newChatFlow)) {
         // we need a 2-step process, as we need to save the chatflow first and then update the file paths
@@ -490,23 +501,19 @@ const saveChatflow = async (
         // step 1 - save with empty flowData
         const incomingFlowData = newChatFlow.flowData
         newChatFlow.flowData = JSON.stringify({})
-        const chatflow = appServer.AppDataSource.getRepository(ChatFlow).create(newChatFlow)
-        const step1Results = newChatFlow.apikeyid
-            ? await saveLegacyBoundFlow(appServer.AppDataSource, chatflow)
-            : await appServer.AppDataSource.getRepository(ChatFlow).save(chatflow)
+        const step1Results = await createRow()
 
         // step 2 - convert base64 to file paths and update the chatflow
-        step1Results.flowData = stampNodePack(
+        const created = withoutFlowRevision(step1Results)
+        created.flowData = stampNodePack(
             await updateFlowDataWithFilePaths(step1Results.id, incomingFlowData, orgId, workspaceId, subscriptionId, usageCacheManager)
         )
-        await _checkAndUpdateDocumentStoreUsage(step1Results, newChatFlow.workspaceId)
-        dbResponse = await saveFlowPreservingAccess(appServer.AppDataSource, step1Results, step1Results)
+        await _checkAndUpdateDocumentStoreUsage(created, newChatFlow.workspaceId)
+        dbResponse = await saveFlowPreservingAccess(appServer.AppDataSource, created, created)
     } else {
-        const chatflow = appServer.AppDataSource.getRepository(ChatFlow).create(newChatFlow)
-        dbResponse = newChatFlow.apikeyid
-            ? await saveLegacyBoundFlow(appServer.AppDataSource, chatflow)
-            : await appServer.AppDataSource.getRepository(ChatFlow).save(chatflow)
+        dbResponse = await createRow()
     }
+    dbResponse = withoutFlowRevision(dbResponse)
     // A taken harness name is refused before this insert. If the sync still fails, the new row is removed
     // before history or telemetry, so the caller does not keep a canvas for another team's harness.
     await keepHarnessCanvas(dbResponse, record?.caller, () => deleteChatflowRow(dbResponse.id), skipHarnessSync)
@@ -712,7 +719,7 @@ async function saveIfLiveUnchanged(flow: ChatFlow, workspaceId: string, expected
         if (liveWriteHooks.beforeLiveWrite) await liveWriteHooks.beforeLiveWrite()
         const updatedDate = new Date()
         const result = await repo.update(
-            { id: flow.id, workspaceId, flowData: expected, type: (expectedType ?? IsNull()) as any },
+            { id: flow.id, workspaceId, cliUnpublished: false, flowData: expected, type: (expectedType ?? IsNull()) as any },
             { flowData: flow.flowData, updatedDate }
         )
         if (!result.affected) throw new AppError(StatusCodes.CONFLICT, PUBLISH_CONFLICT)
@@ -739,6 +746,7 @@ async function saveIfRowUnchanged(
         const qb = manager.createQueryBuilder().update(ChatFlow).set(rowPatch(flow, updatedDate, workspaceId))
         qb.where(`${quote(ds, 'id')} = :id`, { id: flow.id })
         qb.andWhere(`${quote(ds, 'workspaceId')} = :workspaceId`, { workspaceId })
+        qb.andWhere(`${quote(ds, 'cliUnpublished')} = :published`, { published: false })
         if (expectedType == null) qb.andWhere(`${quote(ds, 'type')} IS NULL`)
         else qb.andWhere(`${quote(ds, 'type')} = :expectedType`, { expectedType })
         if (expectedFlowData !== undefined) qb.andWhere(`${quote(ds, 'flowData')} = :expectedFlowData`, { expectedFlowData })
@@ -785,6 +793,13 @@ const updateChatflow = async (
     options: UpdateChatflowOptions = {}
 ): Promise<any> => {
     const appServer = getRunningExpressApp()
+    assertPublishedFlow(chatflow)
+    chatflow = withoutFlowRevision(chatflow)
+    updateChatFlow = withoutFlowRevision(updateChatFlow)
+    if ('cliUnpublished' in updateChatFlow) {
+        updateChatFlow = { ...updateChatFlow }
+        Reflect.deleteProperty(updateChatFlow, 'cliUnpublished')
+    }
     if (updateChatFlow.apiAccessMode !== undefined && !['public', 'private'].includes(updateChatFlow.apiAccessMode || ''))
         throw new AppError(400, 'Invalid API access mode.')
     if (updateChatFlow.apikeyid && updateChatFlow.apikeyid !== chatflow.apikeyid && updateChatFlow.apiAccessMode === undefined)
@@ -875,6 +890,7 @@ const updateChatflow = async (
         if (conditional) await restoreDocumentStoreUsage(chatflow.id, workspaceId)
         throw error
     }
+    dbResponse = withoutFlowRevision(dbResponse)
     // The name was checked before the write. If the sync still fails, this puts the stored row back.
     await keepHarnessCanvas(
         dbResponse,
@@ -1190,7 +1206,7 @@ const getSinglePublicChatbotConfig = async (chatflowId: string): Promise<any> =>
         const dbResponse = await appServer.AppDataSource.getRepository(ChatFlow).findOneBy({
             id: chatflowId
         })
-        if (!dbResponse) {
+        if (!dbResponse || dbResponse.cliUnpublished) {
             throw new AppError(StatusCodes.NOT_FOUND, `Chatflow ${chatflowId} not found`)
         }
         const uploadsConfig = await utilGetUploadsConfig(chatflowId)
@@ -1261,13 +1277,15 @@ const setWebhookSecret = async (chatflowId: string, workspaceId: string): Promis
         const repo = appServer.AppDataSource.getRepository(ChatFlow)
         const chatflow = await repo.findOne({ where: { id: chatflowId, workspaceId } })
         if (!chatflow) throw new AppError(StatusCodes.NOT_FOUND, `Chatflow ${chatflowId} not found`)
+        assertPublishedFlow(chatflow)
         const plaintext = randomBytes(32).toString('hex')
         chatflow.webhookSecret = await encryptCredentialData({ secret: plaintext }, ['chat-webhook', chatflowId])
         chatflow.webhookSecretConfigured = true
-        await repo.update(
-            { id: chatflowId, workspaceId },
+        const result = await repo.update(
+            { id: chatflowId, workspaceId, cliUnpublished: false },
             { webhookSecret: chatflow.webhookSecret, webhookSecretConfigured: chatflow.webhookSecretConfigured }
         )
+        if (!result.affected) throw new AppError(409, 'Flow changed. Reload before saving.')
         return { webhookSecret: plaintext }
     } catch (error) {
         if (error instanceof AppError) throw error
@@ -1281,10 +1299,11 @@ const clearWebhookSecret = async (chatflowId: string, workspaceId: string): Prom
         const repo = appServer.AppDataSource.getRepository(ChatFlow)
         const chatflow = await repo.findOne({ where: { id: chatflowId, workspaceId } })
         if (!chatflow) throw new AppError(StatusCodes.NOT_FOUND, `Chatflow ${chatflowId} not found`)
+        assertPublishedFlow(chatflow)
         chatflow.webhookSecret = null
         chatflow.webhookSecretConfigured = false
         await repo.update(
-            { id: chatflowId, workspaceId },
+            { id: chatflowId, workspaceId, cliUnpublished: false },
             { webhookSecret: chatflow.webhookSecret, webhookSecretConfigured: chatflow.webhookSecretConfigured }
         )
     } catch (error) {
