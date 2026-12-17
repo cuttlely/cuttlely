@@ -28,10 +28,10 @@ Chromata is the scalable native agent harness at the foundation of Cuttlely 2.0.
 With Node.js **20 or newer** and **Docker installed and running**:
 
 ```bash
-npx cuttlely@2.5.0 start
+npx cuttlely@2.5.1 start
 ```
 
-Open [http://localhost:43117](http://localhost:43117). The npm CLI launches the same-version Docker image. Data stays in the `cuttlely-data` volume at `/var/cuttlely` inside the container. Run `npx cuttlely@2.5.0 logs`, open the one-time setup link, and enter your name, email and password to create the first account. Stop with `npx cuttlely@2.5.0 stop`; run the same `start` command to resume with your saved data. For first-owner setup from a password hash (`hash-password > owner.hash`), see the setup guide below.
+Open [http://localhost:43117](http://localhost:43117). The npm CLI launches the same-version Docker image. Data stays in the `cuttlely-data` volume at `/var/cuttlely` inside the container. Run `npx cuttlely@2.5.1 logs`, open the one-time setup link, and enter your name, email and password to create the first account. Stop with `npx cuttlely@2.5.1 stop`; run the same `start` command to resume with your saved data. For first-owner setup from a password hash (`hash-password > owner.hash`), see the setup guide below.
 
 [Setup details and container alternative](./docs/how-to/self-host.md) · [Try the GRASP sales dashboard](./docs/how-to/grasp-sales-demo.md)
 
@@ -70,7 +70,7 @@ Node 20+ and Docker
 
 [Get started in 10 minutes](https://cuttlely.com/quickstart/) · [Star on GitHub](https://github.com/cuttlely/cuttlely) · [Already have flows? Bring them over](https://cuttlely.com/flowise/)
 
-**Upcoming** · **2.5.1 checks linked Harnesses before you select projects for CLI sign-in.** [Connect a coding agent](./docs/how-to/cli-coding-agents.md) and review eligible projects in your workspace.
+**2.5.1 checks linked Harnesses before you select projects for CLI sign-in.** [Connect a coding agent](./docs/how-to/cli-coding-agents.md) and review eligible projects in your workspace.
 
 **2.5.0 lets you sign in to the CLI with your Studio account.** [Connect your terminal](./docs/how-to/connect-cli.md), select a workspace and approve individual projects. Start with read access and allow draft edits when needed.
 
@@ -130,7 +130,7 @@ Node 20+ and Docker
 
 **1.7.6 improves imported agent teams and local user administration.** **Import & verify** chooses safe date, calendar and numeric samples for saved queries, and you can test an unpublished harness before its first Publish. **User Management** adds password reset links, Disable/Reactivate controls and **View team access**. Pending invitations show their real status and their team role can be changed without inviting the person again. [Import and verify](./docs/how-to/import-verify.md) · [Manage users and teams](./docs/how-to/users-without-authkit.md). [Model cost estimates](./docs/reference/model-list.md) include the current Together AI Kimi K3 standard rates.
 
-Latest stable is **2.5.0**. Pin image `2.5.0` or install `cuttlely@2.5.0`. [2.5.0 release notes](https://github.com/cuttlely/cuttlely/releases/tag/v2.5.0) · [Changelog](./CHANGELOG.md).
+Latest stable is **2.5.1**. Pin image `2.5.1` or install `cuttlely@2.5.1`. [2.5.1 release notes](https://github.com/cuttlely/cuttlely/releases/tag/v2.5.1) · [Changelog](./CHANGELOG.md).
 
 **1.7.0 is a security-exception release. If you're upgrading from an earlier version, it needs action.** Back up the database, encryption key and settings, then read [operator onboarding and recovery](./docs/how-to/instance-operator.md) before you deploy, so you don't lock yourself out of browser administration. The full checklist, including the host-log claim, `CUTTLELY_INSTANCE_OPERATOR`, and access-key enforcement staying off by default, is in [Upgrade warnings](./docs/upgrading.md) (section "1.7.0 security-exception upgrade") and the [changelog](./CHANGELOG.md). The setup code creates only the first account, and only when local sign-in is already on at the host (Docker and `npx cuttlely start` turn this on by default). It cannot configure the service, and it does not designate the instance operator. [Sign in](./docs/how-to/sign-in.md) · [Your first 10 minutes](#your-first-10-minutes).
 
