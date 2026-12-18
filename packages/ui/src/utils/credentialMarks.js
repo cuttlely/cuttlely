@@ -1,6 +1,7 @@
 // Name and type only. No id, no secret. Kept separate so the export helper does not load the credentials API.
 
 const inputsMissingLegacyCredential = new WeakSet()
+// The produce callback must stay synchronous for this count to be correct.
 let emptiedCredentialSlots = 0
 
 export function flowNeedsCredentialList(value) {

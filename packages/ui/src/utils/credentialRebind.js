@@ -19,9 +19,7 @@ export function bundleNeedsCredentialList(bundle) {
     return false
 }
 
-export function exportErrorMessage(error) {
-    const detail = error instanceof Error ? error.message : ''
-    if (detail === exportFailureMessage()) return detail
+export function exportErrorMessage() {
     return exportFailureMessage()
 }
 
