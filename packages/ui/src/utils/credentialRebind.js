@@ -1,9 +1,9 @@
-import { UnnamedCredentialError, flowNeedsCredentialList } from './credentialMarks'
+import { flowNeedsCredentialList, runCredentialExport } from './credentialMarks'
 
 // Canvas export names a credential. It never writes the id or the secret.
 // Import puts the destination id back when one credential on that server has the same name and type.
 
-export { UnnamedCredentialError, flowNeedsCredentialList }
+export { flowNeedsCredentialList, runCredentialExport }
 
 const BUNDLE_FLOW_KEYS = ['AgentFlow', 'AgentFlowV2', 'AssistantFlow', 'ChatFlow']
 
@@ -19,21 +19,29 @@ export function bundleNeedsCredentialList(bundle) {
     return false
 }
 
-export function exportErrorMessage(error) {
-    if (error instanceof UnnamedCredentialError) return error.message
+export function exportErrorMessage() {
     return exportFailureMessage()
 }
 
-export async function credentialsForExport() {
+export async function credentialsForExport(load) {
     try {
-        const { default: credentialsApi } = await import('../api/credentials')
-        const resp = await credentialsApi.getAllCredentials()
+        const resp = load ? await load() : await readCredentialList()
         if (!Array.isArray(resp?.data)) throw new Error('The credential list did not load.')
         return resp.data
     } catch (error) {
         if (error instanceof Error && error.message === 'The credential list did not load.') throw error
         throw new Error('The credential list did not load.')
     }
+}
+
+async function readCredentialList() {
+    const { default: credentialsApi } = await import('../api/credentials')
+    return credentialsApi.getAllCredentials()
+}
+
+export async function guardCredentialExport(needsList, produce, load) {
+    const credentials = needsList ? await credentialsForExport(load) : []
+    return runCredentialExport(() => produce(credentials))
 }
 
 export function exportFailureMessage() {
