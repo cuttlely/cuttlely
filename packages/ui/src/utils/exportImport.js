@@ -1,9 +1,7 @@
 import { getErrorMessage } from './errorHandler'
-import { UnnamedCredentialError } from './credentialMarks'
 import { generateExportFlowData } from './genericHelper'
 
 function rethrowExport(error, prefix) {
-    if (error instanceof UnnamedCredentialError) throw error
     throw new Error(`${prefix} ${getErrorMessage(error)}`)
 }
 
