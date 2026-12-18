@@ -13,7 +13,7 @@ import { listActiveWorkspaceMembers } from '../../identity/workspaceScope'
 export const DASHBOARD_ACTIONS = ['view', 'edit', 'refresh', 'publish', 'manage-access', 'readPublication', 'report'] as const
 export type DashboardAction = (typeof DASHBOARD_ACTIONS)[number]
 
-export type WorkspaceGate = DashboardAction | 'review' | 'share' | 'export' | 'sql' | 'archive' | 'design'
+export type WorkspaceGate = DashboardAction | 'review' | 'share' | 'export' | 'sql' | 'archive' | 'design' | 'workspace-design'
 
 export type DashboardRecordMode = 'draft' | 'published' | 'edit' | 'refresh' | 'publish' | 'manage' | 'archive' | 'status'
 
@@ -313,6 +313,8 @@ export async function authorizeWorkspace(actor: DashboardActor | null, gate: Wor
             ? hasAny(grants, EDIT) || personal
             : gate === 'design'
             ? hasAny(grants, EDIT) || grants.includes(PERSONAL)
+            : gate === 'workspace-design'
+            ? hasAny(grants, EDIT)
             : gate === 'refresh'
             ? hasAny(grants, EDIT) || personal
             : gate === 'review'

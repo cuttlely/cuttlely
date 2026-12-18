@@ -59,6 +59,7 @@ const view = guardDashboard('view')
 const viewRecord = guardRecord('published')
 const edit = guardDashboard('edit')
 const design = guardDashboard('design')
+const workspaceDesigner = guardDashboard('workspace-design')
 const editRecord = guardRecord('edit')
 const reviewRecord = guardRecord('draft')
 const publish = guardDashboard('publish')
@@ -410,7 +411,7 @@ router.get(
 router.post(
     '/validate-json',
     interactive,
-    design,
+    workspaceDesigner,
     action(async (req, res, ws) => res.json({ definition: await validateDashboardJson(req.body, ws) }))
 )
 router.post(

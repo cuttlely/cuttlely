@@ -345,6 +345,18 @@ it('lets an admin transfer and archive someone else’s personal dashboard from 
     expect(mockGet).not.toHaveBeenCalledWith('/dashflows/theirs')
 })
 
+it('hides dashboard JSON from a personal-only owner and shows it to a designer', async () => {
+    mockGrants = ['dashflows:personal']
+    const personalOnly = open('/dashflows/mine')
+    fireEvent.click(await screen.findByRole('button', { name: 'More dashboard actions' }))
+    expect(screen.queryByRole('menuitem', { name: 'Edit dashboard JSON' })).toBeNull()
+    personalOnly.unmount()
+    mockGrants = ['dashflows:design']
+    open('/dashflows/mine')
+    fireEvent.click(await screen.findByRole('button', { name: 'More dashboard actions' }))
+    expect(screen.getByRole('menuitem', { name: 'Edit dashboard JSON' })).toBeTruthy()
+})
+
 it('shows the server denial when a dashboard cannot be opened', async () => {
     open('/dashflows/missing')
     expect(await screen.findByText('Dashboard not found.')).toBeTruthy()

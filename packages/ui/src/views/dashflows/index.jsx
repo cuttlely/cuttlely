@@ -1294,7 +1294,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                         Import layout
                     </MenuItem>
                 )}
-                {editable && !fileBoard && (
+                {designer && !fileBoard && (
                     <MenuItem
                         disabled={!loaded || busy || Boolean(record?.refreshing || drafts.backup || conflict || (id && !record))}
                         onClick={() => setEditingJson(true)}

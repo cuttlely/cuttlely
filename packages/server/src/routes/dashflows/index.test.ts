@@ -1047,6 +1047,18 @@ it('keeps model details owner-only and never accepts a different active workspac
 it('allows only interactive designers to preflight dashboard JSON in their workspace without saving', async () => {
     const body = { title: 'Review', harness: 'sales', cards: [] }
     await request(app(viewer)).post('/dashflows/validate-json').send(body).expect(403)
+    setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: ['dashflows:personal'] }) })
+    await request(app({ ...viewer, id: 'personal' }))
+        .post('/dashflows/validate-json')
+        .send(body)
+        .expect(403)
+    expect(mockValidateJson).not.toHaveBeenCalled()
+    setTeamPermissionLookup({
+        accessFor: async (id) => ({
+            owner: false,
+            permissions: id === 'editor' ? ['chatflows:view', 'chatflows:update'] : ['chatflows:view']
+        })
+    })
     await request(app({ ...editor, apiKeyId: 'key' }))
         .post('/dashflows/validate-json')
         .send(body)
