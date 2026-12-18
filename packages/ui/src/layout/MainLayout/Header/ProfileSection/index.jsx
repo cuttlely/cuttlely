@@ -7,7 +7,7 @@ import { useNavigate } from 'react-router-dom'
 
 import { closeSnackbar as closeSnackbarAction, enqueueSnackbar as enqueueSnackbarAction, REMOVE_DIRTY } from '@/store/actions'
 import { exportData, stringify } from '@/utils/exportImport'
-import { bundleNeedsCredentialList, credentialsForExport, exportErrorMessage, rebindImportedBundle } from '@/utils/credentialRebind'
+import { bundleNeedsCredentialList, exportErrorMessage, guardCredentialExport, rebindImportedBundle } from '@/utils/credentialRebind'
 import { exportKnownNodeNames } from '@/utils/missingNode'
 import useNotifier from '@/utils/useNotifier'
 
@@ -369,15 +369,32 @@ const ProfileSection = ({ handleLogout }) => {
         setExportDialogOpen(false)
         ;(async () => {
             try {
-                const credentials = bundleNeedsCredentialList(exportAllApi.data) ? await credentialsForExport() : undefined
+                const prepared = await guardCredentialExport(bundleNeedsCredentialList(exportAllApi.data), (credentials) =>
+                    exportData(exportAllApi.data, exportKnownNodeNames(componentNodes), credentials)
+                )
                 if (cancelled) return
-                const dataStr = stringify(exportData(exportAllApi.data, exportKnownNodeNames(componentNodes), credentials))
+                const dataStr = stringify(prepared.result)
                 const blob = new Blob([dataStr], { type: 'application/json' })
                 const dataUri = URL.createObjectURL(blob)
                 const linkElement = document.createElement('a')
                 linkElement.setAttribute('href', dataUri)
                 linkElement.setAttribute('download', exportAllApi.data.FileDefaultName)
                 linkElement.click()
+                if (prepared.notice) {
+                    enqueueSnackbar({
+                        message: prepared.notice,
+                        options: {
+                            key: new Date().getTime() + Math.random(),
+                            variant: 'warning',
+                            persist: true,
+                            action: (key) => (
+                                <Button style={{ color: 'white' }} onClick={() => closeSnackbar(key)}>
+                                    <IconX />
+                                </Button>
+                            )
+                        }
+                    })
+                }
             } catch (error) {
                 if (!cancelled) errorFailed(`Failed to export all: ${exportErrorMessage(error)}`)
             }

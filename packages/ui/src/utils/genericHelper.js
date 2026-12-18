@@ -404,7 +404,8 @@ export const generateExportFlowData = (flowData, knownNodeNames, credentials) =>
             newNodeData.inputs = omitSecretInputs(node.data.inputs, node.data.inputParams)
         }
 
-        if (namedCredentials && node.data.credential) newNodeData.credential = node.data.credential
+        if (namedCredentials && node.data && Object.prototype.hasOwnProperty.call(node.data, 'credential'))
+            newNodeData.credential = node.data.credential
         nodes[i].data = namedCredentials ? replaceCredentialIds(newNodeData, namedCredentials) : stripCredentialIds(newNodeData)
     }
     const exportJson = {
