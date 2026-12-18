@@ -12,6 +12,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 -   A viewer keeps the team publication library and can still open their own personal dashboards. A personal publication with no reader list is readable by a session with the view grant.
 -   An access-key account report requires `chatflows:update`. A design-only key cannot start one.
 -   A published dashboard is opened through one publication check. Named readers can find a personal or team publication they still belong to. An access key can read a team publication that has no audience, and cannot read a personal publication or a named-reader publication. Personal dashboards are not offered as access-key grants.
+-   Export saves a flow when a credential id is not on this server. The slot is left empty, the id is left out of the file, and a notice counts how many credentials must be picked again after import. A credential list that does not load still stops the export. (#778)
 
 ### Added
 
