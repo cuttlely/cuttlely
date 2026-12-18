@@ -1,3 +1,9 @@
+## Agent team delete confirmation
+
+-   `packages/ui/src/utils/harnessCard.js` exports `harnessDeleteConfirmed`. `packages/ui/src/utils/harnessCard.test.js` covers an exact match, a different capital letter, surrounding spaces, an internal space, an empty value, a shorter prefix and a missing name.
+-   `packages/ui/src/views/harnesses/index.jsx` is the list dialog. `packages/ui/src/views/harnesses/harnessDelete.test.js` covers the typed name, Enter, cancel, an incomplete canvas, a 403 and a successful reload.
+-   `docs/how-to/harnesses.md` and `docs/api.md`. The delete route does not ask for the name. `CHANGELOG.md` records the change under `## [Unreleased]`.
+
 ## Version History
 
 -   [Review missing GitHub files](../../docs/how-to/versioning.md#review-missing-github-files) and [the copy API](../../docs/reference/versioning-api.md) cover operator approval. Direct and grafted Git fixtures live in `packages/versioning/src/github.test.ts`. The review panel lives in `packages/ui/src/views/versionsettings/GithubCard.jsx`.

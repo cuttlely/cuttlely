@@ -14,7 +14,11 @@ jest.mock('@/api/harnesses', () => ({
     }
 }))
 jest.mock('@/store/context/ErrorContext', () => ({ useError: () => ({ setError: () => {}, handleError: () => {} }) }))
-jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn(), useParams: () => ({ name: 'navi-harness' }) }))
+jest.mock('react-router-dom', () => ({
+    useNavigate: () => jest.fn(),
+    useParams: () => ({ name: 'navi-harness' }),
+    useSearchParams: () => [new URLSearchParams(), jest.fn()]
+}))
 jest.mock('@/layout/MainLayout/ViewHeader', () => ({
     __esModule: true,
     default: ({ title, children }) => require('react').createElement('header', null, title, children)
@@ -96,6 +100,20 @@ async function render(component) {
 const button = (label) =>
     [...document.querySelectorAll('button')].find((item) => (item.getAttribute('aria-label') || item.textContent) === label)
 
+const confirmInput = () => document.querySelector('#harness-delete-confirm')
+
+async function typeName(name) {
+    await act(async () => {
+        fireEvent.change(confirmInput(), { target: { value: name } })
+    })
+}
+
+async function submitDeleteForm() {
+    await act(async () => {
+        fireEvent.submit(confirmInput().form)
+    })
+}
+
 beforeEach(() => {
     mockAllowed.delete = true
     harnessesApi.listHarnesses.mockResolvedValue({ data: teams })
@@ -116,6 +134,7 @@ describe('Agent Team card delete', () => {
         await act(async () => fireEvent.click(button('Delete NAVI-B')))
         expect(document.body.textContent).toContain('Delete agent team "NAVI-B"?')
         harnessesApi.listHarnesses.mockResolvedValue({ data: teams.filter((team) => team.name !== 'NAVI-B') })
+        await typeName('NAVI-B')
         await act(async () => fireEvent.click(button('Delete')))
         expect(harnessesApi.deleteHarness).toHaveBeenCalledWith('NAVI-B')
         expect(harnessesApi.listHarnesses).toHaveBeenCalledTimes(2)
@@ -126,6 +145,7 @@ describe('Agent Team card delete', () => {
         harnessesApi.deleteHarness.mockRejectedValue({ response: { status: 403, data: { message: 'Forbidden' } } })
         await render(Harnesses)
         await act(async () => fireEvent.click(button('Delete navi')))
+        await typeName('navi')
         await act(async () => fireEvent.click(button('Delete')))
         expect(document.body.textContent).toContain('You do not have permission to delete this agent team.')
         expect(container.textContent).toContain('navi')
@@ -150,10 +170,126 @@ describe('Agent Team card delete', () => {
         await act(async () => fireEvent.click(button('Delete unfinished-team')))
         expect(document.body.textContent).toContain('The incomplete canvas for "unfinished-team" will be deleted.')
         harnessesApi.listHarnesses.mockResolvedValue({ data: teams.filter((team) => team.chatflowId !== 'c3') })
+        await typeName('unfinished-team')
         await act(async () => fireEvent.click(button('Delete')))
         expect(harnessesApi.deleteIncompleteHarness).toHaveBeenCalledWith('c3')
         expect(harnessesApi.deleteHarness).not.toHaveBeenCalledWith('unfinished-team')
         expect(container.textContent).not.toContain('unfinished-team')
+    })
+
+    it('keeps Delete off until the typed name matches', async () => {
+        await render(Harnesses)
+        await act(async () => fireEvent.click(button('Delete NAVI-B')))
+        expect(button('Delete').disabled).toBe(true)
+        await typeName('navi-b')
+        expect(button('Delete').disabled).toBe(true)
+        await typeName('NAVI')
+        expect(button('Delete').disabled).toBe(true)
+        await typeName('NAVI-B')
+        expect(button('Delete').disabled).toBe(false)
+        await typeName('  NAVI-B  ')
+        expect(button('Delete').disabled).toBe(false)
+    })
+
+    it('does not delete when Enter is pressed with a mismatched name', async () => {
+        await render(Harnesses)
+        await act(async () => fireEvent.click(button('Delete navi')))
+        await typeName('navi-harness')
+        await submitDeleteForm()
+        expect(harnessesApi.deleteHarness).not.toHaveBeenCalled()
+        expect(document.body.textContent).toContain('Delete agent team "navi"?')
+        expect(confirmInput().value).toBe('navi-harness')
+    })
+
+    it('deletes when Enter is pressed with the matching name', async () => {
+        harnessesApi.deleteHarness.mockResolvedValue({ data: { name: 'navi', deleted: true } })
+        await render(Harnesses)
+        await act(async () => fireEvent.click(button('Delete navi')))
+        await typeName('  navi  ')
+        harnessesApi.listHarnesses.mockResolvedValue({ data: teams.filter((team) => team.name !== 'navi') })
+        await submitDeleteForm()
+        expect(harnessesApi.deleteHarness).toHaveBeenCalledWith('navi')
+        expect(document.body.textContent).not.toContain('Delete agent team "navi"?')
+    })
+
+    it('clears the typed name when the dialog is dismissed', async () => {
+        await render(Harnesses)
+        await act(async () => fireEvent.click(button('Delete navi')))
+        await typeName('navi')
+        const dialog = document.querySelector('[role="dialog"]')
+        await act(async () => {
+            fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' })
+        })
+        expect(confirmInput()).toBeNull()
+        await act(async () => fireEvent.click(button('Delete NAVI-B')))
+        expect(confirmInput().value).toBe('')
+        expect(document.body.textContent).toContain('Type "NAVI-B" to confirm')
+    })
+
+    it('clears the typed name when the dialog is cancelled and opened on another row', async () => {
+        await render(Harnesses)
+        await act(async () => fireEvent.click(button('Delete NAVI-B')))
+        await typeName('NAVI-B')
+        await act(async () => fireEvent.click(button('Cancel')))
+        expect(confirmInput()).toBeNull()
+        await act(async () => fireEvent.click(button('Delete navi')))
+        expect(confirmInput().value).toBe('')
+        expect(document.body.textContent).toContain('Type "navi" to confirm')
+        await act(async () => fireEvent.click(button('Cancel')))
+        await act(async () => fireEvent.click(button('Delete navi-harness')))
+        expect(confirmInput().value).toBe('')
+        expect(document.body.textContent).toContain('Type "navi-harness" to confirm')
+        expect(document.body.textContent).toContain('Canvas deleted')
+    })
+
+    it('requires the name before deleting an incomplete canvas', async () => {
+        harnessesApi.deleteIncompleteHarness.mockResolvedValue({ data: { id: 'c3' } })
+        await render(Harnesses)
+        await act(async () => fireEvent.click(button('Delete unfinished-team')))
+        expect(button('Delete').disabled).toBe(true)
+        await typeName('unfinished')
+        await submitDeleteForm()
+        expect(harnessesApi.deleteIncompleteHarness).not.toHaveBeenCalled()
+        await typeName('unfinished-team')
+        harnessesApi.listHarnesses.mockResolvedValue({ data: teams.filter((team) => team.chatflowId !== 'c3') })
+        await act(async () => fireEvent.click(button('Delete')))
+        expect(harnessesApi.deleteIncompleteHarness).toHaveBeenCalledWith('c3')
+        expect(harnessesApi.deleteHarness).not.toHaveBeenCalled()
+    })
+
+    it('keeps the dialog, the typed name and the permission message after a 403', async () => {
+        harnessesApi.deleteHarness.mockRejectedValue({ response: { status: 403, data: { message: 'Forbidden' } } })
+        await render(Harnesses)
+        await act(async () => fireEvent.click(button('Delete navi')))
+        await typeName('navi')
+        await act(async () => fireEvent.click(button('Delete')))
+        expect(document.body.textContent).toContain('You do not have permission to delete this agent team.')
+        expect(document.body.textContent).toContain('Delete agent team "navi"?')
+        expect(confirmInput().value).toBe('navi')
+        expect(button('Delete').disabled).toBe(false)
+        await act(async () => fireEvent.click(button('Cancel')))
+        await act(async () => fireEvent.click(button('Delete navi')))
+        expect(confirmInput().value).toBe('')
+        expect(document.body.textContent).not.toContain('You do not have permission to delete this agent team.')
+    })
+
+    it('closes the dialog and reloads the list after a successful delete', async () => {
+        harnessesApi.deleteHarness.mockResolvedValue({ data: { name: 'NAVI-B', deleted: true } })
+        await render(Harnesses)
+        await act(async () => fireEvent.click(button('Delete NAVI-B')))
+        await typeName('NAVI-B')
+        harnessesApi.listHarnesses.mockResolvedValue({ data: teams.filter((team) => team.name !== 'NAVI-B') })
+        const callsBeforeReload = harnessesApi.listHarnesses.mock.calls.length
+        await act(async () => fireEvent.click(button('Delete')))
+        expect(harnessesApi.deleteHarness).toHaveBeenCalledWith('NAVI-B')
+        expect(harnessesApi.listHarnesses.mock.calls.length).toBe(callsBeforeReload + 1)
+        expect(document.body.textContent).not.toContain('Delete agent team "NAVI-B"?')
+        expect(confirmInput()).toBeNull()
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 400))
+        })
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+        expect(container.textContent).not.toContain('NAVI-B')
     })
 })
 

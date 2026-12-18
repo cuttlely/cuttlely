@@ -6,6 +6,13 @@ export function harnessDeleteTitle(name) {
     return `Delete agent team "${name}"?`
 }
 
+// Trim only what was typed. A stored harness name is an id and has no edge spaces.
+export function harnessDeleteConfirmed(typed, name) {
+    if (typeof name !== 'string') return false
+    const text = typeof typed === 'string' ? typed : ''
+    return text.trim() === name
+}
+
 export function harnessDeleteBody(harness) {
     if (harness?.incomplete) return `The incomplete canvas for "${harness.name}" will be deleted. This cannot be undone.`
     const parts = [`"${harness?.name}" and its roster, specialists, playbooks and run history will be deleted.`]

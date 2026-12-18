@@ -10,6 +10,7 @@ import {
     DialogContentText,
     DialogTitle,
     Stack,
+    TextField,
     ToggleButton,
     ToggleButtonGroup,
     Typography
@@ -36,6 +37,7 @@ import {
     harnessCardDescription,
     harnessCategories,
     harnessDeleteBody,
+    harnessDeleteConfirmed,
     harnessDeleteTitle,
     harnessListPath,
     harnessNodeImages
@@ -71,6 +73,19 @@ const Harnesses = () => {
     const [pendingDelete, setPendingDelete] = useState(null)
     const [deleting, setDeleting] = useState(false)
     const [deleteError, setDeleteError] = useState('')
+    const [deleteConfirmText, setDeleteConfirmText] = useState('')
+    const deleteConfirmed = harnessDeleteConfirmed(deleteConfirmText, pendingDelete?.name)
+
+    const resetDeletePrompt = () => {
+        setDeleteConfirmText('')
+        setDeleteError('')
+    }
+
+    const closeDeleteDialog = () => {
+        if (deleting) return
+        setPendingDelete(null)
+        resetDeletePrompt()
+    }
 
     const saveCategory = async (categories) => {
         const harness = pendingCategory
@@ -113,7 +128,7 @@ const Harnesses = () => {
                 color='error'
                 onClick={(event) => {
                     event.stopPropagation()
-                    setDeleteError('')
+                    resetDeletePrompt()
                     setPendingDelete(harness)
                 }}
             >
@@ -123,13 +138,15 @@ const Harnesses = () => {
     )
 
     const confirmDelete = async () => {
-        if (!pendingDelete) return
+        if (!pendingDelete || deleting) return
+        if (!harnessDeleteConfirmed(deleteConfirmText, pendingDelete.name)) return
         setDeleting(true)
         setDeleteError('')
         try {
             if (pendingDelete.incomplete) await harnessesApi.deleteIncompleteHarness(pendingDelete.chatflowId)
             else await harnessesApi.deleteHarness(pendingDelete.name)
             setPendingDelete(null)
+            resetDeletePrompt()
             listApi.request()
         } catch (error) {
             const status = error?.response?.status
@@ -331,28 +348,45 @@ const Harnesses = () => {
                 onClose={() => setPendingCategory(null)}
                 onSubmit={saveCategory}
             />
-            <Dialog
-                open={Boolean(pendingDelete)}
-                onClose={() => !deleting && setPendingDelete(null)}
-                aria-labelledby='harness-delete-title'
-            >
-                <DialogTitle id='harness-delete-title'>{pendingDelete ? harnessDeleteTitle(pendingDelete.name) : ''}</DialogTitle>
-                <DialogContent>
-                    <DialogContentText>{pendingDelete ? harnessDeleteBody(pendingDelete) : ''}</DialogContentText>
-                    {deleteError && (
-                        <Typography color='error' sx={{ mt: 1.5 }}>
-                            {deleteError}
-                        </Typography>
-                    )}
-                </DialogContent>
-                <DialogActions>
-                    <Button onClick={() => setPendingDelete(null)} disabled={deleting}>
-                        Cancel
-                    </Button>
-                    <Button color='error' variant='contained' onClick={confirmDelete} disabled={deleting}>
-                        {deleting ? 'Deleting' : 'Delete'}
-                    </Button>
-                </DialogActions>
+            <Dialog open={Boolean(pendingDelete)} onClose={closeDeleteDialog} aria-labelledby='harness-delete-title'>
+                <form
+                    onSubmit={(event) => {
+                        event.preventDefault()
+                        void confirmDelete()
+                    }}
+                >
+                    <DialogTitle id='harness-delete-title'>{pendingDelete ? harnessDeleteTitle(pendingDelete.name) : ''}</DialogTitle>
+                    <DialogContent>
+                        <DialogContentText>{pendingDelete ? harnessDeleteBody(pendingDelete) : ''}</DialogContentText>
+                        {pendingDelete && (
+                            <TextField
+                                // eslint-disable-next-line jsx-a11y/no-autofocus
+                                autoFocus
+                                fullWidth
+                                margin='normal'
+                                id='harness-delete-confirm'
+                                label={`Type "${pendingDelete.name}" to confirm`}
+                                helperText={pendingDelete.name}
+                                value={deleteConfirmText}
+                                onChange={(event) => setDeleteConfirmText(event.target.value)}
+                                disabled={deleting}
+                            />
+                        )}
+                        {deleteError && (
+                            <Typography color='error' sx={{ mt: 1.5 }}>
+                                {deleteError}
+                            </Typography>
+                        )}
+                    </DialogContent>
+                    <DialogActions>
+                        <Button type='button' onClick={closeDeleteDialog} disabled={deleting}>
+                            Cancel
+                        </Button>
+                        <Button color='error' variant='contained' type='submit' disabled={!deleteConfirmed || deleting}>
+                            {deleting ? 'Deleting' : 'Delete'}
+                        </Button>
+                    </DialogActions>
+                </form>
             </Dialog>
         </MainCard>
     )
