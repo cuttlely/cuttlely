@@ -93,6 +93,7 @@ export function replaceCredentialIds(value, byId, parentKey) {
     const slotEmpty =
         out.credential === undefined || out.credential === null || (typeof out.credential === 'string' && !out.credential.trim())
     if (promoted && slotEmpty) out.credential = promoted
+    else if (legacyUnresolved && slotEmpty && !Object.prototype.hasOwnProperty.call(out, 'credential')) out.credential = ''
     noteEmptiedCredential(out, parentKey, legacyUnresolved, credentialUnresolved)
     return out
 }

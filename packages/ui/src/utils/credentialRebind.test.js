@@ -258,6 +258,166 @@ describe('credential export and import', () => {
         expect(nestedExport.notice).toBe('1 credential was left empty. Pick it again after import.')
     })
 
+    it('leaves an empty credential when only the credential id key is unresolved', () => {
+        const legacyKey = legacyCredentialIdKey()
+        const missing = 'missing-credential-id'
+        const listed = [{ id: 'other', name: 'Other', credentialName: 'openAIApi' }]
+        const top = {
+            nodes: [
+                {
+                    id: 'chatOpenAI_0',
+                    data: {
+                        id: 'chatOpenAI_0',
+                        label: 'Model',
+                        name: 'chatOpenAI',
+                        type: 'ChatOpenAI',
+                        inputParams: [{ name: 'modelName', type: 'string' }],
+                        inputAnchors: [],
+                        inputs: { modelName: 'gpt-5.6-luna', [legacyKey]: missing },
+                        outputAnchors: [],
+                        outputs: {},
+                        selected: false
+                    }
+                }
+            ],
+            edges: []
+        }
+        const topExport = runCredentialExport(() => generateExportFlowData(top, ['chatOpenAI'], listed))
+        expect(topExport.result.nodes[0].data.inputs.credential).toBe('')
+        expect(topExport.result.nodes[0].data.inputs.modelName).toBe('gpt-5.6-luna')
+        expect(Object.prototype.hasOwnProperty.call(topExport.result.nodes[0].data.inputs, legacyKey)).toBe(false)
+        const topText = JSON.stringify(topExport.result)
+        expect(topText).not.toContain(missing)
+        expect(topText).not.toContain(legacyKey)
+        expect(topExport.count).toBe(1)
+        expect(topExport.notice).toBe('1 credential was left empty. Pick it again after import.')
+
+        const nested = {
+            nodes: [
+                {
+                    id: 'agentAgentflow_0',
+                    data: {
+                        id: 'agentAgentflow_0',
+                        label: 'Agent',
+                        name: 'agentAgentflow',
+                        type: 'Agent',
+                        inputParams: [{ name: 'agentModelConfig', type: 'json' }],
+                        inputAnchors: [],
+                        inputs: { agentModelConfig: { modelName: 'gpt-5.6-luna', [legacyKey]: missing } },
+                        outputAnchors: [],
+                        outputs: {},
+                        selected: false
+                    }
+                }
+            ],
+            edges: []
+        }
+        const nestedExport = runCredentialExport(() => generateExportFlowData(nested, ['agentAgentflow'], listed))
+        expect(nestedExport.result.nodes[0].data.inputs.agentModelConfig.credential).toBe('')
+        expect(nestedExport.result.nodes[0].data.inputs.agentModelConfig.modelName).toBe('gpt-5.6-luna')
+        expect(Object.prototype.hasOwnProperty.call(nestedExport.result.nodes[0].data.inputs.agentModelConfig, legacyKey)).toBe(false)
+        const nestedText = JSON.stringify(nestedExport.result)
+        expect(nestedText).not.toContain(missing)
+        expect(nestedText).not.toContain(legacyKey)
+        expect(nestedExport.count).toBe(1)
+        expect(nestedExport.notice).toBe('1 credential was left empty. Pick it again after import.')
+    })
+
+    it('counts one empty slot when both credential keys are unresolved', () => {
+        const legacyKey = legacyCredentialIdKey()
+        const missing = 'missing-credential-id'
+        const saved = {
+            nodes: [
+                {
+                    id: 'agentAgentflow_0',
+                    data: {
+                        id: 'agentAgentflow_0',
+                        label: 'Agent',
+                        name: 'agentAgentflow',
+                        type: 'Agent',
+                        inputParams: [{ name: 'agentModelConfig', type: 'json' }],
+                        inputAnchors: [],
+                        inputs: {
+                            agentModelConfig: { credential: missing, modelName: 'gpt-5.6-luna', [legacyKey]: missing }
+                        },
+                        outputAnchors: [],
+                        outputs: {},
+                        selected: false
+                    }
+                }
+            ],
+            edges: []
+        }
+        const exported = runCredentialExport(() => generateExportFlowData(saved, ['agentAgentflow'], []))
+        expect(exported.result.nodes[0].data.inputs.agentModelConfig.credential).toBe('')
+        expect(exported.result.nodes[0].data.inputs.agentModelConfig.modelName).toBe('gpt-5.6-luna')
+        const text = JSON.stringify(exported.result)
+        expect(text).not.toContain(missing)
+        expect(text).not.toContain(legacyKey)
+        expect(exported.count).toBe(1)
+        expect(exported.notice).toBe('1 credential was left empty. Pick it again after import.')
+    })
+
+    it('names a resolved credential id key and leaves the rest of the slot unchanged', () => {
+        const legacyKey = legacyCredentialIdKey()
+        const mark = { $credential: { name: 'Bakery model', credentialName: 'openAIApi' } }
+        const top = {
+            nodes: [
+                {
+                    id: 'chatOpenAI_0',
+                    data: {
+                        id: 'chatOpenAI_0',
+                        label: 'Model',
+                        name: 'chatOpenAI',
+                        type: 'ChatOpenAI',
+                        inputParams: [{ name: 'modelName', type: 'string' }],
+                        inputAnchors: [],
+                        inputs: { modelName: 'gpt-5.6-luna', [legacyKey]: SOURCE_ID },
+                        outputAnchors: [],
+                        outputs: {},
+                        selected: false
+                    }
+                }
+            ],
+            edges: []
+        }
+        const topExport = runCredentialExport(() => generateExportFlowData(top, ['chatOpenAI'], credentials))
+        expect(topExport.result.nodes[0].data.inputs).toEqual({ modelName: 'gpt-5.6-luna', credential: mark })
+        expect(topExport.count).toBe(0)
+        expect(topExport.notice).toBe('')
+        const topText = JSON.stringify(topExport.result)
+        expect(topText).not.toContain(SOURCE_ID)
+        expect(topText).not.toContain(legacyKey)
+
+        const nested = {
+            nodes: [
+                {
+                    id: 'agentAgentflow_0',
+                    data: {
+                        id: 'agentAgentflow_0',
+                        label: 'Agent',
+                        name: 'agentAgentflow',
+                        type: 'Agent',
+                        inputParams: [{ name: 'agentModelConfig', type: 'json' }],
+                        inputAnchors: [],
+                        inputs: { agentModelConfig: { modelName: 'gpt-5.6-luna', [legacyKey]: SOURCE_ID } },
+                        outputAnchors: [],
+                        outputs: {},
+                        selected: false
+                    }
+                }
+            ],
+            edges: []
+        }
+        const nestedExport = runCredentialExport(() => generateExportFlowData(nested, ['agentAgentflow'], credentials))
+        expect(nestedExport.result.nodes[0].data.inputs.agentModelConfig).toEqual({ modelName: 'gpt-5.6-luna', credential: mark })
+        expect(nestedExport.count).toBe(0)
+        expect(nestedExport.notice).toBe('')
+        const nestedText = JSON.stringify(nestedExport.result)
+        expect(nestedText).not.toContain(SOURCE_ID)
+        expect(nestedText).not.toContain(legacyKey)
+    })
+
     it('exports a resolved credential and leaves an unresolved one empty', () => {
         const saved = JSON.parse(JSON.stringify(flow()))
         saved.nodes[1].data.credential = 'missing-on-this-server'
