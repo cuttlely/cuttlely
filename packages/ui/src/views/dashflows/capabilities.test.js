@@ -85,6 +85,19 @@ function open(path, view = DashFlowsEnabled) {
 
 beforeEach(() => {
     mockGrants = ['dashflows:view']
+    window.matchMedia =
+        window.matchMedia ||
+        ((query) => ({
+            matches: false,
+            media: query,
+            addListener() {},
+            removeListener() {},
+            addEventListener() {},
+            removeEventListener() {},
+            dispatchEvent() {
+                return false
+            }
+        }))
     mockPost.mockReset()
     mockGet.mockReset()
     mockGet.mockImplementation(async (url) => {
@@ -341,6 +354,49 @@ it('lets an admin transfer and archive someone else’s personal dashboard from 
     fireEvent.click(screen.getByRole('button', { name: 'Transfer ownership' }))
     fireEvent.change(screen.getByLabelText('New owner’s team member ID'), { target: { value: owner } })
     fireEvent.click(screen.getAllByRole('button', { name: 'Transfer ownership' }).at(-1))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/dashflows/theirs/owner', { owner, revision: 4 }))
+    expect(mockGet).not.toHaveBeenCalledWith('/dashflows/theirs')
+})
+
+it('lets a designer with manage transfer and archive someone else’s personal dashboard from My dashboards', async () => {
+    const owner = '00000000-0000-4000-8000-000000000002'
+    const foreign = {
+        id: 'theirs',
+        revision: 3,
+        definition: {
+            title: 'Their dashboard',
+            visibility: 'personal',
+            harness: 'Analyst',
+            intervalSeconds: 0,
+            cards: [{ id: 'secret', title: 'Hidden' }]
+        },
+        can: { view: false, edit: false, refresh: false, publish: false, publicShare: false, manageAccess: true }
+    }
+    mockGrants = ['dashflows:design', 'dashflows:manage']
+    mockGet.mockImplementation(async (url) => {
+        if (url === '/dashflows') return { data: [personal, foreign] }
+        if (url === '/dashflows/sources') return { data: [{ name: 'Analyst' }] }
+        if (url === '/dashflows/sources/Analyst') return { data: { sources: [] } }
+        const error = new Error('Dashboard not found.')
+        error.response = { status: 404, data: { message: 'Dashboard not found.' } }
+        throw error
+    })
+    mockPost.mockImplementation(async (url) => {
+        if (String(url).endsWith('/archive')) return { data: { id: 'theirs', revision: 4, archived: true } }
+        if (String(url).endsWith('/owner')) return { data: { id: 'theirs', revision: 5, owner } }
+        return { data: {} }
+    })
+    open('/dashflows', DashFlows)
+    fireEvent.click(await screen.findByRole('button', { name: 'My dashboards' }))
+    expect(screen.getByRole('link', { name: /My dashboard/ }).getAttribute('href')).toBe('/dashflows/mine')
+    expect(screen.queryByRole('link', { name: /Their dashboard/ })).toBeNull()
+    expect(screen.getByText('Their dashboard')).toBeTruthy()
+    expect(screen.queryByText('Hidden')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Archive dashboard' }))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/dashflows/theirs/archive', { revision: 3, archived: true }))
+    fireEvent.click(screen.getByRole('button', { name: 'Transfer ownership' }))
+    fireEvent.change(screen.getByLabelText('New owner’s team member ID'), { target: { value: owner } })
+    fireEvent.click(screen.getByRole('button', { name: 'Transfer ownership' }))
     await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/dashflows/theirs/owner', { owner, revision: 4 }))
     expect(mockGet).not.toHaveBeenCalledWith('/dashflows/theirs')
 })

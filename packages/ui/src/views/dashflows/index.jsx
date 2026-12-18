@@ -1017,6 +1017,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     }}
                     authorSql={canPrepare}
                     manage={hasPermission('dashflows:manage')}
+                    setDashboards={setDashboards}
                     canRun={hasPermission('chatflows:create,chatflows:update,agentflows:create')}
                 />
                 {fileDialog}

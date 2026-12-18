@@ -121,6 +121,8 @@ export default function VisualStudio(props) {
     const [preferences, configure] = useState(null)
     const [status, notify] = useState('')
     const [recovery, recover] = useState(null)
+    const [transferId, setTransferId] = useState(null)
+    const [nextOwner, setNextOwner] = useState('')
     const small = useMediaQuery('(max-width:760px)')
     const [library, expand] = useState(!small)
     useEffect(() => {
@@ -174,6 +176,40 @@ export default function VisualStudio(props) {
         notify('')
         fail('')
         recover(null)
+    }
+    async function manageRow(row, owner) {
+        const current = (dashboards || []).find((item) => item.id === row.id) || row
+        setBusy(owner ? 'Transferring ownership' : 'Updating dashboard')
+        fail('')
+        try {
+            if (owner) {
+                await client.post('/dashflows/' + encodeURIComponent(current.id) + '/owner', {
+                    owner,
+                    revision: current.revision
+                })
+                setTransferId(null)
+                setNextOwner('')
+                props.setDashboards?.((items) => items.filter((item) => item.id !== current.id))
+                return
+            }
+            const { data } = await client.post('/dashflows/' + encodeURIComponent(current.id) + '/archive', {
+                revision: current.revision,
+                archived: !current.definition.archived
+            })
+            props.setDashboards?.((items) =>
+                items.map((item) => {
+                    if (item.id !== current.id) return item
+                    const definition = { ...item.definition }
+                    if (data.archived) definition.archived = true
+                    else delete definition.archived
+                    return { ...item, revision: data.revision, definition }
+                })
+            )
+        } catch (error) {
+            fail(explain(error))
+        } finally {
+            setBusy('')
+        }
     }
     function edit(ids, fn) {
         const map = (list) => list.map((c) => (ids.includes(c.id) ? fn(c) : c)).filter(Boolean)
@@ -877,11 +913,59 @@ export default function VisualStudio(props) {
                         {panel === 'recent' && (
                             <>
                                 {record && <a href='/dashflows'>+ New dashboard</a>}
-                                {dashboards.map((r) => (
-                                    <a key={r.id} href={url(r.id)}>
-                                        {r.definition.title}
-                                    </a>
-                                ))}
+                                {(dashboards || []).map((r) => {
+                                    const managedOnly = r.can && r.can.view === false && r.can.manageAccess === true
+                                    if (!managedOnly)
+                                        return (
+                                            <a key={r.id} href={url(r.id)}>
+                                                {r.definition.title}
+                                            </a>
+                                        )
+                                    const transferring = transferId === r.id
+                                    return (
+                                        <div key={r.id}>
+                                            <span>{r.definition.title}</span>
+                                            {transferring ? (
+                                                <form
+                                                    onSubmit={(event) => {
+                                                        event.preventDefault()
+                                                        const owner = nextOwner.trim()
+                                                        if (!owner || busy) return
+                                                        void manageRow(r, owner)
+                                                    }}
+                                                >
+                                                    <label>
+                                                        New owner’s team member ID
+                                                        <input
+                                                            value={nextOwner}
+                                                            maxLength={80}
+                                                            onChange={(event) => setNextOwner(event.target.value)}
+                                                        />
+                                                    </label>
+                                                    <button type='button' onClick={() => setTransferId(null)}>
+                                                        Cancel
+                                                    </button>
+                                                    <button type='submit' disabled={!!busy || !nextOwner.trim()}>
+                                                        Transfer ownership
+                                                    </button>
+                                                </form>
+                                            ) : (
+                                                <button
+                                                    type='button'
+                                                    onClick={() => {
+                                                        setTransferId(r.id)
+                                                        setNextOwner('')
+                                                    }}
+                                                >
+                                                    Transfer ownership
+                                                </button>
+                                            )}
+                                            <button type='button' disabled={!!busy} onClick={() => void manageRow(r)}>
+                                                {r.definition.archived ? 'Restore dashboard' : 'Archive dashboard'}
+                                            </button>
+                                        </div>
+                                    )
+                                })}
                                 <a href='/dashflows?advanced=1'>Import or use a spreadsheet</a>
                             </>
                         )}
@@ -1233,6 +1317,7 @@ VisualStudio.propTypes = {
     user: PropTypes.string,
     workspaceId: PropTypes.string,
     dashboards: PropTypes.array,
+    setDashboards: PropTypes.func,
     intent: PropTypes.string,
     onFile: PropTypes.func,
     initial: PropTypes.object,

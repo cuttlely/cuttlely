@@ -6,6 +6,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
+-   A designer who can manage dashboards can transfer or archive someone else’s personal dashboard from My dashboards. That row is not a link to the draft.
 -   Saving a friendly Dashflows source is limited to 30 changes a minute for each signed-in person.
 -   After a dashboard ownership transfer, the page reloads that dashboard, or returns to the list when the dashboard is no longer visible.
 -   A viewer keeps the team publication library and can still open their own personal dashboards. A personal publication with no reader list is readable by a session with the view grant.
