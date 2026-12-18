@@ -11,8 +11,14 @@ module.exports = {
     ],
     transform: {
         // Same compiler as ts-jest. The wrapper records compile time for the node load budget.
-        '^.+\\.tsx?$': '<rootDir>/load-coverage-transformer.cjs'
+        '^.+\\.tsx?$': '<rootDir>/load-coverage-transformer.cjs',
+        // css-what@8+ is ESM-only; transform its .js under node_modules and the pnpm store.
+        '(?:^|[\\\\/])node_modules[\\\\/](?:\\.pnpm[\\\\/][^\\\\/]+[\\\\/]node_modules[\\\\/])?css-what[\\\\/].+\\.js$': [
+            'ts-jest',
+            { tsconfig: { allowJs: true, module: 'commonjs', target: 'ES2020' }, diagnostics: false }
+        ]
     },
+    transformIgnorePatterns: ['/node_modules/(?!.*(?:/css-what/|\\.pnpm/css-what@)|css-what/)'],
     testRegex: '(/__tests__/.*|(\\.|/)(test|spec))\\.tsx?$',
     moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx', 'json', 'node'],
     verbose: true,
