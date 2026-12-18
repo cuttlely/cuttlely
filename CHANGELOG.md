@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+-   Export saves a flow when a credential id is not on this server. The slot is left empty, the id is left out of the file, and a notice counts how many credentials must be picked again after import. A credential list that does not load still stops the export. (#778)
+
 ## [2.5.2] - 2026-12-17
 
 ### Fixed

@@ -65,7 +65,7 @@ import useConfirm from '@/hooks/useConfirm'
 
 // utils
 import { generateExportFlowData, showHideInputAnchors, showHideInputParams, updateOutdatedNodeData } from '@/utils/genericHelper'
-import { credentialsForExport, exportErrorMessage, flowNeedsCredentialList } from '@/utils/credentialRebind'
+import { exportErrorMessage, flowNeedsCredentialList, guardCredentialExport } from '@/utils/credentialRebind'
 import { exportKnownNodeNames } from '@/utils/missingNode'
 import { saveFlowPlaceholder } from '@/utils/saveFlowPlaceholder'
 import { uiBaseURL } from '@/store/constant'
@@ -313,12 +313,10 @@ const CanvasHeader = ({
             ;(async () => {
                 try {
                     const flowData = JSON.parse(chatflow.flowData)
-                    const credentials = flowNeedsCredentialList(flowData) ? await credentialsForExport() : undefined
-                    const dataStr = JSON.stringify(
-                        generateExportFlowData(flowData, exportKnownNodeNames(canvas.componentNodes), credentials),
-                        null,
-                        2
+                    const { result, notice } = await guardCredentialExport(flowNeedsCredentialList(flowData), (credentials) =>
+                        generateExportFlowData(flowData, exportKnownNodeNames(canvas.componentNodes), credentials)
                     )
+                    const dataStr = JSON.stringify(result, null, 2)
                     const blob = new Blob([dataStr], { type: 'application/json' })
                     const dataUri = URL.createObjectURL(blob)
                     const exportFileDefaultName = `${chatflow.name} ${title}.json`
@@ -326,6 +324,21 @@ const CanvasHeader = ({
                     linkElement.setAttribute('href', dataUri)
                     linkElement.setAttribute('download', exportFileDefaultName)
                     linkElement.click()
+                    if (notice) {
+                        enqueueSnackbar({
+                            message: notice,
+                            options: {
+                                key: new Date().getTime() + Math.random(),
+                                variant: 'warning',
+                                persist: true,
+                                action: (key) => (
+                                    <Button style={{ color: 'white' }} onClick={() => closeSnackbar(key)}>
+                                        <IconX />
+                                    </Button>
+                                )
+                            }
+                        })
+                    }
                 } catch (e) {
                     console.error(e)
                     enqueueSnackbar({

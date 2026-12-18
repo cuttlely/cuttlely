@@ -1,9 +1,18 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { generateExportFlowData } from './genericHelper'
-import { flowNeedsCredentialList, UnnamedCredentialError } from './credentialMarks'
+import { flowNeedsCredentialList } from './credentialMarks'
 import { exportData } from './exportImport'
-import { credentialRebindError, exportErrorMessage, rebindCredentialBundle, rebindFlowCredentials } from './credentialRebind'
+import {
+    credentialRebindError,
+    credentialsForExport,
+    exportErrorMessage,
+    exportFailureMessage,
+    guardCredentialExport,
+    rebindCredentialBundle,
+    rebindFlowCredentials,
+    runCredentialExport
+} from './credentialRebind'
 
 const SOURCE_ID = 'cred-source-should-not-travel'
 const DEST_ID = 'cred-dest-already-here'
@@ -18,6 +27,13 @@ const credentials = [
 // A direction to alter a credential's name, including one that avoids the word rename.
 const NAME_CHANGE_DIRECTION =
     /\b(rename\w*|re-name\w*|different name|change (?:the |their |its |a |each )?name|new name|another name|unique name|name them|names so)\b/i
+
+function legacyCredentialIdKey() {
+    const source = fs.readFileSync(path.resolve(__dirname, './credentialMarks.js'), 'utf8')
+    const matched = source.match(/key === '([A-Z0-9_]*CREDENTIAL_ID)'/)
+    if (!matched) throw new Error('credential id key not found')
+    return matched[1]
+}
 
 function expectNoCredentialNameChange(text) {
     expect(text).toMatch(/keep exactly one/i)
@@ -140,7 +156,7 @@ describe('credential export and import', () => {
         expectNoCredentialNameChange(copy.slice(0, copy.indexOf('`')))
     })
 
-    it('Export All reports a missing credential and does not save the file', () => {
+    it('leaves an unresolved credential id empty and keeps that id out of the export', () => {
         const bundle = {
             AgentFlow: [],
             AgentFlowV2: [],
@@ -158,21 +174,206 @@ describe('credential export and import', () => {
             Tool: [],
             Variable: []
         }
-        let caught
-        try {
-            exportData(bundle, ['chatOpenAI', 'postgreSQLMCP'], [])
-        } catch (error) {
-            caught = error
-        }
-        expect(caught).toBeInstanceOf(UnnamedCredentialError)
-        expect(exportErrorMessage(caught)).toBe('A credential on this flow is no longer on this server, so this export was not saved.')
-        expect(exportErrorMessage(caught)).not.toContain('did not load')
+        const saved = runCredentialExport(() => exportData(bundle, ['chatOpenAI', 'postgreSQLMCP'], []))
+        expect(saved.count).toBe(2)
+        expect(saved.notice).toBe('2 credentials were left empty. Pick them again after import.')
+        const canvas = JSON.parse(saved.result.ChatFlow[0].flowData)
+        expect(canvas.nodes[0].data.credential).toBe('')
+        expect(canvas.nodes[1].data.credential).toBe('')
+        const text = JSON.stringify(saved.result)
+        expect(text).not.toContain(SOURCE_ID)
+        expect(text).not.toContain(POSTGRES_SOURCE)
+        expect(text).not.toContain(legacyCredentialIdKey())
+        expect(text).not.toContain('not-a-real-password')
+        expect(text).not.toContain('db-password-must-not-travel')
+        expect(canvas.nodes[0].data.inputs.modelName).toBe('gpt-5.6-luna')
+        expect(canvas.nodes[1].data.inputs.mcpActions).toBe('["query"]')
     })
 
-    it('does not save an export when a credential id is no longer on this server', () => {
-        expect(() => generateExportFlowData(JSON.parse(JSON.stringify(flow())), ['chatOpenAI', 'postgreSQLMCP'], [])).toThrow(
-            UnnamedCredentialError
+    it('drops an unresolved credential id key and keeps an empty credential slot', () => {
+        const legacyKey = legacyCredentialIdKey()
+        const missing = 'missing-credential-id'
+        const saved = {
+            nodes: [
+                {
+                    id: 'chatOpenAI_0',
+                    data: {
+                        id: 'chatOpenAI_0',
+                        label: 'Model',
+                        name: 'chatOpenAI',
+                        type: 'ChatOpenAI',
+                        credential: '',
+                        inputParams: [{ name: 'modelName', type: 'string' }],
+                        inputAnchors: [],
+                        inputs: { modelName: 'gpt-5.6-luna', [legacyKey]: missing },
+                        outputAnchors: [],
+                        outputs: {},
+                        selected: false
+                    }
+                }
+            ],
+            edges: []
+        }
+        const exported = runCredentialExport(() =>
+            generateExportFlowData(saved, ['chatOpenAI'], [{ id: 'other', name: 'Other', credentialName: 'openAIApi' }])
         )
+        expect(exported.result.nodes[0].data.credential).toBe('')
+        expect(exported.result.nodes[0].data.inputs.modelName).toBe('gpt-5.6-luna')
+        expect(Object.prototype.hasOwnProperty.call(exported.result.nodes[0].data.inputs, legacyKey)).toBe(false)
+        const text = JSON.stringify(exported.result)
+        expect(text).not.toContain(missing)
+        expect(text).not.toContain(legacyKey)
+        expect(exported.count).toBe(1)
+        expect(exported.notice).toBe('1 credential was left empty. Pick it again after import.')
+
+        const nested = {
+            nodes: [
+                {
+                    id: 'agentAgentflow_0',
+                    data: {
+                        id: 'agentAgentflow_0',
+                        label: 'Agent',
+                        name: 'agentAgentflow',
+                        type: 'Agent',
+                        inputParams: [{ name: 'agentModelConfig', type: 'json' }],
+                        inputAnchors: [],
+                        inputs: {
+                            agentModelConfig: { credential: '', modelName: 'gpt-5.6-luna', [legacyKey]: missing }
+                        },
+                        outputAnchors: [],
+                        outputs: {},
+                        selected: false
+                    }
+                }
+            ],
+            edges: []
+        }
+        const nestedExport = runCredentialExport(() => generateExportFlowData(nested, ['agentAgentflow'], []))
+        expect(nestedExport.result.nodes[0].data.inputs.agentModelConfig.credential).toBe('')
+        expect(nestedExport.result.nodes[0].data.inputs.agentModelConfig.modelName).toBe('gpt-5.6-luna')
+        const nestedText = JSON.stringify(nestedExport.result)
+        expect(nestedText).not.toContain(missing)
+        expect(nestedText).not.toContain(legacyKey)
+        expect(nestedExport.count).toBe(1)
+        expect(nestedExport.notice).toBe('1 credential was left empty. Pick it again after import.')
+    })
+
+    it('exports a resolved credential and leaves an unresolved one empty', () => {
+        const saved = JSON.parse(JSON.stringify(flow()))
+        saved.nodes[1].data.credential = 'missing-on-this-server'
+        const exported = runCredentialExport(() => generateExportFlowData(saved, ['chatOpenAI', 'postgreSQLMCP'], credentials))
+        expect(exported.result.nodes[0].data.credential).toEqual({
+            $credential: { name: 'Bakery model', credentialName: 'openAIApi' }
+        })
+        expect(exported.result.nodes[1].data.credential).toBe('')
+        expect(exported.result.nodes[1].data.inputs.mcpActions).toBe('["query"]')
+        const text = JSON.stringify(exported.result)
+        expect(text).not.toContain(SOURCE_ID)
+        expect(text).not.toContain(POSTGRES_SOURCE)
+        expect(text).not.toContain('missing-on-this-server')
+        expect(exported.count).toBe(1)
+        expect(exported.notice).toBe('1 credential was left empty. Pick it again after import.')
+    })
+
+    it('keeps a resolved credential id and does not show an empty-slot notice', () => {
+        const exported = runCredentialExport(() =>
+            generateExportFlowData(JSON.parse(JSON.stringify(flow())), ['chatOpenAI', 'postgreSQLMCP'], credentials)
+        )
+        expect(exported.count).toBe(0)
+        expect(exported.notice).toBe('')
+        expect(exported.result.nodes[0].data.credential).toEqual({
+            $credential: { name: 'Bakery model', credentialName: 'openAIApi' }
+        })
+        expect(exported.result.nodes[1].data.credential).toEqual({
+            $credential: { name: 'Bakery warehouse', credentialName: 'PostgresUrl' }
+        })
+        expect(JSON.stringify(exported.result)).not.toContain(SOURCE_ID)
+        expect(JSON.stringify(exported.result)).not.toContain(POSTGRES_SOURCE)
+    })
+
+    it('passes an existing credential mark through unchanged', () => {
+        const mark = { $credential: { name: 'Bakery model', credentialName: 'openAIApi' } }
+        const saved = {
+            nodes: [
+                {
+                    id: 'chatOpenAI_0',
+                    data: {
+                        id: 'chatOpenAI_0',
+                        label: 'Model',
+                        name: 'chatOpenAI',
+                        type: 'ChatOpenAI',
+                        credential: mark,
+                        inputParams: [{ name: 'modelName', type: 'string' }],
+                        inputAnchors: [],
+                        inputs: { modelName: 'gpt-5.6-luna' },
+                        outputAnchors: [],
+                        outputs: {},
+                        selected: false
+                    }
+                }
+            ],
+            edges: []
+        }
+        const exported = runCredentialExport(() => generateExportFlowData(JSON.parse(JSON.stringify(saved)), ['chatOpenAI'], []))
+        expect(exported.result.nodes[0].data.credential).toEqual(mark)
+        expect(exported.result.nodes[0].data.inputs.modelName).toBe('gpt-5.6-luna')
+        expect(exported.count).toBe(0)
+        expect(exported.notice).toBe('')
+    })
+
+    it('treats a credential row with a blank name or type as missing', () => {
+        const exported = runCredentialExport(() =>
+            generateExportFlowData(
+                JSON.parse(JSON.stringify(flow())),
+                ['chatOpenAI', 'postgreSQLMCP'],
+                [
+                    { id: SOURCE_ID, name: '   ', credentialName: 'openAIApi' },
+                    { id: POSTGRES_SOURCE, name: 'Bakery warehouse', credentialName: ' ' }
+                ]
+            )
+        )
+        expect(exported.result.nodes[0].data.credential).toBe('')
+        expect(exported.result.nodes[1].data.credential).toBe('')
+        const text = JSON.stringify(exported.result)
+        expect(text).not.toContain(SOURCE_ID)
+        expect(text).not.toContain(POSTGRES_SOURCE)
+        expect(exported.count).toBe(2)
+        expect(exported.notice).toBe('2 credentials were left empty. Pick them again after import.')
+    })
+
+    it('refuses the export when the credential list does not load', async () => {
+        let produced = false
+        await expect(
+            guardCredentialExport(
+                true,
+                () => {
+                    produced = true
+                    return { nodes: [], edges: [] }
+                },
+                async () => {
+                    throw new Error('denied')
+                }
+            )
+        ).rejects.toThrow('The credential list did not load.')
+        expect(produced).toBe(false)
+        expect(exportErrorMessage(new Error('The credential list did not load.'))).toBe(exportFailureMessage())
+
+        produced = false
+        await expect(
+            guardCredentialExport(
+                true,
+                () => {
+                    produced = true
+                    return { nodes: [], edges: [] }
+                },
+                async () => ({ data: { denied: true } })
+            )
+        ).rejects.toThrow('The credential list did not load.')
+        expect(produced).toBe(false)
+        await expect(credentialsForExport(async () => ({ data: null }))).rejects.toThrow('The credential list did not load.')
+    })
+
+    it('asks for another export when a credential mark has no name', () => {
         const unnamed = {
             nodes: [{ data: { credential: { $credential: null }, inputs: { modelName: 'gpt-5.6-luna' } } }],
             edges: []
