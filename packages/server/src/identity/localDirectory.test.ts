@@ -196,7 +196,9 @@ describe('built-in role permission matrix', () => {
         expect(builderKeys).not.toEqual(
             expect.arrayContaining(['users:manage', 'roles:manage', 'workspace:create', 'logs:view', 'audit:view'])
         )
-        expect(viewerKeys.every((key) => key.endsWith(':view'))).toBe(true)
+        expect(viewerKeys.filter((key) => key !== 'dashflows:personal').every((key) => key.endsWith(':view'))).toBe(true)
+        expect(viewerKeys).toContain('dashflows:view')
+        expect(viewerKeys).toContain('dashflows:personal')
         expect(viewerKeys).toContain('chatflows:view')
         expect(viewerKeys).not.toContain('chatflows:create')
         expect(viewerKeys).not.toContain('logs:view')

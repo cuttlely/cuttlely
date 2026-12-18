@@ -6,6 +6,7 @@ import { trackBackgroundRun } from '../../settings/runs'
 import { accessData } from './data'
 import { completeAccessKeyAdmission } from './authorization'
 import { runtime } from '../dashflows'
+import { actorFrom, recheckDashboardRead } from '../dashflows/policy'
 import harnessesService from '../harnesses'
 import { harnessCallerFor } from '../harnesses/apiAccess'
 
@@ -22,6 +23,7 @@ export const bearerDashboardReport: RequestHandler = action(async (req, res, nex
     try {
         const ws = req.user!.activeWorkspaceId!
         const view = await (await runtime()).dashStore().published(req.params.id, ws)
+        await recheckDashboardRead(actorFrom(req), ws, { id: req.params.id, owner: view.owner, ...view }, 'refresh')
         if (view.definition.audience) throw new AppError(403, 'This publication requires a named reader.')
         if (!hasPublishedAccount(view.snapshot, req.params.accountId)) throw new AppError(404, 'Account not published.')
         const expectedHarnessId = res.locals.accessKeyDashboardHarnessId as string | undefined
@@ -71,6 +73,12 @@ export const bearerDashboardResult: RequestHandler = action(async (req, res, nex
         })
         if (!receipt || receipt.createdAt.getTime() <= Date.now() - 7 * 86400000) throw new AppError(404, 'Report not found.')
         const view = await (await runtime()).dashStore().published(req.params.id, req.user!.activeWorkspaceId!)
+        await recheckDashboardRead(
+            actorFrom(req),
+            req.user!.activeWorkspaceId!,
+            { id: req.params.id, owner: view.owner, ...view },
+            'published'
+        )
         if (view.definition.audience) throw new AppError(403, 'This publication requires a named reader.')
         const result = await harnessesService.getRunResult(view.definition.harness, req.params.runId, req.user!.activeWorkspaceId!, {
             apiKeyId: req.user!.apiKeyId!

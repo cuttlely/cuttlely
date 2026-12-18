@@ -10,6 +10,7 @@ import { normalizeApiPath } from '../../identity/apiGate'
 import { accessData } from './data'
 import { accessContext, authenticateRequest, authorizeKey, flowResource } from './authorization'
 import { isProjectCreation, Operation } from './policy'
+import { authorizeDashboard } from '../dashflows/policy'
 import { projectRoute, projectAdmission } from './projects'
 
 const UUID_SEGMENT = '[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
@@ -144,6 +145,23 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
             const mod = await runtime()
             try {
                 const store = mod.dashStore()
+                if (typeof store.accessRecord !== 'function') throw new AppError(404, 'Dashboard not found.')
+                const meta = await store.accessRecord(parts[1], key.workspaceId)
+                if (!meta) throw new AppError(404, 'Dashboard not found.')
+                const report = parts[2] === 'accounts' && parts[4] === 'report'
+                const publicationRead = read && parts[2] === 'published'
+                const decision = await authorizeDashboard(
+                    { id: null, workspaceId: key.workspaceId, permissions: key.permissions },
+                    {
+                        id: parts[1],
+                        workspace: key.workspaceId,
+                        owner: meta.owner,
+                        visibility: meta.visibility,
+                        audience: !!meta.audience
+                    },
+                    publicationRead ? 'readPublication' : report ? 'report' : !read ? 'refresh' : 'view'
+                )
+                if (!decision.allowed) throw new AppError(decision.status, decision.message)
                 if (read) {
                     if (parts[2] === 'refresh-status') await store.status(parts[1], key.workspaceId)
                     else await store.published(parts[1], key.workspaceId)

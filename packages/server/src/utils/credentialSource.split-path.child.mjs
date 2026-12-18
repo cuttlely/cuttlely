@@ -134,6 +134,31 @@ try {
     assert.equal(credentialStamp(['cred-split']), 'cred-split@from-secret-path')
     assert.equal(fs.existsSync(databaseFile), true)
     assert.notEqual(databaseFile, secretFile)
+    for (const item of [
+        { type: 'mysql', env: 'sqlite' },
+        { type: 'mariadb', env: 'postgres' },
+        { type: undefined, env: undefined }
+    ]) {
+        if (item.env == null) delete process.env.DATABASE_TYPE
+        else process.env.DATABASE_TYPE = item.env
+        const updatedDate = new Date('2026-11-17T12:00:00.000Z')
+        const rows = [{ id: 'cred-split', updatedDate }]
+        const source = makeSource({
+            options: { type: item.type },
+            getRepository: () => ({
+                find: async () => rows,
+                findOne: async () => ({ id: 'cred-split', credentialName: 'openAIApi', encryptedData: 'app-bytes' })
+            })
+        })
+        assert.equal(source.dialect, item.type || 'sqlite')
+        setCredentialSource(source)
+        assert.equal(credentialStamp(['cred-split']), 'cred-split@from-secret-path')
+        assert.equal(await credentialStampAsync(['cred-split']), 'cred-split@2026-11-17T12:00:00.000Z')
+        rows[0] = { id: 'cred-split', updatedDate: new Date('2026-11-17T13:00:00.000Z') }
+        assert.equal(await credentialStampAsync(['cred-split']), 'cred-split@2026-11-17T13:00:00.000Z')
+        rows.length = 0
+        assert.equal(await credentialStampAsync(['cred-split']), 'cred-split@missing')
+    }
     setCredentialSource(null)
     console.log('split-path SQLite rotation assertions passed')
 } finally {

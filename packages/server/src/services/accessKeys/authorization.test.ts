@@ -20,7 +20,7 @@ class MockDashFlowError extends Error {
     }
 }
 const mockDashStore = {
-    assertVisible: jest.fn(),
+    accessRecord: undefined as jest.Mock | undefined,
     status: jest.fn(() => ({ refreshing: false })),
     get: jest.fn(() => ({ revision: 1, definition: { harness: 'draft' } })),
     published: jest.fn(() => ({ definition: { harness: 'published' }, snapshot: { accounts: ['account'] } }))
@@ -161,6 +161,8 @@ beforeEach(() => {
     mockGrants.clear()
     mockConsume.mockClear()
     mockPublishedAccount = true
+    mockDashStore.accessRecord = undefined
+    mockDashStore.get.mockClear()
     mockMetadataUpdate.mockClear()
     mockOwnerPermissions = ['chatflows:view', 'chatflows:update']
     mockOwnerStatus = 'active'
@@ -818,6 +820,12 @@ it('authorizes the published Harness for account reports and the editable Harnes
     grant('dashboard', 'DASHFLOW')
     grant(published.id, 'HARNESS')
     mockStartReport.mockClear()
+    mockDashStore.accessRecord = jest.fn(async () => ({
+        id: 'dashboard',
+        workspace: 'one',
+        owner: 'owner',
+        visibility: 'team'
+    }))
     setHarnessKeyLookup(async () => principal)
     const refresh = jest.fn((_req: Request, res: express.Response) =>
         res.status(202).json({ refreshed: true, revision: res.locals.accessKeyDashboardRevision })
@@ -850,6 +858,78 @@ it('authorizes the published Harness for account reports and the editable Harnes
         expect(accepted.body.revision).toBe(1)
         expect(refresh).toHaveBeenCalledTimes(1)
     } finally {
+        mockDashStore.accessRecord = undefined
+        setHarnessKeyLookup(null)
+    }
+})
+
+it('authorizes a team account report with the update grant and refuses the other key cases before loading', async () => {
+    const { bearerDashboardReport } = await import('./dashflowReports')
+    const { setHarnessKeyLookup } = await import('../harnesses/apiAccess')
+    const published = { id: HARNESS, name: 'published', type: 'HARNESS', workspaceId: 'one' }
+    mockFlows.set(published.id, published)
+    grant('dashboard', 'DASHFLOW')
+    grant(published.id, 'HARNESS')
+    setHarnessKeyLookup(async () => mockKeys.get('fixture-token')!)
+    const app = express()
+    app.use('/api/v1', accessKeyRouteGuard)
+    app.post('/api/v1/dashflows/:id/accounts/:accountId/report', bearerDashboardReport)
+    app.use((error: any, _req: Request, res: express.Response, _next: express.NextFunction) =>
+        res.status(error.statusCode || 500).json({ message: error.message })
+    )
+    const report = () =>
+        request(app).post('/api/v1/dashflows/dashboard/accounts/account/report').set('Authorization', 'Bearer fixture-token')
+    const record = (visibility: string, audience?: { field?: string; readers: Array<{ userId: string; values?: string[] }> }) => {
+        mockDashStore.accessRecord = jest.fn(async () => ({
+            id: 'dashboard',
+            workspace: 'one',
+            owner: 'owner',
+            visibility,
+            audience
+        }))
+    }
+    try {
+        mockKeys.set('fixture-token', {
+            ...key({ scopes: ['dashflow:report', 'harness:run'] }),
+            permissions: ['chatflows:update', 'agentflows:view']
+        })
+        record('team')
+        mockDashStore.published.mockClear()
+        mockStartReport.mockClear()
+        expect((await report()).status).toBe(202)
+        expect(mockDashStore.published).toHaveBeenCalled()
+        expect(mockStartReport).toHaveBeenCalledTimes(1)
+        mockKeys.set('fixture-token', { ...key({ scopes: ['dashflow:report', 'harness:run'] }), permissions: ['chatflows:view'] })
+        mockDashStore.published.mockClear()
+        mockStartReport.mockClear()
+        const viewOnly = await report()
+        expect(viewOnly.status).toBe(403)
+        expect(mockDashStore.published).not.toHaveBeenCalled()
+        expect(mockStartReport).not.toHaveBeenCalled()
+        mockKeys.set('fixture-token', {
+            ...key({ scopes: ['dashflow:report', 'harness:run'] }),
+            permissions: ['dashflows:design', 'agentflows:view']
+        })
+        mockDashStore.published.mockClear()
+        const designOnly = await report()
+        expect(designOnly.status).toBe(403)
+        expect(mockDashStore.published).not.toHaveBeenCalled()
+        expect(mockStartReport).not.toHaveBeenCalled()
+        mockKeys.set('fixture-token', { ...key({ scopes: ['dashflow:report', 'harness:run'] }), permissions: ['chatflows:update'] })
+        for (const subject of [
+            { visibility: 'personal' },
+            { visibility: 'team', audience: { readers: [{ userId: 'reader' }] } },
+            { visibility: 'team', audience: { field: 'region', readers: [{ userId: 'reader', values: ['North'] }] } }
+        ]) {
+            record(subject.visibility, subject.audience)
+            mockDashStore.published.mockClear()
+            const refused = await report()
+            expect(refused.status).toBe(subject.visibility === 'personal' ? 404 : 403)
+            expect(mockDashStore.published).not.toHaveBeenCalled()
+            expect(mockStartReport).not.toHaveBeenCalled()
+        }
+    } finally {
+        mockDashStore.accessRecord = undefined
         setHarnessKeyLookup(null)
     }
 })
@@ -1116,6 +1196,36 @@ it('accepts uppercase flow UUIDs from a lead body', async () => {
     expect(mockConsume).toHaveBeenCalledTimes(1)
 })
 
+it('answers 404 for a personal dashboard before reading it or resolving its harness', async () => {
+    const previousRollout = process.env.INBOUND_ACCESS_V2
+    process.env.INBOUND_ACCESS_V2 = 'on'
+    mockDashStore.accessRecord = jest.fn(async () => ({
+        id: 'dashboard',
+        workspace: 'one',
+        owner: 'person',
+        visibility: 'personal'
+    }))
+    mockDashStore.get.mockClear()
+    mockDashStore.published.mockClear()
+    mockKeys.set('fixture-token', key({ scopes: ['dashflow:report', 'harness:run'], allResources: true }))
+    const app = express()
+    app.use('/api/v1', accessKeyRouteGuard, (_req, res) => res.json({ ok: true }))
+    app.use((error: any, _req: Request, res: express.Response, _next: express.NextFunction) =>
+        res.status(error.statusCode || 500).json({ message: error.message })
+    )
+    try {
+        const response = await request(app).post('/api/v1/dashflows/dashboard/refresh').set('Authorization', 'Bearer fixture-token')
+        expect(response.status).toBe(404)
+        expect(response.body.message).toBe('Dashboard not found.')
+        expect(mockDashStore.get).not.toHaveBeenCalled()
+        expect(mockDashStore.published).not.toHaveBeenCalled()
+    } finally {
+        mockDashStore.accessRecord = undefined
+        if (previousRollout === undefined) delete process.env.INBOUND_ACCESS_V2
+        else process.env.INBOUND_ACCESS_V2 = previousRollout
+    }
+})
+
 it('lets an authorized key read refresh status with view permission alone', async () => {
     const previous = process.env.CUTTLELY_DASH_FLOWS
     process.env.CUTTLELY_DASH_FLOWS = 'true'
@@ -1126,13 +1236,20 @@ it('lets an authorized key read refresh status with view permission alone', asyn
     app.use('/api/v1', accessKeyRouteGuard)
     app.use('/api/v1/dashflows', router)
     app.use((error: any, _req: Request, res: express.Response, _next: express.NextFunction) => res.status(error.statusCode || 500).json({}))
+    mockDashStore.accessRecord = jest.fn(async () => ({
+        id: 'dashboard',
+        workspace: flow.workspaceId,
+        owner: 'owner',
+        visibility: 'team'
+    }))
     try {
         expect(
             (await request(app).get('/api/v1/dashflows/dashboard/refresh-status').set('Authorization', 'Bearer fixture-token')).status
         ).toBe(200)
-        expect(mockDashStore.assertVisible).toHaveBeenCalledWith('dashboard', flow.workspaceId, null)
+        expect(mockDashStore.accessRecord).toHaveBeenCalledWith('dashboard', flow.workspaceId)
         expect(mockConsume).toHaveBeenCalledTimes(1)
     } finally {
+        mockDashStore.accessRecord = undefined
         if (previous === undefined) delete process.env.CUTTLELY_DASH_FLOWS
         else process.env.CUTTLELY_DASH_FLOWS = previous
     }

@@ -303,7 +303,7 @@ function TeamDashFlows({ published }) {
     const { id } = Router.useParams()
     const { hasPermission } = useAuth()
     if (!published && !id && !hasPermission('dashflows:design,dashflows:publish,dashflows:manage,chatflows:update'))
-        return <PublishedDashboards key={team} />
+        return <PublishedDashboards key={team} canReadPublications={hasPermission('dashflows:view,chatflows:view')} />
     return (
         <DashFlowsEnabled
             visual={!new URLSearchParams(window.location.search).has('advanced')}
@@ -326,9 +326,17 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const designer = !published && hasPermission('dashflows:design,chatflows:update')
     const canPublish = !published && hasPermission('dashflows:publish,chatflows:update')
     const canShare = hasPermission('dashflows:share-public,chatflows:update')
+    const opensPersonal = hasPermission('dashflows:personal,dashflows:view,chatflows:view,dashflows:design,chatflows:update')
     const [record, setRecord] = useState(null)
     const [definition, setDefinition] = useState(blank)
-    const editable = designer && !definition.archived
+    const caps = record?.can
+    const unsaved = !id
+    const editable = !published && !definition.archived && (unsaved ? designer : !!caps?.edit)
+    const mayRefresh = !published && !definition.archived && (unsaved ? designer : !!caps?.refresh)
+    const mayPublish = unsaved ? canPublish : !!caps?.publish
+    const mayShare = unsaved ? canShare : !!caps?.publicShare
+    const mayArchive = unsaved ? canPublish : definition.visibility === 'personal' ? !!caps?.manageAccess : !!caps?.publish
+    const mayTransfer = unsaved ? hasPermission('dashflows:manage') : !!caps?.manageAccess
     const [dashboards, setDashboards] = useState([])
     const [harnesses, setHarnesses] = useState([])
     const [sources, setSources] = useState([])
@@ -374,6 +382,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const [preview, setPreview] = useState(null)
     const [scoping, setScoping] = useState(false)
     const [transferTo, setTransferTo] = useState(null)
+    const [listTarget, setListTarget] = useState(null)
     // Local previews are deliberately separate from saved definitions and evidence.
     const [samples, setSamples] = useState(new Map())
     const [wizard, setWizard] = useState(false)
@@ -455,7 +464,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
             setSamples(new Map())
             setViewKey(null)
             setFilters({})
-            setPublishPublic(canShare && !value.definition.audience && !!value.publicToken)
+            setPublishPublic((value.id ? !!value.can?.publicShare : canShare) && !value.definition.audience && !!value.publicToken)
             setDefinition(value.definition)
             const pipeline = value.definition.cards.find((card) => card.source?.endsWith(':pq_pipeline_window'))
             if (pipeline) {
@@ -532,9 +541,10 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     )
                     if (active) {
                         adopt(data)
+                        const openRefresh = data.can ? data.can.refresh : designer
                         if (
+                            openRefresh &&
                             !openJson &&
-                            designer &&
                             !published &&
                             !publicToken &&
                             data.definition.refreshOnOpenSeconds &&
@@ -548,11 +558,11 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                 if (!published) {
                     const [list, teams] = await Promise.all([
                         client.get('/dashflows'),
-                        designer ? client.get('/dashflows/sources') : Promise.resolve({ data: [] })
+                        designer || opensPersonal ? client.get('/dashflows/sources') : Promise.resolve({ data: [] })
                     ])
                     if (active) {
                         setDashboards(list.data)
-                        if (designer && user && workspaceId) {
+                        if ((designer || opensPersonal) && user && workspaceId) {
                             try {
                                 const key = JSON.stringify(['dashflow-question', workspaceId, user])
                                 const entry = JSON.parse(sessionStorage.getItem(key))
@@ -586,7 +596,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
         return () => {
             active = false
         }
-    }, [id, published, workspaceId, publicToken, user, designer, adopt, openJson])
+    }, [id, published, workspaceId, publicToken, user, designer, opensPersonal, adopt, openJson])
     useEffect(
         () => () => {
             saveAbort.current?.abort()
@@ -995,9 +1005,19 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     definition={definition}
                     sources={harnesses}
                     Card={DashboardCard}
-                    {...{ user, workspaceId, dashboards, intent, canPublish, canShare, published, publicLink }}
+                    {...{
+                        user,
+                        workspaceId,
+                        dashboards,
+                        intent,
+                        canPublish: id ? !!caps?.publish : canPublish,
+                        canShare: id ? !!caps?.publicShare : canShare,
+                        published,
+                        publicLink
+                    }}
                     authorSql={canPrepare}
                     manage={hasPermission('dashflows:manage')}
+                    setDashboards={setDashboards}
                     canRun={hasPermission('chatflows:create,chatflows:update,agentflows:create')}
                 />
                 {fileDialog}
@@ -1143,6 +1163,49 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     Rebuild your question from {chatSource} using tested data. Select an existing dashboard or start a personal draft.
                 </Alert>
             )}
+            {!id &&
+                !published &&
+                dashboards.some((row) => row.definition?.visibility === 'personal' && row.can && !row.can.view && row.can.manageAccess) && (
+                    <ul className='df-publications'>
+                        {dashboards
+                            .filter((row) => row.definition?.visibility === 'personal' && row.can && !row.can.view && row.can.manageAccess)
+                            .map((row) => (
+                                <li key={row.id}>
+                                    <span>{row.definition.title}</span>
+                                    <Button
+                                        onClick={() => {
+                                            setListTarget(row)
+                                            setTransferTo('')
+                                        }}
+                                    >
+                                        Transfer ownership
+                                    </Button>
+                                    <Button
+                                        disabled={busy}
+                                        onClick={() =>
+                                            run(async () => {
+                                                const { data } = await client.post(path(row.id) + '/archive', {
+                                                    revision: row.revision,
+                                                    archived: !row.definition.archived
+                                                })
+                                                setDashboards((items) =>
+                                                    items.map((item) => {
+                                                        if (item.id !== row.id) return item
+                                                        const itemDefinition = { ...item.definition }
+                                                        if (data.archived) itemDefinition.archived = true
+                                                        else delete itemDefinition.archived
+                                                        return { ...item, revision: data.revision, definition: itemDefinition }
+                                                    })
+                                                )
+                                            })
+                                        }
+                                    >
+                                        {row.definition.archived ? 'Restore dashboard' : 'Archive dashboard'}
+                                    </Button>
+                                </li>
+                            ))}
+                    </ul>
+                )}
             <header className='df-header'>
                 <div>
                     <h1>{definition.title}</h1>
@@ -1182,7 +1245,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                 {definition.cards.length ? 'Edit with AI' : 'Build with AI'}
                             </Button>
                         )}
-                        {editable && (
+                        {mayRefresh && (
                             <Button
                                 disabled={!id || dirty || busy || record?.refreshing || !definition.cards.length}
                                 onClick={() => run(refresh)}
@@ -1199,7 +1262,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                 {saving ? 'Saving…' : loadOnSave ? 'Save & load data' : 'Save draft'}
                             </Button>
                         )}
-                        {canPublish && !definition.archived && definition.visibility !== 'personal' && (
+                        {mayPublish && !definition.archived && !fileBoard && (
                             <Button
                                 variant='contained'
                                 disabled={!id || busy || record?.refreshing || (!record?.published && (dirty || !record?.snapshot))}
@@ -1232,7 +1295,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                         Import layout
                     </MenuItem>
                 )}
-                {editable && !fileBoard && (
+                {designer && !fileBoard && (
                     <MenuItem
                         disabled={!loaded || busy || Boolean(record?.refreshing || drafts.backup || conflict || (id && !record))}
                         onClick={() => setEditingJson(true)}
@@ -1253,12 +1316,12 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                         Version history
                     </MenuItem>
                 )}
-                {!published && id && definition.visibility !== 'personal' && hasPermission('dashflows:manage') && (
+                {!published && id && mayTransfer && (
                     <MenuItem disabled={busy || dirty || record?.refreshing} onClick={() => setTransferTo('')}>
                         Transfer ownership
                     </MenuItem>
                 )}
-                {canPublish && id && (
+                {mayArchive && id && (
                     <MenuItem
                         disabled={busy || dirty || record?.refreshing}
                         onClick={() =>
@@ -1267,15 +1330,34 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                     revision: record.revision,
                                     archived: !definition.archived
                                 })
-                                adopt(data)
-                                setDashboards((items) => items.map((item) => (item.id === id ? data : item)))
+                                const nextDefinition = { ...definition }
+                                if (data.archived) nextDefinition.archived = true
+                                else delete nextDefinition.archived
+                                adopt({
+                                    ...record,
+                                    id: data.id || id,
+                                    revision: data.revision,
+                                    definition: nextDefinition,
+                                    snapshot: null,
+                                    published: false,
+                                    publicToken: null
+                                })
+                                setDashboards((items) =>
+                                    items.map((item) => {
+                                        if (item.id !== id) return item
+                                        const itemDefinition = { ...item.definition }
+                                        if (data.archived) itemDefinition.archived = true
+                                        else delete itemDefinition.archived
+                                        return { ...item, revision: data.revision, definition: itemDefinition }
+                                    })
+                                )
                             })
                         }
                     >
                         {definition.archived ? 'Restore dashboard' : 'Archive dashboard'}
                     </MenuItem>
                 )}
-                {editable && canPublish && definition.visibility !== 'personal' && (
+                {editable && mayPublish && !fileBoard && (
                     <MenuItem disabled={busy} onClick={() => setScoping(true)}>
                         Publication audience
                     </MenuItem>
@@ -2071,7 +2153,13 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     }}
                 />
             )}
-            <Dialog open={transferTo !== null} onClose={() => setTransferTo(null)}>
+            <Dialog
+                open={transferTo !== null}
+                onClose={() => {
+                    setTransferTo(null)
+                    setListTarget(null)
+                }}
+            >
                 <DialogTitle>Transfer team dashboard</DialogTitle>
                 <DialogContent className='df-form'>
                     <p>The new owner will refresh and republish the dashboard. Its current publication and schedule will end.</p>
@@ -2082,17 +2170,38 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     />
                 </DialogContent>
                 <DialogActions>
-                    <Button onClick={() => setTransferTo(null)}>Cancel</Button>
+                    <Button
+                        onClick={() => {
+                            setTransferTo(null)
+                            setListTarget(null)
+                        }}
+                    >
+                        Cancel
+                    </Button>
                     <Button
                         disabled={busy || !transferTo?.trim()}
                         onClick={() =>
                             run(async () => {
-                                const { data } = await client.post(path(id) + '/owner', {
+                                const target = listTarget
+                                await client.post(path(target?.id || id) + '/owner', {
                                     owner: transferTo.trim(),
-                                    revision: record.revision
+                                    revision: target?.revision ?? record.revision
                                 })
-                                adopt(data)
                                 setTransferTo(null)
+                                setListTarget(null)
+                                if (target) {
+                                    setDashboards((items) => items.filter((item) => item.id !== target.id))
+                                    return
+                                }
+                                try {
+                                    adopt((await client.get(path(id))).data)
+                                } catch (error) {
+                                    if (error?.response?.status === 404) {
+                                        changeRoute('/dashflows')
+                                        return
+                                    }
+                                    throw error
+                                }
                             })
                         }
                     >
@@ -2645,7 +2754,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                         onChange={(e) => setPublishPublic(e.target.value === 'public')}
                     >
                         <MenuItem value='team'>Signed-in team only</MenuItem>
-                        {canShare && !definition.audience && <MenuItem value='public'>Anyone with the public link</MenuItem>}
+                        {mayShare && !definition.audience && !fileBoard && <MenuItem value='public'>Anyone with the public link</MenuItem>}
                     </TextField>
                     {publishPublic && (
                         <Alert severity='warning'>

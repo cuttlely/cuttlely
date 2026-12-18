@@ -98,16 +98,25 @@ function sorted(keys: Iterable<string>): string[] {
     return [...keys].sort()
 }
 
+/** Viewers and builders who can open dashboards can also manage their own. */
+function withPersonalDashboards(keys: readonly string[]): string[] {
+    const next = new Set(keys)
+    if (next.has('dashflows:view')) next.add('dashflows:personal')
+    return sorted(next)
+}
+
 /** Null when the name is not Owner, Admin, Builder, or Viewer. */
 export function builtInPermissionKeys(name: string): string[] | null {
     const kind = builtInRoleName(name)
     if (!kind) return null
     const catalog = catalogKeys()
-    if (kind === 'owner' || kind === 'admin') return sorted(catalog)
+    if (kind === 'owner' || kind === 'admin') return withPersonalDashboards(catalog)
     if (kind === 'viewer') {
-        return sorted(catalog.filter((key) => key.endsWith(':view') && !key.startsWith('logs:') && !key.startsWith('audit:')))
+        return withPersonalDashboards(
+            catalog.filter((key) => key.endsWith(':view') && !key.startsWith('logs:') && !key.startsWith('audit:'))
+        )
     }
-    return sorted(
+    return withPersonalDashboards(
         catalog.filter((key) => {
             const [prefix, action] = key.split(':')
             if (BUILD_EXCLUDED.has(prefix || '')) return false

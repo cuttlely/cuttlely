@@ -11,6 +11,7 @@ import { ApiKeyUsage } from '../../database/entities/ApiKeyUsage'
 import { ChatFlow } from '../../database/entities/ChatFlow'
 import { AppError } from '../../errors/appError'
 import { hasAnyPermission } from '../../identity/rbac'
+import { actorFrom, authorizeDashboard } from '../dashflows/policy'
 import { accessData } from './data'
 import apikeyService, { validatePermissions } from '../apikey'
 import { referencedHarnessNames } from '../harnesses/apiAccess'
@@ -141,24 +142,43 @@ async function choices(req: Request) {
         }
     }
     const { dashFlowsEnabled } = await import('../dashflows/enabled')
-    if (dashFlowsEnabled() && (await hasAnyPermission(req, 'chatflows:view'))) {
+    if (dashFlowsEnabled()) {
         const { runtime } = await import('../dashflows')
         const mod = await runtime()
+        const actor = actorFrom(req)
         let rows: any[] = []
         try {
-            rows = await mod.dashStore().list(user.activeWorkspaceId)
+            const store = mod.dashStore()
+            rows =
+                typeof store.listAll === 'function' && (await authorizeDashboard(actor, null, 'manage-access')).allowed
+                    ? await store.listAll(user.activeWorkspaceId)
+                    : await store.list(user.activeWorkspaceId, actor.id)
         } catch (error) {
             // While Dash Flows storage is mid-move (503), list every other resource and leave Dash Flows out.
             if (!(error instanceof mod.DashFlowError && (error as any).status === 503)) throw error
             dashFlowsMidMove = true
         }
-        for (const row of rows)
+        for (const row of rows) {
+            const visibility = row.definition?.visibility || 'team'
+            if (visibility === 'personal') continue
+            const decision = await authorizeDashboard(
+                actor,
+                {
+                    id: row.id,
+                    workspace: user.activeWorkspaceId!,
+                    owner: row.owner ?? row.definition?.owner ?? null,
+                    visibility
+                },
+                'view'
+            )
+            if (!decision.allowed) continue
             resources.push({
                 resourceType: 'DASHFLOW',
                 resourceId: row.id,
                 name: row.definition?.title || row.definition?.name || row.name || row.id,
                 requiredHarnesses: row.definition?.harness ? [row.definition.harness] : []
             })
+        }
     }
     const scopes = []
     for (const scope of Object.keys(OPERATIONS) as Operation[]) if (await mayGrant(req, scope)) scopes.push(scope)

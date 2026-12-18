@@ -137,6 +137,21 @@ function postgresDashStore(source, preserveSchedule = false) {
         lastEditor: row.last_editor ?? null,
         refreshProgress: await progressFor(q, row)
     })
+    const summarize = (row) => {
+        const definition = currentDefinition(row)
+        return {
+            id: row.id,
+            revision: row.revision,
+            owner: row.owner,
+            definition: {
+                title: definition.title,
+                harness: definition.harness,
+                ...(definition.visibility === 'personal' ? { visibility: 'personal' } : {}),
+                ...(definition.archived ? { archived: true } : {})
+            },
+            published: Boolean(row.shared)
+        }
+    }
     const upsertStatus = (q, id, workspace, token, progress) =>
         q(
             `INSERT INTO ${S}.dash_flow_refresh_status(dashboard,workspace,token,progress) VALUES($1,$2,$3,$4)
@@ -258,7 +273,6 @@ function postgresDashStore(source, preserveSchedule = false) {
             return write(lockKey(id, workspace), async (q) => {
                 const row = await rowFor(q, id, workspace)
                 const definition = currentDefinition(row)
-                if (definition.visibility === 'personal') fail('Only team dashboards support ownership transfer.', 403)
                 if (row.revision !== revision || row.lease_until > Date.now())
                     fail('Reload the dashboard before transferring ownership.', 409)
                 if (row.owner === owner) return decode(q, row)
@@ -276,19 +290,22 @@ function postgresDashStore(source, preserveSchedule = false) {
                 if (row.revision !== revision || row.lease_until > Date.now())
                     fail('Reload this dashboard before changing its archive state.', 409)
                 const definition = currentDefinition(row)
-                if (!!definition.archived === archived) return decode(q, row)
+                const meta = (saved) => ({ id: saved.id, revision: saved.revision, archived: !!archived })
+                if (!!definition.archived === archived) return meta(row)
                 if (archived) definition.archived = true
                 else delete definition.archived
                 await q(
                     `UPDATE ${S}.dash_flow SET definition=$1, revision=revision+1, published=NULL,snapshot=NULL,next_refresh=0,error=NULL WHERE id=$2 AND workspace=$3`,
                     [saveRevision(row, definition), id, workspace]
                 )
-                return decode(q, await rowFor(q, id, workspace))
+                return meta(await rowFor(q, id, workspace))
             })
         },
         async listPublications(workspace, actor) {
             return query(
-                `SELECT id,published::jsonb#>>'{definition,title}' AS title,published::jsonb->>'publishedAt' AS "publishedAt"
+                `SELECT id, owner, published::jsonb#>>'{definition,title}' AS title, published::jsonb->>'publishedAt' AS "publishedAt",
+                COALESCE(definition::jsonb->>'visibility', published::jsonb#>>'{definition,visibility}', 'team') AS visibility,
+                (published::jsonb#>'{definition,audience}') IS NOT NULL AS audience
                 FROM ${S}.dash_flow WHERE workspace=$1 AND published IS NOT NULL AND (
                 published::jsonb#>'{definition,audience}' IS NULL OR EXISTS (SELECT 1 FROM jsonb_array_elements(published::jsonb#>'{definition,audience,readers}') r
                 WHERE r->>'userId'=$2)) ORDER BY seq DESC`,
@@ -298,22 +315,27 @@ function postgresDashStore(source, preserveSchedule = false) {
         async list(workspace, actor = null) {
             if (!workspace) fail('Workspace required.', 403)
             const rows = await query(
-                `SELECT id, revision, definition, published IS NOT NULL AS shared FROM ${S}.dash_flow WHERE workspace=$1 AND (COALESCE(definition::jsonb->>'visibility','team')='team' OR owner=$2) ORDER BY seq DESC LIMIT 100`,
+                `SELECT id, revision, owner, definition, published IS NOT NULL AS shared FROM ${S}.dash_flow WHERE workspace=$1 AND (COALESCE(definition::jsonb->>'visibility','team')='team' OR owner=$2) ORDER BY seq DESC LIMIT 100`,
                 [workspace, actor]
             )
-            return rows.map((row) => {
-                const definition = currentDefinition(row)
-                return {
-                    id: row.id,
-                    revision: row.revision,
-                    definition: {
-                        title: definition.title,
-                        harness: definition.harness,
-                        ...(definition.archived ? { archived: true } : {})
-                    },
-                    published: Boolean(row.shared)
-                }
-            })
+            return rows.map((row) => summarize(row))
+        },
+        async listAll(workspace) {
+            if (!workspace) fail('Workspace required.', 403)
+            const rows = await query(
+                `SELECT id, revision, owner, definition, published IS NOT NULL AS shared FROM ${S}.dash_flow WHERE workspace=$1 ORDER BY seq DESC LIMIT 100`,
+                [workspace]
+            )
+            return rows.map((row) => summarize(row))
+        },
+        async accessRecord(id, workspace) {
+            const [row] = await query(
+                `SELECT owner, definition::jsonb->>'visibility' AS visibility,
+                (published::jsonb#>'{definition,audience}') IS NOT NULL AS audience FROM ${S}.dash_flow WHERE id=$1 AND workspace=$2`,
+                [id, workspace]
+            )
+            if (!row) fail('Dashboard not found.', 404)
+            return { id, workspace, owner: row.owner, visibility: row.visibility || 'team', audience: !!row.audience }
         },
         get: async (id, workspace) => decode(query, await rowFor(query, id, workspace)),
         async status(id, workspace) {
@@ -329,6 +351,23 @@ function postgresDashStore(source, preserveSchedule = false) {
             const row = await rowFor(query, id, workspace)
             if (!row.published) fail('This dashboard is not published.', 404)
             return { id, ...JSON.parse(row.published) }
+        },
+        async publicAccess(token) {
+            if (!/^[a-f0-9-]{36}$/.test(token || '')) fail('Public dashboard not found.', 404)
+            const [row] = await query(
+                `SELECT id, workspace, owner, COALESCE(definition::jsonb->>'visibility', published::jsonb#>>'{definition,visibility}', 'team') AS visibility,
+                published::jsonb->>'publicMode' AS "publicMode"
+                FROM ${S}.dash_flow WHERE published IS NOT NULL AND (published::jsonb->>'publicToken')=$1 LIMIT 1`,
+                [token]
+            )
+            if (!row) fail('Public dashboard not found.', 404)
+            return {
+                id: row.id,
+                workspace: row.workspace,
+                owner: row.owner,
+                visibility: row.visibility || 'team',
+                publicMode: row.publicMode || null
+            }
         },
         async publicView(token) {
             if (!/^[a-f0-9-]{36}$/.test(token || '')) fail('Public dashboard not found.', 404)
@@ -403,14 +442,14 @@ function postgresDashStore(source, preserveSchedule = false) {
         publish(id, workspace, revision, makePublic = false, options = {}) {
             return write(lockKey(id, workspace), async (q) => {
                 const row = await rowFor(q, id, workspace)
-                if (!row.snapshot || row.revision !== revision || (row.error && currentDefinition(row).layout === 'canvas'))
-                    fail('Refresh the saved draft before publishing.', 409)
                 const definition = currentDefinition(row)
                 if (
                     definition.harness.startsWith('upload:') ||
                     (definition.visibility === 'personal' && (!options.owner || row.owner !== options.owner))
                 )
                     fail('Only team dashboards or your own supported drafts can be published.', 403)
+                if (!row.snapshot || row.revision !== revision || (row.error && definition.layout === 'canvas'))
+                    fail('Refresh the saved draft before publishing.', 409)
                 if (row.lease_until > Date.now() || definition.archived)
                     fail('Wait for refresh or restore the draft before publishing.', 409)
                 const prior = row.published && JSON.parse(row.published).definition?.audience
@@ -576,7 +615,7 @@ function postgresDashStore(source, preserveSchedule = false) {
         },
         async due(now = Date.now()) {
             return query(
-                `SELECT id,workspace,owner FROM ${S}.dash_flow WHERE next_refresh>0 AND next_refresh<=$1 AND lease_until<=$1
+                `SELECT id,workspace,owner,definition::jsonb->>'visibility' AS visibility FROM ${S}.dash_flow WHERE next_refresh>0 AND next_refresh<=$1 AND lease_until<=$1
                 AND (definition::jsonb->'intervalSeconds')='604800'::jsonb LIMIT 10`,
                 [now]
             )

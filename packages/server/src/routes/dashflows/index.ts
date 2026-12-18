@@ -3,9 +3,22 @@ import { accessRollout } from '../../services/accessKeys/rollout'
 import { accessContext, completeAccessKeyAdmission } from '../../services/accessKeys/authorization'
 import { bearerDashboardReport, bearerDashboardResult } from '../../services/accessKeys/dashflowReports'
 import express, { Request, Response, NextFunction } from 'express'
-import { requireAnyPermission, requireOwner } from '../../identity/rbac'
+import { rateLimit } from 'express-rate-limit'
+import { requireOwner } from '../../identity/rbac'
 import { listActiveWorkspaceMembers, readWorkspaceUserByUserId, requireWorkspaceIdFromReq } from '../../identity/workspaceScope'
-import { harnessRunRateLimit } from '../../services/harnesses/apiAccess'
+import {
+    actorFrom,
+    canListDashboards,
+    canReviewTeamDashboards,
+    dashboardCapabilities,
+    guardDashboard,
+    guardRecord,
+    recheckDashboardRead,
+    authorizeDashboard,
+    memberMayOwnPersonal,
+    readPublication
+} from '../../services/dashflows/policy'
+import { harnessRateKey, harnessRunRateLimit } from '../../services/harnesses/apiAccess'
 import { WorkspaceUserStatus } from '../../database/entities/identity/enums'
 import { auditDashboard } from '../../services/dashflows/audit'
 import {
@@ -42,23 +55,24 @@ router.use((req, res, next) => {
         return next(new AppError(403, 'Sign in to your team to use Dashflows.'))
     next()
 })
-const view = requireAnyPermission('chatflows:view', 'dashflows:view')
-const edit = requireAnyPermission('chatflows:update', 'dashflows:design')
-const review = requireAnyPermission('chatflows:update', 'dashflows:design', 'dashflows:publish', 'dashflows:manage')
-const publish = requireAnyPermission('chatflows:update', 'dashflows:publish')
-const share = requireAnyPermission('chatflows:update', 'dashflows:share-public')
+const view = guardDashboard('view')
+const viewRecord = guardRecord('published')
+const edit = guardDashboard('edit')
+const design = guardDashboard('design')
+const workspaceDesigner = guardDashboard('workspace-design')
+const editRecord = guardRecord('edit')
+const reviewRecord = guardRecord('draft')
+const publish = guardDashboard('publish')
+const publishRecord = guardRecord('publish')
+const share = guardDashboard('share')
+const manageRecord = guardRecord('manage')
+const refreshRecord = guardRecord('refresh')
+const archiveRecord = guardRecord('archive')
 const action =
     (fn: (req: Request, res: Response, workspace: string) => Promise<unknown>) =>
     async (req: Request, res: Response, next: NextFunction) => {
         try {
             const ws = requireWorkspaceIdFromReq(req)
-            if (req.params.id) {
-                // Published snapshots have their own reader policy. The private draft remains owner-only.
-                const publicationRead =
-                    req.method === 'GET' && !req.user?.apiKeyId && ['/:id/published', '/:id/cards/:cardId/export'].includes(req.route.path)
-                if (!publicationRead)
-                    await (await runtime()).dashStore().assertVisible(req.params.id, ws, req.user?.apiKeyId ? null : req.user?.id)
-            }
             await fn(req, res, ws)
         } catch (error) {
             // A writer waiting behind the boot-time copy of dashflows.sqlite gets a retryable conflict, never a 503.
@@ -69,18 +83,57 @@ const action =
     }
 router.get(
     '/',
-    review,
-    action(async (req, res, ws) => res.json(await (await runtime()).dashStore().list(ws, req.user!.id)))
+    action(async (req, res, ws) => {
+        const actor = actorFrom(req)
+        if (!(await canListDashboards(actor))) throw new AppError(403, 'Forbidden')
+        const store = (await runtime()).dashStore()
+        const admin = (await authorizeDashboard(actor, null, 'manage-access')).allowed
+        const reviewsTeam = await canReviewTeamDashboards(actor)
+        const source = admin && typeof store.listAll === 'function' ? await store.listAll(ws) : await store.list(ws, actor.id)
+        const rows = []
+        for (const row of source as Array<{ owner?: string | null; definition?: { visibility?: string } }>) {
+            const personal = row.definition?.visibility === 'personal'
+            if (!personal && !reviewsTeam && !admin) continue
+            const subject = {
+                workspace: ws,
+                owner: typeof row.owner === 'string' ? row.owner : personal && !admin ? actor.id : null,
+                visibility: personal ? 'personal' : 'team'
+            }
+            if (personal) {
+                const viewDecision = await authorizeDashboard(actor, subject, 'view')
+                const manageDecision = await authorizeDashboard(actor, subject, 'manage-access')
+                if (!viewDecision.allowed && !manageDecision.allowed) continue
+            }
+            const { owner: _owner, ...listed } = row
+            rows.push({ ...listed, can: await dashboardCapabilities(actor, subject) })
+        }
+        return res.json(rows)
+    })
 )
 router.get(
     '/publications',
     view,
     action(async (req, res, ws) => {
         if (req.user?.apiKeyId) throw new AppError(403, 'Sign in to browse team publications.')
-        return res.json(await (await runtime()).dashStore().listPublications(ws, req.user!.id))
+        const actor = actorFrom(req)
+        const rows = await (await runtime()).dashStore().listPublications(ws, req.user!.id)
+        const visible = []
+        for (const row of rows as Array<{ owner?: string | null; visibility?: string; audience?: boolean | number }>) {
+            const personal = row.visibility === 'personal'
+            const subject = {
+                workspace: ws,
+                owner: row.owner ?? null,
+                visibility: personal ? 'personal' : 'team',
+                audience: !!row.audience
+            }
+            if (!(await authorizeDashboard(actor, subject, 'readPublication')).allowed) continue
+            const { owner: _owner, visibility: _visibility, audience: _audience, ...listed } = row
+            visible.push({ ...listed, can: await dashboardCapabilities(actor, subject) })
+        }
+        return res.json(visible)
     })
 )
-const sqlAuthor = requireAnyPermission('dashflows:author-sql')
+const sqlAuthor = guardDashboard('sql')
 router.use(
     '/datasets',
     (req, res, next) => (req.user?.apiKeyId ? next(new AppError(403, 'Sign in to author SQL datasets.')) : next()),
@@ -186,7 +239,19 @@ router.post(
 router.put(
     '/designer-settings',
     interactive,
-    requireAnyPermission('dashflows:manage'),
+    rateLimit({
+        windowMs: 60 * 1000,
+        max: 30,
+        standardHeaders: true,
+        legacyHeaders: false,
+        keyGenerator: harnessRateKey,
+        message: { message: 'Too many designer setting changes. Try again in a minute.' }
+    }),
+    (req, res, next) => {
+        void authorizeDashboard(actorFrom(req), null, 'manage-access')
+            .then((decision) => (decision.allowed ? next() : next(new AppError(decision.status, decision.message))))
+            .catch(next)
+    },
     action(async (req, res, ws) => {
         const { name, label, description } = req.body
         if (
@@ -229,7 +294,7 @@ router.get(
 router.use(
     '/uploads',
     (req, res, next) => (req.user?.apiKeyId ? next(new AppError(403, 'Sign in to manage private datasets.')) : next()),
-    edit
+    design
 )
 router.get(
     '/uploads',
@@ -270,11 +335,11 @@ router.get(
 router.post(
     '/',
     edit,
-    action(async (req, res, ws) => res.json(await saveDashboard(req, ws)))
+    action(async (req, res, ws) => res.json(await withCapabilities(req, ws, null, await saveDashboard(req, ws))))
 )
 router.post(
     '/proposal',
-    edit,
+    design,
     harnessRunRateLimit('start', 3),
     action(async (req, res, ws) => {
         if (req.user?.apiKeyId) throw new AppError(403, 'Sign in to propose a dashboard card.')
@@ -290,35 +355,32 @@ router.post(
         return res.json(await previewCard(req.body?.harness, req.body?.card, ws, req.user?.apiKeyId ? undefined : req.user?.id))
     })
 )
-router.post('/:id/accounts/:accountId/report', edit, harnessRunRateLimit('start', 3), bearerDashboardReport)
-router.get('/:id/reports/:runId', view, harnessRunRateLimit('read'), bearerDashboardResult)
+router.post('/:id/accounts/:accountId/report', editRecord, harnessRunRateLimit('start', 3), bearerDashboardReport)
+router.get('/:id/reports/:runId', viewRecord, harnessRunRateLimit('read'), bearerDashboardResult)
 router.get(
     '/:id/published',
-    view,
     action(async (req, res, ws) => {
-        const result = await (await runtime()).dashStore().published(req.params.id, ws)
+        const result = await readPublication(actorFrom(req), ws, req.params.id)
         await harnessesService.getHarness(result.definition.harness, ws)
         await completeAccessKeyAdmission(req)
         res.setHeader('Cache-Control', 'no-store')
-        if (result.definition.audience) {
-            const scoped = (await runtime()).readerPublication(result, req.user?.apiKeyId ? null : req.user?.id)
-            if (!scoped) throw new AppError(403, 'This account has no access to this publication.')
-            return res.json(scoped)
-        }
         return res.json(result)
     })
 )
 router.get(
     '/:id',
-    review,
+    reviewRecord,
     action(async (req, res, ws) => {
         res.setHeader('Cache-Control', 'no-store')
-        return res.json(await (await runtime()).dashStore().get(req.params.id, ws))
+        const store = (await runtime()).dashStore()
+        const row = await store.get(req.params.id, ws)
+        await recheckDashboardRead(actorFrom(req), ws, row ? { id: req.params.id, ...row } : row, 'draft')
+        return res.json(await withCapabilities(req, ws, req.params.id, row))
     })
 )
 router.get(
     '/:id/refresh-status',
-    (req, res, next) => (req.user?.apiKeyId ? view : edit)(req, res, next),
+    guardRecord('status'),
     action(async (req, res, ws) => {
         const status = await (await runtime()).dashStore().status(req.params.id, ws)
         await completeAccessKeyAdmission(req)
@@ -327,22 +389,19 @@ router.get(
 )
 router.get(
     '/:id/cards/:cardId/export',
-    view,
-    requireAnyPermission('dashflows:export'),
+    (req, res, next) => (req.user?.apiKeyId ? next(new AppError(403, 'Sign in to export this card.')) : next()),
+    guardDashboard('export'),
     action(async (req, res, ws) => {
-        if (req.user?.apiKeyId) throw new AppError(403, 'Sign in to export this card.')
-        const publication = await (await runtime()).dashStore().published(req.params.id, ws)
+        const publication = await readPublication(actorFrom(req), ws, req.params.id)
         await harnessesService.getHarness(publication.definition.harness, ws)
-        const scoped = publication.definition.audience ? (await runtime()).readerPublication(publication, req.user!.id) : publication
-        if (!scoped) throw new AppError(403, 'This account has no access to this publication.')
-        const csv = publishedCardCsv(scoped, req.params.cardId, req.query)
+        const csv = publishedCardCsv(publication, req.params.cardId, req.query)
         await auditDashboard(req, ws, req.params.id, 'export')
         return res.attachment('dashboard-card.csv').type('text/csv').send(csv)
     })
 )
 router.get(
     '/:id/template',
-    edit,
+    editRecord,
     action(async (req, res, ws) => {
         const mod = await runtime()
         const record = await mod.dashStore().get(req.params.id, ws)
@@ -352,7 +411,7 @@ router.get(
 router.post(
     '/validate-json',
     interactive,
-    edit,
+    workspaceDesigner,
     action(async (req, res, ws) => res.json({ definition: await validateDashboardJson(req.body, ws) }))
 )
 router.post(
@@ -368,17 +427,17 @@ router.post(
         } catch (error) {
             throw new AppError(422, (error as Error).message)
         }
-        return res.json(await saveDashboard(req, ws))
+        return res.json(await withCapabilities(req, ws, null, await saveDashboard(req, ws)))
     })
 )
 router.get(
     '/:id/history',
-    review,
+    reviewRecord,
     action(async (req, res, ws) => res.json(await (await runtime()).dashStore().history(req.params.id, ws)))
 )
 router.post(
     '/:id/owner',
-    requireAnyPermission('dashflows:manage'),
+    manageRecord,
     action(async (req, res, ws) => {
         const owner = req.body?.owner
         if (req.user?.apiKeyId || typeof owner !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(owner))
@@ -386,29 +445,30 @@ router.post(
         const membership = await readWorkspaceUserByUserId(owner)
         if (!membership.some((m) => m.workspaceId === ws && m.status === WorkspaceUserStatus.ACTIVE))
             throw new AppError(400, 'Choose an active member of this team.')
+        if (!(await memberMayOwnPersonal(owner, ws))) throw new AppError(422, 'Choose a member who can use a personal dashboard.')
         const row = await (await runtime()).dashStore().transferOwner(req.params.id, ws, req.body.revision, owner)
         await auditDashboard(req, ws, req.params.id, 'transfer-owner')
-        return res.json(row)
+        return res.json({ id: row?.id || req.params.id, revision: row?.revision, owner })
     })
 )
 router.post(
     '/:id/archive',
-    publish,
+    archiveRecord,
     action(async (req, res, ws) => {
         if (typeof req.body?.archived !== 'boolean') throw new AppError(400, 'Select archive or restore.')
         const row = await (await runtime()).dashStore().archive(req.params.id, ws, req.body.revision, req.body.archived)
         await auditDashboard(req, ws, req.params.id, req.body.archived ? 'archive' : 'restore')
-        return res.json(row)
+        return res.json({ id: row?.id || req.params.id, revision: row?.revision, archived: req.body.archived })
     })
 )
 router.put(
     '/:id',
-    edit,
-    action(async (req, res, ws) => res.json(await saveDashboard(req, ws)))
+    editRecord,
+    action(async (req, res, ws) => res.json(await withCapabilities(req, ws, req.params.id, await saveDashboard(req, ws))))
 )
 router.post(
     '/:id/refresh',
-    edit,
+    refreshRecord,
     harnessRunRateLimit('start'),
     action(async (req, res, ws) => {
         await completeAccessKeyAdmission(req)
@@ -428,12 +488,12 @@ router.post(
 )
 router.post(
     '/:id/cancel-refresh',
-    edit,
+    editRecord,
     action(async (req, res, ws) => res.json(await (await runtime()).dashStore().cancel(req.params.id, ws, req.body?.runId)))
 )
 router.post(
     '/:id/publish',
-    publish,
+    publishRecord,
     (req, res, next) => (req.body?.public === true ? share(req, res, next) : next()),
     action(async (req, res, ws) => {
         const mod = await runtime()
@@ -456,13 +516,31 @@ router.post(
 )
 router.delete(
     '/:id/publish',
-    publish,
+    publishRecord,
     action(async (req, res, ws) => {
         await (await runtime()).dashStore().unpublish(req.params.id, ws)
         await auditDashboard(req, ws, req.params.id, 'unpublish')
         res.sendStatus(204)
     })
 )
+async function withCapabilities(
+    req: Request,
+    workspace: string,
+    id: string | null,
+    row: { id?: string; definition?: { visibility?: string }; owner?: string | null } | null
+) {
+    if (!row) return row
+    const store = (await runtime()).dashStore()
+    const recordId = id || row.id
+    const record = recordId && typeof store.accessRecord === 'function' ? await store.accessRecord(recordId, workspace) : null
+    const subject = {
+        workspace,
+        owner: record?.owner ?? row.owner ?? null,
+        visibility: record?.visibility || row.definition?.visibility || 'team'
+    }
+    return { ...row, can: await dashboardCapabilities(actorFrom(req), subject) }
+}
+
 export default router
 
 export { default as publicDashflowsRouter } from './public'

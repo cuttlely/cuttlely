@@ -1105,6 +1105,21 @@ function sqliteDashStore(file) {
         lastEditor: row.last_editor ?? null,
         refreshProgress: progressFor(row)
     })
+    const summarize = (row) => {
+        const definition = currentDefinition(row)
+        return {
+            id: row.id,
+            revision: row.revision,
+            owner: row.owner,
+            definition: {
+                title: definition.title,
+                harness: definition.harness,
+                ...(definition.visibility === 'personal' ? { visibility: 'personal' } : {}),
+                ...(definition.archived ? { archived: true } : {})
+            },
+            published: Boolean(row.shared)
+        }
+    }
     return {
         close: () => db.close(),
         queryCache(id, workspace, claim) {
@@ -1160,7 +1175,6 @@ function sqliteDashStore(file) {
             return writeTransaction(() => {
                 const row = rowFor(id, workspace)
                 const definition = currentDefinition(row)
-                if (definition.visibility === 'personal') fail('Only team dashboards support ownership transfer.', 403)
                 if (row.revision !== revision || row.lease_until > Date.now())
                     fail('Reload the dashboard before transferring ownership.', 409)
                 if (row.owner === owner) return decode(row)
@@ -1177,19 +1191,22 @@ function sqliteDashStore(file) {
                 if (row.revision !== revision || row.lease_until > Date.now())
                     fail('Reload this dashboard before changing its archive state.', 409)
                 const definition = currentDefinition(row)
-                if (!!definition.archived === archived) return decode(row)
+                const meta = (saved) => ({ id: saved.id, revision: saved.revision, archived: !!archived })
+                if (!!definition.archived === archived) return meta(row)
                 if (archived) definition.archived = true
                 else delete definition.archived
                 db.prepare(
                     'UPDATE dash_flow SET definition=?, revision=revision+1, published=NULL,snapshot=NULL,next_refresh=0,error=NULL WHERE id=? AND workspace=?'
                 ).run(saveRevision(row, definition), id, workspace)
-                return decode(rowFor(id, workspace))
+                return meta(rowFor(id, workspace))
             })
         },
         listPublications(workspace, actor) {
             return db
                 .prepare(
-                    `SELECT id,json_extract(published,'$.definition.title') AS title,json_extract(published,'$.publishedAt') AS publishedAt
+                    `SELECT id, owner, json_extract(published,'$.definition.title') AS title, json_extract(published,'$.publishedAt') AS publishedAt,
+                COALESCE(json_extract(definition, '$.visibility'), json_extract(published, '$.definition.visibility'), 'team') AS visibility,
+                json_type(published, '$.definition.audience') IS NOT NULL AS audience
                 FROM dash_flow WHERE workspace=? AND published IS NOT NULL AND (
                 json_type(published,'$.definition.audience') IS NULL OR EXISTS (SELECT 1 FROM json_each(published,'$.definition.audience.readers') r
                 WHERE json_extract(r.value,'$.userId')=?)) ORDER BY rowid DESC`
@@ -1200,22 +1217,29 @@ function sqliteDashStore(file) {
             if (!workspace) fail('Workspace required.', 403)
             return db
                 .prepare(
-                    "SELECT id, revision, definition, published IS NOT NULL AS shared FROM dash_flow WHERE workspace=? AND (COALESCE(json_extract(definition, '$.visibility'),'team')='team' OR owner=?) ORDER BY rowid DESC LIMIT 100"
+                    "SELECT id, revision, owner, definition, published IS NOT NULL AS shared FROM dash_flow WHERE workspace=? AND (COALESCE(json_extract(definition, '$.visibility'),'team')='team' OR owner=?) ORDER BY rowid DESC LIMIT 100"
                 )
                 .all(workspace, actor)
-                .map((row) => {
-                    const definition = currentDefinition(row)
-                    return {
-                        id: row.id,
-                        revision: row.revision,
-                        definition: {
-                            title: definition.title,
-                            harness: definition.harness,
-                            ...(definition.archived ? { archived: true } : {})
-                        },
-                        published: Boolean(row.shared)
-                    }
-                })
+                .map((row) => summarize(row))
+        },
+        listAll(workspace) {
+            if (!workspace) fail('Workspace required.', 403)
+            return db
+                .prepare(
+                    'SELECT id, revision, owner, definition, published IS NOT NULL AS shared FROM dash_flow WHERE workspace=? ORDER BY rowid DESC LIMIT 100'
+                )
+                .all(workspace)
+                .map((row) => summarize(row))
+        },
+        accessRecord(id, workspace) {
+            const row = db
+                .prepare(
+                    `SELECT owner, json_extract(definition, '$.visibility') AS visibility,
+                json_type(published, '$.definition.audience') IS NOT NULL AS audience FROM dash_flow WHERE id=? AND workspace=?`
+                )
+                .get(id, workspace)
+            if (!row) fail('Dashboard not found.', 404)
+            return { id, workspace, owner: row.owner, visibility: row.visibility || 'team', audience: !!row.audience }
         },
         get: (id, workspace) => decode(rowFor(id, workspace)),
         status(id, workspace) {
@@ -1228,6 +1252,24 @@ function sqliteDashStore(file) {
             const row = rowFor(id, workspace)
             if (!row.published) fail('This dashboard is not published.', 404)
             return { id, ...JSON.parse(row.published) }
+        },
+        publicAccess(token) {
+            if (!/^[a-f0-9-]{36}$/.test(token || '')) fail('Public dashboard not found.', 404)
+            const row = db
+                .prepare(
+                    `SELECT id, workspace, owner, COALESCE(json_extract(definition, '$.visibility'), json_extract(published, '$.definition.visibility'), 'team') AS visibility,
+                json_extract(published, '$.publicMode') AS publicMode
+                FROM dash_flow WHERE json_extract(published, '$.publicToken')=?`
+                )
+                .get(token)
+            if (!row) fail('Public dashboard not found.', 404)
+            return {
+                id: row.id,
+                workspace: row.workspace,
+                owner: row.owner,
+                visibility: row.visibility || 'team',
+                publicMode: row.publicMode || null
+            }
         },
         publicView(token) {
             if (!/^[a-f0-9-]{36}$/.test(token || '')) fail('Public dashboard not found.', 404)
@@ -1292,14 +1334,14 @@ function sqliteDashStore(file) {
         publish(id, workspace, revision, makePublic = false, options = {}) {
             return writeTransaction(() => {
                 const row = rowFor(id, workspace)
-                if (!row.snapshot || row.revision !== revision || (row.error && currentDefinition(row).layout === 'canvas'))
-                    fail('Refresh the saved draft before publishing.', 409)
                 const definition = currentDefinition(row)
                 if (
                     definition.harness.startsWith('upload:') ||
                     (definition.visibility === 'personal' && (!options.owner || row.owner !== options.owner))
                 )
                     fail('Only team dashboards or your own supported drafts can be published.', 403)
+                if (!row.snapshot || row.revision !== revision || (row.error && definition.layout === 'canvas'))
+                    fail('Refresh the saved draft before publishing.', 409)
                 if (row.lease_until > Date.now() || definition.archived)
                     fail('Wait for refresh or restore the draft before publishing.', 409)
                 const prior = row.published && JSON.parse(row.published).definition?.audience
@@ -1444,7 +1486,7 @@ function sqliteDashStore(file) {
         due(now = Date.now()) {
             return db
                 .prepare(
-                    "SELECT id,workspace,owner FROM dash_flow WHERE next_refresh>0 AND next_refresh<=? AND lease_until<=? AND json_extract(definition,'$.intervalSeconds')=604800 LIMIT 10"
+                    "SELECT id,workspace,owner,json_extract(definition,'$.visibility') AS visibility FROM dash_flow WHERE next_refresh>0 AND next_refresh<=? AND lease_until<=? AND json_extract(definition,'$.intervalSeconds')=604800 LIMIT 10"
                 )
                 .all(now, now)
         }

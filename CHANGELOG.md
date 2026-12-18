@@ -6,7 +6,17 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
+-   A designer who can manage dashboards can transfer or archive someone else’s personal dashboard from My dashboards. That row is not a link to the draft.
+-   Saving a friendly Dashflows source is limited to 30 changes a minute for each signed-in person.
+-   After a dashboard ownership transfer, the page reloads that dashboard, or returns to the list when the dashboard is no longer visible.
+-   A viewer keeps the team publication library and can still open their own personal dashboards. A personal publication with no reader list is readable by a session with the view grant.
+-   An access-key account report requires `chatflows:update`. A design-only key cannot start one.
+-   A published dashboard is opened through one publication check. Named readers can find a personal or team publication they still belong to. An access key can read a team publication that has no audience, and cannot read a personal publication or a named-reader publication. Personal dashboards are not offered as access-key grants.
 -   Export saves a flow when a credential id is not on this server. The slot is left empty, the id is left out of the file, and a notice counts how many credentials must be picked again after import. A credential list that does not load still stops the export. (#778)
+
+### Added
+
+-   Personal Dashflows use one permission policy. An owner with `dashflows:personal`, a view grant, `dashflows:design`, or `chatflows:update` can manage their own dashboard. A workspace owner is checked with the built-in Owner grants on their own dashboard. That does not open another person's snapshot. The dashboard list and the open dashboard report that caller's allowed actions, and a saved dashboard follows those actions for edit, refresh, archive, transfer, publish and public share. Ownership alone is not enough. A personal owner can publish with the publish grant, and a public link also needs the share grant. Team dashboards keep their current view, edit, publish and share grants. The team publication list checks each row the same way and leaves out a personal publication the caller cannot view or manage. A public link is checked from its workspace, owner and visibility before the publication is loaded. A refresh runs as the owner and is checked again before its snapshot is saved. [Dashflows permissions](https://cuttlely.com/docs/how-to/dashflows/#who-can-use-a-dashboard).
 
 ## [2.5.2] - 2026-12-17
 

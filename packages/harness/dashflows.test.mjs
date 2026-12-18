@@ -597,6 +597,20 @@ backendTest('an edit keeps the creator as owner, records the last editor, and re
     const view = await store.publicView(published.publicToken)
     assert.equal(view.owner, 'creator-1')
     assert.equal('lastEditor' in view, false)
+    const access = await store.publicAccess(published.publicToken)
+    assert.deepEqual(access, {
+        id: created.id,
+        workspace: 'team-a',
+        owner: 'creator-1',
+        visibility: 'team',
+        publicMode: 'display'
+    })
+    const listed = await store.listPublications('team-a', 'creator-1')
+    assert.equal(
+        listed.some((row) => row.id === created.id && row.owner === 'creator-1' && row.visibility === 'team' && row.title),
+        true
+    )
+    assert.equal(JSON.stringify(listed).includes('refreshed'), false)
 })
 test('sqlite backfill copies owner into last_editor on an old schema row', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dashflow-old-'))
@@ -1134,10 +1148,8 @@ backendTest('personal drafts are owner-scoped and cannot change audience in plac
     const draft = await store.save(null, 'team-a', 'creator', { ...definition, visibility: 'personal' })
     assert.ok((await store.list('team-a', 'creator')).some(({ id }) => id === draft.id))
     assert.ok(!(await store.list('team-a', 'colleague')).some(({ id }) => id === draft.id))
-    await store.assertVisible(draft.id, 'team-a', 'creator')
-    for (const actor of ['colleague', null]) {
-        await assert.rejects(async () => store.assertVisible(draft.id, 'team-a', actor), /not found/i)
-    }
+    assert.equal((await store.accessRecord(draft.id, 'team-a')).owner, 'creator')
+    assert.equal((await store.accessRecord(draft.id, 'team-a')).visibility, 'personal')
     await assert.rejects(async () => store.save(draft.id, 'team-a', 'creator', definition, draft.revision), /visibility/i)
     await assert.rejects(async () => store.save(draft.id, 'team-a', 'colleague', draft.definition, draft.revision), /not found/i)
     const claim = await store.claim(draft.id, 'team-a')
@@ -1172,16 +1184,27 @@ backendTest('archive revokes publication, pauses refresh, and retains isolated r
     const first = await store.save(null, 'team-a', 'creator', definition)
     const next = await store.save(first.id, 'team-a', 'second', { ...definition, title: 'Next revision' }, first.revision)
     assert.deepEqual(await store.history(first.id, 'team-a'), [{ revision: first.revision, definition: first.definition }])
-    await store.settle(first.id, 'team-a', await store.claim(first.id, 'team-a'), { cards: [] }, null)
+    await store.settle(first.id, 'team-a', await store.claim(first.id, 'team-a'), { cards: [{ id: 'kept' }] }, null)
+    const before = await store.get(first.id, 'team-a')
+    assert.equal(before.snapshot.cards[0].id, 'kept')
+    const unchanged = await store.archive(first.id, 'team-a', next.revision, false)
+    assert.deepEqual(unchanged, { id: first.id, revision: next.revision, archived: false })
+    assert.equal((await store.get(first.id, 'team-a')).snapshot.cards[0].id, 'kept')
     const pub = await store.publish(first.id, 'team-a', next.revision, true)
     assert.equal(pub.definition._revisions, undefined)
     await assert.rejects(async () => store.archive(first.id, 'team-a', first.revision, true), /Reload/)
     const archived = await store.archive(first.id, 'team-a', next.revision, true)
+    assert.deepEqual(Object.keys(archived).sort(), ['archived', 'id', 'revision'])
+    assert.equal(archived.archived, true)
+    const stored = await store.get(first.id, 'team-a')
+    assert.equal(stored.definition.archived, true)
+    assert.equal(stored.snapshot, null)
+    assert.equal(stored.published, false)
     await assert.rejects(async () => store.publicView(pub.publicToken), /not found/i)
     await assert.rejects(async () => store.claim(first.id, 'team-a'), /Restore/)
     const restored = await store.archive(first.id, 'team-a', archived.revision, false)
-    assert.equal(restored.published, false)
-    assert.equal(restored.definition.archived, undefined)
+    assert.deepEqual(restored, { id: first.id, revision: archived.revision + 1, archived: false })
+    assert.equal((await store.get(first.id, 'team-a')).definition.archived, undefined)
 })
 
 test('keeps the source observation range distinct from event dates and refresh timestamps', () => {
@@ -1357,7 +1380,22 @@ backendTest('team transfer revokes the old snapshot and schedule and requires a 
     await assert.rejects(async () => store.transferOwner(made.id, 'team-a', made.revision, 'third'), /Reload/)
     assert.equal((await store.claim(made.id, 'team-a')).owner, 'second')
     const personal = await store.save(null, 'team-a', 'first', { ...definition, visibility: 'personal' })
-    await assert.rejects(async () => store.transferOwner(personal.id, 'team-a', personal.revision, 'second'), /Only team/)
+    const moved = await store.transferOwner(personal.id, 'team-a', personal.revision, 'second')
+    const claim = await store.claim(personal.id, 'team-a')
+    assert.equal(claim.owner, 'second')
+    await store.cancel(personal.id, 'team-a', claim.token)
+    await assert.rejects(async () => store.publish(personal.id, 'team-a', moved.revision), /team dashboards/i)
+})
+
+backendTest('a discarded refresh keeps the previous snapshot and its refresh time', async (store) => {
+    const draft = await store.save(null, 'team-a', 'owner', definition)
+    const refreshedAt = '2026-01-01T00:00:00.000Z'
+    await store.settle(draft.id, 'team-a', await store.claim(draft.id, 'team-a'), { id: 'kept', refreshedAt, cards: [] }, null)
+    const again = await store.claim(draft.id, 'team-a')
+    await store.settle(draft.id, 'team-a', again, null, 'Refresh authority changed. Last good snapshot retained.')
+    const row = await store.get(draft.id, 'team-a')
+    assert.equal(row.snapshot.id, 'kept')
+    assert.equal(row.snapshot.refreshedAt, refreshedAt)
 })
 
 test('period comparisons use comparable explicit UTC windows and keep evidence for each period', () => {
@@ -1649,6 +1687,45 @@ test('custom dimensions are bounded, portable and retained on rebind', async () 
         { width: '360' }
     ])
         assert.throws(() => validateDefinition({ ...definition, cards: [{ ...resized, ...invalid }] }))
+})
+
+test('a personal public link shows no more than the teammate publication and 404s when the link is dropped', async () => {
+    const { displayPublication } = await import('./dashflow-audience.mjs')
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dashflow-public-'))
+    const store = await openDashStore(path.join(dir, 'dash.sqlite'))
+    const draft = await store.save(null, 'team-a', 'creator', { ...definition, visibility: 'personal' })
+    const snapshot = await materialize(draft.definition, harness, async () => result())
+    snapshot.cards[0].rows[0].secret = 'hidden-row'
+    snapshot.cards[0].evidenceRows = [{ secret: 'hidden-evidence' }]
+    await store.settle(draft.id, 'team-a', await store.claim(draft.id, 'team-a'), snapshot, null)
+    const open = await store.publish(draft.id, 'team-a', draft.revision, true, { owner: 'creator' })
+    const teammate = await store.published(draft.id, 'team-a')
+    const shown = displayPublication((await store.publicView(open.publicToken)).publication)
+    const within = (value, allowed) => {
+        if (Array.isArray(value)) {
+            assert.equal(Array.isArray(allowed), true)
+            assert.ok(value.length <= allowed.length)
+            value.forEach((item, index) => within(item, allowed[index]))
+            return
+        }
+        if (value && typeof value === 'object') {
+            for (const key of Object.keys(value)) {
+                assert.equal(Object.hasOwn(allowed, key), true)
+                within(value[key], allowed[key])
+            }
+            return
+        }
+        assert.equal(value, allowed)
+    }
+    within(shown, teammate)
+    assert.equal(JSON.stringify(shown).includes('hidden-row'), false)
+    assert.equal(JSON.stringify(shown).includes('hidden-evidence'), false)
+    assert.equal(shown.definition.harness, undefined)
+    await store.unpublish(draft.id, 'team-a')
+    await assert.rejects(async () => store.publicView(open.publicToken), /not found/i)
+    const replaced = await store.publish(draft.id, 'team-a', draft.revision, true, { owner: 'creator' })
+    assert.notEqual(replaced.publicToken, open.publicToken)
+    await assert.rejects(async () => store.publicView(open.publicToken), /not found/i)
 })
 
 backendTest('visual publication isolates personal drafts and restricts selected readers', async (store) => {

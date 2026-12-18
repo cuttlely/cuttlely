@@ -1,6 +1,11 @@
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-const claim = { token: 'lease', revision: 1, definition: { harness: 'synthetic-contract' } }
+const claim: {
+    token: string
+    revision: number
+    owner: string
+    definition: { harness: string; visibility?: string; cards?: { source: string }[] }
+} = { token: 'lease', revision: 1, owner: 'owner', definition: { harness: 'synthetic-contract' } }
 const store = {
     assertActive: jest.fn(),
     heartbeat: jest.fn(() => true),
@@ -20,6 +25,14 @@ const materialize = jest.fn(async (_definition, _record, invoke, _cache, _prefer
     return { id: 'new' }
 })
 const access = jest.fn(async (..._args: unknown[]) => ({ owner: false, permissions: ['chatflows:update'] }))
+const credentialRows = {
+    stamp: async (ids: string[]) =>
+        ids
+            .map((id) => `${id}@t1`)
+            .sort()
+            .join(','),
+    readable: async (_id?: string, _workspaceId?: string) => true
+}
 const draining = jest.fn(() => false)
 const track = jest.fn((run: Promise<unknown>) => run)
 const drainStart = jest.fn()
@@ -33,6 +46,11 @@ jest.mock('../harnesses', () => ({
     loadHarness: async (name: string) =>
         name === './dashflows.mjs'
             ? { dashStore: () => store, materializeCached: materialize, DashFlowError }
+            : name === 'credential-store.mjs'
+            ? {
+                  credentialStampAsync: (ids: string[]) => credentialRows.stamp(ids),
+                  credentialReadableAsync: (id: string, workspaceId: string) => credentialRows.readable(id, workspaceId)
+              }
             : { executeSpecialistTool: execute }
 }))
 jest.mock('../../identity/rbac', () => ({ resolveTeamAccess: (...args: unknown[]) => access(...args) }))
@@ -43,7 +61,7 @@ jest.mock('../../settings/runs', () => ({
     trackBackgroundRun: (run: Promise<unknown>) => track(run),
     onDrainStart: (...args: unknown[]) => drainStart(...args)
 }))
-import { refreshDashboard, startDashboardRefresh, startDashflowScheduler, tickDashflows } from '.'
+import { refreshDashboard, sourceChanged, startDashboardRefresh, startDashflowScheduler, tickDashflows } from '.'
 
 const previousDashFlows = process.env.CUTTLELY_DASH_FLOWS
 beforeEach(() => {
@@ -52,6 +70,12 @@ beforeEach(() => {
     store.due.mockReturnValue([])
     draining.mockReturnValue(false)
     access.mockResolvedValue({ owner: false, permissions: ['chatflows:update'] })
+    credentialRows.stamp = async (ids: string[]) =>
+        ids
+            .map((id) => `${id}@t1`)
+            .sort()
+            .join(',')
+    credentialRows.readable = async () => true
 })
 afterAll(() => {
     if (previousDashFlows === undefined) delete process.env.CUTTLELY_DASH_FLOWS
@@ -85,17 +109,65 @@ it('keeps last-good data on failure without exposing raw source errors', async (
 it('runs a scheduled refresh as the owner when the due row also names a last editor', async () => {
     store.due.mockReturnValueOnce([{ id: 'dashboard', workspace: 'team-a', owner: 'creator-1', lastEditor: 'editor-2' }] as never[])
     await tickDashflows()
-    expect(access).toHaveBeenCalledTimes(1)
+    expect(access).toHaveBeenCalledTimes(3)
     expect(access).toHaveBeenCalledWith('creator-1', 'team-a')
     expect(track).toHaveBeenCalledTimes(1)
 })
+it('discards a refresh when the owner loses access before settle and denies a later read', async () => {
+    const { authorizeDashboard } = await import('./policy')
+    access.mockReset()
+    access.mockResolvedValueOnce({ owner: false, permissions: ['chatflows:update'] })
+    access.mockResolvedValueOnce({ owner: false, permissions: [] })
+    const kept = { id: 'kept', refreshedAt: '2026-01-01T00:00:00.000Z' }
+    store.settle.mockImplementation((...args: unknown[]) => ({
+        snapshot: (args[3] as { id: string } | null) || kept
+    }))
+    const result = await refreshDashboard('dashboard', 'team-a')
+    expect(store.settle).toHaveBeenCalledWith('dashboard', 'team-a', claim, null, expect.stringContaining('Last good snapshot'))
+    expect(result.snapshot).toEqual(kept)
+    access.mockResolvedValue({ owner: false, permissions: [] })
+    await expect(
+        authorizeDashboard({ id: 'owner', workspaceId: 'team-a' }, { workspace: 'team-a', owner: 'owner', visibility: 'team' }, 'view')
+    ).resolves.toMatchObject({ allowed: false, status: 403 })
+    await expect(
+        authorizeDashboard({ id: 'owner', workspaceId: 'team-a' }, { workspace: 'team-a', owner: 'owner', visibility: 'personal' }, 'view')
+    ).resolves.toMatchObject({ allowed: false, status: 404 })
+})
+it('authorizes the owner again after the scheduled claim so a revocation cannot start source work', async () => {
+    store.due.mockReturnValueOnce([{ id: 'dashboard', workspace: 'team-a', owner: 'owner' }] as never[])
+    access.mockResolvedValueOnce({ owner: false, permissions: ['chatflows:update'] })
+    access.mockResolvedValueOnce({ owner: false, permissions: [] })
+    await tickDashflows()
+    expect(store.claim).toHaveBeenCalledWith('dashboard', 'team-a')
+    expect(execute).not.toHaveBeenCalled()
+    expect(materialize).not.toHaveBeenCalled()
+    expect(store.settle.mock.calls[0][3]).toBeNull()
+    expect(store.settle.mock.calls[0][4]).toContain('current team access')
+})
 it('rechecks the owner before a scheduled refresh and skips revoked update access', async () => {
     store.due.mockReturnValueOnce([{ id: 'dashboard', workspace: 'team-a', owner: 'owner' }] as never[])
-    access.mockResolvedValueOnce({ owner: false, permissions: ['chatflows:view'] })
+    access.mockResolvedValue({ owner: false, permissions: ['dashflows:view'] })
     await tickDashflows()
     expect(access).toHaveBeenCalledWith('owner', 'team-a')
     expect(execute).not.toHaveBeenCalled()
     expect(store.settle.mock.calls[0][4]).toContain('current team access')
+})
+it('runs the claimed refresh when access is denied before the claim and allowed after it', async () => {
+    store.due.mockReturnValueOnce([{ id: 'dashboard', workspace: 'team-a', owner: 'former', visibility: 'team' }] as never[])
+    store.claim.mockReturnValueOnce({
+        ...claim,
+        owner: 'owner',
+        definition: { harness: 'synthetic-contract', visibility: 'team' }
+    })
+    access.mockImplementation(async (userId: unknown) =>
+        userId === 'former' ? { owner: false, permissions: [] } : { owner: false, permissions: ['chatflows:update'] }
+    )
+    await tickDashflows()
+    expect(store.claim).toHaveBeenCalledWith('dashboard', 'team-a')
+    expect(access).toHaveBeenCalledWith('former', 'team-a')
+    expect(access).toHaveBeenCalledWith('owner', 'team-a')
+    expect(execute).toHaveBeenCalled()
+    expect(store.settle.mock.calls.some((call) => String(call[4] || '').includes('current team access'))).toBe(false)
 })
 it('does not start scheduled work while draining', async () => {
     draining.mockReturnValue(true)
@@ -246,13 +318,197 @@ it('materializes the pinned Harness canvas even if the name remaps before refres
     expect(materialize).toHaveBeenCalled()
     expect(materialize.mock.calls[0][1]).toEqual(pinned)
     expect(execute).toHaveBeenCalled()
-    // Pin check consulted getHarness once; refresh must not re-resolve the remapped name.
-    expect(harnesses.getHarness).toHaveBeenCalledTimes(1)
+    // Execution keeps the pinned canvas. Settlement reloads the current harness and discards a changed identity.
+    expect(harnesses.getHarness).toHaveBeenCalledTimes(2)
+    expect(store.settle).toHaveBeenCalledWith('dashboard', 'team-a', claim, null, expect.stringContaining('Last good snapshot'))
+})
+it('discards an upload refresh when the private dataset changes or disappears before settle', async () => {
+    const datasets = jest.requireActual('./datasets') as { openUpload: (...args: unknown[]) => Promise<unknown> }
+    const spy = jest.spyOn(datasets, 'openUpload')
+    const claimUpload = { owner: 'owner', definition: { harness: 'upload:11111111-1111-4111-8111-111111111111' } }
+    spy.mockResolvedValueOnce({ item: { hash: 'first' } })
+    await expect(sourceChanged('team-a', claimUpload, null, 'first')).resolves.toBe(false)
+    spy.mockResolvedValueOnce({ item: { hash: 'second' } })
+    await expect(sourceChanged('team-a', claimUpload, null, 'first')).resolves.toBe(true)
+    spy.mockRejectedValueOnce(new Error('missing'))
+    await expect(sourceChanged('team-a', claimUpload, null, 'first')).resolves.toBe(true)
+    spy.mockRestore()
+})
+const ordinaryPin = {
+    id: 'sample-pin',
+    name: 'pq_monthly',
+    version: 1,
+    hash: 'pin-hash',
+    statementHash: 'statement-hash',
+    sql: 'SELECT region FROM demo',
+    testedStamp: 'stamp'
+}
+const ordinaryClaim = {
+    ...claim,
+    definition: { harness: 'synthetic-contract', cards: [{ source: 'analyst:0:sample-pin', lookup: { source: 'analyst:0:sample-pin' } }] }
+}
+function ordinaryCanvas(pin: typeof ordinaryPin, binding: Record<string, unknown> = {}) {
+    return {
+        name: 'synthetic-contract',
+        workspaceId: 'team-a',
+        chatflowId: 'harness-canvas-1',
+        specialists: [
+            {
+                name: 'analyst',
+                modules: [
+                    {
+                        nodeName: 'postgreSQLMCP',
+                        nodeId: 'node-1',
+                        credential: 'cred-a',
+                        inputs: { pinnedQueries: [pin], analystRelations: ['public.demo'] },
+                        ...binding
+                    }
+                ]
+            }
+        ]
+    }
+}
+function restoreHarness() {
+    const harnesses = jest.requireMock('../harnesses').default
+    harnesses.getHarness.mockReset()
+    harnesses.getHarness.mockImplementation(async () => ({
+        name: 'synthetic-contract',
+        workspaceId: 'team-a',
+        chatflowId: 'harness-canvas-1'
+    }))
+}
+
+it('discards a same-canvas refresh when an ordinary pin or its credential changes before settle', async () => {
+    const harnesses = jest.requireMock('../harnesses').default
+    const pinned = ordinaryCanvas(ordinaryPin)
+    const saved = claim.definition
+    claim.definition = ordinaryClaim.definition
+    try {
+        harnesses.getHarness
+            .mockResolvedValueOnce(pinned)
+            .mockResolvedValue(ordinaryCanvas({ ...ordinaryPin, sql: 'SELECT other FROM demo', statementHash: 'next' }))
+        await refreshDashboard('dashboard', 'team-a')
+        expect(materialize.mock.calls[0][1]).toEqual(pinned)
+        expect(store.settle).toHaveBeenCalledWith('dashboard', 'team-a', claim, null, expect.stringContaining('Last good snapshot'))
+        store.settle.mockClear()
+        materialize.mockClear()
+        harnesses.getHarness.mockResolvedValueOnce(pinned).mockResolvedValue(ordinaryCanvas(ordinaryPin, { credential: 'cred-b' }))
+        await refreshDashboard('dashboard', 'team-a')
+        expect(materialize.mock.calls[0][1]).toEqual(pinned)
+        expect(store.settle).toHaveBeenCalledWith('dashboard', 'team-a', claim, null, expect.stringContaining('Last good snapshot'))
+        store.settle.mockClear()
+        materialize.mockClear()
+        harnesses.getHarness
+            .mockResolvedValueOnce(pinned)
+            .mockResolvedValue(ordinaryCanvas(ordinaryPin, { nodeData: { credential: 'cred-b' } }))
+        await refreshDashboard('dashboard', 'team-a')
+        expect(store.settle).toHaveBeenCalledWith('dashboard', 'team-a', claim, null, expect.stringContaining('Last good snapshot'))
+        store.settle.mockClear()
+        harnesses.getHarness.mockResolvedValue(pinned)
+        await expect(sourceChanged('team-a', ordinaryClaim, pinned)).resolves.toBe(false)
+        harnesses.getHarness.mockRejectedValueOnce(new Error('harness unreadable'))
+        await expect(sourceChanged('team-a', ordinaryClaim, pinned)).resolves.toBe(true)
+    } finally {
+        claim.definition = saved
+        restoreHarness()
+    }
+})
+it.each(['ordinary', 'dataset'])(
+    'keeps the previous snapshot when an %s source credential rotates, is edited, or disappears',
+    async (kind) => {
+        const harnesses = jest.requireMock('../harnesses').default
+        const dataset = kind === 'dataset'
+        const sourcePin = dataset ? { ...ordinaryPin, id: 'ds_abc_v1' } : ordinaryPin
+        const pinned = dataset
+            ? {
+                  ...ordinaryCanvas(sourcePin),
+                  specialists: [
+                      {
+                          name: 'dataset_ds_abc_v1',
+                          dashboardDataset: true,
+                          modules: [
+                              {
+                                  nodeName: 'postgreSQLMCP',
+                                  nodeId: 'node-1',
+                                  credential: 'cred-a',
+                                  inputs: { pinnedQueries: [sourcePin] }
+                              }
+                          ]
+                      }
+                  ]
+              }
+            : ordinaryCanvas(ordinaryPin)
+        const saved = claim.definition
+        claim.definition = {
+            harness: 'synthetic-contract',
+            cards: [{ source: dataset ? 'dataset_ds_abc_v1:0:ds_abc_v1' : 'analyst:0:sample-pin' }]
+        }
+        const kept = { id: 'kept', refreshedAt: '2026-01-01T00:00:00.000Z' }
+        store.settle.mockImplementation((...args: unknown[]) => ({ snapshot: (args[3] as { id: string } | null) || kept }))
+        const phases = [
+            ['2026-02-02T00:00:00.000Z', 'rotate'],
+            ['2026-03-03T00:00:00.000Z', 'edit'],
+            ['missing', 'delete']
+        ] as const
+        try {
+            harnesses.getHarness.mockResolvedValue(pinned)
+            for (const [mark] of phases) {
+                let reads = 0
+                credentialRows.stamp = async (ids: string[]) => {
+                    reads += 1
+                    const stamp = reads > 2 ? mark : '2026-01-01T00:00:00.000Z'
+                    return ids
+                        .map((id) => `${id}@${stamp}`)
+                        .sort()
+                        .join(',')
+                }
+                store.settle.mockClear()
+                materialize.mockClear()
+                const result = await refreshDashboard('dashboard', 'team-a')
+                expect(materialize).toHaveBeenCalled()
+                expect(result.snapshot).toEqual(kept)
+                expect(store.settle).toHaveBeenCalledWith('dashboard', 'team-a', claim, null, expect.stringContaining('Last good snapshot'))
+            }
+        } finally {
+            claim.definition = saved
+            store.settle.mockImplementation((..._args: unknown[]) => ({ snapshot: { id: 'new' } }))
+            restoreHarness()
+        }
+    }
+)
+it('discards a settled refresh when the harness is orphaned after execution starts', async () => {
+    const harnesses = jest.requireMock('../harnesses').default
+    const pinned = { name: 'synthetic-contract', workspaceId: 'team-a', chatflowId: 'harness-canvas-1' }
+    harnesses.getHarness.mockResolvedValueOnce(pinned).mockResolvedValue({ ...pinned, orphaned: true })
+    await refreshDashboard('dashboard', 'team-a')
+    expect(materialize.mock.calls[0][1]).toEqual(pinned)
+    expect(store.settle).toHaveBeenCalledWith('dashboard', 'team-a', claim, null, expect.stringContaining('Last good snapshot'))
 })
 
 // Runs the refresh against the real tool bridge in a child Node process (see index.cancel-bridge.child.mjs), once per
 // store: switch off (SQLite store, synchronous check behind an async method) and switch on (application-database store,
 // awaited query).
+const credentialRefresh = (mode: string) => {
+    const child = path.join(__dirname, 'index.credential-refresh.child.mjs')
+    const result = spawnSync(process.execPath, [child, mode], { encoding: 'utf8', env: process.env })
+    if (result.status !== 0) throw new Error(`child exited ${result.status}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`)
+    return JSON.parse(result.stdout.trim().split('\n').pop() as string)
+}
+it.each(['sqlite', 'postgres'])(
+    'keeps the saved snapshot and its refresh time when a credential rotates or disappears, %s store',
+    (mode) => {
+        const outcome = credentialRefresh(mode)
+        if (outcome.skipped) {
+            if (process.env.CUTTLELY_TEST_PG_REQUIRED === '1') throw new Error(outcome.reason)
+            return
+        }
+        for (const name of ['rotate', 'delete'] as const) {
+            expect(outcome[name].snapshotId).toBe('kept')
+            expect(outcome[name].refreshedAt).toBe('2026-01-01T00:00:00.000Z')
+        }
+    }
+)
+
 const refreshThroughBridge = (mode: string, scenario: string) => {
     const child = path.join(__dirname, 'index.cancel-bridge.child.mjs')
     const result = spawnSync(process.execPath, [child, mode, scenario], { encoding: 'utf8', env: process.env })
