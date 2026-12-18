@@ -92,6 +92,40 @@ test('new Harness can compose roles, write instructions and wire approved models
     await expect(run(value, approved(), { ...mockShell, deployed: true })).rejects.toThrow()
 })
 
+test('editable instructions reject base64 data URIs with a linear-time check', async () => {
+    const value = file('harness')
+    value.nodes[2].data.inputs.specialistName = 'finance'
+    value.nodes[2].data.inputs.instructions = 'Explain the calculations.'
+    await expect(run(value, approved())).resolves.toEqual(value)
+
+    for (const instructions of ['data:image/png;base64,iVBORw0KGgo=', 'data:text/plain;p=a:b;base64,AAAA', 'DATA:IMAGE/PNG;BASE64,AAAA']) {
+        const copy = structuredClone(value)
+        copy.nodes[2].data.inputs.instructions = instructions
+        await expect(run(copy, approved())).rejects.toThrow()
+    }
+
+    const separated = 'data:text/plain,hello;base64,'
+    const allowed = structuredClone(value)
+    allowed.nodes[2].data.inputs.instructions = separated
+    await expect(run(allowed, approved())).resolves.toEqual(allowed)
+
+    // A pure 'data:' repeat has no comma and no ';base64,', so it is allowed. The same input
+    // with ';base64,' appended is rejected. Both checks must finish quickly on a 200 KB input.
+    const longOk = 'data:'.repeat(40000)
+    const timedOk = structuredClone(value)
+    timedOk.nodes[2].data.inputs.instructions = longOk
+    const t0 = performance.now()
+    await expect(run(timedOk, approved())).resolves.toEqual(timedOk)
+    expect(performance.now() - t0).toBeLessThan(1000)
+
+    const longDeny = longOk + ';base64,'
+    const timedDeny = structuredClone(value)
+    timedDeny.nodes[2].data.inputs.instructions = longDeny
+    const t1 = performance.now()
+    await expect(run(timedDeny, approved())).rejects.toThrow()
+    expect(performance.now() - t1).toBeLessThan(1000)
+})
+
 test('profile examples omit operator inputs and bind only the approved settings on creation and subsequent checks', async () => {
     const nodes = file('chatflow').nodes
     const privateHost = 'https://internal-model.invalid'
