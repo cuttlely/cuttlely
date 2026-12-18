@@ -80,6 +80,44 @@ function composition(data: Row, card: Row) {
     return { rewritable, mutable, protectedInputs }
 }
 
+// Same match as the former data-URI base64 branch (data: then non-commas then ;base64,),
+// with a single forward scan so each index advances at most once (O(N)). Case-insensitive
+// ASCII compare; a comma ends the current candidate without matching.
+function hasDataUriBase64(text: string): boolean {
+    const n = text.length
+    for (let i = 0; i < n; ) {
+        if (
+            i + 5 <= n &&
+            (text.charCodeAt(i) | 32) === 100 &&
+            (text.charCodeAt(i + 1) | 32) === 97 &&
+            (text.charCodeAt(i + 2) | 32) === 116 &&
+            (text.charCodeAt(i + 3) | 32) === 97 &&
+            text.charCodeAt(i + 4) === 58
+        ) {
+            i += 5
+            while (i < n) {
+                if (text.charCodeAt(i) === 44) break
+                if (
+                    i + 8 <= n &&
+                    text.charCodeAt(i) === 59 &&
+                    (text.charCodeAt(i + 1) | 32) === 98 &&
+                    (text.charCodeAt(i + 2) | 32) === 97 &&
+                    (text.charCodeAt(i + 3) | 32) === 115 &&
+                    (text.charCodeAt(i + 4) | 32) === 101 &&
+                    (text.charCodeAt(i + 5) | 32) === 54 &&
+                    (text.charCodeAt(i + 6) | 32) === 52 &&
+                    text.charCodeAt(i + 7) === 44
+                )
+                    return true
+                i++
+            }
+            continue
+        }
+        i++
+    }
+    return false
+}
+
 function authority(data: Row, card: Row, live: Row[], initial: boolean) {
     const { rewritable, mutable, protectedInputs } = composition(data, card)
 
@@ -87,7 +125,8 @@ function authority(data: Row, card: Row, live: Row[], initial: boolean) {
         const value = data.inputs[key]
         if (!nonempty(value)) continue
         if (key !== 'playbooks' && typeof value !== 'string') invalid()
-        if (/\{\{|\$vars\b|file-storage::|data:[^,]*;base64,/i.test(JSON.stringify(value))) denied()
+        const text = JSON.stringify(value)
+        if (/\{\{|\$vars\b|file-storage::/i.test(text) || hasDataUriBase64(text)) denied()
     }
     // Permit rewiring at composition points. A resource node's own upstream connections
     // are part of its grant, so credentials cannot be paired with a different upstream.
