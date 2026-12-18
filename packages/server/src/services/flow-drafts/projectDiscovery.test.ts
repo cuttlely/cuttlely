@@ -225,6 +225,36 @@ test('changed SQL, settings, duplicate or unsigned pins cannot retain an approva
     expect(() => pins('[null]')).toThrow()
 })
 
+test('pins reject duplicate object keys and keep nested and escaped string cases', () => {
+    expect(() => pins('[{"id":"a","id":"b"}]')).toThrow()
+    expect(() => pins('[{"id":"source","i\\u0064":"second"}]')).toThrow()
+    expect(() => pins('[{"id":"a","x":{"k":1,"k":2},"name":"pq_a"}]')).toThrow()
+
+    expect(pins('[{"id":"a","name":"pq_a"},{"id":"b","name":"pq_b"}]')).toEqual([
+        { id: 'a', name: 'pq_a' },
+        { id: 'b', name: 'pq_b' }
+    ])
+    expect(pins('[{"id":"a","x":{"k":1},"y":{"k":2},"name":"pq_a"}]')).toEqual([{ id: 'a', x: { k: 1 }, y: { k: 2 }, name: 'pq_a' }])
+    const withEscapes = JSON.stringify([{ id: 'a', sql: 'say "id": 1 and {"id": 2}', name: 'pq_a' }])
+    expect(pins(withEscapes)).toEqual([{ id: 'a', sql: 'say "id": 1 and {"id": 2}', name: 'pq_a' }])
+    expect(pins('[{"id":"a","sql":"backslash \\\\","name":"pq_a"}]')).toEqual([{ id: 'a', sql: 'backslash \\', name: 'pq_a' }])
+    expect(pins('[{"id":"a" , "name" : "pq_a"}]')).toEqual([{ id: 'a', name: 'pq_a' }])
+})
+
+test('pins duplicate-key scan stays linear on large valid input', () => {
+    const big = 'x'.repeat(1_000_000)
+    const payload = JSON.stringify([{ id: 'a', name: 'pq_a', sql: big }])
+    const started = performance.now()
+    expect(pins(payload)).toEqual([{ id: 'a', name: 'pq_a', sql: big }])
+    expect(performance.now() - started).toBeLessThan(1000)
+
+    const many = Array.from({ length: 5000 }, (_, i) => ({ id: `id_${i}`, name: `pq_${i}` }))
+    const arrayPayload = JSON.stringify(many)
+    const arrayStarted = performance.now()
+    expect(pins(arrayPayload)).toEqual(many)
+    expect(performance.now() - arrayStarted).toBeLessThan(1000)
+})
+
 test('the background checker retains only its original grant after Express clears request params', async () => {
     const req = request()
     ;(req as any).context.routeAdmission.operation = 'project:check'
