@@ -15,26 +15,62 @@ export function changedSource(): never {
     throw error
 }
 
+// Same duplicate-key and nesting rules as the former regex tokenizer, with a single
+// forward scan so each index advances at most once (O(N)). No regex.
+function rejectDuplicateKeys(text: string): void {
+    const levels: Set<string>[] = []
+    const n = text.length
+    for (let i = 0; i < n; ) {
+        const c = text.charCodeAt(i)
+        if (c === 34) {
+            const start = i
+            i++
+            while (i < n) {
+                const ch = text.charCodeAt(i)
+                if (ch === 92) {
+                    i += 2
+                    continue
+                }
+                if (ch === 34) break
+                i++
+            }
+            const quoted = text.slice(start, i + 1)
+            i++
+            while (i < n) {
+                const w = text.charCodeAt(i)
+                if (w === 32 || w === 9 || w === 10 || w === 13) i++
+                else break
+            }
+            if (i < n && text.charCodeAt(i) === 58) {
+                const field = JSON.parse(quoted)
+                const keys = levels.at(-1)!
+                if (keys.has(field)) changedSource()
+                keys.add(field)
+            }
+            continue
+        }
+        if (c === 123 || c === 91) {
+            if (levels.length >= 40) changedSource()
+            levels.push(new Set())
+            i++
+            continue
+        }
+        if (c === 125 || c === 93) {
+            levels.pop()
+            i++
+            continue
+        }
+        i++
+    }
+}
+
 export function pins(value: unknown): SavedQuery[] {
     if (value == null || (typeof value === 'string' && !value.trim())) return []
     if (typeof value === 'string') {
         try {
             const parsed = JSON.parse(value)
             // Encoded query arrays have their own JSON boundary. Never normalize ambiguous keys.
-            const levels: Set<string>[] = []
-            for (const [part, key] of value.matchAll(/("(?:[^"\\]|\\.)*")(\s*:)?|[{}[\]]/g)) {
-                if (key) {
-                    if (part.endsWith(':')) {
-                        const field = JSON.parse(key)
-                        const keys = levels.at(-1)!
-                        if (keys.has(field)) changedSource()
-                        keys.add(field)
-                    }
-                } else if (part === '{' || part === '[') {
-                    if (levels.length >= 40) changedSource()
-                    levels.push(new Set())
-                } else levels.pop()
-            }
+            rejectDuplicateKeys(value)
             value = parsed
         } catch {
             changedSource()

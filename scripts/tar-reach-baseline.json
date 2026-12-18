@@ -2,11 +2,11 @@
     "onlyBuiltDependencies": ["faiss-node", "sqlite3"],
     "tarConsumers": ["@mapbox/node-pre-gyp", "cmake-js", "node-gyp", "sqlite3"],
     "allowedParents": {
-        "@mapbox/node-pre-gyp": ["canvas", "grpc-tools"],
+        "@mapbox/node-pre-gyp": ["canvas"],
         "cmake-js": ["couchbase"]
     },
     "rebuildAllowed": ["sqlite3", "faiss-node"],
-    "mustStayIgnoredBuilds": ["canvas", "grpc-tools", "couchbase"],
+    "mustStayIgnoredBuilds": ["canvas", "couchbase"],
     "allowedBuilderInstallScripts": {
         "faiss-node@0.5.1": "prebuild-install --runtime napi --verbose || (git clone -b v1.7.4 --depth 1 https://github.com/facebookresearch/faiss.git deps/faiss && npm i cmake-js && npm run build)",
         "sqlite3@6.0.1": "prebuild-install -r napi || node-gyp rebuild"
