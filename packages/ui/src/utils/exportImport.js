@@ -1,4 +1,5 @@
 import { getErrorMessage } from './errorHandler'
+import { credentialById, replaceCredentialIds } from './credentialMarks'
 import { generateExportFlowData } from './genericHelper'
 
 function rethrowExport(error, prefix) {
@@ -54,16 +55,30 @@ const sanitizeVariable = (Variable) => {
     }
 }
 
-const sanitizeAssistant = (Assistant) => {
+const sanitizeAssistant = (Assistant, credentials) => {
     try {
+        const named = Array.isArray(credentials) ? credentialById(credentials) : null
         return Assistant.map((assistant) => {
-            return {
+            if (!named) {
+                return {
+                    id: assistant.id,
+                    details: assistant.details,
+                    credential: assistant.credential,
+                    iconSrc: assistant.iconSrc,
+                    type: assistant.type
+                }
+            }
+            const row = {
                 id: assistant.id,
                 details: assistant.details,
-                credential: assistant.credential,
                 iconSrc: assistant.iconSrc,
                 type: assistant.type
             }
+            if (Object.prototype.hasOwnProperty.call(assistant, 'credential')) row.credential = assistant.credential
+            for (const key of Object.keys(assistant)) {
+                if (key.endsWith('_CREDENTIAL_ID')) row[key] = assistant[key]
+            }
+            return replaceCredentialIds(row, named)
         })
     } catch (error) {
         throw new Error(`exportImport.sanitizeAssistant ${getErrorMessage(error)}`)
@@ -115,9 +130,9 @@ export const exportData = (exportAllData, knownNodeNames, credentials) => {
             AgentFlow: sanitizeChatflow(exportAllData.AgentFlow, knownNodeNames, credentials),
             AgentFlowV2: sanitizeChatflow(exportAllData.AgentFlowV2, knownNodeNames, credentials),
             AssistantFlow: sanitizeChatflow(exportAllData.AssistantFlow, knownNodeNames, credentials),
-            AssistantCustom: sanitizeAssistant(exportAllData.AssistantCustom),
-            AssistantOpenAI: sanitizeAssistant(exportAllData.AssistantOpenAI),
-            AssistantAzure: sanitizeAssistant(exportAllData.AssistantAzure),
+            AssistantCustom: sanitizeAssistant(exportAllData.AssistantCustom, credentials),
+            AssistantOpenAI: sanitizeAssistant(exportAllData.AssistantOpenAI, credentials),
+            AssistantAzure: sanitizeAssistant(exportAllData.AssistantAzure, credentials),
             ChatFlow: sanitizeChatflow(exportAllData.ChatFlow, knownNodeNames, credentials),
             ChatMessage: exportAllData.ChatMessage,
             ChatMessageFeedback: exportAllData.ChatMessageFeedback,

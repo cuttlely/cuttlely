@@ -6,6 +6,7 @@ import { flowNeedsCredentialList, runCredentialExport } from './credentialMarks'
 export { flowNeedsCredentialList, runCredentialExport }
 
 const BUNDLE_FLOW_KEYS = ['AgentFlow', 'AgentFlowV2', 'AssistantFlow', 'ChatFlow']
+const ASSISTANT_BUNDLE_KEYS = ['AssistantCustom', 'AssistantOpenAI', 'AssistantAzure']
 
 export function bundleNeedsCredentialList(bundle) {
     for (const row of bundleFlowRows(bundle)) {
@@ -15,6 +16,11 @@ export function bundleNeedsCredentialList(bundle) {
         } catch {
             // A flow the server cannot parse is reported by the import.
         }
+    }
+    if (!bundle || typeof bundle !== 'object') return false
+    for (const key of ASSISTANT_BUNDLE_KEYS) {
+        if (!Array.isArray(bundle[key])) continue
+        if (bundle[key].some((assistant) => flowNeedsCredentialList(assistant))) return true
     }
     return false
 }
@@ -40,7 +46,7 @@ async function readCredentialList() {
 }
 
 export async function guardCredentialExport(needsList, produce, load) {
-    const credentials = needsList ? await credentialsForExport(load) : undefined
+    const credentials = needsList ? await credentialsForExport(load) : []
     return runCredentialExport(() => produce(credentials))
 }
 

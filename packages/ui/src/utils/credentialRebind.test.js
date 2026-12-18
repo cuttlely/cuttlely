@@ -8,6 +8,7 @@ import {
     credentialsForExport,
     exportErrorMessage,
     exportFailureMessage,
+    bundleNeedsCredentialList,
     guardCredentialExport,
     rebindCredentialBundle,
     rebindFlowCredentials,
@@ -724,4 +725,147 @@ describe('credential export and import', () => {
         expect(credentialRebindError(rebound)).toBe('')
         expect(rebound.flow.nodes[0].data.inputs.modelName).toBe('gpt-5.6-luna')
     })
+
+    it('keeps a credential mark when the flow has no credential id to look up', async () => {
+        const mark = { $credential: { name: 'Bakery model', credentialName: 'openAIApi' } }
+        const saved = {
+            nodes: [
+                {
+                    id: 'chatOpenAI_0',
+                    data: {
+                        id: 'chatOpenAI_0',
+                        label: 'Model',
+                        name: 'chatOpenAI',
+                        type: 'ChatOpenAI',
+                        credential: mark,
+                        inputParams: [{ name: 'modelName', type: 'string' }],
+                        inputAnchors: [],
+                        inputs: { modelName: 'gpt-5.6-luna' },
+                        outputAnchors: [],
+                        outputs: {},
+                        selected: false
+                    }
+                }
+            ],
+            edges: []
+        }
+        expect(flowNeedsCredentialList(saved)).toBe(false)
+        let fetched = false
+        const exported = await guardCredentialExport(
+            flowNeedsCredentialList(saved),
+            (credentials) => {
+                expect(credentials).toEqual([])
+                return generateExportFlowData(JSON.parse(JSON.stringify(saved)), ['chatOpenAI'], credentials)
+            },
+            async () => {
+                fetched = true
+                return { data: credentials }
+            }
+        )
+        expect(fetched).toBe(false)
+        expect(exported.count).toBe(0)
+        expect(exported.notice).toBe('')
+        expect(exported.result.nodes[0].data.credential).toEqual(mark)
+        expect(exported.result.nodes[0].data.inputs.modelName).toBe('gpt-5.6-luna')
+    })
+
+    it('names assistant credentials in Export All and refuses when the list does not load', async () => {
+        const legacyKey = legacyCredentialIdKey()
+        const missing = 'missing-assistant-credential'
+        const blankName = 'blank-name-assistant-credential'
+        const list = [
+            { id: SOURCE_ID, name: 'Bakery model', credentialName: 'openAIApi' },
+            { id: blankName, name: '   ', credentialName: 'openAIApi' }
+        ]
+        const bundle = emptyExportBundle({
+            AssistantCustom: [{ id: 'c1', details: 'custom notes', credential: SOURCE_ID, iconSrc: 'icon', type: 'CUSTOM' }],
+            AssistantOpenAI: [{ id: 'o1', details: 'openai notes', credential: missing, iconSrc: 'icon', type: 'OPENAI' }],
+            AssistantAzure: [{ id: 'z1', details: 'azure notes', credential: blankName, iconSrc: 'icon', type: 'AZURE' }]
+        })
+        expect(bundleNeedsCredentialList(bundle)).toBe(true)
+        const exported = await guardCredentialExport(
+            bundleNeedsCredentialList(bundle),
+            (credentials) => exportData(bundle, [], credentials),
+            async () => ({ data: list })
+        )
+        expect(exported.count).toBe(2)
+        expect(exported.notice).toBe('2 credentials were left empty. Pick them again after import.')
+        expect(exported.result.AssistantCustom[0].credential).toEqual({
+            $credential: { name: 'Bakery model', credentialName: 'openAIApi' }
+        })
+        expect(exported.result.AssistantCustom[0].details).toBe('custom notes')
+        expect(exported.result.AssistantOpenAI[0].credential).toBe('')
+        expect(exported.result.AssistantOpenAI[0].details).toBe('openai notes')
+        expect(exported.result.AssistantAzure[0].credential).toBe('')
+        expect(exported.result.AssistantAzure[0].details).toBe('azure notes')
+        const text = JSON.stringify(exported.result)
+        expect(text).not.toContain(SOURCE_ID)
+        expect(text).not.toContain(missing)
+        expect(text).not.toContain(blankName)
+        expect(text).not.toContain(legacyKey)
+
+        const legacyOnly = emptyExportBundle({
+            AssistantCustom: [{ id: 'c2', details: 'legacy only', [legacyKey]: missing, iconSrc: 'icon', type: 'CUSTOM' }]
+        })
+        expect(bundleNeedsCredentialList(legacyOnly)).toBe(true)
+        const legacyExport = await guardCredentialExport(
+            bundleNeedsCredentialList(legacyOnly),
+            (credentials) => exportData(legacyOnly, [], credentials),
+            async () => ({ data: [] })
+        )
+        expect(legacyExport.result.AssistantCustom[0].credential).toBe('')
+        expect(legacyExport.result.AssistantCustom[0].details).toBe('legacy only')
+        expect(Object.prototype.hasOwnProperty.call(legacyExport.result.AssistantCustom[0], legacyKey)).toBe(false)
+        expect(JSON.stringify(legacyExport.result)).not.toContain(missing)
+        expect(JSON.stringify(legacyExport.result)).not.toContain(legacyKey)
+        expect(legacyExport.count).toBe(1)
+
+        let produced = false
+        await expect(
+            guardCredentialExport(
+                bundleNeedsCredentialList(bundle),
+                () => {
+                    produced = true
+                    return {}
+                },
+                async () => {
+                    throw new Error('denied')
+                }
+            )
+        ).rejects.toThrow('The credential list did not load.')
+        expect(produced).toBe(false)
+        produced = false
+        await expect(
+            guardCredentialExport(
+                bundleNeedsCredentialList(bundle),
+                () => {
+                    produced = true
+                    return {}
+                },
+                async () => ({ data: { denied: true } })
+            )
+        ).rejects.toThrow('The credential list did not load.')
+        expect(produced).toBe(false)
+    })
 })
+
+function emptyExportBundle(extra = {}) {
+    return {
+        AgentFlow: [],
+        AgentFlowV2: [],
+        AssistantFlow: [],
+        AssistantCustom: [],
+        AssistantOpenAI: [],
+        AssistantAzure: [],
+        ChatFlow: [],
+        ChatMessage: [],
+        ChatMessageFeedback: [],
+        CustomTemplate: [],
+        DocumentStore: [],
+        DocumentStoreFileChunk: [],
+        Execution: [],
+        Tool: [],
+        Variable: [],
+        ...extra
+    }
+}
