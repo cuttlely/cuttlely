@@ -52,7 +52,7 @@ services:
       region: oregon
       plan: 2c-4g
       image:
-          url: ghcr.io/cuttlely/cuttlely:2.5.1
+          url: ghcr.io/cuttlely/cuttlely:ci-navi-2c41c21b
       # Image-backed services require an explicit deploy; moving a tag does not deploy it.
       autoDeployTrigger: 'off'
       # Application liveness keeps UI traffic available during agent runtime recovery.
