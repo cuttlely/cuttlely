@@ -154,7 +154,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                lane: [analyst, runtime, scripts, unit, recovery]
+                lane: [analyst, runtime, scripts, unit, ui, recovery]
         env:
             SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
             PUPPETEER_SKIP_DOWNLOAD: true
@@ -414,8 +414,6 @@ jobs:
                   PGPASSWORD: postgres
                   CUTTLELY_TEST_PG_REQUIRED: '1'
               run: pnpm etl:check
-            - name: User Management UI regressions
-              run: pnpm --filter @cuttlely/ui test --runInBand src/views/users
             - run: pnpm test:coverage
               env:
                   CUTTLELY_TEST_LEGACY_RUNTIME: '1'
