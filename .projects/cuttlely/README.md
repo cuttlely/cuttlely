@@ -1,6 +1,6 @@
 # Cuttlely project notes
 
-Source version for this checkout is 2.5.2.
+Source version for this checkout is 2.5.3.
 
 ## First five minutes
 

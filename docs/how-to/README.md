@@ -2,6 +2,10 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
+## New in 2.5.3
+
+[Protect a public Dashflow link with a password](./dashflows.md#public-dashboard-links) and page through source tables 100 rows at a time.
+
 ## New in 2.5.2
 
 [Review missing GitHub files](./versioning.md#review-missing-github-files) and resume copying published versions.
