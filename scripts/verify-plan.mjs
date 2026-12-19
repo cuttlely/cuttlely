@@ -25,12 +25,12 @@ const groups = {
         'unit',
         'eval-routes',
         'chat-widget',
-        'server-settings-ui',
         'identity-migration',
         'identity-entity-smoke',
         'workspace-scope-isolation',
         'canvas-actions'
     ],
+    ui: ['ui-unit'],
     recovery: ['native-source', 'native-recovery', 'upgrade', 'storage-recovery', 'safeboot']
 }
 export const lanes = Object.keys(groups)

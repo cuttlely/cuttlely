@@ -12,7 +12,10 @@ import MainLayout from './index'
 
 jest.mock('@/store/constant', () => ({ drawerWidth: 260, headerHeight: 80 }))
 jest.mock('@/views/authentication/RecoveryWarningBanner', () => () => null)
-jest.mock('@/views/workspace-ui/navigation', () => ({ activeArea: () => undefined }))
+jest.mock('@/views/workspace-ui/navigation', () => ({
+    ...jest.requireActual('@/views/workspace-ui/navigation'),
+    activeArea: () => undefined
+}))
 jest.mock(
     './Sidebar',
     () =>

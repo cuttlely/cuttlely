@@ -285,42 +285,11 @@ export const STEPS = [
         env: { CI: 'true', CUTTLELY_TEST_LEGACY_RUNTIME: '1' }
     },
     {
-        // Server settings page logic (packages/ui/src/views/serversettings/model.js).
-        name: 'server-settings-ui',
+        name: 'ui-unit',
         fast: true,
         command: 'pnpm',
-        args: [
-            '--dir',
-            'packages/ui',
-            'exec',
-            'jest',
-            '--watchAll=false',
-            'src/views/versionsettings',
-            'src/views/serversettings',
-            'src/views/serversetup',
-            'src/views/apikey',
-            'src/views/users',
-            'src/layout/MainLayout/Sidebar/MenuList/activeRoute.test.js',
-            'src/views/evaluations/evaluationFlows.test.js',
-            'src/views/canvas/cardActions.test.js',
-            'src/utils/cardAccent.test.js',
-            'src/views/marketplaces/templatePreview.test.js',
-            'src/views/roles/rolePermissions.test.js',
-            'src/views/docstore/chunkPermissions.test.js',
-            'src/views/canvas/canvasSavePermission.test.js',
-            'src/views/marketplaces/templateUsePermission.test.js',
-            'src/utils/migrationScan.test.js',
-            'src/utils/normalizeCanvasFlow.test.js',
-            'src/ui-component/flow/migrationWizard.test.js',
-            'src/utils/publishCheck.test.js',
-            'src/utils/promote.test.js',
-            'src/utils/itWorked.test.js',
-            'src/views/promote/PromoteViews.test.js',
-            'src/views/usage/query.test.js',
-            'src/views/usage/route.test.js',
-            'src/views/usage/UsagePage.test.js'
-        ],
-        env: { CI: 'true' }
+        args: ['--dir', 'packages/ui', 'exec', 'jest', '--ci', '--watchAll=false'],
+        env: { CI: 'true', CUTTLELY_TEST_LEGACY_RUNTIME: '1', NODE_OPTIONS: '--max-old-space-size=4096' }
     },
     {
         name: 'native-recovery',
@@ -479,6 +448,10 @@ export function unitJestArgs() {
     return ['--dir', 'packages/server', 'exec', 'jest', '--watchAll=false', '--forceExit', `--maxWorkers=${jestMaxWorkers()}`]
 }
 
+export function uiJestArgs() {
+    return ['--dir', 'packages/ui', 'exec', 'jest', '--ci', '--watchAll=false', `--maxWorkers=${jestMaxWorkers()}`]
+}
+
 // Coverage forced off. The test file skips its time assertion when Jest instruments sources.
 export function nodeLoadBudgetJestArgs() {
     return [
@@ -590,7 +563,7 @@ function parseArgs(argv) {
             console.log('pnpm verify [--fast] [--skip <step>] | --quick | --shard <lane>')
             console.log(`steps: ${STEPS.map((step) => step.name).join(', ')}`)
             console.log(
-                '--fast runs lint, boundaries, typecheck, verify-test, eval-routes, harness-queue-trace, website-docs, chat-widget, versioning, version-consistency, harness-langsmith, native-source, unit, server-settings-ui, media-size, handoff-test, render-blueprint, and identity-migration'
+                '--fast runs lint, boundaries, typecheck, verify-test, eval-routes, harness-queue-trace, website-docs, chat-widget, versioning, version-consistency, harness-langsmith, native-source, unit, ui-unit, media-size, handoff-test, render-blueprint, and identity-migration'
             )
             console.log('--quick runs the pre-push checks without a build. --shard is for isolated CI jobs.')
             console.log('--fast skips the build step, so it needs a prior pnpm build.')
@@ -738,6 +711,23 @@ function runStep(step) {
         const durationMs = Date.now() - started
         const status = load.status === 0 ? 'pass' : 'fail'
         if (load.error) console.error(load.error.message)
+        console.log(`<== ${step.name} ${status} ${formatDuration(durationMs)}`)
+        return { name: step.name, status, durationMs }
+    }
+    if (step.name === 'ui-unit') {
+        let uiArgs
+        try {
+            uiArgs = uiJestArgs()
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error)
+            console.error(message)
+            return { name: step.name, status: 'fail', durationMs: Date.now() - started }
+        }
+        console.log(`jest maxWorkers=${jestMaxWorkers()}`)
+        const result = runCommand('pnpm', uiArgs, step.env)
+        const durationMs = Date.now() - started
+        const status = result.status === 0 ? 'pass' : 'fail'
+        if (result.error) console.error(result.error.message)
         console.log(`<== ${step.name} ${status} ${formatDuration(durationMs)}`)
         return { name: step.name, status, durationMs }
     }
