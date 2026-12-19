@@ -4,13 +4,29 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.5.3] - 2026-12-19
+
+### Added
+
+-   Public Dashflow links can require a password. The publisher sets, changes or removes the password when sharing. A visitor enters the password on an unlock screen, and a locked link returns no snapshot, cards or rows. After unlocking, the visitor sees the full published snapshot. Repeated wrong passwords from the same visitor are slowed down for a while. Existing public links without a password keep working as before. No migration is required. (#803)
+
 ### Changed
 
+-   Source tables on Dashflow cards and in the evidence panel show 100 rows per page in a scrollable area with a sticky header. Use **Previous** and **Next** to move through the pages, or choose 25, 50, 100 or 250 rows per page. Sorting or filtering returns to the first page. (#803)
 -   Deleting an agent team from the list asks you to type the harness name. Delete stays off until that name matches. Leading and trailing spaces are ignored, and capitals matter.
+-   CI checks that `npx cuttlely@latest` starts, stops and starts again, keeping its data and owner sign-in across the restart. (#801)
 
 ### Fixed
 
 -   Export saves a flow when a credential id is not on this server. The slot is left empty, the id is left out of the file, and a notice counts how many credentials must be picked again after import. A credential list that does not load still stops the export. (#778)
+
+### Security
+
+-   The web UI's chart library `echarts` moves to 6.1.0, which fixes a cross-site scripting issue in earlier versions ([GHSA-fgmj-fm8m-jvvx](https://github.com/advisories/GHSA-fgmj-fm8m-jvvx)). (#786)
+-   The web UI build tool `vite` moves to 6.4.6, which includes the fix for a development-server advisory ([GHSA-p4f5-76q4-ffq7](https://github.com/advisories/GHSA-p4f5-76q4-ffq7)). (#782)
+-   `css-what` moves to 8.1.0 in the components package and the website build, which fixes regular expression denial of service issues in earlier versions ([GHSA-52r6-5r7r-w935](https://github.com/advisories/GHSA-52r6-5r7r-w935), [GHSA-c7x9-342x-7j2w](https://github.com/advisories/GHSA-c7x9-342x-7j2w), [GHSA-j666-8585-c6j3](https://github.com/advisories/GHSA-j666-8585-c6j3)). (#799, #800, #798)
+-   The `minimatch` versions used by the test tooling move to 11.0.8 or later, which fixes regular expression denial of service issues ([GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249), [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4)). (#793)
+-   Project draft checks for base64 data URIs and duplicate JSON keys now scan input in linear time, so crafted input cannot slow them down. (#783, #785)
 
 ## [2.5.2] - 2026-12-17
 
@@ -1551,7 +1567,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.5.2...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.5.3...HEAD
+[2.5.3]: https://github.com/cuttlely/cuttlely/compare/v2.5.2...v2.5.3
 [2.5.2]: https://github.com/cuttlely/cuttlely/compare/v2.5.1...v2.5.2
 [2.5.1]: https://github.com/cuttlely/cuttlely/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/cuttlely/cuttlely/compare/v2.4.0...v2.5.0

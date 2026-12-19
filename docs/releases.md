@@ -1,5 +1,7 @@
 # Releases and support
 
+Version **2.5.3** adds optional password protection for [public Dashflow links](./how-to/dashflows.md#public-dashboard-links) and pages source tables 100 rows at a time. [Upgrade checks](./upgrading.md#upgrading-to-253).
+
 Version **2.5.2** adds [review and recovery for missing GitHub copies](./how-to/versioning.md#review-missing-github-files). [Upgrade checks](./upgrading.md#upgrading-to-252).
 
 Version **2.5.1** fixes project selection in [CLI sign-in](./how-to/connect-cli.md). [Upgrade checks](./upgrading.md#upgrading-to-251).
