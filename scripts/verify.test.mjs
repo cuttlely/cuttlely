@@ -5,7 +5,16 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { STEPS, checkDistPreflight, jestMaxWorkers, nodeLoadBudgetJestArgs, runStepCommand, timingTable, unitJestArgs } from './verify.mjs'
+import {
+    STEPS,
+    checkDistPreflight,
+    jestMaxWorkers,
+    nodeLoadBudgetJestArgs,
+    runStepCommand,
+    timingTable,
+    uiJestArgs,
+    unitJestArgs
+} from './verify.mjs'
 
 const KEY = 'CUTTLELY_VERIFY_JEST_WORKERS'
 const previous = process.env[KEY]
@@ -77,11 +86,29 @@ describe('verify jest workers', () => {
         assert.equal(jestMaxWorkers(), '50%')
     })
 
+    it('defaults the ui-unit step to 50% when the env is unset or blank', () => {
+        delete process.env[KEY]
+        assert.equal(jestMaxWorkers(), '50%')
+        assert.deepEqual(uiJestArgs(), ['--dir', 'packages/ui', 'exec', 'jest', '--ci', '--watchAll=false', '--maxWorkers=50%'])
+        process.env[KEY] = '   '
+        assert.equal(jestMaxWorkers(), '50%')
+        assert.ok(uiJestArgs().includes('--maxWorkers=50%'))
+    })
+
     it('accepts a fixed cap or a percentage', () => {
         process.env[KEY] = '4'
         assert.equal(jestMaxWorkers(), '4')
         process.env[KEY] = '25%'
         assert.ok(unitJestArgs().includes('--maxWorkers=25%'))
+        assert.ok(uiJestArgs().includes('--maxWorkers=25%'))
+    })
+
+    it('passes --ci and --watchAll=false for the ui-unit step', () => {
+        delete process.env[KEY]
+        const args = uiJestArgs()
+        assert.ok(args.includes('--ci'))
+        assert.ok(args.includes('--watchAll=false'))
+        assert.ok(args.includes('--maxWorkers=50%'))
     })
 
     it('runs the node load test from the unit step with coverage forced off', () => {
@@ -99,6 +126,7 @@ describe('verify jest workers', () => {
         for (const value of ['0', '0%', 'half', '-1', '50 %']) {
             process.env[KEY] = value
             assert.throws(() => jestMaxWorkers(), /CUTTLELY_VERIFY_JEST_WORKERS/)
+            assert.throws(() => uiJestArgs(), /CUTTLELY_VERIFY_JEST_WORKERS/)
         }
     })
 })
