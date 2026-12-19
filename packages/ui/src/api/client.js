@@ -82,7 +82,8 @@ export const onResponseError = async (error) => {
         }
     }
 
-    if (error?.response?.status === 401) {
+    const isPublicDashflow = config?.skipAuthLogout === true || String(config?.url || '').startsWith('/public-dashflows/')
+    if (error?.response?.status === 401 && !isPublicDashflow) {
         const expired = error.response.data?.message === ErrorMessage.TOKEN_EXPIRED && error.response.data?.retry === true
         if (expired && config && !config._authRetried) {
             config._authRetried = true

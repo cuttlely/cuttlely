@@ -18,6 +18,7 @@ it('admits the dedicated public dashboard path without opening private dashboard
         .use((_req, res) => res.json({ reached: true }))
     await request(server).get('/api/v1/public-dashflows/token').expect(200)
     await request(server).post('/api/v1/public-dashflows/token/accounts/account/report').expect(200)
+    await request(server).post('/api/v1/public-dashflows/token/unlock').expect(200)
     for (const path of [
         '/api/v1/dashflows',
         '/api/v1/dashflows/demo/publish',

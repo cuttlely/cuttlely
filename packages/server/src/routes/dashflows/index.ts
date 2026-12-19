@@ -448,7 +448,8 @@ router.post(
         const row = await mod.dashStore().publish(req.params.id, ws, req.body.revision, req.body.public === true, {
             owner: req.user?.apiKeyId ? undefined : req.user?.id,
             audience,
-            replaceAudience: !req.user?.apiKeyId && req.body.replaceAudience === true
+            replaceAudience: !req.user?.apiKeyId && req.body.replaceAudience === true,
+            password: req.body.password
         })
         await auditDashboard(req, ws, req.params.id, req.body.public === true ? 'publish-public' : 'publish-team')
         return res.json(row)

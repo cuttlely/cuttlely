@@ -44,10 +44,10 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
             (report && !['account_name', 'opportunity_name', 'opportunity_id'].some((key) => Object.hasOwn(report.rows[0], key))))
     const records =
         card.aggregateSql || pointSelected
-            ? { rows: evidenceRows.slice(0, 100), available: evidenceRows.length, total: evidenceRows.length, paged: false }
+            ? { rows: evidenceRows, available: evidenceRows.length, total: evidenceRows.length, paged: false }
             : generic && !report
             ? {
-                  rows: snapshot.rows.slice(0, 100),
+                  rows: snapshot.rows,
                   available: snapshot.rows.length,
                   total: details.total ?? snapshot.rows.length,
                   paged: false
@@ -144,9 +144,7 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                             ? 'Source records'
                             : 'Accounts & opportunities'}
                     </h3>
-                    <span>
-                        {records.rows.length} available here{report ? '' : ' · up to 100'}
-                    </span>
+                    <span>{records.rows.length} available here</span>
                 </div>
                 {report && !records.rows.length ? (
                     <p>No rows in this report.</p>
@@ -182,7 +180,15 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                             )}
                             <span>{visible.length} matching records</span>
                         </div>
-                        <SourceTable card={card} detail rows={visible} paginate={!!report} allowName={!!report} onAccount={setSelected} />
+                        <SourceTable
+                            card={card}
+                            detail
+                            rows={visible}
+                            paginate
+                            pageSize={100}
+                            allowName={!!report}
+                            onAccount={setSelected}
+                        />
                         {!visible.length && <p>No records match these filters.</p>}
                     </>
                 ) : card.aggregateSql ? (

@@ -28,6 +28,8 @@ export default function StudioShare({ client, record, setRecord, canShare, ready
     const [members, setMembers] = useState([])
     const [people, setPeople] = useState(previous?.readers || [])
     const [preview, setPreview] = useState('')
+    const [password, setPassword] = useState('')
+    const [removePassword, setRemovePassword] = useState(false)
     const [error, fail] = useState('')
     const [working, setWorking] = useState(false)
     const [notice, setNotice] = useState('')
@@ -36,8 +38,15 @@ export default function StudioShare({ client, record, setRecord, canShare, ready
     const fields = commonFields(record)
     const options = [...new Set(record.snapshot?.cards.flatMap((c) => c.rows.map((row) => row[field])).filter(Boolean))].sort()
     const active = people.find((r) => r.userId === preview) || people[0]
+    const willBePasswordProtected = mode === 'public' && !removePassword && (password.length > 0 || Boolean(record.passwordProtected))
+    const passwordInvalid =
+        mode === 'public' &&
+        !removePassword &&
+        password.length > 0 &&
+        (password.trim().length === 0 || password.length < 6 || password.length > 128)
     const needColumns =
-        (mode === 'public' || (selected && field)) && record.definition.cards.some((c) => c.kind === 'table' && !c.columns?.length)
+        ((mode === 'public' && !willBePasswordProtected) || (selected && field)) &&
+        record.definition.cards.some((c) => c.kind === 'table' && !c.columns?.length)
     useEffect(() => {
         if (!selected) return
         const abort = new AbortController()
@@ -57,9 +66,15 @@ export default function StudioShare({ client, record, setRecord, canShare, ready
             const url = endpoint(record) + '/publish'
             if (revoke) {
                 await client.delete(url)
-                setRecord({ ...record, published: false, publicToken: null, publicationAudience: null })
+                setRecord({ ...record, published: false, publicToken: null, passwordProtected: false, publicationAudience: null })
+                setPassword('')
+                setRemovePassword(false)
                 setNotice('Publication revoked. Your draft is still saved.')
             } else {
+                if (passwordInvalid) {
+                    fail('Dashboard password must be 6 to 128 characters and cannot be blank.')
+                    return
+                }
                 const audience =
                     !fixed && selected
                         ? {
@@ -67,19 +82,27 @@ export default function StudioShare({ client, record, setRecord, canShare, ready
                               readers: people.map(({ userId, values }) => (field ? { userId, values } : { userId }))
                           }
                         : undefined
-                const { data } = await client.post(url, {
+                const payload = {
                     revision: record.revision,
                     public: mode === 'public',
                     audience,
                     replaceAudience: true
-                })
+                }
+                if (mode === 'public') {
+                    if (removePassword) payload.password = null
+                    else if (password.length > 0) payload.password = password
+                }
+                const { data } = await client.post(url, payload)
                 setRecord({
                     ...record,
                     published: true,
                     publicMode: data.publicMode,
                     publicToken: data.publicToken,
+                    passwordProtected: Boolean(data.passwordProtected),
                     publicationAudience: fixed || audience
                 })
+                setPassword('')
+                setRemovePassword(false)
                 setNotice('Published this snapshot. Future draft edits stay separate.')
             }
         } catch (e) {
@@ -117,10 +140,46 @@ export default function StudioShare({ client, record, setRecord, canShare, ready
                     </select>
                 </label>
                 {mode === 'public' && (
-                    <p>
-                        Public visitors see chart values, notes, images and the first 10 displayed table rows. Hidden fields, evidence and
-                        live actions stay off. Signed-in workspace viewers can still open the team version.
-                    </p>
+                    <>
+                        <p>
+                            {willBePasswordProtected
+                                ? 'Password-protected public links unlock the full snapshot after visitors enter the password.'
+                                : 'Anonymous public links show chart values, notes, images and the first 10 displayed table rows. Hidden fields, evidence and live actions stay off.'}{' '}
+                            Signed-in workspace viewers can still open the team version.
+                        </p>
+                        {record.passwordProtected && !removePassword && <p role='status'>Password protected</p>}
+                        <label>
+                            Require password to view
+                            <input
+                                type='password'
+                                autoComplete='new-password'
+                                value={password}
+                                disabled={removePassword}
+                                placeholder={
+                                    record.passwordProtected ? 'Leave blank to keep current password' : 'Optional (min 6 characters)'
+                                }
+                                onChange={(e) => {
+                                    setPassword(e.target.value)
+                                    fail('')
+                                }}
+                            />
+                        </label>
+                        {passwordInvalid && <p role='alert'>Password must be 6 to 128 characters and cannot be blank.</p>}
+                        {record.passwordProtected && (
+                            <label>
+                                <input
+                                    type='checkbox'
+                                    checked={removePassword}
+                                    onChange={(e) => {
+                                        setRemovePassword(e.target.checked)
+                                        if (e.target.checked) setPassword('')
+                                        fail('')
+                                    }}
+                                />
+                                Remove password protection
+                            </label>
+                        )}
+                    </>
                 )}
                 {mode === 'team' && <p>Everyone with dashboard viewing access in this workspace can inspect the frozen data.</p>}
                 {selected && (
@@ -231,6 +290,7 @@ export default function StudioShare({ client, record, setRecord, canShare, ready
                     working ||
                     !ready ||
                     needColumns ||
+                    passwordInvalid ||
                     (selected &&
                         (!people.length || people.some((r) => !members.some((m) => m.id === r.userId) || (field && !r.values?.length))))
                 }
