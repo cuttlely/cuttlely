@@ -18,6 +18,7 @@ const VOLUME = 'cuttlely-data'
 const base = `http://127.0.0.1:${PORT}/api/v1`
 const READY_MS = 6 * 60 * 1000
 const STOP_MS = 90 * 1000
+let ownsContainer = false
 const cwd = mkdtempSync(join(tmpdir(), 'cuttlely-npx-latest-'))
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -174,6 +175,8 @@ async function main() {
         (await docker('volume', 'ls', '--filter', `name=^${VOLUME}$`, '-q')).output.trim()
     )
         throw new Error('Expected an unused Docker host.')
+    // From here on this run may create the container, so a later failure may stop it.
+    ownsContainer = true
     const resolved = await run('npm', ['view', 'cuttlely@latest', 'version'], { stdoutOnly: true })
     const version = resolved.output.trim()
     if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`npm cuttlely@latest resolved to an unexpected version: ${version}`)
@@ -203,6 +206,7 @@ async function main() {
 
 main().catch(async (error) => {
     console.error(redact(error?.message || error))
-    await run('npx', ['--yes', 'cuttlely@latest', 'stop'], { allowFail: true })
+    // Never stop a container this run did not create: the guards above may have rejected an existing installation.
+    if (ownsContainer) await run('npx', ['--yes', 'cuttlely@latest', 'stop'], { allowFail: true })
     process.exitCode = 1
 })
