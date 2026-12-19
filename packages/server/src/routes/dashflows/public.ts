@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'crypto'
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto'
 import { isIP } from 'net'
 import fs from 'fs'
 import os from 'os'
@@ -14,7 +14,10 @@ import { isDraining, isShuttingDown, trackBackgroundRun } from '../../settings/r
 import { AppError } from '../../errors/appError'
 import { dashFlowsBusy } from '../../services/dashflows/busy'
 
-const UNLOCK_COOKIE = 'cuttlely_dashflow_unlock'
+const UNLOCK_COOKIE_PREFIX = 'cuttlely_dashflow_unlock_'
+function unlockCookieName(token: string): string {
+    return `${UNLOCK_COOKIE_PREFIX}${createHash('sha256').update(token).digest('hex').slice(0, 16)}`
+}
 const UNLOCK_COOKIE_PATH = '/api/v1/public-dashflows'
 const UNLOCK_TTL_MS = 24 * 60 * 60 * 1000
 const UNLOCK_PURPOSE = 'cuttlely-public-dashflow-unlock-v1'
@@ -90,7 +93,7 @@ function readCookieValue(req: Request, name: string): string | undefined {
 
 function hasValidUnlockCookie(req: Request, token: string, passwordVersion: string | null | undefined, now: number = Date.now()): boolean {
     if (!passwordVersion) return false
-    const cookie = readCookieValue(req, UNLOCK_COOKIE)
+    const cookie = readCookieValue(req, unlockCookieName(token))
     if (!cookie || cookie.length > 1024) return false
     const dot = cookie.indexOf('.')
     if (dot <= 0 || dot !== cookie.lastIndexOf('.')) return false
@@ -274,7 +277,7 @@ router.post('/:token/unlock', async (req: Request, res: Response, next: NextFunc
             return res.status(401).json({ message: 'Incorrect password.' })
         }
         const cookieValue = signUnlockCookie(req.params.token, view.passwordVersion)
-        res.cookie(UNLOCK_COOKIE, cookieValue, {
+        res.cookie(unlockCookieName(req.params.token), cookieValue, {
             httpOnly: true,
             sameSite: 'lax',
             secure: isHttpsRequest(req),

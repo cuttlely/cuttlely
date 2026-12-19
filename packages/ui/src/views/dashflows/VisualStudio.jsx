@@ -83,7 +83,9 @@ export default function VisualStudio(props) {
     const [preview, toggle] = useState(false)
     const [reading, setReading] = useState(false)
     const editing = !published && !preview
-    const displayOnly = record?.publicMode === 'display' || (publicLink && !draft.harness)
+    const displayOnly =
+        (publicLink && (record?.publicMode === 'display' || !draft.harness)) ||
+        (record?.publicMode === 'display' && published && !draft.harness)
     const [panel, open] = useState('')
     const [tab, show] = useState('Appearance')
     const [selected, select] = useState([])

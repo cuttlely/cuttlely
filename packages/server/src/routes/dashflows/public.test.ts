@@ -7,7 +7,7 @@ const publication = {
     snapshot: { cards: [{ rows: [{ account_id: accountId, account_name: 'Synthetic company' }] }] }
 }
 const store = {
-    publicView: jest.fn(() => ({ workspace: 'team-a', owner: 'owner', publication })),
+    publicView: jest.fn((_token?: string): any => ({ workspace: 'team-a', owner: 'owner', publication })),
     reservePublicReport: jest.fn(() => 'slot'),
     attachPublicReport: jest.fn(),
     hasPublicReport: jest.fn(() => true)
@@ -209,7 +209,7 @@ describe('password-protected public dashboards', () => {
         expect(unlockRes.body.passwordVersion).toBeUndefined()
 
         const setCookie = String((unlockRes.headers['set-cookie'] as unknown as string[])?.[0] || '')
-        expect(setCookie).toContain('cuttlely_dashflow_unlock=')
+        expect(setCookie).toMatch(/^cuttlely_dashflow_unlock_[0-9a-f]{16}=/)
         expect(setCookie).toContain('HttpOnly')
         expect(setCookie).toContain('SameSite=Lax')
         expect(setCookie).toContain('Path=/api/v1/public-dashflows')
@@ -236,6 +236,22 @@ describe('password-protected public dashboards', () => {
             throw Object.assign(new Error('Not found'), { statusCode: 404 })
         })
         await request(server).get('/public/token-2').set('Cookie', cookieHeader).expect(404)
+    })
+
+    it('preserves independent unlock cookies across multiple password-protected dashboards', async () => {
+        const viewA = makeProtectedView('exec-pass-a', 'ver-a')
+        const viewB = makeProtectedView('exec-pass-b', 'ver-b')
+        store.publicView.mockImplementation((token?: string) => (token === 'token-a' ? viewA : viewB))
+
+        const resA = await request(server).post('/public/token-a/unlock').send({ password: 'exec-pass-a' }).expect(200)
+        const resB = await request(server).post('/public/token-b/unlock').send({ password: 'exec-pass-b' }).expect(200)
+        const cookieA = String((resA.headers['set-cookie'] as unknown as string[])?.[0] || '').split(';')[0]
+        const cookieB = String((resB.headers['set-cookie'] as unknown as string[])?.[0] || '').split(';')[0]
+        expect(cookieA.split('=')[0]).not.toBe(cookieB.split('=')[0])
+
+        const combined = `${cookieA}; ${cookieB}`
+        await request(server).get('/public/token-a').set('Cookie', combined).expect(200)
+        await request(server).get('/public/token-b').set('Cookie', combined).expect(200)
     })
 
     it('rate limits unlock attempts per IP and token after 10 attempts', async () => {
