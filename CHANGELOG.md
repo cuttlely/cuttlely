@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+-   Direct JSON import of the Calculator Harness sample now detects its required `xaiApi` model credential and holds publication until a credential is chosen. (#693)
+
 ## [2.5.3] - 2026-12-19
 
 ### Added

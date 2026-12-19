@@ -121,6 +121,99 @@ describe('sampleTemplates', () => {
         ])
     })
 
+    it('merges ChatXAI inputParams onto Calculator Harness without a credential key', () => {
+        const template = byName('Harness', 'Calculator Harness')
+        expect(template?.flowData).not.toMatch(/"credential"\s*:/)
+        const chatXAISpec = (name: string) => {
+            if (name !== 'chatXAI') {
+                return { name, type: 'Node', baseClasses: ['Node'], inputs: [] }
+            }
+            return {
+                name: 'chatXAI',
+                type: 'ChatXAI',
+                baseClasses: ['ChatXAI', 'BaseChatModel'],
+                credential: {
+                    label: 'Connect Credential',
+                    name: 'credential',
+                    type: 'credential',
+                    credentialNames: ['xaiApi']
+                },
+                inputs: [
+                    { label: 'Cache', name: 'cache', type: 'BaseCache', optional: true },
+                    { label: 'Model', name: 'modelName', type: 'asyncOptions', default: 'grok-4.7' },
+                    { label: 'Temperature', name: 'temperature', type: 'number', default: 0.9, optional: true },
+                    { label: 'Streaming', name: 'streaming', type: 'boolean', default: true, optional: true },
+                    {
+                        label: 'Allow Image Uploads',
+                        name: 'allowImageUploads',
+                        type: 'boolean',
+                        default: false,
+                        optional: true
+                    },
+                    { label: 'Max Tokens', name: 'maxTokens', type: 'number', optional: true }
+                ]
+            }
+        }
+        const flow = JSON.parse(normalizeTemplateFlow(template!.flowData, chatXAISpec))
+        const chat = flow.nodes.find((node: { id?: string }) => node.id === 'chatXAI_0')
+        const names = chat.data.inputParams.map((param: { name?: string }) => param.name)
+        expect(names.filter((name: string) => name === 'credential')).toHaveLength(1)
+        expect(names).toEqual(
+            expect.arrayContaining(['credential', 'modelName', 'temperature', 'streaming', 'allowImageUploads', 'maxTokens'])
+        )
+        const credential = chat.data.inputParams.find((param: { name?: string }) => param.name === 'credential')
+        expect(credential.credentialNames).toContain('xaiApi')
+    })
+
+    it('preserves an explicit credential slot when merging missing ChatXAI params', () => {
+        const custom = {
+            label: 'Saved slot',
+            name: 'credential',
+            type: 'credential',
+            credentialNames: ['xaiApi'],
+            id: 'chatXAI_0-input-credential-credential-custom'
+        }
+        const chatXAISpec = (name: string) => {
+            if (name !== 'chatXAI') return { name, type: 'Node', baseClasses: ['Node'], inputs: [] }
+            return {
+                name: 'chatXAI',
+                type: 'ChatXAI',
+                baseClasses: ['ChatXAI'],
+                credential: {
+                    label: 'Connect Credential',
+                    name: 'credential',
+                    type: 'credential',
+                    credentialNames: ['xaiApi']
+                },
+                inputs: [
+                    { name: 'modelName', type: 'asyncOptions', default: 'grok-4.7' },
+                    { name: 'temperature', type: 'number', default: 0.9, optional: true }
+                ]
+            }
+        }
+        const raw = JSON.stringify({
+            nodes: [
+                {
+                    id: 'chatXAI_0',
+                    data: {
+                        id: 'chatXAI_0',
+                        name: 'chatXAI',
+                        inputParams: [custom],
+                        inputs: { modelName: 'grok-4.7' }
+                    }
+                }
+            ],
+            edges: []
+        })
+        const flow = JSON.parse(normalizeTemplateFlow(raw, chatXAISpec))
+        const params = flow.nodes[0].data.inputParams
+        expect(params.filter((param: { name?: string }) => param.name === 'credential')).toHaveLength(1)
+        expect(params[0]).toEqual(custom)
+        expect(params.map((param: { name?: string }) => param.name)).toEqual(
+            expect.arrayContaining(['credential', 'modelName', 'temperature'])
+        )
+    })
+
     it('repairs a chief-of-staff edge that omitted the handle type', () => {
         const attached = 'BaseRetriever | Tool | VectorStore | Document | Embeddings | TextSplitter | BaseDocumentTransformer'
         const spec = (name: string) => {

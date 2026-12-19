@@ -1,3 +1,5 @@
+import fs from 'fs'
+import path from 'path'
 import { hydrateRawCanvasNodes, normalizeCanvasFlow, normalizeNodeData, repairFlowEdges } from './normalizeCanvasFlow'
 
 const postgresSpec = {
@@ -6,6 +8,26 @@ const postgresSpec = {
     baseClasses: ['Tool'],
     credential: { label: 'Connect Credential', name: 'credential', type: 'credential' },
     inputs: [{ label: 'Available Actions', name: 'mcpActions', type: 'asyncMultiOptions' }]
+}
+
+const chatXAISpec = {
+    name: 'chatXAI',
+    type: 'ChatXAI',
+    baseClasses: ['ChatXAI', 'BaseChatModel'],
+    credential: {
+        label: 'Connect Credential',
+        name: 'credential',
+        type: 'credential',
+        credentialNames: ['xaiApi']
+    },
+    inputs: [
+        { label: 'Cache', name: 'cache', type: 'BaseCache', optional: true },
+        { label: 'Model', name: 'modelName', type: 'asyncOptions', default: 'grok-4.7' },
+        { label: 'Temperature', name: 'temperature', type: 'number', default: 0.9, optional: true },
+        { label: 'Streaming', name: 'streaming', type: 'boolean', default: true, optional: true },
+        { label: 'Allow Image Uploads', name: 'allowImageUploads', type: 'boolean', default: false, optional: true },
+        { label: 'Max Tokens', name: 'maxTokens', type: 'number', optional: true }
+    ]
 }
 
 describe('raw canvas nodes', () => {
@@ -212,6 +234,59 @@ describe('raw canvas nodes', () => {
         const data = { inputParams: [{ name: 'keep' }], inputAnchors: [], outputAnchors: [], inputs: { a: 1 } }
         expect(normalizeNodeData(data, postgresSpec)).toBe(data)
         expect(data.inputParams).toEqual([{ name: 'keep' }])
+    })
+
+    it('merges Calculator Harness ChatXAI params beside the saved credential slot', () => {
+        const document = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../../samples/harnesses/calculator.canvas.json'), 'utf8'))
+        const flow = typeof document.flowData === 'string' ? JSON.parse(document.flowData) : document.flowData
+        const normalized = normalizeCanvasFlow(flow, [chatXAISpec])
+        const chat = normalized.nodes.find((node) => node.id === 'chatXAI_0')
+        const names = chat.data.inputParams.map((param) => param.name)
+        expect(names.filter((name) => name === 'credential')).toHaveLength(1)
+        expect(names).toEqual(
+            expect.arrayContaining(['credential', 'modelName', 'temperature', 'streaming', 'allowImageUploads', 'maxTokens'])
+        )
+        expect(chat.data.inputParams.find((param) => param.name === 'credential')).toMatchObject({
+            credentialNames: ['xaiApi'],
+            id: 'chatXAI_0-input-credential-credential'
+        })
+    })
+
+    it('leaves an already-complete node untouched', () => {
+        const data = {
+            id: 'chatXAI_0',
+            name: 'chatXAI',
+            inputParams: [{ name: 'credential', type: 'credential', credentialNames: ['xaiApi'] }],
+            inputAnchors: [{ name: 'cache' }],
+            outputAnchors: [{ name: 'chatXAI' }],
+            inputs: { modelName: 'grok-4.7' }
+        }
+        expect(normalizeNodeData(data, chatXAISpec)).toBe(data)
+        expect(data.inputParams).toEqual([{ name: 'credential', type: 'credential', credentialNames: ['xaiApi'] }])
+    })
+
+    it('preserves an explicit credential slot when merging missing params', () => {
+        const custom = {
+            label: 'Saved slot',
+            name: 'credential',
+            type: 'credential',
+            credentialNames: ['xaiApi'],
+            id: 'custom-credential-id'
+        }
+        const data = normalizeNodeData(
+            {
+                id: 'chatXAI_0',
+                name: 'chatXAI',
+                inputParams: [custom],
+                inputs: { modelName: 'grok-4.7' }
+            },
+            chatXAISpec
+        )
+        expect(data.inputParams.filter((param) => param.name === 'credential')).toHaveLength(1)
+        expect(data.inputParams[0]).toEqual(custom)
+        expect(data.inputParams.map((param) => param.name)).toEqual(
+            expect.arrayContaining(['credential', 'modelName', 'temperature', 'streaming', 'allowImageUploads', 'maxTokens'])
+        )
     })
 
     it('copies a conversation chain system message into the current prompt field', () => {

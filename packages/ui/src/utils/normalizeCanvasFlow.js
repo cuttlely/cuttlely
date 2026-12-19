@@ -99,6 +99,16 @@ function splitInputs(nodeId, spec) {
     return { inputAnchors, inputParams, defaults }
 }
 
+function mergeInputParams(existing, canonical) {
+    if (!Array.isArray(existing)) return canonical
+    const seen = new Set(
+        existing
+            .map((item) => (item && typeof item === 'object' ? item.name : undefined))
+            .filter((name) => typeof name === 'string' && name.length > 0)
+    )
+    return [...existing, ...canonical.filter((item) => typeof item.name !== 'string' || !seen.has(item.name))]
+}
+
 function carryConversationPrompt(data) {
     if (!data || data.name !== 'conversationChain') return
     const inputs = data.inputs
@@ -122,7 +132,7 @@ export function normalizeNodeData(data, spec) {
         const split = splitInputs(nodeId, spec)
         const saved = data.inputs && typeof data.inputs === 'object' && !Array.isArray(data.inputs) ? data.inputs : {}
         if (missingAnchors) data.inputAnchors = split.inputAnchors
-        if (missingParams) data.inputParams = split.inputParams
+        data.inputParams = mergeInputParams(data.inputParams, split.inputParams)
         if (missingOutputs) data.outputAnchors = outputAnchorsFor(nodeId, data, spec)
         data.inputs = { ...split.defaults, ...saved }
         if (!Array.isArray(data.baseClasses) && spec.baseClasses) data.baseClasses = spec.baseClasses
