@@ -343,6 +343,10 @@
 }
 .df-table-scroll th {
     font-weight: 600;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--df-surface, #ffffff);
 }
 .df-footer {
     display: flex;
@@ -519,7 +523,7 @@
     max-height: 310px;
 }
 .df-card-table .df-table-scroll {
-    max-height: 310px;
+    max-height: 420px;
 }
 .df-edit,
 .df-sort-header {
@@ -1645,6 +1649,98 @@
 }
 .df-report-pager button:disabled {
     opacity: 0.5;
+    cursor: default;
+}
+.df-pager-size {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: auto;
+}
+.df-pager-size select {
+    border: 1px solid currentColor;
+    background: transparent;
+    color: inherit;
+    padding: 4px 8px;
+    border-radius: 6px;
+    font: inherit;
+}
+.df-public-unlock-shell {
+    min-height: 70vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+.df-public-unlock {
+    width: 100%;
+    max-width: 420px;
+    padding: 28px;
+    border-radius: 16px;
+    border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+    background: var(--df-surface, #ffffff);
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+}
+.df-public-unlock-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    opacity: 0.72;
+    margin-bottom: 8px;
+}
+.df-public-unlock h1 {
+    margin: 0 0 8px;
+    font-size: 1.45rem;
+    line-height: 1.25;
+}
+.df-public-unlock p {
+    margin: 0 0 18px;
+    font-size: 0.92rem;
+    line-height: 1.5;
+    opacity: 0.82;
+}
+.df-public-unlock-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.df-public-unlock-form label {
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+.df-public-unlock-form input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+    font: inherit;
+    background: transparent;
+    color: inherit;
+}
+.df-public-unlock-error {
+    margin: 0;
+    color: #b91c1c;
+    font-size: 0.88rem;
+    font-weight: 500;
+}
+.df-public-unlock-submit {
+    margin-top: 6px;
+    padding: 10px 16px;
+    border: 0;
+    border-radius: 10px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    background: var(--df-accent, #1f6f54);
+    color: #ffffff;
+}
+.df-public-unlock-submit:disabled {
+    opacity: 0.55;
     cursor: default;
 }
 .df-account-brief {

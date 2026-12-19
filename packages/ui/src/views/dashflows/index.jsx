@@ -68,6 +68,7 @@ import PeriodComparison from './PeriodComparison'
 import MeasureBuilder from './MeasureBuilder'
 import LookupBuilder from './LookupBuilder'
 import SourceTable from './SourceTable'
+import PublicUnlockCard from './PublicUnlockCard'
 import EvidencePanel from './EvidencePanel'
 import ExecutiveTooltip from './ExecutiveTooltip'
 import { RANGE_OPTIONS, rangeDates } from './ranges'
@@ -230,7 +231,8 @@ export function DashboardCard({ data }) {
                     <SourceTable
                         card={card}
                         snapshot={snapshot}
-                        limit={10}
+                        paginate
+                        pageSize={100}
                         rows={rows}
                         selectedColumns={card.columns}
                         onAccount={data.displayOnly ? undefined : (_row, i) => inspect(card, snapshot, i)}
@@ -389,6 +391,9 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const [flow, setFlow] = useState(null)
     const [publishDialog, setPublishDialog] = useState(false)
     const [publishPublic, setPublishPublic] = useState(false)
+    const [publishPassword, setPublishPassword] = useState('')
+    const [removePublishPassword, setRemovePublishPassword] = useState(false)
+    const [passwordGate, setPasswordGate] = useState(null)
     const user = useSelector((state) => state.auth.user?.id)
     const [page, setPage] = useState(PAGE)
     const [pageName, setPageName] = useState(null)
@@ -523,12 +528,16 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
         setLoadOnSave(false)
         setDirty(false)
         setError('')
+        setPasswordGate(null)
         setEvidence(null)
         const load = async () => {
             try {
                 if (id || publicToken) {
                     const { data } = await client.get(
-                        publicToken ? `/public-dashflows/${encodeURIComponent(publicToken)}` : `${path(id)}${published ? '/published' : ''}`
+                        publicToken
+                            ? `/public-dashflows/${encodeURIComponent(publicToken)}`
+                            : `${path(id)}${published ? '/published' : ''}`,
+                        publicToken ? { withCredentials: true, skipAuthLogout: true } : undefined
                     )
                     if (active) {
                         adopt(data)
@@ -577,7 +586,14 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     }
                 }
             } catch (e) {
-                if (active) setError(e.response?.data?.message || 'Could not load this dashboard.')
+                if (active) {
+                    if (publicToken && e.response?.status === 401 && e.response?.data?.passwordRequired) {
+                        setPasswordGate({ title: e.response.data.title || 'Protected dashboard' })
+                        setError('')
+                    } else {
+                        setError(e.response?.data?.message || 'Could not load this dashboard.')
+                    }
+                }
             } finally {
                 if (active) markLoaded(true)
             }
@@ -961,6 +977,19 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                 Opening Dashflows…
             </main>
         )
+    if (publicToken && passwordGate && !record)
+        return (
+            <PublicUnlockCard
+                title={passwordGate.title}
+                publicToken={publicToken}
+                client={client}
+                onUnlocked={(data) => {
+                    setPasswordGate(null)
+                    setError('')
+                    adopt(data)
+                }}
+            />
+        )
     const fileDialog = !id && editable && fileOpen && (
         <FileDashboard
             initial={fileOpen.question}
@@ -995,10 +1024,10 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     definition={definition}
                     sources={harnesses}
                     Card={DashboardCard}
-                    {...{ user, workspaceId, dashboards, intent, canPublish, canShare, published, publicLink }}
+                    {...{ user, workspaceId, dashboards, intent, canPublish, canShare, published, publicLink, publicToken }}
                     authorSql={canPrepare}
                     manage={hasPermission('dashflows:manage')}
-                    canRun={hasPermission('chatflows:create,chatflows:update,agentflows:create')}
+                    canRun={publicLink ? true : hasPermission('chatflows:create,chatflows:update,agentflows:create')}
                 />
                 {fileDialog}
             </>
@@ -2648,10 +2677,54 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                         {canShare && !definition.audience && <MenuItem value='public'>Anyone with the public link</MenuItem>}
                     </TextField>
                     {publishPublic && (
-                        <Alert severity='warning'>
-                            New public links show only chart values and visible table fields. Older links may include evidence and live
-                            reports until revoked or republished.
-                        </Alert>
+                        <>
+                            <Alert severity='warning'>
+                                {(record?.passwordProtected && !removePublishPassword) || publishPassword.length > 0
+                                    ? 'Password-protected public links unlock the full snapshot after visitors enter the password.'
+                                    : 'Anonymous public links show only chart values and visible table fields. Set a password to protect the full snapshot.'}
+                            </Alert>
+                            {record?.passwordProtected && !removePublishPassword && (
+                                <Alert severity='info' sx={{ mt: 1 }}>
+                                    Password protected
+                                </Alert>
+                            )}
+                            <TextField
+                                fullWidth
+                                type='password'
+                                margin='normal'
+                                label='Require password to view'
+                                value={publishPassword}
+                                disabled={removePublishPassword}
+                                placeholder={
+                                    record?.passwordProtected ? 'Leave blank to keep current password' : 'Optional (min 6 characters)'
+                                }
+                                helperText={
+                                    publishPassword.length > 0 &&
+                                    (publishPassword.trim().length === 0 || publishPassword.length < 6 || publishPassword.length > 128)
+                                        ? 'Password must be 6 to 128 characters and cannot be blank.'
+                                        : 'Leave blank to keep an existing password, or enter 6–128 characters to set or change it.'
+                                }
+                                error={
+                                    publishPassword.length > 0 &&
+                                    (publishPassword.trim().length === 0 || publishPassword.length < 6 || publishPassword.length > 128)
+                                }
+                                onChange={(e) => setPublishPassword(e.target.value)}
+                                inputProps={{ autoComplete: 'new-password' }}
+                            />
+                            {record?.passwordProtected && (
+                                <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                                    <input
+                                        type='checkbox'
+                                        checked={removePublishPassword}
+                                        onChange={(e) => {
+                                            setRemovePublishPassword(e.target.checked)
+                                            if (e.target.checked) setPublishPassword('')
+                                        }}
+                                    />
+                                    Remove password protection
+                                </label>
+                            )}
+                        </>
                     )}
                     <TextField
                         fullWidth
@@ -2674,7 +2747,9 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                             onClick={() =>
                                 run(async () => {
                                     await client.delete(`${path(id)}/publish`)
-                                    setRecord({ ...record, published: false })
+                                    setRecord({ ...record, published: false, publicToken: null, passwordProtected: false })
+                                    setPublishPassword('')
+                                    setRemovePublishPassword(false)
                                     setPublishDialog(false)
                                     setNotice('Dashboard unpublished. The shared view is now unavailable.')
                                 })
@@ -2691,16 +2766,33 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                             record?.refreshing ||
                             dirty ||
                             !record?.snapshot ||
-                            (!!record?.publicationAudience && !definition.audience)
+                            (!!record?.publicationAudience && !definition.audience) ||
+                            (publishPublic &&
+                                !removePublishPassword &&
+                                publishPassword.length > 0 &&
+                                (publishPassword.trim().length === 0 || publishPassword.length < 6 || publishPassword.length > 128))
                         }
                         onClick={() =>
                             run(async () => {
-                                const { data } = await client.post(`${path(id)}/publish`, {
+                                const payload = {
                                     revision: record.revision,
                                     public: publishPublic
-                                })
+                                }
+                                if (publishPublic) {
+                                    if (removePublishPassword) payload.password = null
+                                    else if (publishPassword.length > 0) payload.password = publishPassword
+                                }
+                                const { data } = await client.post(`${path(id)}/publish`, payload)
                                 const url = data.publicToken ? `${window.location.origin}/public/dashboards/${data.publicToken}` : shareUrl
-                                setRecord({ ...record, published: true, publicToken: data.publicToken })
+                                setRecord({
+                                    ...record,
+                                    published: true,
+                                    publicMode: data.publicMode,
+                                    publicToken: data.publicToken,
+                                    passwordProtected: Boolean(data.passwordProtected)
+                                })
+                                setPublishPassword('')
+                                setRemovePublishPassword(false)
                                 setPublishDialog(false)
                                 try {
                                     await window['nav' + 'igator'].clipboard.writeText(url)

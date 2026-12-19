@@ -4,6 +4,8 @@ import { lookupRows, lookupColumns } from './dashflow-lookup.mjs'
 import { validAudience, scopeReady } from './dashflow-audience.mjs'
 export { validAudience, displayPublication, readerPublication } from './dashflow-audience.mjs'
 export { layoutTemplate, bindLayoutTemplate } from './dashflow-template.mjs'
+import { resolvePublicationPassword, sanitizePublication } from './dashflow-password.mjs'
+export { hashDashflowPassword, verifyDashflowPassword, sanitizePublication } from './dashflow-password.mjs'
 import { sourceObservation } from './dashflow-observation.mjs'
 import { sameDashboardData, currentDefinition, revisionHistory, saveRevision, needsOpenRefresh } from './dashflow-revisions.mjs'
 import { checkedPeriods, comparisonColumns, comparePeriods, periodLabel } from './dashflow-periods.mjs'
@@ -1089,22 +1091,24 @@ function sqliteDashStore(file) {
         db.prepare('INSERT OR REPLACE INTO dash_flow_refresh_status VALUES(?,?,?,?)').run(id, workspace, runId, JSON.stringify(progress))
         return { id, refreshing: false, refreshProgress: { ...progress, runId }, error: null }
     }
-    const decode = (row) => ({
-        id: row.id,
-        revision: row.revision,
-        definition: currentDefinition(row),
-        snapshot: row.snapshot ? JSON.parse(row.snapshot) : null,
-        published: Boolean(row.published),
-        publicToken: row.published ? JSON.parse(row.published).publicToken || null : null,
-        ...(row.published
-            ? { publicationAudience: JSON.parse(row.published).definition?.audience, publicMode: JSON.parse(row.published).publicMode }
-            : {}),
-        error: row.error,
-        nextRefresh: row.next_refresh || null,
-        refreshing: row.lease_until > Date.now(),
-        lastEditor: row.last_editor ?? null,
-        refreshProgress: progressFor(row)
-    })
+    const decode = (row) => {
+        const pub = row.published ? JSON.parse(row.published) : null
+        return {
+            id: row.id,
+            revision: row.revision,
+            definition: currentDefinition(row),
+            snapshot: row.snapshot ? JSON.parse(row.snapshot) : null,
+            published: Boolean(pub),
+            publicToken: pub?.publicToken || null,
+            passwordProtected: Boolean(pub?.passwordHash),
+            ...(pub ? { publicationAudience: pub.definition?.audience, publicMode: pub.publicMode } : {}),
+            error: row.error,
+            nextRefresh: row.next_refresh || null,
+            refreshing: row.lease_until > Date.now(),
+            lastEditor: row.last_editor ?? null,
+            refreshProgress: progressFor(row)
+        }
+    }
     return {
         close: () => db.close(),
         queryCache(id, workspace, claim) {
@@ -1227,13 +1231,21 @@ function sqliteDashStore(file) {
         published(id, workspace) {
             const row = rowFor(id, workspace)
             if (!row.published) fail('This dashboard is not published.', 404)
-            return { id, ...JSON.parse(row.published) }
+            return sanitizePublication({ id, ...JSON.parse(row.published) })
         },
         publicView(token) {
             if (!/^[a-f0-9-]{36}$/.test(token || '')) fail('Public dashboard not found.', 404)
             const row = db.prepare("SELECT * FROM dash_flow WHERE json_extract(published, '$.publicToken')=?").get(token)
             if (!row) fail('Public dashboard not found.', 404)
-            return { workspace: row.workspace, owner: row.owner, publication: { id: row.id, ...JSON.parse(row.published) } }
+            const raw = JSON.parse(row.published)
+            return {
+                workspace: row.workspace,
+                owner: row.owner,
+                passwordProtected: Boolean(raw.passwordHash),
+                passwordHash: raw.passwordHash || null,
+                passwordVersion: raw.passwordVersion || null,
+                publication: sanitizePublication({ id: row.id, ...raw })
+            }
         },
         reservePublicReport(token) {
             return writeTransaction(() => {
@@ -1289,7 +1301,10 @@ function sqliteDashStore(file) {
                 return decode(rowFor(id, workspace))
             })
         },
-        publish(id, workspace, revision, makePublic = false, options = {}) {
+        publish(id, workspace, revision, makePublic = false, optionsOrPassword = {}) {
+            const isOptionsObject = optionsOrPassword !== null && typeof optionsOrPassword === 'object' && !Array.isArray(optionsOrPassword)
+            const options = isOptionsObject ? optionsOrPassword : {}
+            const passwordInput = isOptionsObject ? optionsOrPassword.password : optionsOrPassword
             return writeTransaction(() => {
                 const row = rowFor(id, workspace)
                 if (!row.snapshot || row.revision !== revision || (row.error && currentDefinition(row).layout === 'canvas'))
@@ -1302,7 +1317,8 @@ function sqliteDashStore(file) {
                     fail('Only team dashboards or your own supported drafts can be published.', 403)
                 if (row.lease_until > Date.now() || definition.archived)
                     fail('Wait for refresh or restore the draft before publishing.', 409)
-                const prior = row.published && JSON.parse(row.published).definition?.audience
+                const existingPub = row.published ? JSON.parse(row.published) : null
+                const prior = existingPub?.definition?.audience
                 if (prior && !definition.audience && !options.audience && !options.replaceAudience)
                     fail('Select an audience explicitly before removing reader restrictions.', 403)
                 if (options.audience) {
@@ -1317,14 +1333,18 @@ function sqliteDashStore(file) {
                     (!snapshot.pipelineViews || Object.keys(snapshot.pipelineViews.views || {}).length !== 20)
                 )
                     fail('Refresh once to prepare every period and region before publishing.', 409)
+                const { passwordHash, passwordVersion } = resolvePublicationPassword(makePublic, passwordInput, existingPub, fail)
+                const hasPassword = Boolean(passwordHash)
                 const publication = {
                     definition: publicationLayout(definition),
-                    ...(makePublic ? { publicMode: 'display' } : {}),
+                    ...(makePublic && !hasPassword ? { publicMode: 'display' } : {}),
                     snapshot,
-                    publicToken: makePublic === true ? (row.published && JSON.parse(row.published).publicToken) || randomUUID() : null,
+                    publicToken: makePublic === true ? existingPub?.publicToken || randomUUID() : null,
+                    passwordHash,
+                    passwordVersion,
                     publishedAt: new Date().toISOString()
                 }
-                if (makePublic) {
+                if (makePublic && !hasPassword) {
                     try {
                         displayPublication(publication)
                     } catch {
@@ -1335,7 +1355,7 @@ function sqliteDashStore(file) {
                     }
                 }
                 db.prepare('UPDATE dash_flow SET published=? WHERE id=? AND workspace=?').run(JSON.stringify(publication), id, workspace)
-                return publication
+                return sanitizePublication(publication)
             })
         },
         unpublish(id, workspace) {

@@ -216,7 +216,8 @@ it('opens a stored report as sortable rows and searches beyond the first hundred
     const snapshot = { rows: [{ ready_csv_report: '| Opportunity ID | Account |', table_payload: packet }], source: { selection: null } }
     act(() => root.render(createElement(DashboardCard, { data: { card: table, snapshot, inspect } })))
     expect(container.textContent).not.toMatch(/ready csv report/i)
-    expect(container.querySelectorAll('tbody tr')).toHaveLength(10)
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(100)
+    expect(container.textContent).toContain('Showing 1–100 of 265')
     const sort = Array.from(container.querySelectorAll('.df-sort-header')).find((el) => el.textContent.includes('Renewal ACV'))
     act(() => sort.click())
     act(() => sort.click())

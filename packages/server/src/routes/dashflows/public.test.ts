@@ -1,3 +1,4 @@
+import { randomBytes, scryptSync, timingSafeEqual } from 'crypto'
 import express from 'express'
 import request from 'supertest'
 const accountId = '001000000000000AAA'
@@ -18,10 +19,24 @@ const result = jest.fn(async () => ({
     result: { text: 'Synthetic health', privateMetadata: 'not public' }
 }))
 const access = jest.fn(async () => ({ owner: true, permissions: [] as string[] }))
+const hashPw = (pw: string) => {
+    const salt = randomBytes(16)
+    const derived = scryptSync(pw, salt, 32, { N: 16384, r: 8, p: 1 })
+    return `scrypt$${salt.toString('hex')}$${derived.toString('hex')}`
+}
+const verifyPw = (pw: unknown, stored: unknown) => {
+    if (typeof pw !== 'string' || typeof stored !== 'string') return false
+    const match = /^scrypt\$([0-9a-f]{32})\$([0-9a-f]{64})$/.exec(stored)
+    if (!match) return false
+    const derived = scryptSync(pw, Buffer.from(match[1], 'hex'), 32, { N: 16384, r: 8, p: 1 })
+    const expected = Buffer.from(match[2], 'hex')
+    return derived.length === expected.length && timingSafeEqual(derived, expected)
+}
 jest.mock('../../services/dashflows', () => ({
     runtime: async () => ({
         dashStore: () => store,
-        displayPublication: () => ({ publicMode: 'display', definition: { title: 'Visible' } })
+        displayPublication: () => ({ publicMode: 'display', definition: { title: 'Visible' } }),
+        verifyDashflowPassword: verifyPw
     })
 }))
 jest.mock('../../services/harnesses', () => ({
@@ -41,7 +56,7 @@ jest.mock('../../settings/runs', () => ({
     isShuttingDown: () => false,
     trackBackgroundRun: (p: Promise<any>) => p
 }))
-import router, { hasPublishedAccount } from './public'
+import router, { hasPublishedAccount, resetUnlockRateLimitForTests, setPublicDashflowUnlockSecretForTests } from './public'
 const server = express()
     .use(express.json())
     .use('/public', router)
@@ -49,6 +64,8 @@ const server = express()
 const previous = process.env.CUTTLELY_DASH_FLOWS
 beforeEach(() => {
     jest.clearAllMocks()
+    resetUnlockRateLimitForTests()
+    setPublicDashflowUnlockSecretForTests('unit-test-dashflow-signing-secret-32b')
     process.env.CUTTLELY_DASH_FLOWS = 'true'
     access.mockResolvedValue({ owner: true, permissions: [] })
     store.hasPublicReport.mockReturnValue(true)
@@ -131,4 +148,103 @@ it('serves only the projected payload and blocks report start and polling for a 
     expect(store.reservePublicReport).not.toHaveBeenCalled()
     expect(start).not.toHaveBeenCalled()
     expect(result).not.toHaveBeenCalled()
+})
+
+describe('password-protected public dashboards', () => {
+    const fullRows = Array.from({ length: 15 }, (_, i) => ({
+        account_id: i === 0 ? accountId : `00100000000000${String(i).padStart(4, '0')}`,
+        account_name: `Synthetic account ${i + 1}`
+    }))
+    const protectedPublication = {
+        id: 'dash-protected',
+        passwordProtected: true,
+        definition: { title: 'Quarterly metrics', harness: 'test-harness' },
+        snapshot: { cards: [{ cardId: 'c1', rows: fullRows }] }
+    }
+    const makeProtectedView = (password: string, passwordVersion = 'ver-1') => ({
+        workspace: 'team-a',
+        owner: 'owner',
+        passwordProtected: true,
+        passwordHash: hashPw(password),
+        passwordVersion,
+        publication: protectedPublication
+    })
+
+    it('gates GET and report endpoints with 401 and leaks zero snapshot or harness details', async () => {
+        const view = makeProtectedView('exec-pass-1')
+        store.publicView.mockReturnValue(view)
+
+        const getRes = await request(server).get('/public/token-1').expect(401)
+        expect(getRes.headers['cache-control']).toBe('no-store')
+        expect(getRes.body).toEqual({ passwordRequired: true, title: 'Quarterly metrics' })
+        expect(JSON.stringify(getRes.body)).not.toContain('test-harness')
+        expect(JSON.stringify(getRes.body)).not.toContain('Synthetic account')
+
+        const startRes = await request(server).post(`/public/token-1/accounts/${accountId}/report`).expect(401)
+        expect(startRes.body).toEqual({ passwordRequired: true, message: 'Dashboard password required.' })
+        expect(start).not.toHaveBeenCalled()
+
+        const pollRes = await request(server).get('/public/token-1/reports/report-one').expect(401)
+        expect(pollRes.body).toEqual({ passwordRequired: true, message: 'Dashboard password required.' })
+        expect(result).not.toHaveBeenCalled()
+    })
+
+    it('unlocks with signed HttpOnly cookie, serves full snapshot and reports, and invalidates on rotation or unpublish', async () => {
+        let view = makeProtectedView('exec-pass-1', 'ver-1')
+        store.publicView.mockImplementation(() => view)
+
+        // Wrong password and missing body -> 401
+        await request(server).post('/public/token-2/unlock').send({ password: 'wrong-password' }).expect(401)
+        await request(server).post('/public/token-2/unlock').send({}).expect(401)
+
+        // Right password over HTTPS -> 200 + full snapshot + secure HttpOnly cookie
+        const unlockRes = await request(server)
+            .post('/public/token-2/unlock')
+            .set('x-forwarded-proto', 'https')
+            .send({ password: 'exec-pass-1' })
+            .expect(200)
+        expect(unlockRes.headers['cache-control']).toBe('private, no-store')
+        expect(unlockRes.body.snapshot.cards[0].rows).toHaveLength(15)
+        expect(unlockRes.body.passwordHash).toBeUndefined()
+        expect(unlockRes.body.passwordVersion).toBeUndefined()
+
+        const setCookie = String((unlockRes.headers['set-cookie'] as unknown as string[])?.[0] || '')
+        expect(setCookie).toContain('cuttlely_dashflow_unlock=')
+        expect(setCookie).toContain('HttpOnly')
+        expect(setCookie).toContain('SameSite=Lax')
+        expect(setCookie).toContain('Path=/api/v1/public-dashflows')
+        expect(setCookie).toContain('Secure')
+        const cookieHeader = setCookie.split(';')[0]
+
+        // Subsequent GET returns full snapshot (not 10-row displayPublication)
+        const getRes = await request(server).get('/public/token-2').set('Cookie', cookieHeader).expect(200)
+        expect(getRes.headers['cache-control']).toBe('private, no-store')
+        expect(getRes.body.snapshot.cards[0].rows).toHaveLength(15)
+
+        // Report start and poll succeed with cookie
+        await request(server).post(`/public/token-2/accounts/${accountId}/report`).set('Cookie', cookieHeader).expect(202)
+        const reportRes = await request(server).get('/public/token-2/reports/report-one').set('Cookie', cookieHeader).expect(200)
+        expect(reportRes.body.result).toEqual({ text: 'Synthetic health' })
+
+        // Password rotation invalidates old cookie immediately
+        view = makeProtectedView('exec-pass-2', 'ver-2')
+        await request(server).get('/public/token-2').set('Cookie', cookieHeader).expect(401)
+        await request(server).post(`/public/token-2/accounts/${accountId}/report`).set('Cookie', cookieHeader).expect(401)
+
+        // Unpublishing revokes access
+        store.publicView.mockImplementation(() => {
+            throw Object.assign(new Error('Not found'), { statusCode: 404 })
+        })
+        await request(server).get('/public/token-2').set('Cookie', cookieHeader).expect(404)
+    })
+
+    it('rate limits unlock attempts per IP and token after 10 attempts', async () => {
+        store.publicView.mockReturnValue(makeProtectedView('exec-pass-1', 'ver-1'))
+        for (let i = 0; i < 10; i += 1) {
+            await request(server).post('/public/token-rl/unlock').send({ password: 'wrong-password' }).expect(401)
+        }
+        const limited = await request(server).post('/public/token-rl/unlock').send({ password: 'exec-pass-1' }).expect(429)
+        expect(limited.body.message).toMatch(/too many/i)
+        expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0)
+    })
 })

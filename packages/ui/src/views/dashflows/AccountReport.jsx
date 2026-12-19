@@ -31,12 +31,15 @@ export default function AccountReport({ row, harness, canRun, publicToken }) {
         setState({ status: 'Starting full health report…' })
         try {
             const base = `/harnesses/${encodeURIComponent(harness)}/runs`
+            const reqConfig = publicToken
+                ? { signal: controller.signal, withCredentials: true, skipAuthLogout: true }
+                : { signal: controller.signal }
             const { data } = await client.post(
                 publicToken
                     ? `/public-dashflows/${encodeURIComponent(publicToken)}/accounts/${encodeURIComponent(id)}/report`
                     : `${base}/async`,
                 publicToken ? {} : { question: healthQuestion(id) },
-                { signal: controller.signal }
+                reqConfig
             )
             const poll = async () => {
                 try {
@@ -44,9 +47,7 @@ export default function AccountReport({ row, harness, canRun, publicToken }) {
                         publicToken
                             ? `/public-dashflows/${encodeURIComponent(publicToken)}/reports/${encodeURIComponent(data.runId)}`
                             : `${base}/${encodeURIComponent(data.runId)}/result`,
-                        {
-                            signal: controller.signal
-                        }
+                        reqConfig
                     )
                     if (!mounted.current) return
                     setState({

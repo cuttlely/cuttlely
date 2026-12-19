@@ -70,6 +70,7 @@ export default function VisualStudio(props) {
         authorSql,
         published,
         publicLink,
+        publicToken,
         Card,
         user,
         workspaceId,
@@ -82,7 +83,7 @@ export default function VisualStudio(props) {
     const [preview, toggle] = useState(false)
     const [reading, setReading] = useState(false)
     const editing = !published && !preview
-    const displayOnly = publicLink || (record?.publicMode === 'display' && published && !draft.harness)
+    const displayOnly = record?.publicMode === 'display' || (publicLink && !draft.harness)
     const [panel, open] = useState('')
     const [tab, show] = useState('Appearance')
     const [selected, select] = useState([])
@@ -1213,7 +1214,13 @@ export default function VisualStudio(props) {
             )}
             <Drawer anchor='right' open={!!evidence} onClose={() => inspect(null)} sx={{ zIndex: 'modal' }}>
                 {evidence && !displayOnly && (
-                    <EvidencePanel evidence={evidence} harness={draft.harness} canRun={canRun} onClose={() => inspect(null)} />
+                    <EvidencePanel
+                        evidence={evidence}
+                        harness={draft.harness}
+                        canRun={canRun}
+                        publicToken={publicToken}
+                        onClose={() => inspect(null)}
+                    />
                 )}
             </Drawer>
         </main>
@@ -1229,6 +1236,7 @@ VisualStudio.propTypes = {
     authorSql: PropTypes.bool,
     published: PropTypes.bool,
     publicLink: PropTypes.bool,
+    publicToken: PropTypes.string,
     Card: PropTypes.elementType,
     user: PropTypes.string,
     workspaceId: PropTypes.string,
