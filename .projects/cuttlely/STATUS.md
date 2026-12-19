@@ -1,3 +1,7 @@
+## Password-protected public Dashflow links and table pagination
+
+Public Dashflow links now support optional password protection (`scrypt` hash and per-password version stored in `published` JSON in both SQLite and PostgreSQL, never exposed in API responses). Protected links gate `GET /api/v1/public-dashflows/:token` and public report endpoints behind a signed `HttpOnly` unlock cookie issued by `POST /api/v1/public-dashflows/:token/unlock` (rate-limited at 10 attempts per 15 minutes per IP+token). Unlocked password-protected links serve the full snapshot and account reports, while anonymous public links remain on `displayPublication`. `SourceTable` supports client-side pagination with a default page size of 100 rows and a sticky scrollable header on canvas cards and `EvidencePanel`.
+
 ## Agent team delete confirmation
 
 The Agent Teams list asks for the harness name before Delete is enabled. Spaces around the typed text are ignored. Capitals matter. An incomplete canvas and an orphaned row use that same dialog. `DELETE /api/v1/harnesses/<name>` does not ask for the name. A saved name is an id and is compared as stored. [#728](https://github.com/cuttlely/cuttlely/issues/728).

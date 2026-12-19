@@ -1,5 +1,6 @@
 import { displayPublication } from './dashflow-audience.mjs'
 import { scopeReady } from './dashflow-audience.mjs'
+import { resolvePublicationPassword, sanitizePublication } from './dashflow-password.mjs'
 import { sameDashboardData, currentDefinition, revisionHistory, saveRevision, needsOpenRefresh } from './dashflow-revisions.mjs'
 // Dash Flows in the application's Postgres database (CUTTLELY_APP_DATABASE_STORES, #516).
 // The server hands over a source: { dialect, query(sql, params) -> rows, transaction(fn(tx)) }.
@@ -121,22 +122,24 @@ function postgresDashStore(source, preserveSchedule = false) {
         const progress = { ...JSON.parse(stored.progress), runId: stored.token }
         return progress.status === 'running' && row.lease_until <= Date.now() ? { ...progress, status: 'interrupted' } : progress
     }
-    const decode = async (q, row) => ({
-        id: row.id,
-        revision: row.revision,
-        definition: currentDefinition(row),
-        snapshot: row.snapshot ? JSON.parse(row.snapshot) : null,
-        published: Boolean(row.published),
-        publicToken: row.published ? JSON.parse(row.published).publicToken || null : null,
-        ...(row.published
-            ? { publicationAudience: JSON.parse(row.published).definition?.audience, publicMode: JSON.parse(row.published).publicMode }
-            : {}),
-        error: row.error,
-        nextRefresh: row.next_refresh || null,
-        refreshing: row.lease_until > Date.now(),
-        lastEditor: row.last_editor ?? null,
-        refreshProgress: await progressFor(q, row)
-    })
+    const decode = async (q, row) => {
+        const pub = row.published ? JSON.parse(row.published) : null
+        return {
+            id: row.id,
+            revision: row.revision,
+            definition: currentDefinition(row),
+            snapshot: row.snapshot ? JSON.parse(row.snapshot) : null,
+            published: Boolean(pub),
+            publicToken: pub?.publicToken || null,
+            passwordProtected: Boolean(pub?.passwordHash),
+            ...(pub ? { publicationAudience: pub.definition?.audience, publicMode: pub.publicMode } : {}),
+            error: row.error,
+            nextRefresh: row.next_refresh || null,
+            refreshing: row.lease_until > Date.now(),
+            lastEditor: row.last_editor ?? null,
+            refreshProgress: await progressFor(q, row)
+        }
+    }
     const upsertStatus = (q, id, workspace, token, progress) =>
         q(
             `INSERT INTO ${S}.dash_flow_refresh_status(dashboard,workspace,token,progress) VALUES($1,$2,$3,$4)
@@ -328,7 +331,7 @@ function postgresDashStore(source, preserveSchedule = false) {
         async published(id, workspace) {
             const row = await rowFor(query, id, workspace)
             if (!row.published) fail('This dashboard is not published.', 404)
-            return { id, ...JSON.parse(row.published) }
+            return sanitizePublication({ id, ...JSON.parse(row.published) })
         },
         async publicView(token) {
             if (!/^[a-f0-9-]{36}$/.test(token || '')) fail('Public dashboard not found.', 404)
@@ -337,7 +340,15 @@ function postgresDashStore(source, preserveSchedule = false) {
                 [token]
             )
             if (!row) fail('Public dashboard not found.', 404)
-            return { workspace: row.workspace, owner: row.owner, publication: { id: row.id, ...JSON.parse(row.published) } }
+            const raw = JSON.parse(row.published)
+            return {
+                workspace: row.workspace,
+                owner: row.owner,
+                passwordProtected: Boolean(raw.passwordHash),
+                passwordHash: raw.passwordHash || null,
+                unlockVersion: raw.unlockVersion || null,
+                publication: sanitizePublication({ id: row.id, ...raw })
+            }
         },
         reservePublicReport(token) {
             // One lock per public token keeps the count-then-insert cap exact across instances.
@@ -400,7 +411,10 @@ function postgresDashStore(source, preserveSchedule = false) {
                 return decode(q, await rowFor(q, target, workspace))
             })
         },
-        publish(id, workspace, revision, makePublic = false, options = {}) {
+        publish(id, workspace, revision, makePublic = false, optionsOrPassword = {}) {
+            const isOptionsObject = optionsOrPassword !== null && typeof optionsOrPassword === 'object' && !Array.isArray(optionsOrPassword)
+            const options = isOptionsObject ? optionsOrPassword : {}
+            const passwordInput = isOptionsObject ? optionsOrPassword.password : optionsOrPassword
             return write(lockKey(id, workspace), async (q) => {
                 const row = await rowFor(q, id, workspace)
                 if (!row.snapshot || row.revision !== revision || (row.error && currentDefinition(row).layout === 'canvas'))
@@ -413,7 +427,8 @@ function postgresDashStore(source, preserveSchedule = false) {
                     fail('Only team dashboards or your own supported drafts can be published.', 403)
                 if (row.lease_until > Date.now() || definition.archived)
                     fail('Wait for refresh or restore the draft before publishing.', 409)
-                const prior = row.published && JSON.parse(row.published).definition?.audience
+                const existingPub = row.published ? JSON.parse(row.published) : null
+                const prior = existingPub?.definition?.audience
                 if (prior && !definition.audience && !options.audience && !options.replaceAudience)
                     fail('Select an audience explicitly before removing reader restrictions.', 403)
                 if (options.audience) {
@@ -428,14 +443,18 @@ function postgresDashStore(source, preserveSchedule = false) {
                     (!snapshot.pipelineViews || Object.keys(snapshot.pipelineViews.views || {}).length !== 20)
                 )
                     fail('Refresh once to prepare every period and region before publishing.', 409)
+                const { passwordHash, unlockVersion } = resolvePublicationPassword(makePublic, passwordInput, existingPub, fail)
+                const hasPassword = Boolean(passwordHash)
                 const publication = {
                     definition: publicationLayout(definition),
-                    ...(makePublic ? { publicMode: 'display' } : {}),
+                    ...(makePublic && !hasPassword ? { publicMode: 'display' } : {}),
                     snapshot,
-                    publicToken: makePublic === true ? (row.published && JSON.parse(row.published).publicToken) || randomUUID() : null,
+                    publicToken: makePublic === true ? existingPub?.publicToken || randomUUID() : null,
+                    passwordHash,
+                    unlockVersion,
                     publishedAt: new Date().toISOString()
                 }
-                if (makePublic) {
+                if (makePublic && !hasPassword) {
                     try {
                         displayPublication(publication)
                     } catch {
@@ -449,7 +468,7 @@ function postgresDashStore(source, preserveSchedule = false) {
                     `UPDATE ${S}.dash_flow SET published=$1,publication_generation=publication_generation+1,project_receipt=NULL WHERE id=$2 AND workspace=$3`,
                     [JSON.stringify(publication), id, workspace]
                 )
-                return publication
+                return sanitizePublication(publication)
             })
         },
         async unpublish(id, workspace) {
