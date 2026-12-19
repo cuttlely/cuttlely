@@ -115,3 +115,44 @@ jobs:
               with:
                   node-version: 24.15.0
             - run: node scripts/verify-self-host.mjs
+
+    # npx cuttlely@latest start, stop, start on a fresh runner: the published launcher pulls and runs the matching
+    # image, so a user who stops and starts again must get a clean boot on the same saved data both times.
+    # Runs on the daily schedule, on manual dispatch, and on pull requests that change this workflow or the check,
+    # so a change to the check proves itself here. scripts/verify-self-host.mjs stays the manual release check.
+    npx-latest-smoke:
+        name: npx-latest-smoke
+        if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+        runs-on: ubuntu-latest
+        timeout-minutes: 25
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  # On a pull request HEAD is the merge commit, and HEAD^1 is the base it is diffed against.
+                  fetch-depth: 2
+            - name: Decide whether this run checks the published launcher
+              id: scope
+              env:
+                  EVENT_NAME: ${{ github.event_name }}
+              run: |
+                  if [ "$EVENT_NAME" != 'pull_request' ]; then
+                      echo 'run=true' >> "$GITHUB_OUTPUT"
+                  elif git diff --name-only HEAD^1 HEAD -- .github/workflows/test_docker_build.yml scripts/npx-latest-smoke.mjs scripts/verify-self-host.mjs scripts/smoke-server.mjs | grep -q .; then
+                      echo 'run=true' >> "$GITHUB_OUTPUT"
+                  else
+                      echo 'run=false' >> "$GITHUB_OUTPUT"
+                      echo 'Skipped: this pull request does not change the published-launcher check.'
+                  fi
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              if: steps.scope.outputs.run == 'true'
+              with:
+                  node-version: 24.15.0
+            - name: Start, stop and start npx cuttlely@latest
+              if: steps.scope.outputs.run == 'true'
+              run: node scripts/npx-latest-smoke.mjs
+            - name: Show container state after a failure
+              if: failure() && steps.scope.outputs.run == 'true'
+              run: |
+                  docker ps -a --filter name=^cuttlely$ || true
+                  docker logs --tail 200 cuttlely 2>&1 | sed -E 's/(#code=|[?&]code=)[A-Za-z0-9_-]+/\1[redacted]/g' || true
