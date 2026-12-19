@@ -9,7 +9,7 @@ module.exports = {
 
     // Use ts-jest to transform TypeScript files.
     // sanitize-html 2.17 depends on htmlparser2 12, which is ESM-only, along with
-    // domelementtype, domhandler, domutils, entities and dom-serializer. Jest's runner
+    // domelementtype, domhandler, domutils, entities, dom-serializer and css-what. Jest's runner
     // cannot load those import statements unless they are compiled. Other node_modules stay ignored.
     transform: {
         '^.+\\.tsx?$': 'ts-jest',
@@ -25,7 +25,7 @@ module.exports = {
         ]
     },
     transformIgnorePatterns: [
-        '/node_modules/(?!(?:\\.pnpm/(?:htmlparser2|domelementtype|domhandler|domutils|entities|dom-serializer|@a2a-js\\+sdk|marked)@|(?:htmlparser2|domelementtype|domhandler|domutils|entities|dom-serializer|@a2a-js/sdk|marked)/))'
+        '/node_modules/(?!(?:\\.pnpm/(?:htmlparser2|domelementtype|domhandler|domutils|entities|dom-serializer|css-what|@a2a-js\\+sdk|marked)@|(?:htmlparser2|domelementtype|domhandler|domutils|entities|dom-serializer|css-what|@a2a-js/sdk|marked)/))'
     ],
 
     // Regular expression to find test files
