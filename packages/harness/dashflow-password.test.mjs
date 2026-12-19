@@ -43,7 +43,7 @@ const snapshot = { id: 'snap-1', refreshedAt: '2026-12-19T12:00:00.000Z', cards:
 
 function assertNoSecretLeak(obj, label) {
     assert.equal('passwordHash' in obj, false, `${label} must not expose passwordHash`)
-    assert.equal('passwordVersion' in obj, false, `${label} must not expose passwordVersion`)
+    assert.equal('unlockVersion' in obj, false, `${label} must not expose unlockVersion`)
 }
 
 test('hashDashflowPassword and verifyDashflowPassword follow scrypt format and reject invalid inputs', () => {
@@ -92,7 +92,7 @@ async function runStorePasswordParity(store) {
     const view1 = await store.publicView(pub1.publicToken)
     assert.equal(view1.passwordProtected, true)
     assert.match(view1.passwordHash, /^scrypt\$[0-9a-f]{32}\$[0-9a-f]{64}$/)
-    assert.ok(view1.passwordVersion)
+    assert.ok(view1.unlockVersion)
     assert.equal(verifyDashflowPassword('secret-pass-1', view1.passwordHash), true)
     assert.equal(view1.publication.passwordProtected, true)
     assert.equal(view1.publication.snapshot.cards[0].rows.length, 25)
@@ -104,14 +104,14 @@ async function runStorePasswordParity(store) {
     assert.equal(pub2.publicToken, pub1.publicToken)
     const view2 = await store.publicView(pub2.publicToken)
     assert.equal(view2.passwordHash, view1.passwordHash)
-    assert.equal(view2.passwordVersion, view1.passwordVersion)
+    assert.equal(view2.unlockVersion, view1.unlockVersion)
 
-    // Republish with new password rotates passwordVersion
+    // Republish with new password rotates unlockVersion
     const pub3 = await store.publish(saved.id, 'team-a', saved.revision, true, 'secret-pass-2')
     assert.equal(pub3.passwordProtected, true)
     const view3 = await store.publicView(pub3.publicToken)
     assert.notEqual(view3.passwordHash, view1.passwordHash)
-    assert.notEqual(view3.passwordVersion, view1.passwordVersion)
+    assert.notEqual(view3.unlockVersion, view1.unlockVersion)
     assert.equal(verifyDashflowPassword('secret-pass-2', view3.passwordHash), true)
     assert.equal(verifyDashflowPassword('secret-pass-1', view3.passwordHash), false)
 
@@ -122,7 +122,7 @@ async function runStorePasswordParity(store) {
     const view4 = await store.publicView(pub4.publicToken)
     assert.equal(view4.passwordProtected, false)
     assert.equal(view4.passwordHash, null)
-    assert.equal(view4.passwordVersion, null)
+    assert.equal(view4.unlockVersion, null)
 
     // Re-set password, then switch to team-only (makePublic = false) clears token & password
     await store.publish(saved.id, 'team-a', saved.revision, true, { password: 'secret-pass-3' })

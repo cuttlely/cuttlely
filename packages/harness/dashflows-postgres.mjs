@@ -346,7 +346,7 @@ function postgresDashStore(source, preserveSchedule = false) {
                 owner: row.owner,
                 passwordProtected: Boolean(raw.passwordHash),
                 passwordHash: raw.passwordHash || null,
-                passwordVersion: raw.passwordVersion || null,
+                unlockVersion: raw.unlockVersion || null,
                 publication: sanitizePublication({ id: row.id, ...raw })
             }
         },
@@ -443,7 +443,7 @@ function postgresDashStore(source, preserveSchedule = false) {
                     (!snapshot.pipelineViews || Object.keys(snapshot.pipelineViews.views || {}).length !== 20)
                 )
                     fail('Refresh once to prepare every period and region before publishing.', 409)
-                const { passwordHash, passwordVersion } = resolvePublicationPassword(makePublic, passwordInput, existingPub, fail)
+                const { passwordHash, unlockVersion } = resolvePublicationPassword(makePublic, passwordInput, existingPub, fail)
                 const hasPassword = Boolean(passwordHash)
                 const publication = {
                     definition: publicationLayout(definition),
@@ -451,7 +451,7 @@ function postgresDashStore(source, preserveSchedule = false) {
                     snapshot,
                     publicToken: makePublic === true ? existingPub?.publicToken || randomUUID() : null,
                     passwordHash,
-                    passwordVersion,
+                    unlockVersion,
                     publishedAt: new Date().toISOString()
                 }
                 if (makePublic && !hasPassword) {

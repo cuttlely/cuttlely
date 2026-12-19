@@ -161,12 +161,12 @@ describe('password-protected public dashboards', () => {
         definition: { title: 'Quarterly metrics', harness: 'test-harness' },
         snapshot: { cards: [{ cardId: 'c1', rows: fullRows }] }
     }
-    const makeProtectedView = (password: string, passwordVersion = 'ver-1') => ({
+    const makeProtectedView = (password: string, unlockVersion = 'ver-1') => ({
         workspace: 'team-a',
         owner: 'owner',
         passwordProtected: true,
         passwordHash: hashPw(password),
-        passwordVersion,
+        unlockVersion: unlockVersion,
         publication: protectedPublication
     })
 
@@ -206,7 +206,7 @@ describe('password-protected public dashboards', () => {
         expect(unlockRes.headers['cache-control']).toBe('private, no-store')
         expect(unlockRes.body.snapshot.cards[0].rows).toHaveLength(15)
         expect(unlockRes.body.passwordHash).toBeUndefined()
-        expect(unlockRes.body.passwordVersion).toBeUndefined()
+        expect(unlockRes.body.unlockVersion).toBeUndefined()
 
         const setCookie = String((unlockRes.headers['set-cookie'] as unknown as string[])?.[0] || '')
         expect(setCookie).toMatch(/^cuttlely_dashflow_unlock_[0-9a-f]{16}=/)

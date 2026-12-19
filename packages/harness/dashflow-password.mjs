@@ -23,29 +23,29 @@ export function verifyDashflowPassword(password, storedHash) {
 }
 
 export function resolvePublicationPassword(makePublic, passwordInput, existingPublished, fail) {
-    if (makePublic !== true) return { passwordHash: null, passwordVersion: null }
+    if (makePublic !== true) return { passwordHash: null, unlockVersion: null }
     if (passwordInput === undefined) {
         if (existingPublished?.passwordHash) {
             return {
                 passwordHash: existingPublished.passwordHash,
-                passwordVersion: existingPublished.passwordVersion || randomUUID()
+                unlockVersion: existingPublished.unlockVersion || randomUUID()
             }
         }
-        return { passwordHash: null, passwordVersion: null }
+        return { passwordHash: null, unlockVersion: null }
     }
-    if (passwordInput === null || passwordInput === '') return { passwordHash: null, passwordVersion: null }
+    if (passwordInput === null || passwordInput === '') return { passwordHash: null, unlockVersion: null }
     if (typeof passwordInput !== 'string') fail('Dashboard password must be a string.', 400)
     if (passwordInput.trim().length === 0 || passwordInput.length < DASHFLOW_PASSWORD_MIN || passwordInput.length > DASHFLOW_PASSWORD_MAX) {
         fail(`Dashboard password must be ${DASHFLOW_PASSWORD_MIN} to ${DASHFLOW_PASSWORD_MAX} characters and cannot be blank.`, 400)
     }
     return {
         passwordHash: hashDashflowPassword(passwordInput),
-        passwordVersion: randomUUID()
+        unlockVersion: randomUUID()
     }
 }
 
 export function sanitizePublication(publication) {
     if (!publication || typeof publication !== 'object') return publication
-    const { passwordHash, passwordVersion: _passwordVersion, ...rest } = publication
+    const { passwordHash, unlockVersion: _unlockVersion, ...rest } = publication
     return { ...rest, passwordProtected: Boolean(passwordHash) }
 }

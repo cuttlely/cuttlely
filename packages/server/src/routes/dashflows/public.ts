@@ -1,9 +1,10 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto'
-import { isIP } from 'net'
 import fs from 'fs'
+import { isIP } from 'net'
 import os from 'os'
 import path from 'path'
 import express, { Request, Response, NextFunction } from 'express'
+import { MemoryStore, rateLimit } from 'express-rate-limit'
 import { runtime } from '../../services/dashflows'
 import { dashFlowsEnabled } from '../../services/dashflows/enabled'
 import harnessesService from '../../services/harnesses'
@@ -15,26 +16,26 @@ import { AppError } from '../../errors/appError'
 import { dashFlowsBusy } from '../../services/dashflows/busy'
 
 const UNLOCK_COOKIE_PREFIX = 'cuttlely_dashflow_unlock_'
-function unlockCookieName(token: string): string {
-    return `${UNLOCK_COOKIE_PREFIX}${createHash('sha256').update(token).digest('hex').slice(0, 16)}`
-}
 const UNLOCK_COOKIE_PATH = '/api/v1/public-dashflows'
 const UNLOCK_TTL_MS = 24 * 60 * 60 * 1000
 const UNLOCK_PURPOSE = 'cuttlely-public-dashflow-unlock-v1'
 const UNLOCK_RATE_LIMIT_MAX = 10
 const UNLOCK_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000
-const UNLOCK_RATE_LIMIT_MAX_BUCKETS = 10_000
 
 let secretOverride: string | undefined
 let testFallbackSecret: string | undefined
-const unlockAttempts = new Map<string, { count: number; resetAt: number }>()
+const unlockRateLimitStore = new MemoryStore()
+
+function unlockCookieName(token: string): string {
+    return `${UNLOCK_COOKIE_PREFIX}${createHash('sha256').update(token).digest('hex').slice(0, 16)}`
+}
 
 export function setPublicDashflowUnlockSecretForTests(secret: string | undefined): void {
     secretOverride = secret
 }
 
 export function resetUnlockRateLimitForTests(): void {
-    unlockAttempts.clear()
+    unlockRateLimitStore.resetAll()
 }
 
 function signingSecret(): string | undefined {
@@ -63,10 +64,10 @@ function deriveKey(secret: string): Buffer {
     return createHmac('sha256', secret).update(UNLOCK_PURPOSE).digest()
 }
 
-function signUnlockCookie(token: string, passwordVersion: string, now: number = Date.now()): string {
+function signUnlockCookie(token: string, grantVersion: string, now: number = Date.now()): string {
     const secret = signingSecret()
     if (!secret) throw new AppError(500, 'Public dashboard signing key is unavailable.')
-    const payload = Buffer.from(JSON.stringify({ t: token, v: passwordVersion, exp: now + UNLOCK_TTL_MS })).toString('base64url')
+    const payload = Buffer.from(JSON.stringify({ t: token, v: grantVersion, exp: now + UNLOCK_TTL_MS })).toString('base64url')
     const sig = createHmac('sha256', deriveKey(secret)).update(payload).digest('base64url')
     return `${payload}.${sig}`
 }
@@ -91,8 +92,8 @@ function readCookieValue(req: Request, name: string): string | undefined {
     return undefined
 }
 
-function hasValidUnlockCookie(req: Request, token: string, passwordVersion: string | null | undefined, now: number = Date.now()): boolean {
-    if (!passwordVersion) return false
+function hasValidUnlockCookie(req: Request, token: string, grantVersion: string | null | undefined, now: number = Date.now()): boolean {
+    if (!grantVersion) return false
     const cookie = readCookieValue(req, unlockCookieName(token))
     if (!cookie || cookie.length > 1024) return false
     const dot = cookie.indexOf('.')
@@ -111,7 +112,7 @@ function hasValidUnlockCookie(req: Request, token: string, passwordVersion: stri
             Boolean(payload) &&
             typeof payload === 'object' &&
             payload.t === token &&
-            payload.v === passwordVersion &&
+            payload.v === grantVersion &&
             typeof payload.exp === 'number' &&
             payload.exp > now
         )
@@ -151,29 +152,19 @@ function clientIpKey(req: Request): string {
     return 'unknown'
 }
 
-function checkUnlockRateLimit(req: Request, token: string, now: number = Date.now()): { allowed: boolean; retryAfterSeconds?: number } {
-    if (unlockAttempts.size >= UNLOCK_RATE_LIMIT_MAX_BUCKETS) {
-        for (const [k, entry] of unlockAttempts) {
-            if (entry.resetAt <= now) unlockAttempts.delete(k)
-        }
-        while (unlockAttempts.size >= UNLOCK_RATE_LIMIT_MAX_BUCKETS) {
-            const oldest = unlockAttempts.keys().next().value
-            if (oldest === undefined) break
-            unlockAttempts.delete(oldest)
-        }
+const unlockRateLimit = rateLimit({
+    windowMs: UNLOCK_RATE_LIMIT_WINDOW_MS,
+    max: UNLOCK_RATE_LIMIT_MAX,
+    standardHeaders: true,
+    legacyHeaders: false,
+    store: unlockRateLimitStore,
+    keyGenerator: (req: Request) => `${clientIpKey(req)}:${req.params.token || ''}`,
+    handler: (_req: Request, res: Response) => {
+        res.setHeader('Cache-Control', 'no-store')
+        res.setHeader('Retry-After', String(Math.ceil(UNLOCK_RATE_LIMIT_WINDOW_MS / 1000)))
+        res.status(429).json({ message: 'Too many password attempts. Try again later.' })
     }
-    const key = `${clientIpKey(req)}:${token}`
-    const existing = unlockAttempts.get(key)
-    if (!existing || existing.resetAt <= now) {
-        unlockAttempts.set(key, { count: 1, resetAt: now + UNLOCK_RATE_LIMIT_WINDOW_MS })
-        return { allowed: true }
-    }
-    if (existing.count >= UNLOCK_RATE_LIMIT_MAX) {
-        return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)) }
-    }
-    existing.count += 1
-    return { allowed: true }
-}
+})
 
 const router = express.Router()
 router.use((_req, res, next) => {
@@ -192,7 +183,7 @@ const action =
             const view = await store.publicView(req.params.token)
             await harnessesService.getHarness(view.publication.definition.harness, view.workspace)
             if (view.passwordProtected) {
-                if (!hasValidUnlockCookie(req, req.params.token, view.passwordVersion)) {
+                if (!hasValidUnlockCookie(req, req.params.token, view.unlockVersion)) {
                     res.setHeader('Cache-Control', 'no-store')
                     if (req.route.path === '/:token') {
                         return res.status(401).json({
@@ -255,14 +246,8 @@ export function hasPublishedAccount(snapshot: any, id: string): boolean {
     }
     return false
 }
-router.post('/:token/unlock', async (req: Request, res: Response, next: NextFunction) => {
+router.post('/:token/unlock', unlockRateLimit, async (req: Request, res: Response, next: NextFunction) => {
     try {
-        const limit = checkUnlockRateLimit(req, req.params.token)
-        if (!limit.allowed) {
-            res.setHeader('Cache-Control', 'no-store')
-            if (limit.retryAfterSeconds) res.setHeader('Retry-After', String(limit.retryAfterSeconds))
-            return res.status(429).json({ message: 'Too many password attempts. Try again later.' })
-        }
         const mod = await runtime()
         const store = mod.dashStore()
         const view = await store.publicView(req.params.token)
@@ -276,7 +261,7 @@ router.post('/:token/unlock', async (req: Request, res: Response, next: NextFunc
             res.setHeader('Cache-Control', 'no-store')
             return res.status(401).json({ message: 'Incorrect password.' })
         }
-        const cookieValue = signUnlockCookie(req.params.token, view.passwordVersion)
+        const cookieValue = signUnlockCookie(req.params.token, view.unlockVersion)
         res.cookie(unlockCookieName(req.params.token), cookieValue, {
             httpOnly: true,
             sameSite: 'lax',
