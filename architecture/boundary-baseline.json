@@ -3860,6 +3860,10 @@
             "reason": "The Box credential, document loader, and tool stay with the existing component and tool packages."
         },
         {
+            "path": "packages/components/nodes/documentloaders/Cheerio/Cheerio.test.ts",
+            "reason": "Unit test for inherited Cheerio document loader CSS selector validation and node-html-markdown (#795)"
+        },
+        {
             "path": "packages/components/nodes/tools/CurrentDateTime/CurrentDateTime.test.ts",
             "reason": "The Current Date Time tool test stays with the inherited tool it covers."
         },

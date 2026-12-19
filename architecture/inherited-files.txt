@@ -272,6 +272,7 @@ packages/components/nodes/documentloaders/Box/Box.ts
 packages/components/nodes/documentloaders/Box/box.svg
 packages/components/nodes/documentloaders/BraveSearchAPI/BraveSearchAPI.ts
 packages/components/nodes/documentloaders/BraveSearchAPI/brave.svg
+packages/components/nodes/documentloaders/Cheerio/Cheerio.test.ts
 packages/components/nodes/documentloaders/Cheerio/Cheerio.ts
 packages/components/nodes/documentloaders/Cheerio/cheerio.svg
 packages/components/nodes/documentloaders/Confluence/Confluence.ts
