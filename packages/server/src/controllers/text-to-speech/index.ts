@@ -7,12 +7,8 @@ import credentialsService from '../../services/credentials'
 import textToSpeechService from '../../services/text-to-speech'
 import { databaseEntities } from '../../utils'
 import { getRunningExpressApp } from '../../utils/getRunningExpressApp'
-import {
-    isChatflowLockedFor,
-    isChatflowPasswordProtected,
-    sendPasswordRequired,
-    verifyFlowKeyForPasswordExemption
-} from '../../utils/chatflowPassword'
+import { isChatflowLockedFor, isChatflowPasswordProtected, sendPasswordRequired } from '../../utils/chatflowPassword'
+import { probeFlowKeyAdmission } from '../../utils/validateKey'
 
 const ttsAbortFlowIds = new Map<string, string>()
 
@@ -37,25 +33,26 @@ const generateTextToSpeech = async (req: Request, res: Response) => {
 
         if (chatflowId) {
             let workspaceId = req.user?.activeWorkspaceId
+            const isWorkspaceSession = Boolean(workspaceId && !req.user?.apiKeyId)
             let chatflow: Awaited<ReturnType<typeof chatflowsService.getChatflowById>>
 
-            if (workspaceId) {
+            if (isWorkspaceSession) {
                 chatflow = await chatflowsService.getChatflowById(chatflowId, workspaceId)
                 if (isChatflowPasswordProtected(chatflow)) {
                     if (res.locals) res.locals.chatflowPasswordProtected = true
                 }
             } else {
-                // Fallback: get workspaceId from chatflow when req.user.activeWorkspaceId is not set (from whitelist API)
+                // Public or API-key caller: verify key admission per target flow instead of trusting workspaceId alone.
                 chatflow = await chatflowsService.getChatflowById(chatflowId)
-                if (!chatflow.isPublic) {
+                const keyAdmitted = await probeFlowKeyAdmission(req, chatflow)
+                if (!chatflow.isPublic && !keyAdmitted) {
                     throw new AppError(
                         StatusCodes.UNAUTHORIZED,
                         `Error: textToSpeechController.generateTextToSpeech - unauthorized access to non-public chatflow!`
                     )
                 }
                 if (isChatflowPasswordProtected(chatflow)) {
-                    if (req.headers.authorization) await verifyFlowKeyForPasswordExemption(req, chatflow)
-                    if (isChatflowLockedFor(req, chatflow, { allowSession: false })) {
+                    if (isChatflowLockedFor(req, chatflow, { allowSession: false, verifiedKey: keyAdmitted })) {
                         sendPasswordRequired(res, chatflow)
                         return
                     }
@@ -235,8 +232,9 @@ const abortTextToSpeech = async (req: Request, res: Response) => {
             }
             const recordedFlow = await chatflowsService.getChatflowById(recordedFlowId)
             if (recordedFlow && isChatflowPasswordProtected(recordedFlow)) {
-                if (req.headers.authorization) await verifyFlowKeyForPasswordExemption(req, recordedFlow)
-                if (isChatflowLockedFor(req, recordedFlow, { allowSession: true })) {
+                const isWorkspaceSession = Boolean(req.user?.activeWorkspaceId && !req.user?.apiKeyId)
+                const keyAdmitted = isWorkspaceSession ? false : await probeFlowKeyAdmission(req, recordedFlow)
+                if (isChatflowLockedFor(req, recordedFlow, { allowSession: isWorkspaceSession, verifiedKey: keyAdmitted })) {
                     sendPasswordRequired(res, recordedFlow)
                     return
                 }

@@ -1,6 +1,8 @@
 import { isValidUUID } from '@cuttlely/components'
 import chatflowsService from '../services/chatflows'
+import { ChatMessageFeedback } from '../database/entities/ChatMessageFeedback'
 import { isChatflowPasswordProtected } from './chatflowPassword'
+import { getRunningExpressApp } from './getRunningExpressApp'
 import logger from './logger'
 
 // List of allowed URL slugs for public access to chatbots
@@ -225,16 +227,48 @@ function isFeedbackRequest(url: string): boolean {
     return path === FEEDBACK_PATH || path.startsWith(FEEDBACK_PATH + '/')
 }
 
-function extractFeedbackChatflowId(url: string, body?: Record<string, unknown>): string | null {
+function extractFeedbackPathId(url: string): string | null {
     const path = String(url || '').split('?')[0]
     const parts = path.split('/').filter(Boolean)
     const fbIndex = parts.findIndex((p) => p.toLowerCase() === 'feedback')
     if (fbIndex !== -1 && parts.length > fbIndex + 1 && isValidUUID(parts[fbIndex + 1])) {
         return parts[fbIndex + 1]
     }
+    return null
+}
+
+function extractFeedbackChatflowId(url: string, body?: Record<string, unknown>): string | null {
+    const pathId = extractFeedbackPathId(url)
+    if (pathId) return pathId
     const bodyId = typeof body?.chatflowid === 'string' ? body.chatflowid.trim() : ''
     if (bodyId && isValidUUID(bodyId)) return bodyId
     return null
+}
+
+async function resolveFeedbackChatflowId(req: {
+    url?: string
+    method?: string
+    headers?: Record<string, string | string[] | undefined>
+    body?: Record<string, unknown>
+}): Promise<string | null> {
+    const method = String(req.method || '').toUpperCase()
+    const preflightMethod = String(req.headers?.['access-control-request-method'] || '').toUpperCase()
+    const isUpdate = method === 'PUT' || (method === 'OPTIONS' && preflightMethod === 'PUT')
+    if (isUpdate) {
+        const feedbackId = extractFeedbackPathId(req.url || '')
+        if (feedbackId) {
+            try {
+                const appServer = getRunningExpressApp()
+                const row = await appServer.AppDataSource.getRepository(ChatMessageFeedback).findOneBy({ id: feedbackId })
+                if (row?.chatflowid && isValidUUID(row.chatflowid)) return row.chatflowid
+            } catch {
+                // Fall through to body fallback.
+            }
+        }
+        const bodyId = typeof req.body?.chatflowid === 'string' ? req.body.chatflowid.trim() : ''
+        return bodyId && isValidUUID(bodyId) ? bodyId : null
+    }
+    return extractFeedbackChatflowId(req.url || '', req.body)
 }
 
 async function isChatflowPasswordProtectedById(chatflowId: string, workspaceId?: string): Promise<boolean> {
@@ -278,6 +312,7 @@ export {
     isTTSGenerateRequest,
     isFeedbackRequest,
     extractFeedbackChatflowId,
+    resolveFeedbackChatflowId,
     isChatflowPasswordProtectedById,
     extractChatflowId,
     validateChatflowDomain,

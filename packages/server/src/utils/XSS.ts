@@ -2,7 +2,7 @@ import { NextFunction, Request, Response } from 'express'
 import sanitizeHtml from 'sanitize-html'
 import {
     extractChatflowId,
-    extractFeedbackChatflowId,
+    resolveFeedbackChatflowId,
     isChatflowPasswordProtectedById,
     isFeedbackRequest,
     isOriginListedByChatflow,
@@ -170,7 +170,7 @@ export function getCorsOptions(): any {
                 }
 
                 if (isFeedbackRequest(req.url)) {
-                    const chatflowId = extractFeedbackChatflowId(req.url, req.body)
+                    const chatflowId = await resolveFeedbackChatflowId(req)
                     if (chatflowId) {
                         let chatflowAllowed = false
                         try {

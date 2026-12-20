@@ -1,6 +1,5 @@
 import express from 'express'
 import cors from 'cors'
-import cookieParser from 'cookie-parser'
 import request from 'supertest'
 import {
     applyPublicPasswordChange,
@@ -17,6 +16,8 @@ const PRIVATE_FLOW_ID = '33333333-3333-4333-8333-333333333333'
 const WORKSPACE_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 
 const flowMap = new Map<string, any>()
+const feedbackMap = new Map<string, any>()
+const admittedMap = new WeakMap<any, Set<string>>()
 const mockAuthenticateRequest = jest.fn()
 const mockAuthorizeFlowKey = jest.fn()
 const mockAccessRollout = jest.fn(() => 'off')
@@ -28,7 +29,7 @@ jest.mock('../../services/chatflows', () => ({
     __esModule: true,
     default: {
         getChatflowById: jest.fn(async (id: string) => {
-            const f = flowMap.get(id)
+            const f = flowMap.get(id) ?? flowMap.get(String(id).toLowerCase())
             if (!f) throw new Error('Not found')
             return f
         }),
@@ -53,7 +54,58 @@ jest.mock('../../services/accessKeys/rollout', () => ({
 jest.mock('../../services/accessKeys/authorization', () => ({
     __esModule: true,
     authenticateRequest: (...args: any[]) => mockAuthenticateRequest(...args),
-    authorizeFlowKey: (...args: any[]) => mockAuthorizeFlowKey(...args),
+    authorizeFlowKey: async (req: any, flow: any, charge?: boolean) => {
+        const allowed = await mockAuthorizeFlowKey(req, flow, charge)
+        if (allowed && req?.headers?.authorization) {
+            let verified = mockAccessRollout() === 'on'
+            if (!verified) {
+                const key = await mockAuthenticateRequest(req)
+                verified = Boolean(key && flow.apikeyid && key.id === flow.apikeyid && key.workspaceId === flow.workspaceId)
+            }
+            if (verified) {
+                let set = admittedMap.get(req)
+                if (!set) {
+                    set = new Set<string>()
+                    admittedMap.set(req, set)
+                }
+                set.add(flow.id)
+            }
+        }
+        return allowed
+    },
+    hasFlowKeyAdmission: (req: any, flowId: string) => Boolean(admittedMap.get(req)?.has(flowId)),
+    probeFlowKeyAdmission: async (req: any, flow: any) => {
+        if (admittedMap.get(req)?.has(flow.id)) return true
+        if (!req?.headers?.authorization) return false
+        try {
+            if (mockAccessRollout() === 'on') {
+                const ok = await mockAuthorizeFlowKey(req, flow, false)
+                if (ok) {
+                    let set = admittedMap.get(req)
+                    if (!set) {
+                        set = new Set<string>()
+                        admittedMap.set(req, set)
+                    }
+                    set.add(flow.id)
+                    return true
+                }
+                return false
+            }
+            const key = await mockAuthenticateRequest(req)
+            if (key && flow.apikeyid && key.id === flow.apikeyid && key.workspaceId === flow.workspaceId) {
+                let set = admittedMap.get(req)
+                if (!set) {
+                    set = new Set<string>()
+                    admittedMap.set(req, set)
+                }
+                set.add(flow.id)
+                return true
+            }
+            return false
+        } catch {
+            return false
+        }
+    },
     flowOperation: (req: any) => {
         const p = String(req.originalUrl || req.url || '').toLowerCase()
         if (p.includes('/feedback')) return req.method === 'GET' ? 'feedback:read' : 'feedback:write'
@@ -65,8 +117,11 @@ jest.mock('../../services/accessKeys/authorization', () => ({
 jest.mock('../../utils/getRunningExpressApp', () => ({
     getRunningExpressApp: () => ({
         AppDataSource: {
-            getRepository: () => ({
-                findOneBy: async ({ id }: { id: string }) => flowMap.get(id) ?? null
+            getRepository: (entity: any) => ({
+                findOneBy: async ({ id }: { id: string }) => {
+                    if (entity?.name === 'ChatMessageFeedback') return feedbackMap.get(id) ?? null
+                    return flowMap.get(id) ?? flowMap.get(String(id).toLowerCase()) ?? null
+                }
             })
         },
         abortControllerPool: {
@@ -126,7 +181,6 @@ function buildProtectedFlow(overrides: Record<string, unknown> = {}) {
 function createTestApp(user?: any) {
     const app = express()
     app.use(cors(getCorsOptions()))
-    app.use(cookieParser())
     app.use(express.json())
     if (user) {
         app.use((req, _res, next) => {
@@ -156,6 +210,7 @@ function createTestApp(user?: any) {
         authorizeFlowAccess({ getChatflowId: (req) => req.params.id, sessionNeedsHeader: true, chatflowPasswordGate: true }),
         (_req, res) => res.json({ ok: true })
     )
+    app.put('/api/v1/feedback/:id', (_req, res) => res.json({ ok: true }))
     app.post('/api/v1/text-to-speech/generate', textToSpeechController.generateTextToSpeech)
     app.post('/api/v1/text-to-speech/abort', textToSpeechController.abortTextToSpeech)
     app.use((err: any, _req: any, res: any, _next: any) => {
@@ -274,7 +329,7 @@ describe('public chatflow password unlock, gating, CORS, and TTS abort', () => {
         ]) {
             const res = await call.expect(401)
             expect(res.body).toEqual({ passwordRequired: true, title: 'Bakery Chat' })
-            expect(res.headers['cache-control']).toBe('no-store')
+            expect(res.headers['cache-control']).toBe('private, no-store')
         }
 
         // Signed-in workspace member opening /public-chatflows/:id of protected flow STILL gets 401 passwordRequired
@@ -480,5 +535,61 @@ describe('public chatflow password unlock, gating, CORS, and TTS abort', () => {
             .set(UNLOCK_HEADER, grant)
             .expect(200)
         expect(goodFile.headers['access-control-allow-origin']).toBe('https://allowed.example.com')
+    })
+
+    test('TTS rejects an unrelated same-workspace API key even when req.user.activeWorkspaceId is populated', async () => {
+        mockAccessRollout.mockReturnValue('on')
+        mockAuthorizeFlowKey.mockResolvedValue(false)
+        const app = createTestApp({ activeWorkspaceId: WORKSPACE_ID, apiKeyId: 'unrelated-key' })
+        await request(app)
+            .post('/api/v1/text-to-speech/generate')
+            .set('Authorization', 'Bearer unrelated-key')
+            .send({ chatflowId: FLOW_ID, chatId: 'c1', chatMessageId: 'm1', text: 'hello' })
+            .expect(401)
+            .expect((r) => expect(r.body.passwordRequired).toBe(true))
+    })
+
+    test('unlock rate limit normalizes UUID casing so uppercase/lowercase share one bucket', async () => {
+        const app = createTestApp()
+        for (let i = 0; i < 10; i++) {
+            const idVariant = i % 2 === 0 ? FLOW_ID.toLowerCase() : FLOW_ID.toUpperCase()
+            await request(app).post(`/api/v1/public-chatflows/${idVariant}/unlock`).send({ password: 'wrong-password' }).expect(401)
+        }
+        await request(app).post(`/api/v1/public-chatflows/${FLOW_ID.toUpperCase()}/unlock`).send({ password: 'bakery-secret' }).expect(429)
+    })
+
+    test('CORS for PUT /api/v1/feedback/:feedbackId and its OPTIONS preflight resolves the owning chatflow', async () => {
+        const FEEDBACK_ID = '99999999-9999-4999-8999-999999999999'
+        flowMap.set(FLOW_ID, buildProtectedFlow({ allowedOrigins: ['https://allowed.example.com'] }))
+        feedbackMap.set(FEEDBACK_ID, { id: FEEDBACK_ID, chatflowid: FLOW_ID })
+        process.env.CORS_ORIGINS = 'https://other.example.com'
+        const app = createTestApp()
+
+        // Preflight OPTIONS for PUT resolves FEEDBACK_ID -> FLOW_ID -> allowed origin gets ACAO
+        const preflightAllowed = await request(app)
+            .options(`/api/v1/feedback/${FEEDBACK_ID}`)
+            .set('Origin', 'https://allowed.example.com')
+            .set('Access-Control-Request-Method', 'PUT')
+            .set('Access-Control-Request-Headers', UNLOCK_HEADER)
+            .expect(204)
+        expect(preflightAllowed.headers['access-control-allow-origin']).toBe('https://allowed.example.com')
+
+        // Actual PUT from allowed origin gets ACAO
+        const putAllowed = await request(app)
+            .put(`/api/v1/feedback/${FEEDBACK_ID}`)
+            .set('Origin', 'https://allowed.example.com')
+            .set(UNLOCK_HEADER, 'dummy')
+            .send({ rating: 'THUMBS_UP' })
+            .expect(200)
+        expect(putAllowed.headers['access-control-allow-origin']).toBe('https://allowed.example.com')
+
+        // Disallowed origin gets no ACAO on PUT
+        const putBlocked = await request(app)
+            .put(`/api/v1/feedback/${FEEDBACK_ID}`)
+            .set('Origin', 'https://evil.example.com')
+            .set(UNLOCK_HEADER, 'dummy')
+            .send({ rating: 'THUMBS_UP' })
+            .expect(200)
+        expect(putBlocked.headers['access-control-allow-origin']).toBeUndefined()
     })
 })

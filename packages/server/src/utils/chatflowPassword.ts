@@ -7,8 +7,7 @@ import { NextFunction, Request, Response } from 'express'
 import { StatusCodes } from 'http-status-codes'
 import { authSecret } from '../identity/authSecrets'
 import { cookieMutationAllowed } from '../identity/sessionGuard'
-import { authenticateRequest, authorizeFlowKey, flowOperation } from '../services/accessKeys/authorization'
-import { accessRollout } from '../services/accessKeys/rollout'
+import { hasFlowKeyAdmission, probeFlowKeyAdmission } from '../services/accessKeys/authorization'
 import { accessData } from '../services/accessKeys/data'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -162,11 +161,14 @@ export function sanitizeChatflowResponse<T>(value: T): T {
         } as unknown as T
     }
     const stripped = stripPublicPassword(record.chatbotConfig as string | null | undefined)
-    return {
+    const out: Record<string, unknown> = {
         ...record,
-        chatbotConfig: stripped.chatbotConfig,
         passwordProtected: stripped.passwordProtected
-    } as unknown as T
+    }
+    if ('chatbotConfig' in record && record.chatbotConfig !== undefined) {
+        out.chatbotConfig = stripped.chatbotConfig
+    }
+    return out as unknown as T
 }
 
 export function stripReservedConfigKeyOnCreate(chatbotConfig: string | null | undefined): string | null | undefined {
@@ -225,7 +227,12 @@ export function applyPublicPasswordChange(params: {
         }
     }
 
-    const hasIncomingConfig = incomingChatbotConfig !== undefined && incomingChatbotConfig !== null
+    if (incomingChatbotConfig === null) {
+        if (!nextLock) return undefined
+        return JSON.stringify({ [RESERVED_LOCK_KEY]: nextLock })
+    }
+
+    const hasIncomingConfig = incomingChatbotConfig !== undefined
     if (hasIncomingConfig) {
         if (incomingChatbotConfig === '') {
             if (!nextLock) return ''
@@ -291,6 +298,15 @@ function signingSecret(): string | undefined {
 
 function deriveKey(secret: string): Buffer {
     return createHmac('sha256', secret).update(UNLOCK_PURPOSE).digest()
+}
+
+export function readGrantVersion(rawConfig: string | null | undefined): string | null {
+    const parsed = parseConfigObject(rawConfig)
+    if (!parsed.ok) return null
+    const entry = Object.entries(parsed.obj).find(([k]) => k === RESERVED_LOCK_KEY)?.[1]
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null
+    const ver = (entry as Record<string, unknown>).unlockVersion
+    return typeof ver === 'string' && ver.length > 0 ? ver : null
 }
 
 export function deriveRevocationTag(chatflowId: string, grantVersion: string, secret?: string): string {
@@ -424,59 +440,6 @@ export function clientIpKey(req: Request): string {
     return 'unknown'
 }
 
-export function recordVerifiedKeyAdmission(req: Request, flowId: string, operation: string): void {
-    if (req.res?.locals) {
-        req.res.locals.chatflowPasswordKeyAdmission = { flowId, operation } satisfies ChatflowPasswordKeyAdmission
-    }
-}
-
-export function verifiedKeyCaller(req: Request, chatflowId?: string, operation?: string): boolean {
-    const rec = req.res?.locals?.chatflowPasswordKeyAdmission as ChatflowPasswordKeyAdmission | undefined
-    if (!rec) return false
-    if (chatflowId && rec.flowId !== chatflowId) return false
-    if (operation && rec.operation !== operation) return false
-    return true
-}
-
-/**
- * Independently verifies whether an Authorization header on this request is authorized for the target flow
- * and operation without charging. Used on signed file links and gated controllers outside authorizeFlowAccess.
- */
-export async function verifyFlowKeyForPasswordExemption(req: Request, chatflow: ChatflowPasswordTarget): Promise<boolean> {
-    if (!req.headers.authorization) return false
-    const mode = accessRollout()
-    const op = flowOperation(req)
-    if (mode === 'on') {
-        try {
-            const ok = await authorizeFlowKey(req, chatflow as any, false)
-            if (ok) {
-                recordVerifiedKeyAdmission(req, chatflow.id, op)
-                return true
-            }
-            return false
-        } catch {
-            return false
-        }
-    }
-    // off / shadow mode: only an authenticated legacy key bound to this flow counts as a verified key caller.
-    try {
-        const key = await authenticateRequest(req)
-        if (
-            key &&
-            key.accessPolicy?.legacy &&
-            chatflow.apikeyid &&
-            key.id === chatflow.apikeyid &&
-            key.workspaceId === chatflow.workspaceId
-        ) {
-            recordVerifiedKeyAdmission(req, chatflow.id, op)
-            return true
-        }
-        return false
-    } catch {
-        return false
-    }
-}
-
 export function isOwningWorkspaceSession(req: Request, chatflow: Pick<ChatflowPasswordTarget, 'workspaceId'>): boolean {
     return !req.user?.apiKeyId && Boolean(chatflow.workspaceId && req.user?.activeWorkspaceId === chatflow.workspaceId)
 }
@@ -484,19 +447,19 @@ export function isOwningWorkspaceSession(req: Request, chatflow: Pick<ChatflowPa
 export function isChatflowLockedFor(
     req: Request,
     chatflow: Pick<ChatflowPasswordTarget, 'id' | 'isPublic' | 'chatbotConfig' | 'workspaceId'>,
-    admission: ChatflowLockAdmission = {}
+    admission: { allowSession?: boolean; verifiedKey?: boolean } = {}
 ): boolean {
     if (!chatflow.isPublic) return false
     const parsed = parseConfigObject(chatflow.chatbotConfig)
     if (parsed.ok) {
-        const lock = extractLockEntry(parsed.obj)
-        if (!lock) return false
-        if (verifiedKeyCaller(req, chatflow.id, admission.operation)) return false
+        const grantVersion = readGrantVersion(chatflow.chatbotConfig)
+        if (!grantVersion) return false
+        if (admission.verifiedKey || hasFlowKeyAdmission(req, chatflow.id)) return false
         if (admission.allowSession && isOwningWorkspaceSession(req, chatflow)) return false
-        return !hasValidUnlockGrant(req, chatflow.id, lock.grantVersion)
+        return !hasValidUnlockGrant(req, chatflow.id, grantVersion)
     }
     // Malformed chatbotConfig on a public flow fails closed for unauthenticated/public callers.
-    if (verifiedKeyCaller(req, chatflow.id, admission.operation)) return false
+    if (admission.verifiedKey || hasFlowKeyAdmission(req, chatflow.id)) return false
     if (admission.allowSession && isOwningWorkspaceSession(req, chatflow)) return false
     return true
 }
@@ -513,7 +476,7 @@ export function publicChatflowTitle(chatflow: Pick<ChatflowPasswordTarget, 'name
 }
 
 export function sendPasswordRequired(res: Response, chatflow: Pick<ChatflowPasswordTarget, 'name' | 'chatbotConfig'>): Response {
-    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('Cache-Control', 'private, no-store')
     return res.status(StatusCodes.UNAUTHORIZED).json({
         passwordRequired: true,
         title: publicChatflowTitle(chatflow)
@@ -525,12 +488,10 @@ export function issueFreshGrantIfProtected(
     chatflow: Pick<ChatflowPasswordTarget, 'id' | 'isPublic' | 'chatbotConfig'>
 ): string | undefined {
     if (!chatflow.isPublic) return undefined
-    const parsed = parseConfigObject(chatflow.chatbotConfig)
-    if (!parsed.ok) return undefined
-    const lock = extractLockEntry(parsed.obj)
-    if (!lock || !lock.grantVersion) return undefined
-    if (!hasValidUnlockGrant(req, chatflow.id, lock.grantVersion)) return undefined
-    return signUnlockGrant(chatflow.id, lock.grantVersion)
+    const grantVersion = readGrantVersion(chatflow.chatbotConfig)
+    if (!grantVersion) return undefined
+    if (!hasValidUnlockGrant(req, chatflow.id, grantVersion)) return undefined
+    return signUnlockGrant(chatflow.id, grantVersion)
 }
 
 export async function gateLeadCreatePassword(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -539,7 +500,7 @@ export async function gateLeadCreatePassword(req: Request, res: Response, next: 
     const dataSource = await accessData()
     const chatflow = (await dataSource.getRepository('ChatFlow').findOneBy({ id: rawId })) as ChatflowPasswordTarget | null
     if (!chatflow || chatflow.cliUnpublished || !isChatflowPasswordProtected(chatflow)) return next()
-    if (req.headers.authorization) await verifyFlowKeyForPasswordExemption(req, chatflow)
+    await probeFlowKeyAdmission(req, chatflow as any)
     const sessionUsable = cookieMutationAllowed(req.method || '', req.headers['x-request-from'] === 'internal')
     if (isChatflowLockedFor(req, chatflow, { allowSession: sessionUsable })) {
         sendPasswordRequired(res, chatflow)

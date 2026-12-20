@@ -14,16 +14,8 @@ import { bindSuppliedChatId, callerIsSignedIn } from './sessionOwnership'
 import { assertFlowRuntimeAvailable } from './runtimeAvailability'
 import { getAPIOverrideConfig } from './replaceInputsWithConfig'
 import { isStreamingRequest } from './streaming'
-import { validateFlowAPIKey } from './validateKey'
-import { flowOperation } from '../services/accessKeys/authorization'
-import { accessRollout } from '../services/accessKeys/rollout'
-import {
-    isChatflowLockedFor,
-    isChatflowPasswordProtected,
-    recordVerifiedKeyAdmission,
-    sendPasswordRequired,
-    verifyFlowKeyForPasswordExemption
-} from './chatflowPassword'
+import { hasFlowKeyAdmission, probeFlowKeyAdmission, validateFlowAPIKey } from './validateKey'
+import { isChatflowLockedFor, isChatflowPasswordProtected, sendPasswordRequired } from './chatflowPassword'
 
 export interface FlowAccessOptions {
     /** Additional authorization on the resolved flow, before committed key admission. */
@@ -133,15 +125,6 @@ export const authorizeFlowAccess =
                 if (!keyAllowed) {
                     throw new AppError(StatusCodes.UNAUTHORIZED, 'Unauthorized')
                 }
-                if (options.chatflowPasswordGate && req.headers.authorization) {
-                    if (accessRollout() === 'on') {
-                        recordVerifiedKeyAdmission(req, chatflow.id, flowOperation(req))
-                    } else {
-                        await verifyFlowKeyForPasswordExemption(req, chatflow)
-                    }
-                }
-            } else if (signed && options.chatflowPasswordGate && req.headers.authorization) {
-                await verifyFlowKeyForPasswordExemption(req, chatflow)
             }
 
             if (options.checkOrigin) {
@@ -154,8 +137,10 @@ export const authorizeFlowAccess =
             }
 
             if (options.chatflowPasswordGate && isChatflowPasswordProtected(chatflow)) {
-                const op = flowOperation(req)
-                if (isChatflowLockedFor(req, chatflow, { allowSession: sessionUsable, operation: op })) {
+                if (signed && !hasFlowKeyAdmission(req, chatflow.id)) {
+                    await probeFlowKeyAdmission(req, chatflow)
+                }
+                if (isChatflowLockedFor(req, chatflow, { allowSession: sessionUsable })) {
                     return sendPasswordRequired(res, chatflow)
                 }
                 res.locals.chatflowPasswordProtected = true

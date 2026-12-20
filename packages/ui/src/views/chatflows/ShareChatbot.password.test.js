@@ -1,3 +1,4 @@
+/** @jest-environment jsdom */
 /* eslint-disable react/prop-types */
 /** @jest-environment <rootDir>/src/__mocks__/jsdomCanvasEnvironment.js */
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'

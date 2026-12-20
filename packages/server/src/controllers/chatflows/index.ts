@@ -29,9 +29,9 @@ import {
     isChatflowPasswordProtected,
     issueFreshGrantIfProtected,
     sanitizeChatflowResponse,
-    sendPasswordRequired,
-    verifyFlowKeyForPasswordExemption
+    sendPasswordRequired
 } from '../../utils/chatflowPassword'
+import { probeFlowKeyAdmission } from '../../utils/validateKey'
 
 const checkIfChatflowIsValidForStreaming = async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -61,7 +61,7 @@ const checkIfChatflowIsValidForUploads = async (req: Request, res: Response, nex
             try {
                 const chatflow = await chatflowsService.getChatflowById(req.params.id)
                 if (chatflow && !chatflow.cliUnpublished && isChatflowPasswordProtected(chatflow)) {
-                    if (req.headers.authorization) await verifyFlowKeyForPasswordExemption(req, chatflow)
+                    await probeFlowKeyAdmission(req, chatflow)
                     if (isChatflowLockedFor(req, chatflow, { allowSession: true })) {
                         return sendPasswordRequired(res, chatflow)
                     }
@@ -367,7 +367,7 @@ const getSinglePublicChatbotConfig = async (req: Request, res: Response, next: N
             try {
                 const chatflow = await chatflowsService.getChatflowById(req.params.id)
                 if (chatflow && !chatflow.cliUnpublished && isChatflowPasswordProtected(chatflow)) {
-                    if (req.headers.authorization) await verifyFlowKeyForPasswordExemption(req, chatflow)
+                    await probeFlowKeyAdmission(req, chatflow)
                     if (isChatflowLockedFor(req, chatflow, { allowSession: false })) {
                         return sendPasswordRequired(res, chatflow)
                     }

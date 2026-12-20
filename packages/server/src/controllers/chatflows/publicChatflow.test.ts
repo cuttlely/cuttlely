@@ -130,7 +130,7 @@ describe('GET /public-chatflows/:id', () => {
         readWorkspaceUserByUserId.mockResolvedValue([{ workspaceId: 'ws-1' }])
         const { res } = await run('flow-4', { id: 'user-1' })
         expect(res.statusCode).toBe(200)
-        expect(res.body).toEqual(stored)
+        expect(res.body).toEqual({ ...stored, passwordProtected: false })
         expect(releaseQueryRunner).toHaveBeenCalled()
     })
 

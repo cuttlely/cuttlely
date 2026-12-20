@@ -7,17 +7,16 @@ import {
     isChatflowLockedFor,
     isChatflowPasswordProtected,
     readPublicPassword,
-    recordVerifiedKeyAdmission,
     sanitizeChatflowResponse,
     setPublicChatflowUnlockSecretForTests,
     signUnlockGrant,
     stripPublicPassword,
     UNLOCK_HEADER,
     unlockCookieName,
-    verifiedKeyCaller,
     verifyChatflowPassword,
     verifyUnlockGrant
 } from './chatflowPassword'
+import { hasFlowKeyAdmission, markFlowKeyAdmission } from '../services/accessKeys/authorization'
 import { redactLoggedCookies } from './logger'
 
 const FLOW_ID = '11111111-1111-4111-8111-111111111111'
@@ -214,10 +213,10 @@ describe('chatflowPassword unit tests', () => {
 
         // Verified key exempt only for the recorded flow id
         const keyReq = makeReq()
-        recordVerifiedKeyAdmission(keyReq, FLOW_ID, 'predict')
-        expect(verifiedKeyCaller(keyReq, FLOW_ID, 'predict')).toBe(true)
-        expect(isChatflowLockedFor(keyReq, flow, { operation: 'predict' })).toBe(false)
-        expect(isChatflowLockedFor(keyReq, { ...flow, id: OTHER_FLOW_ID }, { operation: 'predict' })).toBe(true)
+        markFlowKeyAdmission(keyReq, FLOW_ID)
+        expect(hasFlowKeyAdmission(keyReq, FLOW_ID)).toBe(true)
+        expect(isChatflowLockedFor(keyReq, flow)).toBe(false)
+        expect(isChatflowLockedFor(keyReq, { ...flow, id: OTHER_FLOW_ID })).toBe(true)
 
         // Malformed chatbotConfig on public flow fails closed
         const malformedPublic = { id: FLOW_ID, isPublic: true, chatbotConfig: '{bad-json', workspaceId: 'ws-1' }
@@ -232,5 +231,23 @@ describe('chatflowPassword unit tests', () => {
         expect(redacted).toContain(`${cookieName}=[redacted]`)
         expect(redacted).not.toContain('secret.grant')
         expect(redacted).toContain('foo=bar')
+    })
+    it('preserves existing password when incoming chatbotConfig is null and password is omitted', () => {
+        const saved = applyPublicPasswordChange({
+            existingChatbotConfig: JSON.stringify({ title: 'Bot' }),
+            incomingChatbotConfig: undefined,
+            makePublic: true,
+            passwordInput: 'KeepSecret99'
+        })!
+        const afterNull = applyPublicPasswordChange({
+            existingChatbotConfig: saved,
+            incomingChatbotConfig: null,
+            makePublic: true,
+            passwordInput: undefined
+        })
+        expect(afterNull).toBeDefined()
+        const lock = readPublicPassword(afterNull)
+        expect(lock).not.toBeNull()
+        expect(verifyChatflowPassword('KeepSecret99', lock!.passwordHash)).toBe(true)
     })
 })

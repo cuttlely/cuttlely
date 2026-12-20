@@ -10,6 +10,7 @@ import {
     UNLOCK_RATE_LIMIT_MAX,
     UNLOCK_RATE_LIMIT_WINDOW_MS,
     clientIpKey,
+    readGrantVersion,
     readPublicPassword,
     setUnlockCookie,
     signUnlockGrant,
@@ -28,7 +29,7 @@ const unlockRateLimit = rateLimit({
     standardHeaders: true,
     legacyHeaders: false,
     store: unlockRateLimitStore,
-    keyGenerator: (req: Request) => `${clientIpKey(req)}:${req.params.id || ''}`,
+    keyGenerator: (req: Request) => `${clientIpKey(req)}:${String(req.params.id || '').toLowerCase()}`,
     handler: (_req: Request, res: Response) => {
         res.setHeader('Cache-Control', 'no-store')
         res.setHeader('Retry-After', String(Math.ceil(UNLOCK_RATE_LIMIT_WINDOW_MS / 1000)))
@@ -86,7 +87,11 @@ const unlockPublicChatflow = async (req: Request, res: Response, next: NextFunct
             return res.status(StatusCodes.UNAUTHORIZED).json({ message: 'Incorrect password.' })
         }
 
-        const grant = signUnlockGrant(chatflow.id, lock.unlockVersion)
+        const grantVersion = readGrantVersion(chatflow.chatbotConfig)
+        if (!grantVersion) {
+            return res.status(StatusCodes.UNAUTHORIZED).json({ message: 'Incorrect password.' })
+        }
+        const grant = signUnlockGrant(chatflow.id, grantVersion)
         setUnlockCookie(req, res, chatflow.id, grant)
         res.setHeader('Cache-Control', 'private, no-store')
         return res.status(StatusCodes.OK).json({ unlocked: true, unlockToken: grant })
