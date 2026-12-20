@@ -2687,3 +2687,112 @@ describe('Tier B PR 2 r46 regressions (facet detection follows enclosing-row fal
         expect(applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Deal rep B' } }).rows).toEqual(daily)
     })
 })
+
+describe('Tier B PR 2 r47 regressions (summary enclosing region ALL, aggregate chart input-only facets)', () => {
+    const kinds = [
+        ['table', 'table'],
+        ['chart', 'bar']
+    ]
+    const store = (list, serialized) => (serialized ? JSON.stringify(list) : list)
+
+    it.each(kinds.flatMap(([kindName, kind]) => [false, true].map((serialized) => [kindName, kind, serialized])))(
+        '%s rowsPath summary (serialized=%s) lets the summary rows decide a Theater the enclosing row carries as ALL',
+        (_, kind, serialized) => {
+            const summary = [
+                { region: 'EMEA', total: 10 },
+                { region: 'AMER', total: 5 }
+            ]
+            const evidenceRows = [
+                {
+                    complete: true,
+                    region: 'ALL',
+                    summary_rows: store(summary, serialized),
+                    deal_details: store(
+                        [
+                            { opportunity_name: 'R1', amount: 5 },
+                            { opportunity_name: 'R2', amount: 7 }
+                        ],
+                        serialized
+                    )
+                }
+            ]
+            const card = {
+                id: 's',
+                kind,
+                rowsPath: 'summary_rows',
+                completePath: 'complete',
+                labelField: 'region',
+                valueField: 'total'
+            }
+            const snap = { cardId: 's', rows: summary, evidenceRows }
+            expect(detectGlobalFacets([card], { cards: [snap] }).find((facet) => facet.key === 'theater')?.options).toEqual([
+                'AMER',
+                'EMEA'
+            ])
+            for (const [theater, kept] of [
+                ['EMEA', summary[0]],
+                ['AMER', summary[1]]
+            ]) {
+                const filtered = applyGlobalFilter(card, snap, { query: '', facets: { theater } })
+                expect(filtered.rows).toEqual([kept])
+                expect(filtered.evidenceRows).toEqual(evidenceRows)
+            }
+        }
+    )
+
+    const inputs = [
+        { region: 'EMEA', amount: 100, account_owner: 'Owner A' },
+        { region: 'EMEA', amount: 200, account_owner: 'Owner B' },
+        { region: 'AMER', amount: 50, account_owner: 'Owner B' }
+    ]
+    const grouped = [
+        { region: 'EMEA', total: 300 },
+        { region: 'AMER', total: 50 }
+    ]
+
+    it.each(kinds)('%s grouped aggregate keeps only groups with inputs matching an input-only Owner facet', (_, kind) => {
+        const card = {
+            id: 'a',
+            kind,
+            aggregateSql: 'SELECT region, SUM(amount) AS total FROM source GROUP BY region',
+            columns: ['region', 'total'],
+            labelField: 'region',
+            valueField: 'total'
+        }
+        const snap = { rows: grouped, evidenceRows: inputs, source: { groupBy: 'region' } }
+        const ownerA = applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Owner A' } })
+        expect(ownerA.rows).toEqual([grouped[0]])
+        expect(ownerA.evidenceRows).toEqual(inputs.slice(0, 2))
+        const ownerB = applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Owner B' } })
+        expect(ownerB.rows).toEqual(grouped)
+        expect(ownerB.evidenceRows).toEqual(inputs)
+    })
+
+    it.each(kinds)('%s aggregate filters agree between table and chart for facets, search and empty results', (_, kind) => {
+        const card = {
+            id: 'a',
+            kind,
+            aggregateSql: 'SELECT region, SUM(amount) AS total FROM source GROUP BY region',
+            columns: ['region', 'total'],
+            labelField: 'region',
+            valueField: 'total'
+        }
+        const table = { ...card, kind: 'table' }
+        const snap = { rows: grouped, evidenceRows: inputs, source: { groupBy: 'region' } }
+        for (const state of [
+            { query: '', facets: { owner: 'Owner A' } },
+            { query: '', facets: { theater: 'AMER' } },
+            { query: '', facets: { segment: 'X' } },
+            { query: 'amer', facets: {} },
+            { query: 'zzz', facets: {} },
+            { query: 'owner a', facets: {} },
+            { query: 'amer', facets: { owner: 'Owner A' } },
+            { query: '', facets: { owner: 'Owner A', theater: 'AMER' } }
+        ]) {
+            const actual = applyGlobalFilter(card, snap, state)
+            const expected = applyGlobalFilter(table, snap, state)
+            expect(actual.rows).toEqual(expected.rows)
+            expect(actual.evidenceRows).toEqual(expected.evidenceRows)
+        }
+    })
+})

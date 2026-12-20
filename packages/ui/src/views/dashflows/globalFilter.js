@@ -375,47 +375,9 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
         let filteredEvidence
         if (Array.isArray(cardSnapshot.evidenceRows)) {
             if (card.aggregateSql) {
-                filteredRows = displayedRows.filter(
-                    (row) => rowMatchesQuery(row, normalizedQuery, visibleCols) && rowMatchesFacets(row, displayedFacets)
-                )
-                const evidence = cardSnapshot.evidenceRows.filter(isPlainRecord)
-                const evidenceFacets = facetsPresentIn(evidence, activeFacets)
-                const evidenceOnlyFacets = evidenceFacets.filter(([key]) => !displayedFacets.some(([shown]) => shown === key))
-                const evidenceCols = nestedVisibleKeys(evidence)
-                const evidenceDirect = evidence.filter(
-                    (row) => rowMatchesQuery(row, normalizedQuery, evidenceCols) && rowMatchesFacets(row, evidenceFacets)
-                )
-                const displayedMatched = filteredRows.some((row) => rowMatchesQuery(row, normalizedQuery, visibleCols))
-                const queryOnlyInEvidence = Boolean(normalizedQuery) && !displayedMatched && evidenceDirect.length > 0
-                if (evidenceOnlyFacets.length > 0 || queryOnlyInEvidence) {
-                    // Owner/tier/... facets (or search text) that only exist on the aggregate's input rows:
-                    // keep the displayed aggregate rows whose groups still have matching input rows.
-                    // When the search text matches the displayed aggregate rows themselves, it selects
-                    // groups; the supporting inputs are then narrowed only by the active facets.
-                    const queryOnDisplayed = Boolean(normalizedQuery) && displayedMatched
-                    filteredEvidence = queryOnDisplayed ? evidence.filter((row) => rowMatchesFacets(row, evidenceFacets)) : evidenceDirect
-                    const groupBy = cardSnapshot.source?.groupBy
-                    if (typeof groupBy === 'string') {
-                        const groups = new Set(
-                            filteredEvidence.filter((row) => Object.hasOwn(row, groupBy)).map((row) => String(row[groupBy]))
-                        )
-                        const displayedBase = queryOnlyInEvidence
-                            ? displayedRows.filter((row) => rowMatchesFacets(row, displayedFacets))
-                            : filteredRows
-                        filteredRows = displayedBase.filter((row) => Object.hasOwn(row, groupBy) && groups.has(String(row[groupBy])))
-                        // Supporting inputs stay in the same scope as the retained aggregate rows.
-                        filteredEvidence = aggregateScopeInputs(cardSnapshot, filteredRows)
-                    } else if (filteredEvidence.length === 0) {
-                        filteredRows = []
-                    } else {
-                        // An ungrouped total is backed by the whole input set: when matching inputs
-                        // exist, keep the total (limited only by facets shown on it).
-                        if (filteredRows.length === 0) filteredRows = displayedRows.filter((row) => rowMatchesFacets(row, displayedFacets))
-                        filteredEvidence = aggregateScopeInputs(cardSnapshot, filteredRows)
-                    }
-                } else {
-                    filteredEvidence = aggregateScopeInputs(cardSnapshot, filteredRows)
-                }
+                const aggregate = filterAggregateCard(card, cardSnapshot, normalizedQuery, activeFacets)
+                filteredRows = aggregate.rows
+                filteredEvidence = aggregate.evidenceRows
             } else if (isRowsPathProjection(card, cardSnapshot, displayedRows)) {
                 // rowsPath projections backed by plain enclosing account evidence rows.
                 const projection = filterRowsPathProjection(card, cardSnapshot, normalizedQuery, activeFacets)
@@ -463,6 +425,13 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
     const rows = Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows : []
     if (!rows.length) {
         return Array.isArray(cardSnapshot.evidenceRows) ? { ...cardSnapshot, rows: [], evidenceRows: [] } : cardSnapshot
+    }
+    if (card.aggregateSql && Array.isArray(cardSnapshot.evidenceRows)) {
+        // Aggregate charts follow exactly the same rules as aggregate tables, including facets and
+        // search text that only the aggregate's input rows carry.
+        const aggregate = filterAggregateCard(card, cardSnapshot, normalizedQuery, activeFacets)
+        const evidenceRows = aggregate.rows.length === 0 ? [] : aggregate.evidenceRows
+        return { ...cardSnapshot, rows: aggregate.rows, evidenceRows }
     }
     if (isRowsPathProjection(card, cardSnapshot, rows)) {
         // rowsPath projection charts follow the same enclosing-evidence rules as projection tables.
@@ -522,6 +491,53 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
             rowMatchesFacets(row, applicableFacets)
     )
     return { ...cardSnapshot, rows: filteredRows, ...chartEvidence(card, cardSnapshot, normalizedQuery, activeFacets, filteredRows) }
+}
+
+// ONE shared rule set for aggregate (aggregateSql) tables and charts backed by input evidenceRows.
+function filterAggregateCard(card, cardSnapshot, normalizedQuery, activeFacets) {
+    const displayedRows = Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows : []
+    const visibleCols = visibleScalarKeys(card, displayedRows)
+    const displayedFacets = facetsPresentIn(displayedRows, activeFacets)
+    const isChart = card.kind !== 'table'
+    const matchesSearch = (row) =>
+        rowMatchesQuery(row, normalizedQuery, visibleCols) || (isChart && chartLabelMatchesQuery(card, row, normalizedQuery))
+    let filteredRows = displayedRows.filter((row) => matchesSearch(row) && rowMatchesFacets(row, displayedFacets))
+    let filteredEvidence
+    const evidence = cardSnapshot.evidenceRows.filter(isPlainRecord)
+    const evidenceFacets = facetsPresentIn(evidence, activeFacets)
+    const evidenceOnlyFacets = evidenceFacets.filter(([key]) => !displayedFacets.some(([shown]) => shown === key))
+    const evidenceCols = nestedVisibleKeys(evidence)
+    const evidenceDirect = evidence.filter(
+        (row) => rowMatchesQuery(row, normalizedQuery, evidenceCols) && rowMatchesFacets(row, evidenceFacets)
+    )
+    const displayedMatched = filteredRows.some((row) => matchesSearch(row))
+    const queryOnlyInEvidence = Boolean(normalizedQuery) && !displayedMatched && evidenceDirect.length > 0
+    if (evidenceOnlyFacets.length > 0 || queryOnlyInEvidence) {
+        // Owner/tier/... facets (or search text) that only exist on the aggregate's input rows:
+        // keep the displayed aggregate rows whose groups still have matching input rows.
+        // When the search text matches the displayed aggregate rows themselves, it selects
+        // groups; the supporting inputs are then narrowed only by the active facets.
+        const queryOnDisplayed = Boolean(normalizedQuery) && displayedMatched
+        filteredEvidence = queryOnDisplayed ? evidence.filter((row) => rowMatchesFacets(row, evidenceFacets)) : evidenceDirect
+        const groupBy = cardSnapshot.source?.groupBy
+        if (typeof groupBy === 'string') {
+            const groups = new Set(filteredEvidence.filter((row) => Object.hasOwn(row, groupBy)).map((row) => String(row[groupBy])))
+            const displayedBase = queryOnlyInEvidence ? displayedRows.filter((row) => rowMatchesFacets(row, displayedFacets)) : filteredRows
+            filteredRows = displayedBase.filter((row) => Object.hasOwn(row, groupBy) && groups.has(String(row[groupBy])))
+            // Supporting inputs stay in the same scope as the retained aggregate rows.
+            filteredEvidence = aggregateScopeInputs(cardSnapshot, filteredRows)
+        } else if (filteredEvidence.length === 0) {
+            filteredRows = []
+        } else {
+            // An ungrouped total is backed by the whole input set: when matching inputs
+            // exist, keep the total (limited only by facets shown on it).
+            if (filteredRows.length === 0) filteredRows = displayedRows.filter((row) => rowMatchesFacets(row, displayedFacets))
+            filteredEvidence = aggregateScopeInputs(cardSnapshot, filteredRows)
+        }
+    } else {
+        filteredEvidence = aggregateScopeInputs(cardSnapshot, filteredRows)
+    }
+    return { rows: filteredRows, evidenceRows: filteredEvidence }
 }
 
 // Harness rowsPath cards whose displayed rows are a projection (for example daily_rows) that drops the
@@ -677,7 +693,21 @@ function filterRowsPathSummary(card, cardSnapshot, normalizedQuery, activeFacets
         rowMatchesQuery(row, normalizedQuery, visibleCols) || (isChart && chartLabelMatchesQuery(card, row, normalizedQuery))
     const displayedFacets = facetsPresentIn(displayedRows, activeFacets)
     const evidenceRecords = evidence.filter(isPlainRecord)
-    const evidenceFacets = facetsPresentIn([...evidenceRecords, ...nestedEvidenceRecords(evidence)], activeFacets)
+    // A facet the displayed summary rows carry themselves (for example region) is decided by those
+    // rows. The evidence still narrows by it when its records carry values the summary rows show
+    // (for example one enclosing row per region). An enclosing value no summary row shows (for
+    // example region: 'ALL') does not exclude the evidence.
+    const nestedRecords = nestedEvidenceRecords(evidence)
+    const evidenceFacets = facetsPresentIn([...evidenceRecords, ...nestedRecords], activeFacets).filter(([key]) => {
+        if (!displayedFacets.some(([shown]) => shown === key)) return true
+        const def = FACET_DEFS.find((item) => item.key === key)
+        if (!def) return true
+        const shownValues = new Set(displayedRows.filter(isPlainRecord).map((row) => rowFacetValue(row, def.aliases)))
+        return [...evidenceRecords, ...nestedRecords].some((row) => {
+            const value = rowFacetValue(row, def.aliases)
+            return value !== '' && shownValues.has(value)
+        })
+    })
     const displayedByFacets = displayedRows.filter((row) => rowMatchesFacets(row, displayedFacets))
     const extraKeys = isChart ? chartDisplayedKeys(card) : []
 
