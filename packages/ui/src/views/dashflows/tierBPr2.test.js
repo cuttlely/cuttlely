@@ -1010,3 +1010,27 @@ describe('Tier B PR 2 seal-final-r18 regression (outer facet values on rows carr
         expect(dropped.rows).toEqual([])
     })
 })
+
+describe('Tier B PR 2 seal-final-r19 regression (search combined with an outer-only facet)', () => {
+    it('keeps nested search matches when the Theater facet is satisfied by the enclosing row region', () => {
+        const card = { id: 'c-combo', kind: 'table', title: 'Regional deals', columns: ['region', 'amount'] }
+        const rows = [
+            {
+                region: 'EMEA',
+                amount: 100,
+                deal_details: [
+                    { account_name: 'Alpha', account_owner: 'Owner A' },
+                    { account_name: 'Beta', account_owner: 'Owner B' }
+                ]
+            },
+            { region: 'NA', amount: 50, deal_details: [{ account_name: 'Beta', account_owner: 'Owner A' }] }
+        ]
+        const cardSnapshot = { rows, evidenceRows: rows }
+        const filterState = { query: 'beta', facets: { theater: 'EMEA' } }
+        const expected = [{ region: 'EMEA', amount: 100, deal_details: [{ account_name: 'Beta', account_owner: 'Owner B' }] }]
+        const filtered = applyGlobalFilter(card, cardSnapshot, filterState)
+        expect(filtered.rows).toEqual(expected)
+        expect(filtered.evidenceRows).toEqual(expected)
+        expect(countGlobalTableMatches([card], () => cardSnapshot, filterState)).toEqual({ matchedRows: 1, totalRows: 2 })
+    })
+})

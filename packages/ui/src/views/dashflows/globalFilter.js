@@ -114,6 +114,14 @@ function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets, keepOuter
         const nextRow = { ...row }
         const facetOnlyRow = { ...row }
         const nestedRecords = []
+        // A facet that the nested records do not carry (such as a region on the enclosing row) is
+        // decided by the enclosing row instead of excluding every nested record.
+        const nestedFacetsMatch = (entry) => {
+            const nestedFacets = facetsPresentIn(nestedRecords, activeFacets)
+            const outerOnly = facetsPresentIn([row], activeFacets).filter(([key]) => !nestedFacets.some(([nested]) => nested === key))
+            const nestedChecked = activeFacets.filter(([key]) => !outerOnly.some(([outer]) => outer === key))
+            return rowMatchesFacets(entry, nestedChecked) && rowMatchesFacets(row, outerOnly)
+        }
         const nestedFacetKept = (list) => {
             const nestedFacets = facetsPresentIn(list.filter(isPlainRecord), activeFacets)
             return list.filter((entry) => isPlainRecord(entry) && rowMatchesFacets(entry, nestedFacets))
@@ -127,8 +135,7 @@ function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets, keepOuter
             nestedRecords.push(...parsed.list.filter(isPlainRecord))
             const nestedCols = nestedVisibleKeys(parsed.list)
             const kept = parsed.list.filter(
-                (entry) =>
-                    isPlainRecord(entry) && rowMatchesQuery(entry, normalizedQuery, nestedCols) && rowMatchesFacets(entry, activeFacets)
+                (entry) => isPlainRecord(entry) && rowMatchesQuery(entry, normalizedQuery, nestedCols) && nestedFacetsMatch(entry)
             )
             rowMatchedCount += kept.length
             nextRow[directKey] = parsed.wasString ? JSON.stringify(kept) : kept
@@ -147,8 +154,7 @@ function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets, keepOuter
             nestedRecords.push(...parsedObj.obj[arrKey].filter(isPlainRecord))
             const nestedCols = nestedVisibleKeys(parsedObj.obj[arrKey])
             const kept = parsedObj.obj[arrKey].filter(
-                (entry) =>
-                    isPlainRecord(entry) && rowMatchesQuery(entry, normalizedQuery, nestedCols) && rowMatchesFacets(entry, activeFacets)
+                (entry) => isPlainRecord(entry) && rowMatchesQuery(entry, normalizedQuery, nestedCols) && nestedFacetsMatch(entry)
             )
             rowMatchedCount += kept.length
             const nextObj = { ...parsedObj.obj, [arrKey]: kept }
