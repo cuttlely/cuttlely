@@ -2176,3 +2176,66 @@ describe('Tier B PR 2 r36 daily-usage rowsPath projection under owner facets', (
         expect(ownerSearch.evidenceRows).toEqual([])
     })
 })
+
+describe('Tier B PR 2 r41 regressions (rowsPath projection visible-column search and identity-bearing projections)', () => {
+    const chart = {
+        id: 'daily',
+        title: 'Account daily usage',
+        kind: 'bar',
+        rowsPath: 'daily_rows',
+        completePath: 'complete',
+        labelField: 'day',
+        valueField: 'amount'
+    }
+    const table = { ...chart, kind: 'table' }
+    const enclosing = {
+        complete: true,
+        account_id: '001000000000001AAA',
+        account_name: 'Example',
+        account_owner: 'Owner A',
+        private_note: 'secret'
+    }
+
+    describe.each([
+        ['chart', chart],
+        ['table', table]
+    ])('%s', (_, card) => {
+        it('does not keep projected rows when the search only matches hidden fields on the enclosing evidence row', () => {
+            const daily = [{ day: '2026-12-01', amount: 4 }]
+            const evidenceRows = [{ ...enclosing, daily_rows: daily }]
+            const snap = { rows: daily, evidenceRows }
+            for (const query of ['owner a', 'secret', 'Example']) {
+                const filtered = applyGlobalFilter(card, snap, { query, facets: {} })
+                expect(filtered.rows).toEqual([])
+                expect(filtered.evidenceRows).toEqual([])
+            }
+            const visible = applyGlobalFilter(card, snap, { query: '2026-12-01', facets: {} })
+            expect(visible.rows).toEqual(daily)
+            expect(visible.evidenceRows).toEqual(evidenceRows)
+        })
+
+        it('filters projected rows that carry account_name by the owner on the plain enclosing evidence row', () => {
+            const daily = [{ account_name: 'Example', day: '2026-12-01', amount: 4 }]
+            const evidenceRows = [{ ...enclosing, daily_rows: daily }]
+            const snap = { rows: daily, evidenceRows }
+
+            const kept = applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Owner A' } })
+            expect(kept.rows).toEqual(daily)
+            expect(kept.evidenceRows).toEqual(evidenceRows)
+
+            const emptied = applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Owner B' } })
+            expect(emptied.rows).toEqual([])
+            expect(emptied.evidenceRows).toEqual([])
+
+            for (const query of ['owner a', 'secret']) {
+                const hidden = applyGlobalFilter(card, snap, { query, facets: {} })
+                expect(hidden.rows).toEqual([])
+                expect(hidden.evidenceRows).toEqual([])
+            }
+            // A table displays account_name on these projected rows, so searching it keeps them; a bar
+            // chart shows only day and amount, so the same search finds nothing there.
+            const shown = applyGlobalFilter(card, snap, { query: 'example', facets: {} })
+            expect(shown.rows).toEqual(card.kind === 'table' ? daily : [])
+        })
+    })
+})

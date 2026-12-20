@@ -446,16 +446,17 @@ function isRowsPathProjection(card, cardSnapshot, displayedRows) {
     if (displayedRows.some(carriesEnvelope) || cardSnapshot.evidenceRows.some(carriesEnvelope)) return false
     const evidencePlain = cardSnapshot.evidenceRows.filter(isPlainRecord)
     if (evidencePlain.length === 0) return false
-    const extracted = extractAuthorizedRows(card, cardSnapshot)
-    return extracted.kind === 'rows' && sameRowSet(extracted.rows, evidencePlain) && !sameRowSet(displayedRows, evidencePlain)
+    // Detect by rowsPath plus plain enclosing evidence, not by whether the projected rows carry an
+    // account identity, so projections that keep account_name still follow the enclosing-evidence rules.
+    return !sameRowSet(displayedRows, evidencePlain)
 }
 
 // ONE shared rule set for rowsPath projection tables and charts backed by enclosing evidence rows.
 // Facets carried by the displayed projection rows narrow those rows. Facets the displayed rows do not
 // carry are decided by the enclosing evidence rows: the projection is kept when an enclosing row
 // matches and emptied otherwise. Facets carried nowhere on this card are ignored by charts and, like
-// flat tables, empty tables. Search matches the displayed rows, or keeps them when an enclosing row
-// matches the search. An empty filtered card never keeps inspectable evidence.
+// flat tables, empty tables. Search matches only the visible projected columns; hidden fields on the enclosing
+// evidence rows never keep projected rows. An empty filtered card never keeps inspectable evidence.
 function filterRowsPathProjection(card, cardSnapshot, normalizedQuery, activeFacets) {
     const displayedRows = Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows : []
     const evidence = cardSnapshot.evidenceRows.filter(isPlainRecord)
@@ -475,11 +476,6 @@ function filterRowsPathProjection(card, cardSnapshot, normalizedQuery, activeFac
     let filteredRows
     if (normalizedQuery) {
         filteredRows = displayedRows.filter((row) => matchesSearch(row) && rowMatchesFacets(row, displayedFacets))
-        if (filteredRows.length === 0) {
-            const evidenceCols = nestedVisibleKeys(evidence)
-            const evidenceHit = enclosingKept.some((row) => rowMatchesQuery(row, normalizedQuery, evidenceCols))
-            if (evidenceHit) filteredRows = displayedRows.filter((row) => rowMatchesFacets(row, displayedFacets))
-        }
     } else {
         filteredRows = displayedRows.filter((row) => rowMatchesFacets(row, displayedFacets))
     }
