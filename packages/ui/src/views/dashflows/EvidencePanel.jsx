@@ -5,21 +5,27 @@ import { measureInputRows } from './cachedViews'
 import AccountReport, { accountIdentity } from './AccountReport'
 import AccountBrief from './AccountBrief'
 import SourceTable from './SourceTable'
-import { withUnits, formatValue, reportTable, selectedRecordFields, sourceRecords } from './presentation'
+import { collectAccountTabs, withUnits, formatValue, reportTable, selectedRecordFields, sourceRecords } from './presentation'
 
-export default function EvidencePanel({ evidence, harness, canRun, publicToken, onClose }) {
+export default function EvidencePanel({ evidence, harness, canRun, publicToken, dashboard, onClose }) {
     const { snapshot: stored } = evidence
     const card = useMemo(() => withUnits(evidence.card, stored), [evidence.card, stored])
     const report = useMemo(() => reportTable(card, stored), [card, stored])
     const snapshot = report ? { ...stored, rows: report.rows } : stored
     const initial = evidence.row === undefined ? null : snapshot.rows[evidence.row]
     const [selected, setSelected] = useState(initial && typeof initial === 'object' ? initial : null)
+    const [activeTab, setActiveTab] = useState('details')
     const [search, setSearch] = useState('')
     const [risk, setRisk] = useState('All risks')
     const selectedPanel = useRef(null)
     useEffect(() => {
+        setActiveTab('details')
         if (selected) selectedPanel.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
     }, [selected])
+    const accountTabs = useMemo(
+        () => (selected && dashboard ? collectAccountTabs(selected, dashboard) : { notes: [], tickets: [], renewals: [], highlights: [] }),
+        [selected, dashboard]
+    )
     const summaryRows = initial ? [initial] : snapshot.rows
     const pointSelected =
         initial &&
@@ -209,65 +215,169 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                     const hasAccountForBrief = Boolean(
                         accountIdentity(selected) || (typeof selected.account_name === 'string' && selected.account_name.trim())
                     )
+                    const tabs = [{ id: 'details', label: 'Details' }]
+                    if (accountTabs.notes.length > 0) tabs.push({ id: 'notes', label: 'Meeting notes', count: accountTabs.notes.length })
+                    if (accountTabs.tickets.length > 0) tabs.push({ id: 'tickets', label: 'Tickets', count: accountTabs.tickets.length })
+                    if (accountTabs.renewals.length > 0)
+                        tabs.push({ id: 'renewals', label: 'Renewals & opps', count: accountTabs.renewals.length })
+                    if (dashboard && accountIdentity(selected) && canRun) tabs.push({ id: 'report', label: 'Health report' })
+                    const currentTab = tabs.some((t) => t.id === activeTab) ? activeTab : 'details'
+                    const onTabKeyDown = (event, index) => {
+                        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+                        event.preventDefault()
+                        const nextIndex =
+                            event.key === 'Home'
+                                ? 0
+                                : event.key === 'End'
+                                ? tabs.length - 1
+                                : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length
+                        setActiveTab(tabs[nextIndex].id)
+                    }
+                    const renderTabCards = (entries) =>
+                        entries.map((entry, idx) => {
+                            const fields = selectedRecordFields(entry.row, entry.card)
+                            return (
+                                <article className='df-tab-card' key={entry.cardTitle + '-' + idx}>
+                                    <span className='df-tab-card-source'>{entry.cardTitle}</span>
+                                    {fields.facts.length > 0 && (
+                                        <div className='df-account-facts'>
+                                            {fields.facts.map(({ key, label, value }) => (
+                                                <div key={key}>
+                                                    <span>{label}</span>
+                                                    <strong>{value}</strong>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                    {fields.prose.map(({ key, label, value }) => (
+                                        <div className='df-record-prose-block' key={key}>
+                                            <span className='df-record-prose-label'>{label}</span>
+                                            <p className='df-note-prose'>{value}</p>
+                                        </div>
+                                    ))}
+                                </article>
+                            )
+                        })
                     return (
                         <section ref={selectedPanel} className='df-evidence-section df-selected-account'>
                             <div className='df-evidence-section-heading'>
                                 <h3>{detailModel.title}</h3>
                                 <Button onClick={() => setSelected(null)}>Clear selection</Button>
                             </div>
-                            {detailModel.facts.length > 0 && (
-                                <div className='df-account-facts'>
-                                    {detailModel.facts.map(({ key, label, value }) => (
-                                        <div key={key}>
-                                            <span>{label}</span>
-                                            <strong>{value}</strong>
-                                        </div>
+                            {tabs.length > 1 && (
+                                <div role='tablist' className='df-evidence-tabs' aria-label='Account evidence sections'>
+                                    {tabs.map((tab, idx) => (
+                                        <button
+                                            key={tab.id}
+                                            type='button'
+                                            role='tab'
+                                            id={'df-tab-' + tab.id}
+                                            aria-selected={currentTab === tab.id}
+                                            aria-controls={'df-tabpanel-' + tab.id}
+                                            tabIndex={currentTab === tab.id ? 0 : -1}
+                                            onClick={() => setActiveTab(tab.id)}
+                                            onKeyDown={(e) => onTabKeyDown(e, idx)}
+                                        >
+                                            {tab.label}
+                                            {tab.count != null && <span className='df-tab-count'>{tab.count}</span>}
+                                        </button>
                                     ))}
                                 </div>
                             )}
-                            {detailModel.prose.map(({ key, label, value }) => (
-                                <div className='df-record-prose-block' key={key}>
-                                    <span className='df-record-prose-label'>{label}</span>
-                                    <p className='df-record-prose'>{value}</p>
-                                </div>
-                            ))}
-                            {!publicToken && hasAccountForBrief && (
-                                <AccountBrief
-                                    key={'brief-' + (selected.account_id || selected.account_name)}
-                                    selected={selected}
-                                    rows={pointSelected && (report || details.rows.includes(initial)) ? details.rows : records.rows}
-                                    fetchedAt={snapshot.fetchedAt}
-                                    title={card.title}
-                                />
-                            )}
-                            {(selected.account_id || selected.opportunity_id) && (
-                                <details>
-                                    <summary>Record identifiers</summary>
-                                    <dl>
-                                        {selected.account_id && (
-                                            <>
-                                                <dt>Account ID</dt>
-                                                <dd>{selected.account_id}</dd>
-                                            </>
+                            <div
+                                role={tabs.length > 1 ? 'tabpanel' : undefined}
+                                id={tabs.length > 1 ? 'df-tabpanel-' + currentTab : undefined}
+                                aria-labelledby={tabs.length > 1 ? 'df-tab-' + currentTab : undefined}
+                            >
+                                {currentTab === 'details' && (
+                                    <>
+                                        {detailModel.facts.length > 0 && (
+                                            <div className='df-account-facts'>
+                                                {detailModel.facts.map(({ key, label, value }) => (
+                                                    <div key={key}>
+                                                        <span>{label}</span>
+                                                        <strong>{value}</strong>
+                                                    </div>
+                                                ))}
+                                            </div>
                                         )}
-                                        {selected.opportunity_id && (
-                                            <>
-                                                <dt>Opportunity ID</dt>
-                                                <dd>{selected.opportunity_id}</dd>
-                                            </>
+                                        {detailModel.prose.map(({ key, label, value }) => (
+                                            <div className='df-record-prose-block' key={key}>
+                                                <span className='df-record-prose-label'>{label}</span>
+                                                <p className='df-record-prose'>{value}</p>
+                                            </div>
+                                        ))}
+                                        {accountTabs.highlights.length > 0 && (
+                                            <div className='df-cross-card-highlights'>
+                                                <span className='df-record-prose-label'>Across this dashboard</span>
+                                                <div className='df-account-facts'>
+                                                    {accountTabs.highlights.map((h) => (
+                                                        <div key={h.cardId + ':' + h.key}>
+                                                            <span>
+                                                                {h.cardTitle} · {h.label}
+                                                            </span>
+                                                            <strong>{h.value}</strong>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
                                         )}
-                                    </dl>
-                                </details>
-                            )}
-                            {accountIdentity(selected) && (
-                                <AccountReport
-                                    key={selected.account_id}
-                                    row={selected}
-                                    harness={harness}
-                                    canRun={canRun}
-                                    publicToken={publicToken}
-                                />
-                            )}
+                                        {!publicToken && hasAccountForBrief && (
+                                            <AccountBrief
+                                                key={'brief-' + (selected.account_id || selected.account_name)}
+                                                selected={selected}
+                                                rows={
+                                                    pointSelected && (report || details.rows.includes(initial))
+                                                        ? details.rows
+                                                        : records.rows
+                                                }
+                                                fetchedAt={snapshot.fetchedAt}
+                                                title={card.title}
+                                            />
+                                        )}
+                                        {(selected.account_id || selected.opportunity_id) && (
+                                            <details>
+                                                <summary>Record identifiers</summary>
+                                                <dl>
+                                                    {selected.account_id && (
+                                                        <>
+                                                            <dt>Account ID</dt>
+                                                            <dd>{selected.account_id}</dd>
+                                                        </>
+                                                    )}
+                                                    {selected.opportunity_id && (
+                                                        <>
+                                                            <dt>Opportunity ID</dt>
+                                                            <dd>{selected.opportunity_id}</dd>
+                                                        </>
+                                                    )}
+                                                </dl>
+                                            </details>
+                                        )}
+                                        {!dashboard && accountIdentity(selected) && (
+                                            <AccountReport
+                                                key={selected.account_id}
+                                                row={selected}
+                                                harness={harness}
+                                                canRun={canRun}
+                                                publicToken={publicToken}
+                                            />
+                                        )}
+                                    </>
+                                )}
+                                {currentTab === 'notes' && renderTabCards(accountTabs.notes)}
+                                {currentTab === 'tickets' && renderTabCards(accountTabs.tickets)}
+                                {currentTab === 'renewals' && renderTabCards(accountTabs.renewals)}
+                                {currentTab === 'report' && accountIdentity(selected) && (
+                                    <AccountReport
+                                        key={selected.account_id}
+                                        row={selected}
+                                        harness={harness}
+                                        canRun={canRun}
+                                        publicToken={publicToken}
+                                    />
+                                )}
+                            </div>
                         </section>
                     )
                 })()}
@@ -304,5 +414,9 @@ EvidencePanel.propTypes = {
     harness: PropTypes.string.isRequired,
     canRun: PropTypes.bool,
     publicToken: PropTypes.string,
+    dashboard: PropTypes.shape({
+        definition: PropTypes.object,
+        snapshot: PropTypes.object
+    }),
     onClose: PropTypes.func.isRequired
 }

@@ -115,9 +115,28 @@ export default function useStudioDraft({ client, initial, definition, sources, u
         // flush reads exactly the version queued here. A phase change rechecks pending edits.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [draft, dirty, phase, problem, retry, published, record])
+    function adoptPublished(data, audience) {
+        const nextDefinition = data?.definition || draft
+        const nextRevision = data?.revision ?? record?.revision
+        setRecord((prev) => ({
+            ...prev,
+            published: true,
+            publicMode: data?.publicMode,
+            publicToken: data?.publicToken,
+            passwordProtected: Boolean(data?.passwordProtected),
+            publicationAudience: audience,
+            ...(nextDefinition ? { definition: nextDefinition } : {}),
+            ...(nextRevision !== undefined ? { revision: nextRevision } : {})
+        }))
+        if (data?.definition) {
+            setDraft(data.definition)
+            setSaved(data.definition)
+        }
+    }
     return {
         record,
         setRecord,
+        adoptPublished,
         draft,
         change,
         history,

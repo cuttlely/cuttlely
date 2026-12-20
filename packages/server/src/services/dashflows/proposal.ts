@@ -251,7 +251,7 @@ async function proposeEdits(body: any, workspace: string) {
         ![...themes, 'default'].includes(draft.theme) ||
         !Array.isArray(draft.cards) ||
         !draft.cards.length ||
-        draft.cards.length > 36
+        draft.cards.length > 72
     )
         throw new AppError(400, 'Open a dashboard with cards to edit.')
     const cards = draft.cards.map((c: any) => {

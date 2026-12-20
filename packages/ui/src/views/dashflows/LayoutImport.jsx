@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import PropTypes from 'prop-types'
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, TextField } from '@mui/material'
 import { chartLabels } from './GuidedCard'
+import { MAX_CARDS } from './studio'
 
 const maxFileBytes = 128 * 1024
 const validText = (value, max = 160) => typeof value === 'string' && value.trim() && value.length <= max
@@ -30,9 +31,9 @@ function parseLayout(contents) {
         (theme !== undefined &&
             !['light', 'dark', 'high-visibility', 'office', 'executive', 'midnight', 'paper', 'cuttlely', 'brand'].includes(theme)) ||
         !Array.isArray(cards) ||
-        cards.length > 36
+        cards.length > MAX_CARDS
     )
-        throw new Error('Choose a Dashflow layout JSON file with up to 36 cards.')
+        throw new Error(`Choose a Dashflow layout JSON file with up to ${MAX_CARDS} cards.`)
 
     const ids = new Set()
     const layoutCards = cards.map((card) => {

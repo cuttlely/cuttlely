@@ -1,4 +1,5 @@
 import DisplaySettings from './DisplaySettings'
+import { MAX_CARDS, MAX_CARDS_PER_PAGE, MAX_PAGES } from './studio'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as Router from 'react-router-dom'
 import { useSelector } from 'react-redux'
@@ -233,6 +234,7 @@ export function DashboardCard({ data }) {
                         rows={rows}
                         selectedColumns={card.columns}
                         onAccount={data.displayOnly ? undefined : (_row, i) => inspect(card, snapshot, i)}
+                        onExportFiltered={data.exportFiltered ? (cols) => data.exportFiltered(rows, cols) : undefined}
                     />
                 ) : ['pivot', 'stacked'].includes(card.kind) ? (
                     <GroupedChart card={card} rows={rows} snapshot={snapshot} inspect={(index) => inspect(card, snapshot, index)} />
@@ -415,7 +417,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const pages = [...new Set(definition.cards.map((c) => c.page || PAGE))]
     const current = pages.includes(page) || page === newPage ? page : pages[0] || PAGE
     const pageCards = definition.cards.filter((c) => (c.page || PAGE) === current)
-    const capacity = Math.min(12 - pageCards.length, 36 - definition.cards.length)
+    const capacity = Math.min(MAX_CARDS_PER_PAGE - pageCards.length, MAX_CARDS - definition.cards.length)
     const cardPage = {
         title: definition.title,
         cards: pageCards.map((c) => ({
@@ -654,9 +656,14 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
         choices.set(card.filterField, options)
     }
     const exportCard = async (card) => {
-        const { data } = await client.get(path(id) + '/cards/' + encodeURIComponent(card.id) + '/export', {
+        const url =
+            publicLink && publicToken
+                ? '/public-dashflows/' + encodeURIComponent(publicToken) + '/cards/' + encodeURIComponent(card.id) + '/export'
+                : path(id) + '/cards/' + encodeURIComponent(card.id) + '/export'
+        const { data } = await client.get(url, {
             params: { snapshot: record.snapshot.id, view: viewKey || undefined, filterValue: filters[card.filterField] || undefined },
-            responseType: 'blob'
+            responseType: 'blob',
+            ...(publicLink ? { withCredentials: true } : {})
         })
         downloadFile(data, card.title + '.csv')
     }
@@ -692,7 +699,11 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                 displayedSnapshot?.cards.find((s) => s.cardId === card.id),
                 filters[card.filterField]
             ),
-            exportRows: published && !publicLink && hasPermission('dashflows:export') ? () => run(() => exportCard(card)) : null,
+            exportRows:
+                (published && !publicLink && hasPermission('dashflows:export')) ||
+                (publicLink && publicToken && record?.definition?.allowPublicCsvExport === true)
+                    ? () => run(() => exportCard(card))
+                    : null,
             explore:
                 editable &&
                 !busy &&
@@ -1025,6 +1036,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     authorSql={canPrepare}
                     manage={hasPermission('dashflows:manage')}
                     canRun={publicLink ? true : hasPermission('chatflows:create,chatflows:update,agentflows:create')}
+                    canExport={!publicLink && hasPermission('dashflows:export')}
                 />
                 {fileDialog}
             </>
@@ -1643,7 +1655,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                         )}
                         {definition.cards.length > 0 && (
                             <Button
-                                disabled={busy || pages.length >= 12 || definition.cards.length >= 36}
+                                disabled={busy || pages.length >= MAX_PAGES || definition.cards.length >= MAX_CARDS}
                                 onClick={() => {
                                     setPageName('')
                                 }}

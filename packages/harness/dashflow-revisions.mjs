@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 // Apply only to validated definitions. New fields invalidate the data by default.
 function dataDefinition(definition) {
     const { cards, ...rest } = definition
-    for (const key of ['title', 'theme', 'accent', 'blocks', 'layout', 'briefStyle']) delete rest[key]
+    for (const key of ['title', 'theme', 'accent', 'blocks', 'layout', 'briefStyle', 'allowPublicCsvExport', 'links']) delete rest[key]
     const bindings = cards.map((card) => {
         const binding = { ...card }
         for (const key of ['title', 'x', 'y', 'width', 'height', 'size', 'formats', 'unitHint', 'grain', 'priorityColumns'])

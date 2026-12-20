@@ -177,7 +177,10 @@ export function displayPublication({ definition, snapshot, publishedAt }) {
     return {
         publishedAt,
         publicMode: 'display',
-        definition: { ...pick(definition, ['title', 'theme', 'accent', 'layout', 'blocks', 'briefStyle']), cards },
-        snapshot: { refreshedAt: snapshot.refreshedAt, cards: data }
+        definition: {
+            ...pick(definition, ['title', 'theme', 'accent', 'layout', 'blocks', 'briefStyle', 'allowPublicCsvExport', 'links']),
+            cards
+        },
+        snapshot: { id: snapshot.id, refreshedAt: snapshot.refreshedAt, cards: data }
     }
 }

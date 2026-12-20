@@ -23,7 +23,11 @@ function isProseCell(key, value) {
 
 function selectCompactColumns(columns, card) {
     if (Array.isArray(card?.priorityColumns) && card.priorityColumns.length > 0) {
-        const declared = card.priorityColumns.filter((col) => columns.includes(col))
+        const declared = []
+        for (const col of card.priorityColumns) {
+            const mapped = !columns.includes(col) && col === 'account_id' && columns.includes('account_name') ? 'account_name' : col
+            if (columns.includes(mapped) && !declared.includes(mapped)) declared.push(mapped)
+        }
         if (declared.length > 0) return declared.slice(0, COMPACT_LIMIT)
     }
     const picked = []
@@ -41,7 +45,7 @@ function selectCompactColumns(columns, card) {
 }
 
 function tableValue(value, field, card, detail, row) {
-    if (!/risk_radar|recorded_risk/.test(field) || !value) return displayValue(value, field, card, detail, row)
+    if (!/^(?:risk_radar|recorded_risk)$/.test(field) || !value) return displayValue(value, field, card, detail, row)
     const level = /^(high|critical)/i.test(value) ? 'df-risk-high' : /^moderate/i.test(value) ? 'df-risk-moderate' : ''
     return <span className={'df-risk-pill ' + level}>{formatValue(value, field)}</span>
 }
@@ -60,7 +64,8 @@ export default function SourceTable({
     limit,
     pageSize,
     pageSizeOptions = DEFAULT_PAGE_SIZES,
-    paginate = false
+    paginate = false,
+    onExportFiltered
 }) {
     const initialSize = pageSize ?? limit ?? 100
     const [sort, setSort] = useState(null)
@@ -127,11 +132,23 @@ export default function SourceTable({
                     {formatValue(selection.total)} stored {grain} in scope
                 </p>
             )}
-            {!detail && columns.length > COMPACT_LIMIT && (
+            {!detail && (columns.length > COMPACT_LIMIT || onExportFiltered) && (
                 <div className='df-table-controls nodrag'>
-                    <button type='button' className='df-compact-toggle' aria-pressed={compact} onClick={() => setCompact((prev) => !prev)}>
-                        {compact ? `All (${columns.length} cols)` : `Compact (${compactColumns.length} cols)`}
-                    </button>
+                    {columns.length > COMPACT_LIMIT && (
+                        <button
+                            type='button'
+                            className='df-compact-toggle'
+                            aria-pressed={compact}
+                            onClick={() => setCompact((prev) => !prev)}
+                        >
+                            {compact ? `All (${columns.length} cols)` : `Compact (${compactColumns.length} cols)`}
+                        </button>
+                    )}
+                    {onExportFiltered && (
+                        <button type='button' className='df-compact-toggle' onClick={() => onExportFiltered(visibleColumns)}>
+                            Export filtered CSV
+                        </button>
+                    )}
                 </div>
             )}
             <div ref={scrollRef} key={current} className='df-table-scroll nodrag nowheel' data-overflow-x={overflowX ? 'true' : undefined}>
@@ -274,5 +291,6 @@ SourceTable.propTypes = {
     paginate: PropTypes.bool,
     limit: PropTypes.number,
     pageSize: PropTypes.number,
-    pageSizeOptions: PropTypes.arrayOf(PropTypes.number)
+    pageSizeOptions: PropTypes.arrayOf(PropTypes.number),
+    onExportFiltered: PropTypes.func
 }

@@ -20,7 +20,7 @@ function commonFields(record) {
         (k) => /^[a-z][a-z0-9_]{0,79}$/i.test(k) && rows.every((row) => typeof row[k] === 'string' && row[k].trim())
     )
 }
-export default function StudioShare({ client, record, setRecord, canShare, ready, onClose }) {
+export default function StudioShare({ client, record, setRecord, adoptPublished, canShare, ready, onClose }) {
     const fixed = record.definition.audience
     const previous = fixed || record.publicationAudience
     const [mode, setMode] = useState(previous ? 'selected' : record.publicToken && canShare ? 'public' : 'team')
@@ -30,6 +30,7 @@ export default function StudioShare({ client, record, setRecord, canShare, ready
     const [preview, setPreview] = useState('')
     const [password, setPassword] = useState('')
     const [removePassword, setRemovePassword] = useState(false)
+    const [allowPublicCsvExport, setAllowPublicCsvExport] = useState(Boolean(record.definition?.allowPublicCsvExport))
     const [error, fail] = useState('')
     const [working, setWorking] = useState(false)
     const [notice, setNotice] = useState('')
@@ -89,18 +90,25 @@ export default function StudioShare({ client, record, setRecord, canShare, ready
                     replaceAudience: true
                 }
                 if (mode === 'public') {
+                    payload.allowPublicCsvExport = allowPublicCsvExport
                     if (removePassword) payload.password = null
                     else if (password.length > 0) payload.password = password
                 }
                 const { data } = await client.post(url, payload)
-                setRecord({
-                    ...record,
-                    published: true,
-                    publicMode: data.publicMode,
-                    publicToken: data.publicToken,
-                    passwordProtected: Boolean(data.passwordProtected),
-                    publicationAudience: fixed || audience
-                })
+                if (adoptPublished) {
+                    adoptPublished(data, fixed || audience)
+                } else {
+                    setRecord({
+                        ...record,
+                        published: true,
+                        publicMode: data.publicMode,
+                        publicToken: data.publicToken,
+                        passwordProtected: Boolean(data.passwordProtected),
+                        publicationAudience: fixed || audience,
+                        ...(data.definition ? { definition: data.definition } : {}),
+                        ...(data.revision !== undefined ? { revision: data.revision } : {})
+                    })
+                }
                 setPassword('')
                 setRemovePassword(false)
                 setNotice('Published this snapshot. Future draft edits stay separate.')
@@ -179,6 +187,17 @@ export default function StudioShare({ client, record, setRecord, canShare, ready
                                 Remove password protection
                             </label>
                         )}
+                        <label>
+                            <input
+                                type='checkbox'
+                                checked={allowPublicCsvExport}
+                                onChange={(e) => {
+                                    setAllowPublicCsvExport(e.target.checked)
+                                    fail('')
+                                }}
+                            />
+                            Allow CSV export on this public link
+                        </label>
                     </>
                 )}
                 {mode === 'team' && <p>Everyone with dashboard viewing access in this workspace can inspect the frozen data.</p>}
@@ -316,7 +335,8 @@ export default function StudioShare({ client, record, setRecord, canShare, ready
 StudioShare.propTypes = {
     client: PropTypes.func.isRequired,
     record: PropTypes.object.isRequired,
-    setRecord: PropTypes.func.isRequired,
+    setRecord: PropTypes.func,
+    adoptPublished: PropTypes.func,
     canShare: PropTypes.bool,
     ready: PropTypes.bool,
     onClose: PropTypes.func

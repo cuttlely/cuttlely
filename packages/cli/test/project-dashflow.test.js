@@ -180,13 +180,59 @@ test('compiled aggregate periods must have matching non-overlapping UTC windows,
 })
 
 test('native page, distinct request and card limits apply independently', () => {
-    const cards = Array.from({ length: 36 }, (_, i) => ({ ...definition.cards[0], id: 'card' + i, page: 'Page ' + Math.floor(i / 12) }))
-    assert.deepEqual(validate({ ...definition, cards }), [])
-    const many = [...cards, { ...cards[0], id: 'extra', page: 'Other' }]
+    const cards = Array.from({ length: 72 }, (_, i) => ({
+        ...definition.cards[0],
+        id: 'card' + i,
+        page: 'Page ' + (i % 24),
+        params: { region: 'R' + (i % 24) }
+    }))
+    const blocks = Array.from({ length: 48 }, (_, i) => ({
+        id: 'blk' + i,
+        kind: 'text',
+        text: 'Note ' + i,
+        x: 0,
+        y: 0,
+        width: 240,
+        height: 60,
+        page: 'Page ' + (i % 24)
+    }))
+    assert.deepEqual(validate({ ...definition, cards, blocks }), [])
+    const many = [...cards, { ...cards[0], id: 'extra', page: 'Page 0' }]
     assert.equal(validate({ ...definition, cards: many })[0].path, 'cards')
-    assert.ok(validate({ ...definition, cards: cards.map((card) => ({ ...card, page: 'Same page' })) }).length)
-    assert.ok(validate({ ...definition, cards: cards.map((card, i) => ({ ...card, page: 'Page ' + i })) }).length)
-    assert.ok(validate({ ...definition, cards: cards.map((card, i) => ({ ...card, params: { region: i } })) }).length)
+    assert.ok(validate({ ...definition, cards: cards.slice(0, 13).map((card) => ({ ...card, page: 'Same page' })) }).length)
+    assert.ok(validate({ ...definition, cards: cards.slice(0, 25).map((card, i) => ({ ...card, page: 'Page ' + i })) }).length)
+    const unionOverflowBlocks = Array.from({ length: 24 }, (_, i) => ({
+        id: 'ann-' + i,
+        kind: 'text',
+        text: 'Note',
+        x: 0,
+        y: 0,
+        width: 240,
+        height: 60,
+        page: 'AnnPage ' + i
+    }))
+    assert.ok(validate({ ...definition, cards: [cards[0]], blocks: unionOverflowBlocks }).some((issue) => issue.path.includes('blocks')))
+    assert.ok(
+        validate({
+            ...definition,
+            cards: cards.slice(0, 25).map((card, i) => ({ ...card, page: 'Page ' + (i % 24), params: { region: i } }))
+        }).length
+    )
+    const tooManyBlocks = [...blocks, { ...blocks[0], id: 'blk-extra' }]
+    assert.ok(validate({ ...definition, cards: [cards[0]], blocks: tooManyBlocks }).some((issue) => issue.path === 'blocks'))
+    // allowPublicCsvExport & links validation
+    const withLinks = {
+        ...definition,
+        allowPublicCsvExport: true,
+        links: [
+            { label: 'Exec overview', url: '/dashboards/abcdef123456', description: 'Main executive view' },
+            { label: 'External portal', url: 'https://example.com/reports/q4' }
+        ]
+    }
+    assert.deepEqual(validate(withLinks), [])
+    assert.ok(
+        validate({ ...definition, links: [{ label: 'Bad', url: 'javascript:alert(1)' }] }).some((issue) => issue.path === 'links[0].url')
+    )
 })
 
 test('briefStyle, grain, and priorityColumns validate against CLI schema and validator', async () => {

@@ -412,3 +412,173 @@ export function selectedRecordFields(row, card) {
 
     return { title, facts, prose }
 }
+
+const ACCOUNT_ID_RE = /^001[A-Za-z0-9]{15}$/
+const TAB_ROW_CAP = 200
+const NOTES_KEYS = ['meeting_notes', 'notes', 'next_action', 'briefing_status', 'meeting_date', 'briefing_date']
+const TICKETS_KEYS = ['ticket_id', 'case_number', 'inquiry_date', 'help_needed', 'ticket_priority', 'support_tickets']
+const RENEWALS_KEYS = ['opportunity_id', 'opportunity_name', 'renewal_date', 'next_renewal', 'q4_opp_amount', 'stage', 'close_date']
+
+function hasControlChars(textValue) {
+    for (let i = 0; i < textValue.length; i++) {
+        const code = textValue.charCodeAt(i)
+        if (code <= 0x1f || code === 0x7f) return true
+    }
+    return false
+}
+
+export function isSafeDashboardLinkUrl(raw) {
+    if (typeof raw !== 'string') return false
+    const trimmed = raw.trim()
+    if (!trimmed || trimmed.length > 512 || hasControlChars(trimmed)) return false
+    if (/^\/(?:public\/)?dashboards\/[A-Za-z0-9_-]{8,128}$/.test(trimmed)) return true
+    try {
+        const parsed = new URL(trimmed)
+        return parsed.protocol === 'https:' && parsed.username === '' && parsed.password === ''
+    } catch {
+        return false
+    }
+}
+
+function isPlainRecord(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function normalizedAccountId(row) {
+    const id = row?.account_id
+    return typeof id === 'string' && ACCOUNT_ID_RE.test(id.trim()) ? id.trim() : null
+}
+
+function normalizedAccountName(row) {
+    const name = row?.account_name
+    return typeof name === 'string' && name.trim() ? name.trim().toLowerCase() : null
+}
+
+export function extractAuthorizedRows(card, cardSnapshot) {
+    if (!card || !cardSnapshot) return { kind: 'empty', rows: [] }
+    const report = reportTable(card, cardSnapshot)
+    if (report) return { kind: 'report', rows: report.rows }
+    if (card.aggregateSql && Array.isArray(cardSnapshot.evidenceRows) && cardSnapshot.evidenceRows.length > 0) {
+        return { kind: 'aggregate_evidence', rows: cardSnapshot.evidenceRows.filter(isPlainRecord) }
+    }
+    const sourceList = Array.isArray(cardSnapshot.evidenceRows)
+        ? cardSnapshot.evidenceRows
+        : Array.isArray(cardSnapshot.rows)
+        ? cardSnapshot.rows
+        : []
+    const unpacked = []
+    for (const row of sourceList) {
+        if (!isPlainRecord(row)) continue
+        const nested = [row.deal_details, objectValue(row.risk_quarter_payload)?.inline_rows, row.inline_rows]
+        for (const candidate of nested) {
+            const list = Array.isArray(candidate)
+                ? candidate
+                : typeof candidate === 'string'
+                ? (() => {
+                      try {
+                          const parsed = JSON.parse(candidate)
+                          return Array.isArray(parsed) ? parsed : null
+                      } catch {
+                          return null
+                      }
+                  })()
+                : null
+            if (!list) continue
+            for (const entry of list) if (isPlainRecord(entry)) unpacked.push(entry)
+        }
+    }
+    if (unpacked.length > 0) return { kind: 'envelope', rows: unpacked }
+    return { kind: 'rows', rows: sourceList.filter(isPlainRecord) }
+}
+
+function rowMatchesAccount(selectedId, selectedName, row) {
+    const rowId = normalizedAccountId(row)
+    if (selectedId && rowId) return selectedId === rowId
+    if (selectedId && !rowId) {
+        const rowName = normalizedAccountName(row)
+        return Boolean(selectedName && rowName && selectedName === rowName)
+    }
+    if (!selectedId && rowId) {
+        const rowName = normalizedAccountName(row)
+        return Boolean(selectedName && rowName && selectedName === rowName)
+    }
+    const rowName = normalizedAccountName(row)
+    return Boolean(selectedName && rowName && selectedName === rowName)
+}
+
+function hasAnyKey(row, keys) {
+    return keys.some((key) => Object.hasOwn(row, key) && row[key] !== null && row[key] !== undefined && String(row[key]).trim() !== '')
+}
+
+function rowSignature(row) {
+    return JSON.stringify(
+        Object.keys(row)
+            .sort()
+            .map((key) => [key, row[key]])
+    )
+}
+
+export function collectAccountTabs(selectedRow, dashboard) {
+    const empty = { notes: [], tickets: [], renewals: [], highlights: [] }
+    if (!isPlainRecord(selectedRow) || !dashboard?.definition?.cards || !dashboard?.snapshot?.cards) return empty
+    const selectedId = normalizedAccountId(selectedRow)
+    const selectedName = normalizedAccountName(selectedRow)
+    if (!selectedId && !selectedName) return empty
+
+    const notes = []
+    const tickets = []
+    const renewals = []
+    const highlights = []
+    const seenNotes = new Set()
+    const seenTickets = new Set()
+    const seenRenewals = new Set()
+    const seenHighlights = new Set()
+
+    for (const card of dashboard.definition.cards) {
+        const cardSnapshot = dashboard.snapshot.cards.find((entry) => entry.cardId === card.id)
+        if (!cardSnapshot) continue
+        const { rows } = extractAuthorizedRows(card, cardSnapshot)
+        for (const row of rows) {
+            if (!rowMatchesAccount(selectedId, selectedName, row)) continue
+            const sig = rowSignature(row)
+            if (hasAnyKey(row, NOTES_KEYS) && !seenNotes.has(sig)) {
+                seenNotes.add(sig)
+                if (notes.length < TAB_ROW_CAP) notes.push({ cardTitle: card.title, card, row })
+            }
+            if (hasAnyKey(row, TICKETS_KEYS) && !seenTickets.has(sig)) {
+                seenTickets.add(sig)
+                if (tickets.length < TAB_ROW_CAP) tickets.push({ cardTitle: card.title, card, row })
+            }
+            if (hasAnyKey(row, RENEWALS_KEYS) && !seenRenewals.has(sig)) {
+                seenRenewals.add(sig)
+                if (renewals.length < TAB_ROW_CAP) renewals.push({ cardTitle: card.title, card, row })
+            }
+            if (highlights.length < 12 && !seenHighlights.has(card.id)) {
+                for (const key of [
+                    'acv',
+                    'arr',
+                    'total_acv',
+                    'open_acv',
+                    'risk_tier',
+                    'risk_radar',
+                    'recorded_risk',
+                    'health_score',
+                    'renewal_date'
+                ]) {
+                    if (Object.hasOwn(row, key) && row[key] !== null && row[key] !== undefined && String(row[key]).trim() !== '') {
+                        seenHighlights.add(card.id)
+                        highlights.push({
+                            cardId: card.id,
+                            cardTitle: card.title,
+                            key,
+                            label: fieldLabel(key),
+                            value: displayValue(row[key], key, card, true, row)
+                        })
+                        break
+                    }
+                }
+            }
+        }
+    }
+    return { notes, tickets, renewals, highlights }
+}

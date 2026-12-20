@@ -288,4 +288,107 @@ describe('Item 5B: selected record full-field and prose detail in EvidencePanel'
         expect(selected.textContent).not.toContain('$1,000')
         expect(selected.textContent).not.toContain('Account brief')
     })
+
+    it('renders accessible cross-card account tabs with counts, readable prose cards, and publicToken parity', () => {
+        const acctId = '001123456789012AAA'
+        const dashboard = {
+            definition: {
+                title: 'Executive Overview',
+                cards: [
+                    { id: 'c-acct', kind: 'table', title: 'Accounts' },
+                    { id: 'c-notes', kind: 'table', title: 'Briefings' },
+                    { id: 'c-tickets', kind: 'table', title: 'Support' },
+                    { id: 'c-renewals', kind: 'table', title: 'Renewals' }
+                ]
+            },
+            snapshot: {
+                id: 'snap-tabs-1',
+                cards: [
+                    {
+                        cardId: 'c-acct',
+                        rows: [{ account_id: acctId, account_name: 'Northwind', acv: 120000, risk_tier: 'High' }]
+                    },
+                    {
+                        cardId: 'c-notes',
+                        rows: [
+                            {
+                                account_id: acctId,
+                                account_name: 'Northwind',
+                                meeting_date: '2026-11-10',
+                                meeting_notes: 'Executive review completed with full expansion alignment.',
+                                next_action: 'Deliver security addendum by Friday.'
+                            }
+                        ]
+                    },
+                    {
+                        cardId: 'c-tickets',
+                        rows: [
+                            {
+                                account_id: acctId,
+                                ticket_id: 'INC-404',
+                                ticket_priority: 'P1',
+                                help_needed: 'SSO redirect loop on custom domain.'
+                            }
+                        ]
+                    },
+                    {
+                        cardId: 'c-renewals',
+                        rows: [
+                            {
+                                account_id: acctId,
+                                opportunity_name: 'FY27 Enterprise Renewal',
+                                renewal_date: '2027-01-31',
+                                stage: 'Negotiation'
+                            }
+                        ]
+                    }
+                ]
+            }
+        }
+        const evidence = {
+            card: { id: 'c-acct', title: 'Accounts', kind: 'table', scope: 'All accounts' },
+            snapshot: {
+                rows: [{ account_id: acctId, account_name: 'Northwind', acv: 120000, risk_tier: 'High' }],
+                source: { params: {}, pin: 'accounts' },
+                fetchedAt: '2026-11-12T00:00:00Z'
+            },
+            row: 0
+        }
+
+        for (const publicToken of [undefined, 'pub-tok-99']) {
+            act(() =>
+                root.render(
+                    createElement(EvidencePanel, {
+                        evidence,
+                        harness: 'example',
+                        canRun: true,
+                        publicToken,
+                        dashboard,
+                        onClose: () => {}
+                    })
+                )
+            )
+            const tablist = container.querySelector('[role="tablist"]')
+            expect(tablist).toBeTruthy()
+            const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'))
+            expect(tabs.map((t) => t.textContent)).toEqual(['Details', 'Meeting notes1', 'Tickets1', 'Renewals & opps1', 'Health report'])
+
+            // Click Meeting notes tab
+            act(() => tabs[1].click())
+            expect(tabs[1].getAttribute('aria-selected')).toBe('true')
+            expect(container.querySelector('.df-note-prose').textContent).toContain('Executive review completed')
+
+            // Click Tickets tab
+            act(() => tabs[2].click())
+            expect(container.textContent).toContain('INC-404')
+
+            // Click Renewals tab
+            act(() => tabs[3].click())
+            expect(container.textContent).toContain('FY27 Enterprise Renewal')
+
+            // Click Health report tab
+            act(() => tabs[4].click())
+            expect(tabs[4].getAttribute('aria-selected')).toBe('true')
+        }
+    })
 })

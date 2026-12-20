@@ -130,8 +130,8 @@ function cardSchema(full) {
     })
     return card
 }
-const layout = object({ format: { const: format }, title, theme, cards: list(cardSchema(false), 36) }, ['format', 'title', 'cards'])
-const bound = object({ template: layout, harness: text(), bindings: list(object(binding, bindingKeys), 36) })
+const layout = object({ format: { const: format }, title, theme, cards: list(cardSchema(false), 72) }, ['format', 'title', 'cards'])
+const bound = object({ template: layout, harness: text(), bindings: list(object(binding, bindingKeys), 72) })
 const block = object(
     {
         id,
@@ -145,6 +145,14 @@ const block = object(
     },
     ['id', 'kind', 'text', 'x', 'y', 'width', 'height']
 )
+const linkItem = object(
+    {
+        label: text(60),
+        url: text(512),
+        description: text(160)
+    },
+    ['label', 'url']
+)
 const dashboard = object(
     {
         title,
@@ -155,9 +163,11 @@ const dashboard = object(
         layout: { const: 'canvas' },
         accent: { type: 'string', pattern: '^#[a-fA-F0-9]{6}$' },
         briefStyle: choice('dark', 'light'),
+        allowPublicCsvExport: { type: 'boolean' },
+        links: list(linkItem, 8),
         refreshOnOpenSeconds: { const: 0 },
-        cards: list(cardSchema(true), 36),
-        blocks: list(block, 24)
+        cards: list(cardSchema(true), 72),
+        blocks: list(block, 48)
     },
     ['title', 'harness', 'intervalSeconds', 'cards']
 )
@@ -306,7 +316,7 @@ export function validate(value) {
         ids.add(card.id)
         const page = card.page?.trim() || 'Overview'
         pages.set(page, 1 + (pages.get(page) || 0))
-        if (pages.size > 12 || pages.get(page) > 12) issue(path + '.page', 'Use at most 12 pages with up to 12 cards per page.')
+        if (pages.size > 24 || pages.get(page) > 12) issue(path + '.page', 'Use at most 24 pages with up to 12 cards per page.')
         if (selected === layout) return
         const index = bindings.get(card.id)
         if (selected === bound && index === undefined) return issue(path + '.id', 'Supply a binding with the same ID.')
@@ -325,13 +335,34 @@ export function validate(value) {
             identities.set(item.source, item.hash)
             requests.add(JSON.stringify([item.source, Object.entries(item.params).sort(([a], [b]) => a.localeCompare(b))]))
         }
-        if (doc.cards.length > 12 && requests.size > 12) at('source', 'Reuse at most 12 distinct source and parameter combinations.')
+        if (doc.cards.length > 12 && requests.size > 24) at('source', 'Reuse at most 24 distinct source and parameter combinations.')
     })
     for (const [id, index] of bindings) if (!ids.has(id)) issue('bindings[' + index + '].id', 'Choose an existing layout card ID.')
     if (selected === dashboard) {
+        const allPages = new Set(pages.keys())
         value.blocks?.forEach((item, index) => {
             if (ids.has(item.id)) issue('blocks[' + index + '].id', 'Use a unique annotation ID.')
             ids.add(item.id)
+            allPages.add(item.page?.trim() || 'Overview')
+            if (allPages.size > 24) issue('blocks[' + index + '].page', 'Use at most 24 pages.')
+        })
+        value.links?.forEach((item, index) => {
+            const raw = typeof item?.url === 'string' ? item.url.trim() : ''
+            let hasControl = false
+            for (let i = 0; i < raw.length; i++) {
+                const c = raw.charCodeAt(i)
+                if (c <= 0x1f || c === 0x7f) hasControl = true
+            }
+            let ok = Boolean(raw && raw.length <= 512 && !hasControl)
+            if (ok && !/^\/(?:public\/)?dashboards\/[A-Za-z0-9_-]{8,128}$/.test(raw)) {
+                try {
+                    const parsed = new URL(raw)
+                    ok = parsed.protocol === 'https:' && parsed.username === '' && parsed.password === ''
+                } catch {
+                    ok = false
+                }
+            }
+            if (!ok) issue('links[' + index + '].url', 'Dashboard links must be a Cuttlely dashboard path or an https:// URL.')
         })
     }
     return issues

@@ -1930,3 +1930,145 @@
 .df-account-facts strong {
     overflow-wrap: anywhere;
 }
+
+/* Tier B PR 2: Tabbed Account Evidence Drawer, Global Filter Bar & Related Dashboard Links */
+.df-evidence-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 12px 0;
+    border-bottom: 1px solid #2a3350;
+    padding-bottom: 8px;
+}
+.df-evidence-tabs button[role='tab'] {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: 1px solid #2d3857;
+    background: #131a2d;
+    color: #cbd5f5;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+}
+.df-evidence-tabs button[role='tab'][aria-selected='true'] {
+    background: #27345a;
+    border-color: #6d8cff;
+    color: #ffffff;
+}
+.df-tab-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #1f2a47;
+    color: #a8bcff;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+.df-tab-card {
+    background: #12192b;
+    border: 1px solid #243050;
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+}
+.df-tab-card-source {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #93a8e0;
+    margin-bottom: 8px;
+}
+.df-note-prose {
+    max-width: 72ch;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    background: #171f35;
+    padding: 14px 16px;
+    border-radius: 8px;
+    margin: 6px 0 0;
+}
+.df-cross-card-highlights {
+    margin-top: 12px;
+}
+.vs-global-filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--vs-edge, #25304c);
+    background: var(--vs-bar, #111728);
+}
+.vs-global-filter input[type='search'],
+.vs-global-filter select {
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--vs-edge, #2c3858);
+    background: var(--vs-bg, #0d1322);
+    color: inherit;
+    font-size: 13px;
+}
+.vs-global-filter input[type='search'] {
+    min-width: 220px;
+    flex: 1 1 220px;
+    max-width: 360px;
+}
+.vs-global-filter-count {
+    font-size: 12px;
+    opacity: 0.85;
+}
+.vs-related-links {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.vs-related-links a {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--vs-edge, #2c3858);
+    font-size: 12px;
+    text-decoration: none;
+    color: inherit;
+}
+.vs-related-menu-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 10px;
+    text-decoration: none;
+    color: inherit;
+    border-radius: 6px;
+}
+.vs-related-menu-item:hover {
+    background: rgba(128, 148, 220, 0.14);
+}
+.vs-links-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 10px 0;
+}
+.vs-link-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+}
+.vs-link-add {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}

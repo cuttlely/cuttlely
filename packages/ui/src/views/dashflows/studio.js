@@ -1,4 +1,9 @@
 import { PAGE, cardPosition, arrange } from './business'
+
+export const MAX_CARDS = 72
+export const MAX_PAGES = 24
+export const MAX_CARDS_PER_PAGE = 12
+export const MAX_BLOCKS = 48
 export function outline(definition) {
     return {
         title: definition.title,
@@ -77,7 +82,7 @@ export function addVerified(draft, result, slot, page, uuid = () => crypto.rando
     if (!cards.length) throw Error('No verified rows for this question. Try a different date range or filter.')
     const previous = draft.cards.find((c) => c.id === slot?.replace)
     const rest = draft.cards.filter((c) => c !== previous)
-    if (rest.length + cards.length > 36 || rest.filter((c) => pageOf(c) === page).length + cards.length > 12)
+    if (rest.length + cards.length > MAX_CARDS || rest.filter((c) => pageOf(c) === page).length + cards.length > MAX_CARDS_PER_PAGE)
         throw Error('Start another page for more charts. Each page holds 12.')
     const samples = {}
     const occupied = here(draft, page)

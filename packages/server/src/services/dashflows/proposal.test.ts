@@ -778,3 +778,42 @@ it('limits designer unit suggestions to typed measures and keeps counts numeric'
     expect(r.definition.cards.map((c: any) => c.unitHint)).toEqual(['currency', undefined, undefined])
     expect(JSON.stringify(ask.mock.calls)).toContain('Never insert display symbols')
 })
+
+test('proposeEdits accepts a 72-card dashboard outline and rejects 73 cards', async () => {
+    ;(harnesses.getHarness as jest.Mock).mockResolvedValue({
+        id: 'h1',
+        name: 'sales-harness',
+        workspaceId: 'ws-1',
+        visibility: 'team',
+        chief: { model: { nodeName: 'chatOpenAI', credential: 'cred-1', inputs: { modelName: 'gpt-4o-mini' } } }
+    })
+    response({ clarification: 'Looks good.' })
+    const makeCards = (count: number) =>
+        Array.from({ length: count }, (_, i) => ({
+            title: 'Card ' + i,
+            kind: 'bar',
+            size: 'standard',
+            comparison: false
+        }))
+    const res72 = await proposeDashboard(
+        {
+            mode: 'edit',
+            harness: 'sales-harness',
+            question: 'Rename the title',
+            dashboard: { title: 'Mega Board', theme: 'default', cards: makeCards(72) }
+        },
+        'ws-1'
+    )
+    expect(res72).toEqual({ clarification: 'Looks good.' })
+    await expect(
+        proposeDashboard(
+            {
+                mode: 'edit',
+                harness: 'sales-harness',
+                question: 'Rename the title',
+                dashboard: { title: 'Too Big', theme: 'default', cards: makeCards(73) }
+            },
+            'ws-1'
+        )
+    ).rejects.toThrow(/Open a dashboard with cards to edit/)
+})

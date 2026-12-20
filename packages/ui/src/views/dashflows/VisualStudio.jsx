@@ -26,7 +26,9 @@ import { DASHFLOW_QUERY_TIMEOUT_MS } from './requestLimits'
 import MeetingBrief from './MeetingBrief'
 import CanvasStart from './CanvasStart'
 import { canvasProposal, previewHelp } from './reportStarters'
-import { humanColumns, fieldLabel } from './presentation'
+import { extractAuthorizedRows, humanColumns, fieldLabel, isSafeDashboardLinkUrl } from './presentation'
+import { applyGlobalFilter, detectGlobalFacets, hasActiveGlobalFilter } from './globalFilter'
+import { rowsToCsv } from './csvExport'
 import EvidencePanel from './EvidencePanel'
 import { filterCardSnapshot } from './cachedViews'
 import { chartLabels } from './GuidedCard'
@@ -39,6 +41,10 @@ import {
     computeRequiredZoom,
     EDITOR_MIN_ZOOM,
     here,
+    MAX_BLOCKS,
+    MAX_CARDS,
+    MAX_CARDS_PER_PAGE,
+    MAX_PAGES,
     pageOf,
     questionRequest,
     snap,
@@ -79,6 +85,7 @@ export default function VisualStudio(props) {
         canShare,
         canPublish,
         canRun,
+        canExport,
         manage,
         authorSql,
         published,
@@ -92,11 +99,23 @@ export default function VisualStudio(props) {
         intent
     } = props
     const state = useStudioDraft(props)
-    const { draft, change, move, history, dirty, record, setRecord, ready, phase, problem } = state
+    const { draft, change, move, history, dirty, record, setRecord, adoptPublished, ready, phase, problem } = state
     const [preview, toggle] = useState(false)
     const [readingOverride, setReadingOverride] = useState(null)
     const [pagesMenuOpen, setPagesMenuOpen] = useState(false)
+    const [linksMenuOpen, setLinksMenuOpen] = useState(false)
     const [pageQuery, setPageQuery] = useState('')
+    const [globalSearchInput, setGlobalSearchInput] = useState('')
+    const [globalQuery, setGlobalQuery] = useState('')
+    const [globalFacets, setGlobalFacets] = useState({})
+    const [newLinkLabel, setNewLinkLabel] = useState('')
+    const [newLinkUrl, setNewLinkUrl] = useState('')
+    const [newLinkDesc, setNewLinkDesc] = useState('')
+    const [linkError, setLinkError] = useState('')
+    useEffect(() => {
+        const timer = setTimeout(() => setGlobalQuery(globalSearchInput), 150)
+        return () => clearTimeout(timer)
+    }, [globalSearchInput])
     const [workSize, setWorkSize] = useState({ w: 1280, h: 720 })
     const editing = !published && !preview
     const displayOnly =
@@ -161,7 +180,7 @@ export default function VisualStudio(props) {
     const startFile = onFile && !record && !draft.cards.length && !draft.blocks?.length && !dirty ? () => onFile(question) : undefined
     const advanced = url(record?.id) + '?advanced=1'
     const blocked = !!busy || !!phase || dirty
-    const noRoom = draft.cards.filter((c) => pageOf(c) === page).length >= 12 || draft.cards.length >= 36
+    const noRoom = draft.cards.filter((c) => pageOf(c) === page).length >= MAX_CARDS_PER_PAGE || draft.cards.length >= MAX_CARDS
     const allSources = draft.cards.length > 0
     const display = (card) => {
         const value = cache.current.get(card.id)
@@ -266,7 +285,7 @@ export default function VisualStudio(props) {
         if (!item.block && noRoom) return fail('This page already has 12 charts. Add another page in Settings.')
         const pos = position || cardPosition(items)
         if (item.block) {
-            if ((draft.blocks || []).length >= 24) return fail('This dashboard already has 24 layout elements.')
+            if ((draft.blocks || []).length >= MAX_BLOCKS) return fail(`This dashboard already has ${MAX_BLOCKS} layout elements.`)
             if (item.block === 'image' && !item.src) {
                 image.current.position = pos
                 image.current.click()
@@ -433,9 +452,61 @@ export default function VisualStudio(props) {
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
     })
+    const hasTableCards = useMemo(() => draft.cards.some((c) => c.kind === 'table'), [draft.cards])
+    const detectedFacets = useMemo(
+        () => (!editing && hasTableCards ? detectGlobalFacets(draft.cards, record?.snapshot) : []),
+        [editing, hasTableCards, draft.cards, record]
+    )
+    const globalFilterState = useMemo(() => ({ query: globalQuery, facets: globalFacets }), [globalQuery, globalFacets])
+    const globalFilterActive = !editing && hasActiveGlobalFilter(globalFilterState)
+    const safeLinks = useMemo(
+        () =>
+            (draft.links || []).filter(
+                (item) => item && typeof item.label === 'string' && item.label.trim() && isSafeDashboardLinkUrl(item.url)
+            ),
+        [draft.links]
+    )
+    const canExportCard = Boolean(
+        record?.snapshot?.id &&
+            ((published && !publicLink && canExport) || (publicLink && publicToken && record?.definition?.allowPublicCsvExport === true))
+    )
+    const downloadCsv = (blobOrText, name) => {
+        const blob = blobOrText instanceof Blob ? blobOrText : new Blob([blobOrText], { type: 'text/csv;charset=utf-8' })
+        const href = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = href
+        a.download = (name || 'dashboard-card').replace(/[\\/:*?"<>|]/g, '_').trim() + '.csv'
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        setTimeout(() => URL.revokeObjectURL(href), 1000)
+    }
+    const exportCardCsv = async (card) => {
+        try {
+            const pathUrl =
+                publicLink && publicToken
+                    ? '/public-dashflows/' + encodeURIComponent(publicToken) + '/cards/' + encodeURIComponent(card.id) + '/export'
+                    : '/dashflows/' + encodeURIComponent(record.id) + '/cards/' + encodeURIComponent(card.id) + '/export'
+            const { data } = await client.get(pathUrl, {
+                params: { snapshot: record.snapshot.id, filterValue: filters[card.filterField] || undefined },
+                responseType: 'blob',
+                ...(publicLink ? { withCredentials: true } : {})
+            })
+            downloadCsv(data, card.title)
+        } catch (e) {
+            fail(explain(e))
+        }
+    }
+    let globalMatchedRows = 0
+    let globalTotalRows = 0
     const nodes = items.map((card) => {
         const isCard = !!chartLabels[card.kind]
-        const snapshot = isCard ? filterCardSnapshot(card, display(card), filters[card.filterField]) : null
+        const baseSnapshot = isCard ? filterCardSnapshot(card, display(card), filters[card.filterField]) : null
+        const snapshot = isCard && globalFilterActive ? applyGlobalFilter(card, baseSnapshot, globalFilterState) : baseSnapshot
+        if (isCard && card.kind === 'table' && baseSnapshot) {
+            globalTotalRows += extractAuthorizedRows(card, baseSnapshot).rows.length
+            globalMatchedRows += extractAuthorizedRows(card, snapshot).rows.length
+        }
         const data = isCard
             ? {
                   Card,
@@ -443,6 +514,11 @@ export default function VisualStudio(props) {
                   snapshot,
                   displayOnly,
                   sample: samples[card.id],
+                  exportRows: canExportCard ? () => void exportCardCsv(card) : null,
+                  exportFiltered:
+                      canExportCard && globalFilterActive && card.kind === 'table'
+                          ? (filteredRows, cols) => downloadCsv(rowsToCsv(filteredRows, cols), card.title + '-filtered')
+                          : null,
                   inspect: displayOnly
                       ? ignore
                       : (card, snapshot, row) => {
@@ -849,7 +925,7 @@ export default function VisualStudio(props) {
                             <>
                                 <button
                                     type='button'
-                                    disabled={!!busy || pages.length >= 12}
+                                    disabled={!!busy || pages.length >= MAX_PAGES}
                                     onClick={() => {
                                         go('Page ' + (pages.length + 1))
                                         reset()
@@ -877,6 +953,60 @@ export default function VisualStudio(props) {
                                 {key} · {value} ×
                             </button>
                         ))}
+                        {safeLinks.length > 0 && safeLinks.length <= 3 && (
+                            <div className='vs-related-links' aria-label='Related dashboards'>
+                                {safeLinks.map((item, idx) => {
+                                    const external = item.url.startsWith('https://')
+                                    return (
+                                        <a
+                                            key={item.url + ':' + idx}
+                                            href={item.url}
+                                            title={item.description || item.label}
+                                            target={external ? '_blank' : undefined}
+                                            rel={external ? 'noopener noreferrer' : undefined}
+                                        >
+                                            {item.label}
+                                        </a>
+                                    )
+                                })}
+                            </div>
+                        )}
+                        {safeLinks.length > 3 && (
+                            <div className='vs-pages-menu-wrap'>
+                                <button
+                                    type='button'
+                                    className='vs-pages-trigger'
+                                    aria-haspopup='menu'
+                                    aria-expanded={linksMenuOpen}
+                                    onClick={() => setLinksMenuOpen((prev) => !prev)}
+                                >
+                                    Related dashboards ({safeLinks.length})
+                                    <IconChevronDown size={14} />
+                                </button>
+                                {linksMenuOpen && (
+                                    <div className='vs-pages-menu' role='menu' aria-label='Related dashboards'>
+                                        {safeLinks.map((item, idx) => {
+                                            const external = item.url.startsWith('https://')
+                                            return (
+                                                <a
+                                                    key={item.url + ':' + idx}
+                                                    role='menuitem'
+                                                    className='vs-related-menu-item'
+                                                    href={item.url}
+                                                    title={item.description || item.label}
+                                                    target={external ? '_blank' : undefined}
+                                                    rel={external ? 'noopener noreferrer' : undefined}
+                                                    onClick={() => setLinksMenuOpen(false)}
+                                                >
+                                                    <span>{item.label}</span>
+                                                    {item.description && <small>{item.description}</small>}
+                                                </a>
+                                            )
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+                        )}
                         {record?.snapshot?.refreshedAt && (
                             <small>Snapshot · {new Date(record.snapshot.refreshedAt).toLocaleString()}</small>
                         )}
@@ -957,6 +1087,49 @@ export default function VisualStudio(props) {
                                 <button className='vs-primary' disabled={!!busy || reply.tooLong} onClick={() => submit(true)}>
                                     Test &amp; save an approved team query
                                 </button>
+                            )}
+                        </div>
+                    )}
+                    {!editing && hasTableCards && record?.snapshot?.cards?.length > 0 && (
+                        <div className='vs-global-filter' role='search' aria-label='Filter dashboard rows'>
+                            <input
+                                type='search'
+                                aria-label='Search dashboard rows'
+                                placeholder='Search rows across tables…'
+                                value={globalSearchInput}
+                                onChange={(e) => setGlobalSearchInput(e.target.value)}
+                            />
+                            {detectedFacets.map((facet) => (
+                                <select
+                                    key={facet.key}
+                                    aria-label={facet.label}
+                                    value={globalFacets[facet.key] || ''}
+                                    onChange={(e) => setGlobalFacets((prev) => ({ ...prev, [facet.key]: e.target.value }))}
+                                >
+                                    <option value=''>All {facet.label}</option>
+                                    {facet.options.map((opt) => (
+                                        <option key={opt} value={opt}>
+                                            {opt}
+                                        </option>
+                                    ))}
+                                </select>
+                            ))}
+                            {globalFilterActive && (
+                                <>
+                                    <span className='vs-global-filter-count' role='status'>
+                                        {globalMatchedRows} of {globalTotalRows} rows · KPIs reflect full snapshot
+                                    </span>
+                                    <button
+                                        type='button'
+                                        onClick={() => {
+                                            setGlobalSearchInput('')
+                                            setGlobalQuery('')
+                                            setGlobalFacets({})
+                                        }}
+                                    >
+                                        Clear
+                                    </button>
+                                </>
                             )}
                         </div>
                     )}
@@ -1059,7 +1232,7 @@ export default function VisualStudio(props) {
                     )}
                 </div>
                 {editing && panel === 'share' && record && (
-                    <StudioShare {...{ client, canShare, record, setRecord, ready }} onClose={() => open('')} />
+                    <StudioShare {...{ client, canShare, record, setRecord, adoptPublished, ready }} onClose={() => open('')} />
                 )}
                 {editing && panel && panel !== 'share' && (panel !== 'inspect' || active) && (
                     <aside className='vs-panel'>
@@ -1184,6 +1357,80 @@ export default function VisualStudio(props) {
                                         <option value='light'>Light</option>
                                     </select>
                                 </label>
+                                <div className='vs-links-editor'>
+                                    <strong>Related dashboards ({(draft.links || []).length}/8)</strong>
+                                    {(draft.links || []).map((item, idx) => (
+                                        <div className='vs-link-row' key={item.url + ':' + idx}>
+                                            <span>
+                                                {item.label} <small>{item.url}</small>
+                                            </span>
+                                            <button
+                                                type='button'
+                                                aria-label={'Remove link ' + item.label}
+                                                onClick={() => {
+                                                    const nextLinks = (draft.links || []).filter((_, i) => i !== idx)
+                                                    update({ ...draft, links: nextLinks.length ? nextLinks : undefined })
+                                                }}
+                                            >
+                                                ×
+                                            </button>
+                                        </div>
+                                    ))}
+                                    {(draft.links || []).length < 8 && (
+                                        <div className='vs-link-add'>
+                                            <input
+                                                aria-label='Related dashboard label'
+                                                placeholder='Label (max 60 chars)'
+                                                maxLength={60}
+                                                value={newLinkLabel}
+                                                onChange={(e) => {
+                                                    setNewLinkLabel(e.target.value)
+                                                    setLinkError('')
+                                                }}
+                                            />
+                                            <input
+                                                aria-label='Related dashboard URL'
+                                                placeholder='/dashboards/... or https://...'
+                                                maxLength={512}
+                                                value={newLinkUrl}
+                                                onChange={(e) => {
+                                                    setNewLinkUrl(e.target.value)
+                                                    setLinkError('')
+                                                }}
+                                            />
+                                            <input
+                                                aria-label='Related dashboard description'
+                                                placeholder='Optional description'
+                                                maxLength={160}
+                                                value={newLinkDesc}
+                                                onChange={(e) => setNewLinkDesc(e.target.value)}
+                                            />
+                                            {linkError && <small role='alert'>{linkError}</small>}
+                                            <button
+                                                type='button'
+                                                onClick={() => {
+                                                    const label = newLinkLabel.trim()
+                                                    const linkUrl = newLinkUrl.trim()
+                                                    const description = newLinkDesc.trim()
+                                                    if (!label) return setLinkError('Enter a link label.')
+                                                    if (!isSafeDashboardLinkUrl(linkUrl))
+                                                        return setLinkError('Use a /dashboards/... path or an https:// URL.')
+                                                    const nextLinks = [
+                                                        ...(draft.links || []),
+                                                        { label, url: linkUrl, ...(description ? { description } : {}) }
+                                                    ]
+                                                    update({ ...draft, links: nextLinks })
+                                                    setNewLinkLabel('')
+                                                    setNewLinkUrl('')
+                                                    setNewLinkDesc('')
+                                                    setLinkError('')
+                                                }}
+                                            >
+                                                Add link
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
                                 <p>Shift-drag to select several charts. Drag the top edge to move one. Resize from the bottom right.</p>
                                 <a href='/dashflows?advanced=1'>Upload data or import a dashboard</a>
                                 {authorSql && <a href={'/dashflows-sql?harness=' + encodeURIComponent(draft.harness)}>SQL datasets</a>}
@@ -1450,6 +1697,7 @@ export default function VisualStudio(props) {
                         harness={draft.harness}
                         canRun={canRun}
                         publicToken={publicToken}
+                        dashboard={{ definition: draft, snapshot: record?.snapshot }}
                         onClose={() => inspect(null)}
                     />
                 )}
@@ -1463,6 +1711,7 @@ VisualStudio.propTypes = {
     canShare: PropTypes.bool,
     canPublish: PropTypes.bool,
     canRun: PropTypes.bool,
+    canExport: PropTypes.bool,
     manage: PropTypes.bool,
     authorSql: PropTypes.bool,
     published: PropTypes.bool,
