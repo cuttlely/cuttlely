@@ -15,6 +15,15 @@ import { assertFlowRuntimeAvailable } from './runtimeAvailability'
 import { getAPIOverrideConfig } from './replaceInputsWithConfig'
 import { isStreamingRequest } from './streaming'
 import { validateFlowAPIKey } from './validateKey'
+import { flowOperation } from '../services/accessKeys/authorization'
+import { accessRollout } from '../services/accessKeys/rollout'
+import {
+    isChatflowLockedFor,
+    isChatflowPasswordProtected,
+    recordVerifiedKeyAdmission,
+    sendPasswordRequired,
+    verifyFlowKeyForPasswordExemption
+} from './chatflowPassword'
 
 export interface FlowAccessOptions {
     /** Additional authorization on the resolved flow, before committed key admission. */
@@ -43,6 +52,8 @@ export interface FlowAccessOptions {
      * returns true the key and session are not needed; when false the usual key or session check applies.
      */
     signedAccess?: (req: Request, chatflow: ChatFlow) => boolean | Promise<boolean>
+    /** When true, applies the optional public chatflow password gate after access & origin checks. */
+    chatflowPasswordGate?: boolean
 }
 
 export interface FlowAccessCheck {
@@ -108,15 +119,29 @@ export const authorizeFlowAccess =
 
             const signed = options.signedAccess ? (await options.signedAccess(req, chatflow)) === true : false
             res.locals.signedAccess = signed
-            if (
+            const sessionUsable =
+                !options.keyOnly &&
+                (!options.sessionNeedsHeader || cookieMutationAllowed(req.method || '', req.headers['x-request-from'] === 'internal'))
+            const sessionAdmitted =
                 !signed &&
-                !(await hasFlowAccess(req, chatflow, {
-                    keyOnly: options.keyOnly,
-                    sessionNeedsHeader: options.sessionNeedsHeader,
-                    charge: options.beforeAdmission ? false : undefined
-                }))
-            ) {
-                throw new AppError(StatusCodes.UNAUTHORIZED, 'Unauthorized')
+                sessionUsable &&
+                !req.user?.apiKeyId &&
+                Boolean(chatflow.workspaceId && req.user?.activeWorkspaceId === chatflow.workspaceId)
+
+            if (!signed && !sessionAdmitted) {
+                const keyAllowed = await validateFlowAPIKey(req, chatflow, options.beforeAdmission ? false : undefined)
+                if (!keyAllowed) {
+                    throw new AppError(StatusCodes.UNAUTHORIZED, 'Unauthorized')
+                }
+                if (options.chatflowPasswordGate && req.headers.authorization) {
+                    if (accessRollout() === 'on') {
+                        recordVerifiedKeyAdmission(req, chatflow.id, flowOperation(req))
+                    } else {
+                        await verifyFlowKeyForPasswordExemption(req, chatflow)
+                    }
+                }
+            } else if (signed && options.chatflowPasswordGate && req.headers.authorization) {
+                await verifyFlowKeyForPasswordExemption(req, chatflow)
             }
 
             if (options.checkOrigin) {
@@ -126,6 +151,15 @@ export const authorizeFlowAccess =
                     if (isStreamingRequest(req)) return res.status(StatusCodes.FORBIDDEN).type('text/plain').send(origin.error)
                     throw new AppError(StatusCodes.FORBIDDEN, origin.error)
                 }
+            }
+
+            if (options.chatflowPasswordGate && isChatflowPasswordProtected(chatflow)) {
+                const op = flowOperation(req)
+                if (isChatflowLockedFor(req, chatflow, { allowSession: sessionUsable, operation: op })) {
+                    return sendPasswordRequired(res, chatflow)
+                }
+                res.locals.chatflowPasswordProtected = true
+                res.setHeader('Cache-Control', 'private, no-store')
             }
 
             if (!signed && options.beforeAdmission) {
@@ -147,7 +181,8 @@ export const authorizeFlowAccess =
 export const authorizeAttachmentUpload: RequestHandler = authorizeFlowAccess({
     getChatflowId: (req) => req.params.chatflowId,
     getPathValues: (req) => [req.params.chatId],
-    sessionNeedsHeader: true
+    sessionNeedsHeader: true,
+    chatflowPasswordGate: true
 })
 
 /** After flow access, before multer. A chat id this caller does not own is replaced, so the file is not stored under it. */
@@ -210,6 +245,7 @@ export const authorizePrediction: RequestHandler = authorizeFlowAccess({
     getChatflowId: (req) => req.params.id,
     keyOnly: true,
     checkOrigin: true,
+    chatflowPasswordGate: true,
     missingIdError: () => new AppError(StatusCodes.PRECONDITION_FAILED, `Error: predictionsController.createPrediction - id not provided!`)
 })
 
@@ -222,6 +258,7 @@ const singleString = (value: unknown): string | undefined => (typeof value === '
  */
 export const authorizeFeedbackRead: RequestHandler = authorizeFlowAccess({
     getChatflowId: (req) => req.params.id,
+    chatflowPasswordGate: true,
     missingIdError: () =>
         new AppError(StatusCodes.PRECONDITION_FAILED, `Error: feedbackController.getAllChatMessageFeedback - id not provided!`)
 })
@@ -240,7 +277,8 @@ export const authorizeFeedbackCreate: RequestHandler = authorizeFlowAccess({
         if (!messageId) throw new AppError(StatusCodes.BAD_REQUEST, 'Message ID is required')
         return (await validateMessageExists(messageId)).chatflowid
     },
-    sessionNeedsHeader: true
+    sessionNeedsHeader: true,
+    chatflowPasswordGate: true
 })
 
 /**
@@ -255,7 +293,8 @@ export const authorizeFeedbackUpdate: RequestHandler = authorizeFlowAccess({
     getChatflowId: async (req) => (req.params.id ? (await validateFeedbackExists(req.params.id)).chatflowid : undefined),
     missingIdError: () =>
         new AppError(StatusCodes.PRECONDITION_FAILED, `Error: feedbackController.updateChatMessageFeedbackForChatflow - id not provided!`),
-    sessionNeedsHeader: true
+    sessionNeedsHeader: true,
+    chatflowPasswordGate: true
 })
 
 /**
@@ -270,6 +309,7 @@ export const authorizeUploadFileRead: RequestHandler = authorizeFlowAccess({
     },
     getChatflowId: (req) => singleString(req.query.chatflowId),
     getPathValues: (req) => [singleString(req.query.chatId)],
+    chatflowPasswordGate: true,
     signedAccess: async (req, chatflow) => {
         // No signature: the usual key or session check, without a workspace lookup.
         if (!req.query.signature || !req.query.expires) return false
@@ -289,5 +329,6 @@ export const authorizeUploadFileRead: RequestHandler = authorizeFlowAccess({
 /** `POST /api/v1/openai-assistants-file/download` with `{ chatflowId, chatId, fileName }`: same check as get-upload-file. */
 export const authorizeAssistantFileDownload: RequestHandler = authorizeFlowAccess({
     getChatflowId: (req) => singleString(req.body?.chatflowId),
-    getPathValues: (req) => [singleString(req.body?.chatId)]
+    getPathValues: (req) => [singleString(req.body?.chatId)],
+    chatflowPasswordGate: true
 })

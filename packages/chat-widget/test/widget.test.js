@@ -719,4 +719,107 @@ describe('chat widget', () => {
         )
         assert.equal(call.body.get('question'), 'Summarize the file')
     })
+
+    it('shows unlock form on locked 401 config, unlocks with token, sends header on subsequent requests, and returns to unlock form on mid-chat locked 401', async () => {
+        let lockedCalls = []
+        let unlocked = false
+        let rotated = false
+        const t = setup(
+            {
+                config: (init) => {
+                    if (!unlocked || init?.headers?.['x-cuttlely-chat-unlock'] !== 'grant-abc') {
+                        return json(401, { passwordRequired: true, title: 'Secret Bakery' })
+                    }
+                    return json(200, { title: 'Secret Bakery' })
+                },
+                unlock: (body) => {
+                    if (body?.password !== 'open-sesame') return json(401, { message: 'Incorrect password.' })
+                    unlocked = true
+                    return json(200, { unlocked: true, unlockToken: 'grant-abc' })
+                },
+                predict: (_body, _count, init) => {
+                    if (rotated || init?.headers?.['x-cuttlely-chat-unlock'] !== 'grant-abc') {
+                        return json(401, { passwordRequired: true, title: 'Secret Bakery' })
+                    }
+                    return sseResponse([{ event: 'token', data: 'Fresh bread!' }])
+                }
+            },
+            {
+                onLocked: (info) => lockedCalls.push(info)
+            }
+        )
+
+        // Initial locked render
+        await until(() => t.$('.dc-unlock-card'))
+        assert.equal(t.$('.dc-unlock-title').textContent, 'Secret Bakery')
+        assert.equal(lockedCalls.length, 1)
+
+        // Wrong password shows error
+        t.$('.dc-unlock-input').value = 'wrong'
+        t.$('.dc-unlock-card').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }))
+        await until(() => t.$('.dc-unlock-error') && !t.$('.dc-unlock-error').hidden)
+        assert.equal(t.$('.dc-unlock-error').textContent, 'Incorrect password.')
+
+        // Correct password unlocks and loads chat
+        t.$('.dc-unlock-input').value = 'open-sesame'
+        t.$('.dc-unlock-card').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }))
+        await until(() => t.$('textarea'))
+
+        // Send a message: carries x-cuttlely-chat-unlock
+        await type(t, 'Menu?')
+        await until(() => t.$('.dc-md')?.textContent === 'Fresh bread!' && !t.widget.busy)
+        const predCall = t.server.calls.find((c) => c.path.includes('/prediction/'))
+        assert.equal(predCall.headers['x-cuttlely-chat-unlock'], 'grant-abc')
+
+        // Mid-chat password rotation -> locked 401 returns to unlock form and calls onLocked
+        rotated = true
+        await type(t, 'Another?')
+        await until(() => t.$('.dc-unlock-card'))
+        assert.equal(lockedCalls.length, 2)
+        assert.equal(sessionStorage.getItem(`cuttlely-chat-unlock:https://cuttlely.example:${FLOW}`), null)
+        t.widget.destroy()
+    })
+
+    it('keeps non-password 401 as private notice', async () => {
+        const t = setup({
+            config: () => json(401, { message: 'Unauthorized' })
+        })
+        await until(() => t.widget.state === 'blocked')
+        assert.equal(t.$('.dc-unlock-card'), null)
+        assert.ok(t.host.shadowRoot.textContent.includes('This chat is private'))
+        t.widget.destroy()
+    })
+
+    it('loads protected Markdown file images through fetch with unlock header only for this API origin and flow, and recovers grant from config', async () => {
+        const origCreateObjectURL = URL.createObjectURL
+        const origRevokeObjectURL = URL.revokeObjectURL
+        URL.createObjectURL = () => 'blob:mock-chart'
+        URL.revokeObjectURL = () => {}
+        try {
+            const flowImg = `https://cuttlely.example/api/v1/get-upload-file?chatflowId=${FLOW}&chatId=c1&fileName=chart.png&signature=s1&expires=999`
+            const otherFlowImg =
+                'https://cuttlely.example/api/v1/get-upload-file?chatflowId=99999999-9999-4999-8999-999999999999&chatId=c1&fileName=other.png'
+            const t = setup({
+                config: () => json(200, { title: 'Charts', unlockToken: 'recovered-grant' }),
+                predict: () => sseResponse([{ event: 'token', data: `![chart](${flowImg}) ![other](${otherFlowImg})` }]),
+                file: (_u, init) => {
+                    assert.equal(init.headers['x-cuttlely-chat-unlock'], 'recovered-grant')
+                    return new Response('png-bytes', { status: 200, headers: { 'content-type': 'image/png' } })
+                }
+            })
+            await until(() => t.$('textarea'))
+            assert.equal(t.widget.unlockToken, 'recovered-grant')
+            await type(t, 'Show chart')
+            await until(() => t.server.calls.some((c) => c.path === '/api/v1/get-upload-file'))
+            const fileCalls = t.server.calls.filter((c) => c.path === '/api/v1/get-upload-file')
+            // Only the image belonging to THIS flow was fetched with the unlock grant
+            assert.equal(fileCalls.length, 1)
+            assert.ok(fileCalls[0].search.includes(`chatflowId=${FLOW}`))
+            assert.equal(fileCalls[0].headers['x-cuttlely-chat-unlock'], 'recovered-grant')
+            t.widget.destroy()
+        } finally {
+            URL.createObjectURL = origCreateObjectURL
+            URL.revokeObjectURL = origRevokeObjectURL
+        }
+    })
 })

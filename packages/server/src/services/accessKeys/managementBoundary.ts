@@ -1,6 +1,7 @@
 import { assertPublishedFlow } from '../../utils/unpublishedFlow'
 import { IsNull } from 'typeorm'
 import { AppError } from '../../errors/appError'
+import { sanitizeChatflowResponse } from '../../utils/chatflowPassword'
 
 /** Transport credentials can execute outside this principal. Never return them to scoped management clients. */
 export function redactTransportSecrets(value: unknown, depth = 0): unknown {
@@ -57,6 +58,6 @@ export const scopedFlowMetadataUpdate: import('express').RequestHandler = (req, 
             const result = await repo.update({ ...where, cliUnpublished: false, type: (current.type ?? IsNull()) as any }, patch)
             if (!result.affected) throw new AppError(409, 'Flow type changed. Reload before saving.')
         }
-        res.json(redactTransportSecrets(await repo.findOneBy(where)))
+        res.json(sanitizeChatflowResponse(redactTransportSecrets(await repo.findOneBy(where))))
     })().catch(next)
 }

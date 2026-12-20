@@ -7,6 +7,14 @@ import credentialsService from '../../services/credentials'
 import textToSpeechService from '../../services/text-to-speech'
 import { databaseEntities } from '../../utils'
 import { getRunningExpressApp } from '../../utils/getRunningExpressApp'
+import {
+    isChatflowLockedFor,
+    isChatflowPasswordProtected,
+    sendPasswordRequired,
+    verifyFlowKeyForPasswordExemption
+} from '../../utils/chatflowPassword'
+
+const ttsAbortFlowIds = new Map<string, string>()
 
 const generateTextToSpeech = async (req: Request, res: Response) => {
     try {
@@ -33,6 +41,9 @@ const generateTextToSpeech = async (req: Request, res: Response) => {
 
             if (workspaceId) {
                 chatflow = await chatflowsService.getChatflowById(chatflowId, workspaceId)
+                if (isChatflowPasswordProtected(chatflow)) {
+                    if (res.locals) res.locals.chatflowPasswordProtected = true
+                }
             } else {
                 // Fallback: get workspaceId from chatflow when req.user.activeWorkspaceId is not set (from whitelist API)
                 chatflow = await chatflowsService.getChatflowById(chatflowId)
@@ -41,6 +52,14 @@ const generateTextToSpeech = async (req: Request, res: Response) => {
                         StatusCodes.UNAUTHORIZED,
                         `Error: textToSpeechController.generateTextToSpeech - unauthorized access to non-public chatflow!`
                     )
+                }
+                if (isChatflowPasswordProtected(chatflow)) {
+                    if (req.headers.authorization) await verifyFlowKeyForPasswordExemption(req, chatflow)
+                    if (isChatflowLockedFor(req, chatflow, { allowSession: false })) {
+                        sendPasswordRequired(res, chatflow)
+                        return
+                    }
+                    if (res.locals) res.locals.chatflowPasswordProtected = true
                 }
                 workspaceId = chatflow.workspaceId
             }
@@ -94,7 +113,7 @@ const generateTextToSpeech = async (req: Request, res: Response) => {
         }
 
         res.setHeader('Content-Type', 'text/event-stream')
-        res.setHeader('Cache-Control', 'no-cache')
+        res.setHeader('Cache-Control', res.locals?.chatflowPasswordProtected ? 'private, no-store' : 'no-cache')
         res.setHeader('Connection', 'keep-alive')
 
         const appServer = getRunningExpressApp()
@@ -117,6 +136,7 @@ const generateTextToSpeech = async (req: Request, res: Response) => {
         const abortController = new AbortController()
         const ttsAbortId = `tts_${chatId}_${chatMessageId}`
         appServer.abortControllerPool.add(ttsAbortId, abortController)
+        ttsAbortFlowIds.set(ttsAbortId, chatflowId || '')
 
         try {
             await convertTextToSpeechStream(
@@ -151,11 +171,13 @@ const generateTextToSpeech = async (req: Request, res: Response) => {
                     res.end()
                     // Clean up from pool on successful completion
                     appServer.abortControllerPool.remove(ttsAbortId)
+                    ttsAbortFlowIds.delete(ttsAbortId)
                 }
             )
         } catch (error) {
             // Clean up from pool on error
             appServer.abortControllerPool.remove(ttsAbortId)
+            ttsAbortFlowIds.delete(ttsAbortId)
             throw error
         }
     } catch (error) {
@@ -171,7 +193,7 @@ const generateTextToSpeech = async (req: Request, res: Response) => {
 
         if (!res.headersSent) {
             res.setHeader('Content-Type', 'text/event-stream')
-            res.setHeader('Cache-Control', 'no-cache')
+            res.setHeader('Cache-Control', res.locals?.chatflowPasswordProtected ? 'private, no-store' : 'no-cache')
             res.setHeader('Connection', 'keep-alive')
         }
 
@@ -205,7 +227,24 @@ const abortTextToSpeech = async (req: Request, res: Response) => {
 
         // Abort the TTS generation using existing pool
         const ttsAbortId = `tts_${chatId}_${chatMessageId}`
+        const recordedFlowId = ttsAbortFlowIds.get(ttsAbortId)
+        if (recordedFlowId) {
+            if (recordedFlowId !== chatflowId) {
+                res.status(500).json({ error: 'Chatflow mismatch for TTS stream' })
+                return
+            }
+            const recordedFlow = await chatflowsService.getChatflowById(recordedFlowId)
+            if (recordedFlow && isChatflowPasswordProtected(recordedFlow)) {
+                if (req.headers.authorization) await verifyFlowKeyForPasswordExemption(req, recordedFlow)
+                if (isChatflowLockedFor(req, recordedFlow, { allowSession: true })) {
+                    sendPasswordRequired(res, recordedFlow)
+                    return
+                }
+                res.setHeader('Cache-Control', 'private, no-store')
+            }
+        }
         appServer.abortControllerPool.abort(ttsAbortId)
+        ttsAbortFlowIds.delete(ttsAbortId)
 
         // Send abort event to client
         appServer.sseStreamer.streamTTSAbortEvent(chatId, chatMessageId)
