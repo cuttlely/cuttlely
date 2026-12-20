@@ -140,6 +140,8 @@ export default function useStudioDraft({ client, initial, definition, sources, u
         if (hasDef) {
             setDraft(nextDraft)
             setSaved(nextDraft)
+            // Undo/redo history must not bring back an older public CSV export setting.
+            setHistory((h) => ({ past: h.past.map(syncCsv), future: h.future.map(syncCsv) }))
         }
     }
     return {

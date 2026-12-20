@@ -897,3 +897,83 @@ describe('Tier B PR 2 seal-final-r16 regressions (displayed identifiers and mixe
         expect(applyGlobalFilter(card, cardSnapshot, { query: 'zzz-no-match', facets: {} }).rows).toEqual([])
     })
 })
+
+describe('Tier B PR 2 seal-final-r17 regression (undo/redo keeps the published public CSV setting)', () => {
+    const baseDefinition = {
+        title: 'Board',
+        harness: 'sales',
+        intervalSeconds: 0,
+        layout: 'canvas',
+        cards: [{ id: 'c1', kind: 'table', title: 'Accounts', columns: ['account_name'] }]
+    }
+    function mount(definition) {
+        const container = document.createElement('div')
+        document.body.appendChild(container)
+        const root = createRoot(container)
+        const initial = {
+            id: 'dash-undo',
+            revision: 1,
+            published: true,
+            definition,
+            snapshot: { id: 'snap-1', refreshedAt: '2026-04-01T00:00:00Z', cards: [] }
+        }
+        const client = { put: jest.fn(), post: jest.fn(), get: jest.fn(async () => ({ data: [] })) }
+        let hookRef
+        function Harness() {
+            hookRef = useStudioDraft({ client, initial, definition, sources: [{ name: 'sales' }], published: false })
+            return null
+        }
+        act(() => root.render(createElement(Harness)))
+        return {
+            get hook() {
+                return hookRef
+            },
+            close() {
+                act(() => root.unmount())
+                container.remove()
+            }
+        }
+    }
+
+    it('undo and redo do not re-enable public CSV export after publishing with it disabled', () => {
+        const view = mount({ ...baseDefinition, allowPublicCsvExport: true })
+        act(() => view.hook.change({ ...view.hook.draft, title: 'Edited Board' }))
+        act(() =>
+            view.hook.adoptPublished({
+                published: true,
+                publicToken: 'tok',
+                revision: 2,
+                definition: { ...baseDefinition, title: 'Edited Board' }
+            })
+        )
+        expect(view.hook.draft.allowPublicCsvExport).toBeUndefined()
+        act(() => view.hook.move(true))
+        expect(view.hook.draft.title).toBe('Board')
+        expect(view.hook.draft.allowPublicCsvExport).toBeUndefined()
+        act(() => view.hook.move(false))
+        expect(view.hook.draft.title).toBe('Edited Board')
+        expect(view.hook.draft.allowPublicCsvExport).toBeUndefined()
+        view.close()
+    })
+
+    it('undo and redo do not drop public CSV export after publishing with it enabled', () => {
+        const view = mount(baseDefinition)
+        act(() => view.hook.change({ ...view.hook.draft, title: 'Edited Board' }))
+        act(() =>
+            view.hook.adoptPublished({
+                published: true,
+                publicToken: 'tok',
+                revision: 2,
+                definition: { ...baseDefinition, title: 'Edited Board', allowPublicCsvExport: true }
+            })
+        )
+        expect(view.hook.draft.allowPublicCsvExport).toBe(true)
+        act(() => view.hook.move(true))
+        expect(view.hook.draft.title).toBe('Board')
+        expect(view.hook.draft.allowPublicCsvExport).toBe(true)
+        act(() => view.hook.move(false))
+        expect(view.hook.draft.title).toBe('Edited Board')
+        expect(view.hook.draft.allowPublicCsvExport).toBe(true)
+        view.close()
+    })
+})
