@@ -768,3 +768,25 @@ describe('Tier B PR 2 seal-final-r10 regression (ungrouped aggregate evidence-on
         expect(missed.evidenceRows).toEqual([])
     })
 })
+
+describe('Tier B PR 2 seal-final-r12 regression (evidence tab themes)', () => {
+    it('styles evidence tab cards, counts and note prose with Dashflow theme variables', () => {
+        const fs = require('fs')
+        const path = require('path')
+        const css = fs.readFileSync(path.join(__dirname, 'dashflows.css'), 'utf8')
+        const rule = (selector) => {
+            const start = css.indexOf(selector + ' {')
+            expect(start).toBeGreaterThan(-1)
+            return css.slice(start, css.indexOf('}', start))
+        }
+        expect(rule('.df-tab-card')).toContain('background: var(--df-bg')
+        expect(rule('.df-tab-card')).toContain('color: var(--df-ink')
+        expect(rule('.df-tab-card-source')).toContain('color: var(--df-muted')
+        expect(rule('.df-tab-count')).toContain('color: var(--df-accent')
+        expect(rule('.df-note-prose')).toContain('background: var(--df-surface')
+        expect(rule('.df-note-prose')).toContain('color: var(--df-ink')
+        for (const selector of ['.df-tab-card', '.df-tab-card-source', '.df-tab-count', '.df-note-prose']) {
+            expect(rule(selector)).not.toMatch(/(background|color|border(-color)?):\s*#[0-9a-f]{3,6}/i)
+        }
+    })
+})

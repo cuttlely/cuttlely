@@ -1965,14 +1965,15 @@
     min-width: 20px;
     padding: 1px 6px;
     border-radius: 999px;
-    background: #1f2a47;
-    color: #a8bcff;
+    background: var(--df-bg, #1f2a47);
+    color: var(--df-accent, #a8bcff);
     font-size: 11px;
     font-variant-numeric: tabular-nums;
 }
 .df-tab-card {
-    background: #12192b;
-    border: 1px solid #243050;
+    background: var(--df-bg, #12192b);
+    color: var(--df-ink, inherit);
+    border: 1px solid var(--df-edge, #243050);
     border-radius: 8px;
     padding: 12px 14px;
     margin-bottom: 10px;
@@ -1983,7 +1984,7 @@
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: #93a8e0;
+    color: var(--df-muted, #93a8e0);
     margin-bottom: 8px;
 }
 .df-note-prose {
@@ -1991,7 +1992,8 @@
     line-height: 1.6;
     white-space: pre-wrap;
     overflow-wrap: break-word;
-    background: #171f35;
+    background: var(--df-surface, #171f35);
+    color: var(--df-ink, inherit);
     padding: 14px 16px;
     border-radius: 8px;
     margin: 6px 0 0;
