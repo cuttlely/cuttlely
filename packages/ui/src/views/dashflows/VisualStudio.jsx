@@ -1332,7 +1332,18 @@ export default function VisualStudio(props) {
                                                             const columns = e.target.checked
                                                                 ? [...(active.columns || []), k]
                                                                 : active.columns.filter((c) => c !== k)
-                                                            patch(active, { columns: columns.length ? columns : undefined })
+                                                            const nextColumns = columns.length ? columns : undefined
+                                                            const nextPriority = Array.isArray(active.priorityColumns)
+                                                                ? nextColumns
+                                                                    ? active.priorityColumns.filter((c) => nextColumns.includes(c))
+                                                                    : active.priorityColumns
+                                                                : undefined
+                                                            patch(active, {
+                                                                columns: nextColumns,
+                                                                ...(Array.isArray(active.priorityColumns)
+                                                                    ? { priorityColumns: nextPriority?.length ? nextPriority : undefined }
+                                                                    : {})
+                                                            })
                                                         }}
                                                         disabled={!active.columns?.includes(k) && active.columns?.length >= 12}
                                                     />

@@ -2412,6 +2412,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                         selectionCountPath: '',
                                         selectionTotalPath: '',
                                         columns: undefined,
+                                        priorityColumns: undefined,
                                         valueField: '',
                                         labelField: ''
                                     })

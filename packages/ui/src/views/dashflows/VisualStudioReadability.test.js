@@ -8,7 +8,17 @@ import VisualStudio from './VisualStudio'
 jest.mock('reactflow', () => ({
     __esModule: true,
     default: function MockReactFlow(props) {
-        return require('react').createElement('div', { 'data-testid': 'reactflow-canvas', 'data-min-zoom': String(props.minZoom) })
+        const React = require('react')
+        const nodes = (props.nodes || []).map((n) =>
+            React.createElement('div', {
+                key: n.id,
+                'data-testid': `rf-node-${n.id}`,
+                'data-columns': JSON.stringify(n.data?.card?.columns || null),
+                'data-priority-columns': JSON.stringify(n.data?.card?.priorityColumns || null),
+                onClick: (e) => props.onNodeClick?.(e, n)
+            })
+        )
+        return React.createElement('div', { 'data-testid': 'reactflow-canvas', 'data-min-zoom': String(props.minZoom) }, ...nodes)
     },
     Background: () => null,
     Controls: () => null
@@ -199,5 +209,51 @@ describe('VisualStudio PR 1 upgrades (Meeting brief visibility, Pages menu, Auto
         const previewBtn = screen.getByRole('button', { name: /^Preview$/i })
         fireEvent.click(previewBtn)
         expect(screen.getByRole('button', { name: /^Edit dashboard$/i })).toBeTruthy()
+    })
+
+    it('prunes priorityColumns when unchecking a visible table column in the Data tab', () => {
+        const record = {
+            id: 'dash-prio',
+            definition: {
+                title: 'Priority Columns Test',
+                harness: 'test-harness',
+                intervalSeconds: 0,
+                cards: [
+                    {
+                        id: 'tbl-1',
+                        page: 'Page 1',
+                        title: 'Meetings',
+                        kind: 'table',
+                        source: 'test:src',
+                        width: 960,
+                        height: 480,
+                        x: 0,
+                        y: 0,
+                        columns: ['account_name', 'status', 'notes'],
+                        priorityColumns: ['status', 'account_name'],
+                        scope: 'All meetings'
+                    }
+                ]
+            },
+            snapshot: {
+                refreshedAt: '2026-03-03T00:00:00Z',
+                cards: [
+                    {
+                        cardId: 'tbl-1',
+                        rows: [{ account_name: 'Synthetic Corp', status: 'Open', notes: 'Follow up' }],
+                        source: {}
+                    }
+                ]
+            }
+        }
+        render(createElement(VisualStudio, { ...baseProps, initial: record, published: false }))
+        fireEvent.click(screen.getByTestId('rf-node-tbl-1'))
+        fireEvent.click(screen.getByRole('button', { name: /^Data$/i }))
+        const statusCheckbox = screen.getByLabelText('Status')
+        expect(statusCheckbox.checked).toBe(true)
+        fireEvent.click(statusCheckbox)
+        const nodeEl = screen.getByTestId('rf-node-tbl-1')
+        expect(JSON.parse(nodeEl.getAttribute('data-columns'))).toEqual(['account_name', 'notes'])
+        expect(JSON.parse(nodeEl.getAttribute('data-priority-columns'))).toEqual(['account_name'])
     })
 })
