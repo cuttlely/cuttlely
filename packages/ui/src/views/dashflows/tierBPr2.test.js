@@ -1109,3 +1109,63 @@ describe('Tier B PR 2 seal-final-r23 regressions (displayed-only facets and enve
         expect(nestedOut.rows.map((row) => row.region)).toEqual(['EMEA'])
     })
 })
+
+describe('Tier B PR 2 Architect r24 regressions (mixed-table plain rows and combined summary facets)', () => {
+    it('mixed tables drop plain rows that lack the value of an active facet the table carries', () => {
+        const card = { id: 'c-mixed', kind: 'table', title: 'Accounts' }
+        const cardSnapshot = {
+            rows: [
+                { account_name: 'Alpha', deal_details: [{ account_owner: 'Owner A', amount: 10 }] },
+                { account_name: 'Beta', deal_details: [{ account_owner: 'Owner B', amount: 5 }] },
+                { account_name: 'Gamma', deal_details: null }
+            ]
+        }
+        expect(applyGlobalFilter(card, cardSnapshot, { query: '', facets: { owner: 'Owner A' } }).rows).toEqual([cardSnapshot.rows[0]])
+        expect(countGlobalTableMatches([card], () => cardSnapshot, { query: '', facets: { owner: 'Owner A' } })).toEqual({
+            matchedRows: 1,
+            totalRows: 3
+        })
+        // A plain row that carries the matching facet value itself is kept.
+        const own = {
+            rows: [
+                { account_name: 'Alpha', account_owner: 'Owner A', deal_details: [{ amount: 10 }] },
+                { account_name: 'Beta', account_owner: 'Owner B', deal_details: null },
+                { account_name: 'Delta', account_owner: 'Owner A', deal_details: null }
+            ]
+        }
+        expect(applyGlobalFilter(card, own, { query: '', facets: { owner: 'Owner A' } }).rows.map((row) => row.account_name)).toEqual([
+            'Alpha',
+            'Delta'
+        ])
+        // Plain rows still match a search on their own visible columns.
+        expect(applyGlobalFilter(card, cardSnapshot, { query: 'gamma', facets: {} }).rows).toEqual([cardSnapshot.rows[2]])
+    })
+
+    it('rowsPath summary tables combine a displayed-only facet with a nested-record facet', () => {
+        const card = { id: 'c-sum-region', kind: 'table', rowsPath: 'summary' }
+        const snap = {
+            rows: [
+                { region: 'EMEA', total: 10 },
+                { region: 'AMER', total: 5 }
+            ],
+            evidenceRows: [
+                { account: 'X', deal_details: [{ deal: 'A', account_owner: 'Owner A', amount: 1 }] },
+                { account: 'Y', deal_details: [{ deal: 'B', account_owner: 'Owner B', amount: 2 }] }
+            ]
+        }
+        expect(applyGlobalFilter(card, snap, { query: '', facets: { theater: 'EMEA' } }).rows).toEqual([snap.rows[0]])
+        expect(applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Owner A' } }).rows).toEqual(snap.rows)
+        const both = applyGlobalFilter(card, snap, { query: '', facets: { theater: 'EMEA', owner: 'Owner A' } })
+        expect(both.rows).toEqual([snap.rows[0]])
+        expect(both.evidenceRows).toEqual([snap.evidenceRows[0]])
+        expect(countGlobalTableMatches([card], () => snap, { query: '', facets: { theater: 'EMEA', owner: 'Owner A' } })).toEqual({
+            matchedRows: 1,
+            totalRows: 2
+        })
+        // Non-matching combinations: a displayed region that no summary row carries.
+        expect(applyGlobalFilter(card, snap, { query: '', facets: { theater: 'APAC', owner: 'Owner A' } }).rows).toEqual([])
+        // A nested owner that no supporting record carries still excludes the summary.
+        const single = { ...snap, evidenceRows: [snap.evidenceRows[1]] }
+        expect(applyGlobalFilter(card, single, { query: '', facets: { theater: 'EMEA', owner: 'Owner A' } }).rows).toEqual([])
+    })
+})

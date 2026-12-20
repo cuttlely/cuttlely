@@ -107,6 +107,9 @@ function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets, keepOuter
     let sawEnvelope = false
     const filteredOuter = []
     const outerCols = visibleScalarKeys(card, rows)
+    // Facets carried anywhere in this table (enclosing rows or their nested records). A plain row in a
+    // mixed table must satisfy every such active facet, even when the plain row lacks that field.
+    const tableFacets = facetsPresentIn(tableFacetRows(rows), activeFacets)
     for (const row of rows) {
         if (!isPlainRecord(row)) continue
         let rowHasEnvelope = false
@@ -166,8 +169,7 @@ function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets, keepOuter
 
         if (!rowHasEnvelope) {
             // Mixed tables: rows without nested records match on their own visible columns and facets.
-            if (rowMatchesQuery(row, normalizedQuery, outerCols) && rowMatchesFacets(row, facetsPresentIn([row], activeFacets)))
-                filteredOuter.push(row)
+            if (rowMatchesQuery(row, normalizedQuery, outerCols) && rowMatchesFacets(row, tableFacets)) filteredOuter.push(row)
         } else {
             if (rowMatchedCount > 0) {
                 filteredOuter.push(nextRow)
@@ -344,7 +346,12 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
                 // authorized evidence (facets, account tabs) holds nested records such as deal_details.
                 // Keep the summary rows (and their column schema) while any nested record matches,
                 // and filter the nested evidence, so the table, CSV, evidence and count agree.
-                const envEv = filterEnvelopeRows(cardSnapshot.evidenceRows, card, normalizedQuery, activeFacets)
+                // Facets carried by the displayed summary rows but not by the nested evidence are decided
+                // by the summary rows; the nested evidence is filtered only by the remaining facets.
+                const nestedEvidenceFacets = facetsPresentIn(nestedEvidenceRecords(cardSnapshot.evidenceRows), activeFacets)
+                const displayedOnlyFacets = displayedFacets.filter(([key]) => !nestedEvidenceFacets.some(([nested]) => nested === key))
+                const evidenceActiveFacets = activeFacets.filter(([key]) => !displayedOnlyFacets.some(([shown]) => shown === key))
+                const envEv = filterEnvelopeRows(cardSnapshot.evidenceRows, card, normalizedQuery, evidenceActiveFacets)
                 if (envEv.sawEnvelope) {
                     filteredEvidence = envEv.rows
                     const nestedMatches = extractAuthorizedRows(card, { ...cardSnapshot, rows: [], evidenceRows: filteredEvidence }).rows
@@ -359,11 +366,11 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
                     } else if (displayedDirect.length > 0 && normalizedQuery) {
                         // The search matched the summary rows themselves; keep them with their supporting
                         // evidence, narrowed only by the active facets.
-                        const facetOnly = filterEnvelopeRows(cardSnapshot.evidenceRows, card, '', activeFacets)
+                        const facetOnly = filterEnvelopeRows(cardSnapshot.evidenceRows, card, '', evidenceActiveFacets)
                         filteredEvidence = facetOnly.sawEnvelope ? facetOnly.rows : cardSnapshot.evidenceRows
                         const facetNested = extractAuthorizedRows(card, { ...cardSnapshot, rows: [], evidenceRows: filteredEvidence }).rows
                         // An active facet that no supporting record satisfies still excludes the summary.
-                        filteredRows = activeFacets.length > 0 && facetNested.length === 0 ? [] : displayedDirect
+                        filteredRows = evidenceActiveFacets.length > 0 && facetNested.length === 0 ? [] : displayedDirect
                         if (filteredRows.length === 0) filteredEvidence = []
                     } else if (
                         !normalizedQuery &&
@@ -525,4 +532,15 @@ function sameOuter(copy, row) {
         if (JSON.stringify(copy[key]) !== JSON.stringify(row[key])) return false
     }
     return true
+}
+
+// Every plain row of a table plus the nested records carried by its envelope rows.
+function tableFacetRows(rows) {
+    const out = []
+    for (const row of Array.isArray(rows) ? rows : []) {
+        if (!isPlainRecord(row)) continue
+        out.push(row)
+        for (const list of nestedLists(row)) out.push(...list.filter(isPlainRecord))
+    }
+    return out
 }
