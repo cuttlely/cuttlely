@@ -64,8 +64,9 @@ function displaysNestedRecords(card, cardSnapshot, displayedRows) {
     if (!Array.isArray(card.columns) || card.columns.length === 0) return false
     if (displayedRows.length === 0 || displayedRows.some(carriesEnvelope)) return false
     if (!Array.isArray(cardSnapshot.evidenceRows) || !cardSnapshot.evidenceRows.some(carriesEnvelope)) return false
-    const nested = nestedEvidenceRecords(cardSnapshot.evidenceRows)
-    return displayedRows.every((row) => nested.some((entry) => JSON.stringify(entry) === JSON.stringify(row)))
+    // Compare serialized signatures through a set so the check stays linear in the row counts.
+    const nested = new Set(nestedEvidenceRecords(cardSnapshot.evidenceRows).map((entry) => JSON.stringify(entry)))
+    return displayedRows.every((row) => nested.has(JSON.stringify(row)))
 }
 
 function rowMatchesQuery(row, normalizedQuery, visibleKeys) {

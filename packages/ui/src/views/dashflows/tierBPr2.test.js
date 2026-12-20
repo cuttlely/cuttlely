@@ -2114,9 +2114,13 @@ describe('Tier B PR 2 seal-final-r36 regressions (rowsPath account evidence fall
             { definition: { cards: [card] }, snapshot: { cards: [{ cardId: 'daily', ...snap }] } }
         )
         expect(tabs.notes.map((entry) => entry.row.meeting_notes)).toEqual(['Review renewal next week'])
-        // Displayed rows that carry the account identity themselves stay the extracted rows.
+        // Displayed rows that carry the account identity but omit enclosing fields (owner, notes) also
+        // fall back to the enclosing evidence rows, so those authorized fields stay available.
         const own = { rows: [{ day: '2026-12-01', amount: 4, account_name: 'Example' }], evidenceRows }
-        expect(extractAuthorizedRows(card, own).rows).toEqual(own.rows)
+        expect(extractAuthorizedRows(card, own).rows).toEqual(evidenceRows)
+        // Displayed rows that are the enclosing rows themselves stay the extracted rows.
+        const same = { rows: evidenceRows, evidenceRows }
+        expect(extractAuthorizedRows({ ...card, rowsPath: undefined }, same).rows).toEqual(evidenceRows)
     })
 })
 
@@ -2303,4 +2307,46 @@ describe('Tier B PR 2 r42 regressions (serialized nested lists and explicit colu
             expect(extractAuthorizedRows(card, filtered).rows.map((row) => row.account_name)).toEqual(['Alpha'])
         }
     )
+})
+
+describe('Tier B PR 2 r42 account evidence for rowsPath projections that keep account_name', () => {
+    const chart = {
+        id: 'daily',
+        title: 'Account daily usage',
+        kind: 'bar',
+        rowsPath: 'daily_rows',
+        completePath: 'complete',
+        labelField: 'day',
+        valueField: 'amount'
+    }
+    const enclosing = (name, id, owner, note) => ({
+        complete: true,
+        account_id: id,
+        account_name: name,
+        account_owner: owner,
+        meeting_notes: note,
+        daily_rows: [{ account_name: name, day: '2026-12-01', amount: 4 }]
+    })
+    const first = enclosing('Example', '001000000000001AAA', 'Owner A', 'Review renewal next week')
+    const second = enclosing('Other', '001000000000002AAA', 'Owner B', 'Quarterly check-in')
+
+    it.each([
+        ['chart', chart],
+        ['table', { ...chart, kind: 'table' }]
+    ])('%s keeps enclosing owner facets and meeting notes available', (_, card) => {
+        const snap = { rows: first.daily_rows, evidenceRows: [first] }
+        expect(extractAuthorizedRows(card, snap).rows).toEqual([first])
+        const tabs = collectAccountTabs(
+            { account_id: '001000000000001AAA', account_name: 'Example' },
+            { definition: { cards: [card] }, snapshot: { cards: [{ cardId: 'daily', ...snap }] } }
+        )
+        expect(tabs.notes.map((entry) => entry.row.meeting_notes)).toEqual(['Review renewal next week'])
+        const facets = detectGlobalFacets([card, { ...card, id: 'daily2' }], {
+            cards: [
+                { cardId: 'daily', rows: first.daily_rows, evidenceRows: [first] },
+                { cardId: 'daily2', rows: second.daily_rows, evidenceRows: [second] }
+            ]
+        })
+        expect(facets.find((facet) => facet.key === 'owner')?.options).toEqual(['Owner A', 'Owner B'])
+    })
 })

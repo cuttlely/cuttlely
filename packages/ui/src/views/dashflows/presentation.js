@@ -455,6 +455,34 @@ function normalizedAccountName(row) {
     return typeof name === 'string' && name.trim() ? name.trim().toLowerCase() : null
 }
 
+function sameRowSet(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+    return a.every((row, index) => JSON.stringify(row) === JSON.stringify(b[index]))
+}
+
+function carriesNestedEnvelope(row) {
+    if (!isPlainRecord(row)) return false
+    const lists = [
+        row.deal_details,
+        objectValue(row.risk_quarter_payload)?.inline_rows,
+        row.inline_rows,
+        objectValue(row.realized_churn_date_range_ranking_payload)?.events
+    ]
+    return lists.some((value) => {
+        const list = objectValue(value)
+        return Array.isArray(list) && list.length > 0
+    })
+}
+
+// True when the enclosing evidence rows carry a scalar field that none of the displayed rows carry.
+function enclosingFieldsOmitted(displayedRows, evidenceRows) {
+    const shown = new Set()
+    for (const row of displayedRows) if (isPlainRecord(row)) for (const key of Object.keys(row)) shown.add(key)
+    return evidenceRows.some((row) =>
+        Object.keys(row).some((key) => !shown.has(key) && row[key] !== null && typeof row[key] !== 'object' && key !== 'complete')
+    )
+}
+
 export function extractAuthorizedRows(card, cardSnapshot) {
     if (!card || !cardSnapshot) return { kind: 'empty', rows: [] }
     const report = reportTable(card, cardSnapshot)
@@ -518,8 +546,13 @@ export function extractAuthorizedRows(card, cardSnapshot) {
         if (
             card.rowsPath &&
             evidencePlain.length > 0 &&
-            !displayedRows.some((row) => hasAnyKey(row, ACCOUNT_IDENTITY_KEYS)) &&
-            evidencePlain.some((row) => hasAnyKey(row, ACCOUNT_IDENTITY_KEYS))
+            evidencePlain.some((row) => hasAnyKey(row, ACCOUNT_IDENTITY_KEYS)) &&
+            // Also when the projection keeps the account identity but drops enclosing fields such as
+            // owner or meeting notes, as long as the displayed rows are not the enclosing rows themselves.
+            (!displayedRows.some((row) => hasAnyKey(row, ACCOUNT_IDENTITY_KEYS)) ||
+                (!evidencePlain.some(carriesNestedEnvelope) &&
+                    !sameRowSet(displayedRows, evidencePlain) &&
+                    enclosingFieldsOmitted(displayedRows, evidencePlain)))
         ) {
             return { kind: 'rows', rows: evidencePlain }
         }
