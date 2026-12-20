@@ -344,6 +344,11 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
                 } else {
                     filteredEvidence = aggregateScopeInputs(cardSnapshot, filteredRows)
                 }
+            } else if (isRowsPathProjection(card, cardSnapshot, displayedRows)) {
+                // rowsPath projections backed by plain enclosing account evidence rows.
+                const projection = filterRowsPathProjection(card, cardSnapshot, normalizedQuery, activeFacets)
+                filteredRows = projection.rows
+                filteredEvidence = projection.evidenceRows
             } else if (isRowsPathSummary(card, cardSnapshot, displayedRows, envelopeRows.sawEnvelope)) {
                 // Harness rowsPath summary tables show projected summary rows backed by nested evidence.
                 const summary = filterRowsPathSummary(card, cardSnapshot, normalizedQuery, activeFacets)
@@ -372,6 +377,11 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
     const rows = Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows : []
     if (!rows.length) {
         return Array.isArray(cardSnapshot.evidenceRows) ? { ...cardSnapshot, rows: [], evidenceRows: [] } : cardSnapshot
+    }
+    if (isRowsPathProjection(card, cardSnapshot, rows)) {
+        // rowsPath projection charts follow the same enclosing-evidence rules as projection tables.
+        const projection = filterRowsPathProjection(card, cardSnapshot, normalizedQuery, activeFacets)
+        return { ...cardSnapshot, rows: projection.rows, evidenceRows: projection.evidenceRows }
     }
     if (isRowsPathSummary(card, cardSnapshot, rows, rows.some(carriesEnvelope))) {
         // rowsPath summary charts follow exactly the same rules as rowsPath summary tables.
@@ -420,6 +430,55 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
             rowMatchesFacets(row, applicableFacets)
     )
     return { ...cardSnapshot, rows: filteredRows, ...chartEvidence(card, cardSnapshot, normalizedQuery, activeFacets, filteredRows) }
+}
+
+// Harness rowsPath cards whose displayed rows are a projection (for example daily_rows) that drops the
+// account identity, backed by plain enclosing source rows in evidenceRows (extractAuthorizedRows then
+// falls back to those enclosing rows). Summary projections backed by nested envelopes are excluded.
+function isRowsPathProjection(card, cardSnapshot, displayedRows) {
+    if (card.aggregateSql || !card.rowsPath || !Array.isArray(cardSnapshot.evidenceRows)) return false
+    if (displayedRows.some(carriesEnvelope) || cardSnapshot.evidenceRows.some(carriesEnvelope)) return false
+    const evidencePlain = cardSnapshot.evidenceRows.filter(isPlainRecord)
+    if (evidencePlain.length === 0) return false
+    const extracted = extractAuthorizedRows(card, cardSnapshot)
+    return extracted.kind === 'rows' && sameRowSet(extracted.rows, evidencePlain) && !sameRowSet(displayedRows, evidencePlain)
+}
+
+// ONE shared rule set for rowsPath projection tables and charts backed by enclosing evidence rows.
+// Facets carried by the displayed projection rows narrow those rows. Facets the displayed rows do not
+// carry are decided by the enclosing evidence rows: the projection is kept when an enclosing row
+// matches and emptied otherwise. Facets carried nowhere on this card are ignored by charts and, like
+// flat tables, empty tables. Search matches the displayed rows, or keeps them when an enclosing row
+// matches the search. An empty filtered card never keeps inspectable evidence.
+function filterRowsPathProjection(card, cardSnapshot, normalizedQuery, activeFacets) {
+    const displayedRows = Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows : []
+    const evidence = cardSnapshot.evidenceRows.filter(isPlainRecord)
+    const isTable = card.kind === 'table'
+    const visibleCols = visibleScalarKeys(card, displayedRows)
+    const matchesSearch = (row) =>
+        rowMatchesQuery(row, normalizedQuery, visibleCols) || (!isTable && chartLabelMatchesQuery(card, row, normalizedQuery))
+    const displayedFacets = facetsPresentIn(displayedRows, activeFacets)
+    const evidenceCarried = facetsPresentIn(evidence, activeFacets)
+    const enclosingFacets = evidenceCarried.filter(([key]) => !displayedFacets.some(([shown]) => shown === key))
+    const unrelated = activeFacets.filter(
+        ([key]) => !displayedFacets.some(([shown]) => shown === key) && !evidenceCarried.some(([carried]) => carried === key)
+    )
+    const enclosingKept = evidence.filter((row) => rowMatchesFacets(row, enclosingFacets))
+    const excluded = enclosingKept.length === 0 || (isTable && unrelated.length > 0)
+
+    let filteredRows
+    if (normalizedQuery) {
+        filteredRows = displayedRows.filter((row) => matchesSearch(row) && rowMatchesFacets(row, displayedFacets))
+        if (filteredRows.length === 0) {
+            const evidenceCols = nestedVisibleKeys(evidence)
+            const evidenceHit = enclosingKept.some((row) => rowMatchesQuery(row, normalizedQuery, evidenceCols))
+            if (evidenceHit) filteredRows = displayedRows.filter((row) => rowMatchesFacets(row, displayedFacets))
+        }
+    } else {
+        filteredRows = displayedRows.filter((row) => rowMatchesFacets(row, displayedFacets))
+    }
+    if (excluded) filteredRows = []
+    return { rows: filteredRows, evidenceRows: filteredRows.length === 0 ? [] : enclosingKept }
 }
 
 // Harness rowsPath cards whose displayed rows are projected summary rows (not the nested records

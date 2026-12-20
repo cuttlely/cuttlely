@@ -2119,3 +2119,60 @@ describe('Tier B PR 2 seal-final-r36 regressions (rowsPath account evidence fall
         expect(extractAuthorizedRows(card, own).rows).toEqual(own.rows)
     })
 })
+
+describe('Tier B PR 2 r36 daily-usage rowsPath projection under owner facets', () => {
+    const chart = {
+        id: 'daily',
+        title: 'Account daily usage',
+        kind: 'bar',
+        rowsPath: 'daily_rows',
+        completePath: 'complete',
+        labelField: 'day',
+        valueField: 'amount'
+    }
+    const evidenceRows = [
+        {
+            complete: true,
+            account_id: '001000000000001AAA',
+            account_name: 'Example',
+            account_owner: 'Owner A',
+            meeting_notes: 'Review renewal next week',
+            daily_rows: [
+                { day: '2026-12-01', amount: 4 },
+                { day: '2026-12-02', amount: 7 }
+            ]
+        }
+    ]
+    const snap = { rows: evidenceRows[0].daily_rows, evidenceRows }
+    const table = { ...chart, kind: 'table' }
+
+    it.each([
+        ['chart', chart],
+        ['table', table]
+    ])('%s keeps the projection and its enclosing evidence for the enclosing owner and empties both otherwise', (_, card) => {
+        const kept = applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Owner A' } })
+        expect(kept.rows).toEqual(snap.rows)
+        expect(kept.evidenceRows).toEqual(evidenceRows)
+        expect(extractAuthorizedRows(card, kept).rows).toEqual(evidenceRows)
+
+        const emptied = applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Owner B' } })
+        expect(emptied.rows).toEqual([])
+        expect(emptied.evidenceRows).toEqual([])
+        expect(extractAuthorizedRows(card, emptied).rows).toEqual([])
+    })
+
+    it.each([
+        ['chart', chart],
+        ['table', table]
+    ])('%s still applies search to the projected rows and clears evidence when nothing is shown', (_, card) => {
+        const day = applyGlobalFilter(card, snap, { query: '2026-12-02', facets: {} })
+        expect(day.rows).toEqual([{ day: '2026-12-02', amount: 7 }])
+        expect(day.evidenceRows).toEqual(evidenceRows)
+        const none = applyGlobalFilter(card, snap, { query: 'zzz', facets: {} })
+        expect(none.rows).toEqual([])
+        expect(none.evidenceRows).toEqual([])
+        const ownerSearch = applyGlobalFilter(card, snap, { query: '2026-12-02', facets: { owner: 'Owner B' } })
+        expect(ownerSearch.rows).toEqual([])
+        expect(ownerSearch.evidenceRows).toEqual([])
+    })
+})
