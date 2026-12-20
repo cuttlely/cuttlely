@@ -851,3 +851,49 @@ describe('Tier B PR 2 seal-final-r15 regression (outer rows carrying nested evid
         expect(combined.rows).toEqual([])
     })
 })
+
+describe('Tier B PR 2 seal-final-r16 regressions (displayed identifiers and mixed envelope tables)', () => {
+    it('searches displayed identifier columns such as ticket_id while hidden account_id stays unsearchable', () => {
+        const card = { id: 'c-tickets', kind: 'table', title: 'Tickets', columns: ['ticket_id', 'subject'] }
+        const cardSnapshot = {
+            rows: [
+                { ticket_id: 'INC-404', subject: 'Login issue' },
+                { ticket_id: 'INC-405', subject: 'Billing question' }
+            ]
+        }
+        expect(applyGlobalFilter(card, cardSnapshot, { query: 'inc-404', facets: {} }).rows).toEqual([
+            { ticket_id: 'INC-404', subject: 'Login issue' }
+        ])
+        expect(countGlobalTableMatches([card], () => cardSnapshot, { query: 'INC-404', facets: {} })).toEqual({
+            matchedRows: 1,
+            totalRows: 2
+        })
+
+        const accounts = { id: 'c-acc', kind: 'table', title: 'Accounts' }
+        const accountSnapshot = {
+            rows: [
+                { account_id: '001HIDDEN', account_name: 'Alpha' },
+                { account_id: '002OTHER', account_name: 'Beta' }
+            ]
+        }
+        expect(applyGlobalFilter(accounts, accountSnapshot, { query: '001HIDDEN', facets: {} }).rows).toEqual([])
+    })
+
+    it('keeps matching rows without nested records in tables that mix envelope and plain rows', () => {
+        const card = { id: 'c-mixed', kind: 'table', title: 'Accounts' }
+        const cardSnapshot = {
+            rows: [
+                { account_name: 'Alpha', deal_details: [{ account_owner: 'Owner A', amount: 10 }] },
+                { account_name: 'Beta', deal_details: null }
+            ]
+        }
+        const filtered = applyGlobalFilter(card, cardSnapshot, { query: 'beta', facets: {} })
+        expect(filtered.rows).toEqual([{ account_name: 'Beta', deal_details: null }])
+        expect(countGlobalTableMatches([card], () => cardSnapshot, { query: 'beta', facets: {} })).toEqual({
+            matchedRows: 1,
+            totalRows: 2
+        })
+        expect(applyGlobalFilter(card, cardSnapshot, { query: 'alpha', facets: {} }).rows).toEqual([cardSnapshot.rows[0]])
+        expect(applyGlobalFilter(card, cardSnapshot, { query: 'zzz-no-match', facets: {} }).rows).toEqual([])
+    })
+})

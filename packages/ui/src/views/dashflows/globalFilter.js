@@ -51,9 +51,13 @@ function nestedVisibleKeys(rows) {
 
 function rowMatchesQuery(row, normalizedQuery, visibleKeys) {
     if (!normalizedQuery) return true
-    const keys = Array.isArray(visibleKeys) && visibleKeys.length > 0 ? visibleKeys : Object.keys(row || {})
+    const visible = Array.isArray(visibleKeys) && visibleKeys.length > 0
+    const keys = visible ? visibleKeys : Object.keys(row || {})
     for (const key of keys) {
-        if (key === 'account_id' || key.endsWith('_id') || key.endsWith('_markdown')) continue
+        // account_id is always hidden. Other *_id fields (such as a displayed ticket_id) are searchable
+        // when the table shows them; without a known visible schema they stay treated as internal.
+        if (key === 'account_id' || key.endsWith('_markdown')) continue
+        if (!visible && key.endsWith('_id')) continue
         if (!Object.hasOwn(row || {}, key)) continue
         const value = row[key]
         if (value === null || value === undefined || typeof value === 'object') continue
@@ -155,7 +159,11 @@ function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets, keepOuter
             facetOnlyRow[objKey] = parsedObj.wasString ? JSON.stringify(facetObj) : facetObj
         }
 
-        if (rowHasEnvelope) {
+        if (!rowHasEnvelope) {
+            // Mixed tables: rows without nested records match on their own visible columns and facets.
+            if (rowMatchesQuery(row, normalizedQuery, outerCols) && rowMatchesFacets(row, facetsPresentIn([row], activeFacets)))
+                filteredOuter.push(row)
+        } else {
             if (rowMatchedCount > 0) {
                 filteredOuter.push(nextRow)
             } else if (keepOuterMatches && normalizedQuery && outerRowMatches(row, normalizedQuery, activeFacets, outerCols)) {
