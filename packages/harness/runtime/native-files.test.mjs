@@ -20,11 +20,7 @@ const { flowiseNodeOptions } = await import('../credential-store.mjs')
 
 after(() => fs.rmSync(dir, { recursive: true, force: true }))
 
-const model = {
-    nodeName: 'chatOpenAI',
-    nodeId: 'chat',
-    inputs: { modelName: 'gpt-4o-mini', openAIApiKey: 'test-key', basepath: 'https://api.openai.com/v1' }
-}
+const model = { nodeName: 'scriptedChat', nodeId: 'chat', inputs: {} }
 let seq = 0
 
 function makeLoadNode(routeTarget = 'analyst', replyText = 'Health summary complete.') {
@@ -43,19 +39,6 @@ function makeLoadNode(routeTarget = 'analyst', replyText = 'Health summary compl
         }
 }
 
-function makeFetch(replyText = 'Health summary complete.') {
-    return async () =>
-        new Response(
-            JSON.stringify({
-                id: 'chatcmpl-test',
-                object: 'chat.completion',
-                choices: [{ index: 0, message: { role: 'assistant', content: replyText }, finish_reason: 'stop' }],
-                usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }
-            }),
-            { status: 200, headers: { 'content-type': 'application/json' } }
-        )
-}
-
 test('actor-less caller with zero uploads succeeds even when roster includes an unused fileAccess specialist', async () => {
     const name = `public-report-${++seq}`
     saveHarness({
@@ -71,7 +54,6 @@ test('actor-less caller with zero uploads succeeds even when roster includes an 
         chatId: 'public-chat',
         input: 'Run the full account health report.',
         flowOptions: { ...flowiseNodeOptions(), harnessCaller: { via: 'session' }, nestedFlowCaller: { via: 'session' } },
-        fetchImpl: makeFetch('Health summary complete.'),
         loadNode: makeLoadNode('analyst', 'Health summary complete.')
     })
     assert.equal(payload.text, 'Health summary complete.')
@@ -94,7 +76,6 @@ test('actor-less caller with managedUploadReceipts rejects with forbidden regard
                     replay,
                     managedUploadReceipts: [{ name: 'data.csv', path: 'uploads/data.csv', bytes: 12 }],
                     flowOptions: { ...flowiseNodeOptions(), harnessCaller: { via: 'session' }, nestedFlowCaller: { via: 'session' } },
-                    fetchImpl: makeFetch(),
                     loadNode: makeLoadNode()
                 }),
             (err) => err?.code === 'forbidden' && err?.harnessError === true
@@ -116,7 +97,6 @@ test('actor-less caller with legacy upload stub on SQL-only roster rejects with 
                 chatId: 'public-chat',
                 input: 'Inspect <file name="notes.csv" path="/tmp/notes.csv">a,b</file>',
                 flowOptions: { ...flowiseNodeOptions(), harnessCaller: { via: 'session' }, nestedFlowCaller: { via: 'session' } },
-                fetchImpl: makeFetch(),
                 loadNode: makeLoadNode()
             }),
         (err) => err?.code === 'forbidden' && err?.harnessError === true

@@ -395,7 +395,7 @@
 }
 .df-command .df-table-scroll th,
 .df-command .df-table-scroll td:first-child {
-    background: #141c31;
+    background: var(--df-surface, #141c31);
 }
 .df-command .df-table-scroll th:first-child,
 .df-command .df-table-scroll td:first-child {

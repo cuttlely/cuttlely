@@ -482,7 +482,7 @@ export default function VisualStudio(props) {
                         snapshot: filterCardSnapshot(
                             card,
                             record?.snapshot?.cards?.find((d) => d.cardId === card.id),
-                            filters
+                            filters[card.filterField]
                         )
                     }
                 }))

@@ -123,4 +123,73 @@ describe('VisualStudio PR 1 upgrades (Meeting brief visibility, Pages menu, Auto
         const editCanvas = screen.getByTestId('reactflow-canvas')
         expect(editCanvas.getAttribute('data-min-zoom')).toBe('0.25')
     })
+
+    it('summarizes filterable cards in Meeting brief All pages mode without dropping rows', () => {
+        const filterRecord = {
+            id: 'dash-filter',
+            definition: {
+                title: 'Regional overview',
+                harness: 'test-harness',
+                intervalSeconds: 0,
+                cards: [
+                    {
+                        id: 'p1-bar',
+                        title: 'Page 1 Revenue',
+                        page: 'Overview',
+                        kind: 'bar',
+                        source: 'test:src',
+                        labelField: 'region',
+                        valueField: 'amount',
+                        filterField: 'region',
+                        x: 0,
+                        y: 0,
+                        width: 420,
+                        height: 300
+                    },
+                    {
+                        id: 'p2-bar',
+                        title: 'Page 2 Pipeline',
+                        page: 'Pipeline',
+                        kind: 'bar',
+                        source: 'test:src',
+                        labelField: 'region',
+                        valueField: 'amount',
+                        filterField: 'region',
+                        x: 0,
+                        y: 0,
+                        width: 420,
+                        height: 300
+                    }
+                ]
+            },
+            snapshot: {
+                refreshedAt: '2026-03-03T00:00:00Z',
+                cards: [
+                    {
+                        cardId: 'p1-bar',
+                        rows: [
+                            { region: 'West', amount: 3000 },
+                            { region: 'East', amount: 1500 }
+                        ],
+                        source: {}
+                    },
+                    {
+                        cardId: 'p2-bar',
+                        rows: [
+                            { region: 'North', amount: 4200 },
+                            { region: 'South', amount: 1100 }
+                        ],
+                        source: {}
+                    }
+                ]
+            }
+        }
+        render(createElement(VisualStudio, { ...baseProps, initial: filterRecord, published: true }))
+        fireEvent.click(screen.getByRole('button', { name: /Meeting brief/i }))
+        expect(screen.getByText(/1 of 1 charts summarized/)).toBeTruthy()
+        fireEvent.click(screen.getByRole('button', { name: 'All pages' }))
+        expect(screen.getByText(/2 of 2 charts summarized across 2 pages/)).toBeTruthy()
+        expect(screen.getByText(/Page 1 Revenue/)).toBeTruthy()
+        expect(screen.getByText(/Page 2 Pipeline/)).toBeTruthy()
+    })
 })
