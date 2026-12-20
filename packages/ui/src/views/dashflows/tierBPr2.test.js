@@ -2597,3 +2597,93 @@ describe('Tier B PR 2 r45 regression (Owner facet from enclosing rows of direct-
         }
     )
 })
+
+describe('Tier B PR 2 r46 regressions (facet detection follows enclosing-row fallback rules)', () => {
+    const other = { id: 'card-1', kind: 'table', columns: ['account_name', 'account_owner'] }
+    const otherSnap = { cardId: 'card-1', rows: [{ account_name: 'Beta', account_owner: 'Owner B' }] }
+    const kinds = [
+        ['table', 'table'],
+        ['chart', 'bar']
+    ]
+    const ownerOptions = (facets) => facets.find((facet) => facet.key === 'owner')?.options ?? []
+    const store = (list, serialized) => (serialized ? JSON.stringify(list) : list)
+
+    it.each(kinds.flatMap(([kindName, kind]) => [false, true].map((serialized) => [kindName, kind, serialized])))(
+        '%s direct-nested deal_details card (serialized=%s) does not offer an enclosing owner when nested deals carry owner',
+        (_, kind, serialized) => {
+            const deals = [{ opportunity_name: 'Renewal', owner: 'Deal rep B', amount: 5 }]
+            const card = { id: 'card-0', kind, rowsPath: 'deal_details', labelField: 'opportunity_name', valueField: 'amount' }
+            const snap = {
+                cardId: 'card-0',
+                rows: deals,
+                evidenceRows: [{ account_name: 'Acme', account_owner: 'Account manager A', deal_details: store(deals, serialized) }]
+            }
+            const facets = detectGlobalFacets([card, other], { cards: [snap, otherSnap] })
+            expect(ownerOptions(facets)).toEqual(['Deal rep B', 'Owner B'])
+            expect(applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Deal rep B' } }).rows).toEqual(deals)
+        }
+    )
+
+    it.each(kinds.flatMap(([kindName, kind]) => [false, true].map((serialized) => [kindName, kind, serialized])))(
+        '%s rowsPath summary card (serialized=%s) offers the owner carried only by its enclosing evidence row',
+        (_, kind, serialized) => {
+            const summary = [{ region: 'EMEA', total: 10 }]
+            const card = {
+                id: 'card-0',
+                kind,
+                rowsPath: 'summary_rows',
+                completePath: 'complete',
+                labelField: 'region',
+                valueField: 'total'
+            }
+            const snap = {
+                cardId: 'card-0',
+                rows: summary,
+                evidenceRows: [
+                    {
+                        complete: true,
+                        account_name: 'Acme',
+                        account_owner: 'Owner A',
+                        summary_rows: store(summary, serialized),
+                        deal_details: store([{ opportunity_name: 'Renewal', amount: 5 }], serialized)
+                    }
+                ]
+            }
+            const facets = detectGlobalFacets([card, other], { cards: [snap, otherSnap] })
+            expect(ownerOptions(facets)).toEqual(['Owner A', 'Owner B'])
+            expect(applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Owner A' } }).rows).toEqual(summary)
+            expect(applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Owner B' } }).rows).toEqual([])
+        }
+    )
+
+    it.each(kinds)('%s rowsPath summary card does not offer an enclosing owner when nested records carry owner', (_, kind) => {
+        const summary = [{ region: 'EMEA', total: 10 }]
+        const card = { id: 'card-0', kind, rowsPath: 'summary_rows', completePath: 'complete', labelField: 'region', valueField: 'total' }
+        const snap = {
+            cardId: 'card-0',
+            rows: summary,
+            evidenceRows: [
+                {
+                    complete: true,
+                    account_name: 'Acme',
+                    account_owner: 'Account manager A',
+                    summary_rows: summary,
+                    deal_details: [{ opportunity_name: 'Renewal', amount: 5, owner: 'Deal rep B' }]
+                }
+            ]
+        }
+        expect(ownerOptions(detectGlobalFacets([card, other], { cards: [snap, otherSnap] }))).toEqual(['Deal rep B', 'Owner B'])
+    })
+
+    it.each(kinds)('%s rowsPath projection does not offer an enclosing owner when projected rows carry owner', (_, kind) => {
+        const daily = [{ day: '2026-12-01', amount: 4, owner: 'Deal rep B' }]
+        const card = { id: 'card-0', kind, rowsPath: 'daily_rows', completePath: 'complete', labelField: 'day', valueField: 'amount' }
+        const snap = {
+            cardId: 'card-0',
+            rows: daily,
+            evidenceRows: [{ complete: true, account_name: 'Acme', account_owner: 'Account manager A', daily_rows: daily }]
+        }
+        expect(ownerOptions(detectGlobalFacets([card, other], { cards: [snap, otherSnap] }))).toEqual(['Deal rep B', 'Owner B'])
+        expect(applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Deal rep B' } }).rows).toEqual(daily)
+    })
+})

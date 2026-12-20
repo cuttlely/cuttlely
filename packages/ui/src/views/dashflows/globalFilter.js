@@ -273,20 +273,45 @@ export function detectGlobalFacets(cards, snapshot) {
         // Envelope rows expose nested records through extractAuthorizedRows; the enclosing displayed
         // rows (and report rows) can carry facet values such as region that the nested records lack.
         const displayed = reportTable(card, cardSnapshot)?.rows || (Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows : [])
-        // rowsPath cards that display the nested envelope records themselves decide facets the nested
-        // records lack (such as an owner) on the enclosing evidence rows, so offer those facet values.
-        const enclosing =
-            isDirectNestedEnvelope(card, cardSnapshot, displayed) && Array.isArray(cardSnapshot.evidenceRows)
-                ? cardSnapshot.evidenceRows
-                : []
-        const rows = [...extracted, ...displayed, ...enclosing]
-        for (const row of rows) {
-            if (!isPlainRecord(row)) continue
-            for (const def of FACET_DEFS) {
-                const value = rowFacetValue(row, def.aliases)
-                if (value) buckets.get(def.key).add(value)
+        // rowsPath projections, summaries and cards that display nested envelope records decide a facet
+        // on the enclosing evidence rows only when neither the displayed rows nor the nested records
+        // carry it. Offer enclosing-row values only for those facets, matching filtering, so the
+        // dropdown never lists a value that would empty the card.
+        const evidence = Array.isArray(cardSnapshot.evidenceRows) ? cardSnapshot.evidenceRows.filter(isPlainRecord) : []
+        const projection = evidence.length > 0 && isRowsPathProjection(card, cardSnapshot, displayed)
+        const envelopeBacked =
+            evidence.length > 0 &&
+            (isDirectNestedEnvelope(card, cardSnapshot, displayed) ||
+                isRowsPathSummary(card, cardSnapshot, displayed, displayed.some(carriesEnvelope)))
+        const usesEnclosing = projection || envelopeBacked
+        // Plain projection evidence rows are the enclosing rows themselves, so only the displayed
+        // projection rows count as primary there.
+        const primary = projection
+            ? displayed.filter(isPlainRecord)
+            : envelopeBacked
+            ? [...displayed.filter(isPlainRecord), ...nestedEvidenceRecords(evidence)]
+            : [...extracted, ...displayed]
+        const primaryFacets = usesEnclosing
+            ? new Set(
+                  facetsPresentIn(
+                      primary,
+                      FACET_DEFS.map((def) => [def.key, 'x'])
+                  ).map(([key]) => key)
+              )
+            : null
+        const enclosing = usesEnclosing ? evidence.filter((row) => !primary.some((entry) => entry === row)) : []
+        const addRows = (rows, skipCarried) => {
+            for (const row of rows) {
+                if (!isPlainRecord(row)) continue
+                for (const def of FACET_DEFS) {
+                    if (skipCarried && primaryFacets.has(def.key)) continue
+                    const value = rowFacetValue(row, def.aliases)
+                    if (value) buckets.get(def.key).add(value)
+                }
             }
         }
+        addRows(primary, false)
+        addRows(enclosing, true)
     }
     const detected = []
     for (const def of FACET_DEFS) {
