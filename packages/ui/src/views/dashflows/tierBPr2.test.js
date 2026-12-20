@@ -2,7 +2,7 @@
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react-dom/test-utils'
-import { collectAccountTabs, extractAuthorizedRows, humanColumns, isSafeDashboardLinkUrl } from './presentation'
+import { collectAccountTabs, extractAuthorizedRows, humanColumns, isSafeDashboardLinkUrl, sourceRecords } from './presentation'
 import { applyGlobalFilter, countGlobalTableMatches, detectGlobalFacets } from './globalFilter'
 import { csvCell, rowsToCsv } from './csvExport'
 import { portableDefinition, parseDashboard } from './dashboardTransfer'
@@ -1274,5 +1274,36 @@ describe('Tier B PR 2 Architect r27 regressions (empty nested lists, chart searc
         expect(searched.rows).toEqual([{ ...snap.rows[0], deal_details: [{ deal: 'A1', account_owner: 'Owner A' }] }])
         // A bar whose nested records all fail the active facet stays hidden even when its label matches.
         expect(applyGlobalFilter(chart, snap, { query: 'beta', facets: { owner: 'Owner A' } }).rows).toEqual([])
+    })
+})
+
+describe('Tier B PR 2 Architect r28 regression (rowsPath chart evidence)', () => {
+    it('filtered rowsPath charts narrow their supporting evidenceRows with the visible bars', () => {
+        const inline = [
+            { account_name: 'Alpha', account_owner: 'Owner A', amount: 6 },
+            { account_name: 'Beta', account_owner: 'Owner B', amount: 4 }
+        ]
+        const card = {
+            id: 'bar',
+            kind: 'bar',
+            rowsPath: 'risk_quarter_payload.inline_rows',
+            valueField: 'amount',
+            labelField: 'account_name'
+        }
+        const snap = { rows: inline, evidenceRows: [{ complete: true, risk_quarter_payload: { inline_rows: inline } }] }
+        for (const filterState of [
+            { query: '', facets: { owner: 'Owner A' } },
+            { query: 'alpha', facets: { owner: 'Owner A' } },
+            { query: 'alpha', facets: {} }
+        ]) {
+            const filtered = applyGlobalFilter(card, snap, filterState)
+            expect(filtered.rows.map((row) => row.account_name)).toEqual(['Alpha'])
+            expect(filtered.evidenceRows[0].risk_quarter_payload.inline_rows.map((row) => row.account_name)).toEqual(['Alpha'])
+            expect(sourceRecords(filtered).rows.map((row) => row.account_name)).toEqual(['Alpha'])
+            expect(extractAuthorizedRows(card, filtered).rows.map((row) => row.account_name)).toEqual(['Alpha'])
+        }
+        const excluded = applyGlobalFilter(card, snap, { query: 'beta', facets: { owner: 'Owner A' } })
+        expect(excluded.rows).toEqual([])
+        expect(sourceRecords(excluded).rows).toEqual([])
     })
 })

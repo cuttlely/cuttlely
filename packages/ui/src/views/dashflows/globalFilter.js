@@ -436,7 +436,7 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
             if (outerMatch && outerEnvelopeFacetsOk(row, activeFacets, facetsPresentIn(tableFacetRows(rows), activeFacets)))
                 result.push(facetNarrowedCopy(row, activeFacets))
         }
-        return { ...cardSnapshot, rows: result }
+        return { ...cardSnapshot, rows: result, ...chartEvidence(card, cardSnapshot, normalizedQuery, activeFacets, result) }
     }
 
     const visibleCols = visibleScalarKeys(card, rows)
@@ -450,7 +450,40 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
             (rowMatchesQuery(row, normalizedQuery, visibleCols) || chartLabelMatchesQuery(card, row, normalizedQuery)) &&
             rowMatchesFacets(row, applicableFacets)
     )
-    return { ...cardSnapshot, rows: filteredRows }
+    return { ...cardSnapshot, rows: filteredRows, ...chartEvidence(card, cardSnapshot, normalizedQuery, activeFacets, filteredRows) }
+}
+
+// Supporting evidence of a filtered chart (for example the envelope behind a rowsPath chart) is
+// narrowed like the table path, so Inspect evidence and account tabs agree with the visible bars.
+// When the search matched the displayed chart rows themselves, the evidence is narrowed only by facets.
+function chartEvidence(card, cardSnapshot, normalizedQuery, activeFacets, filteredRows) {
+    if (!Array.isArray(cardSnapshot.evidenceRows)) return {}
+    const evidence = cardSnapshot.evidenceRows
+    const envEv = filterEnvelopeRows(evidence, card, normalizedQuery, activeFacets)
+    if (!envEv.sawEnvelope) {
+        return {
+            evidenceRows: evidence.filter(
+                (row) =>
+                    isPlainRecord(row) &&
+                    (rowMatchesQuery(row, normalizedQuery, visibleScalarKeys(card, evidence)) ||
+                        chartLabelMatchesQuery(card, row, normalizedQuery)) &&
+                    rowMatchesFacets(row, facetsPresentIn(evidence, activeFacets))
+            )
+        }
+    }
+    if (normalizedQuery && filteredRows.length > 0) {
+        const nested = extractAuthorizedRows(card, { ...cardSnapshot, rows: [], evidenceRows: envEv.rows }).rows
+        const displayedMatched = filteredRows.some(
+            (row) =>
+                rowMatchesQuery(row, normalizedQuery, visibleScalarKeys(card, filteredRows)) ||
+                chartLabelMatchesQuery(card, row, normalizedQuery)
+        )
+        if (nested.length === 0 && displayedMatched) {
+            const facetOnly = filterEnvelopeRows(evidence, card, '', activeFacets)
+            return { evidenceRows: facetOnly.sawEnvelope ? facetOnly.rows : evidence }
+        }
+    }
+    return { evidenceRows: envEv.rows }
 }
 
 // Charts label account_id / opportunity_id rows by their displayed name (rowLabel), so search
