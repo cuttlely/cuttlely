@@ -977,3 +977,36 @@ describe('Tier B PR 2 seal-final-r17 regression (undo/redo keeps the published p
         view.close()
     })
 })
+
+describe('Tier B PR 2 seal-final-r18 regression (outer facet values on rows carrying nested evidence)', () => {
+    const card = { id: 'c-region', kind: 'table', title: 'Regional deals', columns: ['region', 'amount'] }
+    const emeaDetails = [
+        { account_name: 'Alpha', account_owner: 'Owner A', amount: 60 },
+        { account_name: 'Beta', account_owner: 'Owner B', amount: 40 }
+    ]
+    const cardSnapshot = {
+        rows: [
+            { region: 'EMEA', amount: 100, deal_details: emeaDetails },
+            { region: 'NA', amount: 50, deal_details: [{ account_name: 'Gamma', account_owner: 'Owner A', amount: 50 }] }
+        ],
+        evidenceRows: [
+            { region: 'EMEA', amount: 100, deal_details: emeaDetails },
+            { region: 'NA', amount: 50, deal_details: [{ account_name: 'Gamma', account_owner: 'Owner A', amount: 50 }] }
+        ]
+    }
+
+    it('keeps rows whose own region matches the Theater facet when nested records carry no region', () => {
+        const filterState = { query: '', facets: { theater: 'EMEA' } }
+        const filtered = applyGlobalFilter(card, cardSnapshot, filterState)
+        expect(filtered.rows).toEqual([{ region: 'EMEA', amount: 100, deal_details: emeaDetails }])
+        expect(filtered.evidenceRows).toEqual([{ region: 'EMEA', amount: 100, deal_details: emeaDetails }])
+        expect(countGlobalTableMatches([card], () => cardSnapshot, filterState)).toEqual({ matchedRows: 1, totalRows: 2 })
+    })
+
+    it('still applies nested-only owner facets alongside an outer region facet', () => {
+        const kept = applyGlobalFilter(card, cardSnapshot, { query: '', facets: { theater: 'EMEA', owner: 'Owner B' } })
+        expect(kept.rows).toEqual([{ region: 'EMEA', amount: 100, deal_details: [emeaDetails[1]] }])
+        const dropped = applyGlobalFilter(card, cardSnapshot, { query: '', facets: { theater: 'NA', owner: 'Owner B' } })
+        expect(dropped.rows).toEqual([])
+    })
+})

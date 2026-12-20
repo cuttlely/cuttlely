@@ -101,9 +101,8 @@ function parseObjectField(value) {
     return null
 }
 
-// keepOuterMatches: also keep an outer row whose own visible columns match the search (and whose
-// own facet values satisfy the facets it carries), even when none of its nested records match.
-// Outer matching only applies to a search; facet-only filters keep the nested facet semantics.
+// keepOuterMatches: also keep an outer row whose own visible columns match the search, or whose own
+// facet values satisfy the active facets it carries, even when none of its nested records match.
 function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets, keepOuterMatches = false) {
     let sawEnvelope = false
     const filteredOuter = []
@@ -166,7 +165,11 @@ function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets, keepOuter
         } else {
             if (rowMatchedCount > 0) {
                 filteredOuter.push(nextRow)
-            } else if (keepOuterMatches && normalizedQuery && outerRowMatches(row, normalizedQuery, activeFacets, outerCols)) {
+            } else if (
+                keepOuterMatches &&
+                (normalizedQuery || facetsPresentIn([row], activeFacets).length > 0) &&
+                outerRowMatches(row, normalizedQuery, activeFacets, outerCols)
+            ) {
                 // The outer row matched the search itself: keep it with its nested records narrowed only by facets.
                 // A facet that only the nested records carry must still be satisfied by one of them.
                 const nestedOnlyFacets = facetsPresentIn(nestedRecords, activeFacets).filter(
