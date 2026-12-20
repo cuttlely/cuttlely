@@ -1,3 +1,4 @@
+import { measureInputRows } from './cachedViews'
 import { extractAuthorizedRows, humanColumns, reportTable } from './presentation'
 
 const FACET_DEFS = [
@@ -212,12 +213,16 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
 
         let filteredEvidence
         if (Array.isArray(cardSnapshot.evidenceRows)) {
-            const envEv = filterEnvelopeRows(cardSnapshot.evidenceRows, card, normalizedQuery, activeFacets)
-            filteredEvidence = envEv.sawEnvelope
-                ? envEv.rows
-                : cardSnapshot.evidenceRows.filter(
-                      (row) => rowMatchesQuery(row, normalizedQuery, visibleCols) && rowMatchesFacets(row, activeFacets)
-                  )
+            if (card.aggregateSql) {
+                filteredEvidence = measureInputRows(cardSnapshot, filteredRows)
+            } else {
+                const envEv = filterEnvelopeRows(cardSnapshot.evidenceRows, card, normalizedQuery, activeFacets)
+                filteredEvidence = envEv.sawEnvelope
+                    ? envEv.rows
+                    : cardSnapshot.evidenceRows.filter(
+                          (row) => rowMatchesQuery(row, normalizedQuery, visibleCols) && rowMatchesFacets(row, activeFacets)
+                      )
+            }
         }
         return {
             ...cardSnapshot,

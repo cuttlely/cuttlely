@@ -160,6 +160,7 @@ describe('Dashflow Tier B PR 2 unit coverage', () => {
         }
         const aggTableSnap = {
             cardId: 'agg-t',
+            source: { groupBy: 'region' },
             rows: [
                 { region: 'North', total: 300 },
                 { region: 'South', total: 500 }
@@ -512,5 +513,32 @@ describe('Tier B PR 2 P1/P2 final regressions (envelope facet filter & VisualStu
         expect(source).toContain('countGlobalTableMatches(')
         expect(source).not.toMatch(/countGlobalTableMatches\(\s*definition\.cards/)
         expect(source).toMatch(/countGlobalTableMatches\(\s*draft\.cards/)
+    })
+    it('applyGlobalFilter preserves supporting evidenceRows via measureInputRows when searching calculated aggregate totals', () => {
+        const card = {
+            id: 'c-agg-total',
+            kind: 'table',
+            title: 'Regional totals',
+            aggregateSql: 'SELECT region, SUM(amount) AS total FROM t GROUP BY region',
+            columns: ['region', 'total']
+        }
+        const cardSnapshot = {
+            source: { groupBy: 'region' },
+            rows: [
+                { region: 'EMEA', total: 300 },
+                { region: 'NA', total: 50 }
+            ],
+            evidenceRows: [
+                { region: 'EMEA', account_name: 'Alpha', amount: 100 },
+                { region: 'EMEA', account_name: 'Beta', amount: 200 },
+                { region: 'NA', account_name: 'Gamma', amount: 50 }
+            ]
+        }
+        const filtered = applyGlobalFilter(card, cardSnapshot, { query: '300', facets: {} })
+        expect(filtered.rows).toEqual([{ region: 'EMEA', total: 300 }])
+        expect(filtered.evidenceRows).toEqual([
+            { region: 'EMEA', account_name: 'Alpha', amount: 100 },
+            { region: 'EMEA', account_name: 'Beta', amount: 200 }
+        ])
     })
 })
