@@ -1,5 +1,8 @@
 import { isValidUUID } from '@cuttlely/components'
 import chatflowsService from '../services/chatflows'
+import { ChatMessageFeedback } from '../database/entities/ChatMessageFeedback'
+import { isChatflowPasswordProtected } from './chatflowPassword'
+import { getRunningExpressApp } from './getRunningExpressApp'
 import logger from './logger'
 
 // List of allowed URL slugs for public access to chatbots
@@ -7,10 +10,11 @@ import logger from './logger'
 // /prediction/{chatflowId}.
 // /public-chatbotConfig/{chatflowId}
 // /chatflows-streaming/{chatflowId}
-const ALLOWED_SLUGS = ['/prediction/', '/public-chatbotConfig/', '/chatflows-streaming/']
+const ALLOWED_SLUGS = ['/prediction/', '/public-chatbotConfig/', '/chatflows-streaming/', '/public-chatflows/']
 
 // The TTS generate endpoint passes chatflowId in the request body, not the URL path
 const TTS_GENERATE_PATH = '/api/v1/text-to-speech/generate'
+const FEEDBACK_PATH = '/api/v1/feedback'
 
 /**
  * Validates if the origin is allowed for a specific chatflow
@@ -215,6 +219,70 @@ function isTTSGenerateRequest(url: string): boolean {
     return url.split('?')[0] === TTS_GENERATE_PATH
 }
 
+function isFeedbackRequest(url: string): boolean {
+    const path = String(url || '')
+        .split('?')[0]
+        .toLowerCase()
+        .replace(/\/+$/, '')
+    return path === FEEDBACK_PATH || path.startsWith(FEEDBACK_PATH + '/')
+}
+
+function extractFeedbackPathId(url: string): string | null {
+    const path = String(url || '').split('?')[0]
+    const parts = path.split('/').filter(Boolean)
+    const fbIndex = parts.findIndex((p) => p.toLowerCase() === 'feedback')
+    if (fbIndex !== -1 && parts.length > fbIndex + 1 && isValidUUID(parts[fbIndex + 1])) {
+        return parts[fbIndex + 1]
+    }
+    return null
+}
+
+function extractFeedbackChatflowId(url: string, body?: Record<string, unknown>): string | null {
+    const pathId = extractFeedbackPathId(url)
+    if (pathId) return pathId
+    const bodyId = typeof body?.chatflowid === 'string' ? body.chatflowid.trim() : ''
+    if (bodyId && isValidUUID(bodyId)) return bodyId
+    return null
+}
+
+async function resolveFeedbackChatflowId(req: {
+    url?: string
+    method?: string
+    headers?: Record<string, string | string[] | undefined>
+    body?: Record<string, unknown>
+}): Promise<string | null> {
+    const method = String(req.method || '').toUpperCase()
+    const preflightMethod = String(req.headers?.['access-control-request-method'] || '').toUpperCase()
+    const isUpdate = method === 'PUT' || (method === 'OPTIONS' && preflightMethod === 'PUT')
+    if (isUpdate) {
+        const feedbackId = extractFeedbackPathId(req.url || '')
+        if (feedbackId) {
+            try {
+                const appServer = getRunningExpressApp()
+                const row = await appServer.AppDataSource.getRepository(ChatMessageFeedback).findOneBy({ id: feedbackId })
+                if (row?.chatflowid && isValidUUID(row.chatflowid)) return row.chatflowid
+            } catch {
+                // Fall through to body fallback.
+            }
+        }
+        const bodyId = typeof req.body?.chatflowid === 'string' ? req.body.chatflowid.trim() : ''
+        return bodyId && isValidUUID(bodyId) ? bodyId : null
+    }
+    return extractFeedbackChatflowId(req.url || '', req.body)
+}
+
+async function isChatflowPasswordProtectedById(chatflowId: string, workspaceId?: string): Promise<boolean> {
+    try {
+        if (!chatflowId || !isValidUUID(chatflowId)) return false
+        const chatflow = workspaceId
+            ? await chatflowsService.getChatflowById(chatflowId, workspaceId)
+            : await chatflowsService.getChatflowById(chatflowId)
+        return isChatflowPasswordProtected(chatflow)
+    } catch {
+        return false
+    }
+}
+
 /**
  * Get the custom error message for unauthorized origin
  * @param chatflowId - The chatflow ID
@@ -242,6 +310,10 @@ async function getUnauthorizedOriginError(chatflowId: string, workspaceId?: stri
 export {
     isPublicChatflowRequest,
     isTTSGenerateRequest,
+    isFeedbackRequest,
+    extractFeedbackChatflowId,
+    resolveFeedbackChatflowId,
+    isChatflowPasswordProtectedById,
     extractChatflowId,
     validateChatflowDomain,
     getUnauthorizedOriginError,

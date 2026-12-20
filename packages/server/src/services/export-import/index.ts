@@ -16,6 +16,15 @@ import { getErrorMessage } from '../../errors/utils'
 import { untrustImportedFlow } from '../import-verify'
 import assistantsService from '../assistants'
 import chatflowService from '../chatflows'
+import { stripPublicPassword } from '../../utils/chatflowPassword'
+
+function stripPasswordFromFlows(flows: ChatFlow[]): ChatFlow[] {
+    return flows.map((flow) => {
+        if (!flow || typeof flow.chatbotConfig !== 'string' || !flow.chatbotConfig) return flow
+        const stripped = stripPublicPassword(flow.chatbotConfig).chatbotConfig
+        return stripped === flow.chatbotConfig ? flow : { ...flow, chatbotConfig: stripped as string }
+    })
+}
 import chatMessagesService from '../chat-messages'
 import { getRunningExpressApp } from '../../utils/getRunningExpressApp'
 import { utilGetChatMessage } from '../../utils/getChatMessage'
@@ -160,13 +169,13 @@ const exportData = async (exportInput: ExportInput, activeWorkspaceId: string): 
 
         return {
             FileDefaultName,
-            AgentFlow,
-            AgentFlowV2,
+            AgentFlow: stripPasswordFromFlows(AgentFlow),
+            AgentFlowV2: stripPasswordFromFlows(AgentFlowV2),
             AssistantCustom,
-            AssistantFlow,
+            AssistantFlow: stripPasswordFromFlows(AssistantFlow),
             AssistantOpenAI,
             AssistantAzure,
-            ChatFlow,
+            ChatFlow: stripPasswordFromFlows(ChatFlow),
             ChatMessage,
             ChatMessageFeedback,
             CustomTemplate,
@@ -661,13 +670,13 @@ const importData = async (importData: ExportData, orgId: string, activeWorkspace
         )
     }
     // Initialize missing properties with empty arrays to avoid "undefined" errors
-    importData.AgentFlow = importData.AgentFlow || []
-    importData.AgentFlowV2 = importData.AgentFlowV2 || []
+    importData.AgentFlow = stripPasswordFromFlows(importData.AgentFlow || [])
+    importData.AgentFlowV2 = stripPasswordFromFlows(importData.AgentFlowV2 || [])
     importData.AssistantCustom = importData.AssistantCustom || []
-    importData.AssistantFlow = importData.AssistantFlow || []
+    importData.AssistantFlow = stripPasswordFromFlows(importData.AssistantFlow || [])
     importData.AssistantOpenAI = importData.AssistantOpenAI || []
     importData.AssistantAzure = importData.AssistantAzure || []
-    importData.ChatFlow = importData.ChatFlow || []
+    importData.ChatFlow = stripPasswordFromFlows(importData.ChatFlow || [])
     importData.ChatMessage = importData.ChatMessage || []
     importData.ChatMessageFeedback = importData.ChatMessageFeedback || []
     importData.CustomTemplate = importData.CustomTemplate || []

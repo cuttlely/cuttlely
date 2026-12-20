@@ -284,4 +284,93 @@ button:disabled { cursor: default; opacity: 0.5; }
 @media (prefers-reduced-motion: reduce) {
   .dc *, .dc *::before, .dc *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+.dc-unlock-shell {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: var(--dc-bg, #f8fafc);
+}
+.dc-unlock-card {
+    width: 100%;
+    max-width: 380px;
+    background: #ffffff;
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    padding: 22px 20px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.dc-wrap.bubble .dc-unlock-shell { padding: 14px; }
+.dc-wrap.bubble .dc-unlock-card { padding: 16px 14px; gap: 10px; }
+.dc-unlock-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: #475569;
+}
+.dc-unlock-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.3;
+}
+.dc-unlock-copy {
+    margin: 0;
+    font-size: 13px;
+    color: #475569;
+    line-height: 1.45;
+}
+.dc-unlock-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #0f172a;
+}
+.dc-unlock-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 9px 11px;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 14px;
+    font-family: inherit;
+}
+.dc-unlock-input:focus {
+    outline: 2px solid #2563eb;
+    outline-offset: 1px;
+    border-color: #2563eb;
+}
+.dc-unlock-error {
+    margin: 0;
+    font-size: 13px;
+    color: #b91c1c;
+    font-weight: 500;
+}
+.dc-unlock-btn {
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: none;
+    background: #0f172a;
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+}
+.dc-unlock-btn:hover:not(:disabled) { background: #1e293b; }
+.dc-unlock-btn:disabled { opacity: 0.6; cursor: not-allowed; }
 `

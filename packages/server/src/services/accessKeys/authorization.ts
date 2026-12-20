@@ -47,6 +47,32 @@ interface AccessContext {
     }
 }
 const contexts = new WeakMap<Request, AccessContext>()
+const flowKeyAdmissions = new WeakMap<Request, Set<string>>()
+
+export function markFlowKeyAdmission(req: Request, flowId: string): void {
+    let set = flowKeyAdmissions.get(req)
+    if (!set) {
+        set = new Set<string>()
+        flowKeyAdmissions.set(req, set)
+    }
+    set.add(flowId)
+}
+
+export function hasFlowKeyAdmission(req: Request, flowId: string): boolean {
+    return Boolean(flowKeyAdmissions.get(req)?.has(flowId))
+}
+
+export async function probeFlowKeyAdmission(req: Request, flow: ChatFlow): Promise<boolean> {
+    if (hasFlowKeyAdmission(req, flow.id)) return true
+    if (!callerToken(req)) return false
+    try {
+        const allowed = await authorizeFlowKey(req, flow, false)
+        return Boolean(allowed && hasFlowKeyAdmission(req, flow.id))
+    } catch {
+        return false
+    }
+}
+
 export function callerToken(req: Request): string {
     return bearerApiKey(req.headers.authorization)
 }
@@ -454,6 +480,7 @@ async function authorizeFlowV2Body(req: Request, flow: ChatFlow, charge = true):
             ...harnessIds,
             ...accessContext(req)!.harnessIds
         }
+    if (accessContext(req)?.key) markFlowKeyAdmission(req, flow.id)
     return true
 }
 
@@ -462,8 +489,9 @@ export async function authorizeFlowKey(req: Request, flow: ChatFlow, charge = tr
     if (mode === 'on') return authorizeFlowV2(req, flow, charge)
     const key = req.headers.authorization ? await authenticateRequest(req) : undefined
     if (key && !key.accessPolicy?.legacy) throw new AppError(503, 'Scoped access keys require INBOUND_ACCESS_V2=on.')
-    const allowed =
-        (flow.apiAccessMode === 'public' && !flow.apikeyid) || !!(key && key.id === flow.apikeyid && key.workspaceId === flow.workspaceId)
+    const matchedKey = !!(key && key.id === flow.apikeyid && key.workspaceId === flow.workspaceId)
+    if (matchedKey) markFlowKeyAdmission(req, flow.id)
+    const allowed = (flow.apiAccessMode === 'public' && !flow.apikeyid) || matchedKey
     if (mode === 'shadow') {
         let scoped = false
         const priorUserPermissions = req.user?.permissions?.slice()

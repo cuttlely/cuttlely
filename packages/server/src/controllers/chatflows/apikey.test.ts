@@ -209,7 +209,7 @@ describe('saveChatflow', () => {
             draftFlowData
         })
         expect(options).not.toHaveProperty('retainIncompleteHarness')
-        expect(res.body).toEqual({ id: 'flow-1' })
+        expect(res.body).toEqual({ id: 'flow-1', passwordProtected: false })
     })
 })
 

@@ -83,6 +83,7 @@ const SESSION_LOG_FIELDS = new Set([
     'sessiontoken',
     'token',
     'password',
+    'publicpassword',
     'currentpassword',
     'newpassword',
     'credential',
@@ -254,7 +255,9 @@ export function redactLoggedCookies(header: string): string {
             const rawLeft = part.slice(0, eq)
             const leadLen = rawLeft.length - rawLeft.trimStart().length
             const name = rawLeft.slice(leadLen)
-            if (!name || !REDACTED_COOKIE_NAMES.has(fullyDecodeName(name).toLowerCase())) return part
+            const decodedName = name ? fullyDecodeName(name).toLowerCase() : ''
+            if (!decodedName || (!REDACTED_COOKIE_NAMES.has(decodedName) && !decodedName.startsWith('cuttlely_chatflow_unlock_')))
+                return part
             return `${rawLeft.slice(0, leadLen)}${name}=[redacted]`
         })
         .join(';')
@@ -332,6 +335,7 @@ export function expressRequestLogger(req: Request, res: Response, next: NextFunc
                 }
             })
             if (sanitizedHeaders['x-cuttlely-session-token']) sanitizedHeaders['x-cuttlely-session-token'] = '[redacted]'
+            if (sanitizedHeaders['x-cuttlely-chat-unlock']) sanitizedHeaders['x-cuttlely-chat-unlock'] = '[redacted]'
             if (sanitizedHeaders.authorization) sanitizedHeaders.authorization = '[redacted]'
             if (sanitizedHeaders['x-api-key']) sanitizedHeaders['x-api-key'] = '[redacted]'
             if (sanitizedHeaders['x-ibm-thread-id']) sanitizedHeaders['x-ibm-thread-id'] = '[redacted]'

@@ -13,6 +13,8 @@ export interface MountOptions {
     overrideConfig?: Record<string, unknown>
     blocked?: 'private' | 'missing' | 'origin'
     storage?: Storage
+    unlockToken?: string
+    onLocked?: (info: { passwordRequired: true; title?: string }) => void
 }
 
 export interface ChatController {
