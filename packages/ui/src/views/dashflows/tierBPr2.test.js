@@ -2083,3 +2083,39 @@ describe('Tier B PR 2 seal-final-r35 regression (mixed-table plain rows under fa
         expect(applyGlobalFilter(card, flat, state).rows.map((row) => row.account_name)).toEqual(['Owned'])
     })
 })
+
+describe('Tier B PR 2 seal-final-r36 regressions (rowsPath account evidence fallback, viewer CSV export errors)', () => {
+    it('rowsPath projections without account identity fall back to the enclosing evidence rows for facets and account tabs', () => {
+        const card = {
+            id: 'daily',
+            title: 'Account daily usage',
+            kind: 'bar',
+            rowsPath: 'daily_rows',
+            completePath: 'complete',
+            labelField: 'day',
+            valueField: 'amount'
+        }
+        const evidenceRows = [
+            {
+                complete: true,
+                account_id: '001000000000001AAA',
+                account_name: 'Example',
+                account_owner: 'Owner A',
+                meeting_notes: 'Review renewal next week',
+                daily_rows: [{ day: '2026-12-01', amount: 4 }]
+            }
+        ]
+        const snap = { rows: evidenceRows[0].daily_rows, evidenceRows }
+        const extracted = extractAuthorizedRows(card, snap)
+        expect(extracted.rows).toEqual(evidenceRows)
+        expect(extracted.rows.map((row) => row.account_owner)).toEqual(['Owner A'])
+        const tabs = collectAccountTabs(
+            { account_id: '001000000000001AAA', account_name: 'Example' },
+            { definition: { cards: [card] }, snapshot: { cards: [{ cardId: 'daily', ...snap }] } }
+        )
+        expect(tabs.notes.map((entry) => entry.row.meeting_notes)).toEqual(['Review renewal next week'])
+        // Displayed rows that carry the account identity themselves stay the extracted rows.
+        const own = { rows: [{ day: '2026-12-01', amount: 4, account_name: 'Example' }], evidenceRows }
+        expect(extractAuthorizedRows(card, own).rows).toEqual(own.rows)
+    })
+})

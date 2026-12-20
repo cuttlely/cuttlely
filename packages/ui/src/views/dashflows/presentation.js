@@ -415,6 +415,7 @@ export function selectedRecordFields(row, card) {
 
 const ACCOUNT_ID_RE = /^001[A-Za-z0-9]{15}$/
 const TAB_ROW_CAP = 200
+const ACCOUNT_IDENTITY_KEYS = ['account_id', 'account_name']
 const NOTES_KEYS = ['meeting_notes', 'notes', 'next_action', 'briefing_status', 'meeting_date', 'briefing_date']
 const TICKETS_KEYS = ['ticket_id', 'case_number', 'inquiry_date', 'help_needed', 'ticket_priority', 'support_tickets']
 const RENEWALS_KEYS = ['opportunity_id', 'opportunity_name', 'renewal_date', 'next_renewal', 'q4_opp_amount', 'stage', 'close_date']
@@ -508,7 +509,22 @@ export function extractAuthorizedRows(card, cardSnapshot) {
         const rows = mixed.flatMap((entry) => (entry.plain ? [entry.plain] : entry.nested))
         return { kind: 'envelope', rows }
     }
-    if (displayedRows.length > 0) return { kind: 'rows', rows: displayedRows }
+    if (displayedRows.length > 0) {
+        // A rowsPath projection (for example daily_rows) can drop the account identity, owner and notes
+        // carried by the enclosing source row kept in evidenceRows. When the displayed rows carry no
+        // account identity themselves, fall back to those plain evidence rows so owner facets and
+        // account tabs still see them.
+        const evidencePlain = Array.isArray(cardSnapshot.evidenceRows) ? cardSnapshot.evidenceRows.filter(isPlainRecord) : []
+        if (
+            card.rowsPath &&
+            evidencePlain.length > 0 &&
+            !displayedRows.some((row) => hasAnyKey(row, ACCOUNT_IDENTITY_KEYS)) &&
+            evidencePlain.some((row) => hasAnyKey(row, ACCOUNT_IDENTITY_KEYS))
+        ) {
+            return { kind: 'rows', rows: evidencePlain }
+        }
+        return { kind: 'rows', rows: displayedRows }
+    }
     return { kind: 'rows', rows: sourceList.filter(isPlainRecord) }
 }
 

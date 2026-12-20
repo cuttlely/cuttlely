@@ -1053,10 +1053,10 @@ export default function VisualStudio(props) {
                             {problem && <button onClick={state.retry}>Retry</button>}
                         </div>
                     )}
-                    {editing && (error || problem || status) && (
+                    {(editing ? error || problem || status : error) && (
                         <div role={problem || error ? 'alert' : 'status'} className='vs-message'>
                             {problem || error || status}
-                            {problem ? (
+                            {!editing ? null : problem ? (
                                 <button onClick={state.retry}>Retry</button>
                             ) : error && retryable ? (
                                 <button disabled={!!busy} onClick={() => submit(false)}>
