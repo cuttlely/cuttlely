@@ -27,7 +27,7 @@ import { OSS_PRODUCT_ID } from '../../identity/ossPlatform'
 import { getWorkspaceSearchOptions } from '../../identity/workspaceScope'
 import { AppError } from '../../errors/appError'
 import { publicChatbotDisplayConfig } from '../../utils/sanitizeFlowData'
-import { applyPublicPasswordChange, stripReservedConfigKeyOnCreate } from '../../utils/chatflowPassword'
+import { applyPublicLockConfig, stripReservedConfigKeyOnCreate } from '../../utils/chatflowPassword'
 import { newLiveFlow, withoutFlowRevision } from '../../utils/flowRevision'
 import { getErrorMessage } from '../../errors/utils'
 import { ScheduleBeat } from '../../schedule/ScheduleBeat'
@@ -858,7 +858,7 @@ const updateChatflow = async (
         }
     }
     const resultingIsPublic = updateChatFlow.isPublic !== undefined ? Boolean(updateChatFlow.isPublic) : Boolean(chatflow.isPublic)
-    const nextChatbotConfig = applyPublicPasswordChange({
+    const nextChatbotConfig = applyPublicLockConfig({
         existingChatbotConfig: chatflow.chatbotConfig,
         incomingChatbotConfig: updateChatFlow.chatbotConfig,
         makePublic: resultingIsPublic,

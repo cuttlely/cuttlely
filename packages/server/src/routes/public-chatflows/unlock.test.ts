@@ -2,8 +2,8 @@ import express from 'express'
 import cors from 'cors'
 import request from 'supertest'
 import {
-    applyPublicPasswordChange,
-    readPublicPassword,
+    applyPublicLockConfig,
+    readPublicLock,
     setPublicChatflowUnlockSecretForTests,
     signUnlockGrant,
     UNLOCK_HEADER,
@@ -154,7 +154,7 @@ import { authorizeFlowAccess } from '../../utils/authorizeFlowAccess'
 import { getCorsOptions } from '../../utils/XSS'
 
 function buildProtectedFlow(overrides: Record<string, unknown> = {}) {
-    const chatbotConfig = applyPublicPasswordChange({
+    const chatbotConfig = applyPublicLockConfig({
         existingChatbotConfig: JSON.stringify({
             title: 'Bakery Chat',
             allowedOrigins: overrides.allowedOrigins ?? [''],
@@ -297,7 +297,7 @@ describe('public chatflow password unlock, gating, CORS, and TTS abort', () => {
         expect(setCookie).toContain('Secure')
         expect(setCookie).toContain('Path=/api/v1')
         // Decoded token does not expose stored unlockVersion
-        const lock = readPublicPassword(flowMap.get(FLOW_ID).chatbotConfig)!
+        const lock = readPublicLock(flowMap.get(FLOW_ID).chatbotConfig)!
         expect(okRes.body.unlockToken).not.toContain(lock.unlockVersion)
 
         // Rate limit: 10 attempts total per IP+flow (1 used above + 9 wrong = 10), 11th returns 429
@@ -376,7 +376,7 @@ describe('public chatflow password unlock, gating, CORS, and TTS abort', () => {
             .expect(200)
 
         // Rotate password -> old token/cookie immediately rejected
-        const rotatedCfg = applyPublicPasswordChange({
+        const rotatedCfg = applyPublicLockConfig({
             existingChatbotConfig: flowMap.get(FLOW_ID).chatbotConfig,
             incomingChatbotConfig: undefined,
             makePublic: true,
@@ -438,7 +438,7 @@ describe('public chatflow password unlock, gating, CORS, and TTS abort', () => {
 
     test('TTS generate and abort gate on protected flow (including mismatched body chatflowId)', async () => {
         const app = createTestApp()
-        const lock = readPublicPassword(flowMap.get(FLOW_ID).chatbotConfig)!
+        const lock = readPublicLock(flowMap.get(FLOW_ID).chatbotConfig)!
         const grant = signUnlockGrant(FLOW_ID, lock.unlockVersion)
 
         // Anonymous locked TTS generate -> 401 passwordRequired
@@ -501,7 +501,7 @@ describe('public chatflow password unlock, gating, CORS, and TTS abort', () => {
         flowMap.set(FLOW_ID, buildProtectedFlow({ allowedOrigins: ['https://allowed.example.com'] }))
         process.env.CORS_ORIGINS = '*'
         const app = createTestApp()
-        const lock = readPublicPassword(flowMap.get(FLOW_ID).chatbotConfig)!
+        const lock = readPublicLock(flowMap.get(FLOW_ID).chatbotConfig)!
         const grant = signUnlockGrant(FLOW_ID, lock.unlockVersion)
 
         // Disallowed origin gets no Access-Control-Allow-Origin AND 403 on unlock

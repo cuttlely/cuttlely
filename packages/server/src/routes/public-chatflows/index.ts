@@ -11,7 +11,7 @@ import {
     UNLOCK_RATE_LIMIT_WINDOW_MS,
     clientIpKey,
     readGrantVersion,
-    readPublicPassword,
+    readPublicLock,
     setUnlockCookie,
     signUnlockGrant,
     verifyChatflowPassword
@@ -66,7 +66,7 @@ const unlockPublicChatflow = async (req: Request, res: Response, next: NextFunct
             }
         }
 
-        const lock = readPublicPassword(chatflow.chatbotConfig)
+        const lock = readPublicLock(chatflow.chatbotConfig)
         if (!lock) {
             return res.status(StatusCodes.OK).json({ unlocked: true })
         }

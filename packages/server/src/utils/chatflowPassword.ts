@@ -108,7 +108,7 @@ function extractLockEntry(obj: Record<string, unknown>): { hash: string; grantVe
     return { hash, grantVersion }
 }
 
-export function readPublicPassword(chatbotConfig: string | null | undefined): StoredPublicPassword | null {
+export function readPublicLock(chatbotConfig: string | null | undefined): StoredPublicPassword | null {
     const parsed = parseConfigObject(chatbotConfig)
     if (!parsed.ok) return null
     const lock = extractLockEntry(parsed.obj)
@@ -176,7 +176,7 @@ export function stripReservedConfigKeyOnCreate(chatbotConfig: string | null | un
     return stripPublicPassword(chatbotConfig).chatbotConfig
 }
 
-export function applyPublicPasswordChange(params: {
+export function applyPublicLockConfig(params: {
     existingChatbotConfig: string | null | undefined
     incomingChatbotConfig: string | null | undefined
     makePublic: boolean
