@@ -744,3 +744,27 @@ describe('Tier B PR 2 seal-final-r9 regressions (aggregate evidence scope and al
         expect(block).toContain('globalFilterActive, globalFilterState')
     })
 })
+
+describe('Tier B PR 2 seal-final-r10 regression (ungrouped aggregate evidence-only search)', () => {
+    it('keeps an ungrouped aggregate total when the search only matches its supporting inputs', () => {
+        const agg = { id: 'c-total', kind: 'table', aggregateSql: 'SELECT SUM(amount) AS total FROM t' }
+        const snap = {
+            source: { groupBy: null },
+            rows: [{ total: 300 }],
+            evidenceRows: [
+                { account_name: 'Alpha', account_owner: 'Owner A', amount: 100 },
+                { account_name: 'Beta', account_owner: 'Owner B', amount: 200 }
+            ]
+        }
+        const searched = applyGlobalFilter(agg, snap, { query: 'Alpha', facets: {} })
+        expect(searched.rows).toEqual([{ total: 300 }])
+        expect(searched.evidenceRows).toEqual(snap.evidenceRows)
+        expect(countGlobalTableMatches([agg], () => snap, { query: 'Alpha', facets: {} })).toEqual({ matchedRows: 1, totalRows: 1 })
+        const combined = applyGlobalFilter(agg, snap, { query: 'Alpha', facets: { owner: 'Owner A' } })
+        expect(combined.rows).toEqual([{ total: 300 }])
+        expect(combined.evidenceRows).toEqual(snap.evidenceRows)
+        const missed = applyGlobalFilter(agg, snap, { query: 'Zeta', facets: {} })
+        expect(missed.rows).toEqual([])
+        expect(missed.evidenceRows).toEqual([])
+    })
+})

@@ -2159,3 +2159,24 @@ test('displayPublication caps table rows at 10 by default but exports all 250 pr
     assert.equal(full.snapshot.cards[0].rows[249].account_name, 'Account 250')
     assert.equal('secret_internal' in full.snapshot.cards[0].rows[249], false)
 })
+
+backendTest('Tier B Item 9: settle rejects an oversized UTF-8 snapshot with 422 and keeps the last-good snapshot', async (store) => {
+    const saved = await store.save(null, 'team-a', 'owner', definition)
+    await store.settle(saved.id, 'team-a', await store.claim(saved.id, 'team-a'), { id: 'good', cards: [result()] }, null)
+    // Multi-byte characters push the UTF-8 size past the limit while the string length stays below it.
+    const oversized = { id: 'oversized', cards: [], note: '\u20ac'.repeat(Math.ceil(DASHFLOW_LIMITS.maxSnapshotBytes / 3) + 1024) }
+    assert.ok(oversized.note.length < DASHFLOW_LIMITS.maxSnapshotBytes)
+    assert.ok(Buffer.byteLength(JSON.stringify(oversized), 'utf8') > DASHFLOW_LIMITS.maxSnapshotBytes)
+    const claim = await store.claim(saved.id, 'team-a')
+    await assert.rejects(
+        async () => store.settle(saved.id, 'team-a', claim, oversized, null),
+        (err) => err.status === 422 && /16 MB size limit/i.test(err.message)
+    )
+    const kept = await store.get(saved.id, 'team-a')
+    assert.equal(kept.snapshot.id, 'good')
+    // A failed refresh still records its error and keeps the last-good snapshot.
+    await store.settle(saved.id, 'team-a', claim, null, 'Snapshot exceeds the 16 MB size limit.')
+    const failed = await store.get(saved.id, 'team-a')
+    assert.equal(failed.snapshot.id, 'good')
+    assert.match(failed.error, /16 MB size limit/)
+})

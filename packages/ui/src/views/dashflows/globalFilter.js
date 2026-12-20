@@ -272,6 +272,9 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
                     } else if (filteredEvidence.length === 0) {
                         filteredRows = []
                     } else {
+                        // An ungrouped total is backed by the whole input set: when matching inputs
+                        // exist, keep the total (limited only by facets shown on it).
+                        if (filteredRows.length === 0) filteredRows = displayedRows.filter((row) => rowMatchesFacets(row, displayedFacets))
                         filteredEvidence = aggregateScopeInputs(cardSnapshot, filteredRows)
                     }
                 } else {
