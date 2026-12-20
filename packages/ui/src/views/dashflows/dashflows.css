@@ -2005,17 +2005,26 @@
     align-items: center;
     gap: 8px;
     padding: 8px 14px;
-    border-bottom: 1px solid var(--vs-edge, #25304c);
-    background: var(--vs-bar, #111728);
+    border-bottom: 1px solid var(--df-edge, #25304c);
+    background: var(--df-surface, #111728);
+    color: var(--df-ink, inherit);
 }
 .vs-global-filter input[type='search'],
 .vs-global-filter select {
     padding: 6px 10px;
     border-radius: 6px;
-    border: 1px solid var(--vs-edge, #2c3858);
-    background: var(--vs-bg, #0d1322);
-    color: inherit;
+    border: 1px solid var(--df-edge, #2c3858);
+    background: var(--df-bg, #0d1322);
+    color: var(--df-ink, inherit);
     font-size: 13px;
+}
+.vs-global-filter input[type='search']::placeholder {
+    color: var(--df-muted, inherit);
+    opacity: 1;
+}
+.vs-global-filter select option {
+    background: var(--df-surface, #111728);
+    color: var(--df-ink, inherit);
 }
 .vs-global-filter input[type='search'] {
     min-width: 220px;
@@ -2037,7 +2046,7 @@
     align-items: center;
     padding: 4px 10px;
     border-radius: 999px;
-    border: 1px solid var(--vs-edge, #2c3858);
+    border: 1px solid var(--df-edge, #2c3858);
     font-size: 12px;
     text-decoration: none;
     color: inherit;

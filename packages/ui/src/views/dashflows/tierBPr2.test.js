@@ -705,3 +705,21 @@ describe('Tier B PR 2 seal-final-r6 regressions (facet exclusion and combined ag
         expect(applyGlobalFilter(agg, snap, { query: '200', facets: { owner: 'Owner A' } }).rows).toEqual([])
     })
 })
+
+describe('Tier B PR 2 seal-final-r7 regression (global filter toolbar themes)', () => {
+    it('styles the global search toolbar and its inputs with Dashflow theme variables', () => {
+        const fs = require('fs')
+        const path = require('path')
+        const css = fs.readFileSync(path.join(__dirname, 'dashflows.css'), 'utf8')
+        const block = css.slice(css.indexOf('.vs-global-filter {'), css.indexOf('.vs-global-filter-count'))
+        expect(block).not.toMatch(/--vs-/)
+        expect(block).toContain('background: var(--df-surface')
+        expect(block).toContain('color: var(--df-ink')
+        for (const theme of ['light', 'dark', 'high-visibility', 'office']) {
+            const start = css.indexOf(`[data-df-theme='${theme}'] {`)
+            expect(start).toBeGreaterThan(-1)
+            const vars = css.slice(start, css.indexOf('}', start))
+            for (const name of ['--df-surface', '--df-ink', '--df-edge', '--df-bg']) expect(vars).toContain(name + ':')
+        }
+    })
+})
