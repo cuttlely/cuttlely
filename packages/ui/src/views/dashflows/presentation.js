@@ -461,6 +461,10 @@ export function extractAuthorizedRows(card, cardSnapshot) {
     if (card.aggregateSql && Array.isArray(cardSnapshot.evidenceRows) && cardSnapshot.evidenceRows.length > 0) {
         return { kind: 'aggregate_evidence', rows: cardSnapshot.evidenceRows.filter(isPlainRecord) }
     }
+    const displayedRows = Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows.filter(isPlainRecord) : []
+    if (card.rowsPath && displayedRows.length > 0) {
+        return { kind: 'rows', rows: displayedRows }
+    }
     const sourceList = Array.isArray(cardSnapshot.evidenceRows)
         ? cardSnapshot.evidenceRows
         : Array.isArray(cardSnapshot.rows)
@@ -469,7 +473,12 @@ export function extractAuthorizedRows(card, cardSnapshot) {
     const unpacked = []
     for (const row of sourceList) {
         if (!isPlainRecord(row)) continue
-        const nested = [row.deal_details, objectValue(row.risk_quarter_payload)?.inline_rows, row.inline_rows]
+        const nested = [
+            row.deal_details,
+            objectValue(row.risk_quarter_payload)?.inline_rows,
+            row.inline_rows,
+            objectValue(row.realized_churn_date_range_ranking_payload)?.events
+        ]
         for (const candidate of nested) {
             const list = Array.isArray(candidate)
                 ? candidate
@@ -488,6 +497,7 @@ export function extractAuthorizedRows(card, cardSnapshot) {
         }
     }
     if (unpacked.length > 0) return { kind: 'envelope', rows: unpacked }
+    if (displayedRows.length > 0) return { kind: 'rows', rows: displayedRows }
     return { kind: 'rows', rows: sourceList.filter(isPlainRecord) }
 }
 

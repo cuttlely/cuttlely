@@ -71,6 +71,43 @@ describe('Dashflow Tier B PR 2 unit coverage', () => {
         expect(tabs.tickets).toHaveLength(1)
         expect(tabs.tickets[0].row.ticket_id).toBe('TKT-200')
         expect(tabs.renewals).toHaveLength(2)
+
+        // Built-in churn report with rowsPath + unrecognized/events envelope preserves displayed rows
+        const churnCard = {
+            id: 'churn',
+            kind: 'table',
+            title: 'Largest loss events',
+            rowsPath: 'realized_churn_date_range_ranking_payload.events'
+        }
+        const churnSnap = {
+            cardId: 'churn',
+            rows: [{ account_id: '001000000000000200', account_name: 'Account 200', renewal_date: '2026-09-01', churn_amount: 40000 }],
+            evidenceRows: [
+                {
+                    realized_churn_date_range_ranking_payload: {
+                        events: [
+                            {
+                                account_id: '001000000000000200',
+                                account_name: 'Account 200',
+                                renewal_date: '2026-09-01',
+                                churn_amount: 40000
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+        expect(extractAuthorizedRows(churnCard, churnSnap).rows).toHaveLength(1)
+        const churnFiltered = applyGlobalFilter(churnCard, churnSnap, { query: 'Account 200', facets: {} })
+        expect(churnFiltered.rows).toHaveLength(1)
+        // Unrecognized envelope without rowsPath still falls back to displayed snapshot.rows
+        const customCard = { id: 'custom', kind: 'table', title: 'Custom' }
+        const customSnap = {
+            cardId: 'custom',
+            rows: [{ account_name: 'Account 200', renewal_date: '2026-10-01' }],
+            evidenceRows: [{ custom_envelope: { nested: true } }]
+        }
+        expect(extractAuthorizedRows(customCard, customSnap).rows).toEqual(customSnap.rows)
     })
 
     it('globalFilter discovers facets and matches beyond row 100 while leaving metric KPIs untouched', () => {

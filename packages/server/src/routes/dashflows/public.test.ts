@@ -358,6 +358,39 @@ describe('password-protected public dashboards', () => {
         expect(dispRes.text).toContain('"account_name","amount"')
         expect(dispRes.text).not.toContain('secret_internal')
         expect(dispRes.text).not.toContain('TOP-SECRET')
+
+        // 6. Report-backed table_payload.complete_rows exports real table headers and rows (never raw JSON)
+        const reportView = makeCsvView({ password: 'csv-pass-1', allowPublicCsvExport: true })
+        reportView.publication.definition.cards = [{ id: 'card-report', kind: 'table', title: 'Report Table' }]
+        reportView.publication.snapshot.cards = [
+            {
+                cardId: 'card-report',
+                rows: [
+                    {
+                        table_payload: {
+                            headers: ['Account', 'Renewal Amount'],
+                            complete: true,
+                            truncated: false,
+                            total_rows: 2,
+                            complete_rows: [
+                                ['=Northwind', 5000],
+                                ['Contoso', 3200]
+                            ]
+                        }
+                    }
+                ],
+                source: {}
+            }
+        ]
+        store.publicView.mockReturnValue(reportView)
+        const repUnlock = await request(server).post('/public/token-rep/unlock').send({ password: 'csv-pass-1' }).expect(200)
+        const repCookie = String((repUnlock.headers['set-cookie'] as unknown as string[])?.[0] || '').split(';')[0]
+        const repCsv = await request(server)
+            .get('/public/token-rep/cards/card-report/export?snapshot=snap-csv-ok')
+            .set('Cookie', repCookie)
+            .expect(200)
+        expect(repCsv.text).toBe('"account_name","renewal_amount"\r\n"\'=Northwind","5000"\r\n"Contoso","3200"')
+        expect(repCsv.text).not.toContain('table_payload')
     })
 
     it('rate limits unlock attempts per IP and token after 10 attempts', async () => {

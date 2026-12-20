@@ -389,6 +389,23 @@ describe('Item 5B: selected record full-field and prose detail in EvidencePanel'
             // Click Health report tab
             act(() => tabs[4].click())
             expect(tabs[4].getAttribute('aria-selected')).toBe('true')
+
+            // Keyboard ArrowRight moves focus and selection sequentially from Details -> Meeting notes -> Tickets
+            act(() => {
+                tabs[0].focus()
+                tabs[0].click()
+            })
+            expect(document.activeElement).toBe(tabs[0])
+            act(() => {
+                document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+            })
+            expect(tabs[1].getAttribute('aria-selected')).toBe('true')
+            expect(document.activeElement).toBe(tabs[1])
+            act(() => {
+                document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+            })
+            expect(tabs[2].getAttribute('aria-selected')).toBe('true')
+            expect(document.activeElement).toBe(tabs[2])
         }
     })
 })

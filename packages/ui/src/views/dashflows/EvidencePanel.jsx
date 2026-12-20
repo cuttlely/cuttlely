@@ -18,6 +18,7 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
     const [search, setSearch] = useState('')
     const [risk, setRisk] = useState('All risks')
     const selectedPanel = useRef(null)
+    const tabRefs = useRef({})
     useEffect(() => {
         setActiveTab('details')
         if (selected) selectedPanel.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
@@ -231,7 +232,9 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                                 : event.key === 'End'
                                 ? tabs.length - 1
                                 : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length
-                        setActiveTab(tabs[nextIndex].id)
+                        const nextId = tabs[nextIndex].id
+                        setActiveTab(nextId)
+                        tabRefs.current[nextId]?.focus?.()
                     }
                     const renderTabCards = (entries) =>
                         entries.map((entry, idx) => {
@@ -269,6 +272,10 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                                     {tabs.map((tab, idx) => (
                                         <button
                                             key={tab.id}
+                                            ref={(el) => {
+                                                if (el) tabRefs.current[tab.id] = el
+                                                else delete tabRefs.current[tab.id]
+                                            }}
                                             type='button'
                                             role='tab'
                                             id={'df-tab-' + tab.id}
