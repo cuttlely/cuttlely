@@ -169,3 +169,123 @@ test('display controls preview a source unit and emit only presentation changes 
     })
     expect(onChange).toHaveBeenLastCalledWith(undefined)
 })
+
+describe('Item 5B: selected record full-field and prose detail in EvidencePanel', () => {
+    const longNotes =
+        'Paragraph one covers the quarterly executive review and adoption metrics across all regional teams, highlighting strong usage in core workflows and pending onboarding milestones.\n\nParagraph two details the upcoming renewal timeline, procurement checkpoints, and technical enablement sessions requested by the customer engineering lead for next month.'
+    const nextAction = 'Confirm executive sponsor attendance and send updated commercial timeline by Friday.'
+
+    const baseRow = {
+        account_id: '001000000000000AAA',
+        account_name: 'Synthetic Holdings',
+        status: 'In Progress',
+        meeting_date: '2026-11-10',
+        account_owner: 'Jordan Lee',
+        pri: 'P1',
+        refund_sla: '14 days',
+        notes: longNotes,
+        next_action: nextAction
+    }
+
+    it('renders every short field and full untruncated prose for a meeting-notes row with account_id', () => {
+        const evidence = {
+            card: { title: 'Meeting notes', kind: 'table', scope: 'All meetings' },
+            snapshot: { rows: [baseRow], source: { params: {}, pin: 'meetings' }, fetchedAt: '2026-11-12T00:00:00Z' },
+            row: 0
+        }
+        act(() => root.render(createElement(EvidencePanel, { evidence, harness: 'example', canRun: true, onClose: () => {} })))
+        const selected = container.querySelector('.df-selected-account')
+        expect(selected).toBeTruthy()
+        expect(selected.textContent).toContain('Synthetic Holdings')
+        expect(selected.textContent).toContain('In Progress')
+        expect(selected.textContent).toContain('Jordan Lee')
+        expect(selected.textContent).toContain('P1')
+        expect(selected.textContent).toContain('14 days')
+        const proseTexts = Array.from(selected.querySelectorAll('.df-record-prose')).map((el) => el.textContent)
+        expect(proseTexts).toContain(longNotes)
+        expect(proseTexts).toContain(nextAction)
+        expect(selected.querySelector('[data-testid="selected-account"]')).toBeTruthy()
+    })
+
+    it('renders Selected record with full prose for a generic row without account_id or account_name', () => {
+        const { account_id: _a, account_name: _n, ...genericRow } = baseRow
+        const evidence = {
+            card: { title: 'Meeting notes', kind: 'table', scope: 'All meetings' },
+            snapshot: { rows: [genericRow], source: { params: {}, pin: 'meetings' }, fetchedAt: '2026-11-12T00:00:00Z' },
+            row: 0
+        }
+        act(() => root.render(createElement(EvidencePanel, { evidence, harness: 'example', canRun: true, onClose: () => {} })))
+        const selected = container.querySelector('.df-selected-account')
+        expect(selected).toBeTruthy()
+        expect(selected.querySelector('h3').textContent).toBe('Selected record')
+        const proseTexts = Array.from(selected.querySelectorAll('.df-record-prose')).map((el) => el.textContent)
+        expect(proseTexts).toContain(longNotes)
+        expect(proseTexts).toContain(nextAction)
+        expect(selected.querySelector('[data-testid="selected-account"]')).toBeNull()
+    })
+
+    it('renders full prose when clicking a reportTable row with no account columns and supports in-drawer generic selection', () => {
+        const table_payload = {
+            headers: ['Status', 'Meeting date', 'Notes', 'Next action'],
+            complete: true,
+            complete_rows: [
+                ['Open', '2026-11-10', longNotes, nextAction],
+                ['Closed', '2026-11-11', 'Follow-up completed cleanly.', 'Archive note.']
+            ]
+        }
+        const snapshot = {
+            rows: [{ table_payload }],
+            source: { params: {}, pin: 'report_meetings' },
+            fetchedAt: '2026-11-12T00:00:00Z'
+        }
+        // Open without row first, then click in-drawer row 0 via selectAnyRow
+        const evidence = { card: { title: 'Meeting report', kind: 'table', scope: 'Report' }, snapshot }
+        act(() => root.render(createElement(EvidencePanel, { evidence, harness: 'example', canRun: true, onClose: () => {} })))
+        expect(container.querySelector('.df-selected-account')).toBeNull()
+        const links = container.querySelectorAll('.df-account-link')
+        expect(links.length).toBeGreaterThanOrEqual(2)
+        act(() => links[0].click())
+        const selected = container.querySelector('.df-selected-account')
+        expect(selected).toBeTruthy()
+        expect(selected.querySelector('h3').textContent).toBe('Selected record')
+        expect(selected.textContent).toContain(longNotes)
+    })
+
+    it('shows identical prose on publicToken views while keeping AccountBrief absent', () => {
+        for (const row of [baseRow, { status: 'Open', notes: longNotes, next_action: nextAction }]) {
+            const evidence = {
+                card: { title: 'Meeting notes', kind: 'table', scope: 'All meetings' },
+                snapshot: { rows: [row], source: { params: {}, pin: 'meetings' }, fetchedAt: '2026-11-12T00:00:00Z' },
+                row: 0
+            }
+            act(() =>
+                root.render(
+                    createElement(EvidencePanel, { evidence, harness: 'example', canRun: false, publicToken: 'tok-1', onClose: () => {} })
+                )
+            )
+            const selected = container.querySelector('.df-selected-account')
+            expect(selected).toBeTruthy()
+            expect(selected.textContent).toContain(longNotes)
+            expect(selected.textContent).toContain(nextAction)
+            expect(selected.textContent).not.toContain('Account brief')
+        }
+    })
+
+    it('guards AccountBrief on authenticated views so unrelated unnamed rows do not aggregate', () => {
+        const unnamedRows = [
+            { status: 'Open', deal_acv: 100, notes: 'First row note.' },
+            { status: 'Open', deal_acv: 900, notes: 'Second row note.' }
+        ]
+        const evidence = {
+            card: { title: 'Generic records', kind: 'table', scope: 'All' },
+            snapshot: { rows: unnamedRows, source: { params: {}, pin: 'generic' }, fetchedAt: '2026-11-12T00:00:00Z' },
+            row: 0
+        }
+        act(() => root.render(createElement(EvidencePanel, { evidence, harness: 'example', canRun: true, onClose: () => {} })))
+        const selected = container.querySelector('.df-selected-account')
+        expect(selected).toBeTruthy()
+        expect(selected.textContent).toContain('First row note.')
+        expect(selected.textContent).not.toContain('$1,000')
+        expect(selected.textContent).not.toContain('Account brief')
+    })
+})

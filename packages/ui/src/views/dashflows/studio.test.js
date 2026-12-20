@@ -38,3 +38,21 @@ test('a valid chart survives an empty sibling and exposes exactly which card was
     expect(() => addVerified(draft, { ...result, previews: [] }, null, 'Overview')).toThrow()
     expect(() => addVerified(draft, { ...result, definition: { cards: [cards[1]] } }, { kind: 'table' }, 'Overview')).toThrow()
 })
+
+test('computeRequiredZoom keeps compact KPI pages readable and flags dense multi-table pages', () => {
+    const { computeRequiredZoom, VIEWER_MIN_READABLE_ZOOM } = require('./studio')
+    const kpiPage = Array.from({ length: 12 }, (_, i) => ({
+        x: (i % 4) * 300,
+        y: Math.floor(i / 4) * 200,
+        width: 280,
+        height: 180
+    }))
+    expect(computeRequiredZoom(kpiPage, 1280, 720)).toBeGreaterThanOrEqual(VIEWER_MIN_READABLE_ZOOM)
+
+    const denseTables = [
+        { x: 0, y: 0, width: 960, height: 480 },
+        { x: 0, y: 520, width: 960, height: 480 },
+        { x: 0, y: 1040, width: 960, height: 480 }
+    ]
+    expect(computeRequiredZoom(denseTables, 1280, 720)).toBeLessThan(VIEWER_MIN_READABLE_ZOOM)
+})

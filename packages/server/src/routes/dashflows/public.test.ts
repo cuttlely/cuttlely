@@ -92,8 +92,9 @@ it('only starts a fixed ID-based report for an account in the published snapshot
     expect(start).toHaveBeenCalledWith(
         'test-harness',
         { question: expect.stringContaining(`verified Salesforce account ID ${accountId}`) },
-        expect.objectContaining({ workspaceId: 'team-a' })
+        expect.objectContaining({ workspaceId: 'team-a', caller: { via: 'session' } })
     )
+    expect((start.mock.calls[0] as any)[2].caller.tryOwner).toBeUndefined()
     expect(store.attachPublicReport).toHaveBeenCalledWith('slot', 'report-one')
 })
 it('rechecks publisher permissions and restricts result reads to this public link', async () => {

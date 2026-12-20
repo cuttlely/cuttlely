@@ -420,8 +420,9 @@ async function checkJavaScript(current, prior, mode, signal) {
 }
 
 export function openManagedFiles(context, specialist) {
+    const actor = managedUploadActor(context.moduleOptions?.flowOptions?.nestedFlowCaller)
+    if (!actor) throw new HarnessError('forbidden', 'Managed files need a signed-in user or a specific admitted API key.', 403)
     if (!managedFilesReady()) throw unavailable()
-    const actor = managedUploadActor(context.moduleOptions.flowOptions.nestedFlowCaller)
     const generation = context.roster.createdAt || context.roster.tryId
     const scope = [
         context.roster.workspaceId,

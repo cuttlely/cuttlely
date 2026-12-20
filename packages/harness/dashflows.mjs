@@ -255,6 +255,14 @@ export function validateDefinition(value) {
         }
         if (c.columns && (!Array.isArray(c.columns) || c.columns.length > 12 || c.columns.some((field) => !safeField(field))))
             fail('Invalid table columns.')
+        if (c.grain !== undefined && !text(c.grain, 32)) fail('Choose a row label of up to 32 characters.')
+        if (
+            c.priorityColumns !== undefined &&
+            (!Array.isArray(c.priorityColumns) ||
+                c.priorityColumns.length > 12 ||
+                c.priorityColumns.some((field) => !safeField(field) || (c.columns && !c.columns.includes(field))))
+        )
+            fail('Invalid priority table columns.')
         if (
             (c.width !== undefined || c.height !== undefined) &&
             (!Number.isInteger(c.width) ||
@@ -369,6 +377,8 @@ export function validateDefinition(value) {
             ...(c.completePath ? { completePath: c.completePath } : {}),
             ...(c.selectionCountPath ? { selectionCountPath: c.selectionCountPath, selectionTotalPath: c.selectionTotalPath } : {}),
             ...(c.columns ? { columns: c.columns } : {}),
+            ...(c.grain ? { grain: c.grain.trim() } : {}),
+            ...(c.priorityColumns ? { priorityColumns: c.priorityColumns } : {}),
             kind: c.kind,
             ...(c.sort ? { sort: c.sort } : {}),
             valueField: c.valueField || '',
@@ -387,6 +397,7 @@ export function validateDefinition(value) {
     if (value.refreshOnOpenSeconds !== undefined && ![0, 3600, 86400].includes(value.refreshOnOpenSeconds))
         fail('Choose a supported refresh-on-open interval.')
     if (value.visibility !== undefined && !['team', 'personal'].includes(value.visibility)) fail('Invalid dashboard visibility.')
+    if (value.briefStyle !== undefined && !['dark', 'light'].includes(value.briefStyle)) fail('Invalid meeting brief style.')
     let blocks
     if (value.blocks !== undefined) {
         if (!Array.isArray(value.blocks) || value.blocks.length > 24) fail('Use up to 24 annotations.')
@@ -427,6 +438,7 @@ export function validateDefinition(value) {
         ...(value.delivery ? { delivery: value.delivery } : {}),
         ...(value.accent ? { accent: value.accent } : {}),
         ...(value.theme ? { theme: value.theme } : {}),
+        ...(value.briefStyle ? { briefStyle: value.briefStyle } : {}),
         harness: value.harness,
         intervalSeconds: value.intervalSeconds,
         cards,

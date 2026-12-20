@@ -10,6 +10,7 @@ const advanced = [
     'target',
     'due',
     'note',
+    'grain',
     'filterField',
     'aggregateSql',
     'rowsPath',
@@ -57,13 +58,14 @@ function cardDesign(card) {
             params: fields(card.lookup.params)
         }
     if (card.comparison) result.comparison = pick(card.comparison, ['dateField', 'priorStart', 'priorEnd', 'currentStart', 'currentEnd'])
+    if (card.priorityColumns) result.priorityColumns = card.priorityColumns.map(scalar)
     if (card.formats)
         result.formats = fields(card.formats, (entry) => pick(entry, ['type', 'currency', 'decimals', 'scale', 'accounting', 'dateStyle']))
     return result
 }
 export function portableDefinition(value) {
     const result = {
-        ...pick(value, ['title', 'theme', 'harness', 'layout', 'accent']),
+        ...pick(value, ['title', 'theme', 'harness', 'layout', 'accent', 'briefStyle']),
         visibility: 'personal',
         intervalSeconds: 0,
         cards: value.cards.map(cardDesign)
@@ -83,7 +85,10 @@ export function portableBindings(value) {
         native.layout ||
         native.blocks ||
         native.accent ||
-        native.cards.some((card) => [...advanced, 'lookup', 'comparison', 'formats'].some((key) => Object.hasOwn(card, key)))
+        native.briefStyle ||
+        native.cards.some((card) =>
+            [...advanced, 'lookup', 'comparison', 'formats', 'priorityColumns'].some((key) => Object.hasOwn(card, key))
+        )
     )
         return null
     return {

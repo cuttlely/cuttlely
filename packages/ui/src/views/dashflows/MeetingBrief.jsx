@@ -45,9 +45,8 @@ export function briefingItem(input, snapshot) {
     return { label: 'Largest visible group', detail: top[labelField] + ' · ' + figure(top[valueField], valueField) }
 }
 
-export default function MeetingBrief({ nodes, title, page, refreshedAt, filters, onInspect, onClose }) {
-    const [copy, setCopy] = useState('')
-    const items = nodes.flatMap(({ data: { card, snapshot } }) => {
+function summarizeNodes(pageNodes, filters) {
+    return (pageNodes || []).flatMap(({ data: { card, snapshot } }) => {
         if (!card) return []
         const signal = briefingItem(card, snapshot)
         const value = card.filterField && filters[card.filterField]
@@ -56,16 +55,70 @@ export default function MeetingBrief({ nodes, title, page, refreshedAt, filters,
         const scope = [card.scope, filter, through ? 'Source through ' + through : 'Source date unavailable'].filter(Boolean).join(' · ')
         return signal ? [{ card, snapshot, signal, scope }] : []
     })
-    const count = nodes.filter((n) => n.data.card).length
-    const heading = title + ' · ' + page
+}
+
+export default function MeetingBrief({
+    nodes,
+    allPages,
+    title,
+    page,
+    refreshedAt,
+    filters,
+    theme = 'dark',
+    onInspect,
+    onSelectPage,
+    onClose
+}) {
+    const [copy, setCopy] = useState('')
+    const [scopeMode, setScopeMode] = useState('page')
+    const hasMultiPage = Array.isArray(allPages) && allPages.length > 1
+    const isAllPages = scopeMode === 'all' && hasMultiPage
+
+    const currentItems = summarizeNodes(nodes, filters)
+    const currentCount = nodes.filter((n) => n.data.card).length
+
+    const pageGroups = isAllPages
+        ? allPages.map((p) => ({
+              page: p.page,
+              items: summarizeNodes(p.nodes, filters),
+              count: (p.nodes || []).filter((n) => n.data?.card).length
+          }))
+        : []
+
+    const totalItems = isAllPages ? pageGroups.reduce((sum, g) => sum + g.items.length, 0) : currentItems.length
+    const totalCharts = isAllPages ? pageGroups.reduce((sum, g) => sum + g.count, 0) : currentCount
+    const pagesWithItems = isAllPages ? pageGroups.filter((g) => g.items.length > 0).length : 0
+
+    const heading = isAllPages ? title + ' · All pages' : title + ' · ' + page
     const captured = 'Snapshot saved ' + new Date(refreshedAt).toLocaleString()
-    const coverage = items.length + ' of ' + count + ' charts summarized'
-    const text = [
-        heading,
-        captured,
-        coverage,
-        ...items.map(({ card, signal, scope }) => card.title + ' — ' + signal.label + ' · ' + signal.detail + '\n' + scope)
-    ].join('\n\n')
+    const coverage = isAllPages
+        ? `${totalItems} of ${totalCharts} charts summarized across ${pagesWithItems} ${pagesWithItems === 1 ? 'page' : 'pages'}`
+        : `${currentItems.length} of ${currentCount} charts summarized`
+
+    const text = isAllPages
+        ? [
+              heading,
+              captured,
+              coverage,
+              ...pageGroups
+                  .filter((g) => g.items.length > 0)
+                  .map(
+                      (g) =>
+                          '=== ' +
+                          g.page +
+                          ' ===\n\n' +
+                          g.items
+                              .map(({ card, signal, scope }) => card.title + ' — ' + signal.label + ' · ' + signal.detail + '\n' + scope)
+                              .join('\n\n')
+                  )
+          ].join('\n\n')
+        : [
+              heading,
+              captured,
+              coverage,
+              ...currentItems.map(({ card, signal, scope }) => card.title + ' — ' + signal.label + ' · ' + signal.detail + '\n' + scope)
+          ].join('\n\n')
+
     async function copyBrief() {
         try {
             await navigator.clipboard.writeText(text)
@@ -74,53 +127,111 @@ export default function MeetingBrief({ nodes, title, page, refreshedAt, filters,
             setCopy('Select the text below to copy it manually.')
         }
     }
+
+    function renderFinding({ card, snapshot, signal, scope }, findingPage) {
+        if (!onInspect) {
+            return (
+                <article className='vs-finding vs-finding-static' key={card.id}>
+                    <span>{signal.label}</span>
+                    <strong>{card.title}</strong>
+                    <b>{signal.detail}</b>
+                    <small>{scope}</small>
+                </article>
+            )
+        }
+        return (
+            <button
+                type='button'
+                className='vs-finding'
+                key={card.id}
+                onClick={() => {
+                    if (findingPage) onSelectPage?.(findingPage)
+                    onInspect({ card, snapshot })
+                }}
+                aria-label={'Inspect ' + card.title}
+            >
+                <span>
+                    {signal.label}
+                    <IconArrowUpRight size={16} />
+                </span>
+                <strong>{card.title}</strong>
+                <b>{signal.detail}</b>
+                <small>{scope}</small>
+                <span>Inspect evidence</span>
+            </button>
+        )
+    }
+
+    const themeClass = theme === 'light' ? 'vs-brief-light' : 'vs-brief-dark'
+
     return (
-        <section className='vs-brief' aria-label='Meeting brief'>
+        <section className={'vs-brief ' + themeClass} aria-label='Meeting brief'>
             <div className='vs-brief-head'>
                 <strong>Meeting brief</strong>
-                <button aria-label='Close brief' onClick={onClose}>
+                <button type='button' aria-label='Close brief' onClick={onClose}>
                     <IconX size={18} />
                 </button>
             </div>
+            {hasMultiPage && (
+                <div className='vs-brief-scope' role='group' aria-label='Brief scope'>
+                    <button
+                        type='button'
+                        aria-pressed={!isAllPages}
+                        onClick={() => {
+                            setScopeMode('page')
+                            setCopy('')
+                        }}
+                    >
+                        Current page
+                    </button>
+                    <button
+                        type='button'
+                        aria-pressed={isAllPages}
+                        onClick={() => {
+                            setScopeMode('all')
+                            setCopy('')
+                        }}
+                    >
+                        All pages
+                    </button>
+                </div>
+            )}
             <h2>{heading}</h2>
             <p>{captured}</p>
             <p>
-                {coverage}. {items.length < count ? 'Open the remaining charts for their details. ' : ''}Figures can overlap across charts.
+                {coverage}. {totalItems < totalCharts ? 'Open the remaining charts for their details. ' : ''}Figures can overlap across
+                charts.
             </p>
-            {items.length > 0 && (
-                <button className='vs-copy' onClick={copyBrief}>
+            {totalItems > 0 && (
+                <button type='button' className='vs-copy' onClick={copyBrief}>
                     <IconCopy size={17} />
                     Copy meeting brief
                 </button>
             )}
             {copy && <p role='status'>{copy}</p>}
             {copy && copy !== 'Copied' && <textarea aria-label='Meeting notes' readOnly value={text} onFocus={(e) => e.target.select()} />}
-            {items.map(({ card, snapshot, signal, scope }) => (
-                <button
-                    className='vs-finding'
-                    key={card.id}
-                    onClick={() => onInspect({ card, snapshot })}
-                    aria-label={'Inspect ' + card.title}
-                >
-                    <span>
-                        {signal.label}
-                        <IconArrowUpRight size={16} />
-                    </span>
-                    <strong>{card.title}</strong>
-                    <b>{signal.detail}</b>
-                    <small>{scope}</small>
-                    <span>Inspect evidence</span>
-                </button>
-            ))}
+            {isAllPages
+                ? pageGroups
+                      .filter((g) => g.items.length > 0)
+                      .map((g) => (
+                          <div className='vs-brief-page-group' key={g.page}>
+                              <h3>{g.page}</h3>
+                              {g.items.map((item) => renderFinding(item, g.page))}
+                          </div>
+                      ))
+                : currentItems.map((item) => renderFinding(item, null))}
         </section>
     )
 }
 MeetingBrief.propTypes = {
     nodes: PropTypes.array.isRequired,
+    allPages: PropTypes.array,
     title: PropTypes.string.isRequired,
     page: PropTypes.string.isRequired,
     refreshedAt: PropTypes.string.isRequired,
     filters: PropTypes.object.isRequired,
-    onInspect: PropTypes.func.isRequired,
+    theme: PropTypes.oneOf(['dark', 'light']),
+    onInspect: PropTypes.func,
+    onSelectPage: PropTypes.func,
     onClose: PropTypes.func.isRequired
 }
