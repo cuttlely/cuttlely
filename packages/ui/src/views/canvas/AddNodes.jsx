@@ -488,7 +488,7 @@ const AddNodes = ({ nodesData, isAgentCanvas, isHarnessCanvas, isEtlCanvas, buil
                                             }
                                             aria-describedby='search-helper-text'
                                             inputProps={{
-                                                'aria-label': 'weight'
+                                                'aria-label': 'Search nodes'
                                             }}
                                         />
                                         {!isAgentCanvas && !isHarnessCanvas && !isEtlCanvas && (

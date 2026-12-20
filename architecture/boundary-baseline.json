@@ -5247,6 +5247,10 @@
             "reason": "Unit tests and made-up fixtures for the inherited import and validation code"
         },
         {
+            "path": "packages/ui/src/views/canvas/AddNodes.test.js",
+            "reason": "Unit test for the accessible name of the Add Nodes search field in the inherited AddNodes component (#689)"
+        },
+        {
             "path": "packages/ui/src/views/canvas/pinnedQueries/model.js",
             "reason": "Pinned query test route, dialog and their tests"
         },
