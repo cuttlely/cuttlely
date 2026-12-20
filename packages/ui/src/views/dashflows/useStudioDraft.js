@@ -116,7 +116,16 @@ export default function useStudioDraft({ client, initial, definition, sources, u
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [draft, dirty, phase, problem, retry, published, record])
     function adoptPublished(data, audience) {
-        const nextDefinition = data?.definition || draft
+        const hasDef = Boolean(data?.definition)
+        const nextCsv = data?.definition?.allowPublicCsvExport === true
+        const syncCsv = (def) => {
+            if (!def) return def
+            const copy = { ...def }
+            if (nextCsv) copy.allowPublicCsvExport = true
+            else delete copy.allowPublicCsvExport
+            return copy
+        }
+        const nextDraft = hasDef ? syncCsv(draft) : draft
         const nextRevision = data?.revision ?? record?.revision
         setRecord((prev) => ({
             ...prev,
@@ -125,12 +134,12 @@ export default function useStudioDraft({ client, initial, definition, sources, u
             publicToken: data?.publicToken,
             passwordProtected: Boolean(data?.passwordProtected),
             publicationAudience: audience,
-            ...(nextDefinition ? { definition: nextDefinition } : {}),
+            ...(hasDef ? { definition: syncCsv(prev?.definition || draft) } : {}),
             ...(nextRevision !== undefined ? { revision: nextRevision } : {})
         }))
-        if (data?.definition) {
-            setDraft(data.definition)
-            setSaved(data.definition)
+        if (hasDef) {
+            setDraft(nextDraft)
+            setSaved(nextDraft)
         }
     }
     return {

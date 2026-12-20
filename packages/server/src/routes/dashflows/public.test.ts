@@ -360,7 +360,7 @@ describe('password-protected public dashboards', () => {
         expect(dispRes.text).not.toContain('TOP-SECRET')
 
         // 6. Report-backed table_payload.complete_rows exports real table headers and rows (never raw JSON)
-        const reportView = makeCsvView({ password: 'csv-pass-1', allowPublicCsvExport: true })
+        const reportView: any = makeCsvView({ password: 'csv-pass-1', allowPublicCsvExport: true })
         reportView.publication.definition.cards = [{ id: 'card-report', kind: 'table', title: 'Report Table' }]
         reportView.publication.snapshot.cards = [
             {

@@ -151,6 +151,29 @@ describe('Dashflow Tier B PR 2 unit coverage', () => {
         expect(filteredReport.rows[0].table_payload.complete_rows).toEqual([['Account 200', 'EMEA']])
         expect(filteredReport.rows[0].table_payload.total_rows).toBe(1)
 
+        // Aggregate table preserves calculated schema (rows) instead of replacing with raw evidenceRows
+        const aggTableCard = {
+            id: 'agg-t',
+            kind: 'table',
+            title: 'Regional totals',
+            aggregateSql: 'SELECT region, SUM(amount) AS total FROM source GROUP BY region'
+        }
+        const aggTableSnap = {
+            cardId: 'agg-t',
+            rows: [
+                { region: 'North', total: 300 },
+                { region: 'South', total: 500 }
+            ],
+            evidenceRows: [
+                { region: 'North', amount: 100 },
+                { region: 'North', amount: 200 },
+                { region: 'South', amount: 500 }
+            ]
+        }
+        const filteredAgg = applyGlobalFilter(aggTableCard, aggTableSnap, { query: 'North', facets: {} })
+        expect(filteredAgg.rows).toEqual([{ region: 'North', total: 300 }])
+        expect(filteredAgg.evidenceRows).toHaveLength(2)
+
         // KPI metric card is never mutated
         const kpiResult = applyGlobalFilter(kpiCard, snapshot.cards[1], { query: 'Account 200', facets: { tier: 'Critical' } })
         expect(kpiResult).toBe(snapshot.cards[1])
@@ -313,6 +336,25 @@ describe('Dashflow Tier B PR 2 unit coverage', () => {
         // Subsequent title edit preserves allowPublicCsvExport in draft
         act(() => hookRef.change({ ...hookRef.draft, title: 'Renamed Board' }))
         expect(hookRef.draft.allowPublicCsvExport).toBe(true)
+
+        // Publishing to selected people (All rows, no field) must not contaminate draft.audience
+        act(() =>
+            hookRef.adoptPublished(
+                {
+                    published: true,
+                    publicToken: null,
+                    revision: 3,
+                    definition: {
+                        ...initialRecord.definition,
+                        audience: { readers: [{ userId: 'u-1' }] }
+                    }
+                },
+                { readers: [{ userId: 'u-1' }] }
+            )
+        )
+        expect(hookRef.draft.audience).toBeUndefined()
+        expect(hookRef.record.definition.audience).toBeUndefined()
+        expect(hookRef.record.publicationAudience).toEqual({ readers: [{ userId: 'u-1' }] })
 
         act(() => root.unmount())
         container.remove()

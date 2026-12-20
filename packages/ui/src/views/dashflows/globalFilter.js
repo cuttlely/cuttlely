@@ -108,12 +108,15 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
                 ]
             }
         }
-        const extracted = extractAuthorizedRows(card, cardSnapshot)
-        const filteredRows = extracted.rows.filter((row) => rowMatchesQuery(row, normalizedQuery) && rowMatchesFacets(row, activeFacets))
+        const displayedRows = Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows : []
+        const filteredRows = displayedRows.filter((row) => rowMatchesQuery(row, normalizedQuery) && rowMatchesFacets(row, activeFacets))
+        const filteredEvidence = Array.isArray(cardSnapshot.evidenceRows)
+            ? cardSnapshot.evidenceRows.filter((row) => rowMatchesQuery(row, normalizedQuery) && rowMatchesFacets(row, activeFacets))
+            : undefined
         return {
             ...cardSnapshot,
             rows: filteredRows,
-            ...(Array.isArray(cardSnapshot.evidenceRows) ? { evidenceRows: filteredRows } : {})
+            ...(filteredEvidence !== undefined ? { evidenceRows: filteredEvidence } : {})
         }
     }
 
