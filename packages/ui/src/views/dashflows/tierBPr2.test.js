@@ -1307,3 +1307,33 @@ describe('Tier B PR 2 Architect r28 regression (rowsPath chart evidence)', () =>
         expect(sourceRecords(excluded).rows).toEqual([])
     })
 })
+
+describe('Tier B PR 2 seal-final-r29 regression (calculated chart evidence)', () => {
+    it('calculated charts keep the complete inputs behind each retained group when searched by the displayed total', () => {
+        const card = {
+            id: 'agg',
+            kind: 'bar',
+            aggregateSql: 'SELECT region, SUM(amount) AS total FROM t GROUP BY region',
+            labelField: 'region',
+            valueField: 'total'
+        }
+        const snap = {
+            source: { groupBy: 'region' },
+            rows: [
+                { region: 'EMEA', total: 300 },
+                { region: 'AMER', total: 50 }
+            ],
+            evidenceRows: [
+                { region: 'EMEA', amount: 100 },
+                { region: 'EMEA', amount: 200 },
+                { region: 'AMER', amount: 50 }
+            ]
+        }
+        const filtered = applyGlobalFilter(card, snap, { query: '300', facets: {} })
+        expect(filtered.rows).toEqual([{ region: 'EMEA', total: 300 }])
+        expect(filtered.evidenceRows).toEqual([
+            { region: 'EMEA', amount: 100 },
+            { region: 'EMEA', amount: 200 }
+        ])
+    })
+})

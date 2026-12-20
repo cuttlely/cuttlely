@@ -459,6 +459,8 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
 function chartEvidence(card, cardSnapshot, normalizedQuery, activeFacets, filteredRows) {
     if (!Array.isArray(cardSnapshot.evidenceRows)) return {}
     const evidence = cardSnapshot.evidenceRows
+    // Calculated charts keep the complete inputs behind each retained bar or group.
+    if (card.aggregateSql) return { evidenceRows: measureInputRows(cardSnapshot, filteredRows) }
     const envEv = filterEnvelopeRows(evidence, card, normalizedQuery, activeFacets)
     if (!envEv.sawEnvelope) {
         return {
