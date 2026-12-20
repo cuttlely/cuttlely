@@ -406,6 +406,9 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
                       )
             }
         }
+        // An empty filtered table never keeps inspectable evidence.
+        const displayedCount = reportTable(card, { ...cardSnapshot, rows: filteredRows })?.rows.length ?? filteredRows.length
+        if (displayedCount === 0 && Array.isArray(cardSnapshot.evidenceRows)) filteredEvidence = []
         return {
             ...cardSnapshot,
             rows: filteredRows,
@@ -415,10 +418,15 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
 
     // Non-metric charts: filter recognized envelopes or visible chart rows
     const rows = Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows : []
-    if (!rows.length) return cardSnapshot
+    if (!rows.length) {
+        return Array.isArray(cardSnapshot.evidenceRows) ? { ...cardSnapshot, rows: [], evidenceRows: [] } : cardSnapshot
+    }
     // Like the flat chart path, an envelope chart ignores active facets that neither its enclosing
     // rows nor their nested records carry, instead of dropping every bar.
     const chartFacets = facetsPresentIn(tableFacetRows(rows), activeFacets)
+    // No search and no active facet applies to this chart: keep every bar, including envelope rows
+    // whose nested list is empty ([] or "[]"), exactly like the flat chart path.
+    if (!normalizedQuery && chartFacets.length === 0) return cardSnapshot
     const envelopeRows = filterEnvelopeRows(rows, card, normalizedQuery, chartFacets)
     if (envelopeRows.sawEnvelope) {
         // Keep chart rows whose own displayed label or visible fields match the search (and whose own

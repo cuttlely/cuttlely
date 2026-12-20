@@ -1456,3 +1456,70 @@ describe('Tier B PR 2 Architect r31 regressions (unrelated facets and empty char
         expect(emptied.evidenceRows).toEqual([])
     })
 })
+
+describe('Tier B PR 2 Architect r32 regressions (empty nested lists under unrelated facets, empty summary table evidence)', () => {
+    it('envelope-backed charts keep rows whose nested list is empty under a facet the chart does not carry', () => {
+        const card = { id: 'bar2', kind: 'bar', labelField: 'region', valueField: 'total' }
+        const ownerA = { query: '', facets: { owner: 'Owner A' } }
+        for (const empty of [[], '[]']) {
+            const snap = {
+                rows: [{ region: 'EMEA', total: 0, deal_details: empty }],
+                evidenceRows: [{ region: 'EMEA', total: 0, deal_details: empty }]
+            }
+            const filtered = applyGlobalFilter(card, snap, ownerA)
+            expect(filtered.rows).toEqual(snap.rows)
+            expect(filtered.evidenceRows).toEqual(snap.evidenceRows)
+            // A matching search alongside the unrelated facet keeps the row as well.
+            expect(applyGlobalFilter(card, snap, { query: 'emea', facets: { owner: 'Owner A' } }).rows).toEqual(snap.rows)
+            // A facet the row carries still decides the match.
+            expect(applyGlobalFilter(card, snap, { query: '', facets: { theater: 'APAC' } }).rows).toEqual([])
+            expect(applyGlobalFilter(card, snap, { query: '', facets: { theater: 'EMEA', owner: 'Owner A' } }).rows).toEqual(snap.rows)
+        }
+        // Other empty nested shapes and mixed charts behave the same.
+        for (const row of [
+            { region: 'EMEA', total: 0, inline_rows: [] },
+            { region: 'EMEA', total: 0, risk_quarter_payload: { inline_rows: [] } }
+        ]) {
+            expect(applyGlobalFilter(card, { rows: [row] }, ownerA).rows).toEqual([row])
+        }
+        const mixed = {
+            rows: [
+                { region: 'EMEA', total: 0, deal_details: [] },
+                { region: 'APAC', total: 10, deal_details: [{ account_name: 'Alpha', amount: 10 }] }
+            ]
+        }
+        expect(applyGlobalFilter(card, mixed, ownerA).rows).toEqual(mixed.rows)
+    })
+
+    it('an empty filtered rowsPath summary table keeps no inspectable evidence', () => {
+        const card = { id: 'c-sum-region', kind: 'table', rowsPath: 'summary' }
+        const snap = {
+            rows: [
+                { region: 'EMEA', total: 10 },
+                { region: 'AMER', total: 5 }
+            ],
+            evidenceRows: [
+                { account: 'X', deal_details: [{ deal: 'A', account_name: 'Alpha', account_owner: 'Owner A', amount: 1 }] },
+                { account: 'Y', deal_details: [{ deal: 'B', account_name: 'Beta', account_owner: 'Owner B', amount: 2 }] }
+            ]
+        }
+        const emptied = applyGlobalFilter(card, snap, { query: '', facets: { theater: 'APAC' } })
+        expect(emptied.rows).toEqual([])
+        expect(emptied.evidenceRows).toEqual([])
+        expect(sourceRecords(emptied).rows).toEqual([])
+        expect(extractAuthorizedRows(card, emptied).rows).toEqual([])
+        // A facet that keeps a summary row keeps its supporting evidence.
+        const kept = applyGlobalFilter(card, snap, { query: '', facets: { theater: 'EMEA' } })
+        expect(kept.rows).toEqual([{ region: 'EMEA', total: 10 }])
+        expect(kept.evidenceRows).toEqual(snap.evidenceRows)
+    })
+
+    it('a chart with no displayed rows keeps no inspectable evidence while a filter is active', () => {
+        const card = { id: 'c', kind: 'bar', labelField: 'account_name', valueField: 'amount' }
+        const snap = { rows: [], evidenceRows: [{ account_name: 'Alpha', account_owner: 'Owner A', amount: 6 }] }
+        const filtered = applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Owner A' } })
+        expect(filtered.rows).toEqual([])
+        expect(filtered.evidenceRows).toEqual([])
+        expect(extractAuthorizedRows(card, filtered).rows).toEqual([])
+    })
+})
