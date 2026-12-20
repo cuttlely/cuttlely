@@ -564,15 +564,18 @@ export default function VisualStudio(props) {
                 .map((card) => ({
                     data: {
                         card,
-                        snapshot: filterCardSnapshot(
-                            card,
-                            record?.snapshot?.cards?.find((d) => d.cardId === card.id),
-                            filters[card.filterField]
-                        )
+                        snapshot: (() => {
+                            const base = filterCardSnapshot(
+                                card,
+                                record?.snapshot?.cards?.find((d) => d.cardId === card.id),
+                                filters[card.filterField]
+                            )
+                            return globalFilterActive ? applyGlobalFilter(card, base, globalFilterState) : base
+                        })()
                     }
                 }))
         }))
-    }, [brief, canBrief, pages, draft.cards, record, filters])
+    }, [brief, canBrief, pages, draft.cards, record, filters, globalFilterActive, globalFilterState])
     const pageCardCounts = useMemo(() => {
         const counts = new Map()
         for (const c of draft.cards) {

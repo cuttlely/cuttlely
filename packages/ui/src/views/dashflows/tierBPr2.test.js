@@ -626,7 +626,11 @@ describe('Tier B PR 2 seal-final-r4 regressions (rowsPath summary + nested deal_
         expect(facets.find((f) => f.key === 'owner')?.options).toEqual(['Owner A', 'Owner B'])
         const filtered = applyGlobalFilter(agg, aggSnapshot, { query: '', facets: { owner: 'Owner A' } })
         expect(filtered.rows).toEqual([{ region: 'EMEA', total: 300 }])
-        expect(filtered.evidenceRows).toEqual([{ region: 'EMEA', account_name: 'Alpha', account_owner: 'Owner A', amount: 100 }])
+        // Supporting inputs stay in the same scope as the retained aggregate value (all EMEA inputs behind 300).
+        expect(filtered.evidenceRows).toEqual([
+            { region: 'EMEA', account_name: 'Alpha', account_owner: 'Owner A', amount: 100 },
+            { region: 'EMEA', account_name: 'Beta', account_owner: 'Owner B', amount: 200 }
+        ])
         expect(countGlobalTableMatches([agg], () => aggSnapshot, { query: '', facets: { owner: 'Owner A' } })).toEqual({
             matchedRows: 1,
             totalRows: 2
@@ -701,7 +705,11 @@ describe('Tier B PR 2 seal-final-r6 regressions (facet exclusion and combined ag
         }
         const filtered = applyGlobalFilter(agg, snap, { query: '300', facets: { owner: 'Owner A' } })
         expect(filtered.rows).toEqual([{ region: 'EMEA', total: 300 }])
-        expect(filtered.evidenceRows).toEqual([{ region: 'EMEA', account_name: 'Alpha', account_owner: 'Owner A', amount: 100 }])
+        // Supporting inputs stay in the same scope as the retained aggregate value (all EMEA inputs behind 300).
+        expect(filtered.evidenceRows).toEqual([
+            { region: 'EMEA', account_name: 'Alpha', account_owner: 'Owner A', amount: 100 },
+            { region: 'EMEA', account_name: 'Beta', account_owner: 'Owner B', amount: 200 }
+        ])
         expect(applyGlobalFilter(agg, snap, { query: '200', facets: { owner: 'Owner A' } }).rows).toEqual([])
     })
 })
@@ -721,5 +729,18 @@ describe('Tier B PR 2 seal-final-r7 regression (global filter toolbar themes)', 
             const vars = css.slice(start, css.indexOf('}', start))
             for (const name of ['--df-surface', '--df-ink', '--df-edge', '--df-bg']) expect(vars).toContain(name + ':')
         }
+    })
+})
+
+describe('Tier B PR 2 seal-final-r9 regressions (aggregate evidence scope and all-pages brief)', () => {
+    it('all-pages meeting brief applies the active global filter like the canvas nodes', () => {
+        const fs = require('fs')
+        const path = require('path')
+        const source = fs.readFileSync(path.join(__dirname, 'VisualStudio.jsx'), 'utf8')
+        const start = source.indexOf('const allPages = useMemo(')
+        expect(start).toBeGreaterThan(-1)
+        const block = source.slice(start, source.indexOf('const pageCardCounts', start))
+        expect(block).toContain('globalFilterActive ? applyGlobalFilter(card, base, globalFilterState) : base')
+        expect(block).toContain('globalFilterActive, globalFilterState')
     })
 })

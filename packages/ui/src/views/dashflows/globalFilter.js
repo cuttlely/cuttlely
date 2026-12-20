@@ -157,6 +157,12 @@ function sameRowSet(a, b) {
     return a.every((row, index) => JSON.stringify(row) === JSON.stringify(b[index]))
 }
 
+// Supporting inputs of the retained aggregate rows (whole input set for ungrouped totals).
+function aggregateScopeInputs(cardSnapshot, keptRows) {
+    if (typeof cardSnapshot.source?.groupBy === 'string') return measureInputRows(cardSnapshot, keptRows)
+    return keptRows.length > 0 && Array.isArray(cardSnapshot.evidenceRows) ? cardSnapshot.evidenceRows : []
+}
+
 export function detectGlobalFacets(cards, snapshot) {
     if (!Array.isArray(cards) || !snapshot?.cards) return []
     const buckets = new Map(FACET_DEFS.map((def) => [def.key, new Set()]))
@@ -261,13 +267,15 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
                             ? displayedRows.filter((row) => rowMatchesFacets(row, displayedFacets))
                             : filteredRows
                         filteredRows = displayedBase.filter((row) => Object.hasOwn(row, groupBy) && groups.has(String(row[groupBy])))
-                        if (queryOnDisplayed)
-                            filteredEvidence = measureInputRows({ ...cardSnapshot, evidenceRows: filteredEvidence }, filteredRows)
+                        // Supporting inputs stay in the same scope as the retained aggregate rows.
+                        filteredEvidence = aggregateScopeInputs(cardSnapshot, filteredRows)
                     } else if (filteredEvidence.length === 0) {
                         filteredRows = []
+                    } else {
+                        filteredEvidence = aggregateScopeInputs(cardSnapshot, filteredRows)
                     }
                 } else {
-                    filteredEvidence = measureInputRows(cardSnapshot, filteredRows)
+                    filteredEvidence = aggregateScopeInputs(cardSnapshot, filteredRows)
                 }
             } else if (
                 !envelopeRows.sawEnvelope &&
