@@ -545,7 +545,10 @@ function filterAggregateCard(card, cardSnapshot, normalizedQuery, activeFacets) 
 // falls back to those enclosing rows). Summary projections backed by nested envelopes are excluded.
 function isRowsPathProjection(card, cardSnapshot, displayedRows) {
     if (card.aggregateSql || !card.rowsPath || !Array.isArray(cardSnapshot.evidenceRows)) return false
-    if (displayedRows.some(carriesEnvelope) || cardSnapshot.evidenceRows.some(carriesEnvelope)) return false
+    // An empty nested list ([] or "[]") carries no records, so it does not make a row an envelope,
+    // matching extractAuthorizedRows. A daily-usage projection whose enclosing rows have
+    // deal_details: [] still follows the enclosing-evidence rules.
+    if (displayedRows.some(carriesNestedRecords) || cardSnapshot.evidenceRows.some(carriesNestedRecords)) return false
     const evidencePlain = cardSnapshot.evidenceRows.filter(isPlainRecord)
     if (evidencePlain.length === 0) return false
     // Detect by rowsPath plus plain enclosing evidence, not by whether the projected rows carry an
@@ -852,6 +855,11 @@ function nestedLists(row) {
 
 function carriesEnvelope(row) {
     return nestedLists(row).length > 0
+}
+
+// Like carriesEnvelope, but empty nested lists ([] or "[]") do not count as an envelope.
+function carriesNestedRecords(row) {
+    return nestedLists(row).some((list) => list.length > 0)
 }
 
 // Nested records of evidence envelope rows (or the evidence rows themselves when they are plain).

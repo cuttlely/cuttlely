@@ -2796,3 +2796,54 @@ describe('Tier B PR 2 r47 regressions (summary enclosing region ALL, aggregate c
         }
     })
 })
+
+describe('Tier B PR 2 r48 regression (daily-usage projection with an empty deal_details list)', () => {
+    const kinds = [
+        ['table', 'table'],
+        ['chart', 'bar']
+    ]
+    const daily = [{ day: '2026-12-01', amount: 4 }]
+    const enclosing = (owner, account, dealDetails) => {
+        const row = {
+            complete: true,
+            account_id: account,
+            account_name: 'Example ' + owner,
+            account_owner: owner,
+            daily_rows: daily
+        }
+        if (dealDetails !== undefined) row.deal_details = dealDetails
+        return row
+    }
+
+    it.each(
+        kinds.flatMap(([kindName, kind]) =>
+            [undefined, [], '[]'].map((dealDetails) => [kindName, kind, JSON.stringify(dealDetails) ?? 'absent', dealDetails])
+        )
+    )('%s daily-usage projection (deal_details=%s) follows the enclosing owner', (_, kind, _label, dealDetails) => {
+        const card = { id: 'daily', kind, rowsPath: 'daily_rows', completePath: 'complete', labelField: 'day', valueField: 'amount' }
+        const env = enclosing('Owner A', '001000000000001AAA', dealDetails)
+        const snap = { cardId: 'daily', rows: daily, evidenceRows: [env] }
+        const ownerA = applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Owner A' } })
+        expect(ownerA.rows).toEqual(daily)
+        expect(ownerA.evidenceRows).toEqual([env])
+        const ownerB = applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Owner B' } })
+        expect(ownerB.rows).toEqual([])
+        expect(ownerB.evidenceRows).toEqual([])
+
+        const other = enclosing('Owner B', '001000000000002AAA', dealDetails)
+        const facets = detectGlobalFacets([card], { cards: [{ ...snap, evidenceRows: [env, other] }] })
+        expect(facets.find((facet) => facet.key === 'owner')?.options).toEqual(['Owner A', 'Owner B'])
+    })
+
+    it('envelope chart whose own nested list is empty still keeps its row under an unrelated facet', () => {
+        const card = { id: 'bar2', kind: 'bar', labelField: 'region', valueField: 'total' }
+        for (const empty of [[], '[]']) {
+            const snap = {
+                rows: [{ region: 'EMEA', total: 0, deal_details: empty }],
+                evidenceRows: [{ region: 'EMEA', total: 0, deal_details: empty }]
+            }
+            const filtered = applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Owner A' } })
+            expect(filtered.rows).toEqual(snap.rows)
+        }
+    })
+})
