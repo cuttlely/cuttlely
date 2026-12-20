@@ -1523,3 +1523,80 @@ describe('Tier B PR 2 Architect r32 regressions (empty nested lists under unrela
         expect(extractAuthorizedRows(card, filtered).rows).toEqual([])
     })
 })
+describe('Tier B PR 2 Architect r33 regression (displayed-only facets on rowsPath summary charts)', () => {
+    const summary = [
+        { region: 'EMEA', total: 10 },
+        { region: 'AMER', total: 5 }
+    ]
+    const chart = { id: 'c', kind: 'bar', rowsPath: 'summary', completePath: 'complete', labelField: 'region', valueField: 'total' }
+    const envelope = (deals) => [{ complete: true, summary, deal_details: deals }]
+    const names = (rows) => rows.map((row) => row.account_name)
+
+    it('a Theater facet carried only by the displayed summary rows keeps the supporting evidence of the kept bar', () => {
+        const evidenceRows = envelope([
+            { account_name: 'Alpha', amount: 10 },
+            { account_name: 'Beta', amount: 5 }
+        ])
+        const snap = { rows: summary, evidenceRows }
+        const kept = applyGlobalFilter(chart, snap, { query: '', facets: { theater: 'EMEA' } })
+        expect(kept.rows).toEqual([{ region: 'EMEA', total: 10 }])
+        expect(kept.evidenceRows).toEqual(evidenceRows)
+        expect(names(sourceRecords(kept).rows)).toEqual(['Alpha', 'Beta'])
+        expect(names(extractAuthorizedRows(chart, kept).rows)).toEqual(['Alpha', 'Beta'])
+        // The equivalent summary table keeps the same evidence.
+        const table = applyGlobalFilter({ ...chart, kind: 'table' }, snap, { query: '', facets: { theater: 'EMEA' } })
+        expect(table.evidenceRows).toEqual(kept.evidenceRows)
+
+        // A displayed-only facet that matches no summary row empties the chart and its evidence.
+        const emptied = applyGlobalFilter(chart, snap, { query: '', facets: { theater: 'APAC' } })
+        expect(emptied.rows).toEqual([])
+        expect(emptied.evidenceRows).toEqual([])
+        expect(sourceRecords(emptied).rows).toEqual([])
+
+        // A facet carried nowhere on this chart does not remove the evidence of the kept bar.
+        for (const facets of [{ theater: 'EMEA', owner: 'Owner A' }, { owner: 'Owner A' }]) {
+            const unrelated = applyGlobalFilter(chart, snap, { query: '', facets })
+            expect(unrelated.rows.length).toBeGreaterThan(0)
+            expect(unrelated.evidenceRows).toEqual(evidenceRows)
+        }
+
+        // Search combined with the displayed-only facet narrows without restoring excluded evidence.
+        const searched = applyGlobalFilter(chart, snap, { query: 'emea', facets: { theater: 'EMEA' } })
+        expect(searched.rows).toEqual([{ region: 'EMEA', total: 10 }])
+        expect(names(sourceRecords(searched).rows)).toEqual(['Alpha', 'Beta'])
+        for (const query of ['amer', 'zzz']) {
+            const none = applyGlobalFilter(chart, snap, { query, facets: { theater: 'EMEA' } })
+            expect(none.rows).toEqual([])
+            expect(none.evidenceRows).toEqual([])
+        }
+    })
+
+    it('a nested Owner facet combined with a displayed-only Theater facet narrows the evidence to that owner', () => {
+        const evidenceRows = envelope([
+            { account_name: 'Alpha', account_owner: 'Owner A', amount: 10 },
+            { account_name: 'Beta', account_owner: 'Owner B', amount: 5 }
+        ])
+        const snap = { rows: summary, evidenceRows }
+        const combined = applyGlobalFilter(chart, snap, { query: '', facets: { theater: 'EMEA', owner: 'Owner A' } })
+        expect(combined.rows).toEqual([{ region: 'EMEA', total: 10 }])
+        expect(names(sourceRecords(combined).rows)).toEqual(['Alpha'])
+        expect(names(extractAuthorizedRows(chart, combined).rows)).toEqual(['Alpha'])
+        const theaterOnly = applyGlobalFilter(chart, snap, { query: '', facets: { theater: 'EMEA' } })
+        expect(names(sourceRecords(theaterOnly).rows)).toEqual(['Alpha', 'Beta'])
+        const excludedOwner = applyGlobalFilter(chart, snap, { query: '', facets: { theater: 'APAC', owner: 'Owner A' } })
+        expect(excludedOwner.rows).toEqual([])
+        expect(excludedOwner.evidenceRows).toEqual([])
+    })
+
+    it('a Theater facet carried by the enclosing evidence rows still narrows rowsPath chart evidence', () => {
+        const evidenceRows = [
+            { region: 'EMEA', complete: true, summary: [summary[0]], deal_details: [{ account_name: 'Alpha', amount: 10 }] },
+            { region: 'AMER', complete: true, summary: [summary[1]], deal_details: [{ account_name: 'Beta', amount: 5 }] }
+        ]
+        const snap = { rows: summary, evidenceRows }
+        const emea = applyGlobalFilter(chart, snap, { query: '', facets: { theater: 'EMEA' } })
+        expect(emea.rows).toEqual([summary[0]])
+        expect(emea.evidenceRows).toEqual([evidenceRows[0]])
+        expect(names(extractAuthorizedRows(chart, emea).rows)).toEqual(['Alpha'])
+    })
+})

@@ -475,7 +475,19 @@ function chartEvidence(card, cardSnapshot, normalizedQuery, activeFacets, filter
     if (card.aggregateSql) return { evidenceRows: measureInputRows(cardSnapshot, filteredRows) }
     // An empty filtered chart never keeps inspectable evidence.
     if (filteredRows.length === 0) return { evidenceRows: [] }
-    const envEv = filterEnvelopeRows(evidence, card, normalizedQuery, activeFacets, false, chartDisplayedKeys(card))
+    // Like the rowsPath summary table path, facets carried by the displayed summary rows but not by
+    // the supporting evidence are decided by the displayed chart rows (which already kept or dropped
+    // the bars); the evidence is filtered only by the facets it carries itself.
+    let evidenceFacets = activeFacets
+    const displayedRows = Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows : []
+    if (card.rowsPath && !displayedRows.some(carriesEnvelope)) {
+        // Facets the supporting evidence carries itself (on its enclosing rows or nested records) still
+        // narrow it; facets carried only by the displayed summary rows, or nowhere on this chart, do not.
+        const evidenceRecords = evidence.filter(isPlainRecord)
+        const evidenceCarried = facetsPresentIn([...evidenceRecords, ...nestedEvidenceRecords(evidence)], activeFacets)
+        evidenceFacets = activeFacets.filter(([key]) => evidenceCarried.some(([carried]) => carried === key))
+    }
+    const envEv = filterEnvelopeRows(evidence, card, normalizedQuery, evidenceFacets, false, chartDisplayedKeys(card))
     if (!envEv.sawEnvelope) {
         return {
             evidenceRows: evidence.filter(
@@ -495,7 +507,7 @@ function chartEvidence(card, cardSnapshot, normalizedQuery, activeFacets, filter
                 chartLabelMatchesQuery(card, row, normalizedQuery)
         )
         if (nested.length === 0 && displayedMatched) {
-            const facetOnly = filterEnvelopeRows(evidence, card, '', activeFacets, false, chartDisplayedKeys(card))
+            const facetOnly = filterEnvelopeRows(evidence, card, '', evidenceFacets, false, chartDisplayedKeys(card))
             return { evidenceRows: facetOnly.sawEnvelope ? facetOnly.rows : evidence }
         }
     }
