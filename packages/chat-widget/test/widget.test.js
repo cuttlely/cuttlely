@@ -822,4 +822,109 @@ describe('chat widget', () => {
             URL.revokeObjectURL = origRevokeObjectURL
         }
     })
+
+    it('reads each protected image once across repeated streaming re-renders and revokes blob URLs on removal, new chat, relock, and teardown', async () => {
+        const origCreateObjectURL = URL.createObjectURL
+        const origRevokeObjectURL = URL.revokeObjectURL
+        let created = 0
+        const revoked = []
+        URL.createObjectURL = () => `blob:protected-${++created}`
+        URL.revokeObjectURL = (url) => revoked.push(url)
+        try {
+            const mdImg = `https://cuttlely.example/api/v1/get-upload-file?chatflowId=${FLOW}&chatId=c1&fileName=chart.png`
+            let rotated = false
+            const t = setup({
+                config: () => json(200, { title: 'Charts', unlockToken: 'grant-1' }),
+                predict: (_body, count) => {
+                    if (rotated) return json(401, { passwordRequired: true, title: 'Charts' })
+                    return sseResponse([
+                        { event: 'token', data: `Here is the chart ![chart](${mdImg})` },
+                        ...(count === 1 ? [{ event: 'artifacts', data: [{ type: 'png', data: 'FILE-STORAGE::figure.png' }] }] : []),
+                        { event: 'metadata', data: { chatId: 'c1', chatMessageId: 'm1' } }
+                    ])
+                },
+                file: () => new Response('png-bytes', { status: 200, headers: { 'content-type': 'image/png' } })
+            })
+            const fileCalls = () => t.server.calls.filter((c) => c.path === '/api/v1/get-upload-file').length
+            const rerender = (times) => {
+                const bot = t.widget.messages.filter((m) => m.role === 'bot').pop()
+                for (let i = 0; i < times; i++) {
+                    // Each streamed event bumps the revision, which rebuilds the message and its Markdown.
+                    bot.rev++
+                    t.widget.renderThread()
+                }
+            }
+            await until(() => t.$('textarea'))
+            await type(t, 'Show chart')
+            await until(() => !t.widget.busy && t.$$('img[data-protected-src]').length === 2)
+            await until(() => t.$$('img[data-protected-src]').every((img) => (img.getAttribute('src') || '').startsWith('blob:')))
+            assert.equal(fileCalls(), 2)
+            assert.equal(created, 2)
+
+            rerender(100)
+            await until(() => t.$$('img[data-protected-src]').every((img) => (img.getAttribute('src') || '').startsWith('blob:')))
+            assert.equal(t.$$('img[data-protected-src]').length, 2)
+            assert.equal(fileCalls(), 2, 'streaming re-renders reuse the cached protected images')
+            assert.equal(created, 2, 'no extra blob URLs are allocated on re-render')
+            assert.deepEqual(revoked, [])
+
+            // New chat discards the messages and revokes both cached blob URLs.
+            t.widget.reset()
+            assert.equal(t.widget.protectedImages.size, 0)
+            assert.deepEqual(revoked.sort(), ['blob:protected-1', 'blob:protected-2'])
+
+            // Ask again (Markdown image only), then remove that message with a retry-style removal.
+            revoked.length = 0
+            await type(t, 'Show chart again')
+            await until(() => !t.widget.busy && t.$$('img[data-protected-src]').length === 1)
+            await until(() => (t.$('img[data-protected-src]').getAttribute('src') || '').startsWith('blob:'))
+            assert.equal(fileCalls(), 3)
+            const blobBefore = t.$('img[data-protected-src]').getAttribute('src')
+            t.widget.messages = t.widget.messages.filter((m) => m.role !== 'bot')
+            t.widget.renderThread()
+            assert.equal(t.$$('img[data-protected-src]').length, 0)
+            assert.deepEqual(revoked, [blobBefore])
+            assert.equal(t.widget.protectedImages.size, 0)
+
+            // Relock (password rotation) revokes cached images and shows the unlock card.
+            revoked.length = 0
+            await type(t, 'Show chart once more')
+            await until(() => !t.widget.busy && t.$('img[data-protected-src]'))
+            await until(() => (t.$('img[data-protected-src]').getAttribute('src') || '').startsWith('blob:'))
+            const beforeLock = t.$('img[data-protected-src]').getAttribute('src')
+            rotated = true
+            await type(t, 'And again')
+            await until(() => t.$('.dc-unlock-card'))
+            assert.ok(revoked.includes(beforeLock))
+            assert.equal(t.widget.protectedImages.size, 0)
+            t.widget.destroy()
+        } finally {
+            URL.createObjectURL = origCreateObjectURL
+            URL.revokeObjectURL = origRevokeObjectURL
+        }
+    })
+
+    it('revokes cached protected image blob URLs when the widget is destroyed', async () => {
+        const origCreateObjectURL = URL.createObjectURL
+        const origRevokeObjectURL = URL.revokeObjectURL
+        const revoked = []
+        URL.createObjectURL = () => 'blob:teardown'
+        URL.revokeObjectURL = (url) => revoked.push(url)
+        try {
+            const mdImg = `https://cuttlely.example/api/v1/get-upload-file?chatflowId=${FLOW}&chatId=c1&fileName=chart.png`
+            const t = setup({
+                config: () => json(200, { title: 'Charts', unlockToken: 'grant-1' }),
+                predict: () => sseResponse([{ event: 'token', data: `![chart](${mdImg})` }]),
+                file: () => new Response('png-bytes', { status: 200, headers: { 'content-type': 'image/png' } })
+            })
+            await until(() => t.$('textarea'))
+            await type(t, 'Show chart')
+            await until(() => !t.widget.busy && (t.$('img[data-protected-src]')?.getAttribute('src') || '').startsWith('blob:'))
+            t.widget.destroy()
+            assert.deepEqual(revoked, ['blob:teardown'])
+        } finally {
+            URL.createObjectURL = origCreateObjectURL
+            URL.revokeObjectURL = origRevokeObjectURL
+        }
+    })
 })
