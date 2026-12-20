@@ -1600,3 +1600,465 @@ describe('Tier B PR 2 Architect r33 regression (displayed-only facets on rowsPat
         expect(names(extractAuthorizedRows(chart, emea).rows)).toEqual(['Alpha'])
     })
 })
+
+describe('Tier B PR 2 Architect r34 matrix (table | chart) x shape x filter state', () => {
+    const label = (row) => row.account_name ?? row.region ?? JSON.stringify(row)
+    const summary = [
+        { region: 'EMEA', total: 100 },
+        { region: 'AMER', total: 10 }
+    ]
+    const deals = (withRegion, withOwner) => [
+        {
+            account_name: 'Alpha',
+            ...(withRegion ? { region: 'EMEA' } : {}),
+            ...(withOwner ? { account_owner: 'Owner A' } : {}),
+            amount: 60
+        },
+        { account_name: 'Beta', ...(withRegion ? { region: 'EMEA' } : {}), ...(withOwner ? { account_owner: 'Owner B' } : {}), amount: 40 },
+        {
+            account_name: 'Gamma',
+            ...(withRegion ? { region: 'AMER' } : {}),
+            ...(withOwner ? { account_owner: 'Owner A' } : {}),
+            amount: 5
+        },
+        { account_name: 'Delta', ...(withRegion ? { region: 'AMER' } : {}), ...(withOwner ? { account_owner: 'Owner B' } : {}), amount: 5 }
+    ]
+    const inline = [
+        { account_name: 'Alpha', account_owner: 'Owner A', region: 'EMEA', amount: 60 },
+        { account_name: 'Beta', account_owner: 'Owner B', region: 'AMER', amount: 40 }
+    ]
+    const shapes = {
+        flat: { card: {}, snap: { rows: inline } },
+        envelope: {
+            card: {},
+            snap: {
+                rows: [
+                    { account_name: 'Acct X', region: 'EMEA', total: 100, deal_details: deals(false, true).slice(0, 2) },
+                    { account_name: 'Acct Y', region: 'AMER', total: 10, deal_details: deals(false, true).slice(2) }
+                ]
+            }
+        },
+        mixed: {
+            card: {},
+            snap: {
+                rows: [
+                    { account_name: 'Acct X', region: 'EMEA', total: 100, deal_details: deals(false, true).slice(0, 2) },
+                    { account_name: 'Acct Z', region: 'AMER', total: 10, account_owner: 'Owner B', deal_details: null }
+                ]
+            }
+        },
+        // rowsPath summary: region on nested records too / only on displayed rows / on enclosing evidence rows
+        summaryBoth: {
+            card: { rowsPath: 'summary', completePath: 'complete' },
+            snap: { rows: summary, evidenceRows: [{ complete: true, summary, deal_details: deals(true, true) }] }
+        },
+        summaryNestedOwner: {
+            card: { rowsPath: 'summary', completePath: 'complete' },
+            snap: { rows: summary, evidenceRows: [{ complete: true, summary, deal_details: deals(false, true) }] }
+        },
+        summaryEnclosing: {
+            card: { rowsPath: 'summary', completePath: 'complete' },
+            snap: {
+                rows: summary,
+                evidenceRows: [
+                    { region: 'EMEA', deal_details: deals(false, true).slice(0, 2) },
+                    { region: 'AMER', deal_details: deals(false, true).slice(2) }
+                ]
+            }
+        },
+        directNested: {
+            card: { rowsPath: 'risk_quarter_payload.inline_rows' },
+            snap: { rows: inline, evidenceRows: [{ complete: true, risk_quarter_payload: { inline_rows: inline } }] }
+        },
+        envelopeEmptyList: {
+            card: {},
+            snap: {
+                rows: [
+                    { account_name: 'Acct X', region: 'EMEA', total: 0, deal_details: [] },
+                    { account_name: 'Acct Y', region: 'AMER', total: 10, deal_details: deals(false, true).slice(2) }
+                ]
+            }
+        }
+    }
+    const states = {
+        'facet-on-outer': { query: '', facets: { theater: 'EMEA' } },
+        'facet-on-nested': { query: '', facets: { owner: 'Owner A' } },
+        'facet-on-both': { query: '', facets: { theater: 'EMEA', owner: 'Owner A' } },
+        'unrelated-facet': { query: '', facets: { segment: 'X' } },
+        'search-on-outer': { query: 'emea', facets: {} },
+        'search-on-nested': { query: 'beta', facets: {} },
+        'facet+search': { query: 'beta', facets: { owner: 'Owner A' } },
+        'empty-nested-list': { query: '', facets: { owner: 'Owner B' } }
+    }
+    // [displayed rows, supporting evidence records, extractAuthorizedRows, sourceRecords]
+    const expected = {
+        flat: {
+            'facet-on-outer': { table: [['Alpha'], null, ['Alpha'], ['Alpha']], chart: [['Alpha'], null, ['Alpha'], ['Alpha']] },
+            'facet-on-nested': { table: [['Alpha'], null, ['Alpha'], ['Alpha']], chart: [['Alpha'], null, ['Alpha'], ['Alpha']] },
+            'facet-on-both': { table: [['Alpha'], null, ['Alpha'], ['Alpha']], chart: [['Alpha'], null, ['Alpha'], ['Alpha']] },
+            'unrelated-facet': { table: [[], null, [], []], chart: [['Alpha', 'Beta'], null, ['Alpha', 'Beta'], ['Alpha', 'Beta']] },
+            'search-on-outer': { table: [['Alpha'], null, ['Alpha'], ['Alpha']], chart: [[], null, [], []] },
+            'search-on-nested': { table: [['Beta'], null, ['Beta'], ['Beta']], chart: [['Beta'], null, ['Beta'], ['Beta']] },
+            'facet+search': { table: [[], null, [], []], chart: [[], null, [], []] },
+            'empty-nested-list': { table: [['Beta'], null, ['Beta'], ['Beta']], chart: [['Beta'], null, ['Beta'], ['Beta']] }
+        },
+        envelope: {
+            'facet-on-outer': {
+                table: [['Acct X'], null, ['Alpha', 'Beta'], ['Alpha', 'Beta']],
+                chart: [['Acct X'], null, ['Alpha', 'Beta'], ['Alpha', 'Beta']]
+            },
+            'facet-on-nested': {
+                table: [['Acct X', 'Acct Y'], null, ['Alpha', 'Gamma'], ['Alpha']],
+                chart: [['Acct X', 'Acct Y'], null, ['Alpha', 'Gamma'], ['Alpha']]
+            },
+            'facet-on-both': { table: [['Acct X'], null, ['Alpha'], ['Alpha']], chart: [['Acct X'], null, ['Alpha'], ['Alpha']] },
+            'unrelated-facet': {
+                table: [[], null, [], []],
+                chart: [['Acct X', 'Acct Y'], null, ['Alpha', 'Beta', 'Gamma', 'Delta'], ['Alpha', 'Beta']]
+            },
+            'search-on-outer': { table: [['Acct X'], null, ['Alpha', 'Beta'], ['Alpha', 'Beta']], chart: [[], null, [], []] },
+            'search-on-nested': { table: [['Acct X'], null, ['Beta'], ['Beta']], chart: [['Acct X'], null, ['Beta'], ['Beta']] },
+            'facet+search': { table: [[], null, [], []], chart: [[], null, [], []] },
+            'empty-nested-list': {
+                table: [['Acct X', 'Acct Y'], null, ['Beta', 'Delta'], ['Beta']],
+                chart: [['Acct X', 'Acct Y'], null, ['Beta', 'Delta'], ['Beta']]
+            }
+        },
+        mixed: {
+            'facet-on-outer': {
+                table: [['Acct X'], null, ['Alpha', 'Beta'], ['Alpha', 'Beta']],
+                chart: [['Acct X'], null, ['Alpha', 'Beta'], ['Alpha', 'Beta']]
+            },
+            'facet-on-nested': { table: [['Acct X'], null, ['Alpha'], ['Alpha']], chart: [['Acct X'], null, ['Alpha'], ['Alpha']] },
+            'facet-on-both': { table: [['Acct X'], null, ['Alpha'], ['Alpha']], chart: [['Acct X'], null, ['Alpha'], ['Alpha']] },
+            'unrelated-facet': {
+                table: [['Acct Z'], null, ['Acct Z'], ['Acct Z']],
+                chart: [['Acct X', 'Acct Z'], null, ['Alpha', 'Beta', 'Acct Z'], ['Alpha', 'Beta']]
+            },
+            'search-on-outer': { table: [['Acct X'], null, ['Alpha', 'Beta'], ['Alpha', 'Beta']], chart: [[], null, [], []] },
+            'search-on-nested': { table: [['Acct X'], null, ['Beta'], ['Beta']], chart: [['Acct X'], null, ['Beta'], ['Beta']] },
+            'facet+search': { table: [[], null, [], []], chart: [[], null, [], []] },
+            'empty-nested-list': {
+                table: [['Acct X', 'Acct Z'], null, ['Beta', 'Acct Z'], ['Beta']],
+                chart: [['Acct X', 'Acct Z'], null, ['Beta', 'Acct Z'], ['Beta']]
+            }
+        },
+        summaryBoth: {
+            'facet-on-outer': {
+                table: [['EMEA'], ['Alpha', 'Beta'], ['Alpha', 'Beta'], ['Alpha', 'Beta']],
+                chart: [['EMEA'], ['Alpha', 'Beta'], ['Alpha', 'Beta'], ['Alpha', 'Beta']]
+            },
+            'facet-on-nested': {
+                table: [
+                    ['EMEA', 'AMER'],
+                    ['Alpha', 'Gamma'],
+                    ['Alpha', 'Gamma'],
+                    ['Alpha', 'Gamma']
+                ],
+                chart: [
+                    ['EMEA', 'AMER'],
+                    ['Alpha', 'Gamma'],
+                    ['Alpha', 'Gamma'],
+                    ['Alpha', 'Gamma']
+                ]
+            },
+            'facet-on-both': { table: [['EMEA'], ['Alpha'], ['Alpha'], ['Alpha']], chart: [['EMEA'], ['Alpha'], ['Alpha'], ['Alpha']] },
+            'unrelated-facet': {
+                table: [
+                    ['EMEA', 'AMER'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta']
+                ],
+                chart: [
+                    ['EMEA', 'AMER'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta']
+                ]
+            },
+            'search-on-outer': {
+                table: [
+                    ['EMEA'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta']
+                ],
+                chart: [
+                    ['EMEA'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta']
+                ]
+            },
+            'search-on-nested': {
+                table: [['EMEA', 'AMER'], ['Beta'], ['Beta'], ['Beta']],
+                chart: [['EMEA', 'AMER'], ['Beta'], ['Beta'], ['Beta']]
+            },
+            'facet+search': { table: [[], [], [], []], chart: [[], [], [], []] },
+            'empty-nested-list': {
+                table: [
+                    ['EMEA', 'AMER'],
+                    ['Beta', 'Delta'],
+                    ['Beta', 'Delta'],
+                    ['Beta', 'Delta']
+                ],
+                chart: [
+                    ['EMEA', 'AMER'],
+                    ['Beta', 'Delta'],
+                    ['Beta', 'Delta'],
+                    ['Beta', 'Delta']
+                ]
+            }
+        },
+        summaryNestedOwner: {
+            'facet-on-outer': {
+                table: [
+                    ['EMEA'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta']
+                ],
+                chart: [
+                    ['EMEA'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta']
+                ]
+            },
+            'facet-on-nested': {
+                table: [
+                    ['EMEA', 'AMER'],
+                    ['Alpha', 'Gamma'],
+                    ['Alpha', 'Gamma'],
+                    ['Alpha', 'Gamma']
+                ],
+                chart: [
+                    ['EMEA', 'AMER'],
+                    ['Alpha', 'Gamma'],
+                    ['Alpha', 'Gamma'],
+                    ['Alpha', 'Gamma']
+                ]
+            },
+            'facet-on-both': {
+                table: [['EMEA'], ['Alpha', 'Gamma'], ['Alpha', 'Gamma'], ['Alpha', 'Gamma']],
+                chart: [['EMEA'], ['Alpha', 'Gamma'], ['Alpha', 'Gamma'], ['Alpha', 'Gamma']]
+            },
+            'unrelated-facet': {
+                table: [
+                    ['EMEA', 'AMER'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta']
+                ],
+                chart: [
+                    ['EMEA', 'AMER'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta']
+                ]
+            },
+            'search-on-outer': {
+                table: [
+                    ['EMEA'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta']
+                ],
+                chart: [
+                    ['EMEA'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta']
+                ]
+            },
+            'search-on-nested': {
+                table: [['EMEA', 'AMER'], ['Beta'], ['Beta'], ['Beta']],
+                chart: [['EMEA', 'AMER'], ['Beta'], ['Beta'], ['Beta']]
+            },
+            'facet+search': { table: [[], [], [], []], chart: [[], [], [], []] },
+            'empty-nested-list': {
+                table: [
+                    ['EMEA', 'AMER'],
+                    ['Beta', 'Delta'],
+                    ['Beta', 'Delta'],
+                    ['Beta', 'Delta']
+                ],
+                chart: [
+                    ['EMEA', 'AMER'],
+                    ['Beta', 'Delta'],
+                    ['Beta', 'Delta'],
+                    ['Beta', 'Delta']
+                ]
+            }
+        },
+        summaryEnclosing: {
+            'facet-on-outer': {
+                table: [['EMEA'], ['Alpha', 'Beta'], ['Alpha', 'Beta'], ['Alpha', 'Beta']],
+                chart: [['EMEA'], ['Alpha', 'Beta'], ['Alpha', 'Beta'], ['Alpha', 'Beta']]
+            },
+            'facet-on-nested': {
+                table: [['EMEA', 'AMER'], ['Alpha', 'Gamma'], ['Alpha', 'Gamma'], ['Alpha']],
+                chart: [['EMEA', 'AMER'], ['Alpha', 'Gamma'], ['Alpha', 'Gamma'], ['Alpha']]
+            },
+            'facet-on-both': { table: [['EMEA'], ['Alpha'], ['Alpha'], ['Alpha']], chart: [['EMEA'], ['Alpha'], ['Alpha'], ['Alpha']] },
+            'unrelated-facet': {
+                table: [
+                    ['EMEA', 'AMER'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta']
+                ],
+                chart: [
+                    ['EMEA', 'AMER'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                    ['Alpha', 'Beta']
+                ]
+            },
+            'search-on-outer': {
+                table: [['EMEA'], ['Alpha', 'Beta', 'Gamma', 'Delta'], ['Alpha', 'Beta', 'Gamma', 'Delta'], ['Alpha', 'Beta']],
+                chart: [['EMEA'], ['Alpha', 'Beta', 'Gamma', 'Delta'], ['Alpha', 'Beta', 'Gamma', 'Delta'], ['Alpha', 'Beta']]
+            },
+            'search-on-nested': {
+                table: [['EMEA', 'AMER'], ['Beta'], ['Beta'], ['Beta']],
+                chart: [['EMEA', 'AMER'], ['Beta'], ['Beta'], ['Beta']]
+            },
+            'facet+search': { table: [[], [], [], []], chart: [[], [], [], []] },
+            'empty-nested-list': {
+                table: [['EMEA', 'AMER'], ['Beta', 'Delta'], ['Beta', 'Delta'], ['Beta']],
+                chart: [['EMEA', 'AMER'], ['Beta', 'Delta'], ['Beta', 'Delta'], ['Beta']]
+            }
+        },
+        directNested: {
+            'facet-on-outer': { table: [['Alpha'], ['Alpha'], ['Alpha'], ['Alpha']], chart: [['Alpha'], ['Alpha'], ['Alpha'], ['Alpha']] },
+            'facet-on-nested': { table: [['Alpha'], ['Alpha'], ['Alpha'], ['Alpha']], chart: [['Alpha'], ['Alpha'], ['Alpha'], ['Alpha']] },
+            'facet-on-both': { table: [['Alpha'], ['Alpha'], ['Alpha'], ['Alpha']], chart: [['Alpha'], ['Alpha'], ['Alpha'], ['Alpha']] },
+            'unrelated-facet': {
+                table: [[], [], [], []],
+                chart: [
+                    ['Alpha', 'Beta'],
+                    ['Alpha', 'Beta'],
+                    ['Alpha', 'Beta'],
+                    ['Alpha', 'Beta']
+                ]
+            },
+            'search-on-outer': { table: [['Alpha'], ['Alpha'], ['Alpha'], ['Alpha']], chart: [[], [], [], []] },
+            'search-on-nested': { table: [['Beta'], ['Beta'], ['Beta'], ['Beta']], chart: [['Beta'], ['Beta'], ['Beta'], ['Beta']] },
+            'facet+search': { table: [[], [], [], []], chart: [[], [], [], []] },
+            'empty-nested-list': { table: [['Beta'], ['Beta'], ['Beta'], ['Beta']], chart: [['Beta'], ['Beta'], ['Beta'], ['Beta']] }
+        },
+        envelopeEmptyList: {
+            'facet-on-outer': { table: [['Acct X'], null, ['Acct X'], []], chart: [['Acct X'], null, ['Acct X'], []] },
+            'facet-on-nested': { table: [['Acct Y'], null, ['Gamma'], ['Gamma']], chart: [['Acct Y'], null, ['Gamma'], ['Gamma']] },
+            'facet-on-both': { table: [[], null, [], []], chart: [[], null, [], []] },
+            'unrelated-facet': { table: [[], null, [], []], chart: [['Acct X', 'Acct Y'], null, ['Acct X', 'Gamma', 'Delta'], []] },
+            'search-on-outer': { table: [['Acct X'], null, ['Acct X'], []], chart: [[], null, [], []] },
+            'search-on-nested': { table: [[], null, [], []], chart: [[], null, [], []] },
+            'facet+search': { table: [[], null, [], []], chart: [[], null, [], []] },
+            'empty-nested-list': { table: [['Acct Y'], null, ['Delta'], ['Delta']], chart: [['Acct Y'], null, ['Delta'], ['Delta']] }
+        }
+    }
+    const observe = (card, filtered) => [
+        (filtered.rows || []).map(label),
+        Array.isArray(filtered.evidenceRows) ? extractAuthorizedRows(card, { ...filtered, rows: [] }).rows.map(label) : null,
+        extractAuthorizedRows(card, filtered).rows.map(label),
+        sourceRecords(filtered).rows.map(label)
+    ]
+    for (const [shapeName, shape] of Object.entries(shapes)) {
+        for (const [stateName, state] of Object.entries(states)) {
+            for (const [view, kind] of [
+                ['table', 'table'],
+                ['chart', 'bar']
+            ]) {
+                it(`${view} / ${shapeName} / ${stateName}`, () => {
+                    const isSummary = shapeName.startsWith('summary')
+                    const card = {
+                        id: 'c',
+                        kind,
+                        labelField: isSummary ? 'region' : 'account_name',
+                        valueField: isSummary || shapeName === 'envelope' || shapeName === 'mixed' ? 'total' : 'amount',
+                        ...shape.card
+                    }
+                    const snap = JSON.parse(JSON.stringify(shape.snap))
+                    const filtered = applyGlobalFilter(card, snap, state)
+                    expect(observe(card, filtered)).toEqual(expected[shapeName][stateName][view])
+                    // Invariant B: an empty filtered card never keeps inspectable evidence.
+                    if ((filtered.rows || []).length === 0 && Array.isArray(filtered.evidenceRows))
+                        expect(filtered.evidenceRows).toEqual([])
+                    // rowsPath summary tables and charts share one rule set.
+                    if (isSummary) expect(expected[shapeName][stateName].table).toEqual(expected[shapeName][stateName].chart)
+                })
+            }
+        }
+    }
+})
+
+describe('Tier B PR 2 Architect r34 regressions (nested-only facets and summary searches on rowsPath summary cards)', () => {
+    const names = (rows) => rows.map((row) => row.account_name)
+    const disp = [
+        { region: 'EMEA', total: 10 },
+        { region: 'AMER', total: 5 }
+    ]
+    const ownerEvidence = [
+        { account: 'Y', deal_details: [{ account_name: 'Beta', account_owner: 'Owner B', amount: 2 }] },
+        { account: 'X', deal_details: [{ account_name: 'Alpha', account_owner: 'Owner A', amount: 1 }] }
+    ]
+    const totals = [
+        { region: 'EMEA', total: 100 },
+        { region: 'AMER', total: 200 }
+    ]
+    const enclosing = [
+        {
+            region: 'EMEA',
+            deal_details: [
+                { account_name: 'Alpha', amount: 60 },
+                { account_name: 'Beta', amount: 40 }
+            ]
+        },
+        {
+            region: 'AMER',
+            deal_details: [
+                { account_name: 'Gamma', amount: 100 },
+                { account_name: 'Delta', amount: 100 }
+            ]
+        }
+    ]
+    const nestedRegion = [
+        {
+            deal_details: [
+                { account_name: 'Alpha', region: 'EMEA', amount: 60 },
+                { account_name: 'Beta', region: 'EMEA', amount: 40 },
+                { account_name: 'Gamma', region: 'AMER', amount: 100 },
+                { account_name: 'Delta', region: 'AMER', amount: 100 }
+            ]
+        }
+    ]
+    for (const kind of ['table', 'bar']) {
+        const card = { id: 'c', kind, rowsPath: 'summary', completePath: 'complete', labelField: 'region', valueField: 'total' }
+
+        it(`${kind}: an Owner facet carried only by nested evidence narrows rowsPath summary evidence`, () => {
+            for (const facets of [{ owner: 'Owner A' }, { theater: 'EMEA', owner: 'Owner A' }]) {
+                const filtered = applyGlobalFilter(card, { rows: disp, evidenceRows: ownerEvidence }, { query: '', facets })
+                expect(filtered.rows.map((row) => row.region)).toEqual(facets.theater ? ['EMEA'] : ['EMEA', 'AMER'])
+                expect(filtered.evidenceRows).toEqual([ownerEvidence[1]])
+                expect(names(sourceRecords(filtered).rows)).toEqual(['Alpha'])
+                expect(names(extractAuthorizedRows(card, filtered).rows)).toEqual(['Alpha'])
+            }
+        })
+
+        it(`${kind}: searching a displayed summary total keeps the supporting evidence of the kept row`, () => {
+            for (const evidenceRows of [enclosing, nestedRegion]) {
+                const filtered = applyGlobalFilter(card, { rows: totals, evidenceRows }, { query: '100', facets: {} })
+                expect(filtered.rows).toEqual([totals[0]])
+                // The search selected the displayed EMEA total, so evidence is not narrowed by incidental
+                // nested matches (AMER's inputs are 100 + 100) and never shows only an excluded row's inputs.
+                expect(names(extractAuthorizedRows(card, filtered).rows)).toEqual(['Alpha', 'Beta', 'Gamma', 'Delta'])
+                expect(names(extractAuthorizedRows(card, filtered).rows)).toEqual(expect.arrayContaining(['Alpha', 'Beta']))
+            }
+            const searched = applyGlobalFilter(card, { rows: totals, evidenceRows: nestedRegion }, { query: 'emea', facets: {} })
+            expect(searched.rows).toEqual([totals[0]])
+            expect(names(extractAuthorizedRows(card, searched).rows)).toContain('Alpha')
+        })
+    }
+})

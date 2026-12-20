@@ -341,62 +341,11 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
                 } else {
                     filteredEvidence = aggregateScopeInputs(cardSnapshot, filteredRows)
                 }
-            } else if (
-                !envelopeRows.sawEnvelope &&
-                card.rowsPath &&
-                extractAuthorizedRows(card, cardSnapshot).kind === 'envelope' &&
-                !sameRowSet(displayedRows, extractAuthorizedRows(card, { ...cardSnapshot, rows: [] }).rows)
-            ) {
-                // Harness rowsPath summary tables display the projected summary rows, while the
-                // authorized evidence (facets, account tabs) holds nested records such as deal_details.
-                // Keep the summary rows (and their column schema) while any nested record matches,
-                // and filter the nested evidence, so the table, CSV, evidence and count agree.
-                // Facets carried by the displayed summary rows but not by the nested evidence are decided
-                // by the summary rows; the nested evidence is filtered only by the remaining facets.
-                const nestedEvidenceFacets = facetsPresentIn(nestedEvidenceRecords(cardSnapshot.evidenceRows), activeFacets)
-                const displayedOnlyFacets = displayedFacets.filter(([key]) => !nestedEvidenceFacets.some(([nested]) => nested === key))
-                const evidenceActiveFacets = activeFacets.filter(([key]) => !displayedOnlyFacets.some(([shown]) => shown === key))
-                const envEv = filterEnvelopeRows(cardSnapshot.evidenceRows, card, normalizedQuery, evidenceActiveFacets)
-                if (envEv.sawEnvelope) {
-                    filteredEvidence = envEv.rows
-                    const nestedMatches = extractAuthorizedRows(card, { ...cardSnapshot, rows: [], evidenceRows: filteredEvidence }).rows
-                    const displayedDirect = displayedRows.filter(
-                        (row) => rowMatchesQuery(row, normalizedQuery, visibleCols) && rowMatchesFacets(row, displayedFacets)
-                    )
-                    if (nestedMatches.length > 0) {
-                        filteredRows =
-                            displayedDirect.length > 0
-                                ? displayedDirect
-                                : displayedRows.filter((row) => rowMatchesFacets(row, displayedFacets))
-                    } else if (displayedDirect.length > 0 && normalizedQuery) {
-                        // The search matched the summary rows themselves; keep them with their supporting
-                        // evidence, narrowed only by the active facets.
-                        const facetOnly = filterEnvelopeRows(cardSnapshot.evidenceRows, card, '', evidenceActiveFacets)
-                        filteredEvidence = facetOnly.sawEnvelope ? facetOnly.rows : cardSnapshot.evidenceRows
-                        const facetNested = extractAuthorizedRows(card, { ...cardSnapshot, rows: [], evidenceRows: filteredEvidence }).rows
-                        // An active facet that no supporting record satisfies still excludes the summary.
-                        filteredRows = evidenceActiveFacets.length > 0 && facetNested.length === 0 ? [] : displayedDirect
-                        if (filteredRows.length === 0) filteredEvidence = []
-                    } else if (
-                        !normalizedQuery &&
-                        displayedDirect.length > 0 &&
-                        displayedFacets.length > 0 &&
-                        displayedFacets.length === activeFacets.length &&
-                        facetsPresentIn(nestedEvidenceRecords(cardSnapshot.evidenceRows), activeFacets).length === 0
-                    ) {
-                        // The active facets live only on the displayed summary rows (for example a region
-                        // the nested records do not carry), so the summary rows decide the facet match.
-                        filteredRows = displayedDirect
-                        filteredEvidence = cardSnapshot.evidenceRows
-                    } else {
-                        // No nested record matches the active facets/search, so the summary is excluded too.
-                        filteredRows = []
-                    }
-                } else {
-                    filteredEvidence = cardSnapshot.evidenceRows.filter(
-                        (row) => rowMatchesQuery(row, normalizedQuery, visibleCols) && rowMatchesFacets(row, activeFacets)
-                    )
-                }
+            } else if (isRowsPathSummary(card, cardSnapshot, displayedRows, envelopeRows.sawEnvelope)) {
+                // Harness rowsPath summary tables show projected summary rows backed by nested evidence.
+                const summary = filterRowsPathSummary(card, cardSnapshot, normalizedQuery, activeFacets)
+                filteredRows = summary.rows
+                filteredEvidence = summary.evidenceRows
             } else {
                 const envEv = filterEnvelopeRows(cardSnapshot.evidenceRows, card, normalizedQuery, activeFacets, envelopeRows.sawEnvelope)
                 filteredEvidence = envEv.sawEnvelope
@@ -420,6 +369,11 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
     const rows = Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows : []
     if (!rows.length) {
         return Array.isArray(cardSnapshot.evidenceRows) ? { ...cardSnapshot, rows: [], evidenceRows: [] } : cardSnapshot
+    }
+    if (isRowsPathSummary(card, cardSnapshot, rows, rows.some(carriesEnvelope))) {
+        // rowsPath summary charts follow exactly the same rules as rowsPath summary tables.
+        const summary = filterRowsPathSummary(card, cardSnapshot, normalizedQuery, activeFacets)
+        return { ...cardSnapshot, rows: summary.rows, evidenceRows: summary.evidenceRows }
     }
     // Like the flat chart path, an envelope chart ignores active facets that neither its enclosing
     // rows nor their nested records carry, instead of dropping every bar.
@@ -463,6 +417,75 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
             rowMatchesFacets(row, applicableFacets)
     )
     return { ...cardSnapshot, rows: filteredRows, ...chartEvidence(card, cardSnapshot, normalizedQuery, activeFacets, filteredRows) }
+}
+
+// Harness rowsPath cards whose displayed rows are projected summary rows (not the nested records
+// themselves) backed by envelope evidence such as deal_details.
+function isRowsPathSummary(card, cardSnapshot, displayedRows, displayedHasEnvelope) {
+    return (
+        !card.aggregateSql &&
+        Boolean(card.rowsPath) &&
+        !displayedHasEnvelope &&
+        Array.isArray(cardSnapshot.evidenceRows) &&
+        extractAuthorizedRows(card, cardSnapshot).kind === 'envelope' &&
+        !sameRowSet(displayedRows, extractAuthorizedRows(card, { ...cardSnapshot, rows: [] }).rows)
+    )
+}
+
+// ONE shared rule set for rowsPath summary tables and charts.
+// Facets: only facets carried somewhere on this card apply (displayed summary rows, enclosing evidence
+// rows or nested records); unrelated facets are ignored. Facets carried by the evidence (enclosing
+// rows or nested records) narrow the evidence; facets carried only by the displayed summary rows
+// narrow the displayed rows only.
+// Search: when the search matches the displayed summary rows themselves, those rows select the
+// result and the evidence is narrowed only by facets (incidental nested matches never replace the
+// kept rows' supporting evidence). Otherwise a search that matches nested evidence keeps the
+// displayed summary rows allowed by the displayed facets and narrows the evidence by search + facets.
+// An empty filtered card never keeps inspectable evidence.
+function filterRowsPathSummary(card, cardSnapshot, normalizedQuery, activeFacets) {
+    const displayedRows = Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows : []
+    const evidence = cardSnapshot.evidenceRows
+    const isChart = card.kind !== 'table'
+    const visibleCols = visibleScalarKeys(card, displayedRows)
+    const matchesSearch = (row) =>
+        rowMatchesQuery(row, normalizedQuery, visibleCols) || (isChart && chartLabelMatchesQuery(card, row, normalizedQuery))
+    const displayedFacets = facetsPresentIn(displayedRows, activeFacets)
+    const evidenceRecords = evidence.filter(isPlainRecord)
+    const evidenceFacets = facetsPresentIn([...evidenceRecords, ...nestedEvidenceRecords(evidence)], activeFacets)
+    const displayedByFacets = displayedRows.filter((row) => rowMatchesFacets(row, displayedFacets))
+    const extraKeys = isChart ? chartDisplayedKeys(card) : []
+
+    const narrowEvidence = (query) => {
+        const envEv = filterEnvelopeRows(evidence, card, query, evidenceFacets, false, extraKeys)
+        if (envEv.sawEnvelope) return envEv.rows
+        const cols = [...new Set([...nestedVisibleKeys(evidence), ...extraKeys])]
+        const plainFacets = facetsPresentIn(evidenceRecords, evidenceFacets)
+        return evidence.filter(
+            (row) =>
+                isPlainRecord(row) &&
+                (rowMatchesQuery(row, query, cols) || (isChart && chartLabelMatchesQuery(card, row, query))) &&
+                rowMatchesFacets(row, plainFacets)
+        )
+    }
+    const evidenceCount = (rows) => extractAuthorizedRows(card, { ...cardSnapshot, rows: [], evidenceRows: rows }).rows.length
+    const facetEvidence = narrowEvidence('')
+    const evidenceExcluded = evidenceFacets.length > 0 && evidenceCount(facetEvidence) === 0
+
+    let filteredRows
+    let filteredEvidence
+    if (normalizedQuery && displayedRows.some(matchesSearch)) {
+        filteredRows = displayedByFacets.filter(matchesSearch)
+        filteredEvidence = facetEvidence
+        if (evidenceExcluded) filteredRows = []
+    } else if (normalizedQuery) {
+        filteredEvidence = narrowEvidence(normalizedQuery)
+        filteredRows = evidenceCount(filteredEvidence) > 0 ? displayedByFacets : []
+    } else {
+        filteredRows = evidenceExcluded ? [] : displayedByFacets
+        filteredEvidence = facetEvidence
+    }
+    if (filteredRows.length === 0) filteredEvidence = []
+    return { rows: filteredRows, evidenceRows: filteredEvidence }
 }
 
 // Supporting evidence of a filtered chart (for example the envelope behind a rowsPath chart) is
