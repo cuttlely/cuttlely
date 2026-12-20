@@ -170,8 +170,11 @@ function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets, keepOuter
         }
 
         if (!rowHasEnvelope) {
-            // Mixed tables: rows without nested records match on their own visible columns and facets.
-            if (rowMatchesQuery(row, normalizedQuery, outerCols) && rowMatchesFacets(row, tableFacets)) filteredOuter.push(row)
+            // Mixed tables: rows without nested records match on their own visible columns and, like flat
+            // tables, must satisfy every active facet exactly, even when no row of this table carries it
+            // (the facet options can come from another card). Charts keep ignoring unrelated facets.
+            const plainFacets = card?.kind === 'table' ? activeFacets : tableFacets
+            if (rowMatchesQuery(row, normalizedQuery, outerCols) && rowMatchesFacets(row, plainFacets)) filteredOuter.push(row)
         } else {
             if (rowMatchedCount > 0) {
                 filteredOuter.push(nextRow)

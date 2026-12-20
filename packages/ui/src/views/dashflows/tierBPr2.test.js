@@ -1732,7 +1732,7 @@ describe('Tier B PR 2 Architect r34 matrix (table | chart) x shape x filter stat
             'facet-on-nested': { table: [['Acct X'], null, ['Alpha'], ['Alpha']], chart: [['Acct X'], null, ['Alpha'], ['Alpha']] },
             'facet-on-both': { table: [['Acct X'], null, ['Alpha'], ['Alpha']], chart: [['Acct X'], null, ['Alpha'], ['Alpha']] },
             'unrelated-facet': {
-                table: [['Acct Z'], null, ['Acct Z'], ['Acct Z']],
+                table: [[], null, [], []],
                 chart: [['Acct X', 'Acct Z'], null, ['Alpha', 'Beta', 'Acct Z'], ['Alpha', 'Beta']]
             },
             'search-on-outer': { table: [['Acct X'], null, ['Alpha', 'Beta'], ['Alpha', 'Beta']], chart: [[], null, [], []] },
@@ -2061,4 +2061,25 @@ describe('Tier B PR 2 Architect r34 regressions (nested-only facets and summary 
             expect(names(extractAuthorizedRows(card, searched).rows)).toContain('Alpha')
         })
     }
+})
+
+describe('Tier B PR 2 seal-final-r35 regression (mixed-table plain rows under facets the table does not carry)', () => {
+    it('mixed tables drop plain rows that do not match an active facet, even when no row of the table carries it', () => {
+        const card = { id: 'c-mixed', kind: 'table', title: 'Accounts' }
+        const snap = {
+            rows: [
+                { account_name: 'Acct X', deal_details: [{ account_name: 'Alpha', amount: 1 }] },
+                { account_name: 'Unassigned', deal_details: null },
+                { account_name: 'Owned', account_owner: 'Owner A', deal_details: null }
+            ]
+        }
+        const state = { query: '', facets: { owner: 'Owner A' } }
+        expect(applyGlobalFilter(card, snap, state).rows.map((row) => row.account_name)).toEqual(['Owned'])
+        expect(countGlobalTableMatches([card], () => snap, state)).toEqual({ matchedRows: 1, totalRows: 3 })
+        // Flat tables behave the same way.
+        const flat = {
+            rows: [{ account_name: 'Alpha' }, { account_name: 'Unassigned' }, { account_name: 'Owned', account_owner: 'Owner A' }]
+        }
+        expect(applyGlobalFilter(card, flat, state).rows.map((row) => row.account_name)).toEqual(['Owned'])
+    })
 })
