@@ -2239,3 +2239,68 @@ describe('Tier B PR 2 r41 regressions (rowsPath projection visible-column search
         })
     })
 })
+
+describe('Tier B PR 2 r42 regressions (serialized nested lists and explicit columns in nested evidence search)', () => {
+    const inline = [
+        { account_name: 'Alpha', account_owner: 'Owner A', amount: 6 },
+        { account_name: 'Beta', account_owner: 'Owner B', amount: 4 }
+    ]
+
+    it.each([
+        ['table', 'table'],
+        ['chart', 'bar']
+    ])('%s rowsPath card backed by a serialized JSON nested list narrows its evidence like the array form', (_, kind) => {
+        const card = {
+            id: 'c',
+            kind,
+            rowsPath: 'risk_quarter_payload.inline_rows',
+            completePath: 'complete',
+            valueField: 'amount',
+            labelField: 'account_name'
+        }
+        for (const serialized of [false, true]) {
+            const snap = {
+                rows: inline,
+                evidenceRows: [{ complete: true, risk_quarter_payload: { inline_rows: serialized ? JSON.stringify(inline) : inline } }]
+            }
+            for (const state of [
+                { query: 'alpha', facets: {} },
+                { query: '', facets: { owner: 'Owner A' } }
+            ]) {
+                const filtered = applyGlobalFilter(card, snap, state)
+                expect(filtered.rows.map((row) => row.account_name)).toEqual(['Alpha'])
+                const kept = filtered.evidenceRows[0].risk_quarter_payload.inline_rows
+                const list = typeof kept === 'string' ? JSON.parse(kept) : kept
+                expect(list.map((row) => row.account_name)).toEqual(['Alpha'])
+                expect(typeof kept).toBe(serialized ? 'string' : 'object')
+                expect(sourceRecords(filtered).rows.map((row) => row.account_name)).toEqual(['Alpha'])
+                expect(extractAuthorizedRows(card, filtered).rows.map((row) => row.account_name)).toEqual(['Alpha'])
+            }
+        }
+    })
+
+    it.each([false, true])(
+        'rowsPath table with explicit columns searches nested evidence on those columns (serialized=%s)',
+        (serialized) => {
+            const nested = [
+                { account_name: 'Alpha', description: 'Routine review', status: 'Open' },
+                { account_name: 'Beta', description: 'Open support question', status: 'Closed' }
+            ]
+            const card = {
+                id: 't',
+                kind: 'table',
+                rowsPath: 'risk_quarter_payload.inline_rows',
+                completePath: 'complete',
+                columns: ['account_name', 'status']
+            }
+            const snap = {
+                rows: nested,
+                evidenceRows: [{ complete: true, risk_quarter_payload: { inline_rows: serialized ? JSON.stringify(nested) : nested } }]
+            }
+            const filtered = applyGlobalFilter(card, snap, { query: 'open', facets: {} })
+            expect(filtered.rows.map((row) => row.account_name)).toEqual(['Alpha'])
+            expect(sourceRecords(filtered).rows.map((row) => row.account_name)).toEqual(['Alpha'])
+            expect(extractAuthorizedRows(card, filtered).rows.map((row) => row.account_name)).toEqual(['Alpha'])
+        }
+    )
+})

@@ -49,6 +49,25 @@ function nestedVisibleKeys(rows) {
     return humanColumns(rows)
 }
 
+// Columns searched in nested envelope records. A table with explicit columns displays those columns
+// of its nested records, so its evidence search uses them (including columns past the 12th);
+// otherwise the nested records' own visible columns are searched.
+function nestedSearchKeys(card, rows, nestedColumns) {
+    if (card?.kind === 'table' && nestedColumns === true && Array.isArray(card.columns) && card.columns.length > 0) return card.columns
+    return nestedVisibleKeys(rows)
+}
+
+// A rowsPath card whose displayed rows are the nested envelope records themselves (not a summary or
+// projection) shows those records through its explicit columns, so nested evidence search uses them.
+function displaysNestedRecords(card, cardSnapshot, displayedRows) {
+    if (card?.kind !== 'table' || !card.rowsPath || card.aggregateSql) return false
+    if (!Array.isArray(card.columns) || card.columns.length === 0) return false
+    if (displayedRows.length === 0 || displayedRows.some(carriesEnvelope)) return false
+    if (!Array.isArray(cardSnapshot.evidenceRows) || !cardSnapshot.evidenceRows.some(carriesEnvelope)) return false
+    const nested = nestedEvidenceRecords(cardSnapshot.evidenceRows)
+    return displayedRows.every((row) => nested.some((entry) => JSON.stringify(entry) === JSON.stringify(row)))
+}
+
 function rowMatchesQuery(row, normalizedQuery, visibleKeys) {
     if (!normalizedQuery) return true
     const visible = Array.isArray(visibleKeys) && visibleKeys.length > 0
@@ -105,7 +124,15 @@ function parseObjectField(value) {
 // facet values satisfy the active facets it carries, even when none of its nested records match.
 // extraNestedKeys: fields the card displays from nested records beyond the 12 columns humanColumns
 // lists (for example a chart valueField past the 12th column), so nested search sees them too.
-function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets, keepOuterMatches = false, extraNestedKeys = []) {
+function filterEnvelopeRows(
+    rows,
+    card,
+    normalizedQuery,
+    activeFacets,
+    keepOuterMatches = false,
+    extraNestedKeys = [],
+    nestedColumns = false
+) {
     let sawEnvelope = false
     const filteredOuter = []
     const outerCols = visibleScalarKeys(card, rows)
@@ -143,7 +170,7 @@ function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets, keepOuter
             sawEnvelope = true
             nestedRecords.push(...parsed.list.filter(isPlainRecord))
             prepareNestedFacets()
-            const nestedCols = [...new Set([...nestedVisibleKeys(parsed.list), ...extraNestedKeys])]
+            const nestedCols = [...new Set([...nestedSearchKeys(card, parsed.list, nestedColumns), ...extraNestedKeys])]
             const kept = parsed.list.filter(
                 (entry) => isPlainRecord(entry) && rowMatchesQuery(entry, normalizedQuery, nestedCols) && nestedFacetsMatch(entry)
             )
@@ -158,20 +185,22 @@ function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets, keepOuter
             ['realized_churn_date_range_ranking_payload', 'events']
         ]) {
             const parsedObj = parseObjectField(row[objKey])
-            if (!parsedObj || !Array.isArray(parsedObj.obj[arrKey])) continue
+            const parsedList = parsedObj ? parseArrayField(parsedObj.obj[arrKey]) : null
+            if (!parsedList) continue
+            const nestedList = parsedList.list
             rowHasEnvelope = true
             sawEnvelope = true
-            nestedRecords.push(...parsedObj.obj[arrKey].filter(isPlainRecord))
+            nestedRecords.push(...nestedList.filter(isPlainRecord))
             prepareNestedFacets()
-            const nestedCols = [...new Set([...nestedVisibleKeys(parsedObj.obj[arrKey]), ...extraNestedKeys])]
-            const kept = parsedObj.obj[arrKey].filter(
+            const nestedCols = [...new Set([...nestedSearchKeys(card, nestedList, nestedColumns), ...extraNestedKeys])]
+            const kept = nestedList.filter(
                 (entry) => isPlainRecord(entry) && rowMatchesQuery(entry, normalizedQuery, nestedCols) && nestedFacetsMatch(entry)
             )
             rowMatchedCount += kept.length
-            const nextObj = { ...parsedObj.obj, [arrKey]: kept }
+            const nextObj = { ...parsedObj.obj, [arrKey]: parsedList.wasString ? JSON.stringify(kept) : kept }
             nextRow[objKey] = parsedObj.wasString ? JSON.stringify(nextObj) : nextObj
-            const facetKept = nestedFacetKept(parsedObj.obj[arrKey])
-            const facetObj = { ...parsedObj.obj, [arrKey]: facetKept }
+            const facetKept = nestedFacetKept(nestedList)
+            const facetObj = { ...parsedObj.obj, [arrKey]: parsedList.wasString ? JSON.stringify(facetKept) : facetKept }
             facetOnlyRow[objKey] = parsedObj.wasString ? JSON.stringify(facetObj) : facetObj
         }
 
@@ -299,7 +328,8 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
             }
         }
         const displayedRows = Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows : []
-        const envelopeRows = filterEnvelopeRows(displayedRows, card, normalizedQuery, activeFacets, true)
+        const nestedColumns = displaysNestedRecords(card, cardSnapshot, displayedRows)
+        const envelopeRows = filterEnvelopeRows(displayedRows, card, normalizedQuery, activeFacets, true, [], nestedColumns)
         const visibleCols = visibleScalarKeys(card, displayedRows)
         const displayedFacets = facetsPresentIn(displayedRows, activeFacets)
         let filteredRows = envelopeRows.sawEnvelope
@@ -361,7 +391,15 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
                 filteredRows = summary.rows
                 filteredEvidence = summary.evidenceRows
             } else {
-                const envEv = filterEnvelopeRows(cardSnapshot.evidenceRows, card, normalizedQuery, activeFacets, envelopeRows.sawEnvelope)
+                const envEv = filterEnvelopeRows(
+                    cardSnapshot.evidenceRows,
+                    card,
+                    normalizedQuery,
+                    activeFacets,
+                    envelopeRows.sawEnvelope,
+                    [],
+                    nestedColumns
+                )
                 filteredEvidence = envEv.sawEnvelope
                     ? envEv.rows
                     : cardSnapshot.evidenceRows.filter(
@@ -644,7 +682,8 @@ function nestedLists(row) {
         ['realized_churn_date_range_ranking_payload', 'events']
     ]) {
         const parsedObj = parseObjectField(row[objKey])
-        if (parsedObj && Array.isArray(parsedObj.obj[arrKey])) lists.push(parsedObj.obj[arrKey])
+        const parsedList = parsedObj ? parseArrayField(parsedObj.obj[arrKey]) : null
+        if (parsedList) lists.push(parsedList.list)
     }
     return lists
 }
@@ -713,8 +752,10 @@ function facetNarrowedCopy(row, activeFacets) {
         ['realized_churn_date_range_ranking_payload', 'events']
     ]) {
         const parsedObj = parseObjectField(row[objKey])
-        if (!parsedObj || !Array.isArray(parsedObj.obj[arrKey])) continue
-        const nextObj = { ...parsedObj.obj, [arrKey]: narrow(parsedObj.obj[arrKey]) }
+        const parsedList = parsedObj ? parseArrayField(parsedObj.obj[arrKey]) : null
+        if (!parsedList) continue
+        const narrowed = narrow(parsedList.list)
+        const nextObj = { ...parsedObj.obj, [arrKey]: parsedList.wasString ? JSON.stringify(narrowed) : narrowed }
         copy[objKey] = parsedObj.wasString ? JSON.stringify(nextObj) : nextObj
     }
     return copy
