@@ -495,6 +495,9 @@ export function extractAuthorizedRows(card, cardSnapshot) {
                   })()
                 : null
             if (!list) continue
+            // An empty nested list ([] or "[]", as from json_agg / coalesce) carries no records, so the
+            // row is treated like a plain row with deal_details: null.
+            if (list.length === 0) continue
             rowHasEnvelope = true
             for (const entry of list) if (isPlainRecord(entry)) unpacked.push(entry)
         }

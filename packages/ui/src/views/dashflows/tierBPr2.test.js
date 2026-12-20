@@ -1232,3 +1232,47 @@ describe('Tier B PR 2 Architect r26 regressions (search with owner facet, mixed-
         expect(alphaTabs.notes.map((entry) => entry.row.meeting_notes)).toEqual(['Alpha note'])
     })
 })
+
+describe('Tier B PR 2 Architect r27 regressions (empty nested lists, chart search facet narrowing)', () => {
+    it('mixed notes tables keep plain rows whose nested list is empty ([] or "[]") in account evidence tabs', () => {
+        const notesCard = { id: 'c-notes', kind: 'table', title: 'Meeting notes' }
+        const alpha = {
+            account_id: '001000000000001AAA',
+            account_name: 'Alpha',
+            deal_details: [{ account_id: '001000000000001AAA', account_name: 'Alpha', meeting_notes: 'Alpha note' }]
+        }
+        for (const empty of [[], '[]']) {
+            const mixed = {
+                rows: [alpha, { account_id: '001000000000002AAA', account_name: 'Beta', meeting_notes: 'Beta note', deal_details: empty }]
+            }
+            const extracted = extractAuthorizedRows(notesCard, mixed)
+            expect(extracted.rows.map((row) => row.account_name)).toEqual(['Alpha', 'Beta'])
+            const dashboard = { definition: { cards: [notesCard] }, snapshot: { cards: [{ cardId: 'c-notes', ...mixed }] } }
+            const betaTabs = collectAccountTabs({ account_id: '001000000000002AAA', account_name: 'Beta' }, dashboard)
+            expect(betaTabs.notes.map((entry) => entry.row.meeting_notes)).toEqual(['Beta note'])
+        }
+    })
+
+    it('envelope-backed charts keep only facet-matching nested records when a label search keeps the bar', () => {
+        const chart = { id: 'c-bar', kind: 'bar', labelField: 'account_name', valueField: 'total' }
+        const snap = {
+            rows: [
+                {
+                    account_name: 'Alpha',
+                    total: 10,
+                    deal_details: [
+                        { deal: 'A1', account_owner: 'Owner A' },
+                        { deal: 'A2', account_owner: 'Owner B' }
+                    ]
+                },
+                { account_name: 'Beta', total: 5, deal_details: [{ deal: 'B1', account_owner: 'Owner B' }] }
+            ]
+        }
+        const ownerOnly = applyGlobalFilter(chart, snap, { query: '', facets: { owner: 'Owner A' } })
+        expect(ownerOnly.rows).toEqual([{ ...snap.rows[0], deal_details: [{ deal: 'A1', account_owner: 'Owner A' }] }])
+        const searched = applyGlobalFilter(chart, snap, { query: 'alpha', facets: { owner: 'Owner A' } })
+        expect(searched.rows).toEqual([{ ...snap.rows[0], deal_details: [{ deal: 'A1', account_owner: 'Owner A' }] }])
+        // A bar whose nested records all fail the active facet stays hidden even when its label matches.
+        expect(applyGlobalFilter(chart, snap, { query: 'beta', facets: { owner: 'Owner A' } }).rows).toEqual([])
+    })
+})

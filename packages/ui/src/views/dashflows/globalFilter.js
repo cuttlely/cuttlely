@@ -434,7 +434,7 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
                 (rowMatchesQuery(row, normalizedQuery, outerCols) || chartLabelMatchesQuery(card, row, normalizedQuery)) &&
                 rowMatchesFacets(row, facetsPresentIn([row], activeFacets))
             if (outerMatch && outerEnvelopeFacetsOk(row, activeFacets, facetsPresentIn(tableFacetRows(rows), activeFacets)))
-                result.push(row)
+                result.push(facetNarrowedCopy(row, activeFacets))
         }
         return { ...cardSnapshot, rows: result }
     }
@@ -545,4 +545,29 @@ function tableFacetRows(rows) {
         for (const list of nestedLists(row)) out.push(...list.filter(isPlainRecord))
     }
     return out
+}
+
+// Copy of an envelope chart row whose nested records are narrowed to those satisfying the active
+// facets, matching the table path, so a label search never brings back facet-excluded records.
+function facetNarrowedCopy(row, activeFacets) {
+    const copy = { ...row }
+    const narrow = (list) => {
+        const records = list.filter(isPlainRecord)
+        const facets = facetsPresentIn(records, activeFacets)
+        return list.filter((entry) => isPlainRecord(entry) && rowMatchesFacets(entry, facets))
+    }
+    for (const key of ['deal_details', 'inline_rows']) {
+        const parsed = parseArrayField(row[key])
+        if (parsed) copy[key] = parsed.wasString ? JSON.stringify(narrow(parsed.list)) : narrow(parsed.list)
+    }
+    for (const [objKey, arrKey] of [
+        ['risk_quarter_payload', 'inline_rows'],
+        ['realized_churn_date_range_ranking_payload', 'events']
+    ]) {
+        const parsedObj = parseObjectField(row[objKey])
+        if (!parsedObj || !Array.isArray(parsedObj.obj[arrKey])) continue
+        const nextObj = { ...parsedObj.obj, [arrKey]: narrow(parsedObj.obj[arrKey]) }
+        copy[objKey] = parsedObj.wasString ? JSON.stringify(nextObj) : nextObj
+    }
+    return copy
 }
