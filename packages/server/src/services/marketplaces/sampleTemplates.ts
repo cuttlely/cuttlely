@@ -102,6 +102,16 @@ const splitInputs = (nodeId: string, spec: TemplateNodeSpec | undefined) => {
     return { inputAnchors, inputParams, defaults }
 }
 
+const mergeInputParams = (existing: unknown, canonical: Array<Record<string, unknown>>) => {
+    if (!Array.isArray(existing)) return canonical
+    const seen = new Set(
+        existing
+            .map((item) => (item && typeof item === 'object' ? (item as { name?: unknown }).name : undefined))
+            .filter((name): name is string => typeof name === 'string' && name.length > 0)
+    )
+    return [...existing, ...canonical.filter((item) => typeof item.name !== 'string' || !seen.has(item.name))]
+}
+
 const classList = (value: unknown) => (Array.isArray(value) ? value.map((item) => String(item || '')).filter(Boolean) : [])
 
 // Same ids as the canvas initNode: base classes joined with "|", no spaces.
@@ -246,7 +256,7 @@ export const normalizeTemplateFlow = (flowData: string, nodeByName?: (name: stri
         const savedInputs =
             data.inputs && typeof data.inputs === 'object' && !Array.isArray(data.inputs) ? (data.inputs as Record<string, unknown>) : {}
         if (!Array.isArray(data.inputAnchors)) data.inputAnchors = split.inputAnchors
-        if (!Array.isArray(data.inputParams)) data.inputParams = split.inputParams
+        data.inputParams = mergeInputParams(data.inputParams, split.inputParams)
         if (!Array.isArray(data.outputAnchors)) {
             data.outputAnchors = outputAnchorsFor(String(node.id || data.id || 'node'), data as { name?: string }, spec)
         }
