@@ -416,7 +416,10 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
     // Non-metric charts: filter recognized envelopes or visible chart rows
     const rows = Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows : []
     if (!rows.length) return cardSnapshot
-    const envelopeRows = filterEnvelopeRows(rows, card, normalizedQuery, activeFacets)
+    // Like the flat chart path, an envelope chart ignores active facets that neither its enclosing
+    // rows nor their nested records carry, instead of dropping every bar.
+    const chartFacets = facetsPresentIn(tableFacetRows(rows), activeFacets)
+    const envelopeRows = filterEnvelopeRows(rows, card, normalizedQuery, chartFacets)
     if (envelopeRows.sawEnvelope) {
         // Keep chart rows whose own displayed label or visible fields match the search (and whose own
         // facet values match), even when none of their nested records contain the search text.
@@ -432,13 +435,12 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
             }
             if (!carriesEnvelope(row)) continue
             const outerMatch =
-                (normalizedQuery || facetsPresentIn([row], activeFacets).length > 0) &&
+                (normalizedQuery || facetsPresentIn([row], chartFacets).length > 0) &&
                 (rowMatchesQuery(row, normalizedQuery, outerCols) || chartLabelMatchesQuery(card, row, normalizedQuery)) &&
-                rowMatchesFacets(row, facetsPresentIn([row], activeFacets))
-            if (outerMatch && outerEnvelopeFacetsOk(row, activeFacets, facetsPresentIn(tableFacetRows(rows), activeFacets)))
-                result.push(facetNarrowedCopy(row, activeFacets))
+                rowMatchesFacets(row, facetsPresentIn([row], chartFacets))
+            if (outerMatch && outerEnvelopeFacetsOk(row, chartFacets, chartFacets)) result.push(facetNarrowedCopy(row, activeFacets))
         }
-        return { ...cardSnapshot, rows: result, ...chartEvidence(card, cardSnapshot, normalizedQuery, activeFacets, result) }
+        return { ...cardSnapshot, rows: result, ...chartEvidence(card, cardSnapshot, normalizedQuery, chartFacets, result) }
     }
 
     const visibleCols = visibleScalarKeys(card, rows)
@@ -463,6 +465,8 @@ function chartEvidence(card, cardSnapshot, normalizedQuery, activeFacets, filter
     const evidence = cardSnapshot.evidenceRows
     // Calculated charts keep the complete inputs behind each retained bar or group.
     if (card.aggregateSql) return { evidenceRows: measureInputRows(cardSnapshot, filteredRows) }
+    // An empty filtered chart never keeps inspectable evidence.
+    if (filteredRows.length === 0) return { evidenceRows: [] }
     const envEv = filterEnvelopeRows(evidence, card, normalizedQuery, activeFacets, false, chartDisplayedKeys(card))
     if (!envEv.sawEnvelope) {
         return {

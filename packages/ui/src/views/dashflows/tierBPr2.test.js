@@ -1374,3 +1374,85 @@ describe('Tier B PR 2 Architect r30 regression (chart value past the 12th column
         expect(sourceRecords(labelled).rows.map((row) => row.account_name)).toEqual(['Alpha'])
     })
 })
+
+describe('Tier B PR 2 Architect r31 regressions (unrelated facets and empty chart evidence)', () => {
+    it('envelope-backed charts ignore an active facet that neither the enclosing rows nor nested records carry', () => {
+        const deals = [
+            { account_name: 'Alpha', region: 'EMEA', amount: 6 },
+            { account_name: 'Beta', region: 'APAC', amount: 4 }
+        ]
+        const card = { id: 'bar2', kind: 'bar', labelField: 'region', valueField: 'total' }
+        const snap = {
+            rows: [{ region: 'EMEA', total: 10, deal_details: deals }],
+            evidenceRows: [{ region: 'EMEA', total: 10, deal_details: deals }]
+        }
+        const filtered = applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Owner A' } })
+        expect(filtered.rows).toEqual(snap.rows)
+        expect(filtered.evidenceRows).toEqual(snap.evidenceRows)
+        const flat = {
+            rows: [
+                { region: 'EMEA', total: 10 },
+                { region: 'APAC', total: 4 }
+            ]
+        }
+        expect(applyGlobalFilter(card, flat, { query: '', facets: { owner: 'Owner A' } }).rows).toEqual(flat.rows)
+        // A mixed chart keeps its envelope rows alongside plain rows under the unrelated facet.
+        const mixed = {
+            rows: [
+                { region: 'EMEA', total: 10, deal_details: deals },
+                { region: 'APAC', total: 4 }
+            ]
+        }
+        expect(applyGlobalFilter(card, mixed, { query: '', facets: { owner: 'Owner A' } }).rows).toEqual(mixed.rows)
+        // Facets the nested records do carry still narrow the chart.
+        const owned = {
+            rows: [
+                {
+                    region: 'EMEA',
+                    total: 10,
+                    deal_details: [
+                        { account_name: 'Alpha', account_owner: 'Owner A' },
+                        { account_name: 'Beta', account_owner: 'Owner B' }
+                    ]
+                },
+                { region: 'APAC', total: 4, deal_details: [{ account_name: 'Gamma', account_owner: 'Owner B' }] }
+            ]
+        }
+        expect(applyGlobalFilter(card, owned, { query: '', facets: { owner: 'Owner A' } }).rows).toEqual([
+            { ...owned.rows[0], deal_details: [{ account_name: 'Alpha', account_owner: 'Owner A' }] }
+        ])
+    })
+
+    it('an empty filtered rowsPath chart keeps no inspectable evidence', () => {
+        const inline = [
+            { account_name: 'Alpha', account_owner: 'Owner A', amount: 6 },
+            { account_name: 'Beta', account_owner: 'Owner B', amount: 4 }
+        ]
+        const card = {
+            id: 'bar',
+            kind: 'bar',
+            rowsPath: 'risk_quarter_payload.inline_rows',
+            valueField: 'amount',
+            labelField: 'account_name'
+        }
+        const snap = { rows: inline, evidenceRows: [{ complete: true, risk_quarter_payload: { inline_rows: inline } }] }
+        const searched = applyGlobalFilter(card, snap, { query: 'Owner A', facets: {} })
+        expect(searched.rows).toEqual([])
+        expect(searched.evidenceRows).toEqual([])
+        expect(sourceRecords(searched).rows).toEqual([])
+        expect(extractAuthorizedRows(card, searched).rows).toEqual([])
+        // Matching searches and owner facets still keep the bar with its evidence.
+        const alpha = applyGlobalFilter(card, snap, { query: 'alpha', facets: {} })
+        expect(alpha.rows.map((row) => row.account_name)).toEqual(['Alpha'])
+        expect(sourceRecords(alpha).rows.map((row) => row.account_name)).toEqual(['Alpha'])
+        // A non-rowsPath envelope chart emptied by the filter also keeps no evidence.
+        const region = { id: 'bar2', kind: 'bar', labelField: 'region', valueField: 'total' }
+        const regionSnap = {
+            rows: [{ region: 'EMEA', total: 10, deal_details: [{ account_name: 'Alpha', amount: 6 }] }],
+            evidenceRows: [{ account_owner: 'Owner A', x: 1 }]
+        }
+        const emptied = applyGlobalFilter(region, regionSnap, { query: 'zzz-no-match', facets: {} })
+        expect(emptied.rows).toEqual([])
+        expect(emptied.evidenceRows).toEqual([])
+    })
+})
