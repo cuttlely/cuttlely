@@ -1899,3 +1899,22 @@
     text-decoration: underline;
     padding: 5px;
 }
+
+.df-record-prose-block {
+    margin: 10px 0 12px;
+}
+.df-record-prose-label {
+    display: block;
+    color: #97acca;
+    font-size: 11px;
+}
+.df-record-prose {
+    max-width: 72ch;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    margin: 4px 0 12px;
+}
+.df-account-facts strong {
+    overflow-wrap: anywhere;
+}

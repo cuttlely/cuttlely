@@ -5,7 +5,7 @@ import { measureInputRows } from './cachedViews'
 import AccountReport, { accountIdentity } from './AccountReport'
 import AccountBrief from './AccountBrief'
 import SourceTable from './SourceTable'
-import { displayValue, withUnits, fieldLabel, formatValue, reportTable, sourceRecords } from './presentation'
+import { withUnits, formatValue, reportTable, selectedRecordFields, sourceRecords } from './presentation'
 
 export default function EvidencePanel({ evidence, harness, canRun, publicToken, onClose }) {
     const { snapshot: stored } = evidence
@@ -13,9 +13,7 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
     const report = useMemo(() => reportTable(card, stored), [card, stored])
     const snapshot = report ? { ...stored, rows: report.rows } : stored
     const initial = evidence.row === undefined ? null : snapshot.rows[evidence.row]
-    const [selected, setSelected] = useState(
-        initial && (accountIdentity(initial) || (report && initial.account_name?.trim?.())) ? initial : null
-    )
+    const [selected, setSelected] = useState(initial && typeof initial === 'object' ? initial : null)
     const [search, setSearch] = useState('')
     const [risk, setRisk] = useState('All risks')
     const selectedPanel = useRef(null)
@@ -183,6 +181,7 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                         <SourceTable
                             card={card}
                             detail
+                            selectAnyRow
                             rows={visible}
                             paginate
                             pageSize={100}
@@ -204,74 +203,74 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                     </Alert>
                 )}
             </section>
-            {selected && (
-                <section ref={selectedPanel} className='df-evidence-section df-selected-account'>
-                    <div className='df-evidence-section-heading'>
-                        <h3>{selected.account_name || 'Account name not provided'}</h3>
-                        <Button onClick={() => setSelected(null)}>Clear selection</Button>
-                    </div>
-                    <div className='df-account-facts'>
-                        {[
-                            'opportunity_name',
-                            'renewal_date',
-                            'close_date',
-                            'renewal_acv',
-                            'deal_acv',
-                            'current_account_acv',
-                            'risk_radar',
-                            'recorded_risk',
-                            'risk_signal_scope'
-                        ]
-                            .filter((k) => selected[k] != null)
-                            .map((key) => (
-                                <div key={key}>
-                                    <span>{fieldLabel(key)}</span>
-                                    <strong>{displayValue(selected[key], key, card, true, selected)}</strong>
+            {selected &&
+                (() => {
+                    const detailModel = selectedRecordFields(selected, card)
+                    const hasAccountForBrief = Boolean(
+                        accountIdentity(selected) || (typeof selected.account_name === 'string' && selected.account_name.trim())
+                    )
+                    return (
+                        <section ref={selectedPanel} className='df-evidence-section df-selected-account'>
+                            <div className='df-evidence-section-heading'>
+                                <h3>{detailModel.title}</h3>
+                                <Button onClick={() => setSelected(null)}>Clear selection</Button>
+                            </div>
+                            {detailModel.facts.length > 0 && (
+                                <div className='df-account-facts'>
+                                    {detailModel.facts.map(({ key, label, value }) => (
+                                        <div key={key}>
+                                            <span>{label}</span>
+                                            <strong>{value}</strong>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                            {detailModel.prose.map(({ key, label, value }) => (
+                                <div className='df-record-prose-block' key={key}>
+                                    <span className='df-record-prose-label'>{label}</span>
+                                    <p className='df-record-prose'>{value}</p>
                                 </div>
                             ))}
-                    </div>
-                    {(selected.risk_drivers || selected.recorded_risk_drivers) && (
-                        <p className='df-risk-context'>{selected.risk_drivers || selected.recorded_risk_drivers}</p>
-                    )}
-                    {!publicToken && (
-                        <AccountBrief
-                            key={'brief-' + (selected.account_id || selected.account_name)}
-                            selected={selected}
-                            rows={pointSelected && (report || details.rows.includes(initial)) ? details.rows : records.rows}
-                            fetchedAt={snapshot.fetchedAt}
-                            title={card.title}
-                        />
-                    )}
-                    {(selected.account_id || selected.opportunity_id) && (
-                        <details>
-                            <summary>Record identifiers</summary>
-                            <dl>
-                                {selected.account_id && (
-                                    <>
-                                        <dt>Account ID</dt>
-                                        <dd>{selected.account_id}</dd>
-                                    </>
-                                )}
-                                {selected.opportunity_id && (
-                                    <>
-                                        <dt>Opportunity ID</dt>
-                                        <dd>{selected.opportunity_id}</dd>
-                                    </>
-                                )}
-                            </dl>
-                        </details>
-                    )}
-                    {accountIdentity(selected) && (
-                        <AccountReport
-                            key={selected.account_id}
-                            row={selected}
-                            harness={harness}
-                            canRun={canRun}
-                            publicToken={publicToken}
-                        />
-                    )}
-                </section>
-            )}
+                            {!publicToken && hasAccountForBrief && (
+                                <AccountBrief
+                                    key={'brief-' + (selected.account_id || selected.account_name)}
+                                    selected={selected}
+                                    rows={pointSelected && (report || details.rows.includes(initial)) ? details.rows : records.rows}
+                                    fetchedAt={snapshot.fetchedAt}
+                                    title={card.title}
+                                />
+                            )}
+                            {(selected.account_id || selected.opportunity_id) && (
+                                <details>
+                                    <summary>Record identifiers</summary>
+                                    <dl>
+                                        {selected.account_id && (
+                                            <>
+                                                <dt>Account ID</dt>
+                                                <dd>{selected.account_id}</dd>
+                                            </>
+                                        )}
+                                        {selected.opportunity_id && (
+                                            <>
+                                                <dt>Opportunity ID</dt>
+                                                <dd>{selected.opportunity_id}</dd>
+                                            </>
+                                        )}
+                                    </dl>
+                                </details>
+                            )}
+                            {accountIdentity(selected) && (
+                                <AccountReport
+                                    key={selected.account_id}
+                                    row={selected}
+                                    harness={harness}
+                                    canRun={canRun}
+                                    publicToken={publicToken}
+                                />
+                            )}
+                        </section>
+                    )
+                })()}
             <details className='df-technical-evidence'>
                 <summary>Source verification & exact data</summary>
                 <Alert severity='info'>

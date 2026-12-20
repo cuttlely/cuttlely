@@ -1134,7 +1134,7 @@ async function runTurnBody(
         const admittedReceipts = context.checkRole && !context.replay && context.managedUploadReceipts?.length
         const hasUploadActor = Boolean(managedUploadActor(context.moduleOptions.flowOptions?.nestedFlowCaller))
         const hasRawUploads = Boolean((context.managedUploadReceipts?.length || 0) > 0 || parseUploadStubs(input).length > 0)
-        if (hasRawUploads && !hasUploadActor) {
+        if (nativeSpecialists && hasRawUploads && !hasUploadActor) {
             throw new HarnessError('forbidden', 'Managed files need a signed-in user or a specific admitted API key.', 403)
         }
         const needsManagedUploads =

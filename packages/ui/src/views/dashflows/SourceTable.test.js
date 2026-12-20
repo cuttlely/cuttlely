@@ -124,3 +124,35 @@ describe('SourceTable readability, grain, banners, and compact columns', () => {
         expect(screen.getAllByRole('columnheader')).toHaveLength(8)
     })
 })
+
+describe('SourceTable Item 5B click separation and selectAnyRow', () => {
+    it('keeps prose expand separate from onAccount inspect links and passes original row index', () => {
+        const onAccount = jest.fn()
+        const longNote = 'Detailed quarterly review note describing onboarding milestones and renewal follow-up steps for this account.'
+        render(
+            createElement(SourceTable, {
+                rows: [{ account_name: 'Synthetic Corp', meeting_notes: longNote }],
+                card: { kind: 'table', title: 'Notes' },
+                onAccount
+            })
+        )
+        const proseBtn = screen.getByRole('button', { name: longNote })
+        fireEvent.click(proseBtn)
+        expect(proseBtn.getAttribute('aria-expanded')).toBe('true')
+        expect(onAccount).not.toHaveBeenCalled()
+
+        fireEvent.click(screen.getByRole('button', { name: /Inspect Account Synthetic Corp/i }))
+        expect(onAccount).toHaveBeenCalledWith({ account_name: 'Synthetic Corp', meeting_notes: longNote }, 0)
+    })
+
+    it('makes generic detail rows selectable only when selectAnyRow is true', () => {
+        const onAccount = jest.fn()
+        const rows = [{ status: 'Open', notes: 'Full meeting note text' }]
+        const { rerender } = render(createElement(SourceTable, { rows, detail: true, onAccount }))
+        expect(screen.queryByRole('button', { name: /Open/i })).toBeNull()
+
+        rerender(createElement(SourceTable, { rows, detail: true, selectAnyRow: true, onAccount }))
+        fireEvent.click(screen.getByRole('button', { name: /Open/i }))
+        expect(onAccount).toHaveBeenCalledWith(rows[0], 0)
+    })
+})

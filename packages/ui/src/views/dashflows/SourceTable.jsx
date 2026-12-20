@@ -56,6 +56,7 @@ export default function SourceTable({
     selection,
     isReport = false,
     detail = false,
+    selectAnyRow = false,
     limit,
     pageSize,
     pageSizeOptions = DEFAULT_PAGE_SIZES,
@@ -168,7 +169,9 @@ export default function SourceTable({
                                         onAccount &&
                                         key === 'account_name' &&
                                         (accountIdentity(row) || (allowName && row.account_name?.trim?.()))
-                                    const prose = !isPrimaryLink && !isAccountLink && isProseCell(key, row[key])
+                                    const isDetailRowLink =
+                                        detail && selectAnyRow && onAccount && !isAccountLink && key === visibleColumns[0]
+                                    const prose = !detail && !isPrimaryLink && !isAccountLink && isProseCell(key, row[key])
                                     return (
                                         <td
                                             key={key}
@@ -196,12 +199,20 @@ export default function SourceTable({
                                                 <button type='button' className='df-account-link' onClick={() => onAccount(row, index)}>
                                                     {formatValue(row[key], key)} <IconArrowUpRight aria-hidden='true' size={14} />
                                                 </button>
+                                            ) : isDetailRowLink ? (
+                                                <button type='button' className='df-account-link' onClick={() => onAccount(row, index)}>
+                                                    {tableValue(row[key], key, card, detail, row)}{' '}
+                                                    <IconArrowUpRight aria-hidden='true' size={14} />
+                                                </button>
                                             ) : prose ? (
                                                 <button
                                                     type='button'
                                                     className={expanded ? 'df-cell-prose df-cell-expanded' : 'df-cell-prose'}
                                                     aria-expanded={expanded}
-                                                    onClick={() => toggleExpanded(cellKey)}
+                                                    onClick={(e) => {
+                                                        e.stopPropagation()
+                                                        toggleExpanded(cellKey)
+                                                    }}
                                                 >
                                                     {tableValue(row[key], key, card, detail, row)}
                                                 </button>
@@ -259,6 +270,7 @@ SourceTable.propTypes = {
     selection: PropTypes.object,
     isReport: PropTypes.bool,
     detail: PropTypes.bool,
+    selectAnyRow: PropTypes.bool,
     paginate: PropTypes.bool,
     limit: PropTypes.number,
     pageSize: PropTypes.number,
