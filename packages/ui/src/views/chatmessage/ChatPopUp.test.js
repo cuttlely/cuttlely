@@ -43,8 +43,9 @@ jest.mock('@/api/chatmessage', () => ({
 }))
 jest.mock('@/hooks/useConfirm', () => () => ({ confirm: () => Promise.resolve(true) }))
 jest.mock('@/utils/useNotifier', () => () => {})
+const mockDispatch = jest.fn()
 jest.mock('react-redux', () => ({
-    useDispatch: () => () => {},
+    useDispatch: () => mockDispatch,
     useSelector: () => ({})
 }))
 jest.mock('@/store/context/ReactFlowContext', () => {
@@ -58,9 +59,55 @@ import { createRoot } from 'react-dom/client'
 import { ThemeProvider, createTheme } from '@mui/material/styles'
 
 import chatmessageApi from '@/api/chatmessage'
+import { closeSnackbar } from '@/store/actions'
 import ChatPopUp from './ChatPopUp'
 
 const FLOW = 'ZZ-TEST-flow'
+
+test('The new-session snackbar dismiss button has an accessible name and closes its own snackbar', async () => {
+    jest.useFakeTimers()
+    mockDispatch.mockClear()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    await act(async () => {
+        root.render(createElement(ThemeProvider, { theme: createTheme() }, createElement(ChatPopUp, { chatflowid: FLOW })))
+    })
+    await act(async () => {
+        container.querySelector('[aria-label="chat"]').click()
+    })
+    await act(async () => {
+        container.querySelector('[aria-label="Start a new session"]').click()
+    })
+    await act(async () => {
+        jest.runAllTimers()
+    })
+
+    const enqueue = mockDispatch.mock.calls.map((call) => call[0]).find((action) => action && action.notification)
+    const { key, action } = enqueue.notification.options
+
+    // Render the snackbar's action the way the snackbar host does.
+    const actionContainer = document.createElement('div')
+    document.body.appendChild(actionContainer)
+    const actionRoot = createRoot(actionContainer)
+    await act(async () => {
+        actionRoot.render(createElement(ThemeProvider, { theme: createTheme() }, action(key)))
+    })
+    const dismiss = actionContainer.querySelector('button[aria-label="Dismiss notification"]')
+    expect(dismiss).not.toBeNull()
+
+    mockDispatch.mockClear()
+    await act(async () => {
+        dismiss.click()
+    })
+    expect(mockDispatch).toHaveBeenCalledTimes(1)
+    expect(mockDispatch).toHaveBeenCalledWith(closeSnackbar(key))
+
+    act(() => actionRoot.unmount())
+    act(() => root.unmount())
+    jest.useRealTimers()
+})
 
 test('Start a new session clears the popup chat, drops the saved chatId and deletes nothing', async () => {
     jest.useFakeTimers()
