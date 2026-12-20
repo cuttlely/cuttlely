@@ -253,3 +253,22 @@ test('briefStyle, grain, and priorityColumns validate against CLI schema and val
     badPriority.cards[0].priorityColumns = ['missing_col']
     assert.ok(validate(badPriority).some((issue) => issue.path.endsWith('.priorityColumns')))
 })
+
+test('briefStyle, grain, and priorityColumns validate against CLI schema and validator', async () => {
+    const diskSchema = JSON.parse(await readFile(new URL('../schemas/dashflow.schema.json', import.meta.url), 'utf8'))
+    assert.deepEqual(diskSchema, schema)
+    const tableDef = structuredClone(definition)
+    tableDef.briefStyle = 'dark'
+    tableDef.cards[0] = {
+        ...tableDef.cards[0],
+        kind: 'table',
+        columns: ['region', 'amount'],
+        grain: 'accounts',
+        priorityColumns: ['region']
+    }
+    assert.deepEqual(validate(tableDef), [])
+    assert.ok(validate({ ...tableDef, briefStyle: 'invalid' }).length > 0)
+    const badPriority = structuredClone(tableDef)
+    badPriority.cards[0].priorityColumns = ['missing_col']
+    assert.ok(validate(badPriority).some((issue) => issue.path.endsWith('.priorityColumns')))
+})
