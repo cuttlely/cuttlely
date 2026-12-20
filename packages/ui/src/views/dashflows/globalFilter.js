@@ -103,7 +103,9 @@ function parseObjectField(value) {
 
 // keepOuterMatches: also keep an outer row whose own visible columns match the search, or whose own
 // facet values satisfy the active facets it carries, even when none of its nested records match.
-function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets, keepOuterMatches = false) {
+// extraNestedKeys: fields the card displays from nested records beyond the 12 columns humanColumns
+// lists (for example a chart valueField past the 12th column), so nested search sees them too.
+function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets, keepOuterMatches = false, extraNestedKeys = []) {
     let sawEnvelope = false
     const filteredOuter = []
     const outerCols = visibleScalarKeys(card, rows)
@@ -136,7 +138,7 @@ function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets, keepOuter
             rowHasEnvelope = true
             sawEnvelope = true
             nestedRecords.push(...parsed.list.filter(isPlainRecord))
-            const nestedCols = nestedVisibleKeys(parsed.list)
+            const nestedCols = [...new Set([...nestedVisibleKeys(parsed.list), ...extraNestedKeys])]
             const kept = parsed.list.filter(
                 (entry) => isPlainRecord(entry) && rowMatchesQuery(entry, normalizedQuery, nestedCols) && nestedFacetsMatch(entry)
             )
@@ -155,7 +157,7 @@ function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets, keepOuter
             rowHasEnvelope = true
             sawEnvelope = true
             nestedRecords.push(...parsedObj.obj[arrKey].filter(isPlainRecord))
-            const nestedCols = nestedVisibleKeys(parsedObj.obj[arrKey])
+            const nestedCols = [...new Set([...nestedVisibleKeys(parsedObj.obj[arrKey]), ...extraNestedKeys])]
             const kept = parsedObj.obj[arrKey].filter(
                 (entry) => isPlainRecord(entry) && rowMatchesQuery(entry, normalizedQuery, nestedCols) && nestedFacetsMatch(entry)
             )
@@ -461,7 +463,7 @@ function chartEvidence(card, cardSnapshot, normalizedQuery, activeFacets, filter
     const evidence = cardSnapshot.evidenceRows
     // Calculated charts keep the complete inputs behind each retained bar or group.
     if (card.aggregateSql) return { evidenceRows: measureInputRows(cardSnapshot, filteredRows) }
-    const envEv = filterEnvelopeRows(evidence, card, normalizedQuery, activeFacets)
+    const envEv = filterEnvelopeRows(evidence, card, normalizedQuery, activeFacets, false, chartDisplayedKeys(card))
     if (!envEv.sawEnvelope) {
         return {
             evidenceRows: evidence.filter(
@@ -481,7 +483,7 @@ function chartEvidence(card, cardSnapshot, normalizedQuery, activeFacets, filter
                 chartLabelMatchesQuery(card, row, normalizedQuery)
         )
         if (nested.length === 0 && displayedMatched) {
-            const facetOnly = filterEnvelopeRows(evidence, card, '', activeFacets)
+            const facetOnly = filterEnvelopeRows(evidence, card, '', activeFacets, false, chartDisplayedKeys(card))
             return { evidenceRows: facetOnly.sawEnvelope ? facetOnly.rows : evidence }
         }
     }
@@ -605,4 +607,11 @@ function facetNarrowedCopy(row, activeFacets) {
         copy[objKey] = parsedObj.wasString ? JSON.stringify(nextObj) : nextObj
     }
     return copy
+}
+
+// Fields a chart displays from its rows: label, series, value and any explicit columns.
+function chartDisplayedKeys(card) {
+    return [card?.labelField, card?.seriesField, card?.valueField, ...(Array.isArray(card?.columns) ? card.columns : [])].filter(
+        (key) => typeof key === 'string' && key
+    )
 }

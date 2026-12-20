@@ -1337,3 +1337,40 @@ describe('Tier B PR 2 seal-final-r29 regression (calculated chart evidence)', ()
         ])
     })
 })
+
+describe('Tier B PR 2 Architect r30 regression (chart value past the 12th column)', () => {
+    it('rowsPath charts narrow evidence when the search matches a displayed value beyond the first 12 columns', () => {
+        const mk = (name, amount) => ({
+            f01: 'a',
+            f02: 'b',
+            f03: 'c',
+            f04: 'd',
+            f05: 'e',
+            f06: 'f',
+            f07: 'g',
+            f08: 'h',
+            f09: 'i',
+            f10: 'j',
+            f11: 'k',
+            account_name: name,
+            amount
+        })
+        const inline = [mk('Alpha', 6000), mk('Beta', 4000)]
+        expect(Object.keys(inline[0]).indexOf('amount')).toBe(12)
+        const card = {
+            id: 'bar',
+            kind: 'bar',
+            rowsPath: 'risk_quarter_payload.inline_rows',
+            valueField: 'amount',
+            labelField: 'account_name'
+        }
+        const snap = { rows: inline, evidenceRows: [{ complete: true, risk_quarter_payload: { inline_rows: inline } }] }
+        const filtered = applyGlobalFilter(card, snap, { query: '6000', facets: {} })
+        expect(filtered.rows.map((row) => row.account_name)).toEqual(['Alpha'])
+        expect(filtered.evidenceRows[0].risk_quarter_payload.inline_rows.map((row) => row.account_name)).toEqual(['Alpha'])
+        expect(sourceRecords(filtered).rows.map((row) => row.account_name)).toEqual(['Alpha'])
+        expect(extractAuthorizedRows(card, filtered).rows.map((row) => row.account_name)).toEqual(['Alpha'])
+        const labelled = applyGlobalFilter(card, snap, { query: 'alpha', facets: {} })
+        expect(sourceRecords(labelled).rows.map((row) => row.account_name)).toEqual(['Alpha'])
+    })
+})
