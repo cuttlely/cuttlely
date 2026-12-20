@@ -666,3 +666,42 @@ describe('Tier B PR 2 seal-final-r4 regressions (rowsPath summary + nested deal_
         expect(block).toContain('globalFilterState')
     })
 })
+
+describe('Tier B PR 2 seal-final-r6 regressions (facet exclusion and combined aggregate search)', () => {
+    it('rowsPath summary tables are excluded when an active facet matches none of their nested records', () => {
+        const card = { id: 'c-sum', kind: 'table', rowsPath: 'full_cohort_type_summary', columns: ['cohort_type', 'deals'] }
+        const summary = [{ cohort_type: 'Renewal', deals: 2 }]
+        const snap = {
+            rows: summary,
+            evidenceRows: [{ full_cohort_type_summary: summary, deal_details: [{ account_name: 'Alpha', account_owner: 'Owner A' }] }]
+        }
+        const excluded = applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Owner Z' } })
+        expect(excluded.rows).toEqual([])
+        expect(excluded.evidenceRows).toEqual([])
+        expect(countGlobalTableMatches([card], () => snap, { query: '', facets: { owner: 'Owner Z' } })).toEqual({
+            matchedRows: 0,
+            totalRows: 1
+        })
+        expect(applyGlobalFilter(card, snap, { query: 'renewal', facets: { owner: 'Owner Z' } }).rows).toEqual([])
+    })
+
+    it('aggregate tables keep groups selected by a total search when an owner facet narrows their inputs', () => {
+        const agg = { id: 'c-agg', kind: 'table', aggregateSql: 'SELECT region, SUM(amount) AS total FROM t GROUP BY region' }
+        const snap = {
+            source: { groupBy: 'region' },
+            rows: [
+                { region: 'EMEA', total: 300 },
+                { region: 'NA', total: 200 }
+            ],
+            evidenceRows: [
+                { region: 'EMEA', account_name: 'Alpha', account_owner: 'Owner A', amount: 100 },
+                { region: 'EMEA', account_name: 'Beta', account_owner: 'Owner B', amount: 200 },
+                { region: 'NA', account_name: 'Gamma', account_owner: 'Owner B', amount: 200 }
+            ]
+        }
+        const filtered = applyGlobalFilter(agg, snap, { query: '300', facets: { owner: 'Owner A' } })
+        expect(filtered.rows).toEqual([{ region: 'EMEA', total: 300 }])
+        expect(filtered.evidenceRows).toEqual([{ region: 'EMEA', account_name: 'Alpha', account_owner: 'Owner A', amount: 100 }])
+        expect(applyGlobalFilter(agg, snap, { query: '200', facets: { owner: 'Owner A' } }).rows).toEqual([])
+    })
+})

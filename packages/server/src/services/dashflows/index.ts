@@ -78,7 +78,19 @@ export async function validateDashboardJson(body: unknown, workspace: string) {
         throw new AppError(422, 'Choose a workspace harness for this dashboard.')
     const allowed = template
         ? ['template', 'harness', 'bindings']
-        : ['title', 'harness', 'cards', 'layout', 'theme', 'accent', 'blocks', 'visibility', 'intervalSeconds', 'refreshOnOpenSeconds']
+        : [
+              'title',
+              'harness',
+              'cards',
+              'layout',
+              'theme',
+              'accent',
+              'blocks',
+              'links',
+              'visibility',
+              'intervalSeconds',
+              'refreshOnOpenSeconds'
+          ]
     if (
         Object.keys(input).some((key) => !allowed.includes(key)) ||
         (Array.isArray(input.blocks) && input.blocks.some((block) => block?.kind === 'image' || block?.src !== undefined)) ||

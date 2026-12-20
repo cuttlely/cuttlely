@@ -248,7 +248,10 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
                 if (evidenceOnlyFacets.length > 0 || queryOnlyInEvidence) {
                     // Owner/tier/... facets (or search text) that only exist on the aggregate's input rows:
                     // keep the displayed aggregate rows whose groups still have matching input rows.
-                    filteredEvidence = evidenceDirect
+                    // When the search text matches the displayed aggregate rows themselves, it selects
+                    // groups; the supporting inputs are then narrowed only by the active facets.
+                    const queryOnDisplayed = Boolean(normalizedQuery) && displayedMatched
+                    filteredEvidence = queryOnDisplayed ? evidence.filter((row) => rowMatchesFacets(row, evidenceFacets)) : evidenceDirect
                     const groupBy = cardSnapshot.source?.groupBy
                     if (typeof groupBy === 'string') {
                         const groups = new Set(
@@ -258,6 +261,8 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
                             ? displayedRows.filter((row) => rowMatchesFacets(row, displayedFacets))
                             : filteredRows
                         filteredRows = displayedBase.filter((row) => Object.hasOwn(row, groupBy) && groups.has(String(row[groupBy])))
+                        if (queryOnDisplayed)
+                            filteredEvidence = measureInputRows({ ...cardSnapshot, evidenceRows: filteredEvidence }, filteredRows)
                     } else if (filteredEvidence.length === 0) {
                         filteredRows = []
                     }
@@ -286,14 +291,18 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
                             displayedDirect.length > 0
                                 ? displayedDirect
                                 : displayedRows.filter((row) => rowMatchesFacets(row, displayedFacets))
+                    } else if (displayedDirect.length > 0 && normalizedQuery) {
+                        // The search matched the summary rows themselves; keep them with their supporting
+                        // evidence, narrowed only by the active facets.
+                        const facetOnly = filterEnvelopeRows(cardSnapshot.evidenceRows, card, '', activeFacets)
+                        filteredEvidence = facetOnly.sawEnvelope ? facetOnly.rows : cardSnapshot.evidenceRows
+                        const facetNested = extractAuthorizedRows(card, { ...cardSnapshot, rows: [], evidenceRows: filteredEvidence }).rows
+                        // An active facet that no supporting record satisfies still excludes the summary.
+                        filteredRows = activeFacets.length > 0 && facetNested.length === 0 ? [] : displayedDirect
+                        if (filteredRows.length === 0) filteredEvidence = []
                     } else {
-                        filteredRows = displayedDirect
-                        if (displayedDirect.length > 0 && normalizedQuery) {
-                            // The search matched the summary rows themselves; keep their supporting
-                            // evidence, narrowed only by the active facets.
-                            const facetOnly = filterEnvelopeRows(cardSnapshot.evidenceRows, card, '', activeFacets)
-                            filteredEvidence = facetOnly.sawEnvelope ? facetOnly.rows : cardSnapshot.evidenceRows
-                        }
+                        // No nested record matches the active facets/search, so the summary is excluded too.
+                        filteredRows = []
                     }
                 } else {
                     filteredEvidence = cardSnapshot.evidenceRows.filter(

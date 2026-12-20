@@ -161,3 +161,11 @@ it('preserves validation problems but does not echo arbitrary layout binding err
         message: expect.not.stringContaining('private details')
     })
 })
+
+it('accepts related dashboard links exported with the design and still rejects unknown properties', async () => {
+    const links = [{ label: 'Renewals overview', url: '/dashboards/renewals-overview' }]
+    const result = await validateDashboardJson({ ...definition, links }, workspace)
+    expect(result).toEqual({ ...privateDesign, links })
+    expect(mod.validateDefinition).toHaveBeenCalledWith({ ...privateDesign, links })
+    await expect(validateDashboardJson({ ...definition, unexpected: true }, workspace)).rejects.toMatchObject({ statusCode: 422 })
+})
