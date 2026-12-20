@@ -98,7 +98,7 @@ export async function runHarnessCanvasChat(
     const signal = watchClientDisconnect(res)
     res.status(StatusCodes.OK)
     res.setHeader('Content-Type', 'text/event-stream')
-    res.setHeader('Cache-Control', 'no-cache')
+    res.setHeader('Cache-Control', res.locals?.chatflowPasswordProtected ? 'private, no-store' : 'no-cache')
     res.setHeader('Connection', 'keep-alive')
     res.setHeader('X-Accel-Buffering', 'no')
     res.flushHeaders()

@@ -27,6 +27,7 @@ import { OSS_PRODUCT_ID } from '../../identity/ossPlatform'
 import { getWorkspaceSearchOptions } from '../../identity/workspaceScope'
 import { AppError } from '../../errors/appError'
 import { publicChatbotDisplayConfig } from '../../utils/sanitizeFlowData'
+import { applyPublicLockConfig, stripReservedConfigKeyOnCreate } from '../../utils/chatflowPassword'
 import { newLiveFlow, withoutFlowRevision } from '../../utils/flowRevision'
 import { getErrorMessage } from '../../errors/utils'
 import { ScheduleBeat } from '../../schedule/ScheduleBeat'
@@ -469,6 +470,9 @@ const saveChatflow = async (
     if (newChatFlow.apiAccessMode !== undefined && !['public', 'private'].includes(newChatFlow.apiAccessMode || ''))
         throw new AppError(400, 'Invalid API access mode.')
     newChatFlow.apiAccessMode ??= newChatFlow.apikeyid ? 'private' : EXPLICIT_LEGACY_PUBLIC
+    if (newChatFlow.chatbotConfig) {
+        newChatFlow.chatbotConfig = stripReservedConfigKeyOnCreate(newChatFlow.chatbotConfig) as string
+    }
     const initialDraft = newChatFlow.type === EnumChatflowType.HARNESS ? record?.draftFlowData : undefined
     if (typeof initialDraft === 'string' && !flowDraftsService.isDraftsEnabled()) {
         throw new AppError(
@@ -640,6 +644,8 @@ export interface UpdateChatflowOptions {
     expectedFlowData?: string
     // A new harness can save its first canvas as a draft in this create operation while Live stays empty.
     draftFlowData?: unknown
+    /** Optional public password mutation for shared chatflows (string to set/rotate, null/'' to remove, undefined to preserve). */
+    publicPassword?: unknown
 }
 
 // Test seam. A race test updates Live or inserts a draft after the check and before the conditional write.
@@ -850,6 +856,16 @@ const updateChatflow = async (
             logger.error(`[server]: Invalid chatbotConfig JSON in updateChatflow: ${message}`)
             throw new AppError(StatusCodes.BAD_REQUEST, `Invalid chatbotConfig: ${message}`)
         }
+    }
+    const resultingIsPublic = updateChatFlow.isPublic !== undefined ? Boolean(updateChatFlow.isPublic) : Boolean(chatflow.isPublic)
+    const nextChatbotConfig = applyPublicLockConfig({
+        existingChatbotConfig: chatflow.chatbotConfig,
+        incomingChatbotConfig: updateChatFlow.chatbotConfig,
+        makePublic: resultingIsPublic,
+        passwordInput: options.publicPassword
+    })
+    if (nextChatbotConfig !== undefined) {
+        updateChatFlow.chatbotConfig = nextChatbotConfig
     }
     // merge writes into chatflow, so the type the row has now is read first: the type check and the conditional
     // write compare against the stored row, not the merged one.

@@ -255,15 +255,19 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
     )
 }
 
-/** Off/shadow retain legacy anonymous collection. Enforcement requires parent-flow access. */
+/** Off/shadow retain legacy anonymous collection (still subject to public chatflow password). Enforcement requires parent-flow access. */
 export const authorizeLeadCreate: RequestHandler = (req, res, next) => {
-    if (accessRollout() !== 'on') return next()
+    if (accessRollout() !== 'on') {
+        void import('../../utils/chatflowPassword').then(({ gateLeadCreatePassword }) => gateLeadCreatePassword(req, res, next)).catch(next)
+        return
+    }
     // Resolve lazily: the shared flow middleware also imports application routes.
     void import('../../utils/authorizeFlowAccess')
         .then(({ authorizeFlowAccess }) =>
             authorizeFlowAccess({
                 getChatflowId: (req) => (typeof req.body?.chatflowid === 'string' ? req.body.chatflowid.toLowerCase() : undefined),
-                sessionNeedsHeader: true
+                sessionNeedsHeader: true,
+                chatflowPasswordGate: true
             })(req, res, next)
         )
         .catch((error) => next(explainAccessKeyError(error)))

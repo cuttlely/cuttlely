@@ -1,6 +1,6 @@
 // The chat widget: one class that renders into a shadow root and drives a conversation with a Cuttlely flow.
 
-import { createClient, describeError } from './api.js'
+import { createClient, describeError, isLockedError } from './api.js'
 import { colorVariables, normalizeConfig } from './config.js'
 import { icons, mark } from './icons.js'
 import { renderMarkdown, safeUrl } from './markdown.js'
@@ -130,12 +130,24 @@ export class ChatWidget {
         this.host = host
         this.options = { mode: 'bubble', theme: 'auto', storage: true, ...options }
         this.mode = this.options.mode === 'page' ? 'page' : 'bubble'
+        this.unlockToken = typeof this.options.unlockToken === 'string' ? this.options.unlockToken : ''
+        this.lockedInfo = null
+        this.blobUrls = new Set()
+        // Protected images are served private, no-store, so each URL is read once and its blob URL is shared by every
+        // re-render of the message (streaming bumps the revision on each event) until the image, chat, or widget goes away.
+        this.protectedImages = new Map()
         this.api = createClient({
             apiHost: this.options.apiHost || location.origin,
             flowId: this.options.flowId,
-            fetchImpl: this.options.fetch
+            fetchImpl: this.options.fetch,
+            getUnlockToken: () => this.unlockToken
         })
         this.base = this.api.host
+        if (!this.unlockToken) {
+            this.unlockToken = this.readStoredUnlockToken()
+        } else {
+            this.writeStoredUnlockToken(this.unlockToken)
+        }
         this.config = normalizeConfig({}, this.options.config)
         this.messages = []
         this.pending = []
@@ -222,15 +234,67 @@ export class ChatWidget {
         this.window.setAttribute('aria-label', this.config.title || 'Chat')
     }
 
+    unlockStorageKey() {
+        return `cuttlely-chat-unlock:${this.base}:${this.options.flowId}`
+    }
+
+    readStoredUnlockToken() {
+        if (!this.options.storage) return ''
+        try {
+            return sessionStorage.getItem(this.unlockStorageKey()) || ''
+        } catch {
+            return ''
+        }
+    }
+
+    writeStoredUnlockToken(token) {
+        if (!this.options.storage) return
+        try {
+            if (token) sessionStorage.setItem(this.unlockStorageKey(), token)
+            else sessionStorage.removeItem(this.unlockStorageKey())
+        } catch {
+            // Storage blocked or unavailable.
+        }
+    }
+
+    setUnlockToken(token) {
+        this.unlockToken = typeof token === 'string' ? token : ''
+        this.writeStoredUnlockToken(this.unlockToken)
+    }
+
+    handleLocked(error) {
+        this.setUnlockToken('')
+        this.clearProtectedImages()
+        const info = {
+            passwordRequired: true,
+            title: error?.title || this.config?.title || 'Protected chat'
+        }
+        this.lockedInfo = info
+        this.state = 'locked'
+        this.setBusy(false)
+        this.abort()
+        this.renderShell()
+        this.announce('Password required to open this chat.')
+        this.options.onLocked?.(info)
+    }
+
     async load() {
         this.state = 'loading'
         this.renderShell()
         try {
             const raw = await this.api.loadConfig()
+            if (typeof raw?.unlockToken === 'string' && raw.unlockToken) {
+                this.setUnlockToken(raw.unlockToken)
+            }
             this.config = normalizeConfig(raw, this.options.config)
             this.state = 'ready'
+            this.lockedInfo = null
             this.restore()
         } catch (error) {
+            if (isLockedError(error)) {
+                this.handleLocked(error)
+                return
+            }
             const info = describeError(error)
             // A flow that can't be found answers 404 or 500 here; both mean there is nothing to chat with.
             this.block(info.kind === 'error' ? { kind: 'missing', message: 'This chat could not be found.' } : info)
@@ -311,6 +375,7 @@ export class ChatWidget {
 
     reset() {
         this.abort()
+        this.clearProtectedImages()
         this.messages = []
         this.pending = []
         this.chatId = ''
@@ -382,6 +447,10 @@ export class ChatWidget {
             )
             return
         }
+        if (this.state === 'locked') {
+            this.window.append(this.renderUnlockForm())
+            return
+        }
         if (this.state === 'blocked') {
             this.window.append(this.renderNotice())
             return
@@ -403,7 +472,7 @@ export class ChatWidget {
         const brand = h('div', { class: 'dc-brand' })
         if (cfg.avatar) brand.append(h('img', { src: cfg.avatar, alt: '' }))
         else brand.innerHTML = mark
-        const status = this.busy ? 'Answering' : this.state === 'blocked' ? 'Unavailable' : 'Ready'
+        const status = this.busy ? 'Answering' : this.state === 'locked' ? 'Locked' : this.state === 'blocked' ? 'Unavailable' : 'Ready'
         this.statusEl = h('div', { class: this.statusClass() }, [
             h('span', { class: 'dc-dot', 'aria-hidden': 'true' }),
             h('span', { text: status })
@@ -500,6 +569,7 @@ export class ChatWidget {
         if (!this.messages.length) {
             this.thread.replaceChildren(this.renderWelcome())
             this.nodes.clear()
+            this.pruneProtectedImages()
             return
         }
         const last = this.messages[this.messages.length - 1]
@@ -516,6 +586,7 @@ export class ChatWidget {
         const current = Array.from(this.thread.children)
         if (current.length !== wanted.length || current.some((node, index) => node !== wanted[index]))
             this.thread.replaceChildren(...wanted)
+        this.pruneProtectedImages()
     }
 
     renderUser(msg) {
@@ -541,6 +612,178 @@ export class ChatWidget {
         return h('div', { class: 'dc-msg user', 'data-id': msg.id }, [h('span', { class: 'sr-only', text: 'You said:' }), body])
     }
 
+    renderUnlockForm() {
+        const title = this.lockedInfo?.title || this.config?.title || 'Protected chat'
+        const inputId = nextId('dc-unlock-pw')
+        const errorEl = h('p', { class: 'dc-unlock-error', role: 'alert', hidden: true })
+        const input = h('input', {
+            id: inputId,
+            class: 'dc-unlock-input',
+            type: 'password',
+            autocomplete: 'current-password',
+            required: true,
+            maxlength: '128'
+        })
+        const submitBtn = h('button', { class: 'dc-unlock-btn', type: 'submit', text: 'Unlock chat' })
+        const lockIcon =
+            '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
+        const form = h('form', { class: 'dc-unlock-card' }, [
+            h('div', { class: 'dc-unlock-eyebrow' }, [h('span', { html: lockIcon }), h('span', { text: 'Protected chat' })]),
+            h('h2', { class: 'dc-unlock-title', text: title }),
+            h('p', { class: 'dc-unlock-copy', text: 'Enter the password to open this chat.' }),
+            h('label', { class: 'dc-unlock-field', for: inputId }, [h('span', { text: 'Password' }), input]),
+            errorEl,
+            submitBtn
+        ])
+        let submitting = false
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault()
+            const password = input.value
+            if (!password || submitting) return
+            submitting = true
+            submitBtn.disabled = true
+            submitBtn.textContent = 'Unlocking…'
+            errorEl.hidden = true
+            errorEl.textContent = ''
+            try {
+                const res = await this.api.unlock(password)
+                if (typeof res?.unlockToken === 'string' && res.unlockToken) {
+                    this.setUnlockToken(res.unlockToken)
+                }
+                await this.load()
+            } catch (err) {
+                if (err?.status === 429) {
+                    errorEl.textContent = err.message || 'Too many password attempts. Try again later.'
+                } else if (err?.status === 401) {
+                    errorEl.textContent = err.message || 'Incorrect password.'
+                } else {
+                    errorEl.textContent = err?.message || 'Could not unlock this chat. Try again.'
+                }
+                errorEl.hidden = false
+                submitting = false
+                submitBtn.disabled = false
+                submitBtn.textContent = 'Unlock chat'
+            }
+        })
+        return h('div', { class: 'dc-unlock-shell' }, [form])
+    }
+
+    loadProtectedImage(rawUrl) {
+        const cached = this.protectedImages.get(rawUrl)
+        if (cached) return cached.promise
+        const entry = { blobUrl: '', discarded: false, promise: null }
+        entry.promise = this.api.fileBlob(rawUrl, this.sessionToken).then(
+            (blob) => {
+                const blobUrl = URL.createObjectURL(blob)
+                if (entry.discarded || this.protectedImages.get(rawUrl) !== entry) {
+                    // Discarded while loading: do not keep the blob URL around.
+                    try {
+                        URL.revokeObjectURL(blobUrl)
+                    } catch {
+                        // ignore
+                    }
+                    return { blobUrl: '' }
+                }
+                entry.blobUrl = blobUrl
+                this.blobUrls.add(blobUrl)
+                return { blobUrl }
+            },
+            (err) => {
+                // Failures are not cached, so a later render can try again.
+                if (this.protectedImages.get(rawUrl) === entry) this.protectedImages.delete(rawUrl)
+                return { error: err }
+            }
+        )
+        this.protectedImages.set(rawUrl, entry)
+        return entry.promise
+    }
+
+    discardProtectedImage(rawUrl) {
+        const entry = this.protectedImages.get(rawUrl)
+        if (!entry) return
+        entry.discarded = true
+        this.protectedImages.delete(rawUrl)
+        if (entry.blobUrl) {
+            try {
+                URL.revokeObjectURL(entry.blobUrl)
+            } catch {
+                // ignore
+            }
+            this.blobUrls.delete(entry.blobUrl)
+        }
+    }
+
+    clearProtectedImages() {
+        for (const rawUrl of Array.from(this.protectedImages.keys())) this.discardProtectedImage(rawUrl)
+    }
+
+    // Revokes cached protected images that no rendered message shows any more.
+    pruneProtectedImages() {
+        if (!this.protectedImages.size) return
+        const live = new Set(
+            Array.from(this.thread?.querySelectorAll('img[data-protected-src]') || []).map((img) => img.getAttribute('data-protected-src'))
+        )
+        for (const rawUrl of Array.from(this.protectedImages.keys())) {
+            if (!live.has(rawUrl)) this.discardProtectedImage(rawUrl)
+        }
+    }
+
+    showProtectedImage(img, rawUrl, missingText) {
+        img.setAttribute('data-protected-src', rawUrl)
+        img.removeAttribute('src')
+        void this.loadProtectedImage(rawUrl).then((result) => {
+            if (result.blobUrl) {
+                img.src = result.blobUrl
+                return
+            }
+            if (!result.error) return
+            if (isLockedError(result.error)) {
+                this.handleLocked(result.error)
+                return
+            }
+            img.replaceWith(h('div', { class: 'dc-figure-missing', html: icons.image }, [missingText]))
+        })
+    }
+
+    wireProtectedMarkdownFiles(container) {
+        if (!this.unlockToken || !container) return
+        for (const img of Array.from(container.querySelectorAll('img[src]'))) {
+            const rawUrl = img.getAttribute('src')
+            if (!this.api.isFlowFileUrl(rawUrl)) continue
+            this.showProtectedImage(img, rawUrl, 'This image could not be shown here.')
+        }
+        for (const link of Array.from(container.querySelectorAll('a[href]'))) {
+            const rawUrl = link.getAttribute('href')
+            if (!this.api.isFlowFileUrl(rawUrl)) continue
+            link.addEventListener('click', async (event) => {
+                event.preventDefault()
+                try {
+                    const blob = await this.api.fileBlob(rawUrl, this.sessionToken)
+                    const blobUrl = URL.createObjectURL(blob)
+                    let fileName = link.getAttribute('download') || ''
+                    if (!fileName) {
+                        try {
+                            fileName = new URL(rawUrl, this.base || location.href).searchParams.get('fileName') || 'download'
+                        } catch {
+                            fileName = 'download'
+                        }
+                    }
+                    const save = h('a', { href: blobUrl, download: fileName })
+                    save.click()
+                    setTimeout(() => URL.revokeObjectURL(blobUrl), 30000)
+                } catch (err) {
+                    if (isLockedError(err)) {
+                        this.handleLocked(err)
+                        return
+                    }
+                    link.replaceWith(
+                        h('div', { class: 'dc-figure-missing', html: icons.alert }, ['This file could not be downloaded here.'])
+                    )
+                }
+            })
+        }
+    }
+
     renderBot(msg, isLast) {
         const cfg = this.config
         const avatar = h('div', { class: 'dc-avatar' })
@@ -551,6 +794,7 @@ export class ChatWidget {
         const bubble = h('div', { class: 'dc-bot-bubble' })
         if (msg.text) {
             const md = markdownNode(msg.text, this.base)
+            this.wireProtectedMarkdownFiles(md)
             if (msg.status !== 'streaming') {
                 if (!this.tableSorts.has(msg)) this.tableSorts.set(msg, new Map())
                 makeTablesSortable(md, this.tableSorts.get(msg))
@@ -698,7 +942,9 @@ export class ChatWidget {
                 frame.srcdoc = item.data
                 wrap.append(frame)
             } else if (item.data) {
-                wrap.append(markdownNode(item.data, this.base))
+                const md = markdownNode(item.data, this.base)
+                this.wireProtectedMarkdownFiles(md)
+                wrap.append(md)
             }
         }
         return wrap
@@ -717,9 +963,8 @@ export class ChatWidget {
             h('span', { class: 'dc-file-name', text: name })
         ])
         link.addEventListener('click', async (event) => {
-            // A plain link can't carry the session token, so with a token the file is read with it, for the chat id
-            // known now, and saved from the blob.
-            if (!stored || !this.sessionToken || !this.chatId) {
+            // A plain link can't carry the session or unlock token, so when either token is held the file is read with fetch and saved from the blob.
+            if (!stored || (!this.sessionToken && !this.unlockToken) || !this.chatId) {
                 link.href = href()
                 return
             }
@@ -730,7 +975,11 @@ export class ChatWidget {
                 const save = h('a', { href: url, download: name })
                 save.click()
                 setTimeout(() => URL.revokeObjectURL(url), 30000)
-            } catch {
+            } catch (err) {
+                if (isLockedError(err)) {
+                    this.handleLocked(err)
+                    return
+                }
                 link.replaceWith(h('div', { class: 'dc-figure-missing', html: icons.alert }, [`${name} could not be downloaded here.`]))
             }
         })
@@ -754,27 +1003,38 @@ export class ChatWidget {
         const direct = dataUrl ? item.data : safeUrl(item.data, { image: true, base: this.base })
         const src = direct && !item.data.startsWith('/') ? direct : this.api.fileUrl(this.chatId, item.data)
         const figure = h('figure', { class: 'dc-figure' })
-        const img = h('img', { src, alt: 'Chart from the answer', loading: 'lazy' })
+        const useProtectedBlob = Boolean(this.unlockToken && this.api.isFlowFileUrl(src))
+        const img = h('img', { ...(useProtectedBlob ? {} : { src }), alt: 'Chart from the answer', loading: 'lazy' })
         img.addEventListener('load', () => {
             if (this.stick) this.scrollToEnd()
         })
-        let retried = false
-        img.addEventListener('error', async () => {
-            // A plain image request can't carry the session token (and the first answer's chart is drawn before the
-            // chat id arrives), so read the file once with the token, for the chat id known now.
-            if (!retried && !direct && this.sessionToken && this.chatId) {
-                retried = true
-                try {
-                    const blob = await this.api.fileBlob(this.api.fileUrl(this.chatId, item.data), this.sessionToken)
-                    img.src = URL.createObjectURL(blob)
-                    return
-                } catch {
-                    // fall through to the placeholder
+        if (useProtectedBlob) {
+            this.showProtectedImage(img, src, 'This chart could not be shown here.')
+        } else {
+            let retried = false
+            img.addEventListener('error', async () => {
+                // A plain image request can't carry the session token (and the first answer's chart is drawn before the
+                // chat id arrives), so read the file once with the token, for the chat id known now.
+                if (!retried && !direct && (this.sessionToken || this.unlockToken) && this.chatId) {
+                    retried = true
+                    try {
+                        const blob = await this.api.fileBlob(this.api.fileUrl(this.chatId, item.data), this.sessionToken)
+                        const blobUrl = URL.createObjectURL(blob)
+                        this.blobUrls.add(blobUrl)
+                        img.src = blobUrl
+                        return
+                    } catch (err) {
+                        if (isLockedError(err)) {
+                            this.handleLocked(err)
+                            return
+                        }
+                        // fall through to the placeholder
+                    }
                 }
-            }
-            // The download link, if any, stays under the placeholder.
-            img.replaceWith(h('div', { class: 'dc-figure-missing', html: icons.image }, ['This chart could not be shown here.']))
-        })
+                // The download link, if any, stays under the placeholder.
+                img.replaceWith(h('div', { class: 'dc-figure-missing', html: icons.image }, ['This chart could not be shown here.']))
+            })
+        }
         figure.append(img)
         // Stored images and image data URLs of the artifact's type get a download link; a link to another site does not.
         if (stored || dataUrl) {
@@ -1091,9 +1351,13 @@ export class ChatWidget {
             await this.api.feedback({ messageId: msg.messageId, chatId: this.chatId, rating: value === 'up' ? 'THUMBS_UP' : 'THUMBS_DOWN' })
             this.announce('Thanks for the feedback')
             this.save()
-        } catch {
+        } catch (err) {
             msg.feedback = previous
             msg.rev++
+            if (isLockedError(err)) {
+                this.handleLocked(err)
+                return
+            }
             this.scheduleRender()
             this.announce('Could not send feedback')
         }
@@ -1196,6 +1460,9 @@ export class ChatWidget {
         } catch (error) {
             if (controller.signal.aborted) {
                 if (!bot.text) bot.text = '_Stopped._'
+            } else if (isLockedError(error)) {
+                this.handleLocked(error)
+                return
             } else {
                 const info = describeError(error, this.config.errorMessage)
                 if (info.kind === 'private' || info.kind === 'origin') {
@@ -1346,6 +1613,15 @@ export class ChatWidget {
     destroy() {
         clearInterval(this.liveTimer)
         this.abort()
+        for (const url of this.blobUrls) {
+            try {
+                URL.revokeObjectURL(url)
+            } catch {
+                // ignore
+            }
+        }
+        this.blobUrls.clear()
+        this.protectedImages.clear()
         this.media?.removeEventListener?.('change', this.onMedia)
         this.root.innerHTML = ''
     }

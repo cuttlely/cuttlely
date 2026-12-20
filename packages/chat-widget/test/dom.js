@@ -10,6 +10,7 @@ export function installDom(url = 'https://shop.example/') {
         'HTMLElement',
         'customElements',
         'localStorage',
+        'sessionStorage',
         'navigator',
         'location',
         'FileReader',
@@ -58,10 +59,12 @@ export function fakeServer(routes) {
         let body = init.body
         if (typeof body === 'string') body = JSON.parse(body)
         calls.push({ path: u.pathname, search: u.search, method: init.method || 'GET', body, headers: init.headers || {} })
-        if (u.pathname.startsWith('/api/v1/public-chatbotConfig/')) return routes.config ? routes.config() : json(200, {})
+        if (u.pathname.startsWith('/api/v1/public-chatflows/') && u.pathname.endsWith('/unlock'))
+            return routes.unlock ? routes.unlock(body, init) : json(200, { unlocked: true, unlockToken: 'grant-1' })
+        if (u.pathname.startsWith('/api/v1/public-chatbotConfig/')) return routes.config ? routes.config(init) : json(200, {})
         if (u.pathname.startsWith('/api/v1/prediction/'))
-            return routes.predict(body, calls.filter((c) => c.path.startsWith('/api/v1/prediction/')).length)
-        if (u.pathname.startsWith('/api/v1/feedback')) return routes.feedback ? routes.feedback(body) : json(200, {})
+            return routes.predict(body, calls.filter((c) => c.path.startsWith('/api/v1/prediction/')).length, init)
+        if (u.pathname.startsWith('/api/v1/feedback')) return routes.feedback ? routes.feedback(body, init) : json(200, {})
         if (u.pathname === '/api/v1/get-upload-file') return routes.file ? routes.file(u, init) : json(404, { message: 'not found' })
         return json(404, { message: 'not found' })
     }
