@@ -1051,3 +1051,61 @@ describe('Tier B PR 2 seal-final-r20 regression (facet discovery on envelope-bac
         expect(filtered.rows).toEqual([cardSnapshot.rows[1]])
     })
 })
+
+describe('Tier B PR 2 seal-final-r23 regressions (displayed-only facets and envelope chart labels)', () => {
+    it('rowsPath summary tables keep summary rows matched by a facet that only the displayed rows carry', () => {
+        const card = { id: 'c-sum-region', kind: 'table', rowsPath: 'summary' }
+        const snap = {
+            rows: [
+                { region: 'EMEA', total: 10 },
+                { region: 'AMER', total: 5 }
+            ],
+            evidenceRows: [
+                { account: 'X', deal_details: [{ deal: 'A', amount: 1 }] },
+                { account: 'Y', deal_details: [{ deal: 'B', amount: 2 }] }
+            ]
+        }
+        const facets = detectGlobalFacets([card], { cards: [{ cardId: card.id, ...snap }] })
+        expect(facets.find((f) => f.key === 'theater')?.options).toEqual(['AMER', 'EMEA'])
+        const filtered = applyGlobalFilter(card, snap, { query: '', facets: { theater: 'EMEA' } })
+        expect(filtered.rows).toEqual([{ region: 'EMEA', total: 10 }])
+        expect(countGlobalTableMatches([card], () => snap, { query: '', facets: { theater: 'EMEA' } })).toEqual({
+            matchedRows: 1,
+            totalRows: 2
+        })
+        // A facet carried only by nested records still excludes the summary when no nested record matches.
+        const owned = {
+            ...snap,
+            evidenceRows: [{ deal_details: [{ deal: 'A', account_owner: 'Owner A' }] }]
+        }
+        expect(applyGlobalFilter(card, owned, { query: '', facets: { theater: 'EMEA', owner: 'Owner Z' } }).rows).toEqual([])
+    })
+
+    it('envelope-backed charts keep bars whose displayed label matches the search', () => {
+        const card = { id: 'c-bar', kind: 'bar', labelField: 'region', valueField: 'total' }
+        const snap = {
+            rows: [
+                { region: 'EMEA', total: 10, deal_details: [{ deal: 'A', amount: 1 }] },
+                { region: 'AMER', total: 5, deal_details: [{ deal: 'B', amount: 2 }] }
+            ]
+        }
+        expect(applyGlobalFilter(card, snap, { query: 'EMEA', facets: {} }).rows).toEqual([snap.rows[0]])
+        const accounts = { id: 'c-acct', kind: 'bar', labelField: 'account_id', valueField: 'total' }
+        const accountSnap = {
+            rows: [
+                { account_id: '1', account_name: 'EMEA Holdings', total: 10, deal_details: [{ deal: 'A' }] },
+                { account_id: '2', account_name: 'Other Co', total: 5, deal_details: [{ deal: 'B' }] }
+            ]
+        }
+        expect(applyGlobalFilter(accounts, accountSnap, { query: 'emea', facets: {} }).rows).toEqual([accountSnap.rows[0]])
+        // Nested-only search matches still narrow the chart to the matching bar.
+        const nested = {
+            rows: [
+                { region: 'EMEA', total: 10, deal_details: [{ deal: 'Renewal A' }] },
+                { region: 'AMER', total: 5, deal_details: [{ deal: 'B' }] }
+            ]
+        }
+        const nestedOut = applyGlobalFilter(card, nested, { query: 'renewal', facets: {} })
+        expect(nestedOut.rows.map((row) => row.region)).toEqual(['EMEA'])
+    })
+})

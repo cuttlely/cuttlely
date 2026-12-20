@@ -365,6 +365,17 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
                         // An active facet that no supporting record satisfies still excludes the summary.
                         filteredRows = activeFacets.length > 0 && facetNested.length === 0 ? [] : displayedDirect
                         if (filteredRows.length === 0) filteredEvidence = []
+                    } else if (
+                        !normalizedQuery &&
+                        displayedDirect.length > 0 &&
+                        displayedFacets.length > 0 &&
+                        displayedFacets.length === activeFacets.length &&
+                        facetsPresentIn(nestedEvidenceRecords(cardSnapshot.evidenceRows), activeFacets).length === 0
+                    ) {
+                        // The active facets live only on the displayed summary rows (for example a region
+                        // the nested records do not carry), so the summary rows decide the facet match.
+                        filteredRows = displayedDirect
+                        filteredEvidence = cardSnapshot.evidenceRows
                     } else {
                         // No nested record matches the active facets/search, so the summary is excluded too.
                         filteredRows = []
@@ -394,7 +405,28 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
     const rows = Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows : []
     if (!rows.length) return cardSnapshot
     const envelopeRows = filterEnvelopeRows(rows, card, normalizedQuery, activeFacets)
-    if (envelopeRows.sawEnvelope) return { ...cardSnapshot, rows: envelopeRows.rows }
+    if (envelopeRows.sawEnvelope) {
+        // Keep chart rows whose own displayed label or visible fields match the search (and whose own
+        // facet values match), even when none of their nested records contain the search text.
+        const outerCols = visibleScalarKeys(card, rows)
+        const copies = [...envelopeRows.rows]
+        const result = []
+        for (const row of rows) {
+            if (!isPlainRecord(row)) continue
+            const index = copies.findIndex((candidate) => sameOuter(candidate, row))
+            if (index >= 0) {
+                result.push(copies.splice(index, 1)[0])
+                continue
+            }
+            if (!carriesEnvelope(row)) continue
+            const outerMatch =
+                (normalizedQuery || facetsPresentIn([row], activeFacets).length > 0) &&
+                (rowMatchesQuery(row, normalizedQuery, outerCols) || chartLabelMatchesQuery(card, row, normalizedQuery)) &&
+                rowMatchesFacets(row, facetsPresentIn([row], activeFacets))
+            if (outerMatch && outerEnvelopeFacetsOk(row, activeFacets)) result.push(row)
+        }
+        return { ...cardSnapshot, rows: result }
+    }
 
     const visibleCols = visibleScalarKeys(card, rows)
     const applicableFacets = activeFacets.filter(([facetKey]) => {
@@ -439,4 +471,58 @@ export function countGlobalTableMatches(cards, getBaseSnapshot, filterState) {
         matchedRows += displayedTableRowCount(card, filteredSnapshot)
     }
     return { matchedRows, totalRows }
+}
+
+function nestedLists(row) {
+    const lists = []
+    if (!isPlainRecord(row)) return lists
+    for (const key of ['deal_details', 'inline_rows']) {
+        const parsed = parseArrayField(row[key])
+        if (parsed) lists.push(parsed.list)
+    }
+    for (const [objKey, arrKey] of [
+        ['risk_quarter_payload', 'inline_rows'],
+        ['realized_churn_date_range_ranking_payload', 'events']
+    ]) {
+        const parsedObj = parseObjectField(row[objKey])
+        if (parsedObj && Array.isArray(parsedObj.obj[arrKey])) lists.push(parsedObj.obj[arrKey])
+    }
+    return lists
+}
+
+function carriesEnvelope(row) {
+    return nestedLists(row).length > 0
+}
+
+// Nested records of evidence envelope rows (or the evidence rows themselves when they are plain).
+function nestedEvidenceRecords(evidenceRows) {
+    const out = []
+    for (const row of Array.isArray(evidenceRows) ? evidenceRows : []) {
+        if (!isPlainRecord(row)) continue
+        const lists = nestedLists(row)
+        if (lists.length === 0) out.push(row)
+        for (const list of lists) out.push(...list.filter(isPlainRecord))
+    }
+    return out
+}
+
+// A facet that only the nested records carry must still be satisfied by one of them.
+function outerEnvelopeFacetsOk(row, activeFacets) {
+    const nested = nestedLists(row).flat().filter(isPlainRecord)
+    const nestedOnly = facetsPresentIn(nested, activeFacets).filter(
+        ([key]) => !facetsPresentIn([row], activeFacets).some(([shown]) => shown === key)
+    )
+    return nestedOnly.length === 0 || nested.some((entry) => rowMatchesFacets(entry, nestedOnly))
+}
+
+// filterEnvelopeRows returns shallow copies of kept outer rows; a copy keeps the outer scalar fields
+// and only narrows nested lists, so compare the non-nested fields.
+function sameOuter(copy, row) {
+    const skip = new Set(['deal_details', 'inline_rows', 'risk_quarter_payload', 'realized_churn_date_range_ranking_payload'])
+    const keys = new Set([...Object.keys(copy), ...Object.keys(row)])
+    for (const key of keys) {
+        if (skip.has(key)) continue
+        if (JSON.stringify(copy[key]) !== JSON.stringify(row[key])) return false
+    }
+    return true
 }

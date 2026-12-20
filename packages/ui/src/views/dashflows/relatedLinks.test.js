@@ -59,16 +59,16 @@ const unsafe = [
 ]
 
 describe('VisualStudio related dashboard links (Item 8)', () => {
-    it('renders safe links in the pill strip with noopener for https and drops malformed links', () => {
+    it('renders safe links in the pill row with noopener for https and drops malformed links', () => {
         const links = [
             { label: 'External report', url: 'https://example.com/exec', description: 'Quarterly' },
             { label: 'Internal detail', url: '/dashboards/abcdef123456' },
             ...unsafe
         ]
         const { container } = render(createElement(VisualStudio, { ...baseProps, initial: makeRecord(links) }))
-        const strip = container.querySelector('.vs-related-links')
-        expect(strip).toBeTruthy()
-        const anchors = [...strip.querySelectorAll('a')]
+        const pillRow = container.querySelector('.vs-related-links')
+        expect(pillRow).toBeTruthy()
+        const anchors = [...pillRow.querySelectorAll('a')]
         expect(anchors.map((a) => a.textContent)).toEqual(['External report', 'Internal detail'])
         expect(anchors[0].getAttribute('href')).toBe('https://example.com/exec')
         expect(anchors[0].getAttribute('target')).toBe('_blank')
