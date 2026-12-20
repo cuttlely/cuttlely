@@ -70,7 +70,7 @@ That pulls `ghcr.io/cuttlely/cuttlely`, tagged with the same version as the `cut
 Use `--tag` to pin the server image. Before updating an existing installation, review the [upgrade warnings](https://cuttlely.com/docs/upgrading/) and [operator recovery guide](https://cuttlely.com/docs/how-to/instance-operator/). Only the instance operator can change service settings. Scoped access-key enforcement is off by default and must be on for project access, including browser sign-in.
 
 ```bash
-npx cuttlely start --port 8080 --tag 2.5.3 --env-file .env --no-open
+npx cuttlely start --port 8080 --tag 2.5.4 --env-file .env --no-open
 ```
 
 | Flag         | Meaning                                                                  |
