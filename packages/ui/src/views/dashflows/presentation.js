@@ -468,8 +468,13 @@ export function extractAuthorizedRows(card, cardSnapshot) {
         ? cardSnapshot.rows
         : []
     const unpacked = []
+    // Mixed tables: rows without nested records (for example deal_details: null) are kept as their own
+    // records, in source order, so their notes, tickets and renewals stay available to account tabs.
+    const mixed = []
     for (const row of sourceList) {
         if (!isPlainRecord(row)) continue
+        const before = unpacked.length
+        let rowHasEnvelope = false
         const nested = [
             row.deal_details,
             objectValue(row.risk_quarter_payload)?.inline_rows,
@@ -490,10 +495,16 @@ export function extractAuthorizedRows(card, cardSnapshot) {
                   })()
                 : null
             if (!list) continue
+            rowHasEnvelope = true
             for (const entry of list) if (isPlainRecord(entry)) unpacked.push(entry)
         }
+        if (!rowHasEnvelope) mixed.push({ plain: row })
+        else if (unpacked.length > before) mixed.push({ nested: unpacked.slice(before) })
     }
-    if (unpacked.length > 0) return { kind: 'envelope', rows: unpacked }
+    if (unpacked.length > 0) {
+        const rows = mixed.flatMap((entry) => (entry.plain ? [entry.plain] : entry.nested))
+        return { kind: 'envelope', rows }
+    }
     if (displayedRows.length > 0) return { kind: 'rows', rows: displayedRows }
     return { kind: 'rows', rows: sourceList.filter(isPlainRecord) }
 }

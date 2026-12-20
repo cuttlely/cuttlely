@@ -1169,3 +1169,66 @@ describe('Tier B PR 2 Architect r24 regressions (mixed-table plain rows and comb
         expect(applyGlobalFilter(card, single, { query: '', facets: { theater: 'EMEA', owner: 'Owner A' } }).rows).toEqual([])
     })
 })
+
+describe('Tier B PR 2 Architect r26 regressions (search with owner facet, mixed-table plain evidence rows)', () => {
+    it('search does not bring back an envelope row whose nested records fail the active owner facet', () => {
+        const card = { id: 'c-own', kind: 'table', title: 'Accounts', columns: ['account_name'] }
+        const snap = {
+            rows: [
+                { account_name: 'Alpha', deal_details: [{ account_owner: 'Owner A', amount: 10 }] },
+                { account_name: 'Unassigned', deal_details: [{ account_owner: null, amount: 5 }] }
+            ]
+        }
+        expect(applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Owner A' } }).rows.map((row) => row.account_name)).toEqual([
+            'Alpha'
+        ])
+        expect(
+            applyGlobalFilter(card, snap, { query: 'unassigned', facets: { owner: 'Owner A' } }).rows.map((row) => row.account_name)
+        ).toEqual([])
+        expect(countGlobalTableMatches([card], () => snap, { query: 'unassigned', facets: { owner: 'Owner A' } })).toEqual({
+            matchedRows: 0,
+            totalRows: 2
+        })
+        const missing = {
+            rows: [
+                { account_name: 'Alpha', deal_details: [{ account_owner: 'Owner A', amount: 10 }] },
+                { account_name: 'Unassigned', deal_details: [{ amount: 5 }] }
+            ]
+        }
+        expect(
+            applyGlobalFilter(card, missing, { query: 'unassigned', facets: { owner: 'Owner A' } }).rows.map((row) => row.account_name)
+        ).toEqual([])
+        // An envelope row whose nested records do carry the matching owner is still kept by its own name search.
+        const owned = {
+            rows: [
+                { account_name: 'Alpha', deal_details: [{ account_owner: 'Owner A', amount: 10 }] },
+                { account_name: 'Alpine', deal_details: [{ account_owner: 'Owner A', amount: 5 }] }
+            ]
+        }
+        expect(
+            applyGlobalFilter(card, owned, { query: 'alpine', facets: { owner: 'Owner A' } }).rows.map((row) => row.account_name)
+        ).toEqual(['Alpine'])
+    })
+
+    it('mixed notes tables keep plain rows in account evidence tabs when an envelope row is present', () => {
+        const notesCard = { id: 'c-notes', kind: 'table', title: 'Meeting notes' }
+        const mixed = {
+            rows: [
+                {
+                    account_id: '001000000000001AAA',
+                    account_name: 'Alpha',
+                    deal_details: [{ account_id: '001000000000001AAA', account_name: 'Alpha', meeting_notes: 'Alpha note' }]
+                },
+                { account_id: '001000000000002AAA', account_name: 'Beta', meeting_notes: 'Beta note', deal_details: null }
+            ]
+        }
+        const extracted = extractAuthorizedRows(notesCard, mixed)
+        expect(extracted.kind).toBe('envelope')
+        expect(extracted.rows.map((row) => row.account_name)).toEqual(['Alpha', 'Beta'])
+        const dashboard = { definition: { cards: [notesCard] }, snapshot: { cards: [{ cardId: 'c-notes', ...mixed }] } }
+        const betaTabs = collectAccountTabs({ account_id: '001000000000002AAA', account_name: 'Beta' }, dashboard)
+        expect(betaTabs.notes.map((entry) => entry.row.meeting_notes)).toEqual(['Beta note'])
+        const alphaTabs = collectAccountTabs({ account_id: '001000000000001AAA', account_name: 'Alpha' }, dashboard)
+        expect(alphaTabs.notes.map((entry) => entry.row.meeting_notes)).toEqual(['Alpha note'])
+    })
+})

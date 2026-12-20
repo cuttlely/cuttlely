@@ -180,10 +180,13 @@ function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets, keepOuter
             ) {
                 // The outer row matched the search itself: keep it with its nested records narrowed only by facets.
                 // A facet that only the nested records carry must still be satisfied by one of them.
-                const nestedOnlyFacets = facetsPresentIn(nestedRecords, activeFacets).filter(
+                // Every active facet the table carries that the outer row does not decide itself must be
+                // satisfied by one of its nested records, even when those records lack the facet field
+                // (for example account_owner: null).
+                const nestedRequiredFacets = tableFacets.filter(
                     ([key]) => !facetsPresentIn([row], activeFacets).some(([shown]) => shown === key)
                 )
-                if (nestedOnlyFacets.length === 0 || nestedRecords.some((entry) => rowMatchesFacets(entry, nestedOnlyFacets))) {
+                if (nestedRequiredFacets.length === 0 || nestedRecords.some((entry) => rowMatchesFacets(entry, nestedRequiredFacets))) {
                     filteredOuter.push(facetOnlyRow)
                 }
             }
@@ -430,7 +433,8 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
                 (normalizedQuery || facetsPresentIn([row], activeFacets).length > 0) &&
                 (rowMatchesQuery(row, normalizedQuery, outerCols) || chartLabelMatchesQuery(card, row, normalizedQuery)) &&
                 rowMatchesFacets(row, facetsPresentIn([row], activeFacets))
-            if (outerMatch && outerEnvelopeFacetsOk(row, activeFacets)) result.push(row)
+            if (outerMatch && outerEnvelopeFacetsOk(row, activeFacets, facetsPresentIn(tableFacetRows(rows), activeFacets)))
+                result.push(row)
         }
         return { ...cardSnapshot, rows: result }
     }
@@ -514,11 +518,9 @@ function nestedEvidenceRecords(evidenceRows) {
 }
 
 // A facet that only the nested records carry must still be satisfied by one of them.
-function outerEnvelopeFacetsOk(row, activeFacets) {
+function outerEnvelopeFacetsOk(row, activeFacets, tableFacets = activeFacets) {
     const nested = nestedLists(row).flat().filter(isPlainRecord)
-    const nestedOnly = facetsPresentIn(nested, activeFacets).filter(
-        ([key]) => !facetsPresentIn([row], activeFacets).some(([shown]) => shown === key)
-    )
+    const nestedOnly = tableFacets.filter(([key]) => !facetsPresentIn([row], activeFacets).some(([shown]) => shown === key))
     return nestedOnly.length === 0 || nested.some((entry) => rowMatchesFacets(entry, nestedOnly))
 }
 
