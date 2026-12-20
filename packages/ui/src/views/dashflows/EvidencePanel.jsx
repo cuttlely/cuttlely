@@ -5,7 +5,41 @@ import { measureInputRows } from './cachedViews'
 import AccountReport, { accountIdentity } from './AccountReport'
 import AccountBrief from './AccountBrief'
 import SourceTable from './SourceTable'
-import { collectAccountTabs, withUnits, formatValue, reportTable, selectedRecordFields, sourceRecords } from './presentation'
+import {
+    collectAccountTabs,
+    withUnits,
+    formatValue,
+    reportTable,
+    safeExternalUrl,
+    selectedRecordFields,
+    sourceRecords
+} from './presentation'
+
+function RecordValue({ row, field }) {
+    const link = safeExternalUrl(row?.[field.key])
+    if (!link) return field.value
+    return (
+        <a
+            href={link.href}
+            target='_blank'
+            rel='noopener noreferrer'
+            referrerPolicy='no-referrer'
+            className='df-ext-link'
+            title={link.href}
+            aria-label={link.label + ' (opens in new tab)'}
+            onClick={(e) => e.stopPropagation()}
+        >
+            {link.label}
+        </a>
+    )
+}
+RecordValue.propTypes = {
+    row: PropTypes.object,
+    field: PropTypes.shape({
+        key: PropTypes.string.isRequired,
+        value: PropTypes.node
+    }).isRequired
+}
 
 export default function EvidencePanel({ evidence, harness, canRun, publicToken, dashboard, onClose }) {
     const { snapshot: stored } = evidence
@@ -247,7 +281,9 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                                             {fields.facts.map(({ key, label, value }) => (
                                                 <div key={key}>
                                                     <span>{label}</span>
-                                                    <strong>{value}</strong>
+                                                    <strong>
+                                                        <RecordValue row={entry.row} field={{ key, value }} />
+                                                    </strong>
                                                 </div>
                                             ))}
                                         </div>
@@ -255,7 +291,9 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                                     {fields.prose.map(({ key, label, value }) => (
                                         <div className='df-record-prose-block' key={key}>
                                             <span className='df-record-prose-label'>{label}</span>
-                                            <p className='df-note-prose'>{value}</p>
+                                            <p className='df-note-prose'>
+                                                <RecordValue row={entry.row} field={{ key, value }} />
+                                            </p>
                                         </div>
                                     ))}
                                 </article>
@@ -303,7 +341,9 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                                                 {detailModel.facts.map(({ key, label, value }) => (
                                                     <div key={key}>
                                                         <span>{label}</span>
-                                                        <strong>{value}</strong>
+                                                        <strong>
+                                                            <RecordValue row={selected} field={{ key, value }} />
+                                                        </strong>
                                                     </div>
                                                 ))}
                                             </div>
@@ -311,7 +351,9 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                                         {detailModel.prose.map(({ key, label, value }) => (
                                             <div className='df-record-prose-block' key={key}>
                                                 <span className='df-record-prose-label'>{label}</span>
-                                                <p className='df-record-prose'>{value}</p>
+                                                <p className='df-record-prose'>
+                                                    <RecordValue row={selected} field={{ key, value }} />
+                                                </p>
                                             </div>
                                         ))}
                                         {accountTabs.highlights.length > 0 && (

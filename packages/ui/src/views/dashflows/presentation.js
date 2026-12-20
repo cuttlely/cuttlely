@@ -592,3 +592,37 @@ export function collectAccountTabs(selectedRow, dashboard) {
     }
     return { notes, tickets, renewals, highlights }
 }
+
+const EXTERNAL_URL_PREFIX_RE = /^https?:\/\//i
+const EXTERNAL_URL_LABEL_MAX = 38
+
+function hasWhitespaceOrControl(textValue) {
+    if (/\s/.test(textValue)) return true
+    for (let i = 0; i < textValue.length; i++) {
+        const code = textValue.charCodeAt(i)
+        if (code <= 0x1f || code === 0x7f) return true
+    }
+    return false
+}
+
+export function safeExternalUrl(value) {
+    if (typeof value !== 'string') return null
+    const trimmed = value.trim()
+    if (!trimmed || trimmed.length > 2048) return null
+    if (!EXTERNAL_URL_PREFIX_RE.test(trimmed)) return null
+    if (hasWhitespaceOrControl(trimmed)) return null
+    if (trimmed.includes('\\')) return null
+    let parsed
+    try {
+        parsed = new URL(trimmed)
+    } catch {
+        return null
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null
+    if (!parsed.hostname) return null
+    if (parsed.username !== '' || parsed.password !== '') return null
+    const path = parsed.pathname === '/' ? '' : parsed.pathname
+    let label = parsed.hostname + path
+    if (label.length > EXTERNAL_URL_LABEL_MAX) label = label.slice(0, EXTERNAL_URL_LABEL_MAX - 1) + '…'
+    return { href: parsed.href, label }
+}

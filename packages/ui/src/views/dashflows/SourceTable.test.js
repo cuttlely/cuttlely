@@ -156,3 +156,91 @@ describe('SourceTable Item 5B click separation and selectAnyRow', () => {
         expect(onAccount).toHaveBeenCalledWith(rows[0], 0)
     })
 })
+
+describe('SourceTable safe clickable external URL links (Item 9B)', () => {
+    it('renders safe URLs in non-first card columns as external anchors, even when > 80 chars, while keeping first column and account_name as buttons', () => {
+        const longUrl = 'https://crm.example.com/lightning/r/Account/001000000000001AAA/view?session=secret_tok_999'
+        const onAccount = jest.fn()
+        const { container } = render(
+            createElement(SourceTable, {
+                card: { id: 'card-1', title: 'Accounts', type: 'table' },
+                selectedColumns: ['primary_url', 'account_name', 'crm_url'],
+                onAccount,
+                allowName: true,
+                rows: [
+                    {
+                        primary_url: 'https://primary.example.com/item/1',
+                        account_name: 'https://acct.example.com/org',
+                        crm_url: longUrl
+                    }
+                ]
+            })
+        )
+        const anchors = container.querySelectorAll('a.df-ext-link')
+        expect(anchors).toHaveLength(1)
+        const link = anchors[0]
+        expect(link.getAttribute('href')).toBe(longUrl)
+        expect(link.getAttribute('target')).toBe('_blank')
+        expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+        expect(link.getAttribute('referrerpolicy')).toBe('no-referrer')
+        expect(link.getAttribute('title')).toBe(longUrl)
+        expect(link.textContent).not.toContain('secret_tok_999')
+        expect(container.querySelectorAll('button.df-cell-prose')).toHaveLength(0)
+        expect(container.querySelectorAll('button.df-account-link')).toHaveLength(2)
+    })
+
+    it('renders a URL in the first column as an anchor when onAccount is omitted (Studio preview)', () => {
+        const { container } = render(
+            createElement(SourceTable, {
+                rows: [{ link_url: 'https://example.com/preview', name: 'Row 1' }]
+            })
+        )
+        const link = container.querySelector('a.df-ext-link')
+        expect(link).not.toBeNull()
+        expect(link.getAttribute('href')).toBe('https://example.com/preview')
+    })
+
+    it('stops click propagation on external links in detail selectAnyRow tables without firing onAccount or wrapper clicks', () => {
+        const onAccount = jest.fn()
+        const wrapperClick = jest.fn()
+        const { container } = render(
+            createElement(
+                'div',
+                { onClick: wrapperClick },
+                createElement(SourceTable, {
+                    detail: true,
+                    selectAnyRow: true,
+                    onAccount,
+                    rows: [
+                        {
+                            title: 'Renewal Call',
+                            recording_url: 'https://meetings.example.com/rec/42?auth=xyz'
+                        }
+                    ]
+                })
+            )
+        )
+        const link = container.querySelector('a.df-ext-link')
+        expect(link).not.toBeNull()
+        fireEvent.click(link)
+        expect(onAccount).not.toHaveBeenCalled()
+        expect(wrapperClick).not.toHaveBeenCalled()
+    })
+
+    it('renders unsafe URLs as inert plain text with zero anchor elements', () => {
+        const { container } = render(
+            createElement(SourceTable, {
+                rows: [
+                    {
+                        a: 'javascript:alert(1)',
+                        b: 'data:text/html,<b>x</b>',
+                        c: '//evil.com/phish',
+                        d: 'https://user:pass@evil.com/x'
+                    }
+                ]
+            })
+        )
+        expect(container.querySelectorAll('a')).toHaveLength(0)
+        expect(container.textContent).toContain('javascript:alert(1)')
+    })
+})

@@ -3,7 +3,7 @@ import { IconArrowUpRight } from '@tabler/icons-react'
 import PropTypes from 'prop-types'
 import ExecutiveTooltip from './ExecutiveTooltip'
 import { accountIdentity } from './AccountReport'
-import { displayValue, compareSourceValues, fieldLabel, formatValue, humanColumns, inferRowGrain } from './presentation'
+import { displayValue, compareSourceValues, fieldLabel, formatValue, humanColumns, inferRowGrain, safeExternalUrl } from './presentation'
 
 const DEFAULT_PAGE_SIZES = [25, 50, 100, 250]
 const PROSE_KEY_RE = /(?:^|_)(?:notes?|next_action|summary|description|comment|reason|details?)$/i
@@ -189,6 +189,7 @@ export default function SourceTable({
                                     const isDetailRowLink =
                                         detail && selectAnyRow && onAccount && !isAccountLink && key === visibleColumns[0]
                                     const prose = !detail && !isPrimaryLink && !isAccountLink && isProseCell(key, row[key])
+                                    const extLink = typeof row[key] === 'string' ? safeExternalUrl(row[key]) : null
                                     return (
                                         <td
                                             key={key}
@@ -221,6 +222,19 @@ export default function SourceTable({
                                                     {tableValue(row[key], key, card, detail, row)}{' '}
                                                     <IconArrowUpRight aria-hidden='true' size={14} />
                                                 </button>
+                                            ) : extLink ? (
+                                                <a
+                                                    href={extLink.href}
+                                                    target='_blank'
+                                                    rel='noopener noreferrer'
+                                                    referrerPolicy='no-referrer'
+                                                    className='df-ext-link'
+                                                    title={extLink.href}
+                                                    aria-label={extLink.label + ' (opens in new tab)'}
+                                                    onClick={(e) => e.stopPropagation()}
+                                                >
+                                                    {extLink.label}
+                                                </a>
                                             ) : prose ? (
                                                 <button
                                                     type='button'

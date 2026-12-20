@@ -409,3 +409,99 @@ describe('Item 5B: selected record full-field and prose detail in EvidencePanel'
         }
     })
 })
+
+describe('EvidencePanel safe clickable external URL links (Item 9B)', () => {
+    it('renders safe URLs in Details facts/prose and tab cards while keeping unsafe or embedded URLs plain text', () => {
+        const shortFactUrl = ' HTTPS://Example.COM/x?token=abc '
+        const longProseUrl = 'https://docs.example.com/accounts/001000000000001AAA/briefing/q4-review?secret=123'
+        const noteUrl = 'https://notes.example.com/call/99?sig=hidden'
+        const noteLongUrl = 'https://recordings.example.com/meetings/2026/12/executive-review-recording?key=secret'
+        const accountRow = {
+            account_id: '001000000000009BBB',
+            account_name: 'Orbit Labs',
+            crm_link: shortFactUrl,
+            brief_url: longProseUrl,
+            unsafe_link: 'javascript:alert(1)',
+            summary: 'See https://embedded.example.com inside prose sentence for context.'
+        }
+        const evidence = {
+            card: { id: 'card-url', title: 'Accounts', kind: 'table' },
+            snapshot: {
+                rows: [accountRow],
+                source: { params: {} },
+                fetchedAt: '2026-12-19T12:00:00Z'
+            },
+            row: 0
+        }
+        const dashboard = {
+            definition: {
+                cards: [
+                    { id: 'card-url', title: 'Accounts', kind: 'table' },
+                    { id: 'card-notes', title: 'Meeting notes', kind: 'table', source: { action: 'list_meeting_notes' } }
+                ]
+            },
+            snapshot: {
+                id: 'snap-9b',
+                cards: [
+                    {
+                        cardId: 'card-url',
+                        rows: [accountRow]
+                    },
+                    {
+                        cardId: 'card-notes',
+                        rows: [
+                            {
+                                account_id: '001000000000009BBB',
+                                account_name: 'Orbit Labs',
+                                call_link: noteUrl,
+                                meeting_notes: noteLongUrl,
+                                bad_ref: 'data:text/html,<b>bad</b>'
+                            }
+                        ]
+                    }
+                ]
+            }
+        }
+
+        act(() =>
+            root.render(
+                createElement(EvidencePanel, {
+                    evidence,
+                    dashboard,
+                    publicToken: 'pub-tok-9b',
+                    harness: 'example',
+                    canRun: true,
+                    onClose: () => {}
+                })
+            )
+        )
+
+        const factAnchor = container.querySelector('.df-account-facts strong a.df-ext-link')
+        expect(factAnchor).not.toBeNull()
+        expect(factAnchor.getAttribute('href')).toBe('https://example.com/x?token=abc')
+        expect(factAnchor.textContent).toBe('example.com/x')
+
+        const proseAnchor = container.querySelector('.df-record-prose a.df-ext-link')
+        expect(proseAnchor).not.toBeNull()
+        expect(proseAnchor.getAttribute('href')).toBe(longProseUrl)
+        expect(proseAnchor.textContent).not.toContain('secret=123')
+
+        expect(container.textContent).toContain('javascript:alert(1)')
+        expect(container.textContent).toContain('See https://embedded.example.com inside prose sentence for context.')
+        const allDetailsAnchors = Array.from(container.querySelectorAll('a.df-ext-link')).map((a) => a.getAttribute('href'))
+        expect(allDetailsAnchors).not.toContain('https://embedded.example.com/')
+
+        const notesTab = Array.from(container.querySelectorAll('[role="tab"]')).find((el) => el.textContent.includes('Meeting notes'))
+        expect(notesTab).toBeTruthy()
+        act(() => {
+            notesTab.click()
+        })
+        const tabFactAnchor = container.querySelector('.df-account-facts strong a.df-ext-link')
+        expect(tabFactAnchor).not.toBeNull()
+        expect(tabFactAnchor.getAttribute('href')).toBe(noteUrl)
+        const tabProseAnchor = container.querySelector('.df-note-prose a.df-ext-link')
+        expect(tabProseAnchor).not.toBeNull()
+        expect(tabProseAnchor.getAttribute('href')).toBe(noteLongUrl)
+        expect(container.textContent).toContain('data:text/html,<b>bad</b>')
+    })
+})

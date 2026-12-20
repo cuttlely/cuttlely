@@ -7,6 +7,7 @@ import {
     humanColumns,
     rowLabel,
     reportTable,
+    safeExternalUrl,
     sourceRecords
 } from './presentation'
 
@@ -206,4 +207,72 @@ test('selectedRecordFields orders deal fields and prose, excludes hidden/object/
     expect(selectedRecordFields({ title: 'Meeting 1' }).title).toBe('Meeting 1')
     expect(selectedRecordFields({ subject: 'Support Case' }).title).toBe('Support Case')
     expect(selectedRecordFields({ status: 'Open', amount: 42 }).title).toBe('Selected record')
+})
+
+describe('safeExternalUrl (Item 9B)', () => {
+    it('accepts safe http/https URLs, normalizes href, and builds compact labels without query/fragment', () => {
+        expect(safeExternalUrl('https://example.com')).toEqual({
+            href: 'https://example.com/',
+            label: 'example.com'
+        })
+        expect(safeExternalUrl('http://example.com/a')).toEqual({
+            href: 'http://example.com/a',
+            label: 'example.com/a'
+        })
+        expect(safeExternalUrl('HTTPS://Example.COM/a')).toEqual({
+            href: 'https://example.com/a',
+            label: 'example.com/a'
+        })
+        const longUrl = 'https://x.lightning.force.com/lightning/r/Account/001Ab0000012345ABCdef/view?token=abc#frag'
+        const parsedLong = safeExternalUrl(longUrl)
+        expect(parsedLong).not.toBeNull()
+        expect(parsedLong.href).toBe(new URL(longUrl).href)
+        expect(parsedLong.label.length).toBe(38)
+        expect(parsedLong.label.endsWith('…')).toBe(true)
+        expect(parsedLong.label).not.toContain('token=')
+        expect(parsedLong.label).not.toContain('abc')
+        expect(parsedLong.label).not.toContain('#frag')
+
+        const spaced = '  https://example.com/path?x=1  '
+        expect(safeExternalUrl(spaced)).toEqual({
+            href: new URL(spaced.trim()).href,
+            label: 'example.com/path'
+        })
+    })
+
+    it('rejects unsafe schemes, credentials, control/whitespace chars, backslashes, overlong strings, and non-strings', () => {
+        const badValues = [
+            'javascript:alert(1)',
+            ' javascript:alert(1)',
+            'JaVaScRiPt:alert(1)',
+            'data:text/html,<b>x</b>',
+            'vbscript:msgbox(1)',
+            'file:///etc/passwd',
+            'mailto:a@b.com',
+            '//evil.com',
+            'salesforce.com/x',
+            'https:evil.com',
+            'https://user:pass@evil.com',
+            'https://salesforce.com@evil.com',
+            'https://x.com/a b',
+            'https://x.com/a\nb',
+            'https://x.com/' + String.fromCharCode(0),
+            'https:\\\\evil.com',
+            'https://x.com\\@evil.com',
+            'https://x.com/a\tb',
+            'See https://x.com',
+            '',
+            '   ',
+            'https://example.com/' + 'a'.repeat(2029),
+            42,
+            true,
+            null,
+            undefined,
+            {},
+            []
+        ]
+        for (const val of badValues) {
+            expect(safeExternalUrl(val)).toBeNull()
+        }
+    })
 })

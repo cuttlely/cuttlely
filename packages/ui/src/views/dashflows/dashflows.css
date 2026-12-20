@@ -2072,3 +2072,29 @@
     flex-direction: column;
     gap: 6px;
 }
+
+/* Item 9B: Safe clickable external URL links in tables and evidence flyouts */
+.df-ext-link {
+    color: var(--df-accent, #27563c);
+    text-decoration: none;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.df-ext-link:hover,
+.df-ext-link:focus-visible {
+    text-decoration: underline;
+}
+.df-table-scroll .df-ext-link {
+    display: inline-block;
+    max-width: 320px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+}
+.df-evidence-panel .df-ext-link {
+    color: var(--df-accent, #c7b4ff);
+}
+[data-df-theme] .df-ext-link {
+    color: var(--df-accent);
+}

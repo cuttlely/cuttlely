@@ -360,3 +360,12 @@ describe('Dashflow Tier B PR 2 unit coverage', () => {
         container.remove()
     })
 })
+
+describe('Item 9B CSV export preserves raw URLs', () => {
+    it('exports full raw URL with query string rather than truncated label', () => {
+        const longUrl = 'https://x.lightning.force.com/lightning/r/Account/001Ab0000012345ABCdef/view?query=1&tab=details'
+        const csv = rowsToCsv([{ account_name: 'Orbit', crm_url: longUrl }], ['account_name', 'crm_url'])
+        expect(csv).toContain(longUrl)
+        expect(csv).not.toContain('…')
+    })
+})
