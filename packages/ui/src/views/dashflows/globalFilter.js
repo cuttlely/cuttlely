@@ -207,7 +207,7 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
         const displayedRows = Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows : []
         const envelopeRows = filterEnvelopeRows(displayedRows, card, normalizedQuery, activeFacets)
         const visibleCols = visibleScalarKeys(card, displayedRows)
-        const filteredRows = envelopeRows.sawEnvelope
+        let filteredRows = envelopeRows.sawEnvelope
             ? envelopeRows.rows
             : displayedRows.filter((row) => rowMatchesQuery(row, normalizedQuery, visibleCols) && rowMatchesFacets(row, activeFacets))
 
@@ -215,6 +215,21 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
         if (Array.isArray(cardSnapshot.evidenceRows)) {
             if (card.aggregateSql) {
                 filteredEvidence = measureInputRows(cardSnapshot, filteredRows)
+            } else if (!envelopeRows.sawEnvelope && card.rowsPath && extractAuthorizedRows(card, cardSnapshot).kind === 'envelope') {
+                // Harness rowsPath summary tables display the projected summary rows, while the
+                // authorized rows (facets, counts, evidence) are nested records such as deal_details
+                // inside evidenceRows. Filter those nested records and show them in the table so the
+                // displayed rows, filtered CSV, evidence and match count all describe the same rows.
+                const envEv = filterEnvelopeRows(cardSnapshot.evidenceRows, card, normalizedQuery, activeFacets)
+                filteredEvidence = envEv.sawEnvelope
+                    ? envEv.rows
+                    : cardSnapshot.evidenceRows.filter(
+                          (row) => rowMatchesQuery(row, normalizedQuery, visibleCols) && rowMatchesFacets(row, activeFacets)
+                      )
+                filteredRows = envEv.sawEnvelope
+                    ? extractAuthorizedRows(card, { ...cardSnapshot, rows: [], evidenceRows: filteredEvidence }).rows.filter(isPlainRecord)
+                    : filteredRows
+                if (envEv.sawEnvelope && filteredEvidence.length === 0) filteredRows = []
             } else {
                 const envEv = filterEnvelopeRows(cardSnapshot.evidenceRows, card, normalizedQuery, activeFacets)
                 filteredEvidence = envEv.sawEnvelope

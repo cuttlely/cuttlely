@@ -542,3 +542,92 @@ describe('Tier B PR 2 P1/P2 final regressions (envelope facet filter & VisualStu
         ])
     })
 })
+
+describe('Tier B PR 2 seal-final-r4 regressions (rowsPath summary + nested deal_details, memoized counts)', () => {
+    const card = { id: 'c-sum', kind: 'table', title: 'Cohort summary', rowsPath: 'full_cohort_type_summary' }
+    const summary = [
+        { cohort_type: 'Renewal', deals: 2 },
+        { cohort_type: 'New', deals: 1 }
+    ]
+    const cardSnapshot = {
+        rows: summary,
+        evidenceRows: [
+            {
+                input_state: 'valid',
+                full_cohort_type_summary: summary,
+                deal_details: [
+                    { account_name: 'Alpha', account_owner: 'Owner A', amount: 100 },
+                    { account_name: 'Beta', account_owner: 'Owner B', amount: 200 },
+                    { account_name: 'Gamma', account_owner: 'Owner A', amount: 300 }
+                ]
+            }
+        ]
+    }
+    const snapshot = { cards: [{ cardId: 'c-sum', ...cardSnapshot }] }
+
+    it('owner facets from nested deal_details keep displayed rows, evidence, CSV rows and counts consistent', () => {
+        const facets = detectGlobalFacets([card], snapshot)
+        expect(facets.find((f) => f.key === 'owner')?.options).toEqual(['Owner A', 'Owner B'])
+
+        const filterState = { query: '', facets: { owner: 'Owner A' } }
+        const filtered = applyGlobalFilter(card, cardSnapshot, filterState)
+        // Displayed table rows (also the filtered CSV rows) are the matching nested records, not an emptied summary.
+        expect(filtered.rows).toEqual([
+            { account_name: 'Alpha', account_owner: 'Owner A', amount: 100 },
+            { account_name: 'Gamma', account_owner: 'Owner A', amount: 300 }
+        ])
+        expect(filtered.evidenceRows[0].deal_details).toEqual(filtered.rows)
+        expect(extractAuthorizedRows(card, filtered).rows).toEqual(filtered.rows)
+        expect(rowsToCsv(filtered.rows, ['account_name', 'account_owner'])).toContain(`"Alpha","Owner A"`)
+        expect(countGlobalTableMatches([card], () => cardSnapshot, filterState)).toEqual({ matchedRows: 2, totalRows: 3 })
+        expect(countGlobalTableMatches([card], () => cardSnapshot, filterState).matchedRows).toBe(filtered.rows.length)
+    })
+
+    it('text search on nested deal_details shows the matching nested record and empties everything on no match', () => {
+        const search = applyGlobalFilter(card, cardSnapshot, { query: 'beta', facets: {} })
+        expect(search.rows).toEqual([{ account_name: 'Beta', account_owner: 'Owner B', amount: 200 }])
+        expect(countGlobalTableMatches([card], () => cardSnapshot, { query: 'beta', facets: {} })).toEqual({
+            matchedRows: 1,
+            totalRows: 3
+        })
+
+        const none = applyGlobalFilter(card, cardSnapshot, { query: 'zzz-no-match', facets: {} })
+        expect(none.rows).toEqual([])
+        expect(none.evidenceRows).toEqual([])
+        expect(countGlobalTableMatches([card], () => cardSnapshot, { query: 'zzz-no-match', facets: {} })).toEqual({
+            matchedRows: 0,
+            totalRows: 3
+        })
+    })
+
+    it('rowsPath tables whose displayed rows are the nested events keep filtering displayed rows directly', () => {
+        const churnCard = { id: 'churn', kind: 'table', rowsPath: 'realized_churn_date_range_ranking_payload.events' }
+        const events = [
+            { account_name: 'Account 200', churn_amount: 40000 },
+            { account_name: 'Other', churn_amount: 5 }
+        ]
+        const churnSnap = {
+            rows: events,
+            evidenceRows: [{ realized_churn_date_range_ranking_payload: { events } }]
+        }
+        const filtered = applyGlobalFilter(churnCard, churnSnap, { query: 'Account 200', facets: {} })
+        expect(filtered.rows).toEqual([events[0]])
+        expect(countGlobalTableMatches([churnCard], () => churnSnap, { query: 'Account 200', facets: {} })).toEqual({
+            matchedRows: 1,
+            totalRows: 2
+        })
+    })
+
+    it('VisualStudio memoizes countGlobalTableMatches and only computes it while a viewer global filter is active', () => {
+        const fs = require('fs')
+        const path = require('path')
+        const source = fs.readFileSync(path.join(__dirname, 'VisualStudio.jsx'), 'utf8')
+        const start = source.indexOf('const { matchedRows: globalMatchedRows')
+        expect(start).toBeGreaterThan(-1)
+        const block = source.slice(start, source.indexOf('const nodes = items.map', start))
+        expect(block).toContain('useMemo(')
+        expect(block).toMatch(/globalFilterActive\s*\?\s*countGlobalTableMatches\(/)
+        expect(block).toContain('draft.cards')
+        expect(block).toContain('globalFilterState')
+    })
+})

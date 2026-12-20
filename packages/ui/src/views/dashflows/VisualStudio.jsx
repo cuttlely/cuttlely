@@ -497,10 +497,20 @@ export default function VisualStudio(props) {
             fail(explain(e))
         }
     }
-    const { matchedRows: globalMatchedRows, totalRows: globalTotalRows } = countGlobalTableMatches(
-        draft.cards,
-        (card) => filterCardSnapshot(card, display(card), filters[card.filterField]),
-        globalFilterState
+    // The match count is only shown in the viewer toolbar while a global filter is active, so skip
+    // scanning every table across all pages while editing or when no filter/search is active.
+    const { matchedRows: globalMatchedRows, totalRows: globalTotalRows } = useMemo(
+        () =>
+            globalFilterActive
+                ? countGlobalTableMatches(
+                      draft.cards,
+                      (card) => filterCardSnapshot(card, display(card), filters[card.filterField]),
+                      globalFilterState
+                  )
+                : { matchedRows: 0, totalRows: 0 },
+        // display() reads the snapshot cache keyed by record.snapshot / record.definition.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [globalFilterActive, draft.cards, globalFilterState, filters, record?.snapshot, record?.definition]
     )
     const nodes = items.map((card) => {
         const isCard = !!chartLabels[card.kind]
