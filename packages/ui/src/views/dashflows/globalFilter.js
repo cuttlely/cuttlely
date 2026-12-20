@@ -219,8 +219,13 @@ export function detectGlobalFacets(cards, snapshot) {
         if (card.kind === 'metric') continue
         const cardSnapshot = snapshot.cards.find((entry) => entry.cardId === card.id)
         if (!cardSnapshot) continue
-        const { rows } = extractAuthorizedRows(card, cardSnapshot)
+        const { rows: extracted } = extractAuthorizedRows(card, cardSnapshot)
+        // Envelope rows expose nested records through extractAuthorizedRows; the enclosing displayed
+        // rows (and report rows) can carry facet values such as region that the nested records lack.
+        const displayed = reportTable(card, cardSnapshot)?.rows || (Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows : [])
+        const rows = [...extracted, ...displayed]
         for (const row of rows) {
+            if (!isPlainRecord(row)) continue
             for (const def of FACET_DEFS) {
                 const value = rowFacetValue(row, def.aliases)
                 if (value) buckets.get(def.key).add(value)

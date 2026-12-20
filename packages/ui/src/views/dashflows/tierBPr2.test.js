@@ -1034,3 +1034,20 @@ describe('Tier B PR 2 seal-final-r19 regression (search combined with an outer-o
         expect(countGlobalTableMatches([card], () => cardSnapshot, filterState)).toEqual({ matchedRows: 1, totalRows: 2 })
     })
 })
+
+describe('Tier B PR 2 seal-final-r20 regression (facet discovery on envelope-backed displayed rows)', () => {
+    it('offers Theater values carried by displayed rows that contain nested deal_details', () => {
+        const card = { id: 'c-disc', kind: 'table', title: 'Regional deals', columns: ['region', 'amount'] }
+        const cardSnapshot = {
+            rows: [
+                { region: 'EMEA', amount: 100, deal_details: [{ account_name: 'Alpha', account_owner: 'Owner A' }] },
+                { region: 'NA', amount: 50, deal_details: [{ account_name: 'Beta', account_owner: 'Owner B' }] }
+            ]
+        }
+        const facets = detectGlobalFacets([card], { cards: [{ cardId: 'c-disc', ...cardSnapshot }] })
+        expect(facets.find((f) => f.key === 'theater')?.options).toEqual(['EMEA', 'NA'])
+        expect(facets.find((f) => f.key === 'owner')?.options).toEqual(['Owner A', 'Owner B'])
+        const filtered = applyGlobalFilter(card, cardSnapshot, { query: '', facets: { theater: 'NA' } })
+        expect(filtered.rows).toEqual([cardSnapshot.rows[1]])
+    })
+})
