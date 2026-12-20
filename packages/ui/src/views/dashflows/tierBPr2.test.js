@@ -480,3 +480,37 @@ describe('Tier B PR 2 P2 regressions (rowsPath envelopes, visible-column search,
         expect(counts).toEqual({ matchedRows: 1, totalRows: 4 })
     })
 })
+
+describe('Tier B PR 2 P1/P2 final regressions (envelope facet filter & VisualStudio draft.cards)', () => {
+    it('applyGlobalFilter filters deal_details envelope records consistently with detectGlobalFacets', () => {
+        const card = { id: 'c-env', kind: 'table', title: 'Pipeline', rowsPath: 'summary_rows' }
+        const cardSnapshot = {
+            rows: [
+                {
+                    total_pipeline: 900000,
+                    deal_details: [
+                        { account_name: 'Alpha Corp', account_owner: 'Owner A', amount: 500000 },
+                        { account_name: 'Beta Corp', account_owner: 'Owner B', amount: 400000 }
+                    ]
+                }
+            ]
+        }
+        const facets = detectGlobalFacets([card], { cards: [{ cardId: 'c-env', ...cardSnapshot }] })
+        expect(facets.find((f) => f.key === 'owner')?.options).toEqual(['Owner A', 'Owner B'])
+
+        const filtered = applyGlobalFilter(card, cardSnapshot, { query: '', facets: { owner: 'Owner A' } })
+        const extracted = extractAuthorizedRows(card, filtered)
+        expect(extracted.rows).toHaveLength(1)
+        expect(extracted.rows[0].account_name).toBe('Alpha Corp')
+        expect(extracted.rows[0].account_owner).toBe('Owner A')
+    })
+
+    it('VisualStudio passes draft.cards (never an undefined definition symbol) to countGlobalTableMatches', () => {
+        const fs = require('fs')
+        const path = require('path')
+        const source = fs.readFileSync(path.join(__dirname, 'VisualStudio.jsx'), 'utf8')
+        expect(source).toContain('countGlobalTableMatches(')
+        expect(source).not.toMatch(/countGlobalTableMatches\(\s*definition\.cards/)
+        expect(source).toMatch(/countGlobalTableMatches\(\s*draft\.cards/)
+    })
+})

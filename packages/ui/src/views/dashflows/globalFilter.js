@@ -10,6 +10,10 @@ const FACET_DEFS = [
 const MAX_FACETS = 4
 const MAX_FACET_OPTIONS = 100
 
+function isPlainRecord(value) {
+    return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
 function scalarValue(value) {
     if (value === null || value === undefined || typeof value === 'object') return ''
     return String(value).trim()
@@ -58,6 +62,80 @@ function rowMatchesFacets(row, activeFacets) {
         if (rowFacetValue(row, def.aliases) !== selected) return false
     }
     return true
+}
+
+function parseArrayField(value) {
+    if (Array.isArray(value)) return { list: value, wasString: false }
+    if (typeof value === 'string') {
+        try {
+            const parsed = JSON.parse(value)
+            if (Array.isArray(parsed)) return { list: parsed, wasString: true }
+        } catch {
+            return null
+        }
+    }
+    return null
+}
+
+function parseObjectField(value) {
+    if (isPlainRecord(value)) return { obj: value, wasString: false }
+    if (typeof value === 'string') {
+        try {
+            const parsed = JSON.parse(value)
+            if (isPlainRecord(parsed)) return { obj: parsed, wasString: true }
+        } catch {
+            return null
+        }
+    }
+    return null
+}
+
+function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets) {
+    let sawEnvelope = false
+    const filteredOuter = []
+    for (const row of rows) {
+        if (!isPlainRecord(row)) continue
+        let rowHasEnvelope = false
+        let rowMatchedCount = 0
+        const nextRow = { ...row }
+
+        for (const directKey of ['deal_details', 'inline_rows']) {
+            const parsed = parseArrayField(row[directKey])
+            if (!parsed) continue
+            rowHasEnvelope = true
+            sawEnvelope = true
+            const nestedCols = visibleScalarKeys(card, parsed.list)
+            const kept = parsed.list.filter(
+                (entry) =>
+                    isPlainRecord(entry) && rowMatchesQuery(entry, normalizedQuery, nestedCols) && rowMatchesFacets(entry, activeFacets)
+            )
+            rowMatchedCount += kept.length
+            nextRow[directKey] = parsed.wasString ? JSON.stringify(kept) : kept
+        }
+
+        for (const [objKey, arrKey] of [
+            ['risk_quarter_payload', 'inline_rows'],
+            ['realized_churn_date_range_ranking_payload', 'events']
+        ]) {
+            const parsedObj = parseObjectField(row[objKey])
+            if (!parsedObj || !Array.isArray(parsedObj.obj[arrKey])) continue
+            rowHasEnvelope = true
+            sawEnvelope = true
+            const nestedCols = visibleScalarKeys(card, parsedObj.obj[arrKey])
+            const kept = parsedObj.obj[arrKey].filter(
+                (entry) =>
+                    isPlainRecord(entry) && rowMatchesQuery(entry, normalizedQuery, nestedCols) && rowMatchesFacets(entry, activeFacets)
+            )
+            rowMatchedCount += kept.length
+            const nextObj = { ...parsedObj.obj, [arrKey]: kept }
+            nextRow[objKey] = parsedObj.wasString ? JSON.stringify(nextObj) : nextObj
+        }
+
+        if (rowHasEnvelope) {
+            if (rowMatchedCount > 0) filteredOuter.push(nextRow)
+        }
+    }
+    return { sawEnvelope, rows: filteredOuter }
 }
 
 export function detectGlobalFacets(cards, snapshot) {
@@ -126,15 +204,21 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
             }
         }
         const displayedRows = Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows : []
+        const envelopeRows = filterEnvelopeRows(displayedRows, card, normalizedQuery, activeFacets)
         const visibleCols = visibleScalarKeys(card, displayedRows)
-        const filteredRows = displayedRows.filter(
-            (row) => rowMatchesQuery(row, normalizedQuery, visibleCols) && rowMatchesFacets(row, activeFacets)
-        )
-        const filteredEvidence = Array.isArray(cardSnapshot.evidenceRows)
-            ? cardSnapshot.evidenceRows.filter(
-                  (row) => rowMatchesQuery(row, normalizedQuery, visibleCols) && rowMatchesFacets(row, activeFacets)
-              )
-            : undefined
+        const filteredRows = envelopeRows.sawEnvelope
+            ? envelopeRows.rows
+            : displayedRows.filter((row) => rowMatchesQuery(row, normalizedQuery, visibleCols) && rowMatchesFacets(row, activeFacets))
+
+        let filteredEvidence
+        if (Array.isArray(cardSnapshot.evidenceRows)) {
+            const envEv = filterEnvelopeRows(cardSnapshot.evidenceRows, card, normalizedQuery, activeFacets)
+            filteredEvidence = envEv.sawEnvelope
+                ? envEv.rows
+                : cardSnapshot.evidenceRows.filter(
+                      (row) => rowMatchesQuery(row, normalizedQuery, visibleCols) && rowMatchesFacets(row, activeFacets)
+                  )
+        }
         return {
             ...cardSnapshot,
             rows: filteredRows,
@@ -142,9 +226,12 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
         }
     }
 
-    // Non-metric charts: filter only when rows carry the active facet column(s) or when query is set on visible chart fields
+    // Non-metric charts: filter recognized envelopes or visible chart rows
     const rows = Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows : []
     if (!rows.length) return cardSnapshot
+    const envelopeRows = filterEnvelopeRows(rows, card, normalizedQuery, activeFacets)
+    if (envelopeRows.sawEnvelope) return { ...cardSnapshot, rows: envelopeRows.rows }
+
     const visibleCols = visibleScalarKeys(card, rows)
     const applicableFacets = activeFacets.filter(([facetKey]) => {
         const def = FACET_DEFS.find((item) => item.key === facetKey)

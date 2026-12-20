@@ -498,7 +498,7 @@ export default function VisualStudio(props) {
         }
     }
     const { matchedRows: globalMatchedRows, totalRows: globalTotalRows } = countGlobalTableMatches(
-        definition.cards,
+        draft.cards,
         (card) => filterCardSnapshot(card, display(card), filters[card.filterField]),
         globalFilterState
     )
