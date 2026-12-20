@@ -812,3 +812,42 @@ describe('Tier B PR 2 seal-final-r13 regression (chart search by displayed label
         expect(applyGlobalFilter(bar, accounts, { query: 'nothing here', facets: {} }).rows).toEqual([])
     })
 })
+
+describe('Tier B PR 2 seal-final-r15 regression (outer rows carrying nested evidence)', () => {
+    const card = { id: 'c-outer', kind: 'table', title: 'Regional deals', columns: ['region', 'amount'] }
+    const emeaDetails = [
+        { account_name: 'Alpha', account_owner: 'Owner A', amount: 60 },
+        { account_name: 'Beta', account_owner: 'Owner B', amount: 40 }
+    ]
+    const cardSnapshot = {
+        rows: [
+            { region: 'EMEA', amount: 100, deal_details: emeaDetails },
+            { region: 'NA', amount: 50, deal_details: [{ account_name: 'Gamma', account_owner: 'Owner A', amount: 50 }] }
+        ]
+    }
+
+    it('keeps a row whose visible columns match the search even when its nested records do not', () => {
+        const filtered = applyGlobalFilter(card, cardSnapshot, { query: 'EMEA', facets: {} })
+        expect(filtered.rows).toEqual([{ region: 'EMEA', amount: 100, deal_details: emeaDetails }])
+        expect(countGlobalTableMatches([card], () => cardSnapshot, { query: 'EMEA', facets: {} })).toEqual({
+            matchedRows: 1,
+            totalRows: 2
+        })
+        expect(applyGlobalFilter(card, cardSnapshot, { query: 'zzz-no-match', facets: {} }).rows).toEqual([])
+    })
+
+    it('keeps the matching outer row evidence in step and still narrows nested records for nested searches and facets', () => {
+        const withEvidence = { ...cardSnapshot, evidenceRows: cardSnapshot.rows }
+        const outer = applyGlobalFilter(card, withEvidence, { query: 'emea', facets: {} })
+        expect(outer.evidenceRows).toEqual([{ region: 'EMEA', amount: 100, deal_details: emeaDetails }])
+
+        const nested = applyGlobalFilter(card, cardSnapshot, { query: 'beta', facets: {} })
+        expect(nested.rows).toEqual([{ region: 'EMEA', amount: 100, deal_details: [emeaDetails[1]] }])
+
+        const facet = applyGlobalFilter(card, cardSnapshot, { query: '', facets: { owner: 'Owner B' } })
+        expect(facet.rows).toEqual([{ region: 'EMEA', amount: 100, deal_details: [emeaDetails[1]] }])
+
+        const combined = applyGlobalFilter(card, cardSnapshot, { query: 'NA', facets: { owner: 'Owner B' } })
+        expect(combined.rows).toEqual([])
+    })
+})

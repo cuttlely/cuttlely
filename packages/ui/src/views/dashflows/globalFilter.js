@@ -97,20 +97,31 @@ function parseObjectField(value) {
     return null
 }
 
-function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets) {
+// keepOuterMatches: also keep an outer row whose own visible columns match the search (and whose
+// own facet values satisfy the facets it carries), even when none of its nested records match.
+// Outer matching only applies to a search; facet-only filters keep the nested facet semantics.
+function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets, keepOuterMatches = false) {
     let sawEnvelope = false
     const filteredOuter = []
+    const outerCols = visibleScalarKeys(card, rows)
     for (const row of rows) {
         if (!isPlainRecord(row)) continue
         let rowHasEnvelope = false
         let rowMatchedCount = 0
         const nextRow = { ...row }
+        const facetOnlyRow = { ...row }
+        const nestedRecords = []
+        const nestedFacetKept = (list) => {
+            const nestedFacets = facetsPresentIn(list.filter(isPlainRecord), activeFacets)
+            return list.filter((entry) => isPlainRecord(entry) && rowMatchesFacets(entry, nestedFacets))
+        }
 
         for (const directKey of ['deal_details', 'inline_rows']) {
             const parsed = parseArrayField(row[directKey])
             if (!parsed) continue
             rowHasEnvelope = true
             sawEnvelope = true
+            nestedRecords.push(...parsed.list.filter(isPlainRecord))
             const nestedCols = nestedVisibleKeys(parsed.list)
             const kept = parsed.list.filter(
                 (entry) =>
@@ -118,6 +129,8 @@ function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets) {
             )
             rowMatchedCount += kept.length
             nextRow[directKey] = parsed.wasString ? JSON.stringify(kept) : kept
+            const facetKept = nestedFacetKept(parsed.list)
+            facetOnlyRow[directKey] = parsed.wasString ? JSON.stringify(facetKept) : facetKept
         }
 
         for (const [objKey, arrKey] of [
@@ -128,6 +141,7 @@ function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets) {
             if (!parsedObj || !Array.isArray(parsedObj.obj[arrKey])) continue
             rowHasEnvelope = true
             sawEnvelope = true
+            nestedRecords.push(...parsedObj.obj[arrKey].filter(isPlainRecord))
             const nestedCols = nestedVisibleKeys(parsedObj.obj[arrKey])
             const kept = parsedObj.obj[arrKey].filter(
                 (entry) =>
@@ -136,13 +150,31 @@ function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets) {
             rowMatchedCount += kept.length
             const nextObj = { ...parsedObj.obj, [arrKey]: kept }
             nextRow[objKey] = parsedObj.wasString ? JSON.stringify(nextObj) : nextObj
+            const facetKept = nestedFacetKept(parsedObj.obj[arrKey])
+            const facetObj = { ...parsedObj.obj, [arrKey]: facetKept }
+            facetOnlyRow[objKey] = parsedObj.wasString ? JSON.stringify(facetObj) : facetObj
         }
 
         if (rowHasEnvelope) {
-            if (rowMatchedCount > 0) filteredOuter.push(nextRow)
+            if (rowMatchedCount > 0) {
+                filteredOuter.push(nextRow)
+            } else if (keepOuterMatches && normalizedQuery && outerRowMatches(row, normalizedQuery, activeFacets, outerCols)) {
+                // The outer row matched the search itself: keep it with its nested records narrowed only by facets.
+                // A facet that only the nested records carry must still be satisfied by one of them.
+                const nestedOnlyFacets = facetsPresentIn(nestedRecords, activeFacets).filter(
+                    ([key]) => !facetsPresentIn([row], activeFacets).some(([shown]) => shown === key)
+                )
+                if (nestedOnlyFacets.length === 0 || nestedRecords.some((entry) => rowMatchesFacets(entry, nestedOnlyFacets))) {
+                    filteredOuter.push(facetOnlyRow)
+                }
+            }
         }
     }
     return { sawEnvelope, rows: filteredOuter }
+}
+
+function outerRowMatches(row, normalizedQuery, activeFacets, outerCols) {
+    return rowMatchesQuery(row, normalizedQuery, outerCols) && rowMatchesFacets(row, facetsPresentIn([row], activeFacets))
 }
 
 function facetsPresentIn(rows, activeFacets) {
@@ -229,7 +261,7 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
             }
         }
         const displayedRows = Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows : []
-        const envelopeRows = filterEnvelopeRows(displayedRows, card, normalizedQuery, activeFacets)
+        const envelopeRows = filterEnvelopeRows(displayedRows, card, normalizedQuery, activeFacets, true)
         const visibleCols = visibleScalarKeys(card, displayedRows)
         const displayedFacets = facetsPresentIn(displayedRows, activeFacets)
         let filteredRows = envelopeRows.sawEnvelope
@@ -321,7 +353,7 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
                     )
                 }
             } else {
-                const envEv = filterEnvelopeRows(cardSnapshot.evidenceRows, card, normalizedQuery, activeFacets)
+                const envEv = filterEnvelopeRows(cardSnapshot.evidenceRows, card, normalizedQuery, activeFacets, envelopeRows.sawEnvelope)
                 filteredEvidence = envEv.sawEnvelope
                     ? envEv.rows
                     : cardSnapshot.evidenceRows.filter(
