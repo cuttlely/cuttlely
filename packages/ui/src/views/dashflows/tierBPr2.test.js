@@ -790,3 +790,25 @@ describe('Tier B PR 2 seal-final-r12 regression (evidence tab themes)', () => {
         }
     })
 })
+
+describe('Tier B PR 2 seal-final-r13 regression (chart search by displayed label)', () => {
+    it('matches charts by the account or opportunity name they display for id label fields', () => {
+        const accounts = {
+            rows: [
+                { account_id: 'a1', account_name: 'Example Company', amount: 10 },
+                { account_id: 'a2', account_name: 'Other Co', amount: 5 }
+            ]
+        }
+        const bar = { id: 'c-bar', kind: 'bar', labelField: 'account_id', valueField: 'amount' }
+        expect(applyGlobalFilter(bar, accounts, { query: 'example company', facets: {} }).rows).toEqual([accounts.rows[0]])
+        const opps = {
+            rows: [
+                { opportunity_id: 'o1', opportunity_name: 'Renewal Deal', amount: 10 },
+                { opportunity_id: 'o2', opportunity_name: 'Expansion', amount: 5 }
+            ]
+        }
+        const oppBar = { id: 'c-opp', kind: 'bar', labelField: 'opportunity_id', valueField: 'amount' }
+        expect(applyGlobalFilter(oppBar, opps, { query: 'renewal deal', facets: {} }).rows).toEqual([opps.rows[0]])
+        expect(applyGlobalFilter(bar, accounts, { query: 'nothing here', facets: {} }).rows).toEqual([])
+    })
+})

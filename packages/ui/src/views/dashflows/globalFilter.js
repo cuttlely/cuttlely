@@ -1,5 +1,5 @@
 import { measureInputRows } from './cachedViews'
-import { extractAuthorizedRows, humanColumns, reportTable } from './presentation'
+import { extractAuthorizedRows, humanColumns, reportTable, rowLabel } from './presentation'
 
 const FACET_DEFS = [
     { key: 'tier', label: 'Tier / Risk', aliases: ['risk_tier', 'tier', 'risk_radar', 'recorded_risk'] },
@@ -348,8 +348,21 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
         return def && rows.some((row) => rowFacetValue(row, def.aliases) !== '')
     })
     if (!applicableFacets.length && !normalizedQuery) return cardSnapshot
-    const filteredRows = rows.filter((row) => rowMatchesQuery(row, normalizedQuery, visibleCols) && rowMatchesFacets(row, applicableFacets))
+    const filteredRows = rows.filter(
+        (row) =>
+            (rowMatchesQuery(row, normalizedQuery, visibleCols) || chartLabelMatchesQuery(card, row, normalizedQuery)) &&
+            rowMatchesFacets(row, applicableFacets)
+    )
     return { ...cardSnapshot, rows: filteredRows }
+}
+
+// Charts label account_id / opportunity_id rows by their displayed name (rowLabel), so search
+// also matches that rendered label.
+function chartLabelMatchesQuery(card, row, normalizedQuery) {
+    if (!normalizedQuery || !card?.labelField || !isPlainRecord(row)) return false
+    if (!['account_id', 'opportunity_id', 'opp_id'].includes(card.labelField)) return false
+    const label = rowLabel(row, card.labelField, card)
+    return typeof label === 'string' && label.toLowerCase().includes(normalizedQuery)
 }
 
 // The toolbar count describes the rows the tables actually display (and the filtered CSV exports).
