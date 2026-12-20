@@ -719,7 +719,7 @@ export default function VisualStudio(props) {
                     <button
                         onClick={() => {
                             reset()
-                            setReading(false)
+                            setReadingOverride(null)
                             toggle(!preview)
                             fit()
                         }}

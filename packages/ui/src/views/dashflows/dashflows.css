@@ -401,6 +401,18 @@
 .df-command .df-table-scroll td:first-child {
     box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.45);
 }
+.df-drawer .df-table-scroll th,
+.df-drawer .df-table-scroll td:first-child,
+.df-evidence-panel .df-table-scroll th,
+.df-evidence-panel .df-table-scroll td:first-child {
+    background: #0d1425;
+}
+.df-drawer .df-table-scroll th:first-child,
+.df-drawer .df-table-scroll td:first-child,
+.df-evidence-panel .df-table-scroll th:first-child,
+.df-evidence-panel .df-table-scroll td:first-child {
+    box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.55);
+}
 .df-cell-prose {
     display: -webkit-box;
     -webkit-box-orient: vertical;

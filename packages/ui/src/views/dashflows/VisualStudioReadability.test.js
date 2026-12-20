@@ -192,4 +192,12 @@ describe('VisualStudio PR 1 upgrades (Meeting brief visibility, Pages menu, Auto
         expect(screen.getByText(/Page 1 Revenue/)).toBeTruthy()
         expect(screen.getByText(/Page 2 Pipeline/)).toBeTruthy()
     })
+
+    it('toggles Preview and Edit dashboard without throwing', () => {
+        const record = makeRecord(2, 1, '2026-03-03T00:00:00Z')
+        render(createElement(VisualStudio, { ...baseProps, initial: record, published: false }))
+        const previewBtn = screen.getByRole('button', { name: /^Preview$/i })
+        fireEvent.click(previewBtn)
+        expect(screen.getByRole('button', { name: /^Edit dashboard$/i })).toBeTruthy()
+    })
 })
