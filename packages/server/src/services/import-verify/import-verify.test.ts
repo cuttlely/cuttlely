@@ -1,4 +1,5 @@
 import { execFileSync } from 'child_process'
+import fs from 'fs'
 import path from 'path'
 import { pathToFileURL } from 'url'
 import { applyCredential, resolveSlot, connectionSlots } from './connections'
@@ -1566,5 +1567,52 @@ describe('sample overrides retain connection and permission checks', () => {
         expect(result.status).toBe('ready')
         expect(result.queries[0]).toMatchObject({ state: 'approved', rowCount: 0, approval: { reason: 'missing-sample-rows' } })
         expect(result.smoke.find((smoke) => smoke.id === 'csv')?.state).toBe('skipped')
+    })
+
+    test('Calculator Harness JSON import requires an empty xaiApi credential before publish', async () => {
+        const samplePath = path.join(__dirname, '../../../../../samples/harnesses/calculator.canvas.json')
+        const document = JSON.parse(fs.readFileSync(samplePath, 'utf8')) as {
+            name: string
+            type: string
+            flowData: string
+        }
+        expect(document.name).toBe('Calculator Harness')
+        expect(document.type).toBe('HARNESS')
+        const flow = JSON.parse(document.flowData) as {
+            nodes: Array<{ id?: string; data?: Record<string, unknown> }>
+            edges: unknown[]
+        }
+        const slots = connectionSlots(flow)
+        expect(slots).toHaveLength(1)
+        expect(slots[0]).toMatchObject({
+            nodeId: 'chatXAI_0',
+            expectedType: 'xaiApi',
+            required: true,
+            currentId: ''
+        })
+        expect(slots[0].mark).toBeNull()
+        expect(JSON.stringify(flow)).not.toMatch(/xaiApiKey|sk-|FLOWISE_CREDENTIAL_ID/)
+
+        const { deps } = memoryDeps({
+            credentials: async () => [{ id: 'cred-xai', name: 'Grok key', credentialName: 'xaiApi' }],
+            loadedNodeNames: ['chatXAI', 'harnessChief', 'harnessSpecialist', 'calculator']
+        })
+        const blocked = await executeVerify({ flowText: document.flowData, record: null, deps })
+        expect(blocked.status).toBe('attention')
+        expect(blocked.publishOffered).toBe(false)
+        expect(blocked.blockers.some((item) => item.nodeId === 'chatXAI_0' && item.action === 'choose-connection')).toBe(true)
+
+        const ready = await executeVerify({
+            flowText: document.flowData,
+            record: null,
+            choices: { 'chatXAI_0:credential': 'cred-xai' },
+            deps
+        })
+        expect(ready.blockers.some((item) => item.action === 'choose-connection')).toBe(false)
+        expect(document.name).toBe('Calculator Harness')
+        expect(document.type).toBe('HARNESS')
+        const chief = flow.nodes.find((node) => node.id === 'chief_0')
+        expect((chief?.data?.inputs as { mode?: string } | undefined)?.mode).toBe('router')
+        expect(flow.nodes.some((node) => node.data?.name === 'calculator')).toBe(true)
     })
 })
