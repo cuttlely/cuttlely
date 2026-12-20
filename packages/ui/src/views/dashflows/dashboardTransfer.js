@@ -1,4 +1,5 @@
 import isEqual from 'lodash/isEqual'
+import { isSafeDashboardLinkUrl } from './presentation'
 
 // Only author-owned design fields cross the file boundary. Never spread a record,
 // a card snapshot, a source catalog entry, or the destination's sharing settings.
@@ -70,6 +71,15 @@ export function portableDefinition(value) {
         intervalSeconds: 0,
         cards: value.cards.map(cardDesign)
     }
+    if (value.links) {
+        if (!Array.isArray(value.links) || value.links.length > 8) throw new Error(invalid)
+        result.links = value.links.map((item) => {
+            const clean = pick(item, ['label', 'url', 'description'])
+            if (typeof clean.label !== 'string' || !clean.label.trim() || !isSafeDashboardLinkUrl(clean.url))
+                throw new Error('Remove invalid related dashboard links before transferring this design.')
+            return clean
+        })
+    }
     if (value.blocks)
         result.blocks = value.blocks.map((block) => {
             if (block.kind === 'image') throw new Error('Remove uploaded images before using dashboard JSON.')
@@ -86,6 +96,7 @@ export function portableBindings(value) {
         native.blocks ||
         native.accent ||
         native.briefStyle ||
+        native.links ||
         native.cards.some((card) =>
             [...advanced, 'lookup', 'comparison', 'formats', 'priorityColumns'].some((key) => Object.hasOwn(card, key))
         )
@@ -140,6 +151,9 @@ export function stageDefinition(checked, current, existing) {
     }
     for (const key of ['intervalSeconds', 'refreshOnOpenSeconds', 'delivery', 'audience'])
         if (current[key] !== undefined) design[key] = current[key]
+    // The public CSV export opt-in is a sharing setting owned by the destination dashboard, not the JSON design.
+    if (current.allowPublicCsvExport === true) design.allowPublicCsvExport = true
+    else delete design.allowPublicCsvExport
     for (const card of design.cards) {
         const original = current.cards.find((prior) => prior.id === card.id && prior.source === card.source)
         if (original?.review && current.harness === design.harness) card.review = original.review

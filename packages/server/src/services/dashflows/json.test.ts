@@ -161,3 +161,27 @@ it('preserves validation problems but does not echo arbitrary layout binding err
         message: expect.not.stringContaining('private details')
     })
 })
+
+it('accepts related dashboard links exported with the design and still rejects unknown properties', async () => {
+    const links = [{ label: 'Renewals overview', url: '/dashboards/renewals-overview' }]
+    const result = await validateDashboardJson({ ...definition, links }, workspace)
+    expect(result).toEqual({ ...privateDesign, links })
+    expect(mod.validateDefinition).toHaveBeenCalledWith({ ...privateDesign, links })
+    await expect(validateDashboardJson({ ...definition, unexpected: true }, workspace)).rejects.toMatchObject({ statusCode: 422 })
+})
+
+it.each(['light', 'dark'])('accepts the meeting brief style %s exported with the design', async (briefStyle) => {
+    const result = await validateDashboardJson({ ...definition, briefStyle }, workspace)
+    expect(result).toEqual({ ...privateDesign, briefStyle })
+    expect(mod.validateDefinition).toHaveBeenCalledWith({ ...privateDesign, briefStyle })
+    await expect(validateDashboardJson({ ...definition, briefStyle, allowPublicCsvExport: true }, workspace)).rejects.toMatchObject({
+        statusCode: 422
+    })
+})
+
+it('rejects a meeting brief style outside light and dark', async () => {
+    mod.validateDefinition.mockImplementationOnce(() => {
+        throw new Error('Invalid meeting brief style.')
+    })
+    await expect(validateDashboardJson({ ...definition, briefStyle: 'neon' }, workspace)).rejects.toBeDefined()
+})

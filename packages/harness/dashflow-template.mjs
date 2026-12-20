@@ -1,4 +1,5 @@
 // Templates carry layout only. Each destination chooses its own tested bindings and reporting scope.
+import { DASHFLOW_LIMITS } from './dashflows.mjs'
 const kinds = new Set(['table', 'bar', 'trend', 'metric', 'donut', 'scatter', 'pipeline', 'pivot', 'stacked'])
 const coordinate = (value) => Number.isFinite(value) && value >= 0 && value <= 5000
 export function layoutTemplate(definition) {
@@ -24,7 +25,7 @@ export function bindLayoutTemplate(layout, harness, bindings, sources) {
     if (
         layout?.format !== 'cuttlely.dashflow-layout.v1' ||
         !Array.isArray(layout.cards) ||
-        layout.cards.length > 36 ||
+        layout.cards.length > DASHFLOW_LIMITS.maxCards ||
         !Array.isArray(bindings) ||
         bindings.length !== layout.cards.length
     )

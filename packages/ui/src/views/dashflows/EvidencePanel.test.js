@@ -288,4 +288,220 @@ describe('Item 5B: selected record full-field and prose detail in EvidencePanel'
         expect(selected.textContent).not.toContain('$1,000')
         expect(selected.textContent).not.toContain('Account brief')
     })
+
+    it('renders accessible cross-card account tabs with counts, readable prose cards, and publicToken parity', () => {
+        const acctId = '001123456789012AAA'
+        const dashboard = {
+            definition: {
+                title: 'Executive Overview',
+                cards: [
+                    { id: 'c-acct', kind: 'table', title: 'Accounts' },
+                    { id: 'c-notes', kind: 'table', title: 'Briefings' },
+                    { id: 'c-tickets', kind: 'table', title: 'Support' },
+                    { id: 'c-renewals', kind: 'table', title: 'Renewals' }
+                ]
+            },
+            snapshot: {
+                id: 'snap-tabs-1',
+                cards: [
+                    {
+                        cardId: 'c-acct',
+                        rows: [{ account_id: acctId, account_name: 'Northwind', acv: 120000, risk_tier: 'High' }]
+                    },
+                    {
+                        cardId: 'c-notes',
+                        rows: [
+                            {
+                                account_id: acctId,
+                                account_name: 'Northwind',
+                                meeting_date: '2026-11-10',
+                                meeting_notes: 'Executive review completed with full expansion alignment.',
+                                next_action: 'Deliver security addendum by Friday.'
+                            }
+                        ]
+                    },
+                    {
+                        cardId: 'c-tickets',
+                        rows: [
+                            {
+                                account_id: acctId,
+                                ticket_id: 'INC-404',
+                                ticket_priority: 'P1',
+                                help_needed: 'SSO redirect loop on custom domain.'
+                            }
+                        ]
+                    },
+                    {
+                        cardId: 'c-renewals',
+                        rows: [
+                            {
+                                account_id: acctId,
+                                opportunity_name: 'FY27 Enterprise Renewal',
+                                renewal_date: '2027-01-31',
+                                stage: 'Negotiation'
+                            }
+                        ]
+                    }
+                ]
+            }
+        }
+        const evidence = {
+            card: { id: 'c-acct', title: 'Accounts', kind: 'table', scope: 'All accounts' },
+            snapshot: {
+                rows: [{ account_id: acctId, account_name: 'Northwind', acv: 120000, risk_tier: 'High' }],
+                source: { params: {}, pin: 'accounts' },
+                fetchedAt: '2026-11-12T00:00:00Z'
+            },
+            row: 0
+        }
+
+        for (const publicToken of [undefined, 'pub-tok-99']) {
+            act(() =>
+                root.render(
+                    createElement(EvidencePanel, {
+                        evidence,
+                        harness: 'example',
+                        canRun: true,
+                        publicToken,
+                        dashboard,
+                        onClose: () => {}
+                    })
+                )
+            )
+            const tablist = container.querySelector('[role="tablist"]')
+            expect(tablist).toBeTruthy()
+            const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'))
+            expect(tabs.map((t) => t.textContent)).toEqual(['Details', 'Meeting notes1', 'Tickets1', 'Renewals & opps1', 'Health report'])
+
+            // Click Meeting notes tab
+            act(() => tabs[1].click())
+            expect(tabs[1].getAttribute('aria-selected')).toBe('true')
+            expect(container.querySelector('.df-note-prose').textContent).toContain('Executive review completed')
+
+            // Click Tickets tab
+            act(() => tabs[2].click())
+            expect(container.textContent).toContain('INC-404')
+
+            // Click Renewals tab
+            act(() => tabs[3].click())
+            expect(container.textContent).toContain('FY27 Enterprise Renewal')
+
+            // Click Health report tab
+            act(() => tabs[4].click())
+            expect(tabs[4].getAttribute('aria-selected')).toBe('true')
+
+            // Keyboard ArrowRight moves focus and selection sequentially from Details -> Meeting notes -> Tickets
+            act(() => {
+                tabs[0].focus()
+                tabs[0].click()
+            })
+            expect(document.activeElement).toBe(tabs[0])
+            act(() => {
+                document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+            })
+            expect(tabs[1].getAttribute('aria-selected')).toBe('true')
+            expect(document.activeElement).toBe(tabs[1])
+            act(() => {
+                document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+            })
+            expect(tabs[2].getAttribute('aria-selected')).toBe('true')
+            expect(document.activeElement).toBe(tabs[2])
+        }
+    })
+})
+
+describe('EvidencePanel safe clickable external URL links (Item 9B)', () => {
+    it('renders safe URLs in Details facts/prose and tab cards while keeping unsafe or embedded URLs plain text', () => {
+        const shortFactUrl = ' HTTPS://Example.COM/x?token=abc '
+        const longProseUrl = 'https://docs.example.com/accounts/001000000000001AAA/briefing/q4-review?secret=123'
+        const noteUrl = 'https://notes.example.com/call/99?sig=hidden'
+        const noteLongUrl = 'https://recordings.example.com/meetings/2026/12/executive-review-recording?key=secret'
+        const accountRow = {
+            account_id: '001000000000009BBB',
+            account_name: 'Orbit Labs',
+            crm_link: shortFactUrl,
+            brief_url: longProseUrl,
+            unsafe_link: 'javascript:alert(1)',
+            summary: 'See https://embedded.example.com inside prose sentence for context.'
+        }
+        const evidence = {
+            card: { id: 'card-url', title: 'Accounts', kind: 'table' },
+            snapshot: {
+                rows: [accountRow],
+                source: { params: {} },
+                fetchedAt: '2026-12-19T12:00:00Z'
+            },
+            row: 0
+        }
+        const dashboard = {
+            definition: {
+                cards: [
+                    { id: 'card-url', title: 'Accounts', kind: 'table' },
+                    { id: 'card-notes', title: 'Meeting notes', kind: 'table', source: { action: 'list_meeting_notes' } }
+                ]
+            },
+            snapshot: {
+                id: 'snap-9b',
+                cards: [
+                    {
+                        cardId: 'card-url',
+                        rows: [accountRow]
+                    },
+                    {
+                        cardId: 'card-notes',
+                        rows: [
+                            {
+                                account_id: '001000000000009BBB',
+                                account_name: 'Orbit Labs',
+                                call_link: noteUrl,
+                                meeting_notes: noteLongUrl,
+                                bad_ref: 'data:text/html,<b>bad</b>'
+                            }
+                        ]
+                    }
+                ]
+            }
+        }
+
+        act(() =>
+            root.render(
+                createElement(EvidencePanel, {
+                    evidence,
+                    dashboard,
+                    publicToken: 'pub-tok-9b',
+                    harness: 'example',
+                    canRun: true,
+                    onClose: () => {}
+                })
+            )
+        )
+
+        const factAnchor = container.querySelector('.df-account-facts strong a.df-ext-link')
+        expect(factAnchor).not.toBeNull()
+        expect(factAnchor.getAttribute('href')).toBe('https://example.com/x?token=abc')
+        expect(factAnchor.textContent).toBe('example.com/x')
+
+        const proseAnchor = container.querySelector('.df-record-prose a.df-ext-link')
+        expect(proseAnchor).not.toBeNull()
+        expect(proseAnchor.getAttribute('href')).toBe(longProseUrl)
+        expect(proseAnchor.textContent).not.toContain('secret=123')
+
+        expect(container.textContent).toContain('javascript:alert(1)')
+        expect(container.textContent).toContain('See https://embedded.example.com inside prose sentence for context.')
+        const allDetailsAnchors = Array.from(container.querySelectorAll('a.df-ext-link')).map((a) => a.getAttribute('href'))
+        expect(allDetailsAnchors).not.toContain('https://embedded.example.com/')
+
+        const notesTab = Array.from(container.querySelectorAll('[role="tab"]')).find((el) => el.textContent.includes('Meeting notes'))
+        expect(notesTab).toBeTruthy()
+        act(() => {
+            notesTab.click()
+        })
+        const tabFactAnchor = container.querySelector('.df-account-facts strong a.df-ext-link')
+        expect(tabFactAnchor).not.toBeNull()
+        expect(tabFactAnchor.getAttribute('href')).toBe(noteUrl)
+        const tabProseAnchor = container.querySelector('.df-note-prose a.df-ext-link')
+        expect(tabProseAnchor).not.toBeNull()
+        expect(tabProseAnchor.getAttribute('href')).toBe(noteLongUrl)
+        expect(container.textContent).toContain('data:text/html,<b>bad</b>')
+    })
 })

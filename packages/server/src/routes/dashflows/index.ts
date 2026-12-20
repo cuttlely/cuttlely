@@ -445,11 +445,14 @@ router.post(
             if (audience.readers.some((r: { userId: string }) => !active.has(r.userId)))
                 throw new AppError(403, 'Choose active workspace members.')
         }
+        if (req.body.allowPublicCsvExport !== undefined && typeof req.body.allowPublicCsvExport !== 'boolean')
+            throw new AppError(400, 'Invalid public CSV export setting.')
         const row = await mod.dashStore().publish(req.params.id, ws, req.body.revision, req.body.public === true, {
             owner: req.user?.apiKeyId ? undefined : req.user?.id,
             audience,
             replaceAudience: !req.user?.apiKeyId && req.body.replaceAudience === true,
-            password: req.body.password
+            password: req.body.password,
+            allowPublicCsvExport: req.body.public === true ? req.body.allowPublicCsvExport : false
         })
         await auditDashboard(req, ws, req.params.id, req.body.public === true ? 'publish-public' : 'publish-team')
         return res.json(row)

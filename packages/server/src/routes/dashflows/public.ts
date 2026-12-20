@@ -13,6 +13,7 @@ import { authSecret } from '../../identity/authSecrets'
 import { resolveTeamAccess } from '../../identity/rbac'
 import { isDraining, isShuttingDown, trackBackgroundRun } from '../../settings/runs'
 import { AppError } from '../../errors/appError'
+import { publishedCardCsv } from '../../services/dashflows/export'
 import { dashFlowsBusy } from '../../services/dashflows/busy'
 
 const UNLOCK_COOKIE_PREFIX = 'cuttlely_dashflow_unlock_'
@@ -201,8 +202,12 @@ const action =
                 return
             }
             if (view.publication.publicMode === 'display') {
-                if (req.route.path !== '/:token') throw new AppError(403, 'This link is view-only.')
-                return res.json(mod.displayPublication(view.publication))
+                if (req.route.path === '/:token') return res.json(mod.displayPublication(view.publication))
+                if (req.route.path === '/:token/cards/:cardId/export' && view.publication.definition?.allowPublicCsvExport === true) {
+                    await fn(req, res, store, view)
+                    return
+                }
+                throw new AppError(403, 'This link is view-only.')
             }
             await fn(req, res, store, view)
         } catch (error) {
@@ -316,4 +321,20 @@ router.get(
         })
     })
 )
+router.get(
+    '/:token/cards/:cardId/export',
+    harnessRunRateLimit('read'),
+    action(async (req, res, _store, view) => {
+        if (!view.publication.definition?.allowPublicCsvExport) throw new AppError(403, 'CSV export is not enabled for this public link.')
+        const mod = await runtime()
+        const pub =
+            view.publication.publicMode === 'display' ? mod.displayPublication(view.publication, { fullTableRows: true }) : view.publication
+        const csv = publishedCardCsv(pub, req.params.cardId, req.query)
+        res.setHeader('Cache-Control', 'private, no-store')
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8')
+        res.setHeader('Content-Disposition', 'attachment; filename="dashboard-card.csv"')
+        res.send(csv)
+    })
+)
+
 export default router

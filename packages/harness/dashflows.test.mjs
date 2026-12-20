@@ -16,6 +16,8 @@ import {
     openDashStore,
     openSqliteDashStore,
     validateBindings,
+    DASHFLOW_LIMITS,
+    validateDashboardLinkUrl,
     validateDefinition,
     validateSnapshot
 } from './dashflows.mjs'
@@ -1613,7 +1615,13 @@ test('business views survive validation, bounded pages reuse source work and rej
     for (const patch of [{ page: ' ' }, { view: 'script' }, { view: 'goal' }, { note: 'x'.repeat(501) }, { target: Infinity }])
         assert.throws(() => validateDefinition({ ...definition, cards: [{ ...card, ...patch }] }))
     assert.throws(() => validateDefinition({ ...draft, cards: cards.map((c) => ({ ...c, page: 'Summary' })) }))
-    assert.throws(() => validateDefinition({ ...draft, cards: cards.map((c, i) => ({ ...c, params: { i } })) }))
+    const twentyFive = Array.from({ length: 25 }, (_, i) => ({
+        ...card,
+        id: 'req-' + i,
+        page: 'Page ' + Math.floor(i / 12),
+        params: { i }
+    }))
+    assert.throws(() => validateDefinition({ ...draft, cards: twentyFive }))
 })
 
 backendTest('keeps editor review comments out of team and public snapshots', async (store) => {
@@ -1890,4 +1898,285 @@ test('briefStyle, grain, and priorityColumns validate, do not invalidate snapsho
     assert.equal(pub.definition.briefStyle, 'dark')
     assert.equal(pub.definition.cards[0].grain, 'accounts')
     assert.deepEqual(pub.definition.cards[0].priorityColumns, ['region', 'amount'])
+})
+
+test('Tier B Item 9: accepts 24 pages, 72 cards, 48 blocks, 24 distinct requests and enforces all ceilings including union pages', () => {
+    assert.equal(DASHFLOW_LIMITS.maxCards, 72)
+    assert.equal(DASHFLOW_LIMITS.maxPages, 24)
+    assert.equal(DASHFLOW_LIMITS.maxBlocks, 48)
+    assert.equal(DASHFLOW_LIMITS.maxLargeRequests, 24)
+
+    const cards72 = Array.from({ length: 72 }, (_, i) => ({
+        ...card,
+        id: 'mega-card-' + i,
+        page: 'Page ' + (i % 24),
+        params: { bucket: i % 24 }
+    }))
+    const blocks48 = Array.from({ length: 48 }, (_, i) => ({
+        id: 'mega-blk-' + i,
+        kind: 'text',
+        text: 'Annotation ' + i,
+        x: 0,
+        y: 0,
+        width: 240,
+        height: 60,
+        page: 'Page ' + (i % 24)
+    }))
+    const validated = validateDefinition({ ...definition, cards: cards72, blocks: blocks48 })
+    assert.equal(validated.cards.length, 72)
+    assert.equal(validated.blocks.length, 48)
+
+    // 73 cards rejected
+    assert.throws(
+        () => validateDefinition({ ...definition, cards: [...cards72, { ...card, id: 'mega-card-73', page: 'Page 0' }] }),
+        /72 cards/
+    )
+    // 25 card pages rejected
+    assert.throws(
+        () =>
+            validateDefinition({
+                ...definition,
+                cards: Array.from({ length: 25 }, (_, i) => ({ ...card, id: 'pg-' + i, page: 'Page ' + i }))
+            }),
+        /24 pages/
+    )
+    // 1 card page + 24 annotation-only pages (= 25 union pages) rejected
+    assert.throws(
+        () =>
+            validateDefinition({
+                ...definition,
+                cards: [{ ...card, id: 'only-card', page: 'CardPage' }],
+                blocks: Array.from({ length: 24 }, (_, i) => ({
+                    id: 'ann-page-' + i,
+                    kind: 'text',
+                    text: 'Note',
+                    x: 0,
+                    y: 0,
+                    width: 240,
+                    height: 60,
+                    page: 'AnnOnly ' + i
+                }))
+            }),
+        /24 pages/
+    )
+    // 13 cards on one page rejected
+    assert.throws(
+        () =>
+            validateDefinition({
+                ...definition,
+                cards: Array.from({ length: 13 }, (_, i) => ({ ...card, id: 'same-pg-' + i, page: 'Overview' }))
+            }),
+        /12 cards per page/
+    )
+    // 49 blocks rejected
+    assert.throws(
+        () =>
+            validateDefinition({
+                ...definition,
+                cards: [card],
+                blocks: [...blocks48, { id: 'mega-blk-49', kind: 'text', text: 'Too many', x: 0, y: 0, width: 240, height: 60 }]
+            }),
+        /48 annotations/
+    )
+    // 25 distinct source requests rejected
+    assert.throws(
+        () =>
+            validateDefinition({
+                ...definition,
+                cards: Array.from({ length: 25 }, (_, i) => ({
+                    ...card,
+                    id: 'dist-' + i,
+                    page: 'Page ' + (i % 5),
+                    params: { slice: i }
+                }))
+            }),
+        /24 distinct source requests/
+    )
+})
+
+test('Tier B Item 9: materialize enforces maxSnapshotBytes (422) and materializeCached evicts raw entries on last consumer', async () => {
+    const oversizedDef = validateDefinition({ ...definition, cards: [card] })
+    await assert.rejects(
+        () =>
+            materialize(
+                oversizedDef,
+                harness,
+                async () => result(),
+                () => null,
+                () => {},
+                { maxSnapshotBytes: 120 }
+            ),
+        (err) => err.status === 422 && /16 MB size limit/i.test(err.message)
+    )
+
+    // 4 cards: cards 0 & 2 share key A; card 1 uses key B (unique); card 3 uses key C (unique)
+    const sharedDef = validateDefinition({
+        ...definition,
+        cards: [
+            { ...card, id: 'c0', params: { month: '2026-01-01' } },
+            { ...card, id: 'c1', params: { month: '2026-02-01' } },
+            { ...card, id: 'c2', params: { month: '2026-01-01' } },
+            { ...card, id: 'c3', params: { month: '2026-03-01' } }
+        ]
+    })
+    const states = []
+    const cacheMap = new Map()
+    const cache = {
+        get: async (k) => cacheMap.get(k) || null,
+        put: async (k, v) => cacheMap.set(k, v)
+    }
+    let execCount = 0
+    const snap = await materializeCached(
+        sharedDef,
+        harness,
+        async () => {
+            execCount += 1
+            return result()
+        },
+        cache,
+        false,
+        () => {},
+        null,
+        { onStateChange: (s) => states.push(s) }
+    )
+    assert.equal(snap.cards.length, 4)
+    assert.equal(execCount, 3)
+    const peakPending = Math.max(...states.map((s) => s.pendingSize))
+    assert.ok(peakPending <= 2, 'peak retained raw entries should be <= 2 (got ' + peakPending + ')')
+    assert.equal(states.at(-1).pendingSize, 0)
+    assert.equal(states.at(-1).inflightSize, 0)
+    assert.equal(cacheMap.size, 3)
+})
+
+test('Tier B Item 8: validateDashboardLinkUrl and definition.links enforce strict allowlist and survive displayPublication', () => {
+    assert.equal(validateDashboardLinkUrl('/dashboards/abcdef123456'), '/dashboards/abcdef123456')
+    assert.equal(validateDashboardLinkUrl('/public/dashboards/abcdef123456'), '/public/dashboards/abcdef123456')
+    assert.equal(validateDashboardLinkUrl('https://example.com/q4/exec'), 'https://example.com/q4/exec')
+    for (const bad of [
+        'javascript:alert(1)',
+        'data:text/html,<h1>x</h1>',
+        'http://example.com/insecure',
+        '//evil.com/path',
+        '/dashboards/../../etc/passwd',
+        'https://user:pass@example.com/secret',
+        '/dashboards/short',
+        'https://example.com/bad\nline'
+    ]) {
+        assert.throws(() => validateDashboardLinkUrl(bad), /Dashboard links|valid dashboard link/i)
+    }
+    const tableCard = { ...card, kind: 'table', columns: ['region', 'amount'] }
+    const withLinks = validateDefinition({
+        ...definition,
+        cards: [tableCard],
+        allowPublicCsvExport: true,
+        links: [
+            { label: 'Related Board', url: '/dashboards/board12345678', description: 'Quarterly detail' },
+            { label: 'Docs', url: 'https://example.com/docs' }
+        ]
+    })
+    assert.equal(withLinks.links.length, 2)
+    assert.equal(withLinks.allowPublicCsvExport, true)
+    assert.equal(sameDashboardData(validateDefinition({ ...definition, cards: [tableCard] }), withLinks), true)
+    assert.throws(
+        () =>
+            validateDefinition({
+                ...definition,
+                cards: [tableCard],
+                links: Array.from({ length: 9 }, (_, i) => ({ label: 'L' + i, url: 'https://example.com/' + i }))
+            }),
+        /up to 8/i
+    )
+    const item = { cardId: tableCard.id, rows: [{ region: 'East', amount: 100 }], source: {} }
+    const pub = displayPublication({
+        definition: withLinks,
+        snapshot: { id: 'snap-123', refreshedAt: '2026-03-01T00:00:00Z', cards: [item] }
+    })
+    assert.equal(pub.snapshot.id, 'snap-123')
+    assert.equal(pub.definition.allowPublicCsvExport, true)
+    assert.equal(pub.definition.links.length, 2)
+})
+
+backendTest(
+    'Tier B Item 7B: publish atomically persists allowPublicCsvExport on draft and publication without clearing snapshot',
+    async (store) => {
+        const tableCard = { ...card, kind: 'table', columns: ['region', 'amount'] }
+        const draft = validateDefinition({ ...definition, cards: [tableCard] })
+        const saved = await store.save(null, 'team-a', 'owner', draft)
+        const snap = {
+            id: 'snap-csv-1',
+            refreshedAt: new Date().toISOString(),
+            cards: [{ cardId: tableCard.id, rows: [{ region: 'East', amount: 10 }], source: {} }]
+        }
+        await store.settle(saved.id, 'team-a', await store.claim(saved.id, 'team-a'), snap, null)
+
+        const pub = await store.publish(saved.id, 'team-a', saved.revision, true, { allowPublicCsvExport: true })
+        assert.equal(pub.definition.allowPublicCsvExport, true)
+        assert.equal(pub.revision, saved.revision)
+        const reloaded = await store.get(saved.id, 'team-a')
+        assert.equal(reloaded.definition.allowPublicCsvExport, true)
+        assert.equal(reloaded.snapshot.id, 'snap-csv-1')
+
+        // Republishing as team-only clears allowPublicCsvExport atomically while preserving snapshot
+        const pubTeam = await store.publish(saved.id, 'team-a', reloaded.revision, false, { allowPublicCsvExport: false })
+        assert.equal(pubTeam.definition.allowPublicCsvExport, undefined)
+        const reloaded2 = await store.get(saved.id, 'team-a')
+        assert.equal(reloaded2.definition.allowPublicCsvExport, undefined)
+        assert.equal(reloaded2.snapshot.id, 'snap-csv-1')
+    }
+)
+
+test('displayPublication caps table rows at 10 by default but exports all 250 projected rows with fullTableRows: true', () => {
+    const pub = {
+        publishedAt: '2026-12-19T00:00:00Z',
+        definition: {
+            title: 'Accounts',
+            allowPublicCsvExport: true,
+            cards: [{ id: 'c1', kind: 'table', title: 'Accounts', columns: ['account_name', 'amount'] }]
+        },
+        snapshot: {
+            id: 'snap-250',
+            refreshedAt: '2026-12-19T00:00:00Z',
+            cards: [
+                {
+                    cardId: 'c1',
+                    rows: Array.from({ length: 250 }, (_, i) => ({
+                        account_name: 'Account ' + (i + 1),
+                        amount: 1000 + i,
+                        secret_internal: 'HIDDEN-' + i
+                    })),
+                    source: {}
+                }
+            ]
+        }
+    }
+    const capped = displayPublication(pub)
+    assert.equal(capped.snapshot.cards[0].rows.length, 10)
+    assert.equal('secret_internal' in capped.snapshot.cards[0].rows[0], false)
+
+    const full = displayPublication(pub, { fullTableRows: true })
+    assert.equal(full.snapshot.id, 'snap-250')
+    assert.equal(full.snapshot.cards[0].rows.length, 250)
+    assert.equal(full.snapshot.cards[0].rows[249].account_name, 'Account 250')
+    assert.equal('secret_internal' in full.snapshot.cards[0].rows[249], false)
+})
+
+backendTest('Tier B Item 9: settle rejects an oversized UTF-8 snapshot with 422 and keeps the last-good snapshot', async (store) => {
+    const saved = await store.save(null, 'team-a', 'owner', definition)
+    await store.settle(saved.id, 'team-a', await store.claim(saved.id, 'team-a'), { id: 'good', cards: [result()] }, null)
+    // Multi-byte characters push the UTF-8 size past the limit while the string length stays below it.
+    const oversized = { id: 'oversized', cards: [], note: '\u20ac'.repeat(Math.ceil(DASHFLOW_LIMITS.maxSnapshotBytes / 3) + 1024) }
+    assert.ok(oversized.note.length < DASHFLOW_LIMITS.maxSnapshotBytes)
+    assert.ok(Buffer.byteLength(JSON.stringify(oversized), 'utf8') > DASHFLOW_LIMITS.maxSnapshotBytes)
+    const claim = await store.claim(saved.id, 'team-a')
+    await assert.rejects(
+        async () => store.settle(saved.id, 'team-a', claim, oversized, null),
+        (err) => err.status === 422 && /16 MB size limit/i.test(err.message)
+    )
+    const kept = await store.get(saved.id, 'team-a')
+    assert.equal(kept.snapshot.id, 'good')
+    // A failed refresh still records its error and keeps the last-good snapshot.
+    await store.settle(saved.id, 'team-a', claim, null, 'Snapshot exceeds the 16 MB size limit.')
+    const failed = await store.get(saved.id, 'team-a')
+    assert.equal(failed.snapshot.id, 'good')
+    assert.match(failed.error, /16 MB size limit/)
 })

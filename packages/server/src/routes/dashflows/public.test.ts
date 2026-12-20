@@ -32,10 +32,33 @@ const verifyPw = (pw: unknown, stored: unknown) => {
     const expected = Buffer.from(match[2], 'hex')
     return derived.length === expected.length && timingSafeEqual(derived, expected)
 }
+const displayPublicationSpy = jest.fn((pub: any, opts?: { fullTableRows?: boolean }) =>
+    pub?.snapshot?.id
+        ? {
+              ...pub,
+              publicMode: 'display',
+              snapshot: {
+                  id: pub.snapshot.id,
+                  refreshedAt: pub.snapshot.refreshedAt,
+                  cards: (pub.snapshot.cards || []).map((c: any) => {
+                      const defCard = (pub.definition?.cards || []).find((d: any) => d.id === c.cardId)
+                      const cols: string[] = defCard?.columns || []
+                      const limit = opts?.fullTableRows && defCard?.kind === 'table' ? (c.rows || []).length : 10
+                      return {
+                          ...c,
+                          rows: (c.rows || [])
+                              .slice(0, limit)
+                              .map((r: any) => (cols.length ? Object.fromEntries(cols.map((k) => [k, r[k]])) : r))
+                      }
+                  })
+              }
+          }
+        : { publicMode: 'display', definition: { title: 'Visible' } }
+)
 jest.mock('../../services/dashflows', () => ({
     runtime: async () => ({
         dashStore: () => store,
-        displayPublication: () => ({ publicMode: 'display', definition: { title: 'Visible' } }),
+        displayPublication: displayPublicationSpy,
         verifyDashflowPassword: verifyPw
     })
 }))
@@ -253,6 +276,139 @@ describe('password-protected public dashboards', () => {
         const combined = `${cookieA}; ${cookieB}`
         await request(server).get('/public/token-a').set('Cookie', combined).expect(200)
         await request(server).get('/public/token-b').set('Cookie', combined).expect(200)
+    })
+
+    it('gates public CSV export behind password unlock, allowPublicCsvExport opt-in, snapshot concurrency, formula neutralization, and display projection', async () => {
+        const makeCsvView = ({
+            password,
+            allowPublicCsvExport,
+            publicMode
+        }: {
+            password?: string
+            allowPublicCsvExport?: boolean
+            publicMode?: string
+        }) => {
+            const base = password ? makeProtectedView(password, 'ver-csv') : makeProtectedView('unused', 'ver-csv')
+            const pub = {
+                ...base.publication,
+                publicMode: publicMode || undefined,
+                definition: {
+                    ...base.publication.definition,
+                    ...(allowPublicCsvExport ? { allowPublicCsvExport: true } : {}),
+                    cards: [
+                        {
+                            id: 'card-1',
+                            kind: 'table',
+                            title: 'Accounts',
+                            columns: ['account_name', 'amount']
+                        }
+                    ]
+                },
+                snapshot: {
+                    id: 'snap-csv-ok',
+                    refreshedAt: '2026-04-01T00:00:00Z',
+                    cards: [
+                        {
+                            cardId: 'card-1',
+                            rows: [
+                                { account_name: '=SUM(A1:A2)', amount: 4200, secret_internal: 'TOP-SECRET' },
+                                { account_name: 'Northwind', amount: 1500, secret_internal: 'HIDDEN' }
+                            ],
+                            source: {}
+                        }
+                    ]
+                }
+            }
+            return {
+                ...base,
+                passwordProtected: Boolean(password),
+                passwordHash: password ? base.passwordHash : null,
+                unlockVersion: password ? base.unlockVersion : null,
+                publication: pub
+            }
+        }
+
+        // 1. Locked password-protected link -> 401
+        store.publicView.mockReturnValue(makeCsvView({ password: 'csv-pass-1', allowPublicCsvExport: true }))
+        const lockedRes = await request(server).get('/public/token-csv/cards/card-1/export?snapshot=snap-csv-ok').expect(401)
+        expect(lockedRes.headers['cache-control']).toBe('no-store')
+
+        // Unlock to get cookie
+        const unlockRes = await request(server).post('/public/token-csv/unlock').send({ password: 'csv-pass-1' }).expect(200)
+        const cookieHeader = String((unlockRes.headers['set-cookie'] as unknown as string[])?.[0] || '').split(';')[0]
+
+        // 2. Unlocked but allowPublicCsvExport omitted/falsy -> 403
+        store.publicView.mockReturnValue(makeCsvView({ password: 'csv-pass-1', allowPublicCsvExport: false }))
+        await request(server).get('/public/token-csv/cards/card-1/export?snapshot=snap-csv-ok').set('Cookie', cookieHeader).expect(403)
+
+        // 3. Missing or mismatched ?snapshot= -> 409
+        store.publicView.mockReturnValue(makeCsvView({ password: 'csv-pass-1', allowPublicCsvExport: true }))
+        await request(server).get('/public/token-csv/cards/card-1/export').set('Cookie', cookieHeader).expect(409)
+        await request(server).get('/public/token-csv/cards/card-1/export?snapshot=wrong-id').set('Cookie', cookieHeader).expect(409)
+
+        // 4. Unlocked + allowPublicCsvExport + matching snapshot -> 200 text/csv with formula neutralization
+        const okRes = await request(server)
+            .get('/public/token-csv/cards/card-1/export?snapshot=snap-csv-ok')
+            .set('Cookie', cookieHeader)
+            .expect(200)
+        expect(okRes.headers['content-type']).toMatch(/text\/csv/)
+        expect(okRes.headers['cache-control']).toBe('private, no-store')
+        expect(okRes.text).toContain('"\'=SUM(A1:A2)"')
+        expect(okRes.text).toContain('"Northwind"')
+
+        // 5. display mode + allowPublicCsvExport -> 200 exporting ALL 250 rows with ONLY projected visible columns (zero hidden fields)
+        const disp250: any = makeCsvView({ allowPublicCsvExport: true, publicMode: 'display' })
+        disp250.publication.snapshot.cards[0].rows = Array.from({ length: 250 }, (_, idx) => ({
+            account_name: idx === 0 ? '=SUM(A1:A2)' : 'Account ' + (idx + 1),
+            amount: 1000 + idx,
+            secret_internal: 'TOP-SECRET-' + idx
+        }))
+        store.publicView.mockReturnValue(disp250)
+        const dispRes = await request(server).get('/public/token-disp/cards/card-1/export?snapshot=snap-csv-ok').expect(200)
+        expect(dispRes.headers['content-type']).toMatch(/text\/csv/)
+        expect(dispRes.text).toContain('"account_name","amount"')
+        expect(dispRes.text).not.toContain('secret_internal')
+        expect(dispRes.text).not.toContain('TOP-SECRET')
+        const dispLines = dispRes.text
+            .replace(/^\uFEFF/, '')
+            .trim()
+            .split('\r\n')
+        expect(dispLines).toHaveLength(251)
+        expect(dispLines[250]).toContain('Account 250')
+        expect(displayPublicationSpy).toHaveBeenCalledWith(disp250.publication, { fullTableRows: true })
+
+        // 6. Report-backed table_payload.complete_rows exports real table headers and rows (never raw JSON)
+        const reportView: any = makeCsvView({ password: 'csv-pass-1', allowPublicCsvExport: true })
+        reportView.publication.definition.cards = [{ id: 'card-report', kind: 'table', title: 'Report Table' }]
+        reportView.publication.snapshot.cards = [
+            {
+                cardId: 'card-report',
+                rows: [
+                    {
+                        table_payload: {
+                            headers: ['Account', 'Renewal Amount'],
+                            complete: true,
+                            truncated: false,
+                            total_rows: 2,
+                            complete_rows: [
+                                ['=Northwind', 5000],
+                                ['Contoso', 3200]
+                            ]
+                        }
+                    }
+                ],
+                source: {}
+            }
+        ]
+        store.publicView.mockReturnValue(reportView)
+        const repUnlock = await request(server).post('/public/token-rep/unlock').send({ password: 'csv-pass-1' }).expect(200)
+        const repCookie = String((repUnlock.headers['set-cookie'] as unknown as string[])?.[0] || '').split(';')[0]
+        const repCsv = await request(server)
+            .get('/public/token-rep/cards/card-report/export?snapshot=snap-csv-ok')
+            .set('Cookie', repCookie)
+            .expect(200)
+        expect(repCsv.text).toBe('"account_name","renewal_amount"\r\n"\'=Northwind","5000"\r\n"Contoso","3200"')
+        expect(repCsv.text).not.toContain('table_payload')
     })
 
     it('rate limits unlock attempts per IP and token after 10 attempts', async () => {

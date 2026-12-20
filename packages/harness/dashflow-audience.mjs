@@ -108,7 +108,7 @@ export function readerPublication(publication, userId) {
 
 // A public link never serializes the editor definition, source rows or arbitrary
 // provider metadata. Table authors must explicitly choose their displayed fields.
-export function displayPublication({ definition, snapshot, publishedAt }) {
+export function displayPublication({ definition, snapshot, publishedAt }, { fullTableRows = false } = {}) {
     const pick = (obj, keys) => Object.fromEntries(keys.filter((key) => Object.hasOwn(obj, key)).map((key) => [key, obj[key]]))
     const cards = definition.cards.map((card) =>
         pick(card, [
@@ -166,7 +166,11 @@ export function displayPublication({ definition, snapshot, publishedAt }) {
         const formats = definition.cards.find((c) => c.id === card.id)?.formats
         if (formats) card.formats = pick(formats, columns)
         if (card.priorityColumns) card.priorityColumns = card.priorityColumns.filter((col) => columns.includes(col))
-        const rows = item.rows.slice(0, card.kind === 'metric' ? 1 : card.kind === 'table' ? 10 : item.rows.length).map((row) => {
+        const sourceRows =
+            fullTableRows && card.kind === 'table'
+                ? item.rows
+                : item.rows.slice(0, card.kind === 'metric' ? 1 : card.kind === 'table' ? 10 : item.rows.length)
+        const rows = sourceRows.map((row) => {
             const projected = pick(row, columns)
             if (Object.values(projected).some((v) => v != null && !['string', 'number', 'boolean'].includes(typeof v)))
                 throw new Error('Choose plain text or numeric columns.')
@@ -177,7 +181,10 @@ export function displayPublication({ definition, snapshot, publishedAt }) {
     return {
         publishedAt,
         publicMode: 'display',
-        definition: { ...pick(definition, ['title', 'theme', 'accent', 'layout', 'blocks', 'briefStyle']), cards },
-        snapshot: { refreshedAt: snapshot.refreshedAt, cards: data }
+        definition: {
+            ...pick(definition, ['title', 'theme', 'accent', 'layout', 'blocks', 'briefStyle', 'allowPublicCsvExport', 'links']),
+            cards
+        },
+        snapshot: { id: snapshot.id, refreshedAt: snapshot.refreshedAt, cards: data }
     }
 }

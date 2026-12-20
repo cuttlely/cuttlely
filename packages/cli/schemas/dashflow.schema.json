@@ -236,7 +236,7 @@
                         ]
                     },
                     "minItems": 0,
-                    "maxItems": 36
+                    "maxItems": 72
                 }
             },
             "required": ["format", "title", "cards"],
@@ -477,7 +477,7 @@
                                 ]
                             },
                             "minItems": 0,
-                            "maxItems": 36
+                            "maxItems": 72
                         }
                     },
                     "required": ["format", "title", "cards"],
@@ -601,7 +601,7 @@
                         "additionalProperties": false
                     },
                     "minItems": 0,
-                    "maxItems": 36
+                    "maxItems": 72
                 }
             },
             "required": ["template", "harness", "bindings"],
@@ -638,6 +638,36 @@
                 },
                 "briefStyle": {
                     "enum": ["dark", "light"]
+                },
+                "allowPublicCsvExport": {
+                    "type": "boolean"
+                },
+                "links": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "label": {
+                                "type": "string",
+                                "pattern": "\\S",
+                                "maxLength": 60
+                            },
+                            "url": {
+                                "type": "string",
+                                "pattern": "\\S",
+                                "maxLength": 512
+                            },
+                            "description": {
+                                "type": "string",
+                                "pattern": "\\S",
+                                "maxLength": 160
+                            }
+                        },
+                        "required": ["label", "url"],
+                        "additionalProperties": false
+                    },
+                    "minItems": 0,
+                    "maxItems": 8
                 },
                 "refreshOnOpenSeconds": {
                     "const": 0
@@ -1315,7 +1345,7 @@
                         ]
                     },
                     "minItems": 0,
-                    "maxItems": 36
+                    "maxItems": 72
                 },
                 "blocks": {
                     "type": "array",
@@ -1364,7 +1394,7 @@
                         "additionalProperties": false
                     },
                     "minItems": 0,
-                    "maxItems": 24
+                    "maxItems": 48
                 }
             },
             "required": ["title", "harness", "intervalSeconds", "cards"],

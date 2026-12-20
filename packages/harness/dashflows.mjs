@@ -194,9 +194,49 @@ export function publicationLayout(definition) {
     return { ...definition, cards: definition.cards.map(({ review: _review, ...card }) => card) }
 }
 
+export const DASHFLOW_LIMITS = Object.freeze({
+    maxCards: 72,
+    maxPages: 24,
+    maxCardsPerPage: 12,
+    maxBlocks: 48,
+    maxLargeRequests: 24,
+    maxQueryCacheEntries: 64,
+    maxSnapshotBytes: 16 * 1024 * 1024
+})
+
+function hasControlChars(textValue) {
+    for (let i = 0; i < textValue.length; i++) {
+        const code = textValue.charCodeAt(i)
+        if (code <= 0x1f || code === 0x7f) return true
+    }
+    return false
+}
+
+export function validateDashboardLinkUrl(raw) {
+    if (typeof raw !== 'string') fail('Use a valid dashboard link URL.')
+    const trimmed = raw.trim()
+    if (!trimmed || trimmed.length > 512 || hasControlChars(trimmed)) fail('Use a valid dashboard link URL.')
+    if (/^\/(?:public\/)?dashboards\/[A-Za-z0-9_-]{8,128}$/.test(trimmed)) return trimmed
+    let parsed
+    try {
+        parsed = new URL(trimmed)
+    } catch {
+        fail('Dashboard links must be a Cuttlely dashboard path or an https:// URL.')
+    }
+    if (parsed.protocol !== 'https:' || parsed.username !== '' || parsed.password !== '')
+        fail('Dashboard links must use https:// without embedded credentials.')
+    return trimmed
+}
+
 export function validateDefinition(value) {
-    if (!object(value) || !text(value.title) || !text(value.harness) || !Array.isArray(value.cards) || value.cards.length > 36)
-        fail('Choose a title, harness and up to 36 cards.')
+    if (
+        !object(value) ||
+        !text(value.title) ||
+        !text(value.harness) ||
+        !Array.isArray(value.cards) ||
+        value.cards.length > DASHFLOW_LIMITS.maxCards
+    )
+        fail(`Choose a title, harness and up to ${DASHFLOW_LIMITS.maxCards} cards.`)
     if (![0, 604800].includes(value.intervalSeconds)) fail('Choose on-demand or weekly refresh.')
     if (
         value.delivery !== undefined &&
@@ -313,10 +353,12 @@ export function validateDefinition(value) {
         if (c.page !== undefined && !text(c.page, 48)) fail('Choose a page name of up to 48 characters.')
         const page = c.page?.trim() || 'Overview'
         pageCounts.set(page, (pageCounts.get(page) || 0) + 1)
-        if (pageCounts.get(page) > 12 || pageCounts.size > 12) fail('Use up to 12 cards per page and 12 pages.')
+        if (pageCounts.get(page) > DASHFLOW_LIMITS.maxCardsPerPage || pageCounts.size > DASHFLOW_LIMITS.maxPages)
+            fail(`Use up to ${DASHFLOW_LIMITS.maxCardsPerPage} cards per page and ${DASHFLOW_LIMITS.maxPages} pages.`)
         for (const item of c.lookup ? [c, c.lookup] : [c])
             requests.add(JSON.stringify([item.source, Object.entries(item.params).sort(([a], [b]) => a.localeCompare(b))]))
-        if (value.cards.length > 12 && requests.size > 12) fail('Reuse up to 12 distinct source requests on large dashboards.')
+        if (value.cards.length > 12 && requests.size > DASHFLOW_LIMITS.maxLargeRequests)
+            fail(`Reuse up to ${DASHFLOW_LIMITS.maxLargeRequests} distinct source requests on large dashboards.`)
         const views = {
             metric: ['goal', 'bullet', 'variance', 'countdown', 'scenario', 'threshold'],
             bar: ['waterfall', 'treemap', 'pareto', 'map', 'scorecard', 'distribution', 'outliers', 'opportunities'],
@@ -398,9 +440,25 @@ export function validateDefinition(value) {
         fail('Choose a supported refresh-on-open interval.')
     if (value.visibility !== undefined && !['team', 'personal'].includes(value.visibility)) fail('Invalid dashboard visibility.')
     if (value.briefStyle !== undefined && !['dark', 'light'].includes(value.briefStyle)) fail('Invalid meeting brief style.')
+    if (value.allowPublicCsvExport !== undefined && typeof value.allowPublicCsvExport !== 'boolean')
+        fail('Invalid public CSV export setting.')
+    let links
+    if (value.links !== undefined) {
+        if (!Array.isArray(value.links) || value.links.length > 8) fail('Use up to 8 related dashboard links.')
+        links = value.links.map((item) => {
+            if (!object(item) || !text(item.label, 60)) fail('Enter a label for each related dashboard link.')
+            const url = validateDashboardLinkUrl(item.url)
+            if (item.description !== undefined && (typeof item.description !== 'string' || item.description.trim().length > 160))
+                fail('Related dashboard link descriptions allow up to 160 characters.')
+            const description = typeof item.description === 'string' ? item.description.trim() : ''
+            return { label: item.label.trim(), url, ...(description ? { description } : {}) }
+        })
+    }
+    const allPages = new Set(pageCounts.keys())
     let blocks
     if (value.blocks !== undefined) {
-        if (!Array.isArray(value.blocks) || value.blocks.length > 24) fail('Use up to 24 annotations.')
+        if (!Array.isArray(value.blocks) || value.blocks.length > DASHFLOW_LIMITS.maxBlocks)
+            fail(`Use up to ${DASHFLOW_LIMITS.maxBlocks} annotations.`)
         blocks = value.blocks.map((block) => {
             if (!object(block)) fail('Choose an annotation.')
             const { id, kind, text: content, x, y, width, height, src, page } = block
@@ -428,6 +486,8 @@ export function validateDefinition(value) {
             )
                 fail('Use a small JPEG, WebP or PNG image.')
             ids.add(id)
+            allPages.add(page?.trim() || 'Overview')
+            if (allPages.size > DASHFLOW_LIMITS.maxPages) fail(`Use up to ${DASHFLOW_LIMITS.maxPages} pages.`)
             return { id, kind, text: content, x, y, width, height, ...(page ? { page } : {}), ...(kind === 'image' ? { src } : {}) }
         })
     }
@@ -439,6 +499,8 @@ export function validateDefinition(value) {
         ...(value.accent ? { accent: value.accent } : {}),
         ...(value.theme ? { theme: value.theme } : {}),
         ...(value.briefStyle ? { briefStyle: value.briefStyle } : {}),
+        ...(value.allowPublicCsvExport === true ? { allowPublicCsvExport: true } : {}),
+        ...(links?.length ? { links } : {}),
         harness: value.harness,
         intervalSeconds: value.intervalSeconds,
         cards,
@@ -835,24 +897,51 @@ export function validateSnapshot(raw, pin, card, lookup = null) {
         fetchedAt: new Date().toISOString()
     }
 }
-export async function materialize(definition, record, execute, sourceTime = () => null, onProgress = () => {}) {
+function assertSnapshotSize(snapshot, maxBytes = DASHFLOW_LIMITS.maxSnapshotBytes) {
+    if (snapshot && Buffer.byteLength(JSON.stringify(snapshot), 'utf8') > maxBytes)
+        fail('Snapshot exceeds the 16 MB size limit. Narrow table columns, limit rows, or split into linked dashboards.', 422)
+}
+const requestCacheKey = (source, params) => JSON.stringify([source, Object.entries(params).sort(([a], [b]) => a.localeCompare(b))])
+
+export async function materialize(definition, record, execute, sourceTime = () => null, onProgress = () => {}, options = {}) {
     const snapshots = []
     const executed = new Map()
+    const maxSnapshotBytes = options?.maxSnapshotBytes ?? DASHFLOW_LIMITS.maxSnapshotBytes
+    const onKeyValidated = options?.onKeyValidated
+    const remainingUses = new Map()
+    for (const card of definition.cards) {
+        const ck = requestCacheKey(card.source, card.params)
+        remainingUses.set(ck, (remainingUses.get(ck) || 0) + 1)
+        if (card.lookup) {
+            const lk = requestCacheKey(card.lookup.source, card.lookup.params)
+            remainingUses.set(lk, (remainingUses.get(lk) || 0) + 1)
+        }
+    }
+    const releaseExecuted = (key) => {
+        const left = (remainingUses.get(key) || 1) - 1
+        if (left <= 0) {
+            remainingUses.delete(key)
+            executed.delete(key)
+        } else {
+            remainingUses.set(key, left)
+        }
+    }
     for (const card of definition.cards) {
         await onProgress({ phase: 'sources', completed: snapshots.length, total: definition.cards.length, active: [card.title] })
         const { item, pin } = sourceFor(record, card.source)
         if (item.hash !== card.hash) fail('The pinned source changed. Re-select it before refreshing.', 409)
         validateArgs(pin, card.params)
-        const cacheKey = JSON.stringify([card.source, Object.entries(card.params).sort(([a], [b]) => a.localeCompare(b))])
+        const cacheKey = requestCacheKey(card.source, card.params)
         if (!executed.has(cacheKey)) executed.set(cacheKey, await execute(item, card.params))
         const raw = executed.get(cacheKey)
         let lookup = null
+        let lookupMeta = null
         if (card.lookup) {
             const ref = card.lookup
             const rhs = sourceFor(record, ref.source)
             if (rhs.item.hash !== ref.hash) fail('The lookup source changed. Select it again.', 409)
             validateArgs(rhs.pin, ref.params)
-            const key = JSON.stringify([ref.source, Object.entries(ref.params).sort(([a], [b]) => a.localeCompare(b))])
+            const key = requestCacheKey(ref.source, ref.params)
             if (!executed.has(key)) executed.set(key, await execute(rhs.item, ref.params))
             const checked = validateSnapshot(executed.get(key), rhs.pin, {
                 id: card.id,
@@ -863,15 +952,25 @@ export async function materialize(definition, record, execute, sourceTime = () =
             })
             checked.source.harness = definition.harness
             lookup = { snapshot: checked, columns: rhs.item.columns.length ? rhs.item.columns : executed.get(key)?.dashflowColumns || [] }
+            lookupMeta = { key, item: rhs.item, params: ref.params }
         }
         const snapshot = validateSnapshot(raw, pin, card, lookup)
         snapshot.fetchedAt = sourceTime(item, card.params) || snapshot.fetchedAt
         snapshot.source.harness = definition.harness
         snapshots.push(snapshot)
+        releaseExecuted(cacheKey)
+        if (onKeyValidated) await onKeyValidated(item, card.params)
+        if (lookupMeta) {
+            releaseExecuted(lookupMeta.key)
+            if (onKeyValidated) await onKeyValidated(lookupMeta.item, lookupMeta.params)
+        }
+        await yieldToServer()
     }
     await onProgress({ phase: 'sources', completed: snapshots.length, total: definition.cards.length, active: [] })
     if (!snapshots.length) fail('Add a card before refreshing.')
-    return { id: randomUUID(), refreshedAt: new Date().toISOString(), cards: snapshots }
+    const result = { id: randomUUID(), refreshedAt: new Date().toISOString(), cards: snapshots }
+    assertSnapshotSize(result, maxSnapshotBytes)
+    return result
 }
 
 // UTC, half-open pipeline periods. Keep in sync with the Dashflows range picker.
@@ -894,42 +993,32 @@ export async function materializeCached(
     cache,
     preferCache = false,
     onProgress = () => {},
-    resumeSince = null
+    resumeSince = null,
+    options = {}
 ) {
     const pending = new Map()
     const inflight = new Map()
+    const persisted = new Set()
+    const remainingUses = new Map()
+    const maxSnapshotBytes = options?.maxSnapshotBytes ?? DASHFLOW_LIMITS.maxSnapshotBytes
+    const onStateChange = options?.onStateChange
     const keyFor = (item, args) =>
         createHash('sha256')
             .update(JSON.stringify([definition.harness, item, Object.entries(args).sort()]))
             .digest('hex')
-    const run = async (item, args) => {
-        const key = keyFor(item, args)
-        if (!inflight.has(key)) {
-            inflight.set(
-                key,
-                (async () => {
-                    const candidate = preferCache || resumeSince ? await cache.get(key) : null
-                    // A retry may reuse only validated results fetched during this refresh chain.
-                    const cached =
-                        candidate && (preferCache || Date.parse(candidate.fetchedAt) >= Date.parse(resumeSince)) ? candidate : null
-                    pending.set(key, cached || { raw: await execute(item, args), fetchedAt: new Date().toISOString() })
-                })()
-            )
-        }
-        await inflight.get(key)
-        return pending.get(key).raw
-    }
-    const time = (item, args) => pending.get(keyFor(item, args))?.fetchedAt
-    const snapshot = await materialize(definition, record, run, time, onProgress)
-    // The active result must validate before anything enters the durable cache.
-    const persist = async (cards) => {
-        for (const card of cards) {
-            const { item } = sourceFor(record, card.source)
-            const key = keyFor(item, card.params)
-            await cache.put(key, pending.get(key))
+    const countRef = (source, params) => {
+        try {
+            const { item } = sourceFor(record, source)
+            const key = keyFor(item, params)
+            remainingUses.set(key, (remainingUses.get(key) || 0) + 1)
+        } catch {
+            // materialize will surface the missing source error
         }
     }
-    await persist(definition.cards.flatMap((card) => (card.lookup ? [card, card.lookup] : [card])))
+    for (const card of definition.cards) {
+        countRef(card.source, card.params)
+        if (card.lookup) countRef(card.lookup.source, card.lookup.params)
+    }
     const pipeline = definition.cards.filter((card) => card.source.endsWith(':pq_pipeline_window'))
     const group = (card) =>
         JSON.stringify([
@@ -941,11 +1030,52 @@ export async function materializeCached(
     // Freeze every supported period/region in the snapshot. Only one copy of the
     // source envelope is stored per view; metric/chart evidence shares that copy.
     const cards = pipeline.filter((card) => group(card) === group(pipeline[0]))
+    const keys = ['30', '60', '90', 'quarter', 'next-quarter']
+    const periods = cards.length ? pipelinePeriods().map((dates, i) => ({ key: keys[i], ...dates })) : []
+    const regions = ['ALL', 'AMER', 'EMEA', 'APJ']
+    const jobs = cards.length ? regions.flatMap((region) => periods.map((period) => ({ region, period }))) : []
+    for (const { region, period } of jobs) {
+        const { key: _key, ...dates } = period
+        for (const card of cards) countRef(card.source, { ...card.params, ...dates, region })
+    }
+    const run = async (item, args) => {
+        const key = keyFor(item, args)
+        if (!inflight.has(key)) {
+            inflight.set(
+                key,
+                (async () => {
+                    const candidate = preferCache || resumeSince ? await cache.get(key) : null
+                    // A retry may reuse only validated results fetched during this refresh chain.
+                    const cached =
+                        candidate && (preferCache || Date.parse(candidate.fetchedAt) >= Date.parse(resumeSince)) ? candidate : null
+                    pending.set(key, cached || { raw: await execute(item, args), fetchedAt: new Date().toISOString() })
+                    onStateChange?.({ pendingSize: pending.size, inflightSize: inflight.size, persistedSize: persisted.size })
+                })()
+            )
+        }
+        await inflight.get(key)
+        return pending.get(key).raw
+    }
+    const time = (item, args) => pending.get(keyFor(item, args))?.fetchedAt
+    // Persist each validated source result once and evict raw payloads once their last consumer validates.
+    const onKeyValidated = async (item, args) => {
+        const key = keyFor(item, args)
+        if (!persisted.has(key) && pending.has(key)) {
+            await cache.put(key, pending.get(key))
+            persisted.add(key)
+        }
+        const left = (remainingUses.get(key) || 1) - 1
+        if (left <= 0) {
+            remainingUses.delete(key)
+            pending.delete(key)
+            inflight.delete(key)
+        } else {
+            remainingUses.set(key, left)
+        }
+        onStateChange?.({ pendingSize: pending.size, inflightSize: inflight.size, persistedSize: persisted.size })
+    }
+    const snapshot = await materialize(definition, record, run, time, onProgress, { maxSnapshotBytes, onKeyValidated })
     if (cards.length) {
-        const keys = ['30', '60', '90', 'quarter', 'next-quarter']
-        const periods = pipelinePeriods().map((dates, i) => ({ key: keys[i], ...dates }))
-        const regions = ['ALL', 'AMER', 'EMEA', 'APJ']
-        const jobs = regions.flatMap((region) => periods.map((period) => ({ region, period })))
         const views = {}
         const active = new Set()
         const failedViews = []
@@ -976,7 +1106,10 @@ export async function materializeCached(
                         params: { ...card.params, ...dates, region },
                         scope: `${region} · ${dates.start_date} to ${dates.end_date} excluded · open/non-omitted close-date cohort; unweighted source values`
                     }))
-                    const view = await materialize({ ...definition, cards: rangedCards }, record, run, time)
+                    const view = await materialize({ ...definition, cards: rangedCards }, record, run, time, () => {}, {
+                        maxSnapshotBytes,
+                        onKeyValidated
+                    })
                     const evidenceRows = view.cards[0].evidenceRows || view.cards[0].rows
                     views[`${region}:${key}`] = {
                         evidenceRows,
@@ -985,7 +1118,6 @@ export async function materializeCached(
                             return { ...rest, ...(rangedCards[i].rowsPath ? { rows } : { rowsFromEvidence: true }) }
                         })
                     }
-                    await persist(rangedCards)
                 } catch (error) {
                     failedViews.push(label)
                     throw error
@@ -1002,7 +1134,11 @@ export async function materializeCached(
         if (outcomes.some((result) => result.status === 'rejected'))
             fail('The period/region snapshot is incomplete. Last good data was kept; retry Refresh.', 422)
         snapshot.pipelineViews = { periods, regions, views }
+        assertSnapshotSize(snapshot, maxSnapshotBytes)
     }
+    pending.clear()
+    inflight.clear()
+    onStateChange?.({ pendingSize: pending.size, inflightSize: inflight.size, persistedSize: persisted.size })
     await onProgress({ phase: 'saving', completed: 1, total: 1, active: [] })
     return snapshot
 }
@@ -1147,7 +1283,7 @@ function sqliteDashStore(file) {
                         )
                         db.prepare('DELETE FROM dash_flow_query_cache WHERE expires<=?').run(Date.now())
                         db.prepare(
-                            'DELETE FROM dash_flow_query_cache WHERE dashboard=? AND workspace=? AND cache_key NOT IN (SELECT cache_key FROM dash_flow_query_cache WHERE dashboard=? AND workspace=? ORDER BY expires DESC LIMIT 32)'
+                            `DELETE FROM dash_flow_query_cache WHERE dashboard=? AND workspace=? AND cache_key NOT IN (SELECT cache_key FROM dash_flow_query_cache WHERE dashboard=? AND workspace=? ORDER BY expires DESC LIMIT ${DASHFLOW_LIMITS.maxQueryCacheEntries})`
                         ).run(id, workspace, id, workspace)
                     })
                 }
@@ -1345,6 +1481,19 @@ function sqliteDashStore(file) {
                     (!snapshot.pipelineViews || Object.keys(snapshot.pipelineViews.views || {}).length !== 20)
                 )
                     fail('Refresh once to prepare every period and region before publishing.', 409)
+                let nextDraftDefinition = null
+                if (options.allowPublicCsvExport !== undefined) {
+                    const nextCsv = makePublic === true && options.allowPublicCsvExport === true
+                    const prevCsv = definition.allowPublicCsvExport === true
+                    if (nextCsv) definition.allowPublicCsvExport = true
+                    else delete definition.allowPublicCsvExport
+                    if (prevCsv !== nextCsv) {
+                        const rawDef = JSON.parse(row.definition)
+                        if (nextCsv) rawDef.allowPublicCsvExport = true
+                        else delete rawDef.allowPublicCsvExport
+                        nextDraftDefinition = JSON.stringify(rawDef)
+                    }
+                }
                 const { passwordHash, unlockVersion } = resolvePublicationPassword(makePublic, passwordInput, existingPub, fail)
                 const hasPassword = Boolean(passwordHash)
                 const publication = {
@@ -1366,8 +1515,21 @@ function sqliteDashStore(file) {
                         )
                     }
                 }
-                db.prepare('UPDATE dash_flow SET published=? WHERE id=? AND workspace=?').run(JSON.stringify(publication), id, workspace)
-                return sanitizePublication(publication)
+                if (nextDraftDefinition !== null) {
+                    db.prepare('UPDATE dash_flow SET definition=?,published=? WHERE id=? AND workspace=?').run(
+                        nextDraftDefinition,
+                        JSON.stringify(publication),
+                        id,
+                        workspace
+                    )
+                } else {
+                    db.prepare('UPDATE dash_flow SET published=? WHERE id=? AND workspace=?').run(
+                        JSON.stringify(publication),
+                        id,
+                        workspace
+                    )
+                }
+                return { ...sanitizePublication(publication), revision: row.revision }
             })
         },
         unpublish(id, workspace) {
@@ -1439,6 +1601,7 @@ function sqliteDashStore(file) {
             })
         },
         settle(id, workspace, claim, snapshot, error) {
+            if (snapshot) assertSnapshotSize(snapshot)
             return writeTransaction(() => {
                 const next = claim.definition.intervalSeconds === 604800 ? Date.now() + 604800 * 1000 : 0
                 // Refresh updates the draft. Published snapshots change only on explicit Publish.

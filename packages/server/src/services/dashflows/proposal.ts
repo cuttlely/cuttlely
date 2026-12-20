@@ -251,7 +251,7 @@ async function proposeEdits(body: any, workspace: string) {
         ![...themes, 'default'].includes(draft.theme) ||
         !Array.isArray(draft.cards) ||
         !draft.cards.length ||
-        draft.cards.length > 36
+        draft.cards.length > 72
     )
         throw new AppError(400, 'Open a dashboard with cards to edit.')
     const cards = draft.cards.map((c: any) => {
@@ -275,7 +275,7 @@ async function proposeEdits(body: any, workspace: string) {
         return { ...preview, addCard: true }
     }
     const fail = () => new AppError(422, 'The proposed edits could not be applied. Try naming the card and one change.')
-    if (Object.keys(plan).length !== 1 || !Array.isArray(plan.edits) || !plan.edits.length || plan.edits.length > 38) throw fail()
+    if (Object.keys(plan).length !== 1 || !Array.isArray(plan.edits) || !plan.edits.length || plan.edits.length > 74) throw fail()
     const seen = new Set<string>()
     const edits = []
     for (const edit of plan.edits) {

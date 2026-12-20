@@ -412,3 +412,284 @@ export function selectedRecordFields(row, card) {
 
     return { title, facts, prose }
 }
+
+const ACCOUNT_ID_RE = /^001[A-Za-z0-9]{15}$/
+const TAB_ROW_CAP = 200
+const ACCOUNT_IDENTITY_KEYS = ['account_id', 'account_name']
+const NOTES_KEYS = ['meeting_notes', 'notes', 'next_action', 'briefing_status', 'meeting_date', 'briefing_date']
+const TICKETS_KEYS = ['ticket_id', 'case_number', 'inquiry_date', 'help_needed', 'ticket_priority', 'support_tickets']
+const RENEWALS_KEYS = ['opportunity_id', 'opportunity_name', 'renewal_date', 'next_renewal', 'q4_opp_amount', 'stage', 'close_date']
+
+function hasControlChars(textValue) {
+    for (let i = 0; i < textValue.length; i++) {
+        const code = textValue.charCodeAt(i)
+        if (code <= 0x1f || code === 0x7f) return true
+    }
+    return false
+}
+
+export function isSafeDashboardLinkUrl(raw) {
+    if (typeof raw !== 'string') return false
+    const trimmed = raw.trim()
+    if (!trimmed || trimmed.length > 512 || hasControlChars(trimmed)) return false
+    if (/^\/(?:public\/)?dashboards\/[A-Za-z0-9_-]{8,128}$/.test(trimmed)) return true
+    try {
+        const parsed = new URL(trimmed)
+        return parsed.protocol === 'https:' && parsed.username === '' && parsed.password === ''
+    } catch {
+        return false
+    }
+}
+
+function isPlainRecord(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function normalizedAccountId(row) {
+    const id = row?.account_id
+    return typeof id === 'string' && ACCOUNT_ID_RE.test(id.trim()) ? id.trim() : null
+}
+
+function normalizedAccountName(row) {
+    const name = row?.account_name
+    return typeof name === 'string' && name.trim() ? name.trim().toLowerCase() : null
+}
+
+function sameRowSet(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+    return a.every((row, index) => JSON.stringify(row) === JSON.stringify(b[index]))
+}
+
+function carriesNestedEnvelope(row) {
+    if (!isPlainRecord(row)) return false
+    const lists = [
+        row.deal_details,
+        objectValue(row.risk_quarter_payload)?.inline_rows,
+        row.inline_rows,
+        objectValue(row.realized_churn_date_range_ranking_payload)?.events
+    ]
+    return lists.some((value) => {
+        const list = objectValue(value)
+        return Array.isArray(list) && list.length > 0
+    })
+}
+
+// True when the enclosing evidence rows carry a scalar field that none of the displayed rows carry.
+function enclosingFieldsOmitted(displayedRows, evidenceRows) {
+    const shown = new Set()
+    for (const row of displayedRows) if (isPlainRecord(row)) for (const key of Object.keys(row)) shown.add(key)
+    return evidenceRows.some((row) =>
+        Object.keys(row).some((key) => !shown.has(key) && row[key] !== null && typeof row[key] !== 'object' && key !== 'complete')
+    )
+}
+
+export function extractAuthorizedRows(card, cardSnapshot) {
+    if (!card || !cardSnapshot) return { kind: 'empty', rows: [] }
+    const report = reportTable(card, cardSnapshot)
+    if (report) return { kind: 'report', rows: report.rows }
+    if (card.aggregateSql && Array.isArray(cardSnapshot.evidenceRows) && cardSnapshot.evidenceRows.length > 0) {
+        return { kind: 'aggregate_evidence', rows: cardSnapshot.evidenceRows.filter(isPlainRecord) }
+    }
+    const displayedRows = Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows.filter(isPlainRecord) : []
+    const sourceList = Array.isArray(cardSnapshot.evidenceRows)
+        ? cardSnapshot.evidenceRows
+        : Array.isArray(cardSnapshot.rows)
+        ? cardSnapshot.rows
+        : []
+    const unpacked = []
+    // Mixed tables: rows without nested records (for example deal_details: null) are kept as their own
+    // records, in source order, so their notes, tickets and renewals stay available to account tabs.
+    const mixed = []
+    for (const row of sourceList) {
+        if (!isPlainRecord(row)) continue
+        const before = unpacked.length
+        let rowHasEnvelope = false
+        const nested = [
+            row.deal_details,
+            objectValue(row.risk_quarter_payload)?.inline_rows,
+            row.inline_rows,
+            objectValue(row.realized_churn_date_range_ranking_payload)?.events
+        ]
+        for (const candidate of nested) {
+            const list = Array.isArray(candidate)
+                ? candidate
+                : typeof candidate === 'string'
+                ? (() => {
+                      try {
+                          const parsed = JSON.parse(candidate)
+                          return Array.isArray(parsed) ? parsed : null
+                      } catch {
+                          return null
+                      }
+                  })()
+                : null
+            if (!list) continue
+            // An empty nested list ([] or "[]", as from json_agg / coalesce) carries no records, so the
+            // row is treated like a plain row with deal_details: null.
+            if (list.length === 0) continue
+            rowHasEnvelope = true
+            for (const entry of list) if (isPlainRecord(entry)) unpacked.push(entry)
+        }
+        if (!rowHasEnvelope) mixed.push({ plain: row })
+        else if (unpacked.length > before) mixed.push({ nested: unpacked.slice(before) })
+    }
+    if (unpacked.length > 0) {
+        const rows = mixed.flatMap((entry) => (entry.plain ? [entry.plain] : entry.nested))
+        return { kind: 'envelope', rows }
+    }
+    if (displayedRows.length > 0) {
+        // A rowsPath projection (for example daily_rows) can drop the account identity, owner and notes
+        // carried by the enclosing source row kept in evidenceRows. When the displayed rows carry no
+        // account identity themselves, fall back to those plain evidence rows so owner facets and
+        // account tabs still see them.
+        const evidencePlain = Array.isArray(cardSnapshot.evidenceRows) ? cardSnapshot.evidenceRows.filter(isPlainRecord) : []
+        if (
+            card.rowsPath &&
+            evidencePlain.length > 0 &&
+            evidencePlain.some((row) => hasAnyKey(row, ACCOUNT_IDENTITY_KEYS)) &&
+            // Also when the projection keeps the account identity but drops enclosing fields such as
+            // owner or meeting notes, as long as the displayed rows are not the enclosing rows themselves.
+            (!displayedRows.some((row) => hasAnyKey(row, ACCOUNT_IDENTITY_KEYS)) ||
+                (!evidencePlain.some(carriesNestedEnvelope) &&
+                    !sameRowSet(displayedRows, evidencePlain) &&
+                    enclosingFieldsOmitted(displayedRows, evidencePlain)))
+        ) {
+            // Projected rows can carry their own tab fields (for example meeting_rows with meeting
+            // notes). Keep those rows alongside the enclosing rows so their notes, tickets and
+            // renewals stay available to account tabs together with the enclosing owner and notes.
+            const tabKeys = [...NOTES_KEYS, ...TICKETS_KEYS, ...RENEWALS_KEYS]
+            const projectedTabs = displayedRows.filter(
+                (row) => hasAnyKey(row, tabKeys) && !evidencePlain.some((outer) => JSON.stringify(outer) === JSON.stringify(row))
+            )
+            return { kind: 'rows', rows: [...evidencePlain, ...projectedTabs] }
+        }
+        return { kind: 'rows', rows: displayedRows }
+    }
+    return { kind: 'rows', rows: sourceList.filter(isPlainRecord) }
+}
+
+function rowMatchesAccount(selectedId, selectedName, row) {
+    const rowId = normalizedAccountId(row)
+    if (selectedId && rowId) return selectedId === rowId
+    if (selectedId && !rowId) {
+        const rowName = normalizedAccountName(row)
+        return Boolean(selectedName && rowName && selectedName === rowName)
+    }
+    if (!selectedId && rowId) {
+        const rowName = normalizedAccountName(row)
+        return Boolean(selectedName && rowName && selectedName === rowName)
+    }
+    const rowName = normalizedAccountName(row)
+    return Boolean(selectedName && rowName && selectedName === rowName)
+}
+
+function hasAnyKey(row, keys) {
+    return keys.some((key) => Object.hasOwn(row, key) && row[key] !== null && row[key] !== undefined && String(row[key]).trim() !== '')
+}
+
+function rowSignature(row) {
+    return JSON.stringify(
+        Object.keys(row)
+            .sort()
+            .map((key) => [key, row[key]])
+    )
+}
+
+export function collectAccountTabs(selectedRow, dashboard) {
+    const empty = { notes: [], tickets: [], renewals: [], highlights: [] }
+    if (!isPlainRecord(selectedRow) || !dashboard?.definition?.cards || !dashboard?.snapshot?.cards) return empty
+    const selectedId = normalizedAccountId(selectedRow)
+    const selectedName = normalizedAccountName(selectedRow)
+    if (!selectedId && !selectedName) return empty
+
+    const notes = []
+    const tickets = []
+    const renewals = []
+    const highlights = []
+    const seenNotes = new Set()
+    const seenTickets = new Set()
+    const seenRenewals = new Set()
+    const seenHighlights = new Set()
+
+    for (const card of dashboard.definition.cards) {
+        const cardSnapshot = dashboard.snapshot.cards.find((entry) => entry.cardId === card.id)
+        if (!cardSnapshot) continue
+        const { rows } = extractAuthorizedRows(card, cardSnapshot)
+        for (const row of rows) {
+            if (!rowMatchesAccount(selectedId, selectedName, row)) continue
+            const sig = rowSignature(row)
+            if (hasAnyKey(row, NOTES_KEYS) && !seenNotes.has(sig)) {
+                seenNotes.add(sig)
+                if (notes.length < TAB_ROW_CAP) notes.push({ cardTitle: card.title, card, row })
+            }
+            if (hasAnyKey(row, TICKETS_KEYS) && !seenTickets.has(sig)) {
+                seenTickets.add(sig)
+                if (tickets.length < TAB_ROW_CAP) tickets.push({ cardTitle: card.title, card, row })
+            }
+            if (hasAnyKey(row, RENEWALS_KEYS) && !seenRenewals.has(sig)) {
+                seenRenewals.add(sig)
+                if (renewals.length < TAB_ROW_CAP) renewals.push({ cardTitle: card.title, card, row })
+            }
+            if (highlights.length < 12 && !seenHighlights.has(card.id)) {
+                for (const key of [
+                    'acv',
+                    'arr',
+                    'total_acv',
+                    'open_acv',
+                    'risk_tier',
+                    'risk_radar',
+                    'recorded_risk',
+                    'health_score',
+                    'renewal_date'
+                ]) {
+                    if (Object.hasOwn(row, key) && row[key] !== null && row[key] !== undefined && String(row[key]).trim() !== '') {
+                        seenHighlights.add(card.id)
+                        highlights.push({
+                            cardId: card.id,
+                            cardTitle: card.title,
+                            key,
+                            label: fieldLabel(key),
+                            value: displayValue(row[key], key, card, true, row)
+                        })
+                        break
+                    }
+                }
+            }
+        }
+    }
+    return { notes, tickets, renewals, highlights }
+}
+
+const EXTERNAL_URL_PREFIX_RE = /^https?:\/\//i
+const EXTERNAL_URL_LABEL_MAX = 38
+
+function hasWhitespaceOrControl(textValue) {
+    if (/\s/.test(textValue)) return true
+    for (let i = 0; i < textValue.length; i++) {
+        const code = textValue.charCodeAt(i)
+        if (code <= 0x1f || code === 0x7f) return true
+    }
+    return false
+}
+
+export function safeExternalUrl(value) {
+    if (typeof value !== 'string') return null
+    const trimmed = value.trim()
+    if (!trimmed || trimmed.length > 2048) return null
+    if (!EXTERNAL_URL_PREFIX_RE.test(trimmed)) return null
+    if (hasWhitespaceOrControl(trimmed)) return null
+    if (trimmed.includes('\\')) return null
+    let parsed
+    try {
+        parsed = new URL(trimmed)
+    } catch {
+        return null
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null
+    if (!parsed.hostname) return null
+    if (parsed.username !== '' || parsed.password !== '') return null
+    const path = parsed.pathname === '/' ? '' : parsed.pathname
+    let label = parsed.hostname + path
+    if (label.length > EXTERNAL_URL_LABEL_MAX) label = label.slice(0, EXTERNAL_URL_LABEL_MAX - 1) + '…'
+    return { href: parsed.href, label }
+}

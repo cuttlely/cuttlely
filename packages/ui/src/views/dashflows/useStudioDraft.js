@@ -115,9 +115,39 @@ export default function useStudioDraft({ client, initial, definition, sources, u
         // flush reads exactly the version queued here. A phase change rechecks pending edits.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [draft, dirty, phase, problem, retry, published, record])
+    function adoptPublished(data, audience) {
+        const hasDef = Boolean(data?.definition)
+        const nextCsv = data?.definition?.allowPublicCsvExport === true
+        const syncCsv = (def) => {
+            if (!def) return def
+            const copy = { ...def }
+            if (nextCsv) copy.allowPublicCsvExport = true
+            else delete copy.allowPublicCsvExport
+            return copy
+        }
+        const nextDraft = hasDef ? syncCsv(draft) : draft
+        const nextRevision = data?.revision ?? record?.revision
+        setRecord((prev) => ({
+            ...prev,
+            published: true,
+            publicMode: data?.publicMode,
+            publicToken: data?.publicToken,
+            passwordProtected: Boolean(data?.passwordProtected),
+            publicationAudience: audience,
+            ...(hasDef ? { definition: syncCsv(prev?.definition || draft) } : {}),
+            ...(nextRevision !== undefined ? { revision: nextRevision } : {})
+        }))
+        if (hasDef) {
+            setDraft(nextDraft)
+            setSaved(nextDraft)
+            // Undo/redo history must not bring back an older public CSV export setting.
+            setHistory((h) => ({ past: h.past.map(syncCsv), future: h.future.map(syncCsv) }))
+        }
+    }
     return {
         record,
         setRecord,
+        adoptPublished,
         draft,
         change,
         history,

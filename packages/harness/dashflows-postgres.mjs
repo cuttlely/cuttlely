@@ -9,6 +9,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import {
+    DASHFLOW_LIMITS,
     DashFlowError,
     appDatabaseStoresOn,
     defaultDashFile,
@@ -228,7 +229,7 @@ function postgresDashStore(source, preserveSchedule = false) {
                         await q(`DELETE FROM ${S}.dash_flow_query_cache WHERE expires<=$1`, [Date.now()])
                         await q(
                             `DELETE FROM ${S}.dash_flow_query_cache WHERE dashboard=$1 AND workspace=$2 AND cache_key NOT IN
-                            (SELECT cache_key FROM ${S}.dash_flow_query_cache WHERE dashboard=$1 AND workspace=$2 ORDER BY expires DESC LIMIT 32)`,
+                            (SELECT cache_key FROM ${S}.dash_flow_query_cache WHERE dashboard=$1 AND workspace=$2 ORDER BY expires DESC LIMIT ${DASHFLOW_LIMITS.maxQueryCacheEntries})`,
                             [id, workspace]
                         )
                     })
@@ -443,6 +444,19 @@ function postgresDashStore(source, preserveSchedule = false) {
                     (!snapshot.pipelineViews || Object.keys(snapshot.pipelineViews.views || {}).length !== 20)
                 )
                     fail('Refresh once to prepare every period and region before publishing.', 409)
+                let nextDraftDefinition = null
+                if (options.allowPublicCsvExport !== undefined) {
+                    const nextCsv = makePublic === true && options.allowPublicCsvExport === true
+                    const prevCsv = definition.allowPublicCsvExport === true
+                    if (nextCsv) definition.allowPublicCsvExport = true
+                    else delete definition.allowPublicCsvExport
+                    if (prevCsv !== nextCsv) {
+                        const rawDef = JSON.parse(row.definition)
+                        if (nextCsv) rawDef.allowPublicCsvExport = true
+                        else delete rawDef.allowPublicCsvExport
+                        nextDraftDefinition = JSON.stringify(rawDef)
+                    }
+                }
                 const { passwordHash, unlockVersion } = resolvePublicationPassword(makePublic, passwordInput, existingPub, fail)
                 const hasPassword = Boolean(passwordHash)
                 const publication = {
@@ -464,11 +478,18 @@ function postgresDashStore(source, preserveSchedule = false) {
                         )
                     }
                 }
-                await q(
-                    `UPDATE ${S}.dash_flow SET published=$1,publication_generation=publication_generation+1,project_receipt=NULL WHERE id=$2 AND workspace=$3`,
-                    [JSON.stringify(publication), id, workspace]
-                )
-                return sanitizePublication(publication)
+                if (nextDraftDefinition !== null) {
+                    await q(
+                        `UPDATE ${S}.dash_flow SET definition=$1,published=$2,publication_generation=publication_generation+1,project_receipt=NULL WHERE id=$3 AND workspace=$4`,
+                        [nextDraftDefinition, JSON.stringify(publication), id, workspace]
+                    )
+                } else {
+                    await q(
+                        `UPDATE ${S}.dash_flow SET published=$1,publication_generation=publication_generation+1,project_receipt=NULL WHERE id=$2 AND workspace=$3`,
+                        [JSON.stringify(publication), id, workspace]
+                    )
+                }
+                return { ...sanitizePublication(publication), revision: row.revision }
             })
         },
         async unpublish(id, workspace) {
@@ -556,6 +577,8 @@ function postgresDashStore(source, preserveSchedule = false) {
             })
         },
         settle(id, workspace, claim, snapshot, error) {
+            if (snapshot && Buffer.byteLength(JSON.stringify(snapshot), 'utf8') > DASHFLOW_LIMITS.maxSnapshotBytes)
+                fail('Snapshot exceeds the 16 MB size limit. Narrow table columns, limit rows, or split into linked dashboards.', 422)
             return write(lockKey(id, workspace), async (q) => {
                 const next = claim.definition.intervalSeconds === 604800 ? Date.now() + 604800 * 1000 : 0
                 // Refresh updates the draft. Published snapshots change only on explicit Publish.

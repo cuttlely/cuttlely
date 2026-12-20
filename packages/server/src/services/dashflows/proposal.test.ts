@@ -778,3 +778,74 @@ it('limits designer unit suggestions to typed measures and keeps counts numeric'
     expect(r.definition.cards.map((c: any) => c.unitHint)).toEqual(['currency', undefined, undefined])
     expect(JSON.stringify(ask.mock.calls)).toContain('Never insert display symbols')
 })
+
+test('proposeEdits accepts a 72-card dashboard outline and rejects 73 cards', async () => {
+    ;(harnesses.getHarness as jest.Mock).mockResolvedValue({
+        id: 'h1',
+        name: 'sales-harness',
+        workspaceId: 'ws-1',
+        visibility: 'team',
+        chief: { model: { nodeName: 'chatOpenAI', credential: 'cred-1', inputs: { modelName: 'gpt-4o-mini' } } }
+    })
+    response({ clarification: 'Looks good.' })
+    const makeCards = (count: number) =>
+        Array.from({ length: count }, (_, i) => ({
+            title: 'Card ' + i,
+            kind: 'bar',
+            size: 'standard',
+            comparison: false
+        }))
+    const res72 = await proposeDashboard(
+        {
+            mode: 'edit',
+            harness: 'sales-harness',
+            question: 'Update the title',
+            dashboard: { title: 'Mega Board', theme: 'default', cards: makeCards(72) }
+        },
+        'ws-1'
+    )
+    expect(res72).toEqual({ clarification: 'Looks good.' })
+    await expect(
+        proposeDashboard(
+            {
+                mode: 'edit',
+                harness: 'sales-harness',
+                question: 'Update the title',
+                dashboard: { title: 'Too Big', theme: 'default', cards: makeCards(73) }
+            },
+            'ws-1'
+        )
+    ).rejects.toThrow(/Open a dashboard with cards to edit/)
+})
+
+test('proposeEdits applies a bulk edit across all 72 cards and bounds edit plans at 74 operations', async () => {
+    ;(harnesses.getHarness as jest.Mock).mockResolvedValue({
+        id: 'h1',
+        name: 'sales-harness',
+        workspaceId: 'ws-1',
+        visibility: 'team',
+        chief: { model: { nodeName: 'chatOpenAI', credential: 'cred-1', inputs: { modelName: 'gpt-4o-mini' } } }
+    })
+    const cards = Array.from({ length: 72 }, (_, i) => ({ title: 'Card ' + i, kind: 'bar', size: 'standard', comparison: false }))
+    const request = (edits: unknown[]) => {
+        response({ edits })
+        return proposeDashboard(
+            {
+                mode: 'edit',
+                harness: 'sales-harness',
+                question: 'Make every chart wide',
+                dashboard: { title: 'Mega Board', theme: 'default', cards }
+            },
+            'ws-1'
+        )
+    }
+    const wide = Array.from({ length: 72 }, (_, i) => ({ target: i, field: 'size', value: 'full' }))
+    await expect(request(wide)).resolves.toEqual({ edits: wide })
+    const withDashboard = [
+        ...wide,
+        { target: 'dashboard', field: 'title', value: 'Wide Board' },
+        { target: 'dashboard', field: 'theme', value: 'light' }
+    ]
+    await expect(request(withDashboard)).resolves.toEqual({ edits: withDashboard })
+    await expect(request([...withDashboard, { target: 0, field: 'title', value: 'First' }])).rejects.toMatchObject({ statusCode: 422 })
+})
