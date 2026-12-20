@@ -118,3 +118,29 @@ export function displayRows(card, data, scope) {
         .filter((row) => !scope?.field || scope.values.includes(row[scope.field]))
         .map((row) => Object.fromEntries((fields || []).filter((k) => k && Object.hasOwn(row, k)).map((k) => [k, row[k]])))
 }
+
+export const VIEWER_MIN_READABLE_ZOOM = 0.65
+export const EDITOR_MIN_ZOOM = 0.25
+
+export function computeRequiredZoom(items, viewportWidth = 1280, viewportHeight = 720) {
+    if (!Array.isArray(items) || !items.length) return 1
+    const vw = Number(viewportWidth) > 0 ? Number(viewportWidth) : 1280
+    const vh = Number(viewportHeight) > 0 ? Number(viewportHeight) : 720
+    let minX = Infinity
+    let minY = Infinity
+    let maxX = -Infinity
+    let maxY = -Infinity
+    for (const item of items) {
+        const x = Number.isFinite(Number(item?.x)) ? Number(item.x) : 0
+        const y = Number.isFinite(Number(item?.y)) ? Number(item.y) : 0
+        const w = Number.isFinite(Number(item?.width)) && Number(item.width) > 0 ? Number(item.width) : 420
+        const h = Number.isFinite(Number(item?.height)) && Number(item.height) > 0 ? Number(item.height) : 300
+        if (x < minX) minX = x
+        if (y < minY) minY = y
+        if (x + w > maxX) maxX = x + w
+        if (y + h > maxY) maxY = y + h
+    }
+    const boxWidth = Math.max(1, maxX - minX)
+    const boxHeight = Math.max(1, maxY - minY)
+    return Math.min(1, (vw * 0.92) / boxWidth, (vh * 0.92) / boxHeight)
+}

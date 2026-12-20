@@ -294,6 +294,7 @@ router.post(
             {
                 question: `Run the full account health report for the verified Salesforce account ID ${req.params.accountId}. Use the ID-based full health source. Preserve exact source facts, dates, coverage and unknowns. Do not resolve or substitute a different account.`
             },
+            // Never set tryOwner to view.owner: anonymous public visitors must not access the publisher's managed file workspace or upload receipts.
             { workspaceId: view.workspace, source: 'api', caller: { via: 'session' }, track: trackBackgroundRun }
         )
         await store.attachPublicReport(slot, started.runId)

@@ -303,3 +303,14 @@ export function reportTable(card, snapshot) {
     if (!Number.isSafeInteger(total) || total < cells.length) return null
     return { rows: cells.map((line) => Object.fromEntries(fields.map((key, i) => [key, line[i]]))), total }
 }
+
+export function inferRowGrain(card, rows) {
+    if (typeof card?.grain === 'string' && card.grain.trim()) return card.grain.trim()
+    const first = Array.isArray(rows) ? rows.find((r) => r && typeof r === 'object') : null
+    if (!first) return 'records'
+    const keys = Object.keys(first)
+    if (keys.some((k) => /^(?:opportunity_id|opportunity_name)$/i.test(k))) return 'opportunities'
+    if (keys.some((k) => /^(?:ticket_id|case_number)$/i.test(k))) return 'tickets'
+    if (keys.some((k) => /^(?:account_id|account_name)$/i.test(k))) return 'accounts'
+    return 'records'
+}

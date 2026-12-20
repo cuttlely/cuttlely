@@ -94,6 +94,8 @@ const more = {
     target: { type: 'number' },
     due: date,
     note: text(500),
+    grain: text(32),
+    priorityColumns: list(field, 12),
     filterField: field,
     rowsPath: pathField,
     completePath: pathField,
@@ -152,6 +154,7 @@ const dashboard = object(
         intervalSeconds: { const: 0 },
         layout: { const: 'canvas' },
         accent: { type: 'string', pattern: '^#[a-fA-F0-9]{6}$' },
+        briefStyle: choice('dark', 'light'),
         refreshOnOpenSeconds: { const: 0 },
         cards: list(cardSchema(true), 36),
         blocks: list(block, 24)
@@ -244,6 +247,8 @@ function checkOptions(card, at) {
         if (card[key]?.split('.').some((part) => part.length > 160 || field.not.enum.includes(part))) at(key, 'Choose a safe column path.')
     }
     if (card.due && !validDate(card.due)) at('due', 'Choose a real date.')
+    if (card.priorityColumns && card.columns && card.priorityColumns.some((col) => !card.columns.includes(col)))
+        at('priorityColumns', 'Choose priority columns from the visible table columns.')
     for (const style of Object.values(card.formats || {}))
         if (style.currency && style.type !== 'currency') at('formats', 'Only currency formats accept a currency code.')
     const envelope = card.rowsPath || card.completePath || card.selectionCountPath

@@ -128,6 +128,8 @@ export function displayPublication({ definition, snapshot, publishedAt }) {
             'labelField',
             'seriesField',
             'columns',
+            'grain',
+            'priorityColumns',
             'note',
             'target',
             'comparisonLabel'
@@ -163,6 +165,7 @@ export function displayPublication({ definition, snapshot, publishedAt }) {
             throw new Error('Choose visible fields before publishing.')
         const formats = definition.cards.find((c) => c.id === card.id)?.formats
         if (formats) card.formats = pick(formats, columns)
+        if (card.priorityColumns) card.priorityColumns = card.priorityColumns.filter((col) => columns.includes(col))
         const rows = item.rows.slice(0, card.kind === 'metric' ? 1 : card.kind === 'table' ? 10 : item.rows.length).map((row) => {
             const projected = pick(row, columns)
             if (Object.values(projected).some((v) => v != null && !['string', 'number', 'boolean'].includes(typeof v)))
@@ -174,7 +177,7 @@ export function displayPublication({ definition, snapshot, publishedAt }) {
     return {
         publishedAt,
         publicMode: 'display',
-        definition: { ...pick(definition, ['title', 'theme', 'accent', 'layout', 'blocks']), cards },
+        definition: { ...pick(definition, ['title', 'theme', 'accent', 'layout', 'blocks', 'briefStyle']), cards },
         snapshot: { refreshedAt: snapshot.refreshedAt, cards: data }
     }
 }

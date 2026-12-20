@@ -324,14 +324,43 @@
 .df-bar-row strong {
     font-weight: 600;
 }
+.df-table-controls {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 6px;
+}
+.df-compact-toggle {
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    opacity: 0.85;
+}
+.df-compact-toggle:hover {
+    opacity: 1;
+}
 .df-table-scroll {
+    position: relative;
     overflow: auto;
     max-height: 240px;
     font-size: 11px;
 }
+.df-table-scroll[data-overflow-x='true'] {
+    box-shadow: inset -14px 0 12px -12px rgba(15, 23, 42, 0.28);
+}
+.df-command .df-table-scroll[data-overflow-x='true'] {
+    box-shadow: inset -14px 0 12px -12px rgba(0, 0, 0, 0.65);
+}
 .df-table-scroll table {
-    border-collapse: collapse;
-    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    width: max-content;
+    min-width: 100%;
 }
 .df-table-scroll th,
 .df-table-scroll td {
@@ -340,6 +369,11 @@
     text-align: left;
     max-width: 300px;
     overflow-wrap: anywhere;
+    vertical-align: top;
+}
+.df-table-scroll th,
+.df-sort-header {
+    white-space: nowrap;
 }
 .df-table-scroll th {
     font-weight: 600;
@@ -348,8 +382,46 @@
     z-index: 1;
     background: var(--df-surface, #f3f4eb);
 }
-.df-command .df-table-scroll th {
+.df-table-scroll th:first-child,
+.df-table-scroll td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: var(--df-surface, #f3f4eb);
+    box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.14);
+}
+.df-table-scroll th:first-child {
+    z-index: 3;
+}
+.df-command .df-table-scroll th,
+.df-command .df-table-scroll td:first-child {
     background: #141c31;
+}
+.df-command .df-table-scroll th:first-child,
+.df-command .df-table-scroll td:first-child {
+    box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.45);
+}
+.df-cell-prose {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    white-space: normal;
+    overflow-wrap: break-word;
+    max-width: 300px;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.df-cell-prose.df-cell-expanded {
+    display: block;
+    -webkit-line-clamp: unset;
+    white-space: pre-wrap;
 }
 .df-footer {
     display: flex;

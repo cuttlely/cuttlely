@@ -1132,8 +1132,14 @@ async function runTurnBody(
             !context.replay &&
             context.managedUploadReceipts?.some((upload) => /\.(?:csv|tsv|xlsx)$/i.test(upload.name))
         const admittedReceipts = context.checkRole && !context.replay && context.managedUploadReceipts?.length
-        if (
+        const hasUploadActor = Boolean(managedUploadActor(context.moduleOptions.flowOptions?.nestedFlowCaller))
+        const hasRawUploads = Boolean((context.managedUploadReceipts?.length || 0) > 0 || parseUploadStubs(input).length > 0)
+        if (hasRawUploads && !hasUploadActor) {
+            throw new HarnessError('forbidden', 'Managed files need a signed-in user or a specific admitted API key.', 403)
+        }
+        const needsManagedUploads =
             nativeSpecialists &&
+            hasUploadActor &&
             roster.specialists.some(
                 (s) =>
                     s.fileAccess ||
@@ -1141,7 +1147,7 @@ async function runTurnBody(
                     (admittedReceipts && s.codeExecution === true && openOfflinePython(context, s)) ||
                     (admittedReceipts && s.shell === true && !s.codeExecution && !s.browser)
             )
-        )
+        if (needsManagedUploads)
             return await withManagedUploads(context, input, (question) =>
                 mode === 'agent' ? runAgentChief(context, question) : runRosterWithUploads(context, question)
             )

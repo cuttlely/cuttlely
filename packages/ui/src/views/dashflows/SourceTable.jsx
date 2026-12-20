@@ -1,11 +1,44 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { IconArrowUpRight } from '@tabler/icons-react'
 import PropTypes from 'prop-types'
 import ExecutiveTooltip from './ExecutiveTooltip'
 import { accountIdentity } from './AccountReport'
-import { displayValue, compareSourceValues, fieldLabel, formatValue, humanColumns } from './presentation'
+import { displayValue, compareSourceValues, fieldLabel, formatValue, humanColumns, inferRowGrain } from './presentation'
 
 const DEFAULT_PAGE_SIZES = [25, 50, 100, 250]
+const PROSE_KEY_RE = /(?:^|_)(?:notes?|next_action|summary|description|comment|reason|details?)$/i
+const COMPACT_LIMIT = 6
+const PRIORITY_BUCKETS = [
+    /^(?:account_name|opportunity_name|name|ticket_id|case_number)$/i,
+    /(?:risk_tier|risk_radar|recorded_risk|tier|health|status)/i,
+    /(?:acv|arr|amount|revenue|value|mrr)/i,
+    /(?:renewal|close_date|due_date|date)/i,
+    /(?:account_owner|owner|ae|csm|assignee)/i,
+    /(?:next_action|sla|priority|stage)/i
+]
+
+function isProseCell(key, value) {
+    return typeof value === 'string' && (PROSE_KEY_RE.test(key) || value.length > 80)
+}
+
+function selectCompactColumns(columns, card) {
+    if (Array.isArray(card?.priorityColumns) && card.priorityColumns.length > 0) {
+        const declared = card.priorityColumns.filter((col) => columns.includes(col))
+        if (declared.length > 0) return declared.slice(0, COMPACT_LIMIT)
+    }
+    const picked = []
+    if (columns.length > 0) picked.push(columns[0])
+    for (const pattern of PRIORITY_BUCKETS) {
+        if (picked.length >= COMPACT_LIMIT) break
+        const match = columns.find((col) => !picked.includes(col) && pattern.test(col))
+        if (match) picked.push(match)
+    }
+    for (const col of columns) {
+        if (picked.length >= COMPACT_LIMIT) break
+        if (!picked.includes(col)) picked.push(col)
+    }
+    return picked
+}
 
 function tableValue(value, field, card, detail, row) {
     if (!/risk_radar|recorded_risk/.test(field) || !value) return displayValue(value, field, card, detail, row)
@@ -20,6 +53,8 @@ export default function SourceTable({
     allowName,
     card,
     snapshot,
+    selection,
+    isReport = false,
     detail = false,
     limit,
     pageSize,
@@ -30,6 +65,10 @@ export default function SourceTable({
     const [sort, setSort] = useState(null)
     const [page, setPage] = useState(0)
     const [activePageSize, setActivePageSize] = useState(initialSize)
+    const [compact, setCompact] = useState(false)
+    const [expandedCells, setExpandedCells] = useState(() => new Set())
+    const [overflowX, setOverflowX] = useState(false)
+    const scrollRef = useRef(null)
 
     useEffect(() => {
         setActivePageSize(initialSize)
@@ -37,6 +76,7 @@ export default function SourceTable({
 
     useEffect(() => {
         setPage(0)
+        setExpandedCells(new Set())
     }, [rows, activePageSize])
 
     const effectiveSize = Math.max(1, Number(paginate ? activePageSize : initialSize) || 100)
@@ -46,21 +86,64 @@ export default function SourceTable({
     const ordered = rows.map((row, index) => ({ row, index }))
     if (sort) ordered.sort((a, b) => compareSourceValues(a.row[sort.field], b.row[sort.field]) * sort.direction)
     const columns = humanColumns(rows, selectedColumns)
+    const compactColumns = columns.length > COMPACT_LIMIT ? selectCompactColumns(columns, card) : columns
+    const visibleColumns = !detail && compact && columns.length > COMPACT_LIMIT ? compactColumns : columns
     const sizeChoices = [...new Set([...pageSizeOptions, activePageSize])].sort((a, b) => a - b)
     const showPager = paginate && (rows.length > effectiveSize || (rows.length > 0 && activePageSize !== initialSize))
+    const grain = inferRowGrain(card, rows)
+
+    useEffect(() => {
+        const el = scrollRef.current
+        if (!el) return
+        const check = () => setOverflowX(el.scrollWidth > el.clientWidth + 1)
+        check()
+        if (typeof ResizeObserver === 'undefined') return
+        const observer = new ResizeObserver(check)
+        observer.observe(el)
+        return () => observer.disconnect()
+    }, [rows, visibleColumns, current])
+
+    function toggleExpanded(cellKey) {
+        setExpandedCells((prev) => {
+            const next = new Set(prev)
+            if (next.has(cellKey)) next.delete(cellKey)
+            else next.add(cellKey)
+            return next
+        })
+    }
 
     return (
         <>
-            <div key={current} className='df-table-scroll nodrag nowheel'>
+            {isReport && rows.length > effectiveSize && (
+                <p className='df-selection'>
+                    Showing {Math.min(effectiveSize, rows.length)} of {formatValue(rows.length)} report {grain} per page · Inspect evidence
+                    to search all rows
+                </p>
+            )}
+            {selection && (
+                <p className='df-selection'>
+                    Showing up to {Math.min(effectiveSize, rows.length)} per page · {formatValue(selection.shown)} of{' '}
+                    {formatValue(selection.total)} stored {grain} in scope
+                </p>
+            )}
+            {!detail && columns.length > COMPACT_LIMIT && (
+                <div className='df-table-controls nodrag'>
+                    <button type='button' className='df-compact-toggle' aria-pressed={compact} onClick={() => setCompact((prev) => !prev)}>
+                        {compact ? `All (${columns.length} cols)` : `Compact (${compactColumns.length} cols)`}
+                    </button>
+                </div>
+            )}
+            <div ref={scrollRef} key={current} className='df-table-scroll nodrag nowheel' data-overflow-x={overflowX ? 'true' : undefined}>
                 <table>
                     <thead>
                         <tr>
-                            {columns.map((key) => (
+                            {visibleColumns.map((key) => (
                                 <th
                                     key={key}
                                     aria-sort={sort?.field === key ? (sort.direction === 1 ? 'ascending' : 'descending') : 'none'}
                                 >
                                     <button
+                                        type='button'
                                         className='df-sort-header'
                                         onClick={() => {
                                             setPage(0)
@@ -76,36 +159,58 @@ export default function SourceTable({
                     <tbody>
                         {ordered.slice(offset, offset + effectiveSize).map(({ row, index }) => (
                             <tr key={index}>
-                                {columns.map((key) => (
-                                    <td
-                                        key={key}
-                                        title={typeof row[key] === 'object' ? '' : displayValue(row[key], key, card, true, row)}
-                                        className={key.endsWith('_id') ? 'df-secondary-id' : undefined}
-                                    >
-                                        {!detail && card && onAccount && key === columns[0] ? (
-                                            <ExecutiveTooltip card={{ ...card, valueField: key }} row={row} snapshot={snapshot}>
-                                                <button
-                                                    className='df-account-link'
-                                                    onClick={() => onAccount(row, index)}
-                                                    aria-label={
-                                                        'Inspect ' + fieldLabel(key) + ' ' + displayValue(row[key], key, card, true, row)
-                                                    }
-                                                >
-                                                    {tableValue(row[key], key, card, detail, row)}{' '}
-                                                    <IconArrowUpRight aria-hidden='true' size={14} />
+                                {visibleColumns.map((key) => {
+                                    const cellKey = `${index}:${key}`
+                                    const expanded = expandedCells.has(cellKey)
+                                    const isPrimaryLink = !detail && card && onAccount && key === visibleColumns[0]
+                                    const isAccountLink =
+                                        !isPrimaryLink &&
+                                        onAccount &&
+                                        key === 'account_name' &&
+                                        (accountIdentity(row) || (allowName && row.account_name?.trim?.()))
+                                    const prose = !isPrimaryLink && !isAccountLink && isProseCell(key, row[key])
+                                    return (
+                                        <td
+                                            key={key}
+                                            title={typeof row[key] === 'object' ? '' : displayValue(row[key], key, card, true, row)}
+                                            className={key.endsWith('_id') ? 'df-secondary-id' : undefined}
+                                        >
+                                            {isPrimaryLink ? (
+                                                <ExecutiveTooltip card={{ ...card, valueField: key }} row={row} snapshot={snapshot}>
+                                                    <button
+                                                        type='button'
+                                                        className='df-account-link'
+                                                        onClick={() => onAccount(row, index)}
+                                                        aria-label={
+                                                            'Inspect ' +
+                                                            fieldLabel(key) +
+                                                            ' ' +
+                                                            displayValue(row[key], key, card, true, row)
+                                                        }
+                                                    >
+                                                        {tableValue(row[key], key, card, detail, row)}{' '}
+                                                        <IconArrowUpRight aria-hidden='true' size={14} />
+                                                    </button>
+                                                </ExecutiveTooltip>
+                                            ) : isAccountLink ? (
+                                                <button type='button' className='df-account-link' onClick={() => onAccount(row, index)}>
+                                                    {formatValue(row[key], key)} <IconArrowUpRight aria-hidden='true' size={14} />
                                                 </button>
-                                            </ExecutiveTooltip>
-                                        ) : onAccount &&
-                                          key === 'account_name' &&
-                                          (accountIdentity(row) || (allowName && row.account_name?.trim?.())) ? (
-                                            <button className='df-account-link' onClick={() => onAccount(row, index)}>
-                                                {formatValue(row[key], key)} <IconArrowUpRight aria-hidden='true' size={14} />
-                                            </button>
-                                        ) : (
-                                            tableValue(row[key], key, card, detail, row)
-                                        )}
-                                    </td>
-                                ))}
+                                            ) : prose ? (
+                                                <button
+                                                    type='button'
+                                                    className={expanded ? 'df-cell-prose df-cell-expanded' : 'df-cell-prose'}
+                                                    aria-expanded={expanded}
+                                                    onClick={() => toggleExpanded(cellKey)}
+                                                >
+                                                    {tableValue(row[key], key, card, detail, row)}
+                                                </button>
+                                            ) : (
+                                                tableValue(row[key], key, card, detail, row)
+                                            )}
+                                        </td>
+                                    )
+                                })}
                             </tr>
                         ))}
                     </tbody>
@@ -151,6 +256,8 @@ SourceTable.propTypes = {
     allowName: PropTypes.bool,
     card: PropTypes.object,
     snapshot: PropTypes.object,
+    selection: PropTypes.object,
+    isReport: PropTypes.bool,
     detail: PropTypes.bool,
     paginate: PropTypes.bool,
     limit: PropTypes.number,
