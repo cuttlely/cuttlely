@@ -87,6 +87,7 @@ export async function validateDashboardJson(body: unknown, workspace: string) {
               'accent',
               'blocks',
               'links',
+              'briefStyle',
               'visibility',
               'intervalSeconds',
               'refreshOnOpenSeconds'
