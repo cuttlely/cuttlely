@@ -817,3 +817,35 @@ test('proposeEdits accepts a 72-card dashboard outline and rejects 73 cards', as
         )
     ).rejects.toThrow(/Open a dashboard with cards to edit/)
 })
+
+test('proposeEdits applies a bulk edit across all 72 cards and bounds edit plans at 74 operations', async () => {
+    ;(harnesses.getHarness as jest.Mock).mockResolvedValue({
+        id: 'h1',
+        name: 'sales-harness',
+        workspaceId: 'ws-1',
+        visibility: 'team',
+        chief: { model: { nodeName: 'chatOpenAI', credential: 'cred-1', inputs: { modelName: 'gpt-4o-mini' } } }
+    })
+    const cards = Array.from({ length: 72 }, (_, i) => ({ title: 'Card ' + i, kind: 'bar', size: 'standard', comparison: false }))
+    const request = (edits: unknown[]) => {
+        response({ edits })
+        return proposeDashboard(
+            {
+                mode: 'edit',
+                harness: 'sales-harness',
+                question: 'Make every chart wide',
+                dashboard: { title: 'Mega Board', theme: 'default', cards }
+            },
+            'ws-1'
+        )
+    }
+    const wide = Array.from({ length: 72 }, (_, i) => ({ target: i, field: 'size', value: 'full' }))
+    await expect(request(wide)).resolves.toEqual({ edits: wide })
+    const withDashboard = [
+        ...wide,
+        { target: 'dashboard', field: 'title', value: 'Wide Board' },
+        { target: 'dashboard', field: 'theme', value: 'light' }
+    ]
+    await expect(request(withDashboard)).resolves.toEqual({ edits: withDashboard })
+    await expect(request([...withDashboard, { target: 0, field: 'title', value: 'First' }])).rejects.toMatchObject({ statusCode: 422 })
+})

@@ -275,7 +275,7 @@ async function proposeEdits(body: any, workspace: string) {
         return { ...preview, addCard: true }
     }
     const fail = () => new AppError(422, 'The proposed edits could not be applied. Try naming the card and one change.')
-    if (Object.keys(plan).length !== 1 || !Array.isArray(plan.edits) || !plan.edits.length || plan.edits.length > 38) throw fail()
+    if (Object.keys(plan).length !== 1 || !Array.isArray(plan.edits) || !plan.edits.length || plan.edits.length > 74) throw fail()
     const seen = new Set<string>()
     const edits = []
     for (const edit of plan.edits) {
