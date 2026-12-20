@@ -4,10 +4,28 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.5.4] - 2026-12-20
+
+### Added
+
+-   Public chatflows and website embeds can require a password. Under **Make Public**, enter a password (6 to 128 characters) under **Require password to view** and select **Save password**. Visitors see an unlock screen before any chat configuration, messages or files load. Changing the password or turning **Make Public** off revokes earlier unlocks. API key integrations and signed-in workspace sessions keep working as before. Existing public chatflows without a password keep working as before. No migration is required. (#806)
+-   A dashboard can hold up to 72 cards across up to 24 pages, with at most 12 cards on each page and up to 48 annotations. Dashboards with more than 12 cards can reuse up to 24 distinct source and parameter combinations. Each saved snapshot is limited to 16 MiB; a refresh that would exceed it fails and keeps the last good snapshot. A **Pages overview** lists the pages with their card counts, with a page filter when there are more than 10 pages. (#807, #808)
+-   Published dashboards and unlocked public links have a search box, **Search rows across tables…**, and filters for Tier / Risk, Theater, Segment and Owner when the rows carry those fields. Search and filters narrow the tables and charts, and metric cards keep showing the full snapshot. (#808)
+-   The account evidence panel groups an account's records in tabs: **Details**, **Meeting notes**, **Tickets**, **Renewals & opps** and **Health report**. (#808)
+-   **Meeting brief** is available on published dashboards and unlocked public links as well as drafts and previews. On multi-page dashboards, switch between **Current page** and **All pages**. The brief drawer can use a **Dark** (default) or **Light** style, chosen in dashboard **Settings**. (#807)
+-   Publishers can let readers of a public link download cards as CSV with **Allow CSV export on this public link**. It is off by default. On an open link, the CSV has the visible columns and every stored table row. On a password-protected link, the CSV can include stored card fields that the page does not show, so turn it on there only when everyone who has the password may see those fields. (#808)
+-   Dashboard **Settings** can list up to 8 related dashboards, shown as **Related dashboards** on the dashboard. A link is a path to another dashboard on the same server or an `https://` address without credentials. (#808)
+
+### Changed
+
+-   In viewer mode, a dense page that would shrink below a readable size opens in Reading layout instead. You can switch that page back to the canvas, and the choice resets when you change pages. (#807)
+-   Table cells with long text show two lines and expand when clicked. The first column stays in view while scrolling sideways, and a **Compact / All** toggle switches between the priority columns and every column. (#807)
+
 ### Fixed
 
--   The Add Nodes search field now uses the accessible name "Search nodes" instead of "weight". (#689)
--   Direct JSON import of the Calculator Harness sample now detects its required `xaiApi` model credential and holds publication until a credential is chosen. (#693)
+-   Health reports requested from a public Dashflow link no longer fail with a 403 error. (#807)
+-   The Add Nodes search field now uses the accessible name "Search nodes" instead of "weight". (#689, #810)
+-   Direct JSON import of the Calculator Harness sample now detects its required `xaiApi` model credential and holds publication until a credential is chosen. (#693, #805)
 
 ## [2.5.3] - 2026-12-19
 
@@ -1572,7 +1590,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.5.3...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.5.4...HEAD
+[2.5.4]: https://github.com/cuttlely/cuttlely/compare/v2.5.3...v2.5.4
 [2.5.3]: https://github.com/cuttlely/cuttlely/compare/v2.5.2...v2.5.3
 [2.5.2]: https://github.com/cuttlely/cuttlely/compare/v2.5.1...v2.5.2
 [2.5.1]: https://github.com/cuttlely/cuttlely/compare/v2.5.0...v2.5.1

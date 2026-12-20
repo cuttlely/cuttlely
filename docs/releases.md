@@ -1,5 +1,7 @@
 # Releases and support
 
+Version **2.5.4** adds optional password protection for public chatflows and website embeds, and lets a Dashflow hold up to 72 cards across 24 pages with search and filters across tables. [Upgrade checks](./upgrading.md#upgrading-to-254).
+
 Version **2.5.3** adds optional password protection for [public Dashflow links](./how-to/dashflows.md#public-dashboard-links) and pages source tables 100 rows at a time. [Upgrade checks](./upgrading.md#upgrading-to-253).
 
 Version **2.5.2** adds [review and recovery for missing GitHub copies](./how-to/versioning.md#review-missing-github-files). [Upgrade checks](./upgrading.md#upgrading-to-252).
