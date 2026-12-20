@@ -54,14 +54,18 @@ function nestedVisibleKeys(rows) {
 // otherwise the nested records' own visible columns are searched.
 function nestedSearchKeys(card, rows, nestedColumns) {
     if (card?.kind === 'table' && nestedColumns === true && Array.isArray(card.columns) && card.columns.length > 0) return card.columns
+    if (card?.kind !== 'table' && nestedColumns === true) {
+        const keys = chartDisplayedKeys(card)
+        if (keys.length > 0) return keys
+    }
     return nestedVisibleKeys(rows)
 }
 
 // A rowsPath card whose displayed rows are the nested envelope records themselves (not a summary or
 // projection) shows those records through its explicit columns, so nested evidence search uses them.
 function displaysNestedRecords(card, cardSnapshot, displayedRows) {
-    if (card?.kind !== 'table' || !card.rowsPath || card.aggregateSql) return false
-    if (!Array.isArray(card.columns) || card.columns.length === 0) return false
+    if (!card || card.aggregateSql || !card.rowsPath) return false
+    if (card.kind === 'table' && (!Array.isArray(card.columns) || card.columns.length === 0)) return false
     if (displayedRows.length === 0 || displayedRows.some(carriesEnvelope)) return false
     if (!Array.isArray(cardSnapshot.evidenceRows) || !cardSnapshot.evidenceRows.some(carriesEnvelope)) return false
     // Compare serialized signatures through a set so the check stays linear in the row counts.
@@ -391,6 +395,12 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
                 const summary = filterRowsPathSummary(card, cardSnapshot, normalizedQuery, activeFacets)
                 filteredRows = summary.rows
                 filteredEvidence = summary.evidenceRows
+            } else if (isDirectNestedEnvelope(card, cardSnapshot, displayedRows)) {
+                // rowsPath tables that display the nested envelope records themselves follow the
+                // enclosing-evidence facet rules, and their evidence keeps exactly the shown records.
+                const direct = filterDirectNestedEnvelope(card, cardSnapshot, normalizedQuery, activeFacets)
+                filteredRows = direct.rows
+                filteredEvidence = direct.evidenceRows
             } else {
                 const envEv = filterEnvelopeRows(
                     cardSnapshot.evidenceRows,
@@ -432,6 +442,12 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
         // rowsPath summary charts follow exactly the same rules as rowsPath summary tables.
         const summary = filterRowsPathSummary(card, cardSnapshot, normalizedQuery, activeFacets)
         return { ...cardSnapshot, rows: summary.rows, evidenceRows: summary.evidenceRows }
+    }
+    if (isDirectNestedEnvelope(card, cardSnapshot, rows)) {
+        // rowsPath charts that display the nested envelope records themselves follow the same rules as
+        // those tables, and search their evidence only on the displayed chart fields.
+        const direct = filterDirectNestedEnvelope(card, cardSnapshot, normalizedQuery, activeFacets)
+        return { ...cardSnapshot, rows: direct.rows, evidenceRows: direct.evidenceRows }
     }
     // Like the flat chart path, an envelope chart ignores active facets that neither its enclosing
     // rows nor their nested records carry, instead of dropping every bar.
@@ -520,6 +536,82 @@ function filterRowsPathProjection(card, cardSnapshot, normalizedQuery, activeFac
     }
     if (excluded) filteredRows = []
     return { rows: filteredRows, evidenceRows: filteredRows.length === 0 ? [] : enclosingKept }
+}
+
+// rowsPath cards whose displayed rows are the nested records of envelope evidence (for example
+// rowsPath 'deal_details'), as opposed to projected summary rows or plain projections.
+function isDirectNestedEnvelope(card, cardSnapshot, displayedRows) {
+    if (!card || card.aggregateSql || !card.rowsPath || !Array.isArray(cardSnapshot.evidenceRows)) return false
+    if (displayedRows.length === 0 || displayedRows.some(carriesEnvelope)) return false
+    if (!cardSnapshot.evidenceRows.some(carriesEnvelope)) return false
+    const nested = new Set(nestedEvidenceRecords(cardSnapshot.evidenceRows).map((entry) => JSON.stringify(entry)))
+    return displayedRows.every((row) => nested.has(JSON.stringify(row)))
+}
+
+// Shared rules for rowsPath tables and charts that display the nested envelope records themselves.
+// Displayed rows are narrowed by the visible-column search and by facets they carry. Facets the
+// displayed records do not carry are decided by the enclosing evidence rows: the records are kept
+// when an enclosing row matches and emptied otherwise. Facets carried nowhere are ignored by charts
+// and, like flat tables, empty tables. Evidence keeps the enclosing rows with their nested lists
+// narrowed to exactly the records still shown, preserving JSON-string storage.
+function filterDirectNestedEnvelope(card, cardSnapshot, normalizedQuery, activeFacets) {
+    const displayedRows = Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows : []
+    const evidence = cardSnapshot.evidenceRows
+    const isTable = card.kind === 'table'
+    const visibleCols = visibleScalarKeys(card, displayedRows)
+    const matchesSearch = (row) =>
+        rowMatchesQuery(row, normalizedQuery, visibleCols) || (!isTable && chartLabelMatchesQuery(card, row, normalizedQuery))
+    const evidenceRecords = evidence.filter(isPlainRecord)
+    const displayedFacets = facetsPresentIn(displayedRows, activeFacets)
+    const enclosingCarried = facetsPresentIn(evidenceRecords, activeFacets).filter(
+        ([key]) => !displayedFacets.some(([shown]) => shown === key)
+    )
+    const unrelated = activeFacets.filter(
+        ([key]) => !displayedFacets.some(([shown]) => shown === key) && !enclosingCarried.some(([carried]) => carried === key)
+    )
+    const enclosingKept = evidenceRecords.filter((row) => rowMatchesFacets(row, enclosingCarried))
+    let filteredRows = displayedRows.filter((row) => isPlainRecord(row) && matchesSearch(row) && rowMatchesFacets(row, displayedFacets))
+    if (enclosingKept.length === 0 || (isTable && unrelated.length > 0)) filteredRows = []
+    if (filteredRows.length === 0) return { rows: [], evidenceRows: [] }
+    const remaining = new Map()
+    for (const row of filteredRows) {
+        const sig = JSON.stringify(row)
+        remaining.set(sig, (remaining.get(sig) || 0) + 1)
+    }
+    const take = (entry) => {
+        if (!isPlainRecord(entry)) return false
+        const sig = JSON.stringify(entry)
+        const count = remaining.get(sig) || 0
+        if (count === 0) return false
+        remaining.set(sig, count - 1)
+        return true
+    }
+    const narrowList = (list) => list.filter(take)
+    const keptSet = new Set(enclosingKept)
+    const evidenceRows = []
+    for (const row of evidence) {
+        if (!isPlainRecord(row) || !keptSet.has(row)) continue
+        const copy = { ...row }
+        for (const key of ['deal_details', 'inline_rows']) {
+            const parsed = parseArrayField(row[key])
+            if (!parsed) continue
+            const kept = narrowList(parsed.list)
+            copy[key] = parsed.wasString ? JSON.stringify(kept) : kept
+        }
+        for (const [objKey, arrKey] of [
+            ['risk_quarter_payload', 'inline_rows'],
+            ['realized_churn_date_range_ranking_payload', 'events']
+        ]) {
+            const parsedObj = parseObjectField(row[objKey])
+            const parsedList = parsedObj ? parseArrayField(parsedObj.obj[arrKey]) : null
+            if (!parsedList) continue
+            const kept = narrowList(parsedList.list)
+            const nextObj = { ...parsedObj.obj, [arrKey]: parsedList.wasString ? JSON.stringify(kept) : kept }
+            copy[objKey] = parsedObj.wasString ? JSON.stringify(nextObj) : nextObj
+        }
+        evidenceRows.push(copy)
+    }
+    return { rows: filteredRows, evidenceRows }
 }
 
 // Harness rowsPath cards whose displayed rows are projected summary rows (not the nested records
@@ -613,7 +705,15 @@ function chartEvidence(card, cardSnapshot, normalizedQuery, activeFacets, filter
         const evidenceCarried = facetsPresentIn([...evidenceRecords, ...nestedEvidenceRecords(evidence)], activeFacets)
         evidenceFacets = activeFacets.filter(([key]) => evidenceCarried.some(([carried]) => carried === key))
     }
-    const envEv = filterEnvelopeRows(evidence, card, normalizedQuery, evidenceFacets, false, chartDisplayedKeys(card))
+    const envEv = filterEnvelopeRows(
+        evidence,
+        card,
+        normalizedQuery,
+        evidenceFacets,
+        false,
+        chartDisplayedKeys(card),
+        displaysNestedRecords(card, cardSnapshot, displayedRows)
+    )
     if (!envEv.sawEnvelope) {
         return {
             evidenceRows: evidence.filter(

@@ -2350,3 +2350,219 @@ describe('Tier B PR 2 r42 account evidence for rowsPath projections that keep ac
         expect(facets.find((facet) => facet.key === 'owner')?.options).toEqual(['Owner A', 'Owner B'])
     })
 })
+
+describe('Tier B PR 2 r44 regressions (projected meeting notes, direct-nested chart search, enclosing owner on deal_details)', () => {
+    it('keeps meeting notes carried by projected meeting_rows alongside the enclosing account evidence', () => {
+        const meetings = [
+            { account_name: 'Example', meeting_date: '2026-12-01', meeting_notes: 'Discuss renewal' },
+            { account_name: 'Example', meeting_date: '2026-12-05', meeting_notes: 'Support follow-up' }
+        ]
+        const evidenceRows = [
+            {
+                complete: true,
+                account_id: '001000000000001AAA',
+                account_name: 'Example',
+                account_owner: 'Owner A',
+                meeting_rows: meetings
+            }
+        ]
+        const card = { id: 'meet', title: 'Meetings', kind: 'table', rowsPath: 'meeting_rows', completePath: 'complete' }
+        const snap = { cardId: 'meet', rows: meetings, evidenceRows }
+        const extracted = extractAuthorizedRows(card, snap).rows
+        expect(extracted).toEqual(expect.arrayContaining(meetings))
+        expect(extracted.map((row) => row.account_owner).filter(Boolean)).toEqual(['Owner A'])
+        const tabs = collectAccountTabs(
+            { account_id: '001000000000001AAA', account_name: 'Example' },
+            { definition: { cards: [card] }, snapshot: { cards: [snap] } }
+        )
+        expect(tabs.notes.map((entry) => entry.row.meeting_notes)).toEqual(['Discuss renewal', 'Support follow-up'])
+    })
+
+    it.each([false, true])(
+        'rowsPath chart showing nested records searches evidence only on displayed chart fields (serialized=%s)',
+        (serialized) => {
+            const recs = [
+                { opportunity_name: 'Open renewal', description: 'Routine review', amount: 5 },
+                { opportunity_name: 'Closed renewal', description: 'Open support question', amount: 7 }
+            ]
+            const card = {
+                id: 'bar',
+                kind: 'bar',
+                rowsPath: 'risk_quarter_payload.inline_rows',
+                completePath: 'complete',
+                labelField: 'opportunity_name',
+                valueField: 'amount'
+            }
+            const snap = {
+                rows: recs,
+                evidenceRows: [{ complete: true, risk_quarter_payload: { inline_rows: serialized ? JSON.stringify(recs) : recs } }]
+            }
+            const filtered = applyGlobalFilter(card, snap, { query: 'open', facets: {} })
+            expect(filtered.rows.map((row) => row.opportunity_name)).toEqual(['Open renewal'])
+            expect(sourceRecords(filtered).rows.map((row) => row.opportunity_name)).toEqual(['Open renewal'])
+            expect(extractAuthorizedRows(card, filtered).rows.map((row) => row.opportunity_name)).toEqual(['Open renewal'])
+        }
+    )
+
+    it.each([
+        ['table', 'table'],
+        ['chart', 'bar']
+    ])('%s rowsPath deal_details card decides an owner facet on the enclosing row when nested records carry none', (_, kind) => {
+        const opps = [
+            { opportunity_name: 'Opp 1', amount: 5 },
+            { opportunity_name: 'Opp 2', amount: 7 }
+        ]
+        const evidenceRows = [{ account_id: '001000000000001AAA', account_name: 'Example', account_owner: 'Owner A', deal_details: opps }]
+        const card = { id: 'd', kind, rowsPath: 'deal_details', labelField: 'opportunity_name', valueField: 'amount' }
+        const snap = { rows: opps, evidenceRows }
+        const kept = applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Owner A' } })
+        expect(kept.rows).toEqual(opps)
+        expect(kept.evidenceRows).toEqual(evidenceRows)
+        const emptied = applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Owner B' } })
+        expect(emptied.rows).toEqual([])
+        expect(emptied.evidenceRows).toEqual([])
+    })
+})
+
+describe('Tier B PR 2 r44 matrix (serialized x columns x enclosing shape x kind)', () => {
+    const storages = [
+        ['array', false],
+        ['serialized', true]
+    ]
+    const columnModes = [
+        ['default columns', false],
+        ['explicit columns', true]
+    ]
+    const enclosingShapes = ['plain', 'envelope']
+    const kinds = [
+        ['table', 'table'],
+        ['chart', 'bar']
+    ]
+    const store = (list, serialized) => (serialized ? JSON.stringify(list) : list)
+    const nestedOf = (evidenceRows) => {
+        const row = evidenceRows[0]
+        const list = row.deal_details ?? row.daily_rows
+        return typeof list === 'string' ? JSON.parse(list) : list
+    }
+
+    for (const [storageName, serialized] of storages) {
+        for (const [columnName, explicit] of columnModes) {
+            for (const shape of enclosingShapes) {
+                for (const [kindName, kind] of kinds) {
+                    it(`${kindName}, ${shape} enclosing, ${storageName}, ${columnName}`, () => {
+                        let card
+                        let snap
+                        let records
+                        if (shape === 'plain') {
+                            records = [
+                                { account_name: 'Example', day: '2026-12-01', amount: 4 },
+                                { account_name: 'Example', day: '2026-12-02', amount: 7 }
+                            ]
+                            const enclosing = {
+                                complete: true,
+                                account_id: '001000000000001AAA',
+                                account_name: 'Example',
+                                account_owner: 'Owner A',
+                                private_note: 'secret',
+                                daily_rows: store(records, serialized)
+                            }
+                            card = {
+                                id: 'daily',
+                                kind,
+                                rowsPath: 'daily_rows',
+                                completePath: 'complete',
+                                labelField: 'day',
+                                valueField: 'amount',
+                                ...(explicit ? { columns: ['day', 'amount'] } : {})
+                            }
+                            snap = { rows: records, evidenceRows: [enclosing] }
+                        } else {
+                            records = [
+                                { opportunity_name: 'Open renewal', description: 'Routine review', amount: 5 },
+                                { opportunity_name: 'Closed renewal', description: 'Open support question', amount: 7 }
+                            ]
+                            const enclosing = {
+                                account_id: '001000000000001AAA',
+                                account_name: 'Example',
+                                account_owner: 'Owner A',
+                                deal_details: store(records, serialized)
+                            }
+                            card = {
+                                id: 'deals',
+                                kind,
+                                rowsPath: 'deal_details',
+                                labelField: 'opportunity_name',
+                                valueField: 'amount',
+                                ...(explicit ? { columns: ['opportunity_name', 'amount'] } : {})
+                            }
+                            snap = { rows: records, evidenceRows: [enclosing] }
+                        }
+
+                        // Matching enclosing owner keeps the card and its evidence.
+                        const ownerA = applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Owner A' } })
+                        expect(ownerA.rows).toEqual(records)
+                        expect(ownerA.evidenceRows).toHaveLength(1)
+                        expect(nestedOf(ownerA.evidenceRows)).toEqual(records)
+
+                        // Non-matching enclosing owner empties the card and its evidence.
+                        const ownerB = applyGlobalFilter(card, snap, { query: '', facets: { owner: 'Owner B' } })
+                        expect(ownerB.rows).toEqual([])
+                        expect(ownerB.evidenceRows).toEqual([])
+
+                        // Unrelated facet: tables empty like flat tables, charts ignore it.
+                        const unrelated = applyGlobalFilter(card, snap, { query: '', facets: { segment: 'Enterprise' } })
+                        if (kind === 'table') {
+                            expect(unrelated.rows).toEqual([])
+                            expect(unrelated.evidenceRows).toEqual([])
+                        } else {
+                            expect(unrelated.rows).toEqual(records)
+                        }
+
+                        // Hidden fields never match the search.
+                        // Plain enclosing rows hide private_note and account_owner. Nested envelope records
+                        // show description unless explicit columns leave it out.
+                        if (shape === 'plain') {
+                            for (const query of ['secret', 'owner a']) {
+                                const hidden = applyGlobalFilter(card, snap, { query, facets: {} })
+                                expect(hidden.rows).toEqual([])
+                                expect(hidden.evidenceRows ?? []).toEqual([])
+                            }
+                        } else {
+                            const described = applyGlobalFilter(card, snap, { query: 'routine', facets: {} })
+                            if (explicit && kind === 'table') {
+                                expect(described.rows).toEqual([])
+                                expect(described.evidenceRows ?? []).toEqual([])
+                            } else if (!explicit && kind === 'table') {
+                                // A default table shows description, so the text is visible there.
+                                expect(described.rows).toEqual([records[0]])
+                            } else {
+                                // A chart shows only opportunity_name and amount.
+                                expect(described.rows).toEqual([])
+                                expect(described.evidenceRows ?? []).toEqual([])
+                            }
+                        }
+
+                        // Visible search narrows displayed rows, and drawer evidence follows the shown records
+                        // when the card displays nested envelope records.
+                        if (shape === 'plain') {
+                            const visible = applyGlobalFilter(card, snap, { query: '2026-12-02', facets: {} })
+                            expect(visible.rows).toEqual([records[1]])
+                            expect(visible.evidenceRows).toEqual(snap.evidenceRows)
+                        } else {
+                            // 'open' also appears in the Closed renewal description, which only a default table shows.
+                            const descriptionShown = !explicit && kind === 'table'
+                            const expectedShown = descriptionShown ? records : [records[0]]
+                            const visible = applyGlobalFilter(card, snap, { query: 'open', facets: {} })
+                            expect(visible.rows).toEqual(expectedShown)
+                            expect(nestedOf(visible.evidenceRows)).toEqual(expectedShown)
+                            expect(typeof visible.evidenceRows[0].deal_details).toBe(serialized ? 'string' : 'object')
+                            expect(sourceRecords(visible).rows.map((row) => row.opportunity_name)).toEqual(
+                                expectedShown.map((row) => row.opportunity_name)
+                            )
+                        }
+                    })
+                }
+            }
+        }
+    }
+})

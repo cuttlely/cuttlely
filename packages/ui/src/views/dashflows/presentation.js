@@ -554,7 +554,14 @@ export function extractAuthorizedRows(card, cardSnapshot) {
                     !sameRowSet(displayedRows, evidencePlain) &&
                     enclosingFieldsOmitted(displayedRows, evidencePlain)))
         ) {
-            return { kind: 'rows', rows: evidencePlain }
+            // Projected rows can carry their own tab fields (for example meeting_rows with meeting
+            // notes). Keep those rows alongside the enclosing rows so their notes, tickets and
+            // renewals stay available to account tabs together with the enclosing owner and notes.
+            const tabKeys = [...NOTES_KEYS, ...TICKETS_KEYS, ...RENEWALS_KEYS]
+            const projectedTabs = displayedRows.filter(
+                (row) => hasAnyKey(row, tabKeys) && !evidencePlain.some((outer) => JSON.stringify(outer) === JSON.stringify(row))
+            )
+            return { kind: 'rows', rows: [...evidencePlain, ...projectedTabs] }
         }
         return { kind: 'rows', rows: displayedRows }
     }
