@@ -273,7 +273,13 @@ export function detectGlobalFacets(cards, snapshot) {
         // Envelope rows expose nested records through extractAuthorizedRows; the enclosing displayed
         // rows (and report rows) can carry facet values such as region that the nested records lack.
         const displayed = reportTable(card, cardSnapshot)?.rows || (Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows : [])
-        const rows = [...extracted, ...displayed]
+        // rowsPath cards that display the nested envelope records themselves decide facets the nested
+        // records lack (such as an owner) on the enclosing evidence rows, so offer those facet values.
+        const enclosing =
+            isDirectNestedEnvelope(card, cardSnapshot, displayed) && Array.isArray(cardSnapshot.evidenceRows)
+                ? cardSnapshot.evidenceRows
+                : []
+        const rows = [...extracted, ...displayed, ...enclosing]
         for (const row of rows) {
             if (!isPlainRecord(row)) continue
             for (const def of FACET_DEFS) {

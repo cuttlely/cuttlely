@@ -2566,3 +2566,34 @@ describe('Tier B PR 2 r44 matrix (serialized x columns x enclosing shape x kind)
         }
     }
 })
+
+describe('Tier B PR 2 r45 regression (Owner facet from enclosing rows of direct-nested envelope rowsPath cards)', () => {
+    const opps = [{ opportunity_name: 'Renewal', amount: 5 }]
+    const other = { id: 'card-1', kind: 'table', columns: ['account_name', 'account_owner'] }
+    const otherSnap = { cardId: 'card-1', rows: [{ account_name: 'Beta', account_owner: 'Owner B' }] }
+    const cases = []
+    for (const [kindName, kind] of [
+        ['table', 'table'],
+        ['chart', 'bar']
+    ]) {
+        for (const path of ['deal_details', 'risk_quarter_payload.inline_rows']) {
+            for (const serialized of [false, true]) cases.push([kindName, kind, path, serialized])
+        }
+    }
+
+    it.each(cases)(
+        '%s rowsPath %s (serialized=%s) offers the owner carried only by its enclosing evidence row',
+        (_, kind, path, serialized) => {
+            const list = serialized ? JSON.stringify(opps) : opps
+            const enclosing =
+                path === 'deal_details'
+                    ? { complete: true, account_name: 'Acme', account_owner: 'Owner A', deal_details: list }
+                    : { complete: true, account_name: 'Acme', account_owner: 'Owner A', risk_quarter_payload: { inline_rows: list } }
+            const card = { id: 'card-0', kind, rowsPath: path, completePath: 'complete', columns: ['opportunity_name', 'amount'] }
+            const facets = detectGlobalFacets([card, other], {
+                cards: [{ cardId: 'card-0', rows: opps, evidenceRows: [enclosing] }, otherSnap]
+            })
+            expect(facets.find((facet) => facet.key === 'owner')?.options).toEqual(['Owner A', 'Owner B'])
+        }
+    )
+})
