@@ -151,6 +151,9 @@ export function stageDefinition(checked, current, existing) {
     }
     for (const key of ['intervalSeconds', 'refreshOnOpenSeconds', 'delivery', 'audience'])
         if (current[key] !== undefined) design[key] = current[key]
+    // The public CSV export opt-in is a sharing setting owned by the destination dashboard, not the JSON design.
+    if (current.allowPublicCsvExport === true) design.allowPublicCsvExport = true
+    else delete design.allowPublicCsvExport
     for (const card of design.cards) {
         const original = current.cards.find((prior) => prior.id === card.id && prior.source === card.source)
         if (original?.review && current.harness === design.harness) card.review = original.review

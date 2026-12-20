@@ -146,3 +146,12 @@ test('portableDefinition and parseDashboard preserve briefStyle, grain, and prio
     const parsed = parseDashboard(JSON.stringify(exported))
     expect(parsed).toEqual(exported)
 })
+
+it('keeps the destination public CSV export opt-in when applying dashboard JSON edits', () => {
+    const design = { title: 'Renamed', harness: 'sample-sales', cards: [] }
+    const current = { title: 'Sales', harness: 'sample-sales', cards: [], visibility: 'personal', allowPublicCsvExport: true }
+    expect(stageDefinition(design, current, true).allowPublicCsvExport).toBe(true)
+    expect(stageDefinition(design, { ...current, allowPublicCsvExport: undefined }, true)).not.toHaveProperty('allowPublicCsvExport')
+    // A JSON file cannot turn the opt-in on by itself.
+    expect(stageDefinition({ ...design }, { ...current, allowPublicCsvExport: false }, true)).not.toHaveProperty('allowPublicCsvExport')
+})
