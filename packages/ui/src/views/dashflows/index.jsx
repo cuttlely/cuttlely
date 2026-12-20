@@ -75,7 +75,7 @@ import { RANGE_OPTIONS, rangeDates } from './ranges'
 import { filterCardSnapshot, selectPipelineView } from './cachedViews'
 import RefreshStatus, { SaveStatus } from './RefreshStatus'
 import { createDraft, saveExisting } from './draftSave'
-import { displayValue, formatValue, reportTable, withUnits } from './presentation'
+import { displayValue, formatValue, reportTable, withUnits, inferRowGrain } from './presentation'
 export { default as SourceTable } from './SourceTable'
 import Chart from './Charts'
 import GroupedChart from './GroupedChart'
@@ -193,15 +193,10 @@ export function DashboardCard({ data }) {
                 {card.comparison && rows.length === 2 && snapshot?.source?.periodChange != null && (
                     <p>Change from earlier period · {displayValue(snapshot.source.periodChange, card.valueField, card)}</p>
                 )}
-                {report && rows.length > 10 && (
+                {card.kind !== 'table' && snapshot?.source?.selection && (
                     <p className='df-selection'>
-                        Showing 10 of {formatValue(rows.length)} report rows · Inspect evidence to search all rows
-                    </p>
-                )}
-                {snapshot?.source?.selection && (
-                    <p className='df-selection'>
-                        Previewing {Math.min(10, snapshot.source.selection.shown)} of {snapshot.source.selection.shown} stored opportunities
-                        · {snapshot.source.selection.total} in scope
+                        {formatValue(snapshot.source.selection.shown)} of {formatValue(snapshot.source.selection.total)} stored{' '}
+                        {inferRowGrain(card, rows)} in scope
                     </p>
                 )}
                 {!snapshot && data.sample ? (
@@ -231,6 +226,8 @@ export function DashboardCard({ data }) {
                     <SourceTable
                         card={card}
                         snapshot={snapshot}
+                        selection={snapshot?.source?.selection}
+                        isReport={Boolean(report)}
                         paginate
                         pageSize={100}
                         rows={rows}
@@ -2415,6 +2412,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                         selectionCountPath: '',
                                         selectionTotalPath: '',
                                         columns: undefined,
+                                        priorityColumns: undefined,
                                         valueField: '',
                                         labelField: ''
                                     })

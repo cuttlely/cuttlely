@@ -111,3 +111,38 @@ it.each([
 ])('disables unsafe exports %#', (patch) => {
     expect(() => portableDefinition({ ...native, ...patch })).toThrow()
 })
+
+test('portableDefinition and parseDashboard preserve briefStyle, grain, and priorityColumns', () => {
+    const { portableDefinition, parseDashboard } = require('./dashboardTransfer')
+    const def = {
+        title: 'Exec board',
+        harness: 'analyst',
+        visibility: 'personal',
+        intervalSeconds: 0,
+        briefStyle: 'dark',
+        cards: [
+            {
+                id: 't1',
+                kind: 'table',
+                title: 'Accounts',
+                x: 0,
+                y: 0,
+                source: 'analyst:0:accounts',
+                hash: 'a'.repeat(64),
+                scope: 'All',
+                params: {},
+                columns: ['account_name', 'risk_tier', 'acv'],
+                grain: 'accounts',
+                priorityColumns: ['account_name', 'risk_tier'],
+                valueField: '',
+                labelField: ''
+            }
+        ]
+    }
+    const exported = portableDefinition(def)
+    expect(exported.briefStyle).toBe('dark')
+    expect(exported.cards[0].grain).toBe('accounts')
+    expect(exported.cards[0].priorityColumns).toEqual(['account_name', 'risk_tier'])
+    const parsed = parseDashboard(JSON.stringify(exported))
+    expect(parsed).toEqual(exported)
+})

@@ -1,5 +1,5 @@
 import DisplaySettings from './DisplaySettings'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Clarification, { useClarification } from './Clarification'
 import { Drawer, useMediaQuery } from '@mui/material'
 import ReactFlow, { Background, Controls } from 'reactflow'
@@ -14,7 +14,10 @@ import {
     IconEye,
     IconAdjustments,
     IconNotes,
-    IconRefresh
+    IconRefresh,
+    IconChevronLeft,
+    IconChevronRight,
+    IconChevronDown
 } from '@tabler/icons-react'
 import PropTypes from 'prop-types'
 import isEqual from 'lodash/isEqual'
@@ -30,7 +33,17 @@ import { chartLabels } from './GuidedCard'
 import useStudioDraft, { explain } from './useStudioDraft'
 import StudioLibrary, { componentFor } from './StudioLibrary'
 import StudioShare from './StudioShare'
-import { applyEdits, addVerified, here, pageOf, questionRequest, snap } from './studio'
+import {
+    applyEdits,
+    addVerified,
+    computeRequiredZoom,
+    EDITOR_MIN_ZOOM,
+    here,
+    pageOf,
+    questionRequest,
+    snap,
+    VIEWER_MIN_READABLE_ZOOM
+} from './studio'
 import './visualStudio.css'
 
 function Tile({ data }) {
@@ -81,7 +94,10 @@ export default function VisualStudio(props) {
     const state = useStudioDraft(props)
     const { draft, change, move, history, dirty, record, setRecord, ready, phase, problem } = state
     const [preview, toggle] = useState(false)
-    const [reading, setReading] = useState(false)
+    const [readingOverride, setReadingOverride] = useState(null)
+    const [pagesMenuOpen, setPagesMenuOpen] = useState(false)
+    const [pageQuery, setPageQuery] = useState('')
+    const [workSize, setWorkSize] = useState({ w: 1280, h: 720 })
     const editing = !published && !preview
     const displayOnly =
         (publicLink && (record?.publicMode === 'display' || !draft.harness)) ||
@@ -131,6 +147,8 @@ export default function VisualStudio(props) {
         if (small) expand(false)
     }, [small])
     const flow = useRef()
+    const workRef = useRef(null)
+    const pagesMenuRef = useRef(null)
     const prompt = useRef()
     const image = useRef()
     const request = useRef()
@@ -161,6 +179,43 @@ export default function VisualStudio(props) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [record?.snapshot, record?.definition, published])
     useEffect(() => () => request.current?.abort(), [])
+    useEffect(() => {
+        setReadingOverride(null)
+    }, [page])
+    useEffect(() => {
+        const el = workRef.current
+        if (!el || typeof ResizeObserver === 'undefined') return
+        const measure = () => {
+            const w = el.clientWidth || 1280
+            const h = el.clientHeight || 720
+            setWorkSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }))
+        }
+        measure()
+        const observer = new ResizeObserver(measure)
+        observer.observe(el)
+        return () => observer.disconnect()
+    }, [])
+    useEffect(() => {
+        if (!pagesMenuOpen) return
+        const onKey = (e) => {
+            if (e.key === 'Escape') {
+                setPagesMenuOpen(false)
+                setPageQuery('')
+            }
+        }
+        const onDown = (e) => {
+            if (pagesMenuRef.current && !pagesMenuRef.current.contains(e.target)) {
+                setPagesMenuOpen(false)
+                setPageQuery('')
+            }
+        }
+        document.addEventListener('keydown', onKey)
+        document.addEventListener('mousedown', onDown)
+        return () => {
+            document.removeEventListener('keydown', onKey)
+            document.removeEventListener('mousedown', onDown)
+        }
+    }, [pagesMenuOpen])
     function reset() {
         place(null)
         select([])
@@ -239,7 +294,8 @@ export default function VisualStudio(props) {
         if (!source) open('source')
     }
     function fit() {
-        setTimeout(() => flow.current?.fitView({ padding: 0.12, maxZoom: 1, duration: 220 }), 100)
+        const minZoom = editing ? EDITOR_MIN_ZOOM : VIEWER_MIN_READABLE_ZOOM
+        setTimeout(() => flow.current?.fitView({ padding: 0.12, minZoom, maxZoom: 1, duration: 220 }), 100)
     }
     async function submit(prepared) {
         if (busy || !question.trim() || (!prepared && reply.blocked)) return
@@ -413,7 +469,43 @@ export default function VisualStudio(props) {
             dragHandle: isCard ? '.df-card-top' : undefined
         }
     })
-    const canBrief = !publicLink && !published && ready && !!record.snapshot.refreshedAt && nodes.some((n) => n.data.card)
+    const canBrief = ready && !!record?.snapshot?.refreshedAt && draft.cards.length > 0
+    const allPages = useMemo(() => {
+        if (!brief || !canBrief) return []
+        return pages.map((p) => ({
+            page: p,
+            nodes: draft.cards
+                .filter((c) => pageOf(c) === p)
+                .map((card) => ({
+                    data: {
+                        card,
+                        snapshot: filterCardSnapshot(
+                            card,
+                            record?.snapshot?.cards?.find((d) => d.cardId === card.id),
+                            filters[card.filterField]
+                        )
+                    }
+                }))
+        }))
+    }, [brief, canBrief, pages, draft.cards, record, filters])
+    const pageCardCounts = useMemo(() => {
+        const counts = new Map()
+        for (const c of draft.cards) {
+            const p = pageOf(c)
+            counts.set(p, (counts.get(p) || 0) + 1)
+        }
+        return counts
+    }, [draft.cards])
+    const pageIndex = Math.max(0, pages.indexOf(page))
+    const visiblePages = useMemo(() => {
+        if (pages.length <= 8) return pages
+        const start = Math.max(0, Math.min(pageIndex - 2, pages.length - 5))
+        return pages.slice(start, start + 5)
+    }, [pages, pageIndex])
+    const autoReading =
+        !editing && !small && items.length > 0 && computeRequiredZoom(items, workSize.w, workSize.h) < VIEWER_MIN_READABLE_ZOOM
+    const effectiveReading = readingOverride !== null ? readingOverride : autoReading
+    const activeMinZoom = editing ? EDITOR_MIN_ZOOM : VIEWER_MIN_READABLE_ZOOM
     const fields = active?.source ? humanColumns(display(active)?.rows || []) : []
     const selectedRows = active?.source ? display(active)?.rows || [] : []
     const saveSource = async () => {
@@ -437,6 +529,7 @@ export default function VisualStudio(props) {
         })
     const board = (
         <div
+            ref={workRef}
             className='vs-work'
             onDrop={drop}
             onDragOver={(e) => {
@@ -444,7 +537,7 @@ export default function VisualStudio(props) {
                 e.dataTransfer.dropEffect = 'copy'
             }}
         >
-            {small || (reading && !editing) ? (
+            {small || (effectiveReading && !editing) ? (
                 <div key={page} className={small ? 'vs-stack' : 'vs-stack vs-reading'}>
                     {nodes
                         .sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
@@ -484,7 +577,7 @@ export default function VisualStudio(props) {
                     elementsSelectable={editing && !busy}
                     deleteKeyCode={null}
                     nodesFocusable={false}
-                    minZoom={0.13}
+                    minZoom={activeMinZoom}
                     maxZoom={1.5}
                     onNodesChange={(changes) => {
                         const moved = changes.filter((c) => c.type === 'position' && c.position)
@@ -626,7 +719,7 @@ export default function VisualStudio(props) {
                     <button
                         onClick={() => {
                             reset()
-                            setReading(false)
+                            setReadingOverride(null)
                             toggle(!preview)
                             fit()
                         }}
@@ -642,67 +735,170 @@ export default function VisualStudio(props) {
                     </button>
                 )}
             </div>
-            <nav className='vs-pages'>
-                {editing && (
-                    <button aria-label='Components' aria-expanded={library} onClick={() => expand(!library)}>
-                        <IconLayoutGrid size={15} />
-                        Components
-                    </button>
-                )}
-                {!editing && !small && (
-                    <button onClick={() => setReading(!reading)}>
-                        <IconLayoutGrid size={15} />
-                        {reading ? 'Canvas view' : 'Reading view'}
-                    </button>
-                )}
-                {canBrief && (
-                    <button className='vs-brief-open' disabled={!!busy} onClick={() => showBrief(true)}>
-                        <IconNotes size={16} />
-                        Meeting brief
-                    </button>
-                )}
-                {pages.map((p) => (
-                    <button
-                        key={p}
-                        aria-current={page === p}
-                        disabled={!!busy}
-                        onClick={() => {
-                            go(p)
-                            reset()
-                        }}
-                    >
-                        {p}
-                    </button>
-                ))}
-                {editing && (
-                    <>
+            <nav className='vs-pages' aria-label='Dashboard controls and pages'>
+                <div className='vs-toolbar-row'>
+                    <div className='vs-toolbar-left'>
+                        {editing && (
+                            <button type='button' aria-label='Components' aria-expanded={library} onClick={() => expand(!library)}>
+                                <IconLayoutGrid size={15} />
+                                Components
+                            </button>
+                        )}
+                        {!editing && !small && (
+                            <button type='button' onClick={() => setReadingOverride(!effectiveReading)}>
+                                <IconLayoutGrid size={15} />
+                                {effectiveReading
+                                    ? autoReading && readingOverride === null
+                                        ? 'Canvas view (auto-fit: Reading)'
+                                        : 'Canvas view'
+                                    : 'Reading view'}
+                            </button>
+                        )}
+                        {canBrief && (
+                            <button type='button' className='vs-brief-open' disabled={!!busy} onClick={() => showBrief(true)}>
+                                <IconNotes size={16} />
+                                Meeting brief
+                            </button>
+                        )}
+                        <div className='vs-pages-menu-wrap' ref={pagesMenuRef}>
+                            <button
+                                type='button'
+                                className='vs-pages-trigger'
+                                aria-haspopup='menu'
+                                aria-expanded={pagesMenuOpen}
+                                disabled={!!busy}
+                                onClick={() => {
+                                    setPagesMenuOpen((prev) => !prev)
+                                    setPageQuery('')
+                                }}
+                            >
+                                Pages · {pageIndex + 1}/{pages.length}
+                                <IconChevronDown size={14} />
+                            </button>
+                            {pagesMenuOpen && (
+                                <div className='vs-pages-menu' role='menu' aria-label='Dashboard pages'>
+                                    {pages.length > 10 && (
+                                        <input
+                                            type='search'
+                                            className='vs-pages-filter'
+                                            aria-label='Filter pages'
+                                            placeholder='Filter pages…'
+                                            value={pageQuery}
+                                            onChange={(e) => setPageQuery(e.target.value)}
+                                        />
+                                    )}
+                                    <div className='vs-pages-list'>
+                                        {pages
+                                            .map((p, idx) => ({ p, idx, count: pageCardCounts.get(p) || 0 }))
+                                            .filter(
+                                                ({ p }) => !pageQuery.trim() || p.toLowerCase().includes(pageQuery.trim().toLowerCase())
+                                            )
+                                            .map(({ p, idx, count }) => (
+                                                <button
+                                                    key={p}
+                                                    type='button'
+                                                    role='menuitem'
+                                                    aria-current={page === p ? 'page' : undefined}
+                                                    onClick={() => {
+                                                        go(p)
+                                                        reset()
+                                                        setPagesMenuOpen(false)
+                                                        setPageQuery('')
+                                                    }}
+                                                >
+                                                    <span className='vs-page-index'>{idx + 1}</span>
+                                                    <span className='vs-page-title'>{p}</span>
+                                                    <span className='vs-page-count'>
+                                                        {count} {count === 1 ? 'card' : 'cards'}
+                                                    </span>
+                                                </button>
+                                            ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                        {pages.length > 1 && (
+                            <div className='vs-page-steppers'>
+                                <button
+                                    type='button'
+                                    aria-label='Previous dashboard page'
+                                    disabled={!!busy || pageIndex <= 0}
+                                    onClick={() => {
+                                        go(pages[pageIndex - 1])
+                                        reset()
+                                    }}
+                                >
+                                    <IconChevronLeft size={15} />
+                                </button>
+                                <button
+                                    type='button'
+                                    aria-label='Next dashboard page'
+                                    disabled={!!busy || pageIndex >= pages.length - 1}
+                                    onClick={() => {
+                                        go(pages[pageIndex + 1])
+                                        reset()
+                                    }}
+                                >
+                                    <IconChevronRight size={15} />
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                    <div className='vs-toolbar-right'>
+                        {editing && (
+                            <>
+                                <button
+                                    type='button'
+                                    disabled={!!busy || pages.length >= 12}
+                                    onClick={() => {
+                                        go('Page ' + (pages.length + 1))
+                                        reset()
+                                    }}
+                                >
+                                    + Page
+                                </button>
+                                <button
+                                    type='button'
+                                    disabled={!!busy || !items.length}
+                                    onClick={() => {
+                                        update({ ...draft, cards: arrange(draft.cards, page) })
+                                        fit()
+                                    }}
+                                >
+                                    Tidy layout
+                                </button>
+                                <button type='button' onClick={() => open('recent')}>
+                                    My dashboards
+                                </button>
+                            </>
+                        )}
+                        {Object.entries(filters).map(([key, value]) => (
+                            <button type='button' key={key} onClick={() => filter({})}>
+                                {key} · {value} ×
+                            </button>
+                        ))}
+                        {record?.snapshot?.refreshedAt && (
+                            <small>Snapshot · {new Date(record.snapshot.refreshedAt).toLocaleString()}</small>
+                        )}
+                    </div>
+                </div>
+                <div className='vs-page-tabs' data-compact={pages.length > 8 ? 'true' : undefined}>
+                    {visiblePages.map((p) => (
                         <button
-                            disabled={!!busy || pages.length >= 12}
+                            type='button'
+                            key={p}
+                            title={p}
+                            aria-current={page === p}
+                            disabled={!!busy}
                             onClick={() => {
-                                go('Page ' + (pages.length + 1))
+                                go(p)
                                 reset()
                             }}
                         >
-                            + Page
+                            {p}
                         </button>
-                        <button
-                            disabled={!!busy || !items.length}
-                            onClick={() => {
-                                update({ ...draft, cards: arrange(draft.cards, page) })
-                                fit()
-                            }}
-                        >
-                            Tidy layout
-                        </button>
-                        <button onClick={() => open('recent')}>My dashboards</button>
-                    </>
-                )}
-                {Object.entries(filters).map(([key, value]) => (
-                    <button key={key} onClick={() => filter({})}>
-                        {key} · {value} ×
-                    </button>
-                ))}
-                {record?.snapshot?.refreshedAt && <small>Snapshot · {new Date(record.snapshot.refreshedAt).toLocaleString()}</small>}
+                    ))}
+                </div>
             </nav>
             <div className='vs-body'>
                 {editing && library && (
@@ -978,6 +1174,16 @@ export default function VisualStudio(props) {
                                         onChange={(e) => update({ ...draft, accent: e.target.value })}
                                     />
                                 )}
+                                <label>
+                                    Meeting brief style
+                                    <select
+                                        value={draft.briefStyle || 'dark'}
+                                        onChange={(e) => update({ ...draft, briefStyle: e.target.value })}
+                                    >
+                                        <option value='dark'>Dark</option>
+                                        <option value='light'>Light</option>
+                                    </select>
+                                </label>
                                 <p>Shift-drag to select several charts. Drag the top edge to move one. Resize from the bottom right.</p>
                                 <a href='/dashflows?advanced=1'>Upload data or import a dashboard</a>
                                 {authorSql && <a href={'/dashflows-sql?harness=' + encodeURIComponent(draft.harness)}>SQL datasets</a>}
@@ -1126,7 +1332,18 @@ export default function VisualStudio(props) {
                                                             const columns = e.target.checked
                                                                 ? [...(active.columns || []), k]
                                                                 : active.columns.filter((c) => c !== k)
-                                                            patch(active, { columns: columns.length ? columns : undefined })
+                                                            const nextColumns = columns.length ? columns : undefined
+                                                            const nextPriority = Array.isArray(active.priorityColumns)
+                                                                ? nextColumns
+                                                                    ? active.priorityColumns.filter((c) => nextColumns.includes(c))
+                                                                    : active.priorityColumns
+                                                                : undefined
+                                                            patch(active, {
+                                                                columns: nextColumns,
+                                                                ...(Array.isArray(active.priorityColumns)
+                                                                    ? { priorityColumns: nextPriority?.length ? nextPriority : undefined }
+                                                                    : {})
+                                                            })
                                                         }}
                                                         disabled={!active.columns?.includes(k) && active.columns?.length >= 12}
                                                     />
@@ -1201,15 +1418,27 @@ export default function VisualStudio(props) {
                     {brief && (
                         <MeetingBrief
                             nodes={nodes}
+                            allPages={allPages}
                             page={page}
                             title={draft.title}
                             refreshedAt={record.snapshot.refreshedAt}
                             filters={filters}
+                            theme={draft.briefStyle || 'dark'}
                             onClose={() => showBrief(false)}
-                            onInspect={(item) => {
-                                showBrief(false)
-                                inspect(item)
+                            onSelectPage={(nextPage) => {
+                                if (nextPage && nextPage !== page) {
+                                    go(nextPage)
+                                    reset()
+                                }
                             }}
+                            onInspect={
+                                displayOnly
+                                    ? undefined
+                                    : (item) => {
+                                          showBrief(false)
+                                          inspect(item)
+                                      }
+                            }
                         />
                     )}
                 </Drawer>

@@ -118,9 +118,127 @@
     padding: 0 12px;
 }
 .vs .vs-pages {
-    padding: 6px 20px;
-    overflow-x: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 8px 20px;
+    overflow: visible;
     background: var(--df-bg);
+}
+.vs-toolbar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    min-width: 0;
+}
+.vs-toolbar-left,
+.vs-toolbar-right {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+}
+.vs-pages-menu-wrap {
+    position: relative;
+}
+.vs .vs-pages .vs-pages-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-weight: 600;
+}
+.vs-pages-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 40;
+    min-width: 280px;
+    max-width: min(360px, 90vw);
+    max-height: 360px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+    border-radius: 12px;
+    background: var(--df-surface, #ffffff);
+    color: var(--df-ink, #141c2f);
+    border: 1px solid var(--vs-line, #d4dce8);
+    box-shadow: 0 12px 32px rgba(10, 18, 36, 0.2);
+}
+.vs-pages-filter {
+    width: 100%;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--vs-line, #d4dce8);
+    background: var(--df-bg, #f7f9fc);
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    box-sizing: border-box;
+}
+.vs-pages-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow-y: auto;
+    max-height: 290px;
+}
+.vs .vs-pages-list button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    padding: 7px 9px;
+    border-radius: 8px;
+    color: inherit;
+}
+.vs .vs-pages-list button[aria-current='page'] {
+    background: var(--vs-hover);
+    color: var(--df-accent);
+    font-weight: 600;
+}
+.vs-page-index {
+    font-size: 11px;
+    opacity: 0.65;
+    min-width: 18px;
+}
+.vs-page-title {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.vs-page-count {
+    font-size: 11px;
+    opacity: 0.7;
+    white-space: nowrap;
+}
+.vs-page-steppers {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+.vs-page-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    min-width: 0;
+}
+.vs-page-tabs[data-compact='true'] {
+    flex-wrap: nowrap;
+    overflow: hidden;
+}
+.vs .vs-page-tabs button {
+    max-width: 190px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 .vs .vs-pages button {
     color: var(--df-muted);
@@ -736,8 +854,77 @@
     }
 }
 .vs .vs-pages .vs-brief-open {
-    color: var(--df-accent);
-    background: var(--vs-hover);
+    background: #0d1425;
+    color: #e5ecfc;
+    border: 1px solid #293550;
+}
+.vs .vs-pages .vs-brief-open:hover {
+    background: #16213b;
+}
+.vs-brief.vs-brief-dark {
+    background: #0d1425;
+    color: #e5ecfc;
+    min-height: 100%;
+}
+.vs-brief.vs-brief-dark p,
+.vs-brief.vs-brief-dark small {
+    color: #a8b8d1;
+    opacity: 1;
+}
+.vs-brief.vs-brief-dark button {
+    border-color: #293550;
+    color: #e5ecfc;
+}
+.vs-brief.vs-brief-dark button:hover {
+    background: #16213b;
+}
+.vs-brief.vs-brief-dark .vs-finding {
+    background: #111a2e;
+    border: 1px solid #293550;
+    border-left: 4px solid #9183f5;
+}
+.vs-brief.vs-brief-dark .vs-finding:hover {
+    background: #16213b;
+}
+.vs-brief.vs-brief-dark .vs-finding.vs-finding-static:hover {
+    background: #111a2e;
+}
+.vs-brief.vs-brief-light {
+    background: #ffffff;
+    color: #161f2c;
+    min-height: 100%;
+}
+.vs-brief-scope {
+    display: inline-flex;
+    gap: 6px;
+    margin-top: 16px;
+}
+.vs-brief-scope button {
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+}
+.vs-brief-dark .vs-brief-scope button[aria-pressed='true'] {
+    background: #253459;
+    border-color: #9183f5;
+    color: #ffffff;
+}
+.vs-brief-light .vs-brief-scope button[aria-pressed='true'] {
+    background: #ece9fe;
+    border-color: #6b5be6;
+    color: #1d1654;
+}
+.vs-brief-page-group h3 {
+    margin: 22px 0 6px;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    opacity: 0.85;
+}
+.vs-brief .vs-finding.vs-finding-static {
+    cursor: default;
+    border-radius: 10px;
+    box-sizing: border-box;
 }
 .vs-brief {
     padding: 24px;

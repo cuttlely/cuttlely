@@ -50,3 +50,67 @@ it('copies the scoped figures and opens the stored evidence, excluding hidden da
     expect(onInspect).toHaveBeenCalledWith({ card, snapshot })
     delete navigator.clipboard
 })
+
+it('supports All pages mode, cross-page navigation, displayOnly cards, and dark theme', async () => {
+    const writeText = jest.fn().mockResolvedValue()
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    const onInspect = jest.fn()
+    const onSelectPage = jest.fn()
+    const card1 = { ...metric, id: 'm1', title: 'Page 1 ACV', scope: 'Q1' }
+    const card2 = { ...metric, id: 'm2', title: 'Page 2 ARR', scope: 'Q2' }
+    const snap1 = { rows: [{ renewal_acv: 1200 }], source: { observation: { last: '2026-03-01' } } }
+    const snap2 = { rows: [{ renewal_acv: 4500 }], source: { observation: { last: '2026-03-02' } } }
+    const allPages = [
+        { page: 'Overview', nodes: [{ data: { card: card1, snapshot: snap1 } }] },
+        { page: 'Page 2', nodes: [{ data: { card: card2, snapshot: snap2 } }] }
+    ]
+
+    const { container, rerender } = render(
+        createElement(MeetingBrief, {
+            nodes: allPages[0].nodes,
+            allPages,
+            title: 'Executive',
+            page: 'Overview',
+            refreshedAt: '2026-03-03T00:00:00Z',
+            filters: {},
+            theme: 'dark',
+            onInspect,
+            onSelectPage,
+            onClose: jest.fn()
+        })
+    )
+
+    expect(container.querySelector('.vs-brief.vs-brief-dark')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'All pages' }))
+    expect(screen.getByText(/2 of 2 charts summarized across 2 pages/)).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 3, name: 'Overview' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 3, name: 'Page 2' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy meeting brief' }))
+    await screen.findByText('Copied')
+    const copied = writeText.mock.calls[0][0]
+    expect(copied).toContain('=== Overview ===')
+    expect(copied).toContain('=== Page 2 ===')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect Page 2 ARR' }))
+    expect(onSelectPage).toHaveBeenCalledWith('Page 2')
+    expect(onInspect).toHaveBeenCalledWith({ card: card2, snapshot: snap2 })
+
+    // displayOnly mode (onInspect omitted)
+    rerender(
+        createElement(MeetingBrief, {
+            nodes: allPages[0].nodes,
+            allPages,
+            title: 'Executive',
+            page: 'Overview',
+            refreshedAt: '2026-03-03T00:00:00Z',
+            filters: {},
+            theme: 'light',
+            onClose: jest.fn()
+        })
+    )
+    expect(container.querySelector('.vs-brief.vs-brief-light')).toBeTruthy()
+    expect(screen.queryByText('Inspect evidence')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Inspect / })).toBeNull()
+    delete navigator.clipboard
+})

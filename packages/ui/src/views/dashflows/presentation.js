@@ -303,3 +303,112 @@ export function reportTable(card, snapshot) {
     if (!Number.isSafeInteger(total) || total < cells.length) return null
     return { rows: cells.map((line) => Object.fromEntries(fields.map((key, i) => [key, line[i]]))), total }
 }
+
+export function inferRowGrain(card, rows) {
+    if (typeof card?.grain === 'string' && card.grain.trim()) return card.grain.trim()
+    const first = Array.isArray(rows) ? rows.find((r) => r && typeof r === 'object') : null
+    if (!first) return 'records'
+    const keys = Object.keys(first)
+    if (keys.some((k) => /^(?:opportunity_id|opportunity_name)$/i.test(k))) return 'opportunities'
+    if (keys.some((k) => /^(?:ticket_id|case_number)$/i.test(k))) return 'tickets'
+    if (keys.some((k) => /^(?:account_id|account_name)$/i.test(k))) return 'accounts'
+    return 'records'
+}
+
+const SELECTED_HIDDEN_KEYS = new Set([
+    'account_id',
+    'opportunity_id',
+    'original_record',
+    'table_payload',
+    'ready_csv_report',
+    'risk_quarter_payload',
+    'deal_details',
+    'inline_rows'
+])
+const SELECTED_DEAL_FIELDS = [
+    'opportunity_name',
+    'renewal_date',
+    'close_date',
+    'renewal_acv',
+    'deal_acv',
+    'current_account_acv',
+    'risk_radar',
+    'recorded_risk',
+    'risk_signal_scope'
+]
+const SELECTED_PROSE_ORDER = [
+    'meeting_notes',
+    'notes',
+    'summary',
+    'description',
+    'comments',
+    'next_action',
+    'next_step',
+    'risk_drivers',
+    'recorded_risk_drivers'
+]
+const SELECTED_PROSE_KEY_RE =
+    /(?:^|_)(?:notes?|next_action|next_step|next_steps|summary|description|comments?|reason|risk_drivers|recorded_risk_drivers|brief|briefing)$/i
+
+export function selectedRecordFields(row, card) {
+    if (!row || typeof row !== 'object') return { title: 'Selected record', facts: [], prose: [] }
+    const nonEmptyText = (v) => (typeof v === 'string' && v.trim() ? v.trim() : '')
+    const title =
+        nonEmptyText(row.account_name) ||
+        nonEmptyText(row.opportunity_name) ||
+        nonEmptyText(row.name) ||
+        nonEmptyText(row.title) ||
+        nonEmptyText(row.subject) ||
+        'Selected record'
+
+    const proseMap = new Map()
+    const factMap = new Map()
+    const rowKeys = Object.keys(row)
+
+    for (const key of rowKeys) {
+        if (!Object.hasOwn(row, key)) continue
+        if (SELECTED_HIDDEN_KEYS.has(key) || key.endsWith('_markdown')) continue
+        const raw = row[key]
+        if (raw === null || raw === undefined) continue
+        if (typeof raw === 'object') continue
+        if (typeof raw === 'string' && !raw.trim()) continue
+
+        const isProse = typeof raw === 'string' && (SELECTED_PROSE_KEY_RE.test(key) || raw.length > 60 || raw.includes('\n'))
+        if (isProse) {
+            proseMap.set(key, raw)
+            continue
+        }
+        if (key === 'account_name') continue
+        factMap.set(key, raw)
+    }
+
+    if (
+        proseMap.has('risk_drivers') &&
+        proseMap.has('recorded_risk_drivers') &&
+        proseMap.get('risk_drivers').trim() === proseMap.get('recorded_risk_drivers').trim()
+    ) {
+        proseMap.delete('recorded_risk_drivers')
+    }
+
+    const orderedProseKeys = [
+        ...SELECTED_PROSE_ORDER.filter((k) => proseMap.has(k)),
+        ...rowKeys.filter((k) => proseMap.has(k) && !SELECTED_PROSE_ORDER.includes(k))
+    ]
+    const prose = orderedProseKeys.map((key) => ({
+        key,
+        label: fieldLabel(key),
+        value: String(proseMap.get(key))
+    }))
+
+    const orderedFactKeys = [
+        ...SELECTED_DEAL_FIELDS.filter((k) => factMap.has(k)),
+        ...rowKeys.filter((k) => factMap.has(k) && !SELECTED_DEAL_FIELDS.includes(k))
+    ]
+    const facts = orderedFactKeys.map((key) => ({
+        key,
+        label: fieldLabel(key),
+        value: displayValue(row[key], key, card, true, row)
+    }))
+
+    return { title, facts, prose }
+}
