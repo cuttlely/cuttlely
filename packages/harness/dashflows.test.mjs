@@ -2124,3 +2124,38 @@ backendTest(
         assert.equal(reloaded2.snapshot.id, 'snap-csv-1')
     }
 )
+
+test('displayPublication caps table rows at 10 by default but exports all 250 projected rows with fullTableRows: true', () => {
+    const pub = {
+        publishedAt: '2026-12-19T00:00:00Z',
+        definition: {
+            title: 'Accounts',
+            allowPublicCsvExport: true,
+            cards: [{ id: 'c1', kind: 'table', title: 'Accounts', columns: ['account_name', 'amount'] }]
+        },
+        snapshot: {
+            id: 'snap-250',
+            refreshedAt: '2026-12-19T00:00:00Z',
+            cards: [
+                {
+                    cardId: 'c1',
+                    rows: Array.from({ length: 250 }, (_, i) => ({
+                        account_name: 'Account ' + (i + 1),
+                        amount: 1000 + i,
+                        secret_internal: 'HIDDEN-' + i
+                    })),
+                    source: {}
+                }
+            ]
+        }
+    }
+    const capped = displayPublication(pub)
+    assert.equal(capped.snapshot.cards[0].rows.length, 10)
+    assert.equal('secret_internal' in capped.snapshot.cards[0].rows[0], false)
+
+    const full = displayPublication(pub, { fullTableRows: true })
+    assert.equal(full.snapshot.id, 'snap-250')
+    assert.equal(full.snapshot.cards[0].rows.length, 250)
+    assert.equal(full.snapshot.cards[0].rows[249].account_name, 'Account 250')
+    assert.equal('secret_internal' in full.snapshot.cards[0].rows[249], false)
+})

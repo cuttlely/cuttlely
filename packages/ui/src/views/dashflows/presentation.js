@@ -462,9 +462,6 @@ export function extractAuthorizedRows(card, cardSnapshot) {
         return { kind: 'aggregate_evidence', rows: cardSnapshot.evidenceRows.filter(isPlainRecord) }
     }
     const displayedRows = Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows.filter(isPlainRecord) : []
-    if (card.rowsPath && displayedRows.length > 0) {
-        return { kind: 'rows', rows: displayedRows }
-    }
     const sourceList = Array.isArray(cardSnapshot.evidenceRows)
         ? cardSnapshot.evidenceRows
         : Array.isArray(cardSnapshot.rows)

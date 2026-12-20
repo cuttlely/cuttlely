@@ -799,7 +799,7 @@ test('proposeEdits accepts a 72-card dashboard outline and rejects 73 cards', as
         {
             mode: 'edit',
             harness: 'sales-harness',
-            question: 'Rename the title',
+            question: 'Update the title',
             dashboard: { title: 'Mega Board', theme: 'default', cards: makeCards(72) }
         },
         'ws-1'
@@ -810,7 +810,7 @@ test('proposeEdits accepts a 72-card dashboard outline and rejects 73 cards', as
             {
                 mode: 'edit',
                 harness: 'sales-harness',
-                question: 'Rename the title',
+                question: 'Update the title',
                 dashboard: { title: 'Too Big', theme: 'default', cards: makeCards(73) }
             },
             'ws-1'

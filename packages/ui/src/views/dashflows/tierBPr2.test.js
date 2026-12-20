@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react-dom/test-utils'
 import { collectAccountTabs, extractAuthorizedRows, isSafeDashboardLinkUrl } from './presentation'
-import { applyGlobalFilter, detectGlobalFacets } from './globalFilter'
+import { applyGlobalFilter, countGlobalTableMatches, detectGlobalFacets } from './globalFilter'
 import { csvCell, rowsToCsv } from './csvExport'
 import { portableDefinition, parseDashboard } from './dashboardTransfer'
 import { addVerified, MAX_BLOCKS, MAX_CARDS, MAX_PAGES } from './studio'
@@ -190,7 +190,7 @@ describe('Dashflow Tier B PR 2 unit coverage', () => {
         expect(csv).not.toContain('SECRET')
     })
 
-    it('isSafeDashboardLinkUrl and dashboardTransfer preserve valid links and strip/reject allowPublicCsvExport', () => {
+    it('isSafeDashboardLinkUrl and dashboardTransfer preserve valid links and remove/reject allowPublicCsvExport', () => {
         expect(isSafeDashboardLinkUrl('/dashboards/abcdef123456')).toBe(true)
         expect(isSafeDashboardLinkUrl('/public/dashboards/abcdef123456')).toBe(true)
         expect(isSafeDashboardLinkUrl('https://example.com/exec')).toBe(true)
@@ -265,17 +265,45 @@ describe('Dashflow Tier B PR 2 unit coverage', () => {
             },
             snapshot: { id: 'snap-1', refreshedAt: '2026-04-01T00:00:00Z', cards: [{ cardId: 'c1', rows: [{ account_name: 'Acme' }] }] }
         }
+        let serverRevision = 3
+        let serverPublished = false
+        let serverPublicToken = null
+        let serverPublicMode = null
+        let serverDefinition = { ...initialRecord.definition }
         const client = {
-            post: jest.fn(async (_url, payload) => ({
-                data: {
-                    published: true,
-                    publicMode: 'display',
-                    publicToken: 'tok-pub-1',
-                    passwordProtected: false,
-                    revision: 3,
-                    definition: { ...initialRecord.definition, allowPublicCsvExport: payload.allowPublicCsvExport }
+            put: jest.fn(async (_url, payload) => {
+                serverRevision += 1
+                serverDefinition = { ...payload.definition }
+                return {
+                    data: {
+                        ...initialRecord,
+                        published: serverPublished,
+                        publicToken: serverPublicToken,
+                        publicMode: serverPublicMode,
+                        revision: serverRevision,
+                        definition: serverDefinition
+                    }
                 }
-            })),
+            }),
+            post: jest.fn(async (_url, payload) => {
+                serverPublished = true
+                serverPublicToken = 'tok-pub-1'
+                serverPublicMode = 'display'
+                serverDefinition = {
+                    ...serverDefinition,
+                    ...(Object.hasOwn(payload, 'allowPublicCsvExport') ? { allowPublicCsvExport: payload.allowPublicCsvExport } : {})
+                }
+                return {
+                    data: {
+                        published: serverPublished,
+                        publicMode: serverPublicMode,
+                        publicToken: serverPublicToken,
+                        passwordProtected: false,
+                        revision: serverRevision,
+                        definition: { ...serverDefinition }
+                    }
+                }
+            }),
             get: jest.fn(async () => ({ data: [] }))
         }
         // eslint-disable-next-line react/prop-types
@@ -295,7 +323,7 @@ describe('Dashflow Tier B PR 2 unit coverage', () => {
                       setRecord: state.setRecord,
                       adoptPublished: state.adoptPublished,
                       canShare: true,
-                      ready: true,
+                      ready: Boolean(state.record.snapshot),
                       onClose: () => {}
                   })
                 : null
@@ -333,9 +361,33 @@ describe('Dashflow Tier B PR 2 unit coverage', () => {
         )
         expect(reopenedCheckbox.checked).toBe(true)
 
-        // Subsequent title edit preserves allowPublicCsvExport in draft
-        act(() => hookRef.change({ ...hookRef.draft, title: 'Renamed Board' }))
+        // Subsequent title edit -> save -> republish preserves allowPublicCsvExport and snapshot.id
+        act(() => hookRef.change({ ...hookRef.draft, title: 'Updated Board' }))
         expect(hookRef.draft.allowPublicCsvExport).toBe(true)
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 650))
+        })
+        expect(client.put).toHaveBeenCalledWith(
+            '/dashflows/dash-1',
+            expect.objectContaining({ definition: expect.objectContaining({ title: 'Updated Board', allowPublicCsvExport: true }) }),
+            expect.anything()
+        )
+        expect(hookRef.record.definition.allowPublicCsvExport).toBe(true)
+        expect(hookRef.record.snapshot.id).toBe('snap-1')
+
+        // Republish after save keeps allowPublicCsvExport and snapshot.id intact
+        act(() => root.render(createElement(Harness, { openShare: false })))
+        act(() => root.render(createElement(Harness, { openShare: true })))
+        const republishCheckbox = Array.from(container.querySelectorAll('input[type="checkbox"]')).find((el) =>
+            el.parentElement.textContent.includes('Allow CSV export')
+        )
+        expect(republishCheckbox.checked).toBe(true)
+        const republishBtn =
+            Array.from(container.querySelectorAll('button')).find((b) => b.textContent.includes('Update')) ||
+            Array.from(container.querySelectorAll('button')).find((b) => b.textContent.includes('Publish'))
+        await act(async () => republishBtn.click())
+        expect(hookRef.record.definition.allowPublicCsvExport).toBe(true)
+        expect(hookRef.record.snapshot.id).toBe('snap-1')
 
         // Publishing to selected people (All rows, no field) must not contaminate draft.audience
         act(() =>
@@ -367,5 +419,64 @@ describe('Item 9B CSV export preserves raw URLs', () => {
         const csv = rowsToCsv([{ account_name: 'Orbit', crm_url: longUrl }], ['account_name', 'crm_url'])
         expect(csv).toContain(longUrl)
         expect(csv).not.toContain('…')
+    })
+})
+
+describe('Tier B PR 2 P2 regressions (rowsPath envelopes, visible-column search, multi-page counts)', () => {
+    it('extractAuthorizedRows inspects deal_details envelopes even when card.rowsPath is set, enabling facets and account tabs', () => {
+        const dealDetails = Array.from({ length: 250 }, (_, i) => ({
+            account_id: i === 249 ? '001000000000009ZZZ' : '001000000000100' + String(i).padStart(3, '0'),
+            account_name: i === 249 ? 'Zenith Corp' : 'Prospect ' + i,
+            account_owner: i % 2 === 0 ? 'Alice' : 'Bob',
+            renewal_date: '2026-12-31',
+            opportunity_name: 'Renewal ' + i
+        }))
+        const card = { id: 'c-pipe', kind: 'table', title: 'Pipeline composition', rowsPath: 'summary_rows' }
+        const cardSnapshot = {
+            rows: [{ total_pipeline: 5000000, deal_details: dealDetails }]
+        }
+        const extracted = extractAuthorizedRows(card, cardSnapshot)
+        expect(extracted.kind).toBe('envelope')
+        expect(extracted.rows).toHaveLength(250)
+
+        const facets = detectGlobalFacets([card], { cards: [{ cardId: 'c-pipe', ...cardSnapshot }] })
+        const ownerFacet = facets.find((f) => f.key === 'owner')
+        expect(ownerFacet).toBeDefined()
+        expect(ownerFacet.options).toEqual(['Alice', 'Bob'])
+
+        const tabs = collectAccountTabs(
+            { account_id: '001000000000009ZZZ', account_name: 'Zenith Corp' },
+            { definition: { cards: [card] }, snapshot: { cards: [{ cardId: 'c-pipe', ...cardSnapshot }] } }
+        )
+        expect(tabs.renewals).toHaveLength(1)
+        expect(tabs.renewals[0].row.opportunity_name).toBe('Renewal 249')
+    })
+
+    it('applyGlobalFilter restricts text search to visible columns and ignores hidden scalar fields', () => {
+        const card = { id: 'c-vis', kind: 'table', title: 'Accounts', columns: ['account_name', 'region'] }
+        const snap = {
+            rows: [
+                { account_name: 'Northwind', region: 'EMEA', private_note: 'secret-token-xyz' },
+                { account_name: 'Contoso', region: 'NA', private_note: 'public-ok' }
+            ]
+        }
+        const hiddenMatch = applyGlobalFilter(card, snap, { query: 'secret-token-xyz', facets: {} })
+        expect(hiddenMatch.rows).toHaveLength(0)
+        const visibleMatch = applyGlobalFilter(card, snap, { query: 'northwind', facets: {} })
+        expect(visibleMatch.rows).toHaveLength(1)
+        expect(visibleMatch.rows[0].account_name).toBe('Northwind')
+    })
+
+    it('countGlobalTableMatches counts matching rows across all pages, not just the active page', () => {
+        const cards = [
+            { id: 'c-p1', kind: 'table', title: 'Page 1 Table', page: 'Overview', columns: ['account_name'] },
+            { id: 'c-p2', kind: 'table', title: 'Page 2 Table', page: 'Renewals', columns: ['account_name'] }
+        ]
+        const snaps = {
+            'c-p1': { rows: [{ account_name: 'Alpha' }, { account_name: 'Beta' }] },
+            'c-p2': { rows: [{ account_name: 'Gamma Target' }, { account_name: 'Delta' }] }
+        }
+        const counts = countGlobalTableMatches(cards, (c) => snaps[c.id], { query: 'gamma', facets: {} })
+        expect(counts).toEqual({ matchedRows: 1, totalRows: 4 })
     })
 })

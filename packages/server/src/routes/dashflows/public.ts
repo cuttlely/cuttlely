@@ -327,7 +327,8 @@ router.get(
     action(async (req, res, _store, view) => {
         if (!view.publication.definition?.allowPublicCsvExport) throw new AppError(403, 'CSV export is not enabled for this public link.')
         const mod = await runtime()
-        const pub = view.publication.publicMode === 'display' ? mod.displayPublication(view.publication) : view.publication
+        const pub =
+            view.publication.publicMode === 'display' ? mod.displayPublication(view.publication, { fullTableRows: true }) : view.publication
         const csv = publishedCardCsv(pub, req.params.cardId, req.query)
         res.setHeader('Cache-Control', 'private, no-store')
         res.setHeader('Content-Type', 'text/csv; charset=utf-8')

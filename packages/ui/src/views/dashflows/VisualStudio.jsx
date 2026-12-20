@@ -26,8 +26,8 @@ import { DASHFLOW_QUERY_TIMEOUT_MS } from './requestLimits'
 import MeetingBrief from './MeetingBrief'
 import CanvasStart from './CanvasStart'
 import { canvasProposal, previewHelp } from './reportStarters'
-import { extractAuthorizedRows, humanColumns, fieldLabel, isSafeDashboardLinkUrl } from './presentation'
-import { applyGlobalFilter, detectGlobalFacets, hasActiveGlobalFilter } from './globalFilter'
+import { humanColumns, fieldLabel, isSafeDashboardLinkUrl } from './presentation'
+import { applyGlobalFilter, countGlobalTableMatches, detectGlobalFacets, hasActiveGlobalFilter } from './globalFilter'
 import { rowsToCsv } from './csvExport'
 import EvidencePanel from './EvidencePanel'
 import { filterCardSnapshot } from './cachedViews'
@@ -497,16 +497,15 @@ export default function VisualStudio(props) {
             fail(explain(e))
         }
     }
-    let globalMatchedRows = 0
-    let globalTotalRows = 0
+    const { matchedRows: globalMatchedRows, totalRows: globalTotalRows } = countGlobalTableMatches(
+        definition.cards,
+        (card) => filterCardSnapshot(card, display(card), filters[card.filterField]),
+        globalFilterState
+    )
     const nodes = items.map((card) => {
         const isCard = !!chartLabels[card.kind]
         const baseSnapshot = isCard ? filterCardSnapshot(card, display(card), filters[card.filterField]) : null
         const snapshot = isCard && globalFilterActive ? applyGlobalFilter(card, baseSnapshot, globalFilterState) : baseSnapshot
-        if (isCard && card.kind === 'table' && baseSnapshot) {
-            globalTotalRows += extractAuthorizedRows(card, baseSnapshot).rows.length
-            globalMatchedRows += extractAuthorizedRows(card, snapshot).rows.length
-        }
         const data = isCard
             ? {
                   Card,

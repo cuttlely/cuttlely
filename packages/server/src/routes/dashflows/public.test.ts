@@ -32,28 +32,33 @@ const verifyPw = (pw: unknown, stored: unknown) => {
     const expected = Buffer.from(match[2], 'hex')
     return derived.length === expected.length && timingSafeEqual(derived, expected)
 }
+const displayPublicationSpy = jest.fn((pub: any, opts?: { fullTableRows?: boolean }) =>
+    pub?.snapshot?.id
+        ? {
+              ...pub,
+              publicMode: 'display',
+              snapshot: {
+                  id: pub.snapshot.id,
+                  refreshedAt: pub.snapshot.refreshedAt,
+                  cards: (pub.snapshot.cards || []).map((c: any) => {
+                      const defCard = (pub.definition?.cards || []).find((d: any) => d.id === c.cardId)
+                      const cols: string[] = defCard?.columns || []
+                      const limit = opts?.fullTableRows && defCard?.kind === 'table' ? (c.rows || []).length : 10
+                      return {
+                          ...c,
+                          rows: (c.rows || [])
+                              .slice(0, limit)
+                              .map((r: any) => (cols.length ? Object.fromEntries(cols.map((k) => [k, r[k]])) : r))
+                      }
+                  })
+              }
+          }
+        : { publicMode: 'display', definition: { title: 'Visible' } }
+)
 jest.mock('../../services/dashflows', () => ({
     runtime: async () => ({
         dashStore: () => store,
-        displayPublication: (pub: any) =>
-            pub?.snapshot?.id
-                ? {
-                      ...pub,
-                      publicMode: 'display',
-                      snapshot: {
-                          id: pub.snapshot.id,
-                          refreshedAt: pub.snapshot.refreshedAt,
-                          cards: (pub.snapshot.cards || []).map((c: any) => {
-                              const defCard = (pub.definition?.cards || []).find((d: any) => d.id === c.cardId)
-                              const cols: string[] = defCard?.columns || []
-                              return {
-                                  ...c,
-                                  rows: (c.rows || []).map((r: any) => (cols.length ? Object.fromEntries(cols.map((k) => [k, r[k]])) : r))
-                              }
-                          })
-                      }
-                  }
-                : { publicMode: 'display', definition: { title: 'Visible' } },
+        displayPublication: displayPublicationSpy,
         verifyDashflowPassword: verifyPw
     })
 }))
@@ -351,13 +356,26 @@ describe('password-protected public dashboards', () => {
         expect(okRes.text).toContain('"\'=SUM(A1:A2)"')
         expect(okRes.text).toContain('"Northwind"')
 
-        // 5. display mode + allowPublicCsvExport -> 200 exporting ONLY projected visible columns (zero hidden fields)
-        store.publicView.mockReturnValue(makeCsvView({ allowPublicCsvExport: true, publicMode: 'display' }))
+        // 5. display mode + allowPublicCsvExport -> 200 exporting ALL 250 rows with ONLY projected visible columns (zero hidden fields)
+        const disp250: any = makeCsvView({ allowPublicCsvExport: true, publicMode: 'display' })
+        disp250.publication.snapshot.cards[0].rows = Array.from({ length: 250 }, (_, idx) => ({
+            account_name: idx === 0 ? '=SUM(A1:A2)' : 'Account ' + (idx + 1),
+            amount: 1000 + idx,
+            secret_internal: 'TOP-SECRET-' + idx
+        }))
+        store.publicView.mockReturnValue(disp250)
         const dispRes = await request(server).get('/public/token-disp/cards/card-1/export?snapshot=snap-csv-ok').expect(200)
         expect(dispRes.headers['content-type']).toMatch(/text\/csv/)
         expect(dispRes.text).toContain('"account_name","amount"')
         expect(dispRes.text).not.toContain('secret_internal')
         expect(dispRes.text).not.toContain('TOP-SECRET')
+        const dispLines = dispRes.text
+            .replace(/^\uFEFF/, '')
+            .trim()
+            .split('\r\n')
+        expect(dispLines).toHaveLength(251)
+        expect(dispLines[250]).toContain('Account 250')
+        expect(displayPublicationSpy).toHaveBeenCalledWith(disp250.publication, { fullTableRows: true })
 
         // 6. Report-backed table_payload.complete_rows exports real table headers and rows (never raw JSON)
         const reportView: any = makeCsvView({ password: 'csv-pass-1', allowPublicCsvExport: true })
