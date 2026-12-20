@@ -121,12 +121,16 @@ function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets, keepOuter
         const nestedRecords = []
         // A facet that the nested records do not carry (such as a region on the enclosing row) is
         // decided by the enclosing row instead of excluding every nested record.
-        const nestedFacetsMatch = (entry) => {
+        // Facet applicability is computed once per nested list (after that list's records join
+        // nestedRecords), not once per nested record, so large envelopes stay linear.
+        let nestedChecked = activeFacets
+        let outerOnlyFacets = []
+        const prepareNestedFacets = () => {
             const nestedFacets = facetsPresentIn(nestedRecords, activeFacets)
-            const outerOnly = facetsPresentIn([row], activeFacets).filter(([key]) => !nestedFacets.some(([nested]) => nested === key))
-            const nestedChecked = activeFacets.filter(([key]) => !outerOnly.some(([outer]) => outer === key))
-            return rowMatchesFacets(entry, nestedChecked) && rowMatchesFacets(row, outerOnly)
+            outerOnlyFacets = facetsPresentIn([row], activeFacets).filter(([key]) => !nestedFacets.some(([nested]) => nested === key))
+            nestedChecked = activeFacets.filter(([key]) => !outerOnlyFacets.some(([outer]) => outer === key))
         }
+        const nestedFacetsMatch = (entry) => rowMatchesFacets(entry, nestedChecked) && rowMatchesFacets(row, outerOnlyFacets)
         const nestedFacetKept = (list) => {
             const nestedFacets = facetsPresentIn(list.filter(isPlainRecord), activeFacets)
             return list.filter((entry) => isPlainRecord(entry) && rowMatchesFacets(entry, nestedFacets))
@@ -138,6 +142,7 @@ function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets, keepOuter
             rowHasEnvelope = true
             sawEnvelope = true
             nestedRecords.push(...parsed.list.filter(isPlainRecord))
+            prepareNestedFacets()
             const nestedCols = [...new Set([...nestedVisibleKeys(parsed.list), ...extraNestedKeys])]
             const kept = parsed.list.filter(
                 (entry) => isPlainRecord(entry) && rowMatchesQuery(entry, normalizedQuery, nestedCols) && nestedFacetsMatch(entry)
@@ -157,6 +162,7 @@ function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets, keepOuter
             rowHasEnvelope = true
             sawEnvelope = true
             nestedRecords.push(...parsedObj.obj[arrKey].filter(isPlainRecord))
+            prepareNestedFacets()
             const nestedCols = [...new Set([...nestedVisibleKeys(parsedObj.obj[arrKey]), ...extraNestedKeys])]
             const kept = parsedObj.obj[arrKey].filter(
                 (entry) => isPlainRecord(entry) && rowMatchesQuery(entry, normalizedQuery, nestedCols) && nestedFacetsMatch(entry)
