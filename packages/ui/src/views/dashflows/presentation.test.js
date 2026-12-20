@@ -165,3 +165,45 @@ describe('display units on a saved card', () => {
         expect(displayValue('2026-07-01T00:00:00Z', 'start', { formats: { start: { type: 'date', dateStyle: 'iso' } } })).toBe('2026-07-01')
     })
 })
+
+test('selectedRecordFields orders deal fields and prose, excludes hidden/object/empty fields, and dedupes risk drivers', () => {
+    const { selectedRecordFields } = require('./presentation')
+    const longText = 'This is a long narrative value exceeding sixty characters in total length.'
+    const row = {
+        account_id: '001000000000000AAA',
+        opportunity_id: '006000000000000BBB',
+        original_record: { nested: true },
+        table_payload: { complete_rows: [] },
+        ready_csv_report: 'a,b',
+        risk_quarter_payload: { inline_rows: [] },
+        deal_details: [],
+        inline_rows: [],
+        report_markdown: '# Hidden',
+        account_name: 'Synthetic Corp',
+        status: 'Active',
+        renewal_acv: 48000,
+        opportunity_name: 'FY27 Expansion',
+        count_flag: true,
+        empty_str: '   ',
+        null_field: null,
+        notes: 'First paragraph.\nSecond paragraph.',
+        next_action: 'Follow up with sponsor before Friday',
+        risk_drivers: 'Executive sponsor departed',
+        recorded_risk_drivers: 'Executive sponsor departed',
+        custom_long: longText,
+        multiline_note: 'Line 1\nLine 2'
+    }
+    const model = selectedRecordFields(row, {})
+    expect(model.title).toBe('Synthetic Corp')
+    expect(model.facts.map((f) => f.key)).toEqual(['opportunity_name', 'renewal_acv', 'status', 'count_flag'])
+    expect(model.prose.map((p) => p.key)).toEqual(['notes', 'next_action', 'risk_drivers', 'custom_long', 'multiline_note'])
+    expect(model.prose.find((p) => p.key === 'notes').value).toBe('First paragraph.\nSecond paragraph.')
+    expect(model.prose.find((p) => p.key === 'recorded_risk_drivers')).toBeUndefined()
+
+    // Title fallbacks
+    expect(selectedRecordFields({ opportunity_name: 'Q4 Renewal' }).title).toBe('Q4 Renewal')
+    expect(selectedRecordFields({ name: 'Record A' }).title).toBe('Record A')
+    expect(selectedRecordFields({ title: 'Meeting 1' }).title).toBe('Meeting 1')
+    expect(selectedRecordFields({ subject: 'Support Case' }).title).toBe('Support Case')
+    expect(selectedRecordFields({ status: 'Open', amount: 42 }).title).toBe('Selected record')
+})

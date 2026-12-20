@@ -9,7 +9,8 @@ The examples use a made-up bakery, Crumb & Co.
 1. Open the chatflow and select **API Endpoint** (the `</>` button at the top right).
 2. Open the **Share Chatbot** tab.
 3. Turn on **Make Public**. Only a public chatflow opens for people who are not signed in.
-4. Select **Copy Link**, or **Open New Tab** to try it. The link is `https://<your Cuttlely>/chatbot/<chatflow id>`.
+4. Optionally, enter a password (6–128 characters) under **Require password to view** and select **Save password**. Visitors opening the shared link or a website embed see an unlock screen before any chat configuration, messages, or files load; rotating the password or turning **Make Public** off revokes existing grants. API key integrations and signed-in workspace sessions continue to work as before.
+5. Select **Copy Link**, or **Open New Tab** to try it. The link is `https://<your Cuttlely>/chatbot/<chatflow id>`.
 
 ![The shared link for the Crumb & Co. chatflow in light mode. The header shows the Cuttlely mark, the title Crumb & Co. and Ready. The question Do you have anything gluten-free? is answered with a gluten-free almond flour bread and gluten-free muffins. Copy, thumbs up and thumbs down sit under the answer. The input says Ask about breads or hours, and the footer says Built with Cuttlely.](../images/share-and-embed/share-light.png)
 

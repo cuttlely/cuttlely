@@ -1,3 +1,5 @@
+import { displayPublication } from './dashflow-audience.mjs'
+import { sameDashboardData } from './dashflow-revisions.mjs'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import fs from 'node:fs'
@@ -1854,4 +1856,38 @@ test('dataset units follow calculated measures but a count of amounts remains a 
         assert.equal(snapshot.source.units.baseline, unit)
         assert.equal(snapshot.source.units.amount, 'currency')
     }
+})
+
+test('briefStyle, grain, and priorityColumns validate, do not invalidate snapshot data, and project cleanly for display links', () => {
+    const tableCard = {
+        ...card,
+        kind: 'table',
+        columns: ['region', 'amount', 'owner'],
+        grain: '  accounts  ',
+        priorityColumns: ['region', 'amount']
+    }
+    const base = validateDefinition({ ...definition, cards: [tableCard], briefStyle: 'dark' })
+    assert.equal(base.briefStyle, 'dark')
+    assert.equal(base.cards[0].grain, 'accounts')
+    assert.deepEqual(base.cards[0].priorityColumns, ['region', 'amount'])
+
+    const updated = validateDefinition({
+        ...definition,
+        cards: [{ ...tableCard, grain: 'renewals', priorityColumns: ['region'] }],
+        briefStyle: 'light'
+    })
+    assert.equal(sameDashboardData(base, updated), true)
+
+    assert.throws(() => validateDefinition({ ...definition, briefStyle: 'neon' }), /meeting brief style/i)
+    assert.throws(() => validateDefinition({ ...definition, cards: [{ ...tableCard, grain: 'x'.repeat(33) }] }), /32 characters/i)
+    assert.throws(
+        () => validateDefinition({ ...definition, cards: [{ ...tableCard, priorityColumns: ['region', 'not_in_columns'] }] }),
+        /priority table columns/i
+    )
+
+    const item = { cardId: tableCard.id, rows: [{ region: 'East', amount: 100, owner: 'Alex' }], source: {} }
+    const pub = displayPublication({ definition: base, snapshot: { refreshedAt: '2026-03-01T00:00:00Z', cards: [item] } })
+    assert.equal(pub.definition.briefStyle, 'dark')
+    assert.equal(pub.definition.cards[0].grain, 'accounts')
+    assert.deepEqual(pub.definition.cards[0].priorityColumns, ['region', 'amount'])
 })

@@ -48,7 +48,7 @@ On wide screens, choose **Preview → Reading view** to fit the cards to the scr
 
 ### Prepare for a meeting
 
-After a successful refresh, choose **Meeting brief** on your draft or its preview. Review how many charts were summarized and check the active filters and source dates. Select a finding to inspect its evidence. **Copy meeting brief** copies the notes for your current page. It does not include the underlying rows. The brief uses the stored snapshot and makes no new model or data request. Shared dashboards do not include this control.
+After a successful refresh, choose **Meeting brief** on your draft, preview, published dashboard, or unlocked public link. Switch between **Current page** and **All pages** on multi-page dashboards, review how many charts were summarized, and check the active filters and source dates. Select a finding to inspect its evidence (display-only public links show non-interactive summary cards). **Copy meeting brief** copies the notes for the selected scope with per-page headers in **All pages** mode and never includes the underlying rows. The brief uses the stored snapshot and makes no new model or data request. You can switch the brief drawer between **Dark** (default) and **Light** in **Settings**.
 
 ### Check a number on the canvas
 

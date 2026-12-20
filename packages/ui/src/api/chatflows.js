@@ -1,4 +1,14 @@
 import client from './client'
+import { baseURL } from '@/store/constant'
+
+const isCrossOriginApi = () => {
+    if (typeof window === 'undefined' || !baseURL) return false
+    try {
+        return new URL(baseURL, window.location.href).origin !== window.location.origin
+    } catch {
+        return false
+    }
+}
 
 const getAllChatflows = (params) => client.get('/chatflows?type=CHATFLOW', { params })
 
@@ -6,7 +16,30 @@ const getAllAgentflows = (type, params) => client.get(`/chatflows?type=${type}`,
 
 const getSpecificChatflow = (id, config) => (config ? client.get(`/chatflows/${id}`, config) : client.get(`/chatflows/${id}`))
 
-const getSpecificChatflowFromPublicEndpoint = (id) => client.get(`/public-chatflows/${id}`)
+const getSpecificChatflowFromPublicEndpoint = async (id, grant) => {
+    const headers = grant ? { 'x-cuttlely-chat-unlock': grant } : {}
+    if (!isCrossOriginApi()) {
+        return client.get(`/public-chatflows/${id}`, { headers, skipAuthLogout: true })
+    }
+    try {
+        return await client.get(`/public-chatflows/${id}`, { headers, withCredentials: false, skipAuthLogout: true })
+    } catch (error) {
+        if (error?.response?.status === 401 && error?.response?.data?.passwordRequired !== true) {
+            return client.get(`/public-chatflows/${id}`, { headers, withCredentials: true, skipAuthLogout: true })
+        }
+        throw error
+    }
+}
+
+const unlockPublicChatflow = (id, password) =>
+    client.post(
+        `/public-chatflows/${encodeURIComponent(id)}/unlock`,
+        { password },
+        {
+            skipAuthLogout: true,
+            ...(isCrossOriginApi() ? { withCredentials: false } : {})
+        }
+    )
 
 const createNewChatflow = (body) => client.post(`/chatflows`, body)
 
@@ -37,6 +70,7 @@ export default {
     getAllAgentflows,
     getSpecificChatflow,
     getSpecificChatflowFromPublicEndpoint,
+    unlockPublicChatflow,
     createNewChatflow,
     updateChatflow,
     deleteChatflow,

@@ -2,6 +2,9 @@ import { NextFunction, Request, Response } from 'express'
 import sanitizeHtml from 'sanitize-html'
 import {
     extractChatflowId,
+    resolveFeedbackChatflowId,
+    isChatflowPasswordProtectedById,
+    isFeedbackRequest,
     isOriginListedByChatflow,
     isPublicChatflowRequest,
     isTTSGenerateRequest,
@@ -9,6 +12,21 @@ import {
     uploadFileChatflowId,
     validateChatflowDomain
 } from './domainValidation'
+import { UNLOCK_HEADER } from './chatflowPassword'
+
+function hasUnlockCorsHeader(req: any): boolean {
+    const direct = req?.headers?.[UNLOCK_HEADER]
+    if (typeof direct === 'string' && direct.trim().length > 0) return true
+    if (Array.isArray(direct) && direct.some((v) => typeof v === 'string' && v.trim().length > 0)) return true
+    if (String(req?.method || '').toUpperCase() === 'OPTIONS') {
+        const requested = String(req?.headers?.['access-control-request-headers'] || '')
+        return requested
+            .split(',')
+            .map((h) => h.trim().toLowerCase())
+            .includes(UNLOCK_HEADER)
+    }
+    return false
+}
 import logger from './logger'
 
 // Express parses user[password]=s3cret into a nested object. sanitize-html only accepts a string.
@@ -134,10 +152,42 @@ export function getCorsOptions(): any {
                 // allowed domains. Decided by path and the one chatflowId in the query, before the prediction rule, so a
                 // query can't borrow another flow's (or an open flow's) allowance. The route still checks that the caller
                 // owns the chat id, so a listed site only reads files of chats it holds a session token for.
+                const unlockHeader = hasUnlockCorsHeader(req)
+
                 if (isUploadFileReadRequest(req.url)) {
-                    if (globallyAllowed) return originCallback(null, true)
                     const chatflowId = uploadFileChatflowId(req.url)
+                    if (unlockHeader) {
+                        const chatflowAllowed = chatflowId
+                            ? await validateChatflowDomain(chatflowId, originLc, req.user?.activeWorkspaceId)
+                            : false
+                        const protectedFlow = chatflowId
+                            ? await isChatflowPasswordProtectedById(chatflowId, req.user?.activeWorkspaceId)
+                            : false
+                        return originCallback(null, protectedFlow ? chatflowAllowed : globallyAllowed || chatflowAllowed)
+                    }
+                    if (globallyAllowed) return originCallback(null, true)
                     return originCallback(null, chatflowId ? await isOriginListedByChatflow(chatflowId, originLc) : false)
+                }
+
+                if (isFeedbackRequest(req.url)) {
+                    const chatflowId = await resolveFeedbackChatflowId(req)
+                    if (chatflowId) {
+                        let chatflowAllowed = false
+                        try {
+                            chatflowAllowed = await validateChatflowDomain(chatflowId, originLc, req.user?.activeWorkspaceId)
+                        } catch (error) {
+                            console.error('Domain validation error:', error)
+                            chatflowAllowed = false
+                        }
+                        const protectedFlow = unlockHeader
+                            ? await isChatflowPasswordProtectedById(chatflowId, req.user?.activeWorkspaceId)
+                            : false
+                        return originCallback(null, protectedFlow ? chatflowAllowed : globallyAllowed || chatflowAllowed)
+                    }
+                    if (String(req.method || '').toUpperCase() === 'OPTIONS') {
+                        return originCallback(null, true)
+                    }
+                    return originCallback(null, globallyAllowed)
                 }
 
                 if (isPublicChatflowReq || isTTSReq) {
@@ -156,6 +206,14 @@ export function getCorsOptions(): any {
                     } else if (isTTSReq) {
                         // OPTIONS preflight has no body — allow it through so the actual POST can be validated with chatflowId
                         chatflowAllowed = true
+                    }
+                    const isStrictProtectedRoute = req.url.includes('/public-chatflows/') || req.url.includes('/public-chatbotConfig/')
+                    if (
+                        isStrictProtectedRoute &&
+                        chatflowId &&
+                        (await isChatflowPasswordProtectedById(chatflowId, req.user?.activeWorkspaceId))
+                    ) {
+                        return originCallback(null, chatflowAllowed)
                     }
                     return originCallback(null, globallyAllowed || chatflowAllowed)
                 }

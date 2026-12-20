@@ -4,7 +4,7 @@ import { enqueueSnackbar as enqueueSnackbarAction, closeSnackbar as closeSnackba
 import { SketchPicker } from 'react-color'
 import PropTypes from 'prop-types'
 
-import { Card, Box, Typography, Button, Switch, OutlinedInput, Popover, Stack, IconButton } from '@mui/material'
+import { Card, Box, Typography, Button, Switch, OutlinedInput, Popover, Stack, IconButton, Checkbox, FormControlLabel } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 
 // Project import
@@ -59,6 +59,11 @@ const ShareChatbot = ({ isSessionMemory, isAgentCanvas }) => {
     const closeSnackbar = (...args) => dispatch(closeSnackbarAction(...args))
 
     const [isPublicChatflow, setChatflowIsPublic] = useState(chatflow.isPublic ?? false)
+    const [publicPasswordInput, setPublicPasswordInput] = useState('')
+    const [removePassword, setRemovePassword] = useState(false)
+    const [passwordError, setPasswordError] = useState('')
+    const [savingPassword, setSavingPassword] = useState(false)
+    const isPasswordProtected = Boolean(chatflow.passwordProtected)
     const [generateNewSession, setGenerateNewSession] = useState(chatbotConfig?.generateNewSession ?? false)
     const [renderHTML, setRenderHTML] = useState(chatbotConfig?.renderHTML ?? false)
 
@@ -215,10 +220,59 @@ const ShareChatbot = ({ isSessionMemory, isAgentCanvas }) => {
         }
     }
 
+    const onSavePassword = async () => {
+        setPasswordError('')
+        let payload
+        if (removePassword) {
+            payload = { publicPassword: null }
+        } else {
+            if (
+                !publicPasswordInput ||
+                publicPasswordInput.trim().length === 0 ||
+                publicPasswordInput.length < 6 ||
+                publicPasswordInput.length > 128
+            ) {
+                setPasswordError('Password must be 6 to 128 characters and cannot be blank.')
+                return
+            }
+            payload = { publicPassword: publicPasswordInput }
+        }
+        setSavingPassword(true)
+        try {
+            const saveResp = await chatflowsApi.updateChatflow(chatflowid, payload)
+            if (saveResp.data) {
+                dispatch({ type: SET_CHATFLOW, chatflow: saveResp.data })
+                setPublicPasswordInput('')
+                setRemovePassword(false)
+                enqueueSnackbar({
+                    message: removePassword ? 'Password Removed' : 'Password Saved',
+                    options: {
+                        key: new Date().getTime() + Math.random(),
+                        variant: 'success',
+                        action: (key) => (
+                            <Button style={{ color: 'white' }} onClick={() => closeSnackbar(key)}>
+                                <IconX />
+                            </Button>
+                        )
+                    }
+                })
+            }
+        } catch (error) {
+            setPasswordError(requestFailureMessage(error))
+        } finally {
+            setSavingPassword(false)
+        }
+    }
+
     const onSwitchChange = async (checked) => {
         try {
             const saveResp = await chatflowsApi.updateChatflow(chatflowid, { isPublic: checked })
             if (saveResp.data) {
+                if (!checked) {
+                    setPublicPasswordInput('')
+                    setRemovePassword(false)
+                    setPasswordError('')
+                }
                 enqueueSnackbar({
                     message: 'Chatbot Configuration Saved',
                     options: {
@@ -459,6 +513,65 @@ const ShareChatbot = ({ isSessionMemory, isAgentCanvas }) => {
                     </div>
                 </Available>
             </Stack>
+
+            {isPublicChatflow && (
+                <Available permission={'chatflows:update,agentflows:update'}>
+                    <Card sx={{ borderColor: theme.palette.primary[200] + 75, p: 2.5, mt: 2 }} variant='outlined'>
+                        <Stack spacing={1.5}>
+                            <Stack direction='row' alignItems='center' justifyContent='space-between'>
+                                <Typography variant='h5'>Require password to view</Typography>
+                                {isPasswordProtected && (
+                                    <Typography variant='body2' color='success.main' sx={{ fontWeight: 600 }}>
+                                        Password protected
+                                    </Typography>
+                                )}
+                            </Stack>
+                            <OutlinedInput
+                                id='publicPassword'
+                                type='password'
+                                autoComplete='new-password'
+                                fullWidth
+                                disabled={removePassword || savingPassword}
+                                value={publicPasswordInput}
+                                placeholder={isPasswordProtected ? 'Leave blank to keep current password' : 'Optional (min 6 characters)'}
+                                inputProps={{ 'aria-label': 'Require password to view', maxLength: 128 }}
+                                onChange={(e) => {
+                                    setPublicPasswordInput(e.target.value)
+                                    if (passwordError) setPasswordError('')
+                                }}
+                            />
+                            {isPasswordProtected && (
+                                <FormControlLabel
+                                    control={
+                                        <Checkbox
+                                            checked={removePassword}
+                                            disabled={savingPassword}
+                                            onChange={(e) => {
+                                                setRemovePassword(e.target.checked)
+                                                if (e.target.checked) {
+                                                    setPublicPasswordInput('')
+                                                    setPasswordError('')
+                                                }
+                                            }}
+                                        />
+                                    }
+                                    label='Remove password'
+                                />
+                            )}
+                            {passwordError && (
+                                <Typography role='alert' variant='body2' color='error'>
+                                    {passwordError}
+                                </Typography>
+                            )}
+                            <Box>
+                                <Button variant='contained' disabled={savingPassword} onClick={onSavePassword}>
+                                    {savingPassword ? 'Saving…' : 'Save password'}
+                                </Button>
+                            </Box>
+                        </Stack>
+                    </Card>
+                </Available>
+            )}
 
             <Card sx={{ borderColor: theme.palette.primary[200] + 75, p: 3, mt: 2 }} variant='outlined'>
                 <Stack sx={{ mt: 1, mb: 2, alignItems: 'center' }} direction='row' spacing={2}>

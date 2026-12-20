@@ -23,6 +23,15 @@ import { checkUsageLimit } from '../../utils/quotaUsage'
 import { RateLimiterManager } from '../../utils/rateLimit'
 import { publicChatflowSummary } from '../../utils/sanitizeFlowData'
 import { stripProtectedFields } from '../../utils/stripProtectedFields'
+import { isValidUUID } from '@cuttlely/components'
+import {
+    isChatflowLockedFor,
+    isChatflowPasswordProtected,
+    issueFreshGrantIfProtected,
+    sanitizeChatflowResponse,
+    sendPasswordRequired
+} from '../../utils/chatflowPassword'
+import { probeFlowKeyAdmission } from '../../utils/validateKey'
 
 const checkIfChatflowIsValidForStreaming = async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -47,7 +56,23 @@ const checkIfChatflowIsValidForUploads = async (req: Request, res: Response, nex
                 `Error: chatflowsController.checkIfChatflowIsValidForUploads - id not provided!`
             )
         }
+        let protectedFlow = false
+        if (isValidUUID(req.params.id)) {
+            try {
+                const chatflow = await chatflowsService.getChatflowById(req.params.id)
+                if (chatflow && !chatflow.cliUnpublished && isChatflowPasswordProtected(chatflow)) {
+                    await probeFlowKeyAdmission(req, chatflow)
+                    if (isChatflowLockedFor(req, chatflow, { allowSession: true })) {
+                        return sendPasswordRequired(res, chatflow)
+                    }
+                    protectedFlow = true
+                }
+            } catch {
+                // Missing flow keeps the service's existing error response.
+            }
+        }
         const apiResponse = await chatflowsService.checkIfChatflowIsValidForUploads(req.params.id)
+        if (protectedFlow) res.setHeader('Cache-Control', 'private, no-store')
         return res.json(apiResponse)
     } catch (error) {
         next(error)
@@ -109,7 +134,7 @@ const getAllChatflows = async (req: Request, res: Response, next: NextFunction) 
             limit,
             Array.isArray(res.locals.harnessCanvasScope) ? res.locals.harnessCanvasScope : undefined
         )
-        return res.json(apiResponse)
+        return res.json(sanitizeChatflowResponse(apiResponse))
     } catch (error) {
         next(error)
     }
@@ -156,7 +181,7 @@ const getChatflowById = async (req: Request, res: Response, next: NextFunction) 
             throw new AppError(StatusCodes.NOT_FOUND, `Error: chatflowsController.getChatflowById - workspace ${workspaceId} not found!`)
         }
         const apiResponse = await chatflowsService.getChatflowById(req.params.id, workspaceId)
-        return res.json(apiResponse)
+        return res.json(sanitizeChatflowResponse(apiResponse))
     } catch (error) {
         next(error)
     }
@@ -204,6 +229,7 @@ const saveChatflow = async (req: Request, res: Response, next: NextFunction) => 
         const draftFlowData = body.draftFlowData
         delete body.draftFlowData
         delete body.retainIncompleteHarness
+        delete body.publicPassword
 
         const existingChatflowCount = await chatflowsService.getAllChatflowsCountByOrganization(body.type, orgId)
         const newChatflowCount = 1
@@ -227,14 +253,15 @@ const saveChatflow = async (req: Request, res: Response, next: NextFunction) => 
             }
         )
 
+        const sanitizedResponse = sanitizeChatflowResponse(apiResponse)
         return res.json(
             duplicateSourceId
                 ? {
-                      ...apiResponse,
+                      ...sanitizedResponse,
                       accessNotice:
                           'Copy saved as Private. Access-key grants were not copied. Pick or create a key for this copy in API Endpoint.'
                   }
-                : apiResponse
+                : sanitizedResponse
         )
     } catch (error) {
         next(error)
@@ -261,6 +288,9 @@ const updateChatflow = async (req: Request, res: Response, next: NextFunction) =
         }
         const subscriptionId = req.user?.activeOrganizationSubscriptionId || ''
         const body = { ...req.body }
+        const hasPublicPasswordField = Object.prototype.hasOwnProperty.call(body, 'publicPassword')
+        const publicPasswordInput = hasPublicPasswordField ? body.publicPassword : undefined
+        delete body.publicPassword
         delete body.retainIncompleteHarness
         await legacyBindingTarget(req, body.apikeyid, chatflow.apikeyid)
         const updateChatFlow = new ChatFlow()
@@ -272,9 +302,10 @@ const updateChatflow = async (req: Request, res: Response, next: NextFunction) =
 
         const apiResponse = await chatflowsService.updateChatflow(chatflow, updateChatFlow, orgId, workspaceId, subscriptionId, {
             actor: actorFromUser(req.user),
-            caller: await harnessCallerFor(req)
+            caller: await harnessCallerFor(req),
+            ...(hasPublicPasswordField ? { publicPassword: publicPasswordInput } : {})
         })
-        return res.json(apiResponse)
+        return res.json(sanitizeChatflowResponse(apiResponse))
     } catch (error) {
         next(error)
     }
@@ -288,7 +319,21 @@ const getSinglePublicChatflow = async (req: Request, res: Response, next: NextFu
         }
         const chatflow = await chatflowsService.getChatflowById(req.params.id)
         if (!chatflow || chatflow.cliUnpublished) return res.status(StatusCodes.NOT_FOUND).json({ message: 'Chatflow not found' })
-        if (chatflow.isPublic) return res.status(StatusCodes.OK).json(publicChatflowSummary(chatflow))
+        if (chatflow.isPublic) {
+            if (isChatflowLockedFor(req, chatflow, { allowSession: false })) {
+                return sendPasswordRequired(res, chatflow)
+            }
+            if (isChatflowPasswordProtected(chatflow)) {
+                res.setHeader('Cache-Control', 'private, no-store')
+                const unlockToken = issueFreshGrantIfProtected(req, chatflow)
+                return res.status(StatusCodes.OK).json({
+                    ...publicChatflowSummary(chatflow),
+                    passwordProtected: true,
+                    ...(unlockToken ? { unlockToken } : {})
+                })
+            }
+            return res.status(StatusCodes.OK).json(publicChatflowSummary(chatflow))
+        }
         if (!req.user) return res.status(StatusCodes.UNAUTHORIZED).json({ message: GeneralErrorMessage.UNAUTHORIZED })
         if (typeof req.user.id !== 'string' || req.user.id.length === 0) {
             return res.status(StatusCodes.NOT_FOUND).json({ message: WorkspaceUserErrorMessage.WORKSPACE_USER_NOT_FOUND })
@@ -301,7 +346,7 @@ const getSinglePublicChatflow = async (req: Request, res: Response, next: NextFu
         const workspaceIds = workspaceUser.map((user) => user.workspaceId)
         if (!workspaceIds.includes(chatflow.workspaceId))
             return res.status(StatusCodes.BAD_REQUEST).json({ message: 'You are not in the workspace that owns this chatflow' })
-        return res.status(StatusCodes.OK).json(chatflow)
+        return res.status(StatusCodes.OK).json(sanitizeChatflowResponse(chatflow))
     } catch (error) {
         next(error)
     } finally {
@@ -317,7 +362,27 @@ const getSinglePublicChatbotConfig = async (req: Request, res: Response, next: N
                 `Error: chatflowsController.getSinglePublicChatbotConfig - id not provided!`
             )
         }
+        let protectedFlow: ChatFlow | undefined
+        if (isValidUUID(req.params.id)) {
+            try {
+                const chatflow = await chatflowsService.getChatflowById(req.params.id)
+                if (chatflow && !chatflow.cliUnpublished && isChatflowPasswordProtected(chatflow)) {
+                    await probeFlowKeyAdmission(req, chatflow)
+                    if (isChatflowLockedFor(req, chatflow, { allowSession: false })) {
+                        return sendPasswordRequired(res, chatflow)
+                    }
+                    protectedFlow = chatflow
+                }
+            } catch {
+                // Missing flow keeps the service's existing 404.
+            }
+        }
         const apiResponse = await chatflowsService.getSinglePublicChatbotConfig(req.params.id)
+        if (protectedFlow) {
+            res.setHeader('Cache-Control', 'private, no-store')
+            const unlockToken = issueFreshGrantIfProtected(req, protectedFlow)
+            return res.json(unlockToken ? { ...apiResponse, unlockToken } : apiResponse)
+        }
         return res.json(apiResponse)
     } catch (error) {
         next(error)

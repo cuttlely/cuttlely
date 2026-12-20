@@ -100,7 +100,7 @@ const createPrediction = async (req: Request, res: Response, next: NextFunction)
                 try {
                     sseStreamer.addExternalClient(chatId, res)
                     res.setHeader('Content-Type', 'text/event-stream')
-                    res.setHeader('Cache-Control', 'no-cache')
+                    res.setHeader('Cache-Control', res.locals?.chatflowPasswordProtected ? 'private, no-store' : 'no-cache')
                     res.setHeader('Connection', 'keep-alive')
                     res.setHeader('X-Accel-Buffering', 'no') //nginx config: https://serverfault.com/a/801629
                     res.flushHeaders()

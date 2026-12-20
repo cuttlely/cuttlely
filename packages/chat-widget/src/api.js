@@ -3,42 +3,102 @@
 import { trimTrailingSlashes } from './markdown.js'
 import { createEventParser } from './sse.js'
 
+export const UNLOCK_HEADER = 'x-cuttlely-chat-unlock'
+
 export class ChatApiError extends Error {
-    constructor(status, message, code) {
+    constructor(status, message, code, extra = {}) {
         super(message || `Request failed (${status})`)
         this.status = status
         this.code = code || ''
+        this.passwordRequired = Boolean(extra.passwordRequired)
+        this.title = typeof extra.title === 'string' ? extra.title : ''
     }
+}
+
+export function isLockedError(error) {
+    return Boolean(error && error.status === 401 && error.passwordRequired === true)
 }
 
 async function readError(res) {
     let message = ''
     let code = ''
+    let passwordRequired = false
+    let title = ''
     try {
         const body = await res.text()
         try {
             const json = JSON.parse(body)
             message = typeof json?.message === 'string' ? json.message : typeof json?.error === 'string' ? json.error : ''
             code = typeof json?.code === 'string' ? json.code : ''
+            passwordRequired = json?.passwordRequired === true
+            title = typeof json?.title === 'string' ? json.title : ''
         } catch {
             message = body
         }
     } catch {
         // ignore
     }
-    return new ChatApiError(res.status, String(message || '').slice(0, 300), code)
+    return new ChatApiError(res.status, String(message || '').slice(0, 300), code, { passwordRequired, title })
 }
 
-export function createClient({ apiHost, flowId, fetchImpl }) {
+export function createClient({ apiHost, flowId, fetchImpl, getUnlockToken }) {
     const host = trimTrailingSlashes(apiHost || '')
     const id = encodeURIComponent(flowId)
     const doFetch = fetchImpl || ((...args) => globalThis.fetch(...args))
 
+    const unlockHeaders = () => {
+        const token = typeof getUnlockToken === 'function' ? getUnlockToken() : ''
+        return token ? { [UNLOCK_HEADER]: token } : {}
+    }
+
+    const resolveOrigin = () => {
+        try {
+            const fallback = typeof globalThis.location?.href === 'string' ? globalThis.location.href : 'http://localhost'
+            return new URL(host || fallback, fallback).origin
+        } catch {
+            return ''
+        }
+    }
+
+    const isFlowFileUrl = (rawUrl) => {
+        if (typeof rawUrl !== 'string' || !rawUrl) return false
+        try {
+            const fallback = typeof globalThis.location?.href === 'string' ? globalThis.location.href : 'http://localhost'
+            const base = host || fallback
+            const parsed = new URL(rawUrl, base)
+            const expectedOrigin = resolveOrigin()
+            if (!expectedOrigin || parsed.origin !== expectedOrigin) return false
+            const pathname = parsed.pathname.toLowerCase().replace(/\/+$/, '')
+            if (pathname !== '/api/v1/get-upload-file') return false
+            return parsed.searchParams.get('chatflowId') === flowId
+        } catch {
+            return false
+        }
+    }
+
     return {
         host,
+        isFlowFileUrl,
+
+        async unlock(password) {
+            const res = await doFetch(`${host}/api/v1/public-chatflows/${id}/unlock`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify({ password })
+            })
+            if (!res.ok) throw await readError(res)
+            const body = await res.text()
+            try {
+                return JSON.parse(body)
+            } catch {
+                return { unlocked: true }
+            }
+        },
 
         async loadConfig() {
-            const res = await doFetch(`${host}/api/v1/public-chatbotConfig/${id}`, { headers: { Accept: 'application/json' } })
+            const res = await doFetch(`${host}/api/v1/public-chatbotConfig/${id}`, {
+                headers: { Accept: 'application/json', ...unlockHeaders() }
+            })
             if (!res.ok) throw await readError(res)
             const body = await res.text()
             try {
@@ -64,13 +124,18 @@ export function createClient({ apiHost, flowId, fetchImpl }) {
                     form.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value))
                 }
                 for (const file of files) form.append('files', file, file.name)
-                init = { method: 'POST', body: form, signal, headers: { Accept: 'text/event-stream, application/json' } }
+                init = {
+                    method: 'POST',
+                    body: form,
+                    signal,
+                    headers: { Accept: 'text/event-stream, application/json', ...unlockHeaders() }
+                }
             } else {
                 init = {
                     method: 'POST',
                     body: JSON.stringify(payload),
                     signal,
-                    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json' }
+                    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json', ...unlockHeaders() }
                 }
             }
             const res = await doFetch(`${host}/api/v1/prediction/${id}`, init)
@@ -102,7 +167,7 @@ export function createClient({ apiHost, flowId, fetchImpl }) {
         async feedback({ messageId, chatId, rating }) {
             const res = await doFetch(`${host}/api/v1/feedback/${id}`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...unlockHeaders() },
                 body: JSON.stringify({ chatflowid: flowId, chatId, messageId, rating })
             })
             if (!res.ok) throw await readError(res)
@@ -115,9 +180,12 @@ export function createClient({ apiHost, flowId, fetchImpl }) {
             return `${host}/api/v1/get-upload-file?${params.toString()}`
         },
 
-        /** Reads a session file with the token in a header, for pages where the session cookie is not sent. */
+        /** Reads a session or password-protected file with tokens in headers, for pages where cookies are not sent. */
         async fileBlob(url, sessionToken) {
-            const headers = sessionToken ? { 'x-cuttlely-session-token': sessionToken } : {}
+            const headers = {
+                ...(sessionToken ? { 'x-cuttlely-session-token': sessionToken } : {}),
+                ...(isFlowFileUrl(url) ? unlockHeaders() : {})
+            }
             let res = await doFetch(url, { headers })
             // A public chat token belongs to the public caller. On a signed-in, same-origin page the browser also
             // sends the user's cookie, which selects a different caller and makes this valid token return 403.

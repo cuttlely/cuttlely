@@ -1075,6 +1075,26 @@
             "reason": "Orchestrate adapter runs a published chatflow through prediction, session ownership, and the SSE encoder"
         },
         {
+            "from": "packages/server/src/routes/public-chatflows/unlock.test.ts",
+            "to": "packages/server/src/controllers/chatflows/index.ts",
+            "reason": "Test files for optional public chatflow password protection"
+        },
+        {
+            "from": "packages/server/src/routes/public-chatflows/unlock.test.ts",
+            "to": "packages/server/src/controllers/text-to-speech/index.ts",
+            "reason": "Test files for optional public chatflow password protection"
+        },
+        {
+            "from": "packages/server/src/routes/public-chatflows/unlock.test.ts",
+            "to": "packages/server/src/routes/public-chatflows/index.ts",
+            "reason": "Test files for optional public chatflow password protection"
+        },
+        {
+            "from": "packages/server/src/routes/public-chatflows/unlock.test.ts",
+            "to": "packages/server/src/utils/XSS.ts",
+            "reason": "Test files for optional public chatflow password protection"
+        },
+        {
             "from": "packages/server/src/routes/server-metrics/index.ts",
             "to": "packages/components/src/index.ts",
             "reason": "SQWD reuses the existing application database entities, operator HTTP client, model catalog, readiness, and GeoIP lookup for read-only metrics reports."
@@ -2172,6 +2192,11 @@
             "reason": "Flow tool-event settings reuse existing streamer types, agent execution fixtures and configuration controls to gate live status delivery."
         },
         {
+            "from": "packages/server/src/utils/chatflowPassword.test.ts",
+            "to": "packages/server/src/utils/logger.ts",
+            "reason": "Test files for optional public chatflow password protection"
+        },
+        {
             "from": "packages/server/src/utils/chatflowStream.test.ts",
             "to": "packages/components/src/index.ts",
             "reason": "Flow tool-event settings reuse existing streamer types, agent execution fixtures and configuration controls to gate live status delivery."
@@ -3138,6 +3163,16 @@
             "from": "packages/ui/src/views/chatflows/APICodeDialog.test.js",
             "to": "packages/ui/src/views/chatflows/APICodeDialog.jsx",
             "reason": "Access-key UI regression mounts the inherited API dialog and spies on its existing chatflow API writer"
+        },
+        {
+            "from": "packages/ui/src/views/chatflows/ShareChatbot.password.test.js",
+            "to": "packages/ui/src/store/actions.js",
+            "reason": "Test files for optional public chatflow password protection"
+        },
+        {
+            "from": "packages/ui/src/views/chatflows/ShareChatbot.password.test.js",
+            "to": "packages/ui/src/views/chatflows/ShareChatbot.jsx",
+            "reason": "Test files for optional public chatflow password protection"
         },
         {
             "from": "packages/ui/src/views/dashflows/AccountReport.jsx",

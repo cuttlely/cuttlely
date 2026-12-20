@@ -369,3 +369,19 @@ it('clears tab-local dashboard questions and recovery copies when removing a ses
     expect(sessionStorage.getItem('unrelated')).toBe('kept')
     sessionStorage.removeItem('unrelated')
 })
+
+test('401 from /public-chatflows/ does not log out the Studio user', async () => {
+    const originalAdapter = apiClient.defaults.adapter
+    jest.clearAllMocks()
+    try {
+        apiClient.defaults.adapter = jest.fn(async (config) => {
+            throw httpError(config, 401, { passwordRequired: true, title: 'Protected chat' })
+        })
+        await expect(apiClient.get('/public-chatflows/11111111-1111-4111-8111-111111111111')).rejects.toMatchObject({
+            response: { status: 401, data: { passwordRequired: true } }
+        })
+        expect(AuthUtils.removeCurrentUser).not.toHaveBeenCalled()
+    } finally {
+        apiClient.defaults.adapter = originalAdapter
+    }
+})
