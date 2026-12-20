@@ -43,6 +43,12 @@ function visibleScalarKeys(card, rows, explicitColumns) {
     return humanColumns(rows)
 }
 
+// Nested envelope records (deal_details, inline_rows, events) have their own schema; a rowsPath
+// summary table's card.columns describe the summary rows, so only apply them when they exist there.
+function nestedVisibleKeys(rows) {
+    return humanColumns(rows)
+}
+
 function rowMatchesQuery(row, normalizedQuery, visibleKeys) {
     if (!normalizedQuery) return true
     const keys = Array.isArray(visibleKeys) && visibleKeys.length > 0 ? visibleKeys : Object.keys(row || {})
@@ -105,7 +111,7 @@ function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets) {
             if (!parsed) continue
             rowHasEnvelope = true
             sawEnvelope = true
-            const nestedCols = visibleScalarKeys(card, parsed.list)
+            const nestedCols = nestedVisibleKeys(parsed.list)
             const kept = parsed.list.filter(
                 (entry) =>
                     isPlainRecord(entry) && rowMatchesQuery(entry, normalizedQuery, nestedCols) && rowMatchesFacets(entry, activeFacets)
@@ -122,7 +128,7 @@ function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets) {
             if (!parsedObj || !Array.isArray(parsedObj.obj[arrKey])) continue
             rowHasEnvelope = true
             sawEnvelope = true
-            const nestedCols = visibleScalarKeys(card, parsedObj.obj[arrKey])
+            const nestedCols = nestedVisibleKeys(parsedObj.obj[arrKey])
             const kept = parsedObj.obj[arrKey].filter(
                 (entry) =>
                     isPlainRecord(entry) && rowMatchesQuery(entry, normalizedQuery, nestedCols) && rowMatchesFacets(entry, activeFacets)
@@ -137,6 +143,18 @@ function filterEnvelopeRows(rows, card, normalizedQuery, activeFacets) {
         }
     }
     return { sawEnvelope, rows: filteredOuter }
+}
+
+function facetsPresentIn(rows, activeFacets) {
+    return activeFacets.filter(([facetKey]) => {
+        const def = FACET_DEFS.find((item) => item.key === facetKey)
+        return def && rows.some((row) => isPlainRecord(row) && rowFacetValue(row, def.aliases) !== '')
+    })
+}
+
+function sameRowSet(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+    return a.every((row, index) => JSON.stringify(row) === JSON.stringify(b[index]))
 }
 
 export function detectGlobalFacets(cards, snapshot) {
@@ -207,6 +225,7 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
         const displayedRows = Array.isArray(cardSnapshot.rows) ? cardSnapshot.rows : []
         const envelopeRows = filterEnvelopeRows(displayedRows, card, normalizedQuery, activeFacets)
         const visibleCols = visibleScalarKeys(card, displayedRows)
+        const displayedFacets = facetsPresentIn(displayedRows, activeFacets)
         let filteredRows = envelopeRows.sawEnvelope
             ? envelopeRows.rows
             : displayedRows.filter((row) => rowMatchesQuery(row, normalizedQuery, visibleCols) && rowMatchesFacets(row, activeFacets))
@@ -214,22 +233,73 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
         let filteredEvidence
         if (Array.isArray(cardSnapshot.evidenceRows)) {
             if (card.aggregateSql) {
-                filteredEvidence = measureInputRows(cardSnapshot, filteredRows)
-            } else if (!envelopeRows.sawEnvelope && card.rowsPath && extractAuthorizedRows(card, cardSnapshot).kind === 'envelope') {
+                filteredRows = displayedRows.filter(
+                    (row) => rowMatchesQuery(row, normalizedQuery, visibleCols) && rowMatchesFacets(row, displayedFacets)
+                )
+                const evidence = cardSnapshot.evidenceRows.filter(isPlainRecord)
+                const evidenceFacets = facetsPresentIn(evidence, activeFacets)
+                const evidenceOnlyFacets = evidenceFacets.filter(([key]) => !displayedFacets.some(([shown]) => shown === key))
+                const evidenceCols = nestedVisibleKeys(evidence)
+                const evidenceDirect = evidence.filter(
+                    (row) => rowMatchesQuery(row, normalizedQuery, evidenceCols) && rowMatchesFacets(row, evidenceFacets)
+                )
+                const displayedMatched = filteredRows.some((row) => rowMatchesQuery(row, normalizedQuery, visibleCols))
+                const queryOnlyInEvidence = Boolean(normalizedQuery) && !displayedMatched && evidenceDirect.length > 0
+                if (evidenceOnlyFacets.length > 0 || queryOnlyInEvidence) {
+                    // Owner/tier/... facets (or search text) that only exist on the aggregate's input rows:
+                    // keep the displayed aggregate rows whose groups still have matching input rows.
+                    filteredEvidence = evidenceDirect
+                    const groupBy = cardSnapshot.source?.groupBy
+                    if (typeof groupBy === 'string') {
+                        const groups = new Set(
+                            filteredEvidence.filter((row) => Object.hasOwn(row, groupBy)).map((row) => String(row[groupBy]))
+                        )
+                        const displayedBase = queryOnlyInEvidence
+                            ? displayedRows.filter((row) => rowMatchesFacets(row, displayedFacets))
+                            : filteredRows
+                        filteredRows = displayedBase.filter((row) => Object.hasOwn(row, groupBy) && groups.has(String(row[groupBy])))
+                    } else if (filteredEvidence.length === 0) {
+                        filteredRows = []
+                    }
+                } else {
+                    filteredEvidence = measureInputRows(cardSnapshot, filteredRows)
+                }
+            } else if (
+                !envelopeRows.sawEnvelope &&
+                card.rowsPath &&
+                extractAuthorizedRows(card, cardSnapshot).kind === 'envelope' &&
+                !sameRowSet(displayedRows, extractAuthorizedRows(card, { ...cardSnapshot, rows: [] }).rows)
+            ) {
                 // Harness rowsPath summary tables display the projected summary rows, while the
-                // authorized rows (facets, counts, evidence) are nested records such as deal_details
-                // inside evidenceRows. Filter those nested records and show them in the table so the
-                // displayed rows, filtered CSV, evidence and match count all describe the same rows.
+                // authorized evidence (facets, account tabs) holds nested records such as deal_details.
+                // Keep the summary rows (and their column schema) while any nested record matches,
+                // and filter the nested evidence, so the table, CSV, evidence and count agree.
                 const envEv = filterEnvelopeRows(cardSnapshot.evidenceRows, card, normalizedQuery, activeFacets)
-                filteredEvidence = envEv.sawEnvelope
-                    ? envEv.rows
-                    : cardSnapshot.evidenceRows.filter(
-                          (row) => rowMatchesQuery(row, normalizedQuery, visibleCols) && rowMatchesFacets(row, activeFacets)
-                      )
-                filteredRows = envEv.sawEnvelope
-                    ? extractAuthorizedRows(card, { ...cardSnapshot, rows: [], evidenceRows: filteredEvidence }).rows.filter(isPlainRecord)
-                    : filteredRows
-                if (envEv.sawEnvelope && filteredEvidence.length === 0) filteredRows = []
+                if (envEv.sawEnvelope) {
+                    filteredEvidence = envEv.rows
+                    const nestedMatches = extractAuthorizedRows(card, { ...cardSnapshot, rows: [], evidenceRows: filteredEvidence }).rows
+                    const displayedDirect = displayedRows.filter(
+                        (row) => rowMatchesQuery(row, normalizedQuery, visibleCols) && rowMatchesFacets(row, displayedFacets)
+                    )
+                    if (nestedMatches.length > 0) {
+                        filteredRows =
+                            displayedDirect.length > 0
+                                ? displayedDirect
+                                : displayedRows.filter((row) => rowMatchesFacets(row, displayedFacets))
+                    } else {
+                        filteredRows = displayedDirect
+                        if (displayedDirect.length > 0 && normalizedQuery) {
+                            // The search matched the summary rows themselves; keep their supporting
+                            // evidence, narrowed only by the active facets.
+                            const facetOnly = filterEnvelopeRows(cardSnapshot.evidenceRows, card, '', activeFacets)
+                            filteredEvidence = facetOnly.sawEnvelope ? facetOnly.rows : cardSnapshot.evidenceRows
+                        }
+                    }
+                } else {
+                    filteredEvidence = cardSnapshot.evidenceRows.filter(
+                        (row) => rowMatchesQuery(row, normalizedQuery, visibleCols) && rowMatchesFacets(row, activeFacets)
+                    )
+                }
             } else {
                 const envEv = filterEnvelopeRows(cardSnapshot.evidenceRows, card, normalizedQuery, activeFacets)
                 filteredEvidence = envEv.sawEnvelope
@@ -262,6 +332,13 @@ export function applyGlobalFilter(card, cardSnapshot, filterState) {
     return { ...cardSnapshot, rows: filteredRows }
 }
 
+// The toolbar count describes the rows the tables actually display (and the filtered CSV exports).
+function displayedTableRowCount(card, snapshot) {
+    const report = reportTable(card, snapshot)
+    if (report) return report.rows.length
+    return Array.isArray(snapshot?.rows) ? snapshot.rows.length : 0
+}
+
 export function countGlobalTableMatches(cards, getBaseSnapshot, filterState) {
     let totalRows = 0
     let matchedRows = 0
@@ -271,8 +348,8 @@ export function countGlobalTableMatches(cards, getBaseSnapshot, filterState) {
         const baseSnapshot = getBaseSnapshot(card)
         if (!baseSnapshot) continue
         const filteredSnapshot = active ? applyGlobalFilter(card, baseSnapshot, filterState) : baseSnapshot
-        totalRows += extractAuthorizedRows(card, baseSnapshot).rows.length
-        matchedRows += extractAuthorizedRows(card, filteredSnapshot).rows.length
+        totalRows += displayedTableRowCount(card, baseSnapshot)
+        matchedRows += displayedTableRowCount(card, filteredSnapshot)
     }
     return { matchedRows, totalRows }
 }

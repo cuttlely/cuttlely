@@ -2,7 +2,7 @@
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react-dom/test-utils'
-import { collectAccountTabs, extractAuthorizedRows, isSafeDashboardLinkUrl } from './presentation'
+import { collectAccountTabs, extractAuthorizedRows, humanColumns, isSafeDashboardLinkUrl } from './presentation'
 import { applyGlobalFilter, countGlobalTableMatches, detectGlobalFacets } from './globalFilter'
 import { csvCell, rowsToCsv } from './csvExport'
 import { portableDefinition, parseDashboard } from './dashboardTransfer'
@@ -571,24 +571,26 @@ describe('Tier B PR 2 seal-final-r4 regressions (rowsPath summary + nested deal_
 
         const filterState = { query: '', facets: { owner: 'Owner A' } }
         const filtered = applyGlobalFilter(card, cardSnapshot, filterState)
-        // Displayed table rows (also the filtered CSV rows) are the matching nested records, not an emptied summary.
-        expect(filtered.rows).toEqual([
+        // The summary table keeps its displayed rows and column schema (never emptied, never swapped for detail records).
+        expect(filtered.rows).toEqual(summary)
+        expect(humanColumns(filtered.rows, card.columns)).toEqual(['cohort_type', 'deals'])
+        expect(filtered.evidenceRows[0].deal_details).toEqual([
             { account_name: 'Alpha', account_owner: 'Owner A', amount: 100 },
             { account_name: 'Gamma', account_owner: 'Owner A', amount: 300 }
         ])
-        expect(filtered.evidenceRows[0].deal_details).toEqual(filtered.rows)
-        expect(extractAuthorizedRows(card, filtered).rows).toEqual(filtered.rows)
-        expect(rowsToCsv(filtered.rows, ['account_name', 'account_owner'])).toContain(`"Alpha","Owner A"`)
-        expect(countGlobalTableMatches([card], () => cardSnapshot, filterState)).toEqual({ matchedRows: 2, totalRows: 3 })
-        expect(countGlobalTableMatches([card], () => cardSnapshot, filterState).matchedRows).toBe(filtered.rows.length)
+        expect(rowsToCsv(filtered.rows, ['cohort_type', 'deals'])).toContain(`"Renewal","2"`)
+        const counts = countGlobalTableMatches([card], () => cardSnapshot, filterState)
+        expect(counts).toEqual({ matchedRows: 2, totalRows: 2 })
+        expect(counts.matchedRows).toBe(filtered.rows.length)
     })
 
-    it('text search on nested deal_details shows the matching nested record and empties everything on no match', () => {
+    it('text search on nested deal_details keeps the summary rows while nested records match and empties everything on no match', () => {
         const search = applyGlobalFilter(card, cardSnapshot, { query: 'beta', facets: {} })
-        expect(search.rows).toEqual([{ account_name: 'Beta', account_owner: 'Owner B', amount: 200 }])
+        expect(search.rows).toEqual(summary)
+        expect(search.evidenceRows[0].deal_details).toEqual([{ account_name: 'Beta', account_owner: 'Owner B', amount: 200 }])
         expect(countGlobalTableMatches([card], () => cardSnapshot, { query: 'beta', facets: {} })).toEqual({
-            matchedRows: 1,
-            totalRows: 3
+            matchedRows: 2,
+            totalRows: 2
         })
 
         const none = applyGlobalFilter(card, cardSnapshot, { query: 'zzz-no-match', facets: {} })
@@ -596,8 +598,41 @@ describe('Tier B PR 2 seal-final-r4 regressions (rowsPath summary + nested deal_
         expect(none.evidenceRows).toEqual([])
         expect(countGlobalTableMatches([card], () => cardSnapshot, { query: 'zzz-no-match', facets: {} })).toEqual({
             matchedRows: 0,
-            totalRows: 3
+            totalRows: 2
         })
+    })
+
+    it('owner facets discovered from aggregate input rows keep the aggregate groups that still have matching inputs', () => {
+        const agg = {
+            id: 'c-agg-owner',
+            kind: 'table',
+            title: 'Regional totals',
+            aggregateSql: 'SELECT region, SUM(amount) AS total FROM t GROUP BY region',
+            columns: ['region', 'total']
+        }
+        const aggSnapshot = {
+            source: { groupBy: 'region' },
+            rows: [
+                { region: 'EMEA', total: 300 },
+                { region: 'NA', total: 200 }
+            ],
+            evidenceRows: [
+                { region: 'EMEA', account_name: 'Alpha', account_owner: 'Owner A', amount: 100 },
+                { region: 'EMEA', account_name: 'Beta', account_owner: 'Owner B', amount: 200 },
+                { region: 'NA', account_name: 'Gamma', account_owner: 'Owner B', amount: 200 }
+            ]
+        }
+        const facets = detectGlobalFacets([agg], { cards: [{ cardId: agg.id, ...aggSnapshot }] })
+        expect(facets.find((f) => f.key === 'owner')?.options).toEqual(['Owner A', 'Owner B'])
+        const filtered = applyGlobalFilter(agg, aggSnapshot, { query: '', facets: { owner: 'Owner A' } })
+        expect(filtered.rows).toEqual([{ region: 'EMEA', total: 300 }])
+        expect(filtered.evidenceRows).toEqual([{ region: 'EMEA', account_name: 'Alpha', account_owner: 'Owner A', amount: 100 }])
+        expect(countGlobalTableMatches([agg], () => aggSnapshot, { query: '', facets: { owner: 'Owner A' } })).toEqual({
+            matchedRows: 1,
+            totalRows: 2
+        })
+        const byInput = applyGlobalFilter(agg, aggSnapshot, { query: 'gamma', facets: {} })
+        expect(byInput.rows).toEqual([{ region: 'NA', total: 200 }])
     })
 
     it('rowsPath tables whose displayed rows are the nested events keep filtering displayed rows directly', () => {

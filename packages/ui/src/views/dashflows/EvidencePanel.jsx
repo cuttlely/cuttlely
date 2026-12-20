@@ -417,14 +417,17 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                                 {currentTab === 'notes' && renderTabCards(accountTabs.notes)}
                                 {currentTab === 'tickets' && renderTabCards(accountTabs.tickets)}
                                 {currentTab === 'renewals' && renderTabCards(accountTabs.renewals)}
-                                {currentTab === 'report' && accountIdentity(selected) && (
-                                    <AccountReport
-                                        key={selected.account_id}
-                                        row={selected}
-                                        harness={harness}
-                                        canRun={canRun}
-                                        publicToken={publicToken}
-                                    />
+                                {/* Kept mounted (hidden) while another tab is open so a started health report keeps its status and result. */}
+                                {dashboard && canRun && accountIdentity(selected) && (
+                                    <div hidden={currentTab !== 'report'}>
+                                        <AccountReport
+                                            key={selected.account_id}
+                                            row={selected}
+                                            harness={harness}
+                                            canRun={canRun}
+                                            publicToken={publicToken}
+                                        />
+                                    </div>
                                 )}
                             </div>
                         </section>
