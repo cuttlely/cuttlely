@@ -998,3 +998,270 @@
     text-decoration: underline;
     text-underline-offset: 3px;
 }
+
+/* Saved Queries Palette */
+.vs .vs-qp {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--df-edge);
+}
+.vs .vs-qp h3 {
+    margin: 0;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--df-muted);
+}
+.vs .vs-qp-harness {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+}
+.vs .vs-qp-harness select {
+    width: 100%;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--df-edge);
+    background: var(--df-surface);
+    color: var(--df-ink);
+    font-size: 13px;
+}
+.vs .vs-qp-search {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+    border: 1px solid var(--df-edge);
+    border-radius: 8px;
+    background: var(--df-surface);
+}
+.vs .vs-qp-search input {
+    border: 0;
+    background: transparent;
+    color: var(--df-ink);
+    width: 100%;
+    font-size: 12px;
+    outline: none;
+}
+.vs .vs-qp-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 360px;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+.vs .vs-qp-tile {
+    position: relative;
+    border: 1px solid var(--df-edge);
+    border-radius: 10px;
+    background: var(--df-surface);
+    padding: 8px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.vs .vs-qp-tile:hover:not(.is-disabled) {
+    border-color: var(--df-accent);
+    box-shadow: 0 2px 8px #0001;
+}
+.vs .vs-qp-tile.is-disabled {
+    opacity: 0.6;
+}
+.vs .vs-qp-tile-main {
+    cursor: grab;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    outline: none;
+}
+.vs .vs-qp-tile-main:focus-visible {
+    outline: 2px solid var(--df-accent);
+    border-radius: 6px;
+}
+.vs .vs-qp-tile-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding-right: 24px;
+}
+.vs .vs-qp-tile-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--df-ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.vs .vs-qp-badge {
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--vs-chrome);
+    border: 1px solid var(--df-edge);
+    color: var(--df-muted);
+    white-space: nowrap;
+}
+.vs .vs-qp-thumb {
+    width: 220px;
+    max-width: 100%;
+    height: 96px;
+    overflow: hidden;
+    border-radius: 6px;
+    background: var(--vs-chrome);
+    padding: 6px;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+.vs .vs-qp-thumb-empty,
+.vs .vs-qp-thumb-meta {
+    gap: 4px;
+    font-size: 11px;
+    color: var(--df-muted);
+}
+.vs .vs-qp-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.vs .vs-qp-chip {
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--df-surface);
+    border: 1px solid var(--df-edge);
+    color: var(--df-ink);
+}
+.vs .vs-qp-thumb-note {
+    font-size: 11px;
+    color: var(--df-muted);
+}
+.vs .vs-qp-skeleton {
+    background: linear-gradient(90deg, var(--vs-chrome) 25%, var(--df-edge) 50%, var(--vs-chrome) 75%);
+    background-size: 200% 100%;
+    animation: vs-qp-shimmer 1.2s infinite;
+}
+@keyframes vs-qp-shimmer {
+    0% {
+        background-position: 200% 0;
+    }
+    100% {
+        background-position: -200% 0;
+    }
+}
+.vs .vs-qp-tile-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--df-muted);
+}
+.vs .vs-qp-param-badge {
+    padding: 0 5px;
+    border-radius: 4px;
+    background: var(--vs-chrome);
+    border: 1px solid var(--df-edge);
+}
+.vs .vs-qp-add-btn {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    border: 1px solid var(--df-edge);
+    background: var(--vs-chrome);
+    color: var(--df-ink);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+}
+.vs .vs-qp-add-btn:hover:not(:disabled) {
+    border-color: var(--df-accent);
+    color: var(--df-accent);
+}
+.vs .vs-qp-popover {
+    margin-top: 8px;
+    padding: 8px;
+    border-radius: 8px;
+    border: 1px solid var(--df-edge);
+    background: var(--vs-chrome);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12px;
+}
+.vs .vs-qp-popover label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.vs .vs-qp-popover input,
+.vs .vs-qp-popover select {
+    padding: 4px 6px;
+    border-radius: 6px;
+    border: 1px solid var(--df-edge);
+    background: var(--df-surface);
+    color: var(--df-ink);
+    font-size: 12px;
+}
+.vs .vs-qp-popover-actions {
+    display: flex;
+    gap: 6px;
+}
+.vs .vs-qp-notice,
+.vs .vs-qp-empty {
+    font-size: 12px;
+    color: var(--df-muted);
+    margin: 0;
+}
+.vs .vs-qp-load-more {
+    width: 100%;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--df-edge);
+    background: var(--vs-chrome);
+    color: var(--df-ink);
+    font-size: 12px;
+    cursor: pointer;
+}
+.vs .vs-drop-hint {
+    border: 2px dashed var(--df-accent);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--df-accent) 8%, transparent);
+    pointer-events: none;
+}
+.vs .vs-dd-control {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.vs .vs-dd-suggest {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--df-edge);
+    background: var(--vs-chrome);
+    font-size: 12px;
+}
+.vs .vs-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}

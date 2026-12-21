@@ -136,6 +136,15 @@ See the [guided review exercise](./dashflows-tutorials.md#lead-a-renewal-review)
 
 ## Build a dashboard
 
+### Start from saved queries
+
+When editing a workspace dashboard in Visual Studio, open the **Saved queries** palette at the top of the left component dock to browse tested PostgreSQL queries and SQL dataset versions from the selected harness.
+
+-   Pick a harness on an empty dashboard (once cards exist, the harness stays locked to protect existing bindings) and filter saved queries by title, purpose, or column name.
+-   Each tile loads a bounded live mini-preview (up to 25 sample rows) and infers a starting chart type (`metric`, `trend`, `donut`, `bar`, `stacked`, or `table`). Queries with required parameters that have no default open an inline **Inputs** popover before placement.
+-   Drag a tile onto the canvas, click it, press **Enter** / **Space**, or select **+** to add a pre-bound card. Dropping a query that is already on the dashboard with the same parameters reuses the existing source binding.
+-   Edit the placed card in place from the right-hand inspector: change the title, chart type, scope, value/label/series fields, sort order, parameters, and optional detail-table drill-down (with one-click suggestions when a table card shares a matching column).
+
 1. Enable [pinned queries](./pinned-queries.md), connect the harness's PostgreSQL MCP node, test its queries and publish the harness. Pins with secure parameters are excluded from the card catalog.
 2. Open **Dashflows**. Use **Edit canvas** to open the drag-and-drop builder. Choose the harness and give the dashboard a title.
 3. Drag **Key metric**, **Bar chart**, **Trend line**, **Composition**, or **Evidence table** onto the canvas. Clicking a card type also works.

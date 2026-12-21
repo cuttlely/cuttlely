@@ -1,3 +1,7 @@
+## Dashflow Harness Query Palette and edit-in-place inspector
+
+Added the Dashflow Visual Studio Saved Queries Palette backed by `POST /api/v1/dashflows/sources/:name/query-previews` (`packages/server/src/services/dashflows/queryPreviews.ts`): signed-in workspace editors can batch-preview up to 8 tested harness queries per call (<= 25 rows each, 5-minute workspace-scoped LRU cache, 2 concurrent executions per request and 4 per server process, 15s per-query timeout, 12/min rate limit, cross-workspace 404, graceful `needs_params` handling). Visual Studio's left dock now renders `QueryPalette.jsx` and `QueryPreviewThumb.jsx` (using `CardSample`) with deterministic card-type inference, source-binding deduplication (`queryPalette.js`), drag-and-drop with ghost drop hint, keyboard/click/"+" instantiation, and an expanded side inspector for editing scope, value/label/series fields, chart type, sort order, parameters, and optional detail-table drill-down suggestions.
+
 ## Published Dashflow Reading view default, full donut legends and taller trendlines
 
 ## Dashflow summary-to-detail card drill-down

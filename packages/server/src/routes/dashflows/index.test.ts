@@ -41,6 +41,16 @@ jest.mock('../../services/dashflows', () => ({
     saveDashboard: jest.fn(),
     sources: jest.fn()
 }))
+const mockPreviewHarnessQueries = jest.fn(async (name: string, _body?: unknown, _ws?: string, _actor?: string, _opts?: unknown) => ({
+    harness: name,
+    total: 0,
+    nextKeys: [],
+    queries: []
+}))
+jest.mock('../../services/dashflows/queryPreviews', () => ({
+    previewHarnessQueries: (name: string, body: unknown, ws: string, actor?: string, opts?: unknown) =>
+        mockPreviewHarnessQueries(name, body, ws, actor, opts)
+}))
 jest.mock('../../services/harnesses', () => ({ __esModule: true, default: { getHarness: jest.fn(async () => ({})) } }))
 import router from '.'
 
@@ -356,4 +366,25 @@ it('allows only interactive designers to preflight dashboard JSON in their works
     expect(mockValidateJson).toHaveBeenCalledWith(body, 'team-a')
     expect(startRefresh).not.toHaveBeenCalled()
     expect(store.publish).not.toHaveBeenCalled()
+})
+
+it('gates POST /sources/:name/query-previews to signed-in editors with no-store header', async () => {
+    await request(app(viewer)).post('/dashflows/sources/sales/query-previews').send({}).expect(403)
+    await request(app({ ...editor, apiKeyId: 'key' }))
+        .post('/dashflows/sources/sales/query-previews')
+        .send({})
+        .expect(403)
+    const response = await request(app(editor))
+        .post('/dashflows/sources/sales/query-previews')
+        .send({ keys: ['a:0:pq_1'] })
+        .expect(200)
+    expect(response.headers['cache-control']).toBe('no-store')
+    expect(response.body).toEqual({ harness: 'sales', total: 0, nextKeys: [], queries: [] })
+    expect(mockPreviewHarnessQueries).toHaveBeenCalledWith(
+        'sales',
+        { keys: ['a:0:pq_1'] },
+        'team-a',
+        'editor',
+        expect.objectContaining({ signal: expect.any(Object) })
+    )
 })

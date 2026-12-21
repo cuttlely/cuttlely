@@ -21,6 +21,7 @@ import { dashFlowsEnabled } from '../../services/dashflows/enabled'
 import harnessesService from '../../services/harnesses'
 import { AppError } from '../../errors/appError'
 import { publishedCardCsv } from '../../services/dashflows/export'
+import { previewHarnessQueries } from '../../services/dashflows/queryPreviews'
 import { checkedModel, testDesigner, suggestFileDesign, proposeDashboard, suggestSource } from '../../services/dashflows/proposal'
 import {
     listUploads,
@@ -266,6 +267,25 @@ router.get(
     '/sources/:name',
     edit,
     action(async (req, res, ws) => res.json(await sources(req.params.name, ws, req.user?.apiKeyId ? undefined : req.user?.id)))
+)
+router.post(
+    '/sources/:name/query-previews',
+    edit,
+    harnessRunRateLimit('start', 12),
+    action(async (req, res, ws) => {
+        if (req.user?.apiKeyId) throw new AppError(403, 'Sign in to preview saved queries.')
+        res.setHeader('Cache-Control', 'no-store')
+        const controller = new AbortController()
+        const onClose = () => {
+            if (!res.writableEnded) controller.abort()
+        }
+        req.on('close', onClose)
+        try {
+            return res.json(await previewHarnessQueries(req.params.name, req.body, ws, req.user?.id, { signal: controller.signal }))
+        } finally {
+            req.off('close', onClose)
+        }
+    })
 )
 router.post(
     '/',

@@ -1,5 +1,5 @@
 import DisplaySettings from './DisplaySettings'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Clarification, { useClarification } from './Clarification'
 import { Drawer, useMediaQuery } from '@mui/material'
 import ReactFlow, { Background, Controls } from 'reactflow'
@@ -34,6 +34,7 @@ import { filterCardSnapshot } from './cachedViews'
 import { chartLabels } from './GuidedCard'
 import useStudioDraft, { explain } from './useStudioDraft'
 import StudioLibrary, { componentFor } from './StudioLibrary'
+import { buildQueryCard, columnRole, inferCard, placeWithoutOverlap, suggestDrilldown, supportedKindsForColumns } from './queryPalette'
 import StudioShare from './StudioShare'
 import {
     applyEdits,
@@ -54,6 +55,9 @@ import './visualStudio.css'
 
 function Tile({ data }) {
     const { Card, block } = data
+    if (data.dropHint) {
+        return <div className='vs-drop-hint' style={{ width: data.dropHint.width, height: data.dropHint.height }} aria-hidden='true' />
+    }
     if (data.pending)
         return (
             <div role='status' className='vs-placeholder'>
@@ -152,6 +156,13 @@ export default function VisualStudio(props) {
         return () => clearInterval(timer)
     }, [working])
     const [samples, setSamples] = useState({})
+    const [paletteQueries, setPaletteQueries] = useState({})
+    const [queryDropHint, setQueryDropHint] = useState(null)
+    const [paletteAnnouncement, setPaletteAnnouncement] = useState('')
+    const handleQueriesLoaded = useCallback((targetHarness, items) => {
+        setPaletteQueries((prev) => ({ ...prev, [targetHarness]: items }))
+    }, [])
+    const paletteAllowed = editing && !published && !publicLink && !preview && !draft.harness?.startsWith('upload:')
     const [brief, showBrief] = useState(false)
     const [evidence, inspect] = useState(null)
     const [filters, filter] = useState({})
@@ -420,10 +431,48 @@ export default function VisualStudio(props) {
         open('inspect')
         show('Appearance')
     }
+    function placeQuery(query, queryPreview, point, paramOverrides) {
+        if (!query || busy || !editing) return
+        if (query.status === 'needs_params' && !paramOverrides) {
+            return fail('Enter the required inputs in the Saved queries tile before adding this card.')
+        }
+        if (noRoom) return fail('This page already has 12 charts. Add another page in Settings.')
+        const inferred = inferCard(query, queryPreview)
+        const placement = point ? placeWithoutOverlap(items, point, inferred.size) : cardPosition(items)
+        const built = buildQueryCard(draft, query, queryPreview, placement, page, undefined, paramOverrides)
+        if (built.refused) return fail(built.message)
+        update({ ...draft, cards: [...draft.cards, built.card] })
+        if (queryPreview && Array.isArray(queryPreview.rows)) {
+            setSamples((prev) => ({
+                ...prev,
+                [built.card.id]: { cardId: built.card.id, count: queryPreview.count, rows: queryPreview.rows }
+            }))
+        }
+        select([built.card.id])
+        open('inspect')
+        show('Appearance')
+        setPaletteAnnouncement(`Added ${built.card.title} as ${chartLabels[built.card.kind] || built.card.kind}`)
+    }
     function drop(e) {
         e.preventDefault()
+        setQueryDropHint(null)
+        if (!editing) return
+        const qpRaw = e.dataTransfer.getData('application/x-dashflow-query')
+        if (qpRaw) {
+            try {
+                const parsed = JSON.parse(qpRaw)
+                const list = paletteQueries[parsed.harness] || []
+                const found = list.find((q) => q.key === parsed.key)
+                if (!found) return
+                const point = !small && flow.current ? flow.current.screenToFlowPosition({ x: e.clientX, y: e.clientY }) : null
+                placeQuery(found, found.status === 'ready' ? found.preview : null, point, found.appliedParams)
+            } catch {
+                /* Ignore malformed drag payload. */
+            }
+            return
+        }
         const item = componentFor(e.dataTransfer.getData('application/x-grasp'))
-        if (!item || !flow.current || !editing) return
+        if (!item || !flow.current) return
         const point = flow.current.screenToFlowPosition({ x: e.clientX, y: e.clientY })
         add(item, { x: snap(point.x), y: snap(point.y) })
     }
@@ -611,6 +660,44 @@ export default function VisualStudio(props) {
     const effectiveReading = readingOverride !== null ? readingOverride : autoReading
     const activeMinZoom = editing ? EDITOR_MIN_ZOOM : VIEWER_MIN_READABLE_ZOOM
     const fields = active?.source ? humanColumns(display(active)?.rows || []) : []
+    const activeSourceMeta = useMemo(
+        () => (active?.source && draft.harness ? (paletteQueries[draft.harness] || []).find((q) => q.key === active.source) || null : null),
+        [active, draft.harness, paletteQueries]
+    )
+    useEffect(() => {
+        if (
+            !paletteAllowed ||
+            panel !== 'inspect' ||
+            !active?.source ||
+            !draft.harness ||
+            activeSourceMeta ||
+            typeof client?.get !== 'function'
+        )
+            return
+        let cancelled = false
+        client
+            .get('/dashflows/sources/' + encodeURIComponent(draft.harness))
+            .then(({ data }) => {
+                if (!cancelled && Array.isArray(data?.sources)) {
+                    setPaletteQueries((prev) => (prev[draft.harness]?.length ? prev : { ...prev, [draft.harness]: data.sources }))
+                }
+            })
+            .catch(() => {})
+        return () => {
+            cancelled = true
+        }
+    }, [paletteAllowed, panel, active, draft.harness, activeSourceMeta, client])
+    const testedColumns = activeSourceMeta?.columns || []
+    const numericColumns = testedColumns.filter((c) => columnRole(c) === 'number')
+    const inspectorFields = testedColumns.length ? testedColumns.map((c) => c.name) : fields
+    const drilldownTargets = useMemo(
+        () => (active?.source ? draft.cards.filter((c) => c.id !== active.id && c.kind === 'table') : []),
+        [active, draft.cards]
+    )
+    const drilldownSuggestion = useMemo(
+        () => (active?.source && !active.drilldown ? suggestDrilldown(draft, active) : null),
+        [active, draft]
+    )
     const selectedRows = active?.source ? display(active)?.rows || [] : []
     const saveSource = async () => {
         try {
@@ -631,14 +718,35 @@ export default function VisualStudio(props) {
             selectable: false,
             draggable: false
         })
+    if (queryDropHint && editing) {
+        nodes.push({
+            id: '__query_drop_hint__',
+            type: 'tile',
+            position: { x: queryDropHint.x, y: queryDropHint.y },
+            data: { dropHint: queryDropHint },
+            selectable: false,
+            draggable: false
+        })
+    }
     const board = (
         <div
             ref={workRef}
             className='vs-work'
             onDrop={drop}
+            onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) setQueryDropHint(null)
+            }}
             onDragOver={(e) => {
                 e.preventDefault()
                 e.dataTransfer.dropEffect = 'copy'
+                if (editing && flow.current && e.dataTransfer.types?.includes('application/x-dashflow-query')) {
+                    const pt = flow.current.screenToFlowPosition({ x: e.clientX, y: e.clientY })
+                    const nextX = snap(pt.x)
+                    const nextY = snap(pt.y)
+                    setQueryDropHint((prev) =>
+                        prev && prev.x === nextX && prev.y === nextY ? prev : { x: nextX, y: nextY, width: 360, height: 448 }
+                    )
+                }
             }}
         >
             {small || (effectiveReading && !editing) ? (
@@ -1065,7 +1173,31 @@ export default function VisualStudio(props) {
             </nav>
             <div className='vs-body'>
                 {editing && library && (
-                    <StudioLibrary disabled={!!busy} onAdd={add} storageKey={'grasp-favorites:' + workspaceId + ':' + user} />
+                    <StudioLibrary
+                        disabled={!!busy}
+                        onAdd={add}
+                        storageKey={'grasp-favorites:' + workspaceId + ':' + user}
+                        queryPalette={
+                            paletteAllowed
+                                ? {
+                                      client,
+                                      harness: draft.harness,
+                                      harnesses: sources,
+                                      locked: draft.cards.length > 0,
+                                      onChangeHarness: (nextHarness) => {
+                                          if (draft.cards.length === 0) update({ ...draft, harness: nextHarness })
+                                      },
+                                      onPlace: (query, queryPreview, paramOverrides) =>
+                                          placeQuery(query, queryPreview, null, paramOverrides),
+                                      onQueriesLoaded: handleQueriesLoaded,
+                                      disabled: !!busy,
+                                      noRoom,
+                                      editing,
+                                      announcement: paletteAnnouncement
+                                  }
+                                : undefined
+                        }
+                    />
                 )}
                 <div className='vs-center'>
                     {preview && !published && (problem || phase) && (
@@ -1507,22 +1639,59 @@ export default function VisualStudio(props) {
                                                     value={active.kind}
                                                     onChange={(e) => {
                                                         const nextKind = e.target.value
-                                                        patch(active, {
+                                                        const defaults = testedColumns.length
+                                                            ? inferCard(
+                                                                  { ...activeSourceMeta, columns: testedColumns },
+                                                                  samples[active.id] || null,
+                                                                  nextKind
+                                                              )
+                                                            : null
+                                                        const nextPatch = {
                                                             kind: nextKind,
                                                             view: undefined,
                                                             ...(!['table', 'bar', 'donut', 'trend', 'stacked'].includes(nextKind)
                                                                 ? { drilldown: undefined }
-                                                                : {})
-                                                        })
+                                                                : {}),
+                                                            ...(nextKind !== 'stacked' ? { seriesField: undefined } : {})
+                                                        }
+                                                        if (defaults) {
+                                                            if (nextKind === 'table') {
+                                                                nextPatch.valueField = ''
+                                                                nextPatch.labelField = ''
+                                                                if (!active.columns?.length && defaults.columns?.length) {
+                                                                    nextPatch.columns = defaults.columns
+                                                                }
+                                                            } else {
+                                                                if (!active.valueField && defaults.valueField)
+                                                                    nextPatch.valueField = defaults.valueField
+                                                                if (nextKind === 'metric') {
+                                                                    nextPatch.labelField = ''
+                                                                } else if (!active.labelField && defaults.labelField) {
+                                                                    nextPatch.labelField = defaults.labelField
+                                                                }
+                                                                if (nextKind === 'stacked' && !active.seriesField && defaults.seriesField) {
+                                                                    nextPatch.seriesField = defaults.seriesField
+                                                                }
+                                                            }
+                                                        }
+                                                        patch(active, nextPatch)
                                                     }}
                                                 >
                                                     {Object.entries(chartLabels)
-                                                        .filter(
-                                                            ([k]) =>
-                                                                active.kind === k ||
-                                                                (['bar', 'donut', 'trend', 'pipeline'].includes(active.kind) &&
-                                                                    ['bar', 'donut', 'trend', 'pipeline'].includes(k))
-                                                        )
+                                                        .filter(([k]) => {
+                                                            if (active.kind === k) return true
+                                                            if (
+                                                                ['bar', 'donut', 'trend', 'pipeline'].includes(active.kind) &&
+                                                                ['bar', 'donut', 'trend', 'pipeline'].includes(k)
+                                                            )
+                                                                return true
+                                                            if (
+                                                                testedColumns.length > 0 &&
+                                                                supportedKindsForColumns(testedColumns).includes(k)
+                                                            )
+                                                                return true
+                                                            return false
+                                                        })
                                                         .map(([k, v]) => (
                                                             <option key={k} value={k}>
                                                                 {v}
@@ -1610,9 +1779,191 @@ export default function VisualStudio(props) {
                                     </>
                                 ) : tab === 'Data' ? (
                                     <>
-                                        <p>{active.scope}</p>
+                                        <label>
+                                            Scope
+                                            <input
+                                                maxLength={500}
+                                                required
+                                                value={active.scope || ''}
+                                                onChange={(e) => patch(active, { scope: e.target.value })}
+                                            />
+                                        </label>
+                                        {active.kind !== 'table' && (numericColumns.length > 0 || active.valueField) && (
+                                            <label>
+                                                Value field
+                                                <select
+                                                    value={active.valueField || ''}
+                                                    onChange={(e) => patch(active, { valueField: e.target.value })}
+                                                >
+                                                    {!numericColumns.some((c) => c.name === active.valueField) && active.valueField && (
+                                                        <option value={active.valueField}>{fieldLabel(active.valueField)}</option>
+                                                    )}
+                                                    {numericColumns.map((c) => (
+                                                        <option key={c.name} value={c.name}>
+                                                            {fieldLabel(c.name)}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </label>
+                                        )}
+                                        {['bar', 'donut', 'trend', 'stacked'].includes(active.kind) && inspectorFields.length > 0 && (
+                                            <label>
+                                                Label field
+                                                <select
+                                                    value={active.labelField || ''}
+                                                    onChange={(e) => patch(active, { labelField: e.target.value })}
+                                                >
+                                                    {!inspectorFields.includes(active.labelField) && active.labelField && (
+                                                        <option value={active.labelField}>{fieldLabel(active.labelField)}</option>
+                                                    )}
+                                                    {inspectorFields.map((k) => (
+                                                        <option key={k} value={k}>
+                                                            {fieldLabel(k)}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </label>
+                                        )}
+                                        {active.kind === 'stacked' && inspectorFields.length > 0 && (
+                                            <label>
+                                                Series field
+                                                <select
+                                                    value={active.seriesField || ''}
+                                                    onChange={(e) => patch(active, { seriesField: e.target.value })}
+                                                >
+                                                    <option value=''>Select series…</option>
+                                                    {inspectorFields
+                                                        .filter((k) => k !== active.labelField)
+                                                        .map((k) => (
+                                                            <option key={k} value={k}>
+                                                                {fieldLabel(k)}
+                                                            </option>
+                                                        ))}
+                                                </select>
+                                            </label>
+                                        )}
+                                        {['bar', 'donut', 'trend', 'stacked', 'pipeline'].includes(active.kind) && (
+                                            <label>
+                                                Sort
+                                                <select
+                                                    value={active.sort || ''}
+                                                    onChange={(e) => patch(active, { sort: e.target.value || undefined })}
+                                                >
+                                                    <option value=''>Source order</option>
+                                                    <option value='value-desc'>Value high→low</option>
+                                                    <option value='value-asc'>Value low→high</option>
+                                                </select>
+                                            </label>
+                                        )}
+                                        {Array.isArray(activeSourceMeta?.params) &&
+                                            activeSourceMeta.params.length > 0 &&
+                                            activeSourceMeta.params.map((param) => {
+                                                const currentVal = active.params?.[param.name] ?? ''
+                                                const updateParam = (rawVal) => {
+                                                    const nextParams = { ...(active.params || {}) }
+                                                    if (rawVal === '' || rawVal === undefined) {
+                                                        delete nextParams[param.name]
+                                                    } else {
+                                                        nextParams[param.name] = rawVal
+                                                    }
+                                                    patch(active, { params: nextParams })
+                                                }
+                                                return (
+                                                    <label key={param.name}>
+                                                        Parameter: {param.name}
+                                                        {Array.isArray(param.allowedValues) && param.allowedValues.length > 0 ? (
+                                                            <select
+                                                                value={String(currentVal)}
+                                                                onChange={(e) => updateParam(e.target.value)}
+                                                            >
+                                                                {!param.required && <option value=''>Default</option>}
+                                                                {param.allowedValues.map((v) => (
+                                                                    <option key={String(v)} value={String(v)}>
+                                                                        {String(v)}
+                                                                    </option>
+                                                                ))}
+                                                            </select>
+                                                        ) : (
+                                                            <input
+                                                                type={
+                                                                    String(param.type || '').toLowerCase() === 'date'
+                                                                        ? 'date'
+                                                                        : columnRole({ type: param.type }) === 'number'
+                                                                        ? 'number'
+                                                                        : 'text'
+                                                                }
+                                                                value={String(currentVal)}
+                                                                onChange={(e) => updateParam(e.target.value)}
+                                                            />
+                                                        )}
+                                                    </label>
+                                                )
+                                            })}
+                                        {['table', 'bar', 'donut', 'trend', 'stacked'].includes(active.kind) &&
+                                            drilldownTargets.length > 0 && (
+                                                <div className='vs-dd-control'>
+                                                    <label>
+                                                        Drill-down
+                                                        <select
+                                                            value={active.drilldown?.cardId || ''}
+                                                            onChange={(e) => {
+                                                                const targetId = e.target.value
+                                                                if (!targetId) {
+                                                                    patch(active, { drilldown: undefined })
+                                                                    return
+                                                                }
+                                                                const target = drilldownTargets.find((c) => c.id === targetId)
+                                                                if (!target) return
+                                                                const matchField =
+                                                                    active.kind === 'table'
+                                                                        ? active.labelField ||
+                                                                          active.columns?.[0] ||
+                                                                          inspectorFields[0] ||
+                                                                          ''
+                                                                        : active.labelField || inspectorFields[0] || ''
+                                                                const targetCols = target.columns || []
+                                                                const detailField =
+                                                                    targetCols.find((c) => c.toLowerCase() === matchField.toLowerCase()) ||
+                                                                    targetCols[0] ||
+                                                                    matchField
+                                                                if (matchField && detailField) {
+                                                                    patch(active, {
+                                                                        drilldown: { cardId: target.id, matchField, detailField }
+                                                                    })
+                                                                }
+                                                            }}
+                                                        >
+                                                            <option value=''>None</option>
+                                                            {drilldownTargets.map((t) => (
+                                                                <option key={t.id} value={t.id}>
+                                                                    {t.title}
+                                                                </option>
+                                                            ))}
+                                                        </select>
+                                                    </label>
+                                                    {drilldownSuggestion && (
+                                                        <div className='vs-dd-suggest'>
+                                                            <span>Link to detail table: {drilldownSuggestion.targetTitle}</span>
+                                                            <button
+                                                                type='button'
+                                                                onClick={() =>
+                                                                    patch(active, {
+                                                                        drilldown: {
+                                                                            cardId: drilldownSuggestion.cardId,
+                                                                            matchField: drilldownSuggestion.matchField,
+                                                                            detailField: drilldownSuggestion.detailField
+                                                                        }
+                                                                    })
+                                                                }
+                                                            >
+                                                                Link
+                                                            </button>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            )}
                                         {active.kind === 'table' &&
-                                            fields.map((k) => (
+                                            inspectorFields.map((k) => (
                                                 <label key={k}>
                                                     <input
                                                         type='checkbox'
