@@ -180,3 +180,85 @@ it('shows regional shares with amounts and suppresses misleading incomplete donu
     }
     act(() => root.unmount())
 })
+
+describe('tall trendlines for Reading view', () => {
+    const rows = [
+        { period: 'A', amount: '10' },
+        { period: 'B', amount: '30' },
+        { period: 'C', amount: '-5' }
+    ]
+    const renderChart = (card, tallTrend) => {
+        const container = document.createElement('div')
+        document.body.appendChild(container)
+        const root = createRoot(container)
+        act(() => root.render(createElement(Chart, { card, rows, inspect: jest.fn(), tallTrend })))
+        const svg = container.querySelector('.df-trend svg')
+        const result = {
+            viewBox: svg.getAttribute('viewBox'),
+            grid: [...svg.querySelectorAll('line')].map((l) => Number(l.getAttribute('y1'))),
+            points: [...svg.querySelectorAll('circle')].map((c) => Number(c.getAttribute('cy'))),
+            polygons: [...svg.querySelectorAll('polygon')].map((p) => p.getAttribute('points'))
+        }
+        act(() => root.unmount())
+        container.remove()
+        return result
+    }
+    const card = { kind: 'trend', valueField: 'amount', labelField: 'period', title: 'Trajectory' }
+
+    it('keeps the default trend viewBox, grid lines and point range unchanged', () => {
+        for (const tall of [undefined, false]) {
+            const r = renderChart(card, tall)
+            expect(r.viewBox).toBe('0 0 320 155')
+            expect(r.grid).toEqual([25, 77, 130])
+            expect(Math.min(...r.points)).toBeCloseTo(25)
+            expect(Math.max(...r.points)).toBeCloseTo(130)
+        }
+    })
+
+    it('draws the tall trend with viewBox 0 0 320 240 and grid lines at 24, 120 and 216', () => {
+        const r = renderChart(card, true)
+        expect(r.viewBox).toBe('0 0 320 240')
+        expect(r.grid).toEqual([24, 120, 216])
+        expect(Math.min(...r.points)).toBeCloseTo(24)
+        expect(Math.max(...r.points)).toBeCloseTo(216)
+    })
+
+    it('places the area trend base on the zero line for default and tall trends', () => {
+        const baseYs = (polygons) =>
+            polygons.flatMap((p) =>
+                p
+                    .split(' ')
+                    .slice(2)
+                    .map((pt) => Number(pt.split(',')[1]))
+            )
+        const normal = renderChart({ ...card, view: 'area' }, false)
+        const tall = renderChart({ ...card, view: 'area' }, true)
+        expect(normal.polygons.length).toBeGreaterThan(0)
+        expect(tall.polygons.length).toBe(normal.polygons.length)
+        // low is -5, high is 30: zero sits 5/35 of the span above the bottom line
+        for (const y of baseYs(normal.polygons)) expect(y).toBeCloseTo(130 - (5 / 35) * 105)
+        for (const y of baseYs(tall.polygons)) expect(y).toBeCloseTo(216 - (5 / 35) * 192)
+    })
+
+    it('uses the bottom grid line as the area base when all values are non-negative', () => {
+        const positive = rows.map((r) => ({ ...r, amount: String(Math.abs(Number(r.amount))) }))
+        const draw = (tallTrend) => {
+            const container = document.createElement('div')
+            document.body.appendChild(container)
+            const root = createRoot(container)
+            act(() => root.render(createElement(Chart, { card: { ...card, view: 'area' }, rows: positive, inspect: jest.fn(), tallTrend })))
+            const ys = [...container.querySelectorAll('polygon')].flatMap((p) =>
+                p
+                    .getAttribute('points')
+                    .split(' ')
+                    .slice(2)
+                    .map((pt) => Number(pt.split(',')[1]))
+            )
+            act(() => root.unmount())
+            container.remove()
+            return ys
+        }
+        expect(draw(false).every((y) => y === 130)).toBe(true)
+        expect(draw(true).every((y) => y === 216)).toBe(true)
+    })
+})

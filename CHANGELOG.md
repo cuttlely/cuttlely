@@ -4,6 +4,14 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Changed
+
+-   Published dashboards and public dashboard links open in Reading view on wide screens. Readers can switch to Canvas view, and that choice holds while they move between pages.
+
+### Fixed
+
+-   In Reading view, donut legends with up to about 8 slices show every slice without scrolling, and trendline charts are taller (240px).
+
 ## [2.5.4] - 2026-12-20
 
 ### Added

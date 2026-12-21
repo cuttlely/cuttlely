@@ -199,8 +199,8 @@ export default function VisualStudio(props) {
     }, [record?.snapshot, record?.definition, published])
     useEffect(() => () => request.current?.abort(), [])
     useEffect(() => {
-        setReadingOverride(null)
-    }, [page])
+        if (!published) setReadingOverride(null)
+    }, [page, published])
     useEffect(() => {
         const el = workRef.current
         if (!el || typeof ResizeObserver === 'undefined') return
@@ -591,7 +591,10 @@ export default function VisualStudio(props) {
         return pages.slice(start, start + 5)
     }, [pages, pageIndex])
     const autoReading =
-        !editing && !small && items.length > 0 && computeRequiredZoom(items, workSize.w, workSize.h) < VIEWER_MIN_READABLE_ZOOM
+        !editing &&
+        !small &&
+        items.length > 0 &&
+        (published || computeRequiredZoom(items, workSize.w, workSize.h) < VIEWER_MIN_READABLE_ZOOM)
     const effectiveReading = readingOverride !== null ? readingOverride : autoReading
     const activeMinZoom = editing ? EDITOR_MIN_ZOOM : VIEWER_MIN_READABLE_ZOOM
     const fields = active?.source ? humanColumns(display(active)?.rows || []) : []
@@ -640,7 +643,12 @@ export default function VisualStudio(props) {
                                     n.data.card?.width > 540
                                 }
                             >
-                                <Tile data={editing ? n.data : { ...n.data, sample: n.data.snapshot ? undefined : n.data.sample }} />
+                                <Tile
+                                    data={{
+                                        ...(editing ? n.data : { ...n.data, sample: n.data.snapshot ? undefined : n.data.sample }),
+                                        readingView: !small
+                                    }}
+                                />
                                 {n.data.block && editing && (
                                     <button onClick={() => inspectCard(n.data.block)}>Edit {n.data.block.kind}</button>
                                 )}
@@ -836,7 +844,7 @@ export default function VisualStudio(props) {
                             <button type='button' onClick={() => setReadingOverride(!effectiveReading)}>
                                 <IconLayoutGrid size={15} />
                                 {effectiveReading
-                                    ? autoReading && readingOverride === null
+                                    ? autoReading && readingOverride === null && !published
                                         ? 'Canvas view (auto-fit: Reading)'
                                         : 'Canvas view'
                                     : 'Reading view'}

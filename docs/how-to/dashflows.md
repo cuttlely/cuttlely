@@ -44,7 +44,7 @@ You can also start from your own question. Describe a whole dashboard, or drag *
 -   If Grasp asks a question, type in **Your answer** in the banner and press **Continue**. Your original request stays in place. When offered, choose **Past** or **Next** to fill the answer and confirm the date range. For a temporary interruption, use **Retry preview**. When only some cards pass their checks, review the list of missing items before sharing. SQL authors may be offered **Test & save an approved team query**. This explicitly creates a shared dataset version on a developer-enabled connection, even for a private draft. Use the SQL editor to review the statement first if needed.
 -   **My dashboards** opens saved work. Older dashboards keep their original editor. Choose **Open visual canvas** to use the new controls. Spreadsheet dashboards stay in their private file workflow.
 
-On wide screens, choose **Preview → Reading view** to fit the cards to the screen at normal text size. **Canvas view** returns to the original positions. Choose **Edit dashboard** to resume editing. Narrow screens stack the cards automatically. In 2.2.1 the component library closes when the window narrows. Use **Components** to reopen or hide it.
+On wide screens, choose **Preview → Reading view** to fit the cards to the screen at normal text size. **Canvas view** returns to the original positions. Choose **Edit dashboard** to resume editing. Narrow screens stack the cards automatically. Published dashboards and public links open in Reading view; choose **Canvas view** to see the original positions. In 2.2.1 the component library closes when the window narrows. Use **Components** to reopen or hide it.
 
 ### Prepare for a meeting
 
