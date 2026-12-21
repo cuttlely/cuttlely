@@ -4,6 +4,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.5.5] - 2026-12-20
+
 ### Changed
 
 -   Published dashboards and public dashboard links open in Reading view on wide screens. Readers can switch to Canvas view, and that choice holds while they move between pages.
@@ -1598,7 +1600,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.5.4...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.5.5...HEAD
+[2.5.5]: https://github.com/cuttlely/cuttlely/compare/v2.5.4...v2.5.5
 [2.5.4]: https://github.com/cuttlely/cuttlely/compare/v2.5.3...v2.5.4
 [2.5.3]: https://github.com/cuttlely/cuttlely/compare/v2.5.2...v2.5.3
 [2.5.2]: https://github.com/cuttlely/cuttlely/compare/v2.5.1...v2.5.2
