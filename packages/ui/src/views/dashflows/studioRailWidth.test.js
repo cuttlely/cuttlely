@@ -2,6 +2,7 @@
 import {
     CANVAS_MIN,
     clampRailWidth,
+    measureRightPanelWidth,
     clearStoredRailWidth,
     RAIL_DEFAULT,
     RAIL_MAX,
@@ -69,5 +70,26 @@ describe('studioRailWidth', () => {
         getSpy.mockRestore()
         setSpy.mockRestore()
         remSpy.mockRestore()
+    })
+    it('measures the Publish panel when the inspector is not mounted so the canvas keeps 420px', () => {
+        const body = document.createElement('div')
+        const share = document.createElement('section')
+        share.className = 'vs-panel'
+        share.setAttribute('aria-label', 'Publish dashboard')
+        Object.defineProperty(share, 'offsetWidth', { value: 310 })
+        body.appendChild(share)
+
+        // Inspector closed (no inspector element): fall back to the mounted Publish panel.
+        expect(measureRightPanelWidth(body, null)).toBe(310)
+        const inspector = document.createElement('aside')
+        Object.defineProperty(inspector, 'offsetWidth', { value: 218 })
+        expect(measureRightPanelWidth(body, inspector)).toBe(218)
+        expect(measureRightPanelWidth(document.createElement('div'), null)).toBe(0)
+
+        // 1100px window, rail expanded to 560px, Publish panel 310px: canvas would be 230px without this.
+        expect(clampRailWidth(560, 1100, measureRightPanelWidth(body, null))).toBe(1100 - 310 - CANVAS_MIN)
+        expect(
+            1100 - measureRightPanelWidth(body, null) - clampRailWidth(560, 1100, measureRightPanelWidth(body, null))
+        ).toBeGreaterThanOrEqual(CANVAS_MIN)
     })
 })

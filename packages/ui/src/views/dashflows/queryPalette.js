@@ -472,16 +472,28 @@ export function dedupeQueries(rawItems) {
         uniqueByKey.push(item)
     }
 
+    const namesOf = (item) => {
+        const names = []
+        const add = (value) => {
+            const n = typeof value === 'string' ? value.trim() : ''
+            if (n && !names.includes(n)) names.push(n)
+        }
+        add(item?.specialist)
+        if (Array.isArray(item?.specialists)) for (const s of item.specialists) add(s)
+        return names
+    }
     const groups = new Map()
     const order = []
     for (const item of uniqueByKey) {
         const canonical = canonicalQueryKey(item)
         const existing = groups.get(canonical)
+        const names = namesOf(item)
         if (!existing) {
             const initialKeys = [item.key, ...(Array.isArray(item.aliasKeys) ? item.aliasKeys : [])]
-            groups.set(canonical, { winner: item, keys: new Set(initialKeys), maxCopies: Number(item.copies) || 1 })
+            groups.set(canonical, { winner: item, keys: new Set(initialKeys), maxCopies: Number(item.copies) || 1, specialists: names })
             order.push(canonical)
         } else {
+            for (const n of names) if (!existing.specialists.includes(n)) existing.specialists.push(n)
             existing.keys.add(item.key)
             if (Array.isArray(item.aliasKeys)) {
                 for (const alias of item.aliasKeys) existing.keys.add(alias)
@@ -498,10 +510,13 @@ export function dedupeQueries(rawItems) {
         const allKeys = [...group.keys]
         const aliasKeys = allKeys.filter((k) => k !== group.winner.key)
         const copies = Math.max(group.maxCopies, allKeys.length)
+        const winnerName = typeof group.winner?.specialist === 'string' ? group.winner.specialist.trim() : ''
+        const specialists = winnerName ? [winnerName, ...group.specialists.filter((n) => n !== winnerName)] : [...group.specialists]
         return {
             ...group.winner,
             copies,
-            aliasKeys
+            aliasKeys,
+            specialists
         }
     })
 
@@ -543,7 +558,18 @@ export function matchesQuery(item, q) {
     if (!terms.length) return true
     const title = humanizeQueryTitle(item)
     const cols = Array.isArray(item?.columns) ? item.columns.map((c) => c?.name || '').join(' ') : ''
-    const haystack = [title, item?.name, item?.purpose, item?.displayName, item?.specialist, cols].filter(Boolean).join(' ').toLowerCase()
+    const haystack = [
+        title,
+        item?.name,
+        item?.purpose,
+        item?.displayName,
+        item?.specialist,
+        ...(Array.isArray(item?.specialists) ? item.specialists : []),
+        cols
+    ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
     return terms.every((term) => haystack.includes(term))
 }
 

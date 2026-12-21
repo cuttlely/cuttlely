@@ -49,3 +49,12 @@ export function clearStoredRailWidth(key) {
         /* Ignore storage errors. */
     }
 }
+
+// Width taken by the right-hand panel: the inspector (.vs-panel aside) or the Publish panel
+// (StudioShare renders a section.vs-panel). Returns 0 when neither is mounted.
+export function measureRightPanelWidth(bodyEl, inspectorEl) {
+    const el = inspectorEl || (bodyEl && typeof bodyEl.querySelector === 'function' ? bodyEl.querySelector('.vs-panel') : null)
+    if (!el) return 0
+    const w = el.offsetWidth || el.getBoundingClientRect?.().width || 0
+    return Number.isFinite(w) && w > 0 ? w : 0
+}

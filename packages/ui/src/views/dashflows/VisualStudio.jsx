@@ -42,6 +42,7 @@ import {
     RAIL_MIN,
     RAIL_WIDE,
     RAIL_WIDE_AT,
+    measureRightPanelWidth,
     railMaxFor,
     railWidthKey,
     readStoredRailWidth,
@@ -213,15 +214,14 @@ export default function VisualStudio(props) {
         const measure = () => {
             const bw = bodyEl.clientWidth || bodyEl.getBoundingClientRect?.().width || Infinity
             setBodyWidth(bw > 0 ? bw : Infinity)
-            const panelEl = panelRef.current
-            const pw = panelEl ? panelEl.offsetWidth || panelEl.getBoundingClientRect?.().width || 0 : 0
-            setRightPanelWidth(pw)
+            setRightPanelWidth(measureRightPanelWidth(bodyEl, panelRef.current))
         }
         measure()
         if (typeof ResizeObserver === 'undefined') return
         const ro = new ResizeObserver(measure)
         ro.observe(bodyEl)
-        if (panelRef.current) ro.observe(panelRef.current)
+        const rightPanelEl = panelRef.current || bodyEl.querySelector('.vs-panel')
+        if (rightPanelEl) ro.observe(rightPanelEl)
         return () => ro.disconnect()
     }, [panel, editing, library, small])
     const maxRailWidth = railMaxFor(bodyWidth, rightPanelWidth)

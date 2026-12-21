@@ -28,6 +28,7 @@ export interface QueryCatalogItem {
     displayName?: string
     purpose: string
     specialist: string
+    specialists: string[]
     version: string
     hash: string
     bindingHash?: string
@@ -148,7 +149,7 @@ function isBetterCandidate(candidate: any, incumbent: any): boolean {
 }
 
 export function dedupeCatalog(rawItems: any[]): {
-    items: Array<{ item: any; copies: number; aliasKeys: string[] }>
+    items: Array<{ item: any; copies: number; aliasKeys: string[]; specialists: string[] }>
     duplicatesRemoved: number
 } {
     // First collapse exact duplicate keys, keeping the first occurrence.
@@ -161,16 +162,18 @@ export function dedupeCatalog(rawItems: any[]): {
         uniqueByKey.push(item)
     }
 
-    const groups = new Map<string, { winner: any; keys: string[] }>()
+    const groups = new Map<string, { winner: any; keys: string[]; specialists: string[] }>()
     const groupOrder: string[] = []
     for (const item of uniqueByKey) {
         const canonical = canonicalQueryKey(item)
         const existing = groups.get(canonical)
+        const names = specialistNamesOf(item)
         if (!existing) {
-            groups.set(canonical, { winner: item, keys: [item.key] })
+            groups.set(canonical, { winner: item, keys: [item.key], specialists: names })
             groupOrder.push(canonical)
         } else {
             existing.keys.push(item.key)
+            for (const n of names) if (!existing.specialists.includes(n)) existing.specialists.push(n)
             if (isBetterCandidate(item, existing.winner)) {
                 existing.winner = item
             }
@@ -180,15 +183,29 @@ export function dedupeCatalog(rawItems: any[]): {
     const items = groupOrder.map((canonical) => {
         const group = groups.get(canonical)!
         const aliasKeys = group.keys.filter((k) => k !== group.winner.key)
+        const winnerName = String(group.winner?.specialist || '').trim()
+        const specialists = winnerName ? [winnerName, ...group.specialists.filter((n) => n !== winnerName)] : [...group.specialists]
         return {
             item: group.winner,
             copies: group.keys.length,
-            aliasKeys
+            aliasKeys,
+            specialists
         }
     })
 
     const duplicatesRemoved = Math.max(0, rawItems.length - items.length)
     return { items, duplicatesRemoved }
+}
+
+export function specialistNamesOf(item: any): string[] {
+    const names: string[] = []
+    const add = (value: unknown) => {
+        const n = typeof value === 'string' ? value.trim() : ''
+        if (n && !names.includes(n)) names.push(n)
+    }
+    add(item?.specialist)
+    if (Array.isArray(item?.specialists)) for (const s of item.specialists) add(s)
+    return names
 }
 
 export function matchesCatalogQuery(item: QueryCatalogItem, query: string): boolean {
@@ -197,7 +214,18 @@ export function matchesCatalogQuery(item: QueryCatalogItem, query: string): bool
     const terms = trimmed.split(/\s+/).filter(Boolean)
     if (!terms.length) return true
     const cols = Array.isArray(item.columns) ? item.columns.map((c) => c.name).join(' ') : ''
-    const haystack = [item.title, item.name, item.purpose, item.displayName, item.specialist, cols].filter(Boolean).join(' ').toLowerCase()
+    const haystack = [
+        item.title,
+        item.name,
+        item.purpose,
+        item.displayName,
+        item.specialist,
+        ...(Array.isArray(item.specialists) ? item.specialists : []),
+        cols
+    ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
     return terms.every((term) => haystack.includes(term))
 }
 
@@ -276,7 +304,7 @@ export async function listHarnessQueries(
     })
     const { items: deduped, duplicatesRemoved } = dedupeCatalog(annotatedCatalog)
 
-    const allItems: QueryCatalogItem[] = deduped.map(({ item, copies, aliasKeys }) => {
+    const allItems: QueryCatalogItem[] = deduped.map(({ item, copies, aliasKeys, specialists }) => {
         const cols = namedColumns(item)
         const ready = cols.length > 0
         const title = humanizeQueryTitle(item)
@@ -287,6 +315,7 @@ export async function listHarnessQueries(
             ...(item.displayName ? { displayName: String(item.displayName) } : {}),
             purpose: String(item.purpose || item.name || ''),
             specialist: String(item.specialist || ''),
+            specialists,
             version: item.version != null ? String(item.version) : '1',
             hash: typeof item.hash === 'string' ? item.hash : '',
             ...(item.bindingHash ? { bindingHash: String(item.bindingHash) } : {}),

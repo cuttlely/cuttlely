@@ -271,4 +271,38 @@ describe('queryCatalog', () => {
         await expect(listHarnessQueries('ok', 'ws-1', { q: ['a'] })).rejects.toMatchObject({ status: 422 })
         await expect(listHarnessQueries('ok', 'ws-1', { readyOnly: 'maybe' })).rejects.toMatchObject({ status: 422 })
     })
+    it('searches by a non-winning aliased specialist after deduplication', async () => {
+        const rawCatalog = [
+            makeCatalogItem({
+                key: 'sales_west:0:pq_orders',
+                specialist: 'sales_west',
+                name: 'pq_orders',
+                purpose: 'Orders list',
+                hash: 'h_orders',
+                version: '2'
+            }),
+            makeCatalogItem({
+                key: 'billing_east:0:pq_orders',
+                specialist: 'billing_east',
+                name: 'pq_orders',
+                purpose: 'Orders list',
+                hash: 'h_orders',
+                version: '1'
+            })
+        ]
+        mockGetHarness.mockResolvedValue({ name: 'team-harness', workspaceId: 'ws-1' })
+        mockRuntime.mockResolvedValue({ DashFlowError: MockDashFlowError, catalogAsync: jest.fn(async () => rawCatalog) })
+
+        const all = await listHarnessQueries('team-harness', 'ws-1')
+        expect(all.queries).toHaveLength(1)
+        expect(all.queries[0].specialist).toBe('sales_west')
+        expect(all.queries[0].specialists).toEqual(['sales_west', 'billing_east'])
+
+        const byAlias = await listHarnessQueries('team-harness', 'ws-1', { q: 'billing_east' })
+        expect(byAlias.queries.map((item) => item.key)).toEqual(['sales_west:0:pq_orders'])
+        const byWinner = await listHarnessQueries('team-harness', 'ws-1', { q: 'sales_west orders' })
+        expect(byWinner.queries).toHaveLength(1)
+        const none = await listHarnessQueries('team-harness', 'ws-1', { q: 'unknown_team' })
+        expect(none.queries).toHaveLength(0)
+    })
 })

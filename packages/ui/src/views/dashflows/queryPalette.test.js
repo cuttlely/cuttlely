@@ -306,3 +306,33 @@ describe('findCatalogQueryByKey', () => {
         expect(findCatalogQueryByKey(catalog, '')).toBeNull()
     })
 })
+
+describe('deduplicated specialist search', () => {
+    it('keeps every contributing specialist and matches a search for a non-winning aliased specialist', () => {
+        const { items } = dedupeQueries([
+            {
+                key: 'sales_west:0:pq_orders',
+                specialist: 'sales_west',
+                name: 'pq_orders',
+                hash: 'h1',
+                version: '2',
+                columns: [{ name: 'c', type: 'text' }]
+            },
+            {
+                key: 'billing_east:0:pq_orders',
+                specialist: 'billing_east',
+                name: 'pq_orders',
+                hash: 'h1',
+                version: '1',
+                columns: [{ name: 'c', type: 'text' }]
+            },
+            { key: 'support_north:0:pq_orders', specialist: 'support_north', name: 'pq_orders', hash: 'h1', version: '1', columns: [] }
+        ])
+        expect(items).toHaveLength(1)
+        expect(items[0].key).toBe('sales_west:0:pq_orders')
+        expect(items[0].specialists).toEqual(['sales_west', 'billing_east', 'support_north'])
+        expect(matchesQuery(items[0], 'billing_east')).toBe(true)
+        expect(matchesQuery(items[0], 'support_north orders')).toBe(true)
+        expect(matchesQuery(items[0], 'unknown_team')).toBe(false)
+    })
+})
