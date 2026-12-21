@@ -655,7 +655,8 @@
     margin-top: 12px;
 }
 .vs .vs-reading .df-trend svg {
-    max-height: 132px;
+    height: auto;
+    max-height: 240px;
 }
 .vs .vs-reading .df-observed {
     margin-top: auto;
@@ -682,6 +683,11 @@
 .vs .vs-reading .df-card-top > span {
     color: var(--df-accent);
     font-size: 11px;
+}
+/* Reading view and the narrow stacked layout: donut legends show every slice; the page scrolls instead. */
+.vs :is(.vs-reading, .vs-stack) .df-chart-legend {
+    max-height: none;
+    overflow: visible;
 }
 .vs .vs-library section > div > div:hover button[draggable] {
     border-color: var(--df-accent);

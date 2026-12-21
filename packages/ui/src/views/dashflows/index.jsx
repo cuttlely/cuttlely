@@ -239,7 +239,13 @@ export function DashboardCard({ data }) {
                 ) : ['pivot', 'stacked'].includes(card.kind) ? (
                     <GroupedChart card={card} rows={rows} snapshot={snapshot} inspect={(index) => inspect(card, snapshot, index)} />
                 ) : (
-                    <Chart card={card} rows={rows} snapshot={snapshot} inspect={(index) => inspect(card, snapshot, index)} />
+                    <Chart
+                        card={card}
+                        rows={rows}
+                        snapshot={snapshot}
+                        inspect={(index) => inspect(card, snapshot, index)}
+                        tallTrend={!!data.readingView}
+                    />
                 )}
                 {edit && card.review && (
                     <Button className='nodrag' onClick={() => edit(data.card)}>

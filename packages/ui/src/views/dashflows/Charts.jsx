@@ -25,7 +25,7 @@ export function chartOrderedRows(card, rows) {
     }
     return ordered
 }
-export default function Chart({ card, rows, snapshot, inspect }) {
+export default function Chart({ card, rows, snapshot, inspect, tallTrend = false }) {
     if (card.kind === 'scatter') return <ScatterPlot card={card} rows={rows} snapshot={snapshot} inspect={inspect} />
     const ordered = chartOrderedRows(card, rows)
     const numeric = ordered.filter(({ row }) => row[card.valueField] != null)
@@ -35,18 +35,25 @@ export default function Chart({ card, rows, snapshot, inspect }) {
     if (card.kind === 'trend') {
         const low = Math.min(0, ...values),
             high = Math.max(1, ...values)
+        const tall = tallTrend
+        const vbH = tall ? 240 : 155
+        const yTop = tall ? 24 : 25
+        const yBottom = tall ? 216 : 130
+        const ySpan = yBottom - yTop
         const point = (item, i) =>
-            `${20 + (i / Math.max(1, ordered.length - 1)) * 280},${130 - ((Number(item.row[card.valueField]) - low) / (high - low)) * 105}`
+            `${20 + (i / Math.max(1, ordered.length - 1)) * 280},${
+                yBottom - ((Number(item.row[card.valueField]) - low) / (high - low)) * ySpan
+            }`
         return (
             <div className='nodrag df-trend'>
-                <svg viewBox='0 0 320 155' role='group' aria-label={card.title}>
-                    {[25, 77, 130].map((y) => (
+                <svg viewBox={'0 0 320 ' + vbH} role='group' aria-label={card.title}>
+                    {(tall ? [24, 120, 216] : [25, 77, 130]).map((y) => (
                         <line key={y} x1='20' x2='300' y1={y} y2={y} stroke='#d8e1d3' strokeDasharray='4 5' />
                     ))}
                     {card.view === 'area' &&
                         ordered.slice(1).map((entry, i) => {
                             if (entry.row[card.valueField] == null || ordered[i].row[card.valueField] == null) return null
-                            const base = 130 + (low / (high - low)) * 105
+                            const base = yBottom + (low / (high - low)) * ySpan
                             const a = point(ordered[i], i),
                                 b = point(entry, i + 1)
                             return (
@@ -247,5 +254,6 @@ Chart.propTypes = {
     card: PropTypes.object.isRequired,
     rows: PropTypes.array.isRequired,
     snapshot: PropTypes.object,
-    inspect: PropTypes.func.isRequired
+    inspect: PropTypes.func.isRequired,
+    tallTrend: PropTypes.bool
 }
