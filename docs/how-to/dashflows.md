@@ -232,6 +232,12 @@ The supported functions are SUM, COUNT, MIN, MAX and MEDIAN. The calculation pre
 
 A card can nominate a flat output field for a dashboard-wide filter. Cards using that field respond to the selection. Scope filters on published dashboards operate on the stored rows. The refresh time and any source-supplied observation dates appear separately. The evidence view preserves precise amounts, and cards use compact currency.
 
+### Summary-to-detail card drill-down
+
+A `table`, `bar`, `donut`, `trend` or `stacked` card can set an optional presentation-only `drilldown` object pointing `cardId` to a `table` card on the same dashboard. Selecting a summary row, bar or slice opens the evidence panel with the matching stored rows from that detail table — without running a new query or adding a source request.
+
+`drilldown` supports optional `matchField`, `detailField`, `columns` (1–12), `label`, `dateBuckets` (`asOf` + day-offset `buckets` including an optional `missing: true` bucket), `valueMap` (summary value to detail value), and `where` (up to 4 `field`/`in` conditions). Updating `drilldown` preserves the saved snapshot. Display-mode public links and audience-restricted publications omit `drilldown`.
+
 ## Teams, personal drafts and portable layouts
 
 Dashflows adds team permissions for viewing, design, publishing, CSV export and public sharing. Existing dashboard viewers and editors retain the corresponding access through their existing chatflow grants. Grant CSV export explicitly. Choose **Personal** at creation for an owner-only draft, or use **Make personal copy**. An owner with publishing access can publish a frozen copy of their own harness dashboard. File dashboards remain private. The creator remains the owner after another designer edits a team dashboard.

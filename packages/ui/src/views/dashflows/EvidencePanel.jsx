@@ -5,6 +5,7 @@ import { measureInputRows } from './cachedViews'
 import AccountReport, { accountIdentity } from './AccountReport'
 import AccountBrief from './AccountBrief'
 import SourceTable from './SourceTable'
+import { resolveDrilldown } from './drilldown'
 import {
     collectAccountTabs,
     withUnits,
@@ -41,13 +42,32 @@ RecordValue.propTypes = {
     }).isRequired
 }
 
-export default function EvidencePanel({ evidence, harness, canRun, publicToken, dashboard, onClose }) {
+export default function EvidencePanel({ evidence, harness, canRun, publicToken, dashboard, definition, detailSnapshots, onClose }) {
     const { snapshot: stored } = evidence
     const card = useMemo(() => withUnits(evidence.card, stored), [evidence.card, stored])
     const report = useMemo(() => reportTable(card, stored), [card, stored])
     const snapshot = report ? { ...stored, rows: report.rows } : stored
     const initial = evidence.row === undefined ? null : snapshot.rows[evidence.row]
-    const [selected, setSelected] = useState(initial && typeof initial === 'object' ? initial : null)
+    const effectiveDefinition = definition || dashboard?.definition
+    const drilldown = useMemo(
+        () =>
+            card.drilldown && Number.isInteger(evidence.row)
+                ? resolveDrilldown({
+                      card,
+                      summaryRow: initial,
+                      definition: effectiveDefinition,
+                      detailSnapshots
+                  })
+                : null,
+        [card, evidence.row, initial, effectiveDefinition, detailSnapshots]
+    )
+    const drilldownActive = Boolean(drilldown && !drilldown.unavailable)
+    const drilldownUnavailable = Boolean(drilldown?.unavailable)
+    const drilldownDetailCard = useMemo(
+        () => (drilldownActive ? withUnits(drilldown.detailCard, drilldown.detailSnapshot) : null),
+        [drilldownActive, drilldown]
+    )
+    const [selected, setSelected] = useState(() => (drilldownActive ? null : initial && typeof initial === 'object' ? initial : null))
     const [activeTab, setActiveTab] = useState('details')
     const [search, setSearch] = useState('')
     const [risk, setRisk] = useState('All risks')
@@ -92,8 +112,9 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                   paged: false
               }
             : details
-    const risks = [...new Set(records.rows.map((r) => r.risk_radar || r.recorded_risk).filter(Boolean))]
-    const visible = records.rows.filter(
+    const activeRows = drilldownActive ? drilldown.rows : records.rows
+    const risks = [...new Set(activeRows.map((r) => r.risk_radar || r.recorded_risk).filter(Boolean))]
+    const visible = activeRows.filter(
         (r) =>
             (risk === 'All risks' || (r.risk_radar || r.recorded_risk) === risk) &&
             Object.values(r).some(
@@ -138,7 +159,7 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                 </strong>
                 <span>Exploring does not run a query</span>
             </div>
-            {card.kind !== 'table' && (
+            {(card.kind !== 'table' || drilldownActive) && (
                 <section className='df-evidence-section'>
                     <h3>{initial ? 'Selected insight' : 'Source summary'}</h3>
                     <SourceTable
@@ -146,7 +167,9 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                         card={card}
                         detail
                         selectedColumns={
-                            card.kind === 'metric'
+                            card.kind === 'table'
+                                ? card.columns
+                                : card.kind === 'metric'
                                 ? [
                                       card.valueField,
                                       'window_start_inclusive',
@@ -172,43 +195,31 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                     />
                 </section>
             )}
-            <section className='df-evidence-section'>
-                <div className='df-evidence-section-heading'>
-                    <h3>
-                        {card.aggregateSql
-                            ? 'Rows behind this measure'
-                            : pointSelected
-                            ? 'Selected source record'
-                            : generic
-                            ? 'Source records'
-                            : 'Accounts & opportunities'}
-                    </h3>
-                    <span>{records.rows.length} available here</span>
-                </div>
-                {report && !records.rows.length ? (
-                    <p>No rows in this report.</p>
-                ) : records.rows.length ? (
-                    <>
+            {drilldownActive ? (
+                <section className='df-evidence-section'>
+                    <div className='df-evidence-section-heading'>
+                        <h3>{drilldown.label}</h3>
+                        <span>
+                            {drilldown.rows.length} {drilldown.rows.length === 1 ? 'account' : 'accounts'}
+                        </span>
+                    </div>
+                    {drilldown.partial && (
                         <p className='df-coverage'>
-                            {records.total != null
-                                ? `${records.rows.length} of ${formatValue(records.total)} source records in this scope.`
-                                : `${records.rows.length} stored source records.`}{' '}
-                            {records.paged ||
-                            (!report && records.available > 100) ||
-                            (records.total != null && Number(records.total) > records.rows.length)
-                                ? 'This is a limited selection, not the full population. Totals above cover the source-defined cohort.'
-                                : report && !pointSelected
-                                ? 'Search and sort across all stored report rows.'
-                                : 'All available records from this source snapshot are shown.'}
+                            This list comes from a partial stored selection ({formatValue(drilldown.partial.shown)} of{' '}
+                            {formatValue(drilldown.partial.total)}).
                         </p>
-                        <div className='df-evidence-filters'>
-                            <TextField
-                                size='small'
-                                label={generic ? 'Find a record' : 'Find account or opportunity'}
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                            />
-                            {(!report || risks.length > 0) && (
+                    )}
+                    {drilldown.rows.length === 0 ? (
+                        <p>No accounts match &quot;{drilldown.matchValue}&quot; in this snapshot.</p>
+                    ) : (
+                        <>
+                            <div className='df-evidence-filters'>
+                                <TextField
+                                    size='small'
+                                    label='Find account or opportunity'
+                                    value={search}
+                                    onChange={(e) => setSearch(e.target.value)}
+                                />
                                 <TextField select size='small' label='Recorded risk' value={risk} onChange={(e) => setRisk(e.target.value)}>
                                     {['All risks', ...risks].map((v) => (
                                         <MenuItem key={v} value={v}>
@@ -216,37 +227,111 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                                         </MenuItem>
                                     ))}
                                 </TextField>
-                            )}
-                            <span>{visible.length} matching records</span>
+                                <span>{visible.length} matching records</span>
+                            </div>
+                            <SourceTable
+                                card={drilldownDetailCard}
+                                selectedColumns={drilldown.columns}
+                                detail
+                                selectAnyRow
+                                rows={visible}
+                                paginate
+                                pageSize={100}
+                                pageSizeOptions={[25, 50, 100, 250]}
+                                allowName
+                                onAccount={setSelected}
+                            />
+                            {!visible.length && <p>No records match these filters.</p>}
+                        </>
+                    )}
+                </section>
+            ) : (
+                <>
+                    {drilldownUnavailable && <Alert severity='info'>The drill-down detail card is not available in this snapshot.</Alert>}
+                    <section className='df-evidence-section'>
+                        <div className='df-evidence-section-heading'>
+                            <h3>
+                                {card.aggregateSql
+                                    ? 'Rows behind this measure'
+                                    : pointSelected
+                                    ? 'Selected source record'
+                                    : generic
+                                    ? 'Source records'
+                                    : 'Accounts & opportunities'}
+                            </h3>
+                            <span>{records.rows.length} available here</span>
                         </div>
-                        <SourceTable
-                            card={card}
-                            detail
-                            selectAnyRow
-                            rows={visible}
-                            paginate
-                            pageSize={100}
-                            allowName={!!report}
-                            onAccount={setSelected}
-                        />
-                        {!visible.length && <p>No records match these filters.</p>}
-                    </>
-                ) : card.aggregateSql ? (
-                    <Alert severity='info'>
-                        {missingGroup
-                            ? 'This snapshot predates grouped drilldowns. Refresh the draft to inspect this group.'
-                            : 'No source rows in this group.'}
-                    </Alert>
-                ) : (
-                    <Alert severity='info'>
-                        This source provides summary measures, not individual account records. Its available source rows are shown above; no
-                        account list has been inferred from the totals.
-                    </Alert>
-                )}
-            </section>
+                        {report && !records.rows.length ? (
+                            <p>No rows in this report.</p>
+                        ) : records.rows.length ? (
+                            <>
+                                <p className='df-coverage'>
+                                    {records.total != null
+                                        ? `${records.rows.length} of ${formatValue(records.total)} source records in this scope.`
+                                        : `${records.rows.length} stored source records.`}{' '}
+                                    {records.paged ||
+                                    (!report && records.available > 100) ||
+                                    (records.total != null && Number(records.total) > records.rows.length)
+                                        ? 'This is a limited selection, not the full population. Totals above cover the source-defined cohort.'
+                                        : report && !pointSelected
+                                        ? 'Search and sort across all stored report rows.'
+                                        : 'All available records from this source snapshot are shown.'}
+                                </p>
+                                <div className='df-evidence-filters'>
+                                    <TextField
+                                        size='small'
+                                        label={generic ? 'Find a record' : 'Find account or opportunity'}
+                                        value={search}
+                                        onChange={(e) => setSearch(e.target.value)}
+                                    />
+                                    {(!report || risks.length > 0) && (
+                                        <TextField
+                                            select
+                                            size='small'
+                                            label='Recorded risk'
+                                            value={risk}
+                                            onChange={(e) => setRisk(e.target.value)}
+                                        >
+                                            {['All risks', ...risks].map((v) => (
+                                                <MenuItem key={v} value={v}>
+                                                    {v}
+                                                </MenuItem>
+                                            ))}
+                                        </TextField>
+                                    )}
+                                    <span>{visible.length} matching records</span>
+                                </div>
+                                <SourceTable
+                                    card={card}
+                                    detail
+                                    selectAnyRow
+                                    rows={visible}
+                                    paginate
+                                    pageSize={100}
+                                    allowName={!!report}
+                                    onAccount={setSelected}
+                                />
+                                {!visible.length && <p>No records match these filters.</p>}
+                            </>
+                        ) : card.aggregateSql ? (
+                            <Alert severity='info'>
+                                {missingGroup
+                                    ? 'This snapshot predates grouped drilldowns. Refresh the draft to inspect this group.'
+                                    : 'No source rows in this group.'}
+                            </Alert>
+                        ) : (
+                            <Alert severity='info'>
+                                This source provides summary measures, not individual account records. Its available source rows are shown
+                                above; no account list has been inferred from the totals.
+                            </Alert>
+                        )}
+                    </section>
+                </>
+            )}
             {selected &&
                 (() => {
-                    const detailModel = selectedRecordFields(selected, card)
+                    const selectedCard = drilldownActive ? drilldownDetailCard : card
+                    const detailModel = selectedRecordFields(selected, selectedCard)
                     const hasAccountForBrief = Boolean(
                         accountIdentity(selected) || (typeof selected.account_name === 'string' && selected.account_name.trim())
                     )
@@ -376,12 +461,14 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                                                 key={'brief-' + (selected.account_id || selected.account_name)}
                                                 selected={selected}
                                                 rows={
-                                                    pointSelected && (report || details.rows.includes(initial))
+                                                    drilldownActive
+                                                        ? drilldown.rows
+                                                        : pointSelected && (report || details.rows.includes(initial))
                                                         ? details.rows
                                                         : records.rows
                                                 }
-                                                fetchedAt={snapshot.fetchedAt}
-                                                title={card.title}
+                                                fetchedAt={drilldownActive ? drilldown.detailSnapshot.fetchedAt : snapshot.fetchedAt}
+                                                title={selectedCard.title}
                                             />
                                         )}
                                         {(selected.account_id || selected.opportunity_id) && (
@@ -470,5 +557,7 @@ EvidencePanel.propTypes = {
         definition: PropTypes.object,
         snapshot: PropTypes.object
     }),
+    definition: PropTypes.object,
+    detailSnapshots: PropTypes.object,
     onClose: PropTypes.func.isRequired
 }

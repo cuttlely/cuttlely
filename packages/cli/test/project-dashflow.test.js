@@ -272,3 +272,39 @@ test('briefStyle, grain, and priorityColumns validate against CLI schema and val
     badPriority.cards[0].priorityColumns = ['missing_col']
     assert.ok(validate(badPriority).some((issue) => issue.path.endsWith('.priorityColumns')))
 })
+
+test('drilldown validates against CLI schema and validator', async () => {
+    const diskSchema = JSON.parse(await readFile(new URL('../schemas/dashflow.schema.json', import.meta.url), 'utf8'))
+    assert.deepEqual(diskSchema, schema)
+    const def = structuredClone(definition)
+    def.cards.push({
+        ...structuredClone(def.cards[0]),
+        id: 'detail-table',
+        kind: 'table',
+        title: 'All Accounts',
+        columns: ['region', 'amount'],
+        valueField: '',
+        labelField: '',
+        x: 600,
+        y: 0
+    })
+    def.cards[2].drilldown = {
+        cardId: 'detail-table',
+        matchField: 'region',
+        detailField: 'region',
+        columns: ['region', 'amount'],
+        label: 'Accounts',
+        where: [{ field: 'region', in: ['EMEA', 'AMER'] }]
+    }
+    assert.deepEqual(validate(def), [])
+
+    // Reject unknown key inside drilldown
+    const withUnknown = structuredClone(def)
+    withUnknown.cards[2].drilldown.unexpectedKey = true
+    assert.ok(validate(withUnknown).length > 0)
+
+    // Reject non-table target card
+    const badTarget = structuredClone(def)
+    badTarget.cards[2].drilldown.cardId = def.cards[0].id
+    assert.ok(validate(badTarget).some((issue) => issue.path.endsWith('.drilldown.cardId')))
+})

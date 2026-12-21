@@ -75,7 +75,9 @@ export function readerPublication(publication, userId) {
     const reader = definition.audience.readers.find((r) => r.userId === userId)
     if (!reader || !scopeReady(definition, snapshot)) return null
     const { audience, ...layout } = definition
-    if (audience.field === undefined) return { ...publication, publicToken: null, definition: layout }
+    const withoutDrilldown = ({ drilldown: _drilldown, ...card }) => card
+    if (audience.field === undefined)
+        return { ...publication, publicToken: null, definition: { ...layout, cards: layout.cards.map(withoutDrilldown) } }
     const allowed = new Set(reader.values)
     // Project only bound display fields. A sibling row's hidden fields, opaque source packets,
     // filter values, query parameters and the grants of other readers never cross this boundary.
@@ -101,7 +103,7 @@ export function readerPublication(publication, userId) {
         id: publication.id,
         publishedAt: publication.publishedAt,
         publicToken: null,
-        definition: { ...layout, cards: layout.cards.map((card) => ({ ...card, params: {} })) },
+        definition: { ...layout, cards: layout.cards.map((card) => ({ ...withoutDrilldown(card), params: {} })) },
         snapshot: { id: snapshot.id, refreshedAt: snapshot.refreshedAt, cards }
     }
 }

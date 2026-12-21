@@ -36,6 +36,115 @@ const fail = (message, status) => {
 const object = (v) => v && typeof v === 'object' && !Array.isArray(v)
 const text = (v, max = 160) => typeof v === 'string' && v.trim() && v.length <= max
 const safeField = (v) => text(v) && !['__proto__', 'constructor', 'prototype'].includes(v)
+const drilldownKeys = new Set(['cardId', 'matchField', 'detailField', 'columns', 'label', 'dateBuckets', 'valueMap', 'where'])
+const drilldownKinds = new Set(['table', 'bar', 'donut', 'trend', 'stacked'])
+const dateBucketKeys = new Set(['asOf', 'buckets'])
+const bucketKeys = new Set(['value', 'minDays', 'maxDays', 'missing'])
+const whereKeys = new Set(['field', 'in'])
+const forbiddenKeys = new Set(['__proto__', 'constructor', 'prototype'])
+function validCalendarDate(value) {
+    return (
+        typeof value === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+        Number.isFinite(Date.parse(value)) &&
+        new Date(value).toISOString().slice(0, 10) === value
+    )
+}
+function validateDrilldown(card, cardById) {
+    const d = card.drilldown
+    if (d === undefined) return undefined
+    if (!object(d) || Object.keys(d).some((key) => !drilldownKeys.has(key))) fail('Check the drill-down settings.')
+    if (!drilldownKinds.has(card.kind)) fail('Drill-down is supported on table, bar, donut, trend and stacked cards.')
+    if (!text(d.cardId, 80) || d.cardId === card.id || !cardById.has(d.cardId))
+        fail('Drill-down must point to another card on this dashboard.')
+    if (cardById.get(d.cardId) !== 'table') fail('Drill-down detail must be a table card.')
+    const out = { cardId: d.cardId }
+    if (d.matchField !== undefined) {
+        if (!safeField(d.matchField)) fail('Check the drill-down settings.')
+        out.matchField = d.matchField
+    }
+    if (d.detailField !== undefined) {
+        if (!safeField(d.detailField)) fail('Check the drill-down settings.')
+        out.detailField = d.detailField
+    }
+    if (d.columns !== undefined) {
+        if (!Array.isArray(d.columns) || d.columns.length < 1 || d.columns.length > 12 || d.columns.some((col) => !safeField(col)))
+            fail('Check the drill-down settings.')
+        out.columns = [...d.columns]
+    }
+    if (d.label !== undefined) {
+        if (!text(d.label, 60)) fail('Check the drill-down settings.')
+        out.label = d.label.trim()
+    }
+    if (d.dateBuckets !== undefined) {
+        const db = d.dateBuckets
+        if (
+            !object(db) ||
+            Object.keys(db).some((key) => !dateBucketKeys.has(key)) ||
+            !validCalendarDate(db.asOf) ||
+            !Array.isArray(db.buckets) ||
+            db.buckets.length < 1 ||
+            db.buckets.length > 20
+        )
+            fail('Check the drill-down settings.')
+        const seenValues = new Set()
+        let missingCount = 0
+        const buckets = db.buckets.map((b) => {
+            if (!object(b) || Object.keys(b).some((key) => !bucketKeys.has(key)) || !text(b.value, 80) || seenValues.has(b.value))
+                fail('Check the drill-down settings.')
+            seenValues.add(b.value)
+            if (b.missing !== undefined && typeof b.missing !== 'boolean') fail('Check the drill-down settings.')
+            const hasMin = b.minDays !== undefined
+            const hasMax = b.maxDays !== undefined
+            if (hasMin && (!Number.isInteger(b.minDays) || b.minDays < -36500 || b.minDays > 36500)) fail('Check the drill-down settings.')
+            if (hasMax && (!Number.isInteger(b.maxDays) || b.maxDays < -36500 || b.maxDays > 36500)) fail('Check the drill-down settings.')
+            if (hasMin && hasMax && b.minDays > b.maxDays) fail('Check the drill-down settings.')
+            if (b.missing === true) {
+                if (hasMin || hasMax) fail('Check the drill-down settings.')
+                missingCount += 1
+                if (missingCount > 1) fail('Check the drill-down settings.')
+            } else if (!hasMin && !hasMax) {
+                fail('Check the drill-down settings.')
+            }
+            return {
+                value: b.value,
+                ...(hasMin ? { minDays: b.minDays } : {}),
+                ...(hasMax ? { maxDays: b.maxDays } : {}),
+                ...(b.missing !== undefined ? { missing: b.missing } : {})
+            }
+        })
+        out.dateBuckets = { asOf: db.asOf, buckets }
+    }
+    if (d.valueMap !== undefined) {
+        if (!object(d.valueMap)) fail('Check the drill-down settings.')
+        const keys = Object.keys(d.valueMap)
+        if (keys.length > 50) fail('Check the drill-down settings.')
+        const mapped = {}
+        for (const k of keys) {
+            const v = d.valueMap[k]
+            if (forbiddenKeys.has(k) || !text(k, 200) || !text(v, 200)) fail('Check the drill-down settings.')
+            mapped[k] = v
+        }
+        out.valueMap = mapped
+    }
+    if (d.where !== undefined) {
+        if (!Array.isArray(d.where) || d.where.length < 1 || d.where.length > 4) fail('Check the drill-down settings.')
+        out.where = d.where.map((cond) => {
+            if (
+                !object(cond) ||
+                Object.keys(cond).some((key) => !whereKeys.has(key)) ||
+                !safeField(cond.field) ||
+                !Array.isArray(cond.in) ||
+                cond.in.length < 1 ||
+                cond.in.length > 20 ||
+                cond.in.some((v) => !(text(v, 200) || (typeof v === 'number' && Number.isFinite(v)) || typeof v === 'boolean'))
+            )
+                fail('Check the drill-down settings.')
+            return { field: cond.field, in: [...cond.in] }
+        })
+    }
+    return out
+}
 // Presentation only. Never accept executable formatting expressions, arbitrary templates or provider options.
 const formatKeys = new Set(['type', 'currency', 'scale', 'decimals', 'accounting', 'dateStyle'])
 function displaySettings(card) {
@@ -428,6 +537,11 @@ export function validateDefinition(value) {
             x: c.x,
             y: c.y
         }
+    })
+    const cardById = new Map(cards.map((c) => [c.id, c.kind]))
+    value.cards.forEach((rawCard, index) => {
+        const drilldown = validateDrilldown(rawCard, cardById)
+        if (drilldown) cards[index].drilldown = drilldown
     })
     if (value.accent !== undefined && (typeof value.accent !== 'string' || !/^#[\da-f]{6}$/i.test(value.accent)))
         fail('Choose a six-digit accent color.')

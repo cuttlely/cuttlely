@@ -826,6 +826,150 @@
                                 "pattern": "^[0-9a-f]{64}$",
                                 "description": "Statement hash from the tested destination source."
                             },
+                            "drilldown": {
+                                "type": "object",
+                                "properties": {
+                                    "cardId": {
+                                        "type": "string",
+                                        "pattern": "\\S",
+                                        "maxLength": 80
+                                    },
+                                    "matchField": {
+                                        "type": "string",
+                                        "pattern": "\\S",
+                                        "maxLength": 160,
+                                        "not": {
+                                            "enum": ["__proto__", "constructor", "prototype"]
+                                        }
+                                    },
+                                    "detailField": {
+                                        "type": "string",
+                                        "pattern": "\\S",
+                                        "maxLength": 160,
+                                        "not": {
+                                            "enum": ["__proto__", "constructor", "prototype"]
+                                        }
+                                    },
+                                    "columns": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 160,
+                                            "not": {
+                                                "enum": ["__proto__", "constructor", "prototype"]
+                                            }
+                                        },
+                                        "minItems": 1,
+                                        "maxItems": 12
+                                    },
+                                    "label": {
+                                        "type": "string",
+                                        "pattern": "\\S",
+                                        "maxLength": 60
+                                    },
+                                    "dateBuckets": {
+                                        "type": "object",
+                                        "properties": {
+                                            "asOf": {
+                                                "type": "string",
+                                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                                            },
+                                            "buckets": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "value": {
+                                                            "type": "string",
+                                                            "pattern": "\\S",
+                                                            "maxLength": 80
+                                                        },
+                                                        "minDays": {
+                                                            "type": "integer",
+                                                            "minimum": -36500,
+                                                            "maximum": 36500
+                                                        },
+                                                        "maxDays": {
+                                                            "type": "integer",
+                                                            "minimum": -36500,
+                                                            "maximum": 36500
+                                                        },
+                                                        "missing": {
+                                                            "type": "boolean"
+                                                        }
+                                                    },
+                                                    "required": ["value"],
+                                                    "additionalProperties": false
+                                                },
+                                                "minItems": 1,
+                                                "maxItems": 20
+                                            }
+                                        },
+                                        "required": ["asOf", "buckets"],
+                                        "additionalProperties": false
+                                    },
+                                    "valueMap": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 200,
+                                            "not": {
+                                                "enum": ["__proto__", "constructor", "prototype"]
+                                            }
+                                        },
+                                        "maxProperties": 50,
+                                        "additionalProperties": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 200
+                                        }
+                                    },
+                                    "where": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "field": {
+                                                    "type": "string",
+                                                    "pattern": "\\S",
+                                                    "maxLength": 160,
+                                                    "not": {
+                                                        "enum": ["__proto__", "constructor", "prototype"]
+                                                    }
+                                                },
+                                                "in": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "anyOf": [
+                                                            {
+                                                                "type": "string",
+                                                                "pattern": "\\S",
+                                                                "maxLength": 200
+                                                            },
+                                                            {
+                                                                "type": "number"
+                                                            },
+                                                            {
+                                                                "type": "boolean"
+                                                            }
+                                                        ]
+                                                    },
+                                                    "minItems": 1,
+                                                    "maxItems": 20
+                                                }
+                                            },
+                                            "required": ["field", "in"],
+                                            "additionalProperties": false
+                                        },
+                                        "minItems": 1,
+                                        "maxItems": 4
+                                    }
+                                },
+                                "required": ["cardId"],
+                                "additionalProperties": false
+                            },
                             "sort": {
                                 "enum": ["source", "value-desc", "value-asc"]
                             },

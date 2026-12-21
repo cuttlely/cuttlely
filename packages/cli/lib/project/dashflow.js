@@ -87,7 +87,42 @@ const display = object(
 )
 const measure =
     /^SELECT\s+(?:(\w+)\s*,\s*)?(SUM|COUNT|MIN|MAX|MEDIAN)\s*\(\s*(\*|\w+)\s*\)\s+AS\s+(\w+)\s+FROM\s+source(?:\s+GROUP\s+BY\s+(\w+))?\s*;?$/i
+const drilldownBucket = object(
+    {
+        value: text(80),
+        minDays: integer(-36500, 36500),
+        maxDays: integer(-36500, 36500),
+        missing: { type: 'boolean' }
+    },
+    ['value']
+)
+const drilldownWhere = object(
+    {
+        field,
+        in: list({ anyOf: [text(200), { type: 'number' }, { type: 'boolean' }] }, 20, 1)
+    },
+    ['field', 'in']
+)
+const drilldown = object(
+    {
+        cardId: id,
+        matchField: field,
+        detailField: field,
+        columns: list(field, 12, 1),
+        label: text(60),
+        dateBuckets: object({ asOf: date, buckets: list(drilldownBucket, 20, 1) }, ['asOf', 'buckets']),
+        valueMap: {
+            type: 'object',
+            propertyNames: { ...text(200), not: choice('__proto__', 'constructor', 'prototype') },
+            maxProperties: 50,
+            additionalProperties: text(200)
+        },
+        where: list(drilldownWhere, 4, 1)
+    },
+    ['cardId']
+)
 const more = {
+    drilldown,
     sort: choice('source', 'value-desc', 'value-asc'),
     unitHint: choice('currency', 'percent', 'number', 'integer'),
     formats: { type: 'object', propertyNames: field, maxProperties: 12, additionalProperties: display },
@@ -257,6 +292,31 @@ function checkOptions(card, at) {
         if (card[key]?.split('.').some((part) => part.length > 160 || field.not.enum.includes(part))) at(key, 'Choose a safe column path.')
     }
     if (card.due && !validDate(card.due)) at('due', 'Choose a real date.')
+    if (card.drilldown) {
+        if (!['table', 'bar', 'donut', 'trend', 'stacked'].includes(card.kind))
+            at('drilldown', 'Drill-down is supported on table, bar, donut, trend and stacked cards.')
+        if (card.drilldown.dateBuckets) {
+            const db = card.drilldown.dateBuckets
+            if (!validDate(db.asOf)) at('drilldown.dateBuckets.asOf', 'Choose a real date.')
+            const seen = new Set()
+            let missingCount = 0
+            db.buckets.forEach((b, idx) => {
+                if (seen.has(b.value)) at('drilldown.dateBuckets.buckets[' + idx + '].value', 'Bucket values must be unique.')
+                seen.add(b.value)
+                const hasMin = b.minDays !== undefined
+                const hasMax = b.maxDays !== undefined
+                if (hasMin && hasMax && b.minDays > b.maxDays)
+                    at('drilldown.dateBuckets.buckets[' + idx + ']', 'minDays must be less than or equal to maxDays.')
+                if (b.missing === true) {
+                    if (hasMin || hasMax) at('drilldown.dateBuckets.buckets[' + idx + ']', 'Missing bucket cannot set day bounds.')
+                    missingCount += 1
+                    if (missingCount > 1) at('drilldown.dateBuckets.buckets[' + idx + ']', 'At most one missing bucket is allowed.')
+                } else if (!hasMin && !hasMax) {
+                    at('drilldown.dateBuckets.buckets[' + idx + ']', 'Each non-missing bucket requires minDays or maxDays.')
+                }
+            })
+        }
+    }
     if (card.priorityColumns && card.columns && card.priorityColumns.some((col) => !card.columns.includes(col)))
         at('priorityColumns', 'Choose priority columns from the visible table columns.')
     for (const style of Object.values(card.formats || {}))
@@ -363,6 +423,16 @@ export function validate(value) {
                 }
             }
             if (!ok) issue('links[' + index + '].url', 'Dashboard links must be a Cuttlely dashboard path or an https:// URL.')
+        })
+    }
+    if (selected === dashboard) {
+        const cardById = new Map(doc.cards.map((card) => [card.id, card.kind]))
+        doc.cards.forEach((card, i) => {
+            if (!card.drilldown) return
+            const targetId = card.drilldown.cardId
+            const path = cardsPath + '[' + i + '].drilldown.cardId'
+            if (targetId === card.id || !cardById.has(targetId)) issue(path, 'Drill-down must point to another card on this dashboard.')
+            else if (cardById.get(targetId) !== 'table') issue(path, 'Drill-down detail must be a table card.')
         })
     }
     return issues

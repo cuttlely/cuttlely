@@ -155,3 +155,44 @@ it('keeps the destination public CSV export opt-in when applying dashboard JSON 
     // A JSON file cannot turn the opt-in on by itself.
     expect(stageDefinition({ ...design }, { ...current, allowPublicCsvExport: false }, true)).not.toHaveProperty('allowPublicCsvExport')
 })
+
+it('preserves card drilldown in portable dashboard definitions', () => {
+    const drilldown = {
+        cardId: 'detail-table',
+        matchField: 'renewal_horizon',
+        detailField: 'next_renewal',
+        columns: ['account_name', 'next_renewal'],
+        label: 'Accounts',
+        dateBuckets: {
+            asOf: '2026-12-10',
+            buckets: [
+                { value: '0-89 days', minDays: 0, maxDays: 89 },
+                { value: 'No renewal date', missing: true }
+            ]
+        },
+        valueMap: { 'No date': 'No renewal date' },
+        where: [{ field: 'tier', in: ['CRITICAL', 'HIGH'] }]
+    }
+    const exported = portableDefinition({
+        title: 'Portable drilldown',
+        theme: 'light',
+        harness: 'sample-sales',
+        cards: [
+            {
+                id: 'summary',
+                kind: 'table',
+                title: 'Summary',
+                x: 0,
+                y: 0,
+                source: 'sample:0:summary',
+                hash: 'a'.repeat(64),
+                scope: 'Summary',
+                params: {},
+                columns: ['renewal_horizon', 'cnt'],
+                drilldown
+            }
+        ]
+    })
+    expect(exported.cards[0].drilldown).toEqual(drilldown)
+    expect(portableBindings(exported)).toBeNull()
+})

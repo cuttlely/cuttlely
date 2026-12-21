@@ -512,6 +512,19 @@ export default function VisualStudio(props) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [globalFilterActive, draft.cards, globalFilterState, filters, record?.snapshot, record?.definition]
     )
+    const detailSnapshots = useMemo(() => {
+        if (!evidence || displayOnly) return null
+        const map = {}
+        for (const card of draft.cards) {
+            if (card.kind !== 'table') continue
+            const baseSnapshot = filterCardSnapshot(card, display(card), filters[card.filterField])
+            if (!baseSnapshot) continue
+            map[card.id] = globalFilterActive ? applyGlobalFilter(card, baseSnapshot, globalFilterState) : baseSnapshot
+        }
+        return map
+        // display() reads the snapshot cache keyed by record.snapshot / record.definition.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [evidence, displayOnly, draft.cards, filters, globalFilterActive, globalFilterState, record?.snapshot, record?.definition])
     const nodes = items.map((card) => {
         const isCard = !!chartLabels[card.kind]
         const baseSnapshot = isCard ? filterCardSnapshot(card, display(card), filters[card.filterField]) : null
@@ -1492,7 +1505,16 @@ export default function VisualStudio(props) {
                                                 Chart
                                                 <select
                                                     value={active.kind}
-                                                    onChange={(e) => patch(active, { kind: e.target.value, view: undefined })}
+                                                    onChange={(e) => {
+                                                        const nextKind = e.target.value
+                                                        patch(active, {
+                                                            kind: nextKind,
+                                                            view: undefined,
+                                                            ...(!['table', 'bar', 'donut', 'trend', 'stacked'].includes(nextKind)
+                                                                ? { drilldown: undefined }
+                                                                : {})
+                                                        })
+                                                    }}
                                                 >
                                                     {Object.entries(chartLabels)
                                                         .filter(
@@ -1713,11 +1735,14 @@ export default function VisualStudio(props) {
             <Drawer anchor='right' open={!!evidence} onClose={() => inspect(null)} sx={{ zIndex: 'modal' }}>
                 {evidence && !displayOnly && (
                     <EvidencePanel
+                        key={`${evidence.card.id}:${evidence.row ?? 'all'}`}
                         evidence={evidence}
                         harness={draft.harness}
                         canRun={canRun}
                         publicToken={publicToken}
                         dashboard={{ definition: draft, snapshot: record?.snapshot }}
+                        definition={draft}
+                        detailSnapshots={detailSnapshots}
                         onClose={() => inspect(null)}
                     />
                 )}

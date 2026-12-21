@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+-   Dashflow summary-to-detail card `drilldown`: `table`, `bar`, `donut`, `trend` and `stacked` cards can link to a detail `table` card on the same dashboard with equality matching, `dateBuckets`, `valueMap`, `where` conditions, custom drawer `columns`/`label`, and full stored-row pagination without adding sources or invalidating saved snapshots.
+
 ### Changed
 
 -   Refresh the bundled model catalog for December 21, 2026: add Gemini Helium and Azure GPT-6.3 Astra, remove retired xAI, Together AI, Fireworks and SambaNova endpoints, and select available Fireworks and SambaNova models for new nodes. Saved flows keep their selected model IDs.

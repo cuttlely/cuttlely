@@ -143,12 +143,16 @@ export async function saveDashboard(req: Request, workspace: string) {
 
 // Preview uses the same pin, typed parameters and completeness checks as a refresh.
 export async function previewCard(harness: string, card: unknown, workspace: string, actor?: string) {
+    const previewCardInput =
+        card && typeof card === 'object' && !Array.isArray(card)
+            ? Object.fromEntries(Object.entries(card as Record<string, unknown>).filter(([key]) => key !== 'drilldown'))
+            : card
     if (isUpload(harness)) {
         const def = (await runtime()).validateDefinition({
             title: 'Preview',
             harness,
             visibility: 'personal',
-            cards: [card],
+            cards: [previewCardInput],
             intervalSeconds: 0
         })
         const snap = await uploadedSnapshot(def, workspace, actor)
@@ -156,7 +160,7 @@ export async function previewCard(harness: string, card: unknown, workspace: str
         return { source: source.pin, count: rows.length, rows: rows.slice(0, 20) }
     }
     const { mod, record, definition, read } = await checkedDashboard(
-        { title: 'Preview', harness, intervalSeconds: 0, cards: [card] },
+        { title: 'Preview', harness, intervalSeconds: 0, cards: [previewCardInput] },
         workspace
     )
     try {
