@@ -70,6 +70,8 @@ Node 20+ 및 Docker
 
 [10분 만에 시작하기](https://cuttlely.com/quickstart/) · [GitHub에서 스타 주기](https://github.com/cuttlely/cuttlely) · [이미 플로우가 있나요? 가져오세요](https://cuttlely.com/flowise/)
 
+**2.5.5에서는 게시된 대시보드와 공개 대시보드 링크가 읽기 보기로 열립니다.** 읽기 보기에서는 도넛 차트 범례가 스크롤 없이 모든 항목을 보여 주고, 추세선 차트가 더 높게 표시됩니다. [Dashflows](./docs/how-to/dashflows.md)를 참고하세요.
+
 **2.5.4에서는 공개 채팅플로와 웹사이트 임베드를 비밀번호로 보호할 수 있습니다.** Dashflows는 최대 24페이지, 카드 72개까지 담을 수 있으며, 테이블 전체 검색과 필터, [관련 대시보드 링크](./docs/how-to/dashflows.md)를 지원합니다.
 
 **2.5.3에서는 공개 Dashflow 링크를 비밀번호로 보호할 수 있습니다.** 방문자는 비밀번호로 링크를 잠금 해제하며, 소스 테이블은 페이지당 100행씩 [이전 및 다음](./docs/how-to/dashflows.md#public-dashboard-links)으로 표시합니다.

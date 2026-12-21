@@ -2,6 +2,10 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
+## New in 2.5.5
+
+Published dashboards and public dashboard links open in [Reading view](./dashflows.md), where donut legends show every slice and trendline charts are taller.
+
 ## New in 2.5.4
 
 [Protect a public chatflow with a password](./share-and-embed.md#share-a-link), and build Dashflows with up to 72 cards across 24 pages, with search and filters across tables.

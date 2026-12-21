@@ -70,6 +70,8 @@ Node 20+ and Docker
 
 [Get started in 10 minutes](https://cuttlely.com/quickstart/) · [Star on GitHub](https://github.com/cuttlely/cuttlely) · [Already have flows? Bring them over](https://cuttlely.com/flowise/)
 
+**2.5.5 opens published dashboards and public dashboard links in Reading view.** In Reading view, donut legends show every slice without scrolling, and trendline charts are taller. See [Dashflows](./docs/how-to/dashflows.md).
+
 **2.5.4 lets you protect public chatflows and website embeds with a password.** Dashflows can hold 72 cards across 24 pages, with search and filters across tables and [related dashboard links](./docs/how-to/dashflows.md).
 
 **2.5.3 lets you protect public Dashflow links with a password.** Visitors unlock the link with the password, and source tables show 100 rows per page with [Previous and Next](./docs/how-to/dashflows.md#public-dashboard-links).

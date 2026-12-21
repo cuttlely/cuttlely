@@ -70,6 +70,8 @@ Node 20+ と Docker
 
 [10 分で始める](https://cuttlely.com/quickstart/) · [GitHub でスターを付ける](https://github.com/cuttlely/cuttlely) · [フローをお持ちですか？持ち込めます](https://cuttlely.com/flowise/)
 
+**2.5.5 では公開済みダッシュボードと公開ダッシュボードリンクが閲覧ビューで開きます。** 閲覧ビューでは、ドーナツグラフの凡例がスクロールなしですべての項目を表示し、トレンドラインのグラフが高く表示されます。[Dashflows](./docs/how-to/dashflows.md)を参照してください。
+
 **2.5.4 では公開チャットフローと Web サイトの埋め込みをパスワードで保護できます。** Dashflows は最大 24 ページ、72 カードまで扱え、テーブル全体の検索とフィルター、[関連ダッシュボードへのリンク](./docs/how-to/dashflows.md)が使えます。
 
 **2.5.3 では公開 Dashflow リンクをパスワードで保護できます。** 閲覧者はパスワードでリンクを解除し、ソーステーブルは 1 ページ 100 行ずつ[前へ・次へ](./docs/how-to/dashflows.md#public-dashboard-links)で表示します。
