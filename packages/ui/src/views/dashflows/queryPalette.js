@@ -419,10 +419,12 @@ export function normalizeQueryName(name) {
 
 export function canonicalQueryKey(item) {
     const normName = normalizeQueryName(item?.name)
+    const binding = typeof item?.bindingHash === 'string' ? item.bindingHash.trim() : ''
+    const prefix = binding ? binding + '|' : ''
     const hash = typeof item?.hash === 'string' ? item.hash.trim() : ''
-    if (hash) return normName + '|' + hash
+    if (hash) return prefix + normName + '|' + hash
     const version = item?.version != null ? String(item.version).trim() : ''
-    return normName + '|' + version
+    return prefix + normName + '|' + version
 }
 
 function compareVersions(a, b) {
@@ -545,13 +547,33 @@ export function matchesQuery(item, q) {
     return terms.every((term) => haystack.includes(term))
 }
 
+export function missingRequiredParams(item) {
+    const declared = Array.isArray(item?.params) ? item.params : []
+    const missing = []
+    for (const p of declared) {
+        if (!p || !p.required || !p.name) continue
+        const hasDefault = p.default !== undefined && p.default !== null && p.default !== ''
+        if (!hasDefault) missing.push(p.name)
+    }
+    return missing
+}
+
 export function normalizeCatalogItem(src) {
     const cols = namedColumns(src)
     const ready = typeof src?.ready === 'boolean' ? src.ready : cols.length > 0
     const title = humanizeQueryTitle(src)
+    const missing = ready ? missingRequiredParams(src) : []
     let status = src?.status
+    let missingParams = src?.missingParams
     if (!status) {
-        status = ready ? 'pending' : 'no_columns'
+        if (!ready) {
+            status = 'no_columns'
+        } else if (missing.length > 0) {
+            status = 'needs_params'
+            missingParams = missing
+        } else {
+            status = 'pending'
+        }
     }
     return {
         ...src,
@@ -561,7 +583,8 @@ export function normalizeCatalogItem(src) {
         ready,
         copies: Number(src?.copies) || 1,
         aliasKeys: Array.isArray(src?.aliasKeys) ? src.aliasKeys : [],
-        status
+        status,
+        ...(missingParams ? { missingParams } : {})
     }
 }
 

@@ -297,32 +297,14 @@ describe('QueryPalette', () => {
                     queries: [paramItem]
                 }
             }),
-            post: jest
-                .fn()
-                .mockResolvedValueOnce({
-                    data: {
-                        harness: 'sales-pipeline',
-                        total: 1,
-                        nextKeys: [],
-                        queries: [
-                            makePreviewItem({
-                                key: paramItem.key,
-                                status: 'needs_params',
-                                missingParams: ['region'],
-                                params: paramItem.params,
-                                preview: undefined
-                            })
-                        ]
-                    }
-                })
-                .mockResolvedValueOnce({
-                    data: {
-                        harness: 'sales-pipeline',
-                        total: 1,
-                        nextKeys: [],
-                        queries: [makePreviewItem({ key: paramItem.key, status: 'ready' })]
-                    }
-                })
+            post: jest.fn().mockResolvedValueOnce({
+                data: {
+                    harness: 'sales-pipeline',
+                    total: 1,
+                    nextKeys: [],
+                    queries: [makePreviewItem({ key: paramItem.key, status: 'ready' })]
+                }
+            })
         }
         const onPlace = jest.fn()
 

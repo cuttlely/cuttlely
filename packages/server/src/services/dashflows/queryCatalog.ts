@@ -1,3 +1,4 @@
+import crypto from 'crypto'
 import harnessesService from '../harnesses'
 import { withDatasetVersions } from './datasets'
 import { isUpload } from './uploadedData'
@@ -29,6 +30,7 @@ export interface QueryCatalogItem {
     specialist: string
     version: string
     hash: string
+    bindingHash?: string
     params: QueryCatalogParam[]
     columns: QueryCatalogColumn[]
     dataset: boolean
@@ -79,12 +81,35 @@ export function normalizeQueryName(name: unknown): string {
         .toLowerCase()
 }
 
+export function bindingFingerprintMap(record: any): Map<string, string> {
+    const map = new Map<string, string>()
+    for (const specialist of record?.specialists || []) {
+        const bindings = [...(specialist?.modules || []), ...(specialist?.mcpServers || [])]
+        for (const [bindingIndex, binding] of bindings.entries()) {
+            if (!binding || binding.nodeName !== 'postgreSQLMCP') continue
+            const rawInputs = binding.inputs && typeof binding.inputs === 'object' ? binding.inputs : {}
+            const connectionEntries = Object.entries(rawInputs)
+                .filter(([k]) => k !== 'pinnedQueries')
+                .sort(([a], [b]) => a.localeCompare(b))
+            const payload = JSON.stringify({
+                credential: binding.credential ?? '',
+                inputs: connectionEntries
+            })
+            const digest = crypto.createHash('sha256').update(payload).digest('hex').slice(0, 16)
+            map.set(`${specialist.name}:${bindingIndex}`, digest)
+        }
+    }
+    return map
+}
+
 export function canonicalQueryKey(item: any): string {
     const normName = normalizeQueryName(item?.name)
+    const binding = typeof item?.bindingHash === 'string' ? item.bindingHash.trim() : ''
+    const prefix = binding ? `${binding}|` : ''
     const hash = typeof item?.hash === 'string' ? item.hash.trim() : ''
-    if (hash) return `${normName}|${hash}`
+    if (hash) return `${prefix}${normName}|${hash}`
     const version = item?.version != null ? String(item.version).trim() : ''
-    return `${normName}|${version}`
+    return `${prefix}${normName}|${version}`
 }
 
 function compareVersions(a: unknown, b: unknown): number {
@@ -244,7 +269,12 @@ export async function listHarnessQueries(
 
     const record = await withDatasetVersions(team, workspace)
     const rawCatalog: any[] = await mod.catalogAsync(record)
-    const { items: deduped, duplicatesRemoved } = dedupeCatalog(rawCatalog)
+    const bindingMap = bindingFingerprintMap(record)
+    const annotatedCatalog = rawCatalog.map((item) => {
+        const bindingHash = item?.bindingHash || bindingMap.get(`${item?.specialist ?? ''}:${item?.bindingIndex ?? ''}`) || ''
+        return bindingHash ? { ...item, bindingHash } : item
+    })
+    const { items: deduped, duplicatesRemoved } = dedupeCatalog(annotatedCatalog)
 
     const allItems: QueryCatalogItem[] = deduped.map(({ item, copies, aliasKeys }) => {
         const cols = namedColumns(item)
@@ -259,6 +289,7 @@ export async function listHarnessQueries(
             specialist: String(item.specialist || ''),
             version: item.version != null ? String(item.version) : '1',
             hash: typeof item.hash === 'string' ? item.hash : '',
+            ...(item.bindingHash ? { bindingHash: String(item.bindingHash) } : {}),
             params: Array.isArray(item.params) ? item.params : [],
             columns: cols,
             dataset: Boolean(item.datasetMetadata || item.displayName),

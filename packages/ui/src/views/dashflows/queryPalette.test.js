@@ -3,6 +3,7 @@ import {
     dedupeQueries,
     matchesQuery,
     splitAndSortQueries,
+    normalizeCatalogItem,
     tooltipForQuery,
     buildQueryCard,
     columnRole,
@@ -262,5 +263,25 @@ describe('queryPalette catalog helpers', () => {
         const tip = tooltipForQuery({ ...items[0], specialist: 's3', purpose: 'Long description' }, 'My Title')
         expect(tip).toContain('My Title')
         expect(tip).toContain('Also saved on 2 other specialists')
+
+        // Distinct bindingHash keeps same-name same-hash queries separate
+        const multiBinding = dedupeQueries([
+            { key: 'a:0:pq_x', name: 'pq_x', hash: 'h1', bindingHash: 'conn_1', columns: [{ name: 'c', type: 'text' }] },
+            { key: 'b:0:pq_x', name: 'pq_x', hash: 'h1', bindingHash: 'conn_2', columns: [{ name: 'c', type: 'text' }] }
+        ])
+        expect(multiBinding.items).toHaveLength(2)
+
+        // Required params without defaults immediately classify as needs_params
+        const normalized = normalizeCatalogItem({
+            key: 'a:0:pq_param',
+            name: 'pq_param',
+            columns: [{ name: 'c', type: 'text' }],
+            params: [
+                { name: 'region', type: 'text', required: true },
+                { name: 'limit', type: 'integer', required: true, default: 10 }
+            ]
+        })
+        expect(normalized.status).toBe('needs_params')
+        expect(normalized.missingParams).toEqual(['region'])
     })
 })

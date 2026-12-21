@@ -200,6 +200,58 @@ describe('queryCatalog', () => {
         expect(readyOnly.queries.map((q) => q.key)).toEqual(['s1:0:pq_beta_ready', 's1:0:pq_zeta_ready'])
     })
 
+    it('preserves same-name same-hash queries bound to distinct PostgreSQL connections', async () => {
+        const rawCatalog = [
+            makeCatalogItem({
+                key: 'spec_us:0:pq_orders',
+                specialist: 'spec_us',
+                bindingIndex: 0,
+                name: 'pq_orders',
+                purpose: 'Orders summary',
+                hash: 'same_hash'
+            }),
+            makeCatalogItem({
+                key: 'spec_eu:0:pq_orders',
+                specialist: 'spec_eu',
+                bindingIndex: 0,
+                name: 'pq_orders',
+                purpose: 'Orders summary',
+                hash: 'same_hash'
+            }),
+            makeCatalogItem({
+                key: 'spec_us_copy:0:pq_orders',
+                specialist: 'spec_us_copy',
+                bindingIndex: 0,
+                name: 'pq_orders',
+                purpose: 'Orders summary',
+                hash: 'same_hash'
+            })
+        ]
+
+        mockGetHarness.mockResolvedValue({
+            name: 'multi-db',
+            workspaceId: 'ws-1',
+            specialists: [
+                { name: 'spec_us', modules: [{ nodeName: 'postgreSQLMCP', credential: 'cred-us', inputs: {} }] },
+                { name: 'spec_eu', modules: [{ nodeName: 'postgreSQLMCP', credential: 'cred-eu', inputs: {} }] },
+                { name: 'spec_us_copy', modules: [{ nodeName: 'postgreSQLMCP', credential: 'cred-us', inputs: {} }] }
+            ]
+        })
+        mockRuntime.mockResolvedValue({
+            DashFlowError: MockDashFlowError,
+            catalogAsync: jest.fn(async () => rawCatalog)
+        })
+
+        const result = await listHarnessQueries('multi-db', 'ws-1')
+        // spec_us and spec_us_copy share cred-us (deduped to 1); spec_eu uses cred-eu (kept separate)
+        expect(result.total).toBe(2)
+        expect(result.duplicatesRemoved).toBe(1)
+        expect(result.queries.map((q) => q.specialist).sort()).toEqual(['spec_eu', 'spec_us'])
+        const usEntry = result.queries.find((q) => q.specialist === 'spec_us')
+        expect(usEntry?.copies).toBe(2)
+        expect(usEntry?.aliasKeys).toEqual(['spec_us_copy:0:pq_orders'])
+    })
+
     it('returns 404 for unknown, orphaned, upload, or foreign-workspace harnesses and 422 for invalid params', async () => {
         mockRuntime.mockResolvedValue({
             DashFlowError: MockDashFlowError,
