@@ -337,6 +337,92 @@ describe('model dropdowns on nodes', () => {
         }
     })
 
+    it('December 21 retired endpoints are gone and the new defaults are offered', async () => {
+        const cases = [
+            ['chat', 'chatXAI', ['grok-build-0.1'], null, null, null],
+            [
+                'chat',
+                'chatTogetherAI',
+                ['Qwen/Qwen4-Max', 'Qwen/Qwen3.7-Plus', 'Qwen/Qwen3.8-Flash', 'Qwen/Qwen3.7-Max', 'Qwen/Qwen3.6-Plus'],
+                null,
+                null,
+                null
+            ],
+            [
+                'llm',
+                'togetherAI',
+                ['Qwen/Qwen4-Max', 'Qwen/Qwen3.7-Plus', 'Qwen/Qwen3.8-Flash', 'Qwen/Qwen3.7-Max', 'Qwen/Qwen3.6-Plus'],
+                null,
+                null,
+                null
+            ],
+            [
+                'chat',
+                'chatFireworks',
+                ['accounts/fireworks/models/gpt-oss-120b'],
+                'accounts/fireworks/models/kimi-k3p1-pro',
+                'packages/components/dist/nodes/chatmodels/ChatFireworks/ChatFireworks.js',
+                'fireworksApiKey'
+            ],
+            [
+                'llm',
+                'fireworks',
+                ['accounts/fireworks/models/gpt-oss-120b'],
+                'accounts/fireworks/models/kimi-k3p1-pro',
+                'packages/node-pack-legacy-chains/dist/nodes/llms/Fireworks/Fireworks.js',
+                'fireworksApiKey'
+            ],
+            [
+                'chat',
+                'chatSambanova',
+                ['Meta-Llama-3.3-70B-Instruct', 'DeepSeek-V3.1', 'DeepSeek-V3.2', 'MiniMax-M3', 'MiniMax-M2.7'],
+                'MiniMax-M3.1-Flash',
+                'packages/components/dist/nodes/chatmodels/ChatSambanova/ChatSambanova.js',
+                'sambanovaApiKey'
+            ],
+            [
+                'llm',
+                'sambanova',
+                ['Meta-Llama-3.3-70B-Instruct', 'DeepSeek-V3.1', 'DeepSeek-V3.2', 'MiniMax-M3', 'MiniMax-M2.7'],
+                'MiniMax-M3.1-Flash',
+                'packages/node-pack-legacy-chains/dist/nodes/llms/SambaNova/Sambanova.js',
+                'sambanovaApiKey'
+            ]
+        ]
+        for (const [category, name, retired, expectedDefault, file, key] of cases) {
+            const models = BUNDLED[category].find((entry) => entry.name === name).models
+            for (const id of retired) {
+                assert.ok(!models.some((model) => model.name === id), `${name}: retired model ${id} is still offered`)
+            }
+            if (!file) continue
+            const { nodeClass } = await import(path.join(ROOT, file))
+            const node = new nodeClass()
+            const field = node.inputs.find((input) => input.loadMethod === 'listModels')
+            assert.equal(field.default, expectedDefault)
+            assert.ok(
+                models.some((model) => model.name === field.default),
+                `${name}: default ${field.default} is not in the list`
+            )
+            const saved = await node.init({ id: `${name}_0`, inputs: { modelName: retired[0], [key]: 'not-a-real-key' } }, '', {})
+            assert.equal(saved.model ?? saved.modelName, retired[0])
+        }
+        for (const [category, name] of [
+            ['chat', 'chatGoogleGenerativeAI'],
+            ['chat', 'chatGoogleVertexAI'],
+            ['llm', 'googlevertexai']
+        ]) {
+            const models = BUNDLED[category].find((entry) => entry.name === name).models
+            assert.ok(
+                models.some((model) => model.name === 'gemini-helium'),
+                `${name}: gemini-helium is missing`
+            )
+        }
+        const openrouter = BUNDLED.chat.find((entry) => entry.name === 'chatOpenRouter').models
+        assert.ok(openrouter.some((model) => model.name === 'google/gemini-helium'))
+        const azure = BUNDLED.chat.find((entry) => entry.name === 'azureChatOpenAI').models
+        assert.ok(azure.some((model) => model.name === 'gpt-6.3-astra'))
+    })
+
     it('the xAI Grok node offers its models with no network, and when the fetch answers 404', async () => {
         const { nodeClass } = await import(path.join(ROOT, 'packages/components/dist/nodes/chatmodels/ChatXAI/ChatXAI.js'))
         const node = new nodeClass()
