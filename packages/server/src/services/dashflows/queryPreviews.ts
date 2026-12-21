@@ -352,13 +352,34 @@ export async function previewHarnessQueries(
 
             let gotReq = false
             let gotProc = false
+            let deferredRelease = false
+            const releasePermits = () => {
+                if (gotProc) {
+                    gotProc = false
+                    processPreviewSemaphore.release()
+                }
+                if (gotReq) {
+                    gotReq = false
+                    requestSemaphore.release()
+                }
+            }
             try {
                 await requestSemaphore.acquire(signal)
                 gotReq = true
                 await processPreviewSemaphore.acquire(signal)
                 gotProc = true
 
-                const raw = await withTimeout(Promise.resolve(read(item, effective)), timeoutMs)
+                const readPromise = Promise.resolve().then(() => read(item, effective))
+                let raw: any
+                try {
+                    raw = await withTimeout(readPromise, timeoutMs)
+                } catch (timeoutErr: any) {
+                    if (timeoutErr?.message === 'PREVIEW_TIMEOUT') {
+                        deferredRelease = true
+                        readPromise.catch(() => {}).finally(releasePermits)
+                    }
+                    throw timeoutErr
+                }
                 const { pin } = mod.sourceFor(record, item.key)
                 const tableCard = {
                     id: 'palette',
@@ -394,8 +415,7 @@ export async function previewHarnessQueries(
                 }
                 return { ...base, status: 'failed', message: 'Could not preview this saved query.' }
             } finally {
-                if (gotProc) processPreviewSemaphore.release()
-                if (gotReq) requestSemaphore.release()
+                if (!deferredRelease) releasePermits()
             }
         })
     )

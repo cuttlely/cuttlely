@@ -149,6 +149,11 @@ describe('QueryPalette', () => {
             params: { 'analyst:0:pq_monthly': { month: '2026-01-01' } }
         })
         expect(onPlace.mock.calls[0][2]).toEqual({ month: '2026-01-01' })
+
+        // Subsequent click on the now-ready tile preserves submitted params.
+        fireEvent.click(screen.getByRole('button', { name: /Add saved query Monthly revenue/i }))
+        expect(onPlace).toHaveBeenCalledTimes(2)
+        expect(onPlace.mock.calls[1][2]).toEqual({ month: '2026-01-01' })
     })
 
     it('shows empty state when harness has no saved queries and loads more only on demand', async () => {

@@ -433,6 +433,9 @@ export default function VisualStudio(props) {
     }
     function placeQuery(query, queryPreview, point, paramOverrides) {
         if (!query || busy || !editing) return
+        if (query.status === 'needs_params' && !paramOverrides) {
+            return fail('Enter the required inputs in the Saved queries tile before adding this card.')
+        }
         if (noRoom) return fail('This page already has 12 charts. Add another page in Settings.')
         const inferred = inferCard(query, queryPreview)
         const placement = point ? placeWithoutOverlap(items, point, inferred.size) : cardPosition(items)
@@ -462,7 +465,7 @@ export default function VisualStudio(props) {
                 const found = list.find((q) => q.key === parsed.key)
                 if (!found) return
                 const point = !small && flow.current ? flow.current.screenToFlowPosition({ x: e.clientX, y: e.clientY }) : null
-                placeQuery(found, found.status === 'ready' ? found.preview : null, point)
+                placeQuery(found, found.status === 'ready' ? found.preview : null, point, found.appliedParams)
             } catch {
                 /* Ignore malformed drag payload. */
             }
@@ -1861,8 +1864,7 @@ export default function VisualStudio(props) {
                                                     if (rawVal === '' || rawVal === undefined) {
                                                         delete nextParams[param.name]
                                                     } else {
-                                                        nextParams[param.name] =
-                                                            columnRole({ type: param.type }) === 'number' ? Number(rawVal) : rawVal
+                                                        nextParams[param.name] = rawVal
                                                     }
                                                     patch(active, { params: nextParams })
                                                 }

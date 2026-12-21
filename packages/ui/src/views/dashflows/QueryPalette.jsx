@@ -192,7 +192,7 @@ export default function QueryPalette({
             setParamPrompt(q)
             return
         }
-        onPlace?.(q, q.status === 'ready' ? q.preview : null)
+        onPlace?.(q, q.status === 'ready' ? q.preview : null, q.appliedParams)
     }
 
     const handleParamSubmit = async (e) => {
@@ -206,8 +206,7 @@ export default function QueryPalette({
                 setParamError('Fill in all required inputs.')
                 return
             }
-            const decl = (paramPrompt.params || []).find((p) => p.name === name)
-            submitted[name] = decl && columnRole({ type: decl.type }) === 'number' ? Number(val) : val
+            submitted[name] = typeof val === 'string' ? val.trim() : val
         }
         setParamBusy(true)
         setParamError('')
@@ -216,7 +215,7 @@ export default function QueryPalette({
                 keys: [paramPrompt.key],
                 params: { [paramPrompt.key]: submitted }
             })
-            const updated = data?.queries?.[0] || paramPrompt
+            const updated = { ...(data?.queries?.[0] || paramPrompt), appliedParams: submitted }
             setQueries((prev) => {
                 const next = prev.map((item) => (item.key === updated.key ? updated : item))
                 commitCache(harness, { total, nextKeys, queries: next })
@@ -316,7 +315,13 @@ export default function QueryPalette({
                         const inferred = inferCard(q, q.status === 'ready' ? q.preview : null)
                         const kindLabel = chartLabels[inferred.kind] || inferred.kind
                         const tileDisabled = disabled || q.status === 'no_columns' || q.status === 'unavailable'
-                        const canDrag = editing && !disabled && q.status !== 'no_columns' && q.status !== 'unavailable' && !noRoom
+                        const canDrag =
+                            editing &&
+                            !disabled &&
+                            q.status !== 'no_columns' &&
+                            q.status !== 'unavailable' &&
+                            q.status !== 'needs_params' &&
+                            !noRoom
                         const colCount = Array.isArray(q.columns) ? q.columns.length : 0
                         const paramCount = Array.isArray(q.params) ? q.params.length : 0
                         return (
