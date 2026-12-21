@@ -47,7 +47,15 @@ import {
     readStoredRailWidth,
     writeStoredRailWidth
 } from './studioRailWidth'
-import { buildQueryCard, columnRole, inferCard, placeWithoutOverlap, suggestDrilldown, supportedKindsForColumns } from './queryPalette'
+import {
+    buildQueryCard,
+    columnRole,
+    findCatalogQueryByKey,
+    inferCard,
+    placeWithoutOverlap,
+    suggestDrilldown,
+    supportedKindsForColumns
+} from './queryPalette'
 import StudioShare from './StudioShare'
 import {
     applyEdits,
@@ -525,7 +533,7 @@ export default function VisualStudio(props) {
             try {
                 const parsed = JSON.parse(qpRaw)
                 const list = paletteQueries[parsed.harness] || []
-                const found = list.find((q) => q.key === parsed.key || (Array.isArray(q.aliasKeys) && q.aliasKeys.includes(parsed.key)))
+                const found = findCatalogQueryByKey(list, parsed.key)
                 if (!found) return
                 const point = !small && flow.current ? flow.current.screenToFlowPosition({ x: e.clientX, y: e.clientY }) : null
                 placeQuery(found, found.status === 'ready' ? found.preview : null, point, found.appliedParams)
@@ -547,6 +555,8 @@ export default function VisualStudio(props) {
     useEffect(() => {
         if (!editing || busy || brief || evidence) return
         const onKey = (e) => {
+            if (e.defaultPrevented) return
+            if (typeof e.target?.closest === 'function' && e.target.closest('.vs-rail-resize,[role="separator"]')) return
             if (e.target.closest('input,select,textarea,[contenteditable],button')) return
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
                 e.preventDefault()
@@ -724,7 +734,7 @@ export default function VisualStudio(props) {
     const activeMinZoom = editing ? EDITOR_MIN_ZOOM : VIEWER_MIN_READABLE_ZOOM
     const fields = active?.source ? humanColumns(display(active)?.rows || []) : []
     const activeSourceMeta = useMemo(
-        () => (active?.source && draft.harness ? (paletteQueries[draft.harness] || []).find((q) => q.key === active.source) || null : null),
+        () => (active?.source && draft.harness ? findCatalogQueryByKey(paletteQueries[draft.harness] || [], active.source) : null),
         [active, draft.harness, paletteQueries]
     )
     useEffect(() => {

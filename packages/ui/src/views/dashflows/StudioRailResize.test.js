@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, createEvent } from '@testing-library/react'
 import StudioRailResize from './StudioRailResize'
 
 describe('StudioRailResize', () => {
@@ -83,5 +83,27 @@ describe('StudioRailResize', () => {
         expect(onPreview).toHaveBeenLastCalledWith(300)
         expect(onCommit).not.toHaveBeenCalled()
         expect(onDragStateChange).toHaveBeenLastCalledWith(false)
+    })
+    it('stops handled resize keys from propagating so window shortcuts never nudge selected cards', () => {
+        const onCommit = jest.fn()
+        const onReset = jest.fn()
+        render(<StudioRailResize width={260} min={240} max={640} onCommit={onCommit} onReset={onReset} />)
+        const handle = screen.getByTestId('vs-rail-resize')
+
+        for (const key of ['ArrowRight', 'ArrowLeft', 'Home']) {
+            const event = createEvent.keyDown(handle, { key })
+            const stopSpy = jest.spyOn(event, 'stopPropagation')
+            fireEvent(handle, event)
+            expect(event.defaultPrevented).toBe(true)
+            expect(stopSpy).toHaveBeenCalled()
+        }
+        expect(onCommit.mock.calls.map((c) => c[0])).toEqual([276, 244])
+        expect(onReset).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps the VisualStudio window keydown handler from nudging cards for handled or separator keys', () => {
+        const src = require('fs').readFileSync(require('path').join(__dirname, 'VisualStudio.jsx'), 'utf8')
+        expect(src).toContain('if (e.defaultPrevented) return')
+        expect(src).toContain('e.target.closest(\'.vs-rail-resize,[role="separator"]\')')
     })
 })

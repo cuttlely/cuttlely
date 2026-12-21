@@ -1,3 +1,4 @@
+import { findCatalogQueryByKey } from './queryPalette'
 import {
     canonicalQueryKey,
     dedupeQueries,
@@ -283,5 +284,25 @@ describe('queryPalette catalog helpers', () => {
         })
         expect(normalized.status).toBe('needs_params')
         expect(normalized.missingParams).toEqual(['region'])
+    })
+})
+
+describe('findCatalogQueryByKey', () => {
+    const catalog = [
+        { key: 'spec_a:0:pq_orders', aliasKeys: ['spec_b:0:pq_orders', 'spec_c:0:pq_orders'] },
+        { key: 'spec_d:0:pq_other', aliasKeys: [] }
+    ]
+
+    it('resolves kept keys and alias keys of deduplicated copies for drops and the inspector', () => {
+        expect(findCatalogQueryByKey(catalog, 'spec_a:0:pq_orders')?.key).toBe('spec_a:0:pq_orders')
+        // An existing card bound to a deduplicated copy still resolves to the kept entry.
+        expect(findCatalogQueryByKey(catalog, 'spec_c:0:pq_orders')?.key).toBe('spec_a:0:pq_orders')
+        expect(findCatalogQueryByKey(catalog, 'spec_d:0:pq_other')?.key).toBe('spec_d:0:pq_other')
+    })
+
+    it('returns null for unknown keys and invalid input', () => {
+        expect(findCatalogQueryByKey(catalog, 'missing:0:pq')).toBeNull()
+        expect(findCatalogQueryByKey(undefined, 'spec_a:0:pq_orders')).toBeNull()
+        expect(findCatalogQueryByKey(catalog, '')).toBeNull()
     })
 })

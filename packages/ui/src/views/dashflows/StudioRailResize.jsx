@@ -70,12 +70,14 @@ export default function StudioRailResize({ width, min, max, onPreview, onCommit,
     const handleKeyDown = (e) => {
         if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
             e.preventDefault()
+            e.stopPropagation()
             const step = e.shiftKey ? 64 : 16
             const delta = e.key === 'ArrowRight' ? step : -step
             const next = clamp(width + delta, min, max)
             onCommit?.(next)
         } else if (e.key === 'Home') {
             e.preventDefault()
+            e.stopPropagation()
             onReset?.()
         }
     }

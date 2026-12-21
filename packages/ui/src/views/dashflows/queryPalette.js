@@ -609,3 +609,11 @@ export function tooltipForQuery(query, title, hasNameCollision = false) {
     }
     return parts.join('\n')
 }
+
+// Finds a catalog entry by its kept key or by any alias key of a deduplicated copy.
+export function findCatalogQueryByKey(queries, key) {
+    if (!Array.isArray(queries) || typeof key !== 'string' || !key) return null
+    return (
+        queries.find((q) => q && q.key === key) || queries.find((q) => q && Array.isArray(q.aliasKeys) && q.aliasKeys.includes(key)) || null
+    )
+}

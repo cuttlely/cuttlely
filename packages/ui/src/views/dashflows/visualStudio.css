@@ -1148,7 +1148,7 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 10px;
     }
-    .vs .vs-library section > div {
+    .vs .vs-library section:not(.vs-qp) > div {
         grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
     }
     .vs .vs-qp-thumb {
@@ -1160,7 +1160,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
 }
-.vs .vs-library-wrap.vs-rail-wide .vs-library section > div {
+.vs .vs-library-wrap.vs-rail-wide .vs-library section:not(.vs-qp) > div {
     grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
 }
 .vs .vs-library-wrap.vs-rail-wide .vs-qp-thumb {
