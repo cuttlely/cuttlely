@@ -3,7 +3,21 @@ import PropTypes from 'prop-types'
 import { IconPlus, IconSearch } from '@tabler/icons-react'
 import { chartLabels } from './GuidedCard'
 import QueryPreviewThumb from './QueryPreviewThumb'
-import { columnRole, humanizeQueryTitle, inferCard } from './queryPalette'
+import {
+    columnRole,
+    dedupeQueries,
+    humanizeQueryTitle,
+    inferCard,
+    matchesQuery,
+    normalizeCatalogItem,
+    normalizeQueryName,
+    splitAndSortQueries,
+    tooltipForQuery
+} from './queryPalette'
+
+const PAGE_SIZE = 24
+const MAX_PREVIEW_BATCH = 8
+const SEARCH_DEBOUNCE_MS = 200
 
 const paletteSessionCache = new Map()
 
@@ -16,6 +30,25 @@ function inputTypeForParam(param) {
     if (type === 'date') return 'date'
     if (columnRole({ type }) === 'number') return 'number'
     return 'text'
+}
+
+function mergePreviewIntoItem(item, previewItem) {
+    if (!previewItem) return item
+    return {
+        ...item,
+        status: previewItem.status ?? item.status,
+        preview: previewItem.preview !== undefined ? previewItem.preview : item.preview,
+        missingParams: previewItem.missingParams !== undefined ? previewItem.missingParams : item.missingParams,
+        message: previewItem.message !== undefined ? previewItem.message : item.message,
+        params: Array.isArray(previewItem.params) && previewItem.params.length ? previewItem.params : item.params,
+        columns: Array.isArray(previewItem.columns) && previewItem.columns.length ? previewItem.columns : item.columns,
+        key: item.key,
+        specialist: item.specialist || previewItem.specialist || '',
+        ready: item.ready,
+        copies: item.copies ?? 1,
+        aliasKeys: Array.isArray(item.aliasKeys) ? item.aliasKeys : [],
+        appliedParams: previewItem.appliedParams ?? item.appliedParams
+    }
 }
 
 export default function QueryPalette({
@@ -32,19 +65,27 @@ export default function QueryPalette({
     announcement = ''
 }) {
     const [search, setSearch] = useState('')
+    const [appliedSearch, setAppliedSearch] = useState('')
     const [queries, setQueries] = useState([])
-    const [total, setTotal] = useState(0)
-    const [nextKeys, setNextKeys] = useState([])
+    const [readyCount, setReadyCount] = useState(0)
+    const [untestedCount, setUntestedCount] = useState(0)
     const [loading, setLoading] = useState(false)
-    const [loadingMore, setLoadingMore] = useState(false)
     const [rateLimited, setRateLimited] = useState(false)
     const [loadError, setLoadError] = useState('')
+    const [showUntested, setShowUntested] = useState(false)
+    const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
+    const [untestedVisibleCount, setUntestedVisibleCount] = useState(PAGE_SIZE)
+    const [activePreviewKeys, setActivePreviewKeys] = useState(() => new Set())
+    const [retryNonce, setRetryNonce] = useState(0)
     const [paramPrompt, setParamPrompt] = useState(null)
     const [paramValues, setParamValues] = useState({})
     const [paramBusy, setParamBusy] = useState(false)
     const [paramError, setParamError] = useState('')
-    const abortRef = useRef(null)
-    const loadingMoreRef = useRef(false)
+
+    const catalogAbortRef = useRef(null)
+    const previewAbortRef = useRef(null)
+    const previewInFlightRef = useRef(false)
+    const sentinelRef = useRef(null)
 
     const commitCache = useCallback(
         (targetHarness, nextState) => {
@@ -55,130 +96,244 @@ export default function QueryPalette({
         [onQueriesLoaded]
     )
 
-    const fetchBatch = useCallback(
-        async (targetHarness, keysToFetch, append = false) => {
-            if (!client || typeof client.post !== 'function' || !targetHarness || targetHarness.startsWith('upload:')) return
-            if (!append) {
-                abortRef.current?.abort()
-                const controller = new AbortController()
-                abortRef.current = controller
-                setLoading(true)
-                setLoadError('')
-                setRateLimited(false)
+    const loadCatalog = useCallback(
+        async (targetHarness) => {
+            if (!client || typeof client.get !== 'function' || !targetHarness || targetHarness.startsWith('upload:')) return
+            catalogAbortRef.current?.abort()
+            previewAbortRef.current?.abort()
+            previewInFlightRef.current = false
+            setActivePreviewKeys(new Set())
+
+            const controller = new AbortController()
+            catalogAbortRef.current = controller
+            setLoading(true)
+            setLoadError('')
+            setRateLimited(false)
+
+            try {
+                let rawItems = []
+                let serverReadyCount = null
+                let serverUntestedCount = null
                 try {
-                    const { data } = await client.post(
-                        '/dashflows/sources/' + encodeURIComponent(targetHarness) + '/query-previews',
-                        keysToFetch ? { keys: keysToFetch } : {},
-                        { signal: controller.signal }
-                    )
-                    if (controller.signal.aborted) return
-                    const nextState = {
-                        total: data?.total || 0,
-                        nextKeys: Array.isArray(data?.nextKeys) ? data.nextKeys : [],
-                        queries: Array.isArray(data?.queries) ? data.queries : []
-                    }
-                    setQueries(nextState.queries)
-                    setTotal(nextState.total)
-                    setNextKeys(nextState.nextKeys)
-                    commitCache(targetHarness, nextState)
+                    const { data } = await client.get('/dashflows/sources/' + encodeURIComponent(targetHarness) + '/queries', {
+                        signal: controller.signal
+                    })
+                    rawItems = Array.isArray(data?.queries) ? data.queries : []
+                    if (typeof data?.readyCount === 'number') serverReadyCount = data.readyCount
+                    if (typeof data?.untestedCount === 'number') serverUntestedCount = data.untestedCount
                 } catch (err) {
                     if (controller.signal.aborted || err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED') return
-                    if (err?.response?.status === 429) {
-                        setRateLimited(true)
-                        // Keep metadata tiles usable if not yet loaded.
-                        try {
-                            const { data } = await client.get('/dashflows/sources/' + encodeURIComponent(targetHarness), {
-                                signal: controller.signal
-                            })
-                            if (!controller.signal.aborted && Array.isArray(data?.sources)) {
-                                const fallback = data.sources.map((src) => ({
-                                    ...src,
-                                    title: humanizeQueryTitle(src),
-                                    status: Array.isArray(src.columns) && src.columns.length ? 'failed' : 'no_columns'
-                                }))
-                                setQueries(fallback)
-                                setTotal(fallback.length)
-                                setNextKeys([])
-                                commitCache(targetHarness, { total: fallback.length, nextKeys: [], queries: fallback })
-                            }
-                        } catch {
-                            /* Keep current tiles. */
-                        }
+                    if (err?.response?.status === 404) {
+                        // Fallback for older servers without GET .../queries.
+                        const { data } = await client.get('/dashflows/sources/' + encodeURIComponent(targetHarness), {
+                            signal: controller.signal
+                        })
+                        rawItems = Array.isArray(data?.sources) ? data.sources : []
                     } else {
-                        setLoadError('Could not load saved queries for this harness.')
+                        throw err
                     }
-                } finally {
-                    if (!controller.signal.aborted) setLoading(false)
                 }
-                return
-            }
+                if (controller.signal.aborted) return
 
-            if (loadingMoreRef.current || !keysToFetch?.length) return
-            loadingMoreRef.current = true
-            setLoadingMore(true)
-            setRateLimited(false)
-            try {
-                const { data } = await client.post(
-                    '/dashflows/sources/' + encodeURIComponent(targetHarness) + '/query-previews',
-                    { keys: keysToFetch.slice(0, 8) },
-                    { signal: abortRef.current?.signal }
-                )
-                const incoming = Array.isArray(data?.queries) ? data.queries : []
-                const moreKeys = Array.isArray(data?.nextKeys) ? data.nextKeys : []
-                setQueries((prev) => {
-                    const map = new Map(prev.map((item) => [item.key, item]))
-                    for (const item of incoming) map.set(item.key, item)
-                    const merged = [...map.values()]
-                    const nextState = { total: data?.total ?? merged.length, nextKeys: moreKeys, queries: merged }
-                    commitCache(targetHarness, nextState)
-                    return merged
-                })
-                setTotal(data?.total ?? 0)
-                setNextKeys(moreKeys)
+                const { items: deduped } = dedupeQueries(rawItems.map(normalizeCatalogItem))
+                const { ready, untested } = splitAndSortQueries(deduped)
+                const merged = [...ready, ...untested]
+                const nextReadyCount = serverReadyCount ?? ready.length
+                const nextUntestedCount = serverUntestedCount ?? untested.length
+                const nextState = {
+                    queries: merged,
+                    total: merged.length,
+                    readyCount: nextReadyCount,
+                    untestedCount: nextUntestedCount
+                }
+                setQueries(merged)
+                setReadyCount(nextReadyCount)
+                setUntestedCount(nextUntestedCount)
+                commitCache(targetHarness, nextState)
             } catch (err) {
-                if (err?.response?.status === 429) setRateLimited(true)
+                if (controller.signal.aborted || err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED') return
+                setLoadError('Could not load saved queries for this harness.')
             } finally {
-                loadingMoreRef.current = false
-                setLoadingMore(false)
+                if (!controller.signal.aborted) setLoading(false)
             }
         },
         [client, commitCache]
     )
 
+    // Debounce search input by 200ms; clearing resets immediately.
+    useEffect(() => {
+        if (!search.trim()) {
+            setAppliedSearch('')
+            return
+        }
+        const timer = setTimeout(() => setAppliedSearch(search.trim()), SEARCH_DEBOUNCE_MS)
+        return () => clearTimeout(timer)
+    }, [search])
+
+    // Reset window and disclosure on harness change, and load catalog.
     useEffect(() => {
         setParamPrompt(null)
+        setShowUntested(false)
+        setVisibleCount(PAGE_SIZE)
+        setUntestedVisibleCount(PAGE_SIZE)
+        setRateLimited(false)
+        setLoadError('')
         if (!harness || harness.startsWith('upload:')) {
             setQueries([])
-            setTotal(0)
-            setNextKeys([])
+            setReadyCount(0)
+            setUntestedCount(0)
             return
         }
         const cached = paletteSessionCache.get(harness)
         if (cached) {
             setQueries(cached.queries)
-            setTotal(cached.total)
-            setNextKeys(cached.nextKeys)
+            setReadyCount(cached.readyCount)
+            setUntestedCount(cached.untestedCount)
             onQueriesLoaded?.(harness, cached.queries)
             return
         }
-        fetchBatch(harness, undefined, false)
+        loadCatalog(harness)
         return () => {
-            abortRef.current?.abort()
+            catalogAbortRef.current?.abort()
+            previewAbortRef.current?.abort()
+            previewInFlightRef.current = false
         }
-    }, [harness, fetchBatch, onQueriesLoaded])
+    }, [harness, loadCatalog, onQueriesLoaded])
 
-    const filtered = useMemo(() => {
-        const needle = search.trim().toLowerCase()
-        if (!needle) return queries
-        return queries.filter((q) => {
-            const title = humanizeQueryTitle(q)
-            const cols = Array.isArray(q.columns) ? q.columns.map((c) => c.name).join(' ') : ''
-            return [title, q.purpose, q.name, cols].join(' ').toLowerCase().includes(needle)
-        })
-    }, [queries, search])
+    useEffect(() => {
+        setVisibleCount(PAGE_SIZE)
+        setUntestedVisibleCount(PAGE_SIZE)
+    }, [appliedSearch])
+
+    const { ready: readyItems, untested: untestedItems } = useMemo(() => splitAndSortQueries(queries), [queries])
+
+    const duplicateNameSet = useMemo(() => {
+        const counts = new Map()
+        for (const q of queries) {
+            const norm = normalizeQueryName(q?.name)
+            if (!norm) continue
+            counts.set(norm, (counts.get(norm) || 0) + 1)
+        }
+        const dupes = new Set()
+        for (const [norm, count] of counts.entries()) {
+            if (count > 1) dupes.add(norm)
+        }
+        return dupes
+    }, [queries])
+
+    const readyMatches = useMemo(() => {
+        if (!appliedSearch) return readyItems
+        return readyItems.filter((q) => matchesQuery(q, appliedSearch))
+    }, [readyItems, appliedSearch])
+
+    const untestedMatches = useMemo(() => {
+        if (!appliedSearch) return untestedItems
+        return untestedItems.filter((q) => matchesQuery(q, appliedSearch))
+    }, [untestedItems, appliedSearch])
+
+    const renderedReady = useMemo(() => readyMatches.slice(0, visibleCount), [readyMatches, visibleCount])
+
+    // Advance windowed rendering via IntersectionObserver when sentinel enters view.
+    useEffect(() => {
+        const el = sentinelRef.current
+        if (!el || typeof IntersectionObserver === 'undefined' || readyMatches.length <= visibleCount) return
+        const observer = new IntersectionObserver(
+            (entries) => {
+                if (entries.some((entry) => entry.isIntersecting)) {
+                    setVisibleCount((prev) => Math.min(readyMatches.length, prev + PAGE_SIZE))
+                }
+            },
+            { rootMargin: '120px' }
+        )
+        observer.observe(el)
+        return () => observer.disconnect()
+    }, [readyMatches.length, visibleCount])
+
+    // Batch-fetch previews ONLY for currently rendered ready tiles that are still pending.
+    useEffect(() => {
+        if (!harness || harness.startsWith('upload:') || !client || typeof client.post !== 'function') return
+        if (loading || rateLimited || previewInFlightRef.current) return
+
+        const pendingKeys = renderedReady
+            .filter((q) => q.ready && q.status === 'pending')
+            .slice(0, MAX_PREVIEW_BATCH)
+            .map((q) => q.key)
+
+        if (!pendingKeys.length) return
+
+        previewInFlightRef.current = true
+        const controller = new AbortController()
+        previewAbortRef.current = controller
+        setActivePreviewKeys(new Set(pendingKeys))
+        ;(async () => {
+            try {
+                const { data } = await client.post(
+                    '/dashflows/sources/' + encodeURIComponent(harness) + '/query-previews',
+                    { keys: pendingKeys },
+                    { signal: controller.signal }
+                )
+                if (controller.signal.aborted) return
+                const incoming = Array.isArray(data?.queries) ? data.queries : []
+                const byKey = new Map(incoming.map((item) => [item.key, item]))
+                const pendingSet = new Set(pendingKeys)
+
+                setQueries((prev) => {
+                    const merged = prev.map((item) => {
+                        let matched = byKey.get(item.key)
+                        if (!matched && Array.isArray(item.aliasKeys)) {
+                            for (const alias of item.aliasKeys) {
+                                if (byKey.has(alias)) {
+                                    matched = byKey.get(alias)
+                                    break
+                                }
+                            }
+                        }
+                        if (matched) return mergePreviewIntoItem(item, matched)
+                        if (pendingSet.has(item.key) && item.status === 'pending') {
+                            return { ...item, status: 'failed', message: 'Preview unavailable.' }
+                        }
+                        return item
+                    })
+                    commitCache(harness, {
+                        queries: merged,
+                        total: merged.length,
+                        readyCount,
+                        untestedCount
+                    })
+                    return merged
+                })
+            } catch (err) {
+                if (controller.signal.aborted || err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED') return
+                if (err?.response?.status === 429) {
+                    setRateLimited(true)
+                } else {
+                    const pendingSet = new Set(pendingKeys)
+                    setQueries((prev) => {
+                        const merged = prev.map((item) =>
+                            pendingSet.has(item.key) && item.status === 'pending'
+                                ? { ...item, status: 'failed', message: 'Preview unavailable.' }
+                                : item
+                        )
+                        commitCache(harness, {
+                            queries: merged,
+                            total: merged.length,
+                            readyCount,
+                            untestedCount
+                        })
+                        return merged
+                    })
+                }
+            } finally {
+                previewInFlightRef.current = false
+                if (!controller.signal.aborted) {
+                    setActivePreviewKeys(new Set())
+                }
+            }
+        })()
+    }, [harness, client, loading, rateLimited, renderedReady, readyCount, untestedCount, commitCache, retryNonce])
 
     const handleTriggerPlace = (q) => {
-        if (disabled || !editing || q.status === 'no_columns' || q.status === 'unavailable') return
+        if (disabled || !editing || !q.ready || q.status === 'no_columns' || q.status === 'unavailable') return
         if (q.status === 'needs_params') {
             const missing = Array.isArray(q.missingParams) ? q.missingParams : []
             const defaults = {}
@@ -215,10 +370,10 @@ export default function QueryPalette({
                 keys: [paramPrompt.key],
                 params: { [paramPrompt.key]: submitted }
             })
-            const updated = { ...(data?.queries?.[0] || paramPrompt), appliedParams: submitted }
+            const updated = mergePreviewIntoItem(paramPrompt, { ...(data?.queries?.[0] || paramPrompt), appliedParams: submitted })
             setQueries((prev) => {
                 const next = prev.map((item) => (item.key === updated.key ? updated : item))
-                commitCache(harness, { total, nextKeys, queries: next })
+                commitCache(harness, { queries: next, total: next.length, readyCount, untestedCount })
                 return next
             })
             setParamPrompt(null)
@@ -230,16 +385,142 @@ export default function QueryPalette({
         }
     }
 
-    const handleListScroll = (e) => {
-        const el = e.currentTarget
-        if (nextKeys.length > 0 && !loadingMore && el.scrollHeight - el.scrollTop - el.clientHeight < 64) {
-            fetchBatch(harness, nextKeys, true)
-        }
+    const renderTile = (q) => {
+        const title = humanizeQueryTitle(q)
+        const inferred = inferCard(q, q.status === 'ready' ? q.preview : null)
+        const kindLabel = chartLabels[inferred.kind] || inferred.kind
+        const tileDisabled = disabled || !q.ready || q.status === 'no_columns' || q.status === 'unavailable'
+        const canDrag =
+            editing &&
+            !disabled &&
+            q.ready &&
+            q.status !== 'no_columns' &&
+            q.status !== 'unavailable' &&
+            q.status !== 'needs_params' &&
+            !noRoom
+        const colCount = Array.isArray(q.columns) ? q.columns.length : 0
+        const paramCount = Array.isArray(q.params) ? q.params.length : 0
+        const rowCount = q.status === 'ready' && q.preview && typeof q.preview.count === 'number' ? q.preview.count : null
+        const truncated = Boolean(q.preview?.truncated)
+        const hasNameCollision = duplicateNameSet.has(normalizeQueryName(q.name))
+        const isTileLoading = activePreviewKeys.has(q.key)
+
+        return (
+            <div key={q.key} className={'vs-qp-tile' + (tileDisabled ? ' is-disabled' : '')}>
+                <div
+                    role='button'
+                    tabIndex={tileDisabled ? -1 : 0}
+                    aria-disabled={tileDisabled}
+                    aria-label={'Add saved query ' + title + ' as ' + kindLabel}
+                    title={tooltipForQuery(q, title, hasNameCollision)}
+                    className='vs-qp-tile-main'
+                    draggable={canDrag}
+                    onDragStart={(e) => {
+                        if (!canDrag) return
+                        e.dataTransfer.setData('application/x-dashflow-query', JSON.stringify({ harness, key: q.key }))
+                        e.dataTransfer.effectAllowed = 'copy'
+                    }}
+                    onClick={() => handleTriggerPlace(q)}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            handleTriggerPlace(q)
+                        }
+                    }}
+                >
+                    <strong className='vs-qp-tile-title'>{title}</strong>
+                    <QueryPreviewThumb query={q} inferred={inferred} status={q.status} preview={q.preview} loading={isTileLoading} />
+                    <div className='vs-qp-tile-meta'>
+                        <span className='vs-qp-badge'>{kindLabel}</span>
+                        <span>{colCount} cols</span>
+                        {rowCount != null && (
+                            <span>
+                                {rowCount}
+                                {truncated ? '+' : ''} rows
+                            </span>
+                        )}
+                        {hasNameCollision && q.specialist && <span className='vs-qp-specialist'>{q.specialist}</span>}
+                        {paramCount > 0 && <span className='vs-qp-param-badge'>{paramCount} params</span>}
+                    </div>
+                </div>
+                <button
+                    type='button'
+                    className='vs-qp-add-btn'
+                    aria-label={'Add ' + title}
+                    disabled={tileDisabled}
+                    onClick={(e) => {
+                        e.stopPropagation()
+                        handleTriggerPlace(q)
+                    }}
+                >
+                    <IconPlus size={14} />
+                </button>
+
+                {paramPrompt?.key === q.key && (
+                    <form className='vs-qp-popover' onSubmit={handleParamSubmit}>
+                        <strong>Inputs</strong>
+                        {(paramPrompt.missingParams || []).map((paramName) => {
+                            const decl = (paramPrompt.params || []).find((p) => p.name === paramName) || {
+                                name: paramName,
+                                type: 'text'
+                            }
+                            return (
+                                <label key={paramName}>
+                                    <span>{paramName}</span>
+                                    {Array.isArray(decl.allowedValues) && decl.allowedValues.length > 0 ? (
+                                        <select
+                                            aria-label={paramName}
+                                            value={paramValues[paramName] ?? ''}
+                                            onChange={(e) => setParamValues((prev) => ({ ...prev, [paramName]: e.target.value }))}
+                                        >
+                                            {decl.allowedValues.map((val) => (
+                                                <option key={String(val)} value={String(val)}>
+                                                    {String(val)}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    ) : (
+                                        <input
+                                            aria-label={paramName}
+                                            type={inputTypeForParam(decl)}
+                                            value={paramValues[paramName] ?? ''}
+                                            onChange={(e) => setParamValues((prev) => ({ ...prev, [paramName]: e.target.value }))}
+                                        />
+                                    )}
+                                </label>
+                            )
+                        })}
+                        {paramError && <p role='alert'>{paramError}</p>}
+                        <div className='vs-qp-popover-actions'>
+                            <button type='submit' disabled={paramBusy}>
+                                {paramBusy ? 'Adding…' : 'Add'}
+                            </button>
+                            <button type='button' onClick={() => setParamPrompt(null)} disabled={paramBusy}>
+                                Cancel
+                            </button>
+                        </div>
+                    </form>
+                )}
+            </div>
+        )
     }
+
+    const headerCounts =
+        harness && !loading && (readyCount > 0 || untestedCount > 0)
+            ? appliedSearch
+                ? `${readyMatches.length} of ${readyCount} ready`
+                : `${readyCount} ready · ${untestedCount} untested`
+            : ''
+
+    const liveAnnouncement =
+        announcement || (appliedSearch ? `${readyMatches.length} of ${readyCount} ready saved queries match ${appliedSearch}` : '')
 
     return (
         <section className='vs-qp' aria-label='Saved queries'>
-            <h3>Saved queries</h3>
+            <div className='vs-qp-header'>
+                <h3>Saved queries</h3>
+                {headerCounts && <span className='vs-qp-counts'>{headerCounts}</span>}
+            </div>
             <label className='vs-qp-harness'>
                 <span>Harness</span>
                 <select
@@ -277,7 +558,13 @@ export default function QueryPalette({
             {rateLimited && (
                 <div role='status' className='vs-qp-notice'>
                     <span>Previews are paused for a moment</span>
-                    <button type='button' onClick={() => fetchBatch(harness, undefined, false)}>
+                    <button
+                        type='button'
+                        onClick={() => {
+                            setRateLimited(false)
+                            setRetryNonce((n) => n + 1)
+                        }}
+                    >
                         Retry
                     </button>
                 </div>
@@ -286,7 +573,7 @@ export default function QueryPalette({
             {loadError && (
                 <div role='alert' className='vs-qp-notice'>
                     <span>{loadError}</span>
-                    <button type='button' onClick={() => fetchBatch(harness, undefined, false)}>
+                    <button type='button' onClick={() => loadCatalog(harness)}>
                         Retry
                     </button>
                 </div>
@@ -308,141 +595,72 @@ export default function QueryPalette({
                 </p>
             )}
 
-            {filtered.length > 0 && (
-                <div className='vs-qp-list' onScroll={handleListScroll}>
-                    {filtered.map((q) => {
-                        const title = humanizeQueryTitle(q)
-                        const inferred = inferCard(q, q.status === 'ready' ? q.preview : null)
-                        const kindLabel = chartLabels[inferred.kind] || inferred.kind
-                        const tileDisabled = disabled || q.status === 'no_columns' || q.status === 'unavailable'
-                        const canDrag =
-                            editing &&
-                            !disabled &&
-                            q.status !== 'no_columns' &&
-                            q.status !== 'unavailable' &&
-                            q.status !== 'needs_params' &&
-                            !noRoom
-                        const colCount = Array.isArray(q.columns) ? q.columns.length : 0
-                        const paramCount = Array.isArray(q.params) ? q.params.length : 0
-                        return (
-                            <div key={q.key} className={'vs-qp-tile' + (tileDisabled ? ' is-disabled' : '')}>
-                                <div
-                                    role='button'
-                                    tabIndex={tileDisabled ? -1 : 0}
-                                    aria-disabled={tileDisabled}
-                                    aria-label={'Add saved query ' + title + ' as ' + kindLabel}
-                                    className='vs-qp-tile-main'
-                                    draggable={canDrag}
-                                    onDragStart={(e) => {
-                                        if (!canDrag) return
-                                        e.dataTransfer.setData('application/x-dashflow-query', JSON.stringify({ harness, key: q.key }))
-                                        e.dataTransfer.effectAllowed = 'copy'
-                                    }}
-                                    onClick={() => handleTriggerPlace(q)}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter' || e.key === ' ') {
-                                            e.preventDefault()
-                                            handleTriggerPlace(q)
-                                        }
-                                    }}
-                                >
-                                    <div className='vs-qp-tile-head'>
-                                        <strong className='vs-qp-tile-title'>{title}</strong>
-                                        <span className='vs-qp-badge'>{kindLabel}</span>
-                                    </div>
-                                    <QueryPreviewThumb
-                                        query={q}
-                                        inferred={inferred}
-                                        status={q.status}
-                                        preview={q.preview}
-                                        loading={false}
-                                    />
-                                    <div className='vs-qp-tile-meta'>
-                                        <span>{colCount} cols</span>
-                                        {paramCount > 0 && <span className='vs-qp-param-badge'>{paramCount} params</span>}
-                                    </div>
-                                </div>
-                                <button
-                                    type='button'
-                                    className='vs-qp-add-btn'
-                                    aria-label={'Add ' + title}
-                                    disabled={tileDisabled}
-                                    onClick={(e) => {
-                                        e.stopPropagation()
-                                        handleTriggerPlace(q)
-                                    }}
-                                >
-                                    <IconPlus size={14} />
-                                </button>
+            {!loading && harness && !appliedSearch && readyCount === 0 && untestedCount > 0 && (
+                <p className='vs-qp-empty'>No tested saved queries yet. Re-test saved queries in Query Lab to use them here.</p>
+            )}
 
-                                {paramPrompt?.key === q.key && (
-                                    <form className='vs-qp-popover' onSubmit={handleParamSubmit}>
-                                        <strong>Inputs</strong>
-                                        {(paramPrompt.missingParams || []).map((paramName) => {
-                                            const decl = (paramPrompt.params || []).find((p) => p.name === paramName) || {
-                                                name: paramName,
-                                                type: 'text'
-                                            }
-                                            return (
-                                                <label key={paramName}>
-                                                    <span>{paramName}</span>
-                                                    {Array.isArray(decl.allowedValues) && decl.allowedValues.length > 0 ? (
-                                                        <select
-                                                            aria-label={paramName}
-                                                            value={paramValues[paramName] ?? ''}
-                                                            onChange={(e) =>
-                                                                setParamValues((prev) => ({ ...prev, [paramName]: e.target.value }))
-                                                            }
-                                                        >
-                                                            {decl.allowedValues.map((val) => (
-                                                                <option key={String(val)} value={String(val)}>
-                                                                    {String(val)}
-                                                                </option>
-                                                            ))}
-                                                        </select>
-                                                    ) : (
-                                                        <input
-                                                            aria-label={paramName}
-                                                            type={inputTypeForParam(decl)}
-                                                            value={paramValues[paramName] ?? ''}
-                                                            onChange={(e) =>
-                                                                setParamValues((prev) => ({ ...prev, [paramName]: e.target.value }))
-                                                            }
-                                                        />
-                                                    )}
-                                                </label>
-                                            )
-                                        })}
-                                        {paramError && <p role='alert'>{paramError}</p>}
-                                        <div className='vs-qp-popover-actions'>
-                                            <button type='submit' disabled={paramBusy}>
-                                                {paramBusy ? 'Adding…' : 'Add'}
-                                            </button>
-                                            <button type='button' onClick={() => setParamPrompt(null)} disabled={paramBusy}>
-                                                Cancel
-                                            </button>
-                                        </div>
-                                    </form>
-                                )}
-                            </div>
-                        )
-                    })}
+            {!loading && harness && appliedSearch && readyMatches.length === 0 && untestedMatches.length > 0 && (
+                <p className='vs-qp-empty'>
+                    No ready saved queries match. {untestedMatches.length} untested{' '}
+                    {untestedMatches.length === 1 ? 'match is' : 'matches are'} hidden below.
+                </p>
+            )}
+
+            {!loading && harness && appliedSearch && readyMatches.length === 0 && untestedMatches.length === 0 && queries.length > 0 && (
+                <p className='vs-qp-empty'>No saved queries match “{appliedSearch}”.</p>
+            )}
+
+            {renderedReady.length > 0 && (
+                <div className='vs-qp-list'>
+                    {renderedReady.map(renderTile)}
+                    {readyMatches.length > visibleCount && (
+                        <div ref={sentinelRef} className='vs-qp-more-wrap'>
+                            <button
+                                type='button'
+                                className='vs-qp-load-more'
+                                onClick={() => setVisibleCount((prev) => Math.min(readyMatches.length, prev + PAGE_SIZE))}
+                            >
+                                Show more ({renderedReady.length}/{readyMatches.length})
+                            </button>
+                        </div>
+                    )}
                 </div>
             )}
 
-            {nextKeys.length > 0 && (
-                <button
-                    type='button'
-                    className='vs-qp-load-more'
-                    disabled={loadingMore}
-                    onClick={() => fetchBatch(harness, nextKeys, true)}
-                >
-                    {loadingMore ? 'Loading…' : `Load more (${queries.length}/${total})`}
-                </button>
+            {!loading && untestedMatches.length > 0 && (
+                <div className='vs-qp-untested-wrap'>
+                    <button
+                        type='button'
+                        className='vs-qp-untested-toggle'
+                        aria-expanded={showUntested}
+                        aria-controls='vs-qp-untested'
+                        onClick={() => setShowUntested((v) => !v)}
+                    >
+                        {showUntested ? 'Hide' : 'Show'} untested queries ({untestedMatches.length}) — re-test in Query Lab to enable
+                    </button>
+                    {showUntested && (
+                        <div id='vs-qp-untested' className='vs-qp-list vs-qp-list-untested'>
+                            {untestedMatches.slice(0, untestedVisibleCount).map(renderTile)}
+                            {untestedMatches.length > untestedVisibleCount && (
+                                <div className='vs-qp-more-wrap'>
+                                    <button
+                                        type='button'
+                                        className='vs-qp-load-more'
+                                        onClick={() =>
+                                            setUntestedVisibleCount((prev) => Math.min(untestedMatches.length, prev + PAGE_SIZE))
+                                        }
+                                    >
+                                        Show more ({Math.min(untestedVisibleCount, untestedMatches.length)}/{untestedMatches.length})
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </div>
             )}
 
             <div className='vs-sr-only' aria-live='polite'>
-                {announcement}
+                {liveAnnouncement}
             </div>
         </section>
     )

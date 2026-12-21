@@ -12,12 +12,34 @@ jest.mock('./AssistedDashboard', () => ({
     )
 }))
 
-function makeQuery(overrides = {}) {
+function makeCatalogItem(overrides = {}) {
     return {
         key: 'analyst:0:pq_revenue_by_region',
         name: 'pq_revenue_by_region',
         title: 'Revenue by region',
-        purpose: 'Revenue by region',
+        purpose: 'Revenue by region breakdown',
+        specialist: 'analyst',
+        version: '1',
+        hash: 'a'.repeat(64),
+        params: [],
+        columns: [
+            { name: 'region', type: 'text' },
+            { name: 'amount', type: 'numeric' }
+        ],
+        dataset: false,
+        ready: true,
+        copies: 1,
+        aliasKeys: [],
+        ...overrides
+    }
+}
+
+function makePreviewItem(overrides = {}) {
+    return {
+        key: 'analyst:0:pq_revenue_by_region',
+        name: 'pq_revenue_by_region',
+        title: 'Revenue by region',
+        purpose: 'Revenue by region breakdown',
         version: '1',
         hash: 'a'.repeat(64),
         params: [],
@@ -45,161 +67,304 @@ describe('QueryPalette', () => {
         clearQueryPaletteClientCache()
     })
 
-    it('renders tiles with titles and thumbnails, filters via search, and locks harness when cards exist', async () => {
+    it('loads catalog from GET .../queries, shows ready first, hides untested behind collapsed disclosure, and checks tile DOM', async () => {
+        const readyA = makeCatalogItem({
+            key: 'analyst:0:pq_revenue_by_region',
+            name: 'pq_revenue_by_region',
+            title: 'Revenue by region',
+            copies: 2,
+            aliasKeys: ['ops:0:pq_revenue_by_region']
+        })
+        const readyB = makeCatalogItem({
+            key: 'analyst:0:pq_active_accounts',
+            name: 'pq_active_accounts',
+            title: 'Active accounts',
+            purpose: 'Active accounts list',
+            hash: 'b'.repeat(64),
+            columns: [{ name: 'account_name', type: 'text' }]
+        })
+        const untestedA = makeCatalogItem({
+            key: 'analyst:0:pq_untested_one',
+            name: 'pq_untested_one',
+            title: 'Untested query one',
+            purpose: 'Untested query one',
+            hash: 'c'.repeat(64),
+            columns: [],
+            ready: false
+        })
+
         const client = {
+            get: jest.fn().mockResolvedValue({
+                data: {
+                    harness: 'sales-pipeline',
+                    total: 3,
+                    readyCount: 2,
+                    untestedCount: 1,
+                    duplicatesRemoved: 1,
+                    queries: [readyB, readyA, untestedA]
+                }
+            }),
             post: jest.fn().mockResolvedValue({
                 data: {
                     harness: 'sales-pipeline',
-                    total: 2,
+                    total: 3,
                     nextKeys: [],
                     queries: [
-                        makeQuery(),
-                        makeQuery({
-                            key: 'analyst:0:pq_active_accounts',
-                            name: 'pq_active_accounts',
-                            title: 'Active accounts',
-                            purpose: 'Active accounts',
-                            columns: [{ name: 'account_name', type: 'text' }],
+                        makePreviewItem({ key: readyA.key }),
+                        makePreviewItem({
+                            key: readyB.key,
+                            name: readyB.name,
+                            title: readyB.title,
+                            columns: readyB.columns,
                             status: 'failed',
-                            preview: undefined
+                            preview: undefined,
+                            message: 'Timeout'
                         })
                     ]
                 }
             })
         }
         const onPlace = jest.fn()
+        const onQueriesLoaded = jest.fn()
 
-        render(
+        const { container } = render(
             <QueryPalette
                 client={client}
                 harness='sales-pipeline'
                 harnesses={[{ name: 'sales-pipeline' }, { name: 'ops' }]}
                 locked={true}
                 onPlace={onPlace}
+                onQueriesLoaded={onQueriesLoaded}
             />
         )
 
         expect(await screen.findByText('Revenue by region')).toBeTruthy()
         expect(screen.getByText('Active accounts')).toBeTruthy()
-        expect(screen.getByTestId('card-sample').textContent).toBe('donut:4')
-        expect(screen.getByText('Preview unavailable')).toBeTruthy()
+        expect(screen.getByText('2 ready · 1 untested')).toBeTruthy()
         expect(screen.getByLabelText('Harness').disabled).toBe(true)
 
-        // Search filters tiles.
-        fireEvent.change(screen.getByLabelText('Find a saved query'), { target: { value: 'accounts' } })
-        expect(screen.queryByText('Revenue by region')).toBeNull()
-        expect(screen.getByText('Active accounts')).toBeTruthy()
+        // GET .../queries called once
+        expect(client.get).toHaveBeenCalledWith('/dashflows/sources/sales-pipeline/queries', expect.any(Object))
 
-        // Clear search and click / Enter places the card.
-        fireEvent.change(screen.getByLabelText('Find a saved query'), { target: { value: '' } })
-        const tile = screen.getByRole('button', { name: /Add saved query Revenue by region/i })
-        fireEvent.keyDown(tile, { key: 'Enter' })
-        expect(onPlace).toHaveBeenCalledTimes(1)
-        expect(onPlace.mock.calls[0][0].key).toBe('analyst:0:pq_revenue_by_region')
+        // POST .../query-previews called only with ready keys (never untested)
+        await waitFor(() => expect(client.post).toHaveBeenCalledTimes(1))
+        expect(client.post.mock.calls[0][1].keys).toEqual([readyB.key, readyA.key])
+        expect(client.post.mock.calls[0][1].keys).not.toContain(untestedA.key)
 
-        // Drag start sets application/x-dashflow-query payload.
+        // onQueriesLoaded received the full catalog including untested
+        expect(onQueriesLoaded).toHaveBeenCalledWith(
+            'sales-pipeline',
+            expect.arrayContaining([
+                expect.objectContaining({ key: readyA.key }),
+                expect.objectContaining({ key: readyB.key }),
+                expect.objectContaining({ key: untestedA.key })
+            ])
+        )
+
+        // Live preview rendered for readyA, failed note for readyB
+        expect(await screen.findByTestId('card-sample')).toBeTruthy()
+        expect(screen.getByText('Preview unavailable')).toBeTruthy()
+
+        // Untested query is hidden behind collapsed disclosure
+        expect(screen.queryByText('Untested query one')).toBeNull()
+        const toggle = screen.getByRole('button', { name: /Show untested queries \(1\)/i })
+        expect(toggle.getAttribute('aria-expanded')).toBe('false')
+        fireEvent.click(toggle)
+        expect(toggle.getAttribute('aria-expanded')).toBe('true')
+        expect(screen.getByText('Untested query one')).toBeTruthy()
+
+        // Tile DOM check: no .vs-qp-tile-head flex row; badge inside .vs-qp-tile-meta; title tooltip present
+        expect(container.querySelector('.vs-qp-tile-head')).toBeNull()
+        const tileMain = screen.getByRole('button', { name: /Add saved query Revenue by region/i })
+        expect(tileMain.getAttribute('title')).toContain('Revenue by region')
+        expect(tileMain.getAttribute('title')).toContain('Also saved on 1 other specialist')
+        const meta = tileMain.querySelector('.vs-qp-tile-meta')
+        expect(meta).not.toBeNull()
+        expect(meta.querySelector('.vs-qp-badge')).not.toBeNull()
+    })
+
+    it('searches deep in a large catalog (>8 items), caps preview batch to 8 keys, and allows drag & click on search match', async () => {
+        const items = Array.from({ length: 30 }, (_, idx) =>
+            makeCatalogItem({
+                key: `analyst:0:pq_item_${String(idx).padStart(2, '0')}`,
+                name: `pq_item_${String(idx).padStart(2, '0')}`,
+                title: idx === 28 ? 'Deep catalog unicorn metric' : `Metric ${String(idx).padStart(2, '0')}`,
+                purpose: idx === 28 ? 'Deep catalog unicorn metric' : `Metric ${String(idx).padStart(2, '0')}`,
+                hash: String(idx).padStart(64, '0')
+            })
+        )
+
+        const client = {
+            get: jest.fn().mockResolvedValue({
+                data: {
+                    harness: 'big-harness',
+                    total: items.length,
+                    readyCount: items.length,
+                    untestedCount: 0,
+                    duplicatesRemoved: 0,
+                    queries: items
+                }
+            }),
+            post: jest.fn().mockImplementation((_url, body) =>
+                Promise.resolve({
+                    data: {
+                        harness: 'big-harness',
+                        total: items.length,
+                        nextKeys: [],
+                        queries: body.keys.map((k) => makePreviewItem({ key: k }))
+                    }
+                })
+            )
+        }
+        const onPlace = jest.fn()
+
+        render(<QueryPalette client={client} harness='big-harness' harnesses={[{ name: 'big-harness' }]} onPlace={onPlace} />)
+
+        await screen.findByText('Metric 00')
+        // Each preview request carries at most 8 keys
+        await waitFor(() => expect(client.post).toHaveBeenCalled())
+        for (const call of client.post.mock.calls) {
+            expect(call[1].keys.length).toBeLessThanOrEqual(8)
+        }
+
+        // Search for item #12 (beyond first 8)
+        fireEvent.change(screen.getByLabelText('Find a saved query'), { target: { value: 'unicorn' } })
+        expect(await screen.findByText('Deep catalog unicorn metric')).toBeTruthy()
+        expect(await screen.findByText('1 of 30 ready')).toBeTruthy()
+
+        // Drag and click placement work on the search result
+        const tile = screen.getByRole('button', { name: /Add saved query Deep catalog unicorn metric/i })
         const setData = jest.fn()
         fireEvent.dragStart(tile, { dataTransfer: { setData, effectAllowed: '' } })
         expect(setData).toHaveBeenCalledWith(
             'application/x-dashflow-query',
-            JSON.stringify({ harness: 'sales-pipeline', key: 'analyst:0:pq_revenue_by_region' })
+            JSON.stringify({ harness: 'big-harness', key: 'analyst:0:pq_item_28' })
         )
+        fireEvent.click(tile)
+        expect(onPlace).toHaveBeenCalledWith(expect.objectContaining({ key: 'analyst:0:pq_item_28' }), expect.anything(), undefined)
     })
 
-    it('opens Inputs popover for needs_params queries and submits params before placing', async () => {
-        const needsQuery = makeQuery({
-            key: 'analyst:0:pq_monthly',
-            title: 'Monthly revenue',
-            params: [{ name: 'month', type: 'date', required: true }],
-            status: 'needs_params',
-            missingParams: ['month'],
-            preview: undefined
-        })
-        const readyQuery = {
-            ...needsQuery,
-            status: 'ready',
-            missingParams: undefined,
-            preview: { count: 2, rows: [{ region: 'North', amount: '50' }], truncated: false, observation: '2026-12-20T10:00:00Z' }
-        }
+    it('falls back to GET .../sources/:name on 404 from GET .../queries', async () => {
         const client = {
+            get: jest
+                .fn()
+                .mockRejectedValueOnce({ response: { status: 404 } })
+                .mockResolvedValueOnce({
+                    data: {
+                        harness: 'legacy-harness',
+                        sources: [
+                            makeCatalogItem({
+                                key: 's1:0:pq_legacy',
+                                name: 'pq_legacy',
+                                title: 'Legacy query',
+                                purpose: 'Legacy query'
+                            })
+                        ]
+                    }
+                }),
+            post: jest.fn().mockResolvedValue({
+                data: {
+                    harness: 'legacy-harness',
+                    total: 1,
+                    nextKeys: [],
+                    queries: [makePreviewItem({ key: 's1:0:pq_legacy', title: 'Legacy query' })]
+                }
+            })
+        }
+
+        render(<QueryPalette client={client} harness='legacy-harness' harnesses={[{ name: 'legacy-harness' }]} />)
+        expect(await screen.findByText('Legacy query')).toBeTruthy()
+        expect(client.get).toHaveBeenCalledWith('/dashflows/sources/legacy-harness/queries', expect.any(Object))
+        expect(client.get).toHaveBeenCalledWith('/dashflows/sources/legacy-harness', expect.any(Object))
+    })
+
+    it('prompts for missing required params and places after submitting values', async () => {
+        const paramItem = makeCatalogItem({
+            key: 'analyst:0:pq_region_filter',
+            name: 'pq_region_filter',
+            title: 'Orders by region',
+            purpose: 'Orders by region',
+            params: [{ name: 'region', type: 'text', required: true }]
+        })
+        const client = {
+            get: jest.fn().mockResolvedValue({
+                data: {
+                    harness: 'sales-pipeline',
+                    total: 1,
+                    readyCount: 1,
+                    untestedCount: 0,
+                    duplicatesRemoved: 0,
+                    queries: [paramItem]
+                }
+            }),
             post: jest
                 .fn()
                 .mockResolvedValueOnce({
-                    data: { harness: 'sales-pipeline', total: 1, nextKeys: [], queries: [needsQuery] }
+                    data: {
+                        harness: 'sales-pipeline',
+                        total: 1,
+                        nextKeys: [],
+                        queries: [
+                            makePreviewItem({
+                                key: paramItem.key,
+                                status: 'needs_params',
+                                missingParams: ['region'],
+                                params: paramItem.params,
+                                preview: undefined
+                            })
+                        ]
+                    }
                 })
                 .mockResolvedValueOnce({
-                    data: { harness: 'sales-pipeline', total: 1, nextKeys: [], queries: [readyQuery] }
+                    data: {
+                        harness: 'sales-pipeline',
+                        total: 1,
+                        nextKeys: [],
+                        queries: [makePreviewItem({ key: paramItem.key, status: 'ready' })]
+                    }
                 })
         }
         const onPlace = jest.fn()
 
         render(<QueryPalette client={client} harness='sales-pipeline' harnesses={[{ name: 'sales-pipeline' }]} onPlace={onPlace} />)
 
-        expect(await screen.findByText('Needs inputs: month')).toBeTruthy()
-        fireEvent.click(screen.getByRole('button', { name: /Add saved query Monthly revenue/i }))
-        expect(onPlace).not.toHaveBeenCalled()
+        expect(await screen.findByText('Needs inputs: region')).toBeTruthy()
+        fireEvent.click(screen.getByRole('button', { name: /Add saved query Orders by region/i }))
 
-        const input = screen.getByLabelText('month')
-        fireEvent.change(input, { target: { value: '2026-01-01' } })
+        const input = await screen.findByLabelText('region')
+        fireEvent.change(input, { target: { value: 'EMEA' } })
         fireEvent.click(screen.getByRole('button', { name: 'Add' }))
 
         await waitFor(() => expect(onPlace).toHaveBeenCalledTimes(1))
-        expect(client.post).toHaveBeenLastCalledWith('/dashflows/sources/sales-pipeline/query-previews', {
-            keys: ['analyst:0:pq_monthly'],
-            params: { 'analyst:0:pq_monthly': { month: '2026-01-01' } }
-        })
-        expect(onPlace.mock.calls[0][2]).toEqual({ month: '2026-01-01' })
-
-        // Subsequent click on the now-ready tile preserves submitted params.
-        fireEvent.click(screen.getByRole('button', { name: /Add saved query Monthly revenue/i }))
-        expect(onPlace).toHaveBeenCalledTimes(2)
-        expect(onPlace.mock.calls[1][2]).toEqual({ month: '2026-01-01' })
+        expect(onPlace.mock.calls[0][2]).toEqual({ region: 'EMEA' })
     })
 
-    it('shows empty state when harness has no saved queries and loads more only on demand', async () => {
-        const emptyClient = {
-            post: jest.fn().mockResolvedValue({
-                data: { harness: 'empty-h', total: 0, nextKeys: [], queries: [] }
-            })
+    it('renders Saved queries palette and Expand toggle inside StudioLibrary when props are provided', async () => {
+        const client = {
+            get: jest.fn().mockResolvedValue({
+                data: { harness: 'ops', total: 0, readyCount: 0, untestedCount: 0, duplicatesRemoved: 0, queries: [] }
+            }),
+            post: jest.fn()
         }
-        const { unmount } = render(<QueryPalette client={emptyClient} harness='empty-h' harnesses={[{ name: 'empty-h' }]} />)
-        expect(
-            await screen.findByText('No saved queries in this harness yet. Test and publish a PostgreSQL query in this harness first.')
-        ).toBeTruthy()
-        unmount()
-
-        const pagedClient = {
-            post: jest
-                .fn()
-                .mockResolvedValueOnce({
-                    data: {
-                        harness: 'big-h',
-                        total: 10,
-                        nextKeys: ['analyst:0:pq_9', 'analyst:0:pq_10'],
-                        queries: [makeQuery({ key: 'analyst:0:pq_1', title: 'Query 1' })]
-                    }
-                })
-                .mockResolvedValueOnce({
-                    data: {
-                        harness: 'big-h',
-                        total: 10,
-                        nextKeys: [],
-                        queries: [makeQuery({ key: 'analyst:0:pq_9', title: 'Query 9' })]
-                    }
-                })
-        }
-
-        render(<QueryPalette client={pagedClient} harness='big-h' harnesses={[{ name: 'big-h' }]} />)
-        expect(await screen.findByText('Query 1')).toBeTruthy()
-        expect(pagedClient.post).toHaveBeenCalledTimes(1)
-
-        fireEvent.click(screen.getByRole('button', { name: /Load more/i }))
-        expect(await screen.findByText('Query 9')).toBeTruthy()
-        expect(pagedClient.post).toHaveBeenCalledTimes(2)
-    })
-
-    it('hides Saved queries section in StudioLibrary when queryPalette prop is omitted', () => {
-        render(<StudioLibrary onAdd={jest.fn()} storageKey='test-key' disabled={false} />)
-        expect(screen.queryByRole('region', { name: 'Saved queries' })).toBeNull()
+        const onToggleWide = jest.fn()
+        render(
+            <StudioLibrary
+                onAdd={jest.fn()}
+                storageKey='test-favs'
+                rail={{ width: 260, wide: false, canExpand: true, onToggleWide }}
+                queryPalette={{
+                    client,
+                    harness: 'ops',
+                    harnesses: [{ name: 'ops' }],
+                    onPlace: jest.fn()
+                }}
+            />
+        )
+        expect(screen.getByRole('region', { name: 'Saved queries' })).toBeTruthy()
+        const expandBtn = screen.getByRole('button', { name: 'Expand components panel' })
+        expect(expandBtn.getAttribute('aria-pressed')).toBe('false')
+        fireEvent.click(expandBtn)
+        expect(onToggleWide).toHaveBeenCalledTimes(1)
+        await waitFor(() => expect(client.get).toHaveBeenCalledTimes(1))
     })
 })

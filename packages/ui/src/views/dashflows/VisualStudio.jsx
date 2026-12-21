@@ -34,6 +34,19 @@ import { filterCardSnapshot } from './cachedViews'
 import { chartLabels } from './GuidedCard'
 import useStudioDraft, { explain } from './useStudioDraft'
 import StudioLibrary, { componentFor } from './StudioLibrary'
+import StudioRailResize from './StudioRailResize'
+import {
+    clampRailWidth,
+    clearStoredRailWidth,
+    RAIL_DEFAULT,
+    RAIL_MIN,
+    RAIL_WIDE,
+    RAIL_WIDE_AT,
+    railMaxFor,
+    railWidthKey,
+    readStoredRailWidth,
+    writeStoredRailWidth
+} from './studioRailWidth'
 import { buildQueryCard, columnRole, inferCard, placeWithoutOverlap, suggestDrilldown, supportedKindsForColumns } from './queryPalette'
 import StudioShare from './StudioShare'
 import {
@@ -176,6 +189,56 @@ export default function VisualStudio(props) {
         // On a narrow screen the dock becomes an overlay that covers card controls.
         if (small) expand(false)
     }, [small])
+    const bodyRef = useRef(null)
+    const panelRef = useRef(null)
+    const railKey = railWidthKey(workspaceId, user)
+    const [railWidth, setRailWidth] = useState(() => readStoredRailWidth(railKey))
+    const [railResizing, setRailResizing] = useState(false)
+    const [bodyWidth, setBodyWidth] = useState(Infinity)
+    const [rightPanelWidth, setRightPanelWidth] = useState(0)
+    useEffect(() => {
+        setRailWidth(readStoredRailWidth(railKey))
+    }, [railKey])
+    useEffect(() => {
+        const bodyEl = bodyRef.current
+        if (!bodyEl) return
+        const measure = () => {
+            const bw = bodyEl.clientWidth || bodyEl.getBoundingClientRect?.().width || Infinity
+            setBodyWidth(bw > 0 ? bw : Infinity)
+            const panelEl = panelRef.current
+            const pw = panelEl ? panelEl.offsetWidth || panelEl.getBoundingClientRect?.().width || 0 : 0
+            setRightPanelWidth(pw)
+        }
+        measure()
+        if (typeof ResizeObserver === 'undefined') return
+        const ro = new ResizeObserver(measure)
+        ro.observe(bodyEl)
+        if (panelRef.current) ro.observe(panelRef.current)
+        return () => ro.disconnect()
+    }, [panel, editing, library, small])
+    const maxRailWidth = railMaxFor(bodyWidth, rightPanelWidth)
+    const effectiveRailWidth = clampRailWidth(railWidth, bodyWidth, rightPanelWidth)
+    const railWide = effectiveRailWidth >= RAIL_WIDE_AT
+    const canExpandRail = maxRailWidth >= RAIL_WIDE_AT
+    const commitRailWidth = useCallback(
+        (next) => {
+            const clamped = clampRailWidth(next, bodyWidth, rightPanelWidth)
+            setRailWidth(clamped)
+            writeStoredRailWidth(railKey, clamped)
+        },
+        [bodyWidth, rightPanelWidth, railKey]
+    )
+    const resetRailWidth = useCallback(() => {
+        setRailWidth(RAIL_DEFAULT)
+        clearStoredRailWidth(railKey)
+    }, [railKey])
+    const toggleWideRail = useCallback(() => {
+        if (railWide) {
+            commitRailWidth(RAIL_DEFAULT)
+        } else {
+            commitRailWidth(Math.min(RAIL_WIDE, maxRailWidth))
+        }
+    }, [railWide, commitRailWidth, maxRailWidth])
     const flow = useRef()
     const workRef = useRef(null)
     const pagesMenuRef = useRef(null)
@@ -462,7 +525,7 @@ export default function VisualStudio(props) {
             try {
                 const parsed = JSON.parse(qpRaw)
                 const list = paletteQueries[parsed.harness] || []
-                const found = list.find((q) => q.key === parsed.key)
+                const found = list.find((q) => q.key === parsed.key || (Array.isArray(q.aliasKeys) && q.aliasKeys.includes(parsed.key)))
                 if (!found) return
                 const point = !small && flow.current ? flow.current.screenToFlowPosition({ x: e.clientX, y: e.clientY }) : null
                 placeQuery(found, found.status === 'ready' ? found.preview : null, point, found.appliedParams)
@@ -871,7 +934,7 @@ export default function VisualStudio(props) {
     )
     return (
         <main
-            className='df-root df-command vs'
+            className={'df-root df-command vs' + (railResizing ? ' is-rail-resizing' : '')}
             data-df-theme={draft.theme || 'cuttlely'}
             style={draft.theme === 'brand' ? { '--df-accent': draft.accent } : undefined}
         >
@@ -1171,33 +1234,56 @@ export default function VisualStudio(props) {
                     ))}
                 </div>
             </nav>
-            <div className='vs-body'>
+            <div className='vs-body' ref={bodyRef}>
                 {editing && library && (
-                    <StudioLibrary
-                        disabled={!!busy}
-                        onAdd={add}
-                        storageKey={'grasp-favorites:' + workspaceId + ':' + user}
-                        queryPalette={
-                            paletteAllowed
-                                ? {
-                                      client,
-                                      harness: draft.harness,
-                                      harnesses: sources,
-                                      locked: draft.cards.length > 0,
-                                      onChangeHarness: (nextHarness) => {
-                                          if (draft.cards.length === 0) update({ ...draft, harness: nextHarness })
-                                      },
-                                      onPlace: (query, queryPreview, paramOverrides) =>
-                                          placeQuery(query, queryPreview, null, paramOverrides),
-                                      onQueriesLoaded: handleQueriesLoaded,
-                                      disabled: !!busy,
-                                      noRoom,
-                                      editing,
-                                      announcement: paletteAnnouncement
-                                  }
-                                : undefined
-                        }
-                    />
+                    <div
+                        className={'vs-library-wrap' + (railWide ? ' vs-rail-wide' : '')}
+                        style={{ '--vs-rail-width': effectiveRailWidth + 'px' }}
+                    >
+                        <StudioLibrary
+                            disabled={!!busy}
+                            onAdd={add}
+                            storageKey={'grasp-favorites:' + workspaceId + ':' + user}
+                            rail={{
+                                width: effectiveRailWidth,
+                                wide: railWide,
+                                canExpand: canExpandRail,
+                                onToggleWide: toggleWideRail,
+                                onResetWidth: resetRailWidth
+                            }}
+                            queryPalette={
+                                paletteAllowed
+                                    ? {
+                                          client,
+                                          harness: draft.harness,
+                                          harnesses: sources,
+                                          locked: draft.cards.length > 0,
+                                          onChangeHarness: (nextHarness) => {
+                                              if (draft.cards.length === 0) update({ ...draft, harness: nextHarness })
+                                          },
+                                          onPlace: (query, queryPreview, paramOverrides) =>
+                                              placeQuery(query, queryPreview, null, paramOverrides),
+                                          onQueriesLoaded: handleQueriesLoaded,
+                                          disabled: !!busy,
+                                          noRoom,
+                                          editing,
+                                          announcement: paletteAnnouncement
+                                      }
+                                    : undefined
+                            }
+                        />
+                        {!small && (
+                            <StudioRailResize
+                                width={effectiveRailWidth}
+                                min={RAIL_MIN}
+                                max={maxRailWidth}
+                                onPreview={setRailWidth}
+                                onCommit={commitRailWidth}
+                                onReset={resetRailWidth}
+                                onDragStateChange={setRailResizing}
+                            />
+                        )}
+                    </div>
                 )}
                 <div className='vs-center'>
                     {preview && !published && (problem || phase) && (
@@ -1400,7 +1486,7 @@ export default function VisualStudio(props) {
                     <StudioShare {...{ client, canShare, record, setRecord, adoptPublished, ready }} onClose={() => open('')} />
                 )}
                 {editing && panel && panel !== 'share' && (panel !== 'inspect' || active) && (
-                    <aside className='vs-panel'>
+                    <aside className='vs-panel' ref={panelRef}>
                         <header>
                             {
                                 { source: 'Data source', inspect: 'Edit element', settings: 'Dashboard settings', recent: 'My dashboards' }[

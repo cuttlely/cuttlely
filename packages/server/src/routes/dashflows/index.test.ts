@@ -51,6 +51,17 @@ jest.mock('../../services/dashflows/queryPreviews', () => ({
     previewHarnessQueries: (name: string, body: unknown, ws: string, actor?: string, opts?: unknown) =>
         mockPreviewHarnessQueries(name, body, ws, actor, opts)
 }))
+const mockListHarnessQueries = jest.fn(async (name: string, _ws?: string, _params?: unknown) => ({
+    harness: name,
+    total: 0,
+    readyCount: 0,
+    untestedCount: 0,
+    duplicatesRemoved: 0,
+    queries: []
+}))
+jest.mock('../../services/dashflows/queryCatalog', () => ({
+    listHarnessQueries: (name: string, ws: string, params?: unknown) => mockListHarnessQueries(name, ws, params)
+}))
 jest.mock('../../services/harnesses', () => ({ __esModule: true, default: { getHarness: jest.fn(async () => ({})) } }))
 import router from '.'
 
@@ -387,4 +398,22 @@ it('gates POST /sources/:name/query-previews to signed-in editors with no-store 
         'editor',
         expect.objectContaining({ signal: expect.any(Object) })
     )
+})
+
+it('gates GET /sources/:name/queries to signed-in editors with no-store header and passes q/readyOnly', async () => {
+    await request(app(viewer)).get('/dashflows/sources/sales/queries').expect(403)
+    await request(app({ ...editor, apiKeyId: 'key' }))
+        .get('/dashflows/sources/sales/queries')
+        .expect(403)
+    const response = await request(app(editor)).get('/dashflows/sources/sales/queries?q=revenue&readyOnly=true').expect(200)
+    expect(response.headers['cache-control']).toBe('no-store')
+    expect(response.body).toEqual({
+        harness: 'sales',
+        total: 0,
+        readyCount: 0,
+        untestedCount: 0,
+        duplicatesRemoved: 0,
+        queries: []
+    })
+    expect(mockListHarnessQueries).toHaveBeenCalledWith('sales', 'team-a', { q: 'revenue', readyOnly: 'true' })
 })

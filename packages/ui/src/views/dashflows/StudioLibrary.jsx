@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import PropTypes from 'prop-types'
-import { IconSearch, IconStar, IconStarFilled } from '@tabler/icons-react'
+import { IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconSearch, IconStar, IconStarFilled } from '@tabler/icons-react'
 import { chartLabels } from './GuidedCard'
 import { views } from './business'
 import QueryPalette from './QueryPalette'
@@ -111,7 +111,7 @@ function thumbnail(kind, view) {
         </svg>
     )
 }
-export default function StudioLibrary({ onAdd, storageKey, disabled, queryPalette }) {
+export default function StudioLibrary({ onAdd, storageKey, disabled, queryPalette, rail }) {
     const [query, search] = useState('')
     const [stars, setStars] = useState(() => {
         try {
@@ -133,6 +133,28 @@ export default function StudioLibrary({ onAdd, storageKey, disabled, queryPalett
     }
     return (
         <aside className='vs-library' aria-label='Component library'>
+            {rail && (
+                <div className='vs-library-head'>
+                    <span>Components</span>
+                    <button
+                        type='button'
+                        className='vs-rail-expand'
+                        aria-pressed={Boolean(rail.wide)}
+                        aria-label={rail.wide ? 'Collapse components panel' : 'Expand components panel'}
+                        title={
+                            !rail.wide && !rail.canExpand
+                                ? 'Widen the window to expand'
+                                : rail.wide
+                                ? 'Collapse components panel'
+                                : 'Expand components panel'
+                        }
+                        disabled={!rail.wide && !rail.canExpand}
+                        onClick={rail.onToggleWide}
+                    >
+                        {rail.wide ? <IconLayoutSidebarLeftCollapse size={16} /> : <IconLayoutSidebarLeftExpand size={16} />}
+                    </button>
+                </div>
+            )}
             {queryPalette && <QueryPalette {...queryPalette} />}
             <label>
                 <IconSearch size={16} />
@@ -189,4 +211,10 @@ export default function StudioLibrary({ onAdd, storageKey, disabled, queryPalett
         </aside>
     )
 }
-StudioLibrary.propTypes = { onAdd: PropTypes.func, storageKey: PropTypes.string, disabled: PropTypes.bool, queryPalette: PropTypes.object }
+StudioLibrary.propTypes = {
+    onAdd: PropTypes.func,
+    storageKey: PropTypes.string,
+    disabled: PropTypes.bool,
+    queryPalette: PropTypes.object,
+    rail: PropTypes.object
+}

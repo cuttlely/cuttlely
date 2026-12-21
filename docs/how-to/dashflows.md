@@ -140,8 +140,9 @@ See the [guided review exercise](./dashflows-tutorials.md#lead-a-renewal-review)
 
 When editing a workspace dashboard in Visual Studio, open the **Saved queries** palette at the top of the left component dock to browse tested PostgreSQL queries and SQL dataset versions from the selected harness.
 
--   Pick a harness on an empty dashboard (once cards exist, the harness stays locked to protect existing bindings) and filter saved queries by title, purpose, or column name.
--   Each tile loads a bounded live mini-preview (up to 25 sample rows) and infers a starting chart type (`metric`, `trend`, `donut`, `bar`, `stacked`, or `table`). Queries with required parameters that have no default open an inline **Inputs** popover before placement.
+-   Resize the left Components rail from `240px` to `640px` by dragging its right edge (or using arrow keys / **Home** / double-click to reset), or use the **Expand** toggle in the rail header to widen to a 2-column Saved Queries gallery.
+-   Pick a harness on an empty dashboard (once cards exist, the harness stays locked to protect existing bindings). The palette loads the full deduplicated catalog via `GET /api/v1/dashflows/sources/:name/queries`, sorts ready queries first, tucks untested queries behind a collapsed disclosure, and searches the entire catalog instantaneously by title, name, purpose, specialist, or column name.
+-   Each visible ready tile loads a scaled bounded live mini-preview (up to 25 sample rows, batched up to 8 at a time) and infers a starting chart type (`metric`, `trend`, `donut`, `bar`, `stacked`, or `table`). Queries with required parameters that have no default open an inline **Inputs** popover before placement.
 -   Drag a tile onto the canvas, click it, press **Enter** / **Space**, or select **+** to add a pre-bound card. Dropping a query that is already on the dashboard with the same parameters reuses the existing source binding.
 -   Edit the placed card in place from the right-hand inspector: change the title, chart type, scope, value/label/series fields, sort order, parameters, and optional detail-table drill-down (with one-click suggestions when a table card shares a matching column).
 

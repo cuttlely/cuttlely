@@ -6,6 +6,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Added
 
+-   Dashflow Visual Studio **Saved queries** palette polish: resizable and expandable Components rail (`240px`–`640px` with `localStorage` persistence and 2-column gallery toggle), readable 2-line tile titles with scaled mini-previews and footer badges, ready-first ordering with collapsed untested disclosure, metadata-only `GET /api/v1/dashflows/sources/:name/queries` for instant full-catalog search and visible-only preview batching, and canonical deduplication across specialists.
+
 -   Dashflow Visual Studio **Saved queries** palette and edit-in-place inspector: browse tested harness queries with live bounded mini-previews (`POST /api/v1/dashflows/sources/:name/query-previews`), drag or click tiles to place pre-bound cards with deterministic chart inference and source-binding reuse, and customize scope, fields, chart type, sort order, parameters, and optional detail-table drill-down directly in the side inspector.
 
 ## [2.5.6] - 2026-12-21

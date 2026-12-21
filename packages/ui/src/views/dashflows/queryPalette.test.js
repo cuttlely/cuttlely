@@ -1,4 +1,16 @@
-import { buildQueryCard, columnRole, inferCard, placeWithoutOverlap, resolveQueryBinding, suggestDrilldown } from './queryPalette'
+import {
+    canonicalQueryKey,
+    dedupeQueries,
+    matchesQuery,
+    splitAndSortQueries,
+    tooltipForQuery,
+    buildQueryCard,
+    columnRole,
+    inferCard,
+    placeWithoutOverlap,
+    resolveQueryBinding,
+    suggestDrilldown
+} from './queryPalette'
 
 describe('queryPalette helpers', () => {
     it('classifies column types from tested Postgres column metadata', () => {
@@ -180,5 +192,75 @@ describe('queryPalette helpers', () => {
             detailField: 'Region'
         })
         expect(suggestDrilldown(draft, { id: 'kpi-1', kind: 'metric', labelField: 'region' })).toBeNull()
+    })
+})
+
+describe('queryPalette catalog helpers', () => {
+    it('matchesQuery requires all whitespace-separated terms across title, name, purpose, specialist, and columns', () => {
+        const item = {
+            key: 'revops:0:pq_pipeline_health',
+            name: 'pq_pipeline_health',
+            title: 'Pipeline health by quarter',
+            purpose: 'Quarterly stage breakdown',
+            specialist: 'revenue_ops',
+            columns: [{ name: 'fiscal_quarter', type: 'text' }]
+        }
+        expect(matchesQuery(item, 'pipeline quarter')).toBe(true)
+        expect(matchesQuery(item, 'revenue_ops fiscal_quarter')).toBe(true)
+        expect(matchesQuery(item, 'pipeline missing_term')).toBe(false)
+        expect(matchesQuery(item, '   ')).toBe(true)
+    })
+
+    it('splitAndSortQueries puts ready queries first with deterministic secondary sort', () => {
+        const items = [
+            { key: 'a:0:3', name: 'pq_untested', title: 'Alpha untested', columns: [] },
+            { key: 'a:0:2', name: 'pq_zeta', title: 'Zeta metrics', columns: [{ name: 'val', type: 'numeric' }] },
+            { key: 'a:0:1', name: 'pq_beta', title: 'Beta metrics', columns: [{ name: 'val', type: 'numeric' }] }
+        ]
+        const { ready, untested } = splitAndSortQueries(items)
+        expect(ready.map((i) => i.key)).toEqual(['a:0:1', 'a:0:2'])
+        expect(untested.map((i) => i.key)).toEqual(['a:0:3'])
+    })
+
+    it('dedupeQueries collapses same name+hash keeping best copy, records aliasKeys, and keeps different hashes', () => {
+        expect(canonicalQueryKey({ name: ' PQ_A ', hash: 'h1', version: '1' })).toBe('pq_a|h1')
+        expect(canonicalQueryKey({ name: 'PQ_A', hash: '', version: '2' })).toBe('pq_a|2')
+
+        const { items, duplicatesRemoved } = dedupeQueries([
+            { key: 's1:0:pq_a', name: 'pq_a', hash: 'h1', version: '1', columns: [] },
+            {
+                key: 's2:0:pq_a',
+                name: 'pq_a',
+                hash: 'h1',
+                version: '1',
+                columns: [{ name: 'c', type: 'text' }],
+                testedAt: '2026-12-19T00:00:00Z'
+            },
+            {
+                key: 's3:0:pq_a',
+                name: 'pq_a',
+                hash: 'h1',
+                version: '2',
+                columns: [{ name: 'c', type: 'text' }],
+                testedAt: '2026-12-18T00:00:00Z'
+            },
+            {
+                key: 's4:0:pq_a',
+                name: 'pq_a',
+                hash: 'h2',
+                version: '1',
+                columns: [{ name: 'c', type: 'text' }]
+            }
+        ])
+        expect(items).toHaveLength(2)
+        expect(duplicatesRemoved).toBe(2)
+        expect(items[0].key).toBe('s3:0:pq_a')
+        expect(items[0].copies).toBe(3)
+        expect(items[0].aliasKeys).toEqual(['s1:0:pq_a', 's2:0:pq_a'])
+        expect(items[1].key).toBe('s4:0:pq_a')
+
+        const tip = tooltipForQuery({ ...items[0], specialist: 's3', purpose: 'Long description' }, 'My Title')
+        expect(tip).toContain('My Title')
+        expect(tip).toContain('Also saved on 2 other specialists')
     })
 })

@@ -401,3 +401,188 @@ export function suggestDrilldown(draft, card) {
     }
     return null
 }
+
+export function namedColumns(item) {
+    if (!Array.isArray(item?.columns)) return []
+    return item.columns.filter((col) => col && typeof col.name === 'string' && col.name.trim() !== '')
+}
+
+export function hasNamedColumns(item) {
+    return namedColumns(item).length > 0
+}
+
+export function normalizeQueryName(name) {
+    return String(name || '')
+        .trim()
+        .toLowerCase()
+}
+
+export function canonicalQueryKey(item) {
+    const normName = normalizeQueryName(item?.name)
+    const hash = typeof item?.hash === 'string' ? item.hash.trim() : ''
+    if (hash) return normName + '|' + hash
+    const version = item?.version != null ? String(item.version).trim() : ''
+    return normName + '|' + version
+}
+
+function compareVersions(a, b) {
+    const sa = String(a ?? '').trim()
+    const sb = String(b ?? '').trim()
+    if (sa === sb) return 0
+    const na = Number(sa)
+    const nb = Number(sb)
+    if (sa !== '' && sb !== '' && Number.isFinite(na) && Number.isFinite(nb)) {
+        return na - nb
+    }
+    return sa.localeCompare(sb)
+}
+
+function parseTimestamp(value) {
+    if (typeof value === 'number' && Number.isFinite(value)) return value
+    if (typeof value !== 'string' || !value.trim()) return Number.NEGATIVE_INFINITY
+    const ms = Date.parse(value)
+    return Number.isFinite(ms) ? ms : Number.NEGATIVE_INFINITY
+}
+
+function isBetterCopy(candidate, incumbent) {
+    const candReady = hasNamedColumns(candidate)
+    const incReady = hasNamedColumns(incumbent)
+    if (candReady !== incReady) return candReady
+
+    const verCmp = compareVersions(candidate?.version, incumbent?.version)
+    if (verCmp !== 0) return verCmp > 0
+
+    const candTested = parseTimestamp(candidate?.testedAt)
+    const incTested = parseTimestamp(incumbent?.testedAt)
+    if (candTested !== incTested) return candTested > incTested
+
+    return false
+}
+
+export function dedupeQueries(rawItems) {
+    const list = Array.isArray(rawItems) ? rawItems : []
+    const uniqueByKey = []
+    const seenKeys = new Set()
+    for (const item of list) {
+        if (!item || typeof item.key !== 'string' || !item.key) continue
+        if (seenKeys.has(item.key)) continue
+        seenKeys.add(item.key)
+        uniqueByKey.push(item)
+    }
+
+    const groups = new Map()
+    const order = []
+    for (const item of uniqueByKey) {
+        const canonical = canonicalQueryKey(item)
+        const existing = groups.get(canonical)
+        if (!existing) {
+            const initialKeys = [item.key, ...(Array.isArray(item.aliasKeys) ? item.aliasKeys : [])]
+            groups.set(canonical, { winner: item, keys: new Set(initialKeys), maxCopies: Number(item.copies) || 1 })
+            order.push(canonical)
+        } else {
+            existing.keys.add(item.key)
+            if (Array.isArray(item.aliasKeys)) {
+                for (const alias of item.aliasKeys) existing.keys.add(alias)
+            }
+            existing.maxCopies = Math.max(existing.maxCopies, Number(item.copies) || 1)
+            if (isBetterCopy(item, existing.winner)) {
+                existing.winner = item
+            }
+        }
+    }
+
+    const items = order.map((canonical) => {
+        const group = groups.get(canonical)
+        const allKeys = [...group.keys]
+        const aliasKeys = allKeys.filter((k) => k !== group.winner.key)
+        const copies = Math.max(group.maxCopies, allKeys.length)
+        return {
+            ...group.winner,
+            copies,
+            aliasKeys
+        }
+    })
+
+    return {
+        items,
+        duplicatesRemoved: Math.max(0, list.length - items.length)
+    }
+}
+
+export function splitAndSortQueries(items) {
+    const list = Array.isArray(items) ? items : []
+    const compare = (a, b) => {
+        const titleCmp = humanizeQueryTitle(a).toLowerCase().localeCompare(humanizeQueryTitle(b).toLowerCase())
+        if (titleCmp !== 0) return titleCmp
+        const nameCmp = String(a?.name || '')
+            .toLowerCase()
+            .localeCompare(String(b?.name || '').toLowerCase())
+        if (nameCmp !== 0) return nameCmp
+        return String(a?.key || '').localeCompare(String(b?.key || ''))
+    }
+    const ready = []
+    const untested = []
+    for (const item of list) {
+        const isReady = typeof item?.ready === 'boolean' ? item.ready : hasNamedColumns(item)
+        if (isReady) ready.push(item)
+        else untested.push(item)
+    }
+    ready.sort(compare)
+    untested.sort(compare)
+    return { ready, untested }
+}
+
+export function matchesQuery(item, q) {
+    const trimmed = String(q || '')
+        .trim()
+        .toLowerCase()
+    if (!trimmed) return true
+    const terms = trimmed.split(/\s+/).filter(Boolean)
+    if (!terms.length) return true
+    const title = humanizeQueryTitle(item)
+    const cols = Array.isArray(item?.columns) ? item.columns.map((c) => c?.name || '').join(' ') : ''
+    const haystack = [title, item?.name, item?.purpose, item?.displayName, item?.specialist, cols].filter(Boolean).join(' ').toLowerCase()
+    return terms.every((term) => haystack.includes(term))
+}
+
+export function normalizeCatalogItem(src) {
+    const cols = namedColumns(src)
+    const ready = typeof src?.ready === 'boolean' ? src.ready : cols.length > 0
+    const title = humanizeQueryTitle(src)
+    let status = src?.status
+    if (!status) {
+        status = ready ? 'pending' : 'no_columns'
+    }
+    return {
+        ...src,
+        title,
+        columns: cols,
+        params: Array.isArray(src?.params) ? src.params : [],
+        ready,
+        copies: Number(src?.copies) || 1,
+        aliasKeys: Array.isArray(src?.aliasKeys) ? src.aliasKeys : [],
+        status
+    }
+}
+
+export function tooltipForQuery(query, title, hasNameCollision = false) {
+    const parts = [title]
+    if (query?.name && query.name !== title) {
+        parts.push('Query: ' + query.name)
+    }
+    if (query?.purpose && query.purpose !== title && query.purpose !== query?.name) {
+        parts.push(query.purpose)
+    }
+    const copies = Number(query?.copies) || 1
+    if (query?.specialist && (copies > 1 || hasNameCollision)) {
+        parts.push('Specialist: ' + query.specialist)
+    }
+    if (copies > 1) {
+        const others = copies - 1
+        parts.push('Also saved on ' + others + ' other ' + (others === 1 ? 'specialist' : 'specialists'))
+    }
+    if (query?.status === 'failed' && query?.message) {
+        parts.push(query.message)
+    }
+    return parts.join('\n')
+}
