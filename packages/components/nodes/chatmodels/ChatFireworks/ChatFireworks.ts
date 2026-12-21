@@ -44,7 +44,7 @@ class ChatFireworks_ChatModels implements INode {
                 name: 'modelName',
                 type: 'asyncOptions',
                 loadMethod: 'listModels',
-                default: 'accounts/fireworks/models/gpt-oss-120b',
+                default: 'accounts/fireworks/models/kimi-k3p1-pro',
                 description: 'Pick a popular model, or type any model id your Fireworks account offers.',
                 freeSolo: true
             },

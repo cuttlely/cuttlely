@@ -44,7 +44,7 @@ class ChatSambanova_ChatModels implements INode {
                 name: 'modelName',
                 type: 'asyncOptions',
                 loadMethod: 'listModels',
-                default: 'Meta-Llama-3.3-70B-Instruct',
+                default: 'MiniMax-M3.1-Flash',
                 description: 'Pick a model, or type any model id your SambaNova account offers.',
                 freeSolo: true
             },

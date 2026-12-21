@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Changed
+
+-   Refresh the bundled model catalog for December 21, 2026: add Gemini Helium and Azure GPT-6.3 Astra, remove retired xAI, Together AI, Fireworks and SambaNova endpoints, and select available Fireworks and SambaNova models for new nodes. Saved flows keep their selected model IDs.
+
 ## [2.5.5] - 2026-12-20
 
 ### Changed
