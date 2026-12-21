@@ -2,6 +2,10 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
+## New in 2.5.6
+
+Add summary-to-detail card [drilldown](./dashflows.md) across Dashflow cards, plus the December 21 bundled model catalog refresh.
+
 ## New in 2.5.5
 
 Published dashboards and public dashboard links open in [Reading view](./dashflows.md), where donut legends show every slice and trendline charts are taller.
