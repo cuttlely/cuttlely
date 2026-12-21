@@ -171,5 +171,17 @@ describe('resolveDrilldown', () => {
             detailSnapshots: { 'detail-accounts': { rows, source: {} } }
         })
         expect(res.rows.map((r) => r.account_name)).toEqual(['East High 1'])
+
+        const stackedWithWhere = {
+            ...stackedCard,
+            drilldown: { cardId: 'detail-accounts', where: [{ field: 'tier', in: ['High', 'Low'] }] }
+        }
+        const resWithWhere = resolveDrilldown({
+            card: stackedWithWhere,
+            summaryRow: { region: 'East', tier: 'High', cnt: 1 },
+            definition: { cards: [stackedWithWhere, detailCard] },
+            detailSnapshots: { 'detail-accounts': { rows, source: {} } }
+        })
+        expect(resWithWhere.rows.map((r) => r.account_name)).toEqual(['East High 1'])
     })
 })

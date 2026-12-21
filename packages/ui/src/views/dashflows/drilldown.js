@@ -81,8 +81,7 @@ export function resolveDrilldown({ card, summaryRow, definition, detailSnapshots
         rows.length > 0
     ) {
         const seriesValue = summaryRow[card.seriesField]
-        const whereHasSeries = Array.isArray(config.where) && config.where.some((cond) => cond.field === card.seriesField)
-        if (!whereHasSeries && seriesValue !== null && seriesValue !== undefined && typeof seriesValue !== 'object') {
+        if (seriesValue !== null && seriesValue !== undefined && typeof seriesValue !== 'object') {
             const expectedSeries = String(seriesValue)
             rows = rows.filter((row) => {
                 const cell = row?.[card.seriesField]

@@ -1505,7 +1505,16 @@ export default function VisualStudio(props) {
                                                 Chart
                                                 <select
                                                     value={active.kind}
-                                                    onChange={(e) => patch(active, { kind: e.target.value, view: undefined })}
+                                                    onChange={(e) => {
+                                                        const nextKind = e.target.value
+                                                        patch(active, {
+                                                            kind: nextKind,
+                                                            view: undefined,
+                                                            ...(!['table', 'bar', 'donut', 'trend', 'stacked'].includes(nextKind)
+                                                                ? { drilldown: undefined }
+                                                                : {})
+                                                        })
+                                                    }}
                                                 >
                                                     {Object.entries(chartLabels)
                                                         .filter(
