@@ -73,6 +73,23 @@ export function resolveDrilldown({ card, summaryRow, definition, detailSnapshots
             return cell !== null && cell !== undefined && String(cell) === mappedValue
         })
     }
+    if (
+        card.kind === 'stacked' &&
+        typeof card.seriesField === 'string' &&
+        card.seriesField &&
+        card.seriesField !== matchField &&
+        rows.length > 0
+    ) {
+        const seriesValue = summaryRow[card.seriesField]
+        const whereHasSeries = Array.isArray(config.where) && config.where.some((cond) => cond.field === card.seriesField)
+        if (!whereHasSeries && seriesValue !== null && seriesValue !== undefined && typeof seriesValue !== 'object') {
+            const expectedSeries = String(seriesValue)
+            rows = rows.filter((row) => {
+                const cell = row?.[card.seriesField]
+                return cell !== null && cell !== undefined && String(cell) === expectedSeries
+            })
+        }
+    }
     if (Array.isArray(config.where) && config.where.length > 0 && rows.length > 0) {
         rows = rows.filter((row) =>
             config.where.every((cond) => {

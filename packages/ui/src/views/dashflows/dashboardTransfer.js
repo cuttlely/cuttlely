@@ -136,7 +136,7 @@ export function portableBindings(value) {
         native.briefStyle ||
         native.links ||
         native.cards.some((card) =>
-            [...advanced, 'lookup', 'comparison', 'formats', 'priorityColumns'].some((key) => Object.hasOwn(card, key))
+            [...advanced, 'lookup', 'comparison', 'formats', 'priorityColumns', 'drilldown'].some((key) => Object.hasOwn(card, key))
         )
     )
         return null

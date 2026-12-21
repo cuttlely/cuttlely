@@ -194,4 +194,5 @@ it('preserves card drilldown in portable dashboard definitions', () => {
         ]
     })
     expect(exported.cards[0].drilldown).toEqual(drilldown)
+    expect(portableBindings(exported)).toBeNull()
 })

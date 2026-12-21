@@ -150,4 +150,26 @@ describe('resolveDrilldown', () => {
         })
         expect(unavailable).toEqual({ unavailable: true })
     })
+
+    it('narrows stacked-chart drilldown by both labelField and seriesField', () => {
+        const rows = [
+            { account_name: 'East High 1', region: 'East', tier: 'High' },
+            { account_name: 'East Low 1', region: 'East', tier: 'Low' },
+            { account_name: 'West High 1', region: 'West', tier: 'High' }
+        ]
+        const stackedCard = {
+            id: 'region-tier-stacked',
+            kind: 'stacked',
+            labelField: 'region',
+            seriesField: 'tier',
+            drilldown: { cardId: 'detail-accounts' }
+        }
+        const res = resolveDrilldown({
+            card: stackedCard,
+            summaryRow: { region: 'East', tier: 'High', cnt: 1 },
+            definition: { cards: [stackedCard, detailCard] },
+            detailSnapshots: { 'detail-accounts': { rows, source: {} } }
+        })
+        expect(res.rows.map((r) => r.account_name)).toEqual(['East High 1'])
+    })
 })
