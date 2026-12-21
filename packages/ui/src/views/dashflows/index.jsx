@@ -646,6 +646,17 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const remove = (cardId) => change({ cards: definition.cards.filter((c) => c.id !== cardId) })
     const inspect = useCallback((card, snapshot, row) => setEvidence({ card, snapshot, row }), [])
     const displayedSnapshot = selectPipelineView(record?.snapshot, viewKey)
+    const detailSnapshots = useMemo(() => {
+        if (!evidence) return null
+        const map = {}
+        for (const card of definition.cards) {
+            if (card.kind !== 'table') continue
+            const stored = displayedSnapshot?.cards.find((item) => item.cardId === card.id)
+            const filtered = filterCardSnapshot(card, stored, filters[card.filterField])
+            if (filtered) map[card.id] = filtered
+        }
+        return map
+    }, [evidence, definition.cards, displayedSnapshot, filters])
     const displayedCards = pageCards.map((card) => {
         const stored = displayedSnapshot?.cards.find((item) => item.cardId === card.id)
         return viewKey && stored ? { ...card, scope: stored.source.scope } : card
@@ -2668,6 +2679,9 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                         harness={definition.harness}
                         canRun={!fileBoard && (!!publicToken || hasPermission('chatflows:create,chatflows:update,agentflows:create'))}
                         publicToken={publicToken}
+                        dashboard={{ definition, snapshot: displayedSnapshot }}
+                        definition={definition}
+                        detailSnapshots={detailSnapshots}
                         onClose={() => setEvidence(null)}
                     />
                 )}

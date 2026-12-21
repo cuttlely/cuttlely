@@ -1,4 +1,4 @@
-import { displayPublication } from './dashflow-audience.mjs'
+import { displayPublication, readerPublication } from './dashflow-audience.mjs'
 import { sameDashboardData } from './dashflow-revisions.mjs'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
@@ -2179,4 +2179,314 @@ backendTest('Tier B Item 9: settle rejects an oversized UTF-8 snapshot with 422 
     const failed = await store.get(saved.id, 'team-a')
     assert.equal(failed.snapshot.id, 'good')
     assert.match(failed.error, /16 MB size limit/)
+})
+
+test('drilldown: validateDefinition keeps full valid drilldown and trims label', () => {
+    const baseCard = {
+        id: 'detail-table',
+        title: 'All Accounts',
+        kind: 'table',
+        source: 'sample:0:accounts',
+        hash: 'a'.repeat(64),
+        scope: 'All active accounts',
+        params: {},
+        columns: ['account_name', 'tier', 'next_renewal'],
+        x: 0,
+        y: 0
+    }
+    const summaryCard = {
+        id: 'summary-table',
+        title: 'Renewal Horizon Breakdown',
+        kind: 'table',
+        source: 'sample:0:horizons',
+        hash: 'b'.repeat(64),
+        scope: 'Summary by renewal horizon',
+        params: {},
+        columns: ['renewal_horizon', 'account_count'],
+        x: 400,
+        y: 0,
+        drilldown: {
+            cardId: 'detail-table',
+            matchField: 'renewal_horizon',
+            detailField: 'next_renewal',
+            columns: ['account_name', 'tier', 'next_renewal'],
+            label: '  Matching accounts  ',
+            dateBuckets: {
+                asOf: '2026-12-10',
+                buckets: [
+                    { value: 'Past due', maxDays: -1 },
+                    { value: '0-89 days', minDays: 0, maxDays: 89 },
+                    { value: '365+ days', minDays: 365 },
+                    { value: 'No renewal date', missing: true }
+                ]
+            },
+            valueMap: { 'No date': 'No renewal date' },
+            where: [{ field: 'tier', in: ['CRITICAL', 'HIGH', 1, true] }]
+        }
+    }
+    const validated = validateDefinition({
+        title: 'Drilldown demo',
+        harness: 'sample',
+        intervalSeconds: 0,
+        cards: [summaryCard, baseCard]
+    })
+    assert.deepEqual(validated.cards[0].drilldown, {
+        ...summaryCard.drilldown,
+        label: 'Matching accounts'
+    })
+    assert.equal('drilldown' in validated.cards[1], false)
+})
+
+test('drilldown: validateDefinition rejects invalid drilldown configurations', () => {
+    const detailTable = {
+        id: 'detail-table',
+        title: 'Detail table',
+        kind: 'table',
+        source: 'sample:0:accounts',
+        hash: 'a'.repeat(64),
+        scope: 'Detail',
+        params: {},
+        columns: ['account_name', 'tier'],
+        x: 0,
+        y: 0
+    }
+    const barCard = {
+        id: 'bar-card',
+        title: 'By tier',
+        kind: 'bar',
+        source: 'sample:0:tiers',
+        hash: 'b'.repeat(64),
+        scope: 'Tiers',
+        params: {},
+        labelField: 'tier',
+        valueField: 'cnt',
+        x: 300,
+        y: 0
+    }
+    const metricCard = {
+        id: 'metric-card',
+        title: 'Total',
+        kind: 'metric',
+        source: 'sample:0:total',
+        hash: 'c'.repeat(64),
+        scope: 'Total',
+        params: {},
+        valueField: 'cnt',
+        x: 600,
+        y: 0
+    }
+    const makeDef = (cardOverride, extraCards = [detailTable]) => ({
+        title: 'Invalid drilldown',
+        harness: 'sample',
+        intervalSeconds: 0,
+        cards: [cardOverride, ...extraCards]
+    })
+    const expectFail = (def, pattern) => assert.throws(() => validateDefinition(def), pattern)
+
+    // Unknown key inside drilldown
+    expectFail(makeDef({ ...barCard, drilldown: { cardId: 'detail-table', extra: true } }), /Check the drill-down settings/)
+    // Missing, unknown, or self cardId
+    expectFail(makeDef({ ...barCard, drilldown: {} }), /Drill-down must point to another card/)
+    expectFail(makeDef({ ...barCard, drilldown: { cardId: 'missing-id' } }), /Drill-down must point to another card/)
+    expectFail(makeDef({ ...detailTable, drilldown: { cardId: 'detail-table' } }, []), /Drill-down must point to another card/)
+    // Detail card not a table
+    expectFail(
+        makeDef({ ...barCard, drilldown: { cardId: 'metric-card' } }, [detailTable, metricCard]),
+        /Drill-down detail must be a table card/
+    )
+    // Drilldown on unsupported card kind (metric)
+    expectFail(
+        makeDef({ ...metricCard, drilldown: { cardId: 'detail-table' } }),
+        /Drill-down is supported on table, bar, donut, trend and stacked cards/
+    )
+    // Bad asOf date
+    expectFail(
+        makeDef({
+            ...barCard,
+            drilldown: { cardId: 'detail-table', dateBuckets: { asOf: '2026-02-30', buckets: [{ value: '0-89', minDays: 0 }] } }
+        }),
+        /Check the drill-down settings/
+    )
+    // Duplicate bucket values
+    expectFail(
+        makeDef({
+            ...barCard,
+            drilldown: {
+                cardId: 'detail-table',
+                dateBuckets: {
+                    asOf: '2026-12-10',
+                    buckets: [
+                        { value: 'dup', minDays: 0, maxDays: 10 },
+                        { value: 'dup', minDays: 11, maxDays: 20 }
+                    ]
+                }
+            }
+        }),
+        /Check the drill-down settings/
+    )
+    // missing: true combined with minDays
+    expectFail(
+        makeDef({
+            ...barCard,
+            drilldown: {
+                cardId: 'detail-table',
+                dateBuckets: { asOf: '2026-12-10', buckets: [{ value: 'none', missing: true, minDays: 0 }] }
+            }
+        }),
+        /Check the drill-down settings/
+    )
+    // Non-missing bucket with no bounds
+    expectFail(
+        makeDef({
+            ...barCard,
+            drilldown: {
+                cardId: 'detail-table',
+                dateBuckets: { asOf: '2026-12-10', buckets: [{ value: 'empty' }] }
+            }
+        }),
+        /Check the drill-down settings/
+    )
+    // More than 12 columns
+    expectFail(
+        makeDef({
+            ...barCard,
+            drilldown: { cardId: 'detail-table', columns: Array.from({ length: 13 }, (_, i) => 'c' + i) }
+        }),
+        /Check the drill-down settings/
+    )
+    // valueMap with 51 entries
+    const tooMany = Object.fromEntries(Array.from({ length: 51 }, (_, i) => ['k' + i, 'v' + i]))
+    expectFail(makeDef({ ...barCard, drilldown: { cardId: 'detail-table', valueMap: tooMany } }), /Check the drill-down settings/)
+    // valueMap with forbidden prototype key
+    expectFail(
+        makeDef({ ...barCard, drilldown: { cardId: 'detail-table', valueMap: JSON.parse('{"__proto__":"x"}') } }),
+        /Check the drill-down settings/
+    )
+})
+
+test('drilldown: definition without drilldown round-trips identically', () => {
+    const out = validateDefinition(definition)
+    assert.equal(
+        out.cards.every((c) => !('drilldown' in c)),
+        true
+    )
+})
+
+backendTest('drilldown: sameDashboardData ignores drilldown and saving preserves stored snapshot', async (store) => {
+    const baseDef = {
+        title: 'Drilldown snapshot preservation',
+        harness: 'sample',
+        intervalSeconds: 0,
+        cards: [
+            {
+                id: 'summary',
+                title: 'By region',
+                kind: 'bar',
+                source: 'sample:0:regions',
+                hash: 'a'.repeat(64),
+                scope: 'Regions',
+                params: {},
+                labelField: 'region',
+                valueField: 'amount',
+                x: 0,
+                y: 0
+            },
+            {
+                id: 'detail',
+                title: 'All accounts',
+                kind: 'table',
+                source: 'sample:0:accounts',
+                hash: 'b'.repeat(64),
+                scope: 'Accounts',
+                params: {},
+                columns: ['account_name', 'region'],
+                x: 360,
+                y: 0
+            }
+        ]
+    }
+    const withDrilldown = structuredClone(baseDef)
+    withDrilldown.cards[0].drilldown = { cardId: 'detail', matchField: 'region', detailField: 'region' }
+    assert.equal(sameDashboardData(validateDefinition(baseDef), validateDefinition(withDrilldown)), true)
+
+    const saved = await store.save(null, 'team-a', 'owner', baseDef)
+    const snap = { id: 'snap-keep', refreshedAt: '2026-12-21T00:00:00Z', cards: [result('summary'), result('detail')] }
+    await store.settle(saved.id, 'team-a', await store.claim(saved.id, 'team-a'), snap, null)
+    const updated = await store.save(saved.id, 'team-a', 'owner', withDrilldown, saved.revision)
+    assert.equal(updated.snapshot?.id, 'snap-keep')
+    assert.deepEqual(updated.definition.cards[0].drilldown, { cardId: 'detail', matchField: 'region', detailField: 'region' })
+})
+
+test('drilldown: readerPublication and displayPublication omit drilldown', () => {
+    const defWithDrilldown = {
+        title: 'Audience test',
+        harness: 'sample',
+        intervalSeconds: 0,
+        audience: { field: 'region', readers: [{ userId: 'reader-1', values: ['EMEA'] }] },
+        cards: [
+            {
+                id: 'summary',
+                title: 'Summary',
+                kind: 'bar',
+                source: 'sample:0:regions',
+                hash: 'a'.repeat(64),
+                scope: 'Regions',
+                params: {},
+                labelField: 'region',
+                valueField: 'amount',
+                x: 0,
+                y: 0,
+                drilldown: { cardId: 'detail', matchField: 'region', detailField: 'region' }
+            },
+            {
+                id: 'detail',
+                title: 'Detail',
+                kind: 'table',
+                source: 'sample:0:accounts',
+                hash: 'b'.repeat(64),
+                scope: 'Accounts',
+                params: {},
+                columns: ['account_name', 'region'],
+                x: 360,
+                y: 0
+            }
+        ]
+    }
+    const pub = {
+        id: 'pub-dd',
+        publishedAt: '2026-12-21T00:00:00Z',
+        definition: defWithDrilldown,
+        snapshot: {
+            id: 'snap-dd',
+            refreshedAt: '2026-12-21T00:00:00Z',
+            cards: [
+                {
+                    cardId: 'summary',
+                    rows: [{ region: 'EMEA', amount: 100 }],
+                    source: { harness: 'sample', pin: 'pq_regions', hash: 'a'.repeat(64), version: 1, params: {} },
+                    fetchedAt: '2026-12-21T00:00:00Z'
+                },
+                {
+                    cardId: 'detail',
+                    rows: [{ account_name: 'Acme', region: 'EMEA' }],
+                    source: { harness: 'sample', pin: 'pq_accounts', hash: 'b'.repeat(64), version: 1, params: {} },
+                    fetchedAt: '2026-12-21T00:00:00Z'
+                }
+            ]
+        }
+    }
+    const restricted = readerPublication(pub, 'reader-1')
+    assert.ok(restricted)
+    assert.equal('drilldown' in restricted.definition.cards[0], false)
+
+    const namedOnlyPub = {
+        ...pub,
+        definition: { ...defWithDrilldown, audience: { readers: [{ userId: 'reader-1' }] } }
+    }
+    const namedRestricted = readerPublication(namedOnlyPub, 'reader-1')
+    assert.ok(namedRestricted)
+    assert.equal('drilldown' in namedRestricted.definition.cards[0], false)
+
+    const display = displayPublication(pub)
+    assert.equal('drilldown' in display.definition.cards[0], false)
 })

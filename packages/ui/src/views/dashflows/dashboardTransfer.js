@@ -62,6 +62,44 @@ function cardDesign(card) {
     if (card.priorityColumns) result.priorityColumns = card.priorityColumns.map(scalar)
     if (card.formats)
         result.formats = fields(card.formats, (entry) => pick(entry, ['type', 'currency', 'decimals', 'scale', 'accounting', 'dateStyle']))
+    if (card.drilldown !== undefined) {
+        if (!card.drilldown || typeof card.drilldown !== 'object' || Array.isArray(card.drilldown)) throw new Error(invalid)
+        const dd = pick(card.drilldown, ['cardId', 'matchField', 'detailField', 'label'])
+        if (card.drilldown.columns !== undefined) {
+            if (!Array.isArray(card.drilldown.columns)) throw new Error(invalid)
+            dd.columns = card.drilldown.columns.map(scalar)
+        }
+        if (card.drilldown.dateBuckets !== undefined) {
+            const db = card.drilldown.dateBuckets
+            if (!db || typeof db !== 'object' || Array.isArray(db) || !Array.isArray(db.buckets)) throw new Error(invalid)
+            dd.dateBuckets = {
+                asOf: scalar(db.asOf),
+                buckets: db.buckets.map((b) => {
+                    if (!b || typeof b !== 'object' || Array.isArray(b)) throw new Error(invalid)
+                    return pick(b, ['value', 'minDays', 'maxDays', 'missing'])
+                })
+            }
+        }
+        if (card.drilldown.valueMap !== undefined) {
+            const vm = card.drilldown.valueMap
+            if (!vm || typeof vm !== 'object' || Array.isArray(vm)) throw new Error(invalid)
+            dd.valueMap = Object.fromEntries(
+                Object.entries(vm).map(([k, v]) => {
+                    if (['__proto__', 'constructor', 'prototype'].includes(k))
+                        throw new Error('Remove private fields from source parameters and formats before continuing.')
+                    return [scalar(k), scalar(v)]
+                })
+            )
+        }
+        if (card.drilldown.where !== undefined) {
+            if (!Array.isArray(card.drilldown.where)) throw new Error(invalid)
+            dd.where = card.drilldown.where.map((cond) => {
+                if (!cond || typeof cond !== 'object' || Array.isArray(cond) || !Array.isArray(cond.in)) throw new Error(invalid)
+                return { field: scalar(cond.field), in: cond.in.map(scalar) }
+            })
+        }
+        result.drilldown = dd
+    }
     return result
 }
 export function portableDefinition(value) {

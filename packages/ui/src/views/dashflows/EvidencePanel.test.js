@@ -505,3 +505,266 @@ describe('EvidencePanel safe clickable external URL links (Item 9B)', () => {
         expect(container.textContent).toContain('data:text/html,<b>bad</b>')
     })
 })
+
+describe('Summary-to-detail card drilldown in EvidencePanel', () => {
+    const detailCard = {
+        id: 'detail-accounts',
+        title: 'All Accounts',
+        kind: 'table',
+        scope: 'All active accounts',
+        columns: ['account_name', 'tier', 'theater', 'sf_acv', 'risk_radar']
+    }
+    const detailRows = [
+        {
+            account_id: '001000000000001',
+            account_name: 'Acme North',
+            tier: 'HIGH',
+            theater: 'EMEA',
+            sf_acv: 50000,
+            risk_radar: 'High Risk'
+        },
+        {
+            account_id: '001000000000002',
+            account_name: 'Beta West',
+            tier: 'HIGH',
+            theater: 'AMER',
+            sf_acv: 30000,
+            risk_radar: 'Moderate Risk'
+        },
+        {
+            account_id: '001000000000003',
+            account_name: 'Gamma South',
+            tier: 'MODERATE',
+            theater: 'EMEA',
+            sf_acv: 15000,
+            risk_radar: 'Low Risk'
+        }
+    ]
+    const detailSnapshot = {
+        rows: detailRows,
+        source: { params: {}, pin: 'pq_accounts', harness: 'example', version: 1, hash: 'a'.repeat(64) },
+        fetchedAt: '2026-12-21T00:00:00Z'
+    }
+
+    it('shows matched detail rows on summary table click, starts with no selected account, and toggles selection', () => {
+        const summaryCard = {
+            id: 'tier-summary',
+            title: 'Tier Breakdown',
+            kind: 'table',
+            scope: 'Summary by tier',
+            columns: ['tier', 'accounts'],
+            drilldown: { cardId: 'detail-accounts', matchField: 'tier', detailField: 'tier' }
+        }
+        const evidence = {
+            card: summaryCard,
+            row: 0,
+            snapshot: {
+                rows: [
+                    { tier: 'HIGH', accounts: 2 },
+                    { tier: 'MODERATE', accounts: 1 }
+                ],
+                source: { params: {}, pin: 'pq_tiers', harness: 'example', version: 1, hash: 'b'.repeat(64) },
+                fetchedAt: '2026-12-21T00:00:00Z'
+            }
+        }
+        const definition = { cards: [summaryCard, detailCard] }
+        act(() =>
+            root.render(
+                createElement(EvidencePanel, {
+                    evidence,
+                    harness: 'example',
+                    canRun: true,
+                    definition,
+                    detailSnapshots: { 'detail-accounts': detailSnapshot },
+                    dashboard: { definition, snapshot: { cards: [{ cardId: 'detail-accounts', ...detailSnapshot }] } },
+                    onClose: () => {}
+                })
+            )
+        )
+        expect(container.textContent).toContain('Accounts')
+        expect(container.textContent).toContain('2 accounts')
+        expect(container.textContent).toContain('Acme North')
+        expect(container.textContent).toContain('Beta West')
+        expect(container.textContent).not.toContain('Gamma South')
+        expect(container.textContent).not.toContain('summary measures')
+        // Selected starts null in drill-down mode
+        expect(container.querySelector('.df-selected-account')).toBeNull()
+
+        // Clicking an account opens the selected-record section
+        const firstAccountBtn = Array.from(container.querySelectorAll('.df-account-link')).find((el) =>
+            el.textContent.includes('Acme North')
+        )
+        expect(firstAccountBtn).toBeTruthy()
+        act(() => firstAccountBtn.click())
+        expect(container.querySelector('.df-selected-account')).not.toBeNull()
+        expect(container.querySelector('.df-selected-account').textContent).toContain('Acme North')
+
+        // Clear selection returns to list
+        const clearBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Clear selection')
+        expect(clearBtn).toBeTruthy()
+        act(() => clearBtn.click())
+        expect(container.querySelector('.df-selected-account')).toBeNull()
+    })
+
+    it('shows the same drill-down list on bar or donut mark clicks', () => {
+        const barCard = {
+            id: 'tier-bar',
+            title: 'Accounts by Tier',
+            kind: 'bar',
+            scope: 'Tier chart',
+            labelField: 'tier',
+            valueField: 'accounts',
+            drilldown: { cardId: 'detail-accounts', detailField: 'tier' }
+        }
+        const evidence = {
+            card: barCard,
+            row: 0,
+            snapshot: {
+                rows: [{ tier: 'HIGH', accounts: 2 }],
+                source: { params: {}, pin: 'pq_tiers', harness: 'example', version: 1, hash: 'b'.repeat(64) },
+                fetchedAt: '2026-12-21T00:00:00Z'
+            }
+        }
+        const definition = { cards: [barCard, detailCard] }
+        act(() =>
+            root.render(
+                createElement(EvidencePanel, {
+                    evidence,
+                    harness: 'example',
+                    definition,
+                    detailSnapshots: { 'detail-accounts': detailSnapshot },
+                    onClose: () => {}
+                })
+            )
+        )
+        expect(container.textContent).toContain('2 accounts')
+        expect(container.textContent).toContain('Acme North')
+        expect(container.textContent).toContain('Beta West')
+    })
+
+    it('leaves cards without drilldown and card-level Inspect evidence unchanged', () => {
+        const rollupNoDrill = {
+            id: 'plain-rollup',
+            title: 'Plain Rollup',
+            kind: 'bar',
+            scope: 'Rollup',
+            labelField: 'tier',
+            valueField: 'accounts'
+        }
+        act(() =>
+            root.render(
+                createElement(EvidencePanel, {
+                    evidence: {
+                        card: rollupNoDrill,
+                        row: 0,
+                        snapshot: {
+                            rows: [{ tier: 'HIGH', accounts: 2 }],
+                            source: { params: {}, pin: 'pq_tiers', harness: 'example', version: 1, hash: 'b'.repeat(64) },
+                            fetchedAt: '2026-12-21T00:00:00Z'
+                        }
+                    },
+                    harness: 'example',
+                    definition: { cards: [rollupNoDrill, detailCard] },
+                    detailSnapshots: { 'detail-accounts': detailSnapshot },
+                    onClose: () => {}
+                })
+            )
+        )
+        expect(container.textContent).toContain('This source provides summary measures')
+
+        // Card-level Inspect evidence (row === undefined) on a drill-down card renders as before
+        const cardWithDrill = { ...rollupNoDrill, drilldown: { cardId: 'detail-accounts', detailField: 'tier' } }
+        act(() =>
+            root.render(
+                createElement(EvidencePanel, {
+                    evidence: {
+                        card: cardWithDrill,
+                        snapshot: {
+                            rows: [{ tier: 'HIGH', accounts: 2 }],
+                            source: { params: {}, pin: 'pq_tiers', harness: 'example', version: 1, hash: 'b'.repeat(64) },
+                            fetchedAt: '2026-12-21T00:00:00Z'
+                        }
+                    },
+                    harness: 'example',
+                    definition: { cards: [cardWithDrill, detailCard] },
+                    detailSnapshots: { 'detail-accounts': detailSnapshot },
+                    onClose: () => {}
+                })
+            )
+        )
+        expect(container.textContent).toContain('This source provides summary measures')
+    })
+
+    it('shows unavailable note when detail card is missing, empty message on zero matches, and respects filtered detailSnapshots', () => {
+        const barCard = {
+            id: 'tier-bar',
+            title: 'Accounts by Tier',
+            kind: 'bar',
+            scope: 'Tier chart',
+            labelField: 'tier',
+            valueField: 'accounts',
+            drilldown: { cardId: 'detail-accounts', detailField: 'tier' }
+        }
+        const evidence = {
+            card: barCard,
+            row: 0,
+            snapshot: {
+                rows: [{ tier: 'ENTERPRISE', accounts: 0 }],
+                source: { params: {}, pin: 'pq_tiers', harness: 'example', version: 1, hash: 'b'.repeat(64) },
+                fetchedAt: '2026-12-21T00:00:00Z'
+            }
+        }
+        // Missing detail card
+        act(() =>
+            root.render(
+                createElement(EvidencePanel, {
+                    evidence,
+                    harness: 'example',
+                    definition: { cards: [barCard] },
+                    detailSnapshots: {},
+                    onClose: () => {}
+                })
+            )
+        )
+        expect(container.textContent).toContain('The drill-down detail card is not available in this snapshot.')
+
+        // Zero matches
+        act(() =>
+            root.render(
+                createElement(EvidencePanel, {
+                    evidence,
+                    harness: 'example',
+                    definition: { cards: [barCard, detailCard] },
+                    detailSnapshots: { 'detail-accounts': detailSnapshot },
+                    onClose: () => {}
+                })
+            )
+        )
+        expect(container.textContent).toContain('No accounts match "ENTERPRISE" in this snapshot.')
+
+        // Global-filtered detailSnapshots (EMEA only)
+        const emeaOnly = { ...detailSnapshot, rows: detailRows.filter((r) => r.theater === 'EMEA') }
+        act(() =>
+            root.render(
+                createElement(EvidencePanel, {
+                    evidence: {
+                        card: barCard,
+                        row: 0,
+                        snapshot: {
+                            rows: [{ tier: 'HIGH', accounts: 2 }],
+                            source: { params: {}, pin: 'pq_tiers', harness: 'example', version: 1, hash: 'b'.repeat(64) },
+                            fetchedAt: '2026-12-21T00:00:00Z'
+                        }
+                    },
+                    harness: 'example',
+                    definition: { cards: [barCard, detailCard] },
+                    detailSnapshots: { 'detail-accounts': emeaOnly },
+                    onClose: () => {}
+                })
+            )
+        )
+        expect(container.textContent).toContain('1 account')
+        expect(container.textContent).toContain('Acme North')
+        expect(container.textContent).not.toContain('Beta West')
+    })
+})
