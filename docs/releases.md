@@ -1,5 +1,7 @@
 # Releases and support
 
+Version **2.5.6** adds summary-to-detail card drilldown in [Dashflows](./how-to/dashflows.md) and refreshes the bundled model catalog. [Upgrade checks](./upgrading.md#upgrading-to-256).
+
 Version **2.5.5** opens published dashboards and public dashboard links in Reading view, shows every slice in donut legends in Reading view, and makes trendline charts taller there. [Upgrade checks](./upgrading.md#upgrading-to-255).
 
 Version **2.5.4** adds optional password protection for public chatflows and website embeds, and lets a Dashflow hold up to 72 cards across 24 pages with search and filters across tables. [Upgrade checks](./upgrading.md#upgrading-to-254).

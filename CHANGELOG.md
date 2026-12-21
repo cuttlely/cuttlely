@@ -4,13 +4,15 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.5.6] - 2026-12-21
+
 ### Added
 
--   Dashflow summary-to-detail card `drilldown`: `table`, `bar`, `donut`, `trend` and `stacked` cards can link to a detail `table` card on the same dashboard with equality matching, `dateBuckets`, `valueMap`, `where` conditions, custom drawer `columns`/`label`, and full stored-row pagination without adding sources or invalidating saved snapshots.
+-   Dashflow summary-to-detail card `drilldown`: `table`, `bar`, `donut`, `trend` and `stacked` cards can link to a detail `table` card on the same dashboard with equality matching, `dateBuckets`, `valueMap`, `where` conditions, custom drawer `columns`/`label`, and full stored-row pagination without adding sources or invalidating saved snapshots. (#817)
 
 ### Changed
 
--   Refresh the bundled model catalog for December 21, 2026: add Gemini Helium and Azure GPT-6.3 Astra, remove retired xAI, Together AI, Fireworks and SambaNova endpoints, and select available Fireworks and SambaNova models for new nodes. Saved flows keep their selected model IDs.
+-   Refresh the bundled model catalog for December 21, 2026: add Gemini Helium and Azure GPT-6.3 Astra, remove retired xAI, Together AI, Fireworks and SambaNova endpoints, and select available Fireworks and SambaNova models for new nodes. Saved flows keep their selected model IDs. (#816)
 
 ## [2.5.5] - 2026-12-20
 
@@ -1608,7 +1610,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.5.5...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.5.6...HEAD
+[2.5.6]: https://github.com/cuttlely/cuttlely/compare/v2.5.5...v2.5.6
 [2.5.5]: https://github.com/cuttlely/cuttlely/compare/v2.5.4...v2.5.5
 [2.5.4]: https://github.com/cuttlely/cuttlely/compare/v2.5.3...v2.5.4
 [2.5.3]: https://github.com/cuttlely/cuttlely/compare/v2.5.2...v2.5.3
