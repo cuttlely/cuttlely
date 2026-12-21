@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+-   Dashflow Visual Studio **Saved queries** palette and edit-in-place inspector: browse tested harness queries with live bounded mini-previews (`POST /api/v1/dashflows/sources/:name/query-previews`), drag or click tiles to place pre-bound cards with deterministic chart inference and source-binding reuse, and customize scope, fields, chart type, sort order, parameters, and optional detail-table drill-down directly in the side inspector.
+
 ## [2.5.6] - 2026-12-21
 
 ### Added

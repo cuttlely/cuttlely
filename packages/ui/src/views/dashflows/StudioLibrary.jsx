@@ -3,6 +3,7 @@ import PropTypes from 'prop-types'
 import { IconSearch, IconStar, IconStarFilled } from '@tabler/icons-react'
 import { chartLabels } from './GuidedCard'
 import { views } from './business'
+import QueryPalette from './QueryPalette'
 const groups = {
     Charts: [
         ...Object.entries(chartLabels).map(([kind, label]) => ({ kind, label })),
@@ -110,7 +111,7 @@ function thumbnail(kind, view) {
         </svg>
     )
 }
-export default function StudioLibrary({ onAdd, storageKey, disabled }) {
+export default function StudioLibrary({ onAdd, storageKey, disabled, queryPalette }) {
     const [query, search] = useState('')
     const [stars, setStars] = useState(() => {
         try {
@@ -132,6 +133,7 @@ export default function StudioLibrary({ onAdd, storageKey, disabled }) {
     }
     return (
         <aside className='vs-library' aria-label='Component library'>
+            {queryPalette && <QueryPalette {...queryPalette} />}
             <label>
                 <IconSearch size={16} />
                 <input
@@ -187,4 +189,4 @@ export default function StudioLibrary({ onAdd, storageKey, disabled }) {
         </aside>
     )
 }
-StudioLibrary.propTypes = { onAdd: PropTypes.func, storageKey: PropTypes.string, disabled: PropTypes.bool }
+StudioLibrary.propTypes = { onAdd: PropTypes.func, storageKey: PropTypes.string, disabled: PropTypes.bool, queryPalette: PropTypes.object }
