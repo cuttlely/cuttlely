@@ -1,5 +1,4 @@
 import harnessesService from '../harnesses'
-import { AppError } from '../../errors/appError'
 import { designReader } from './discovery'
 import { withDatasetVersions } from './datasets'
 import { isUpload } from './uploadedData'
@@ -166,24 +165,27 @@ function canonicalParams(params: Record<string, unknown>): string {
     return JSON.stringify(Object.entries(params).sort(([a], [b]) => a.localeCompare(b)))
 }
 
-function parseBody(body: unknown): { keys?: string[]; params: Record<string, Record<string, unknown>> } {
+function parseBody(
+    body: unknown,
+    fail: (status: number, message: string) => never
+): { keys?: string[]; params: Record<string, Record<string, unknown>> } {
     if (body === undefined || body === null) return { params: {} }
-    if (!isPlainObject(body)) throw new AppError(422, 'Provide a JSON object for query previews.')
+    if (!isPlainObject(body)) fail(422, 'Provide a JSON object for query previews.')
     for (const field of Object.keys(body)) {
         if (field !== 'keys' && field !== 'params') {
-            throw new AppError(422, 'Unknown field in query preview request.')
+            fail(422, 'Unknown field in query preview request.')
         }
     }
     let keys: string[] | undefined
     if (body.keys !== undefined) {
         if (!Array.isArray(body.keys) || body.keys.length === 0 || body.keys.length > MAX_KEYS) {
-            throw new AppError(422, `Request between 1 and ${MAX_KEYS} query keys.`)
+            fail(422, `Request between 1 and ${MAX_KEYS} query keys.`)
         }
         const seen = new Set<string>()
         keys = []
         for (const entry of body.keys) {
             if (typeof entry !== 'string' || !entry.trim() || entry.length > MAX_KEY_LENGTH) {
-                throw new AppError(422, 'Each query key must be a non-empty string.')
+                fail(422, 'Each query key must be a non-empty string.')
             }
             if (!seen.has(entry)) {
                 seen.add(entry)
@@ -194,11 +196,11 @@ function parseBody(body: unknown): { keys?: string[]; params: Record<string, Rec
     const params: Record<string, Record<string, unknown>> = {}
     if (body.params !== undefined) {
         if (!isPlainObject(body.params)) {
-            throw new AppError(422, 'Query preview params must be an object keyed by source key.')
+            fail(422, 'Query preview params must be an object keyed by source key.')
         }
         for (const [k, v] of Object.entries(body.params)) {
             if (typeof k !== 'string' || !k || k.length > MAX_KEY_LENGTH || !isPlainObject(v)) {
-                throw new AppError(422, 'Each query parameter map must be an object.')
+                fail(422, 'Each query parameter map must be an object.')
             }
             params[k] = v
         }
@@ -251,22 +253,25 @@ export async function previewHarnessQueries(
     _actor?: string,
     options: QueryPreviewOptions = {}
 ): Promise<QueryPreviewsResponse> {
-    if (!name || typeof name !== 'string' || isUpload(name)) {
-        throw new AppError(404, 'Team harness not found.')
+    const mod = await runtime()
+    const fail = (status: number, message: string): never => {
+        throw new mod.DashFlowError(message, status)
     }
-    const { keys: requestedKeys, params: suppliedParams } = parseBody(body)
+    if (!name || typeof name !== 'string' || isUpload(name)) {
+        fail(404, 'Team harness not found.')
+    }
+    const { keys: requestedKeys, params: suppliedParams } = parseBody(body, fail)
     let team: any
     try {
         team = await harnessesService.getHarness(name, workspace)
     } catch {
-        throw new AppError(404, 'Team harness not found.')
+        fail(404, 'Team harness not found.')
     }
     if (!team || (team.workspaceId !== undefined && team.workspaceId !== workspace) || team.orphaned) {
-        throw new AppError(404, 'Team harness not found.')
+        fail(404, 'Team harness not found.')
     }
 
     const record = await withDatasetVersions(team, workspace)
-    const mod = await runtime()
     const catalog: any[] = await mod.catalogAsync(record)
     const byKey = new Map<string, { item: any; index: number }>()
     catalog.forEach((item, index) => byKey.set(item.key, { item, index }))

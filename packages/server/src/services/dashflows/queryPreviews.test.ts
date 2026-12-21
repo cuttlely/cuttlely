@@ -156,11 +156,11 @@ describe('previewHarnessQueries', () => {
         mockDesignReader.mockReturnValue(exec)
 
         await expect(previewHarnessQueries('sales-pipeline', { keys: items.slice(0, 9).map((i) => i.key) }, 'ws-a')).rejects.toMatchObject({
-            statusCode: 422
+            status: 422
         })
 
         await expect(previewHarnessQueries('sales-pipeline', { unexpected: true }, 'ws-a')).rejects.toMatchObject({
-            statusCode: 422
+            status: 422
         })
 
         const page1 = await previewHarnessQueries('sales-pipeline', {}, 'ws-a')
@@ -174,19 +174,19 @@ describe('previewHarnessQueries', () => {
     })
 
     it('returns 404 for cross-workspace, orphaned, or upload: harnesses', async () => {
-        await expect(previewHarnessQueries('upload:file-1', {}, 'ws-a')).rejects.toMatchObject({ statusCode: 404 })
+        await expect(previewHarnessQueries('upload:file-1', {}, 'ws-a')).rejects.toMatchObject({ status: 404 })
         ;(harnessesService.getHarness as jest.Mock).mockResolvedValueOnce({
             name: 'sales-pipeline',
             workspaceId: 'ws-other',
             orphaned: false
         })
-        await expect(previewHarnessQueries('sales-pipeline', {}, 'ws-a')).rejects.toMatchObject({ statusCode: 404 })
+        await expect(previewHarnessQueries('sales-pipeline', {}, 'ws-a')).rejects.toMatchObject({ status: 404 })
         ;(harnessesService.getHarness as jest.Mock).mockResolvedValueOnce({
             name: 'sales-pipeline',
             workspaceId: 'ws-a',
             orphaned: true
         })
-        await expect(previewHarnessQueries('sales-pipeline', {}, 'ws-a')).rejects.toMatchObject({ statusCode: 404 })
+        await expect(previewHarnessQueries('sales-pipeline', {}, 'ws-a')).rejects.toMatchObject({ status: 404 })
     })
 
     it('enforces per-request concurrency of at most 2 and scopes cache by workspace', async () => {
