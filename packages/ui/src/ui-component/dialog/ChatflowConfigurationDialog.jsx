@@ -1,8 +1,8 @@
 import PropTypes from 'prop-types'
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useSelector } from 'react-redux'
-import { Box, Dialog, DialogContent, DialogTitle, Typography, IconButton } from '@mui/material'
+import { Box, Chip, Dialog, DialogContent, DialogTitle, Typography, IconButton } from '@mui/material'
 import { alpha, useTheme } from '@mui/material/styles'
 import {
     IconX,
@@ -21,6 +21,7 @@ import {
     IconAdjustments,
     IconBolt,
     IconClipboardCheck,
+    IconDatabaseSearch,
     IconSparkles
 } from '@tabler/icons-react'
 import PerfectScrollbar from 'react-perfect-scrollbar'
@@ -45,6 +46,9 @@ import McpServer from '@/ui-component/extended/McpServer'
 import PublishInstantly from '@/ui-component/extended/PublishInstantly'
 import { PublishGateSettings } from '@/views/canvas/PublishCheck'
 import { showPublishGate, showPublishInstantly } from '@/utils/flowDrafts'
+import { useConfig } from '@/store/context/ConfigContext'
+import BulkPinnedQueryTest from '@/views/canvas/pinnedQueries/BulkPinnedQueryTest'
+import QueryLabSettings from '@/ui-component/extended/QueryLabSettings'
 
 const CONFIGURATION_GROUPS = [
     {
@@ -61,6 +65,12 @@ const CONFIGURATION_GROUPS = [
                 id: 'publishGate',
                 icon: IconClipboardCheck,
                 description: 'Require a passing dataset check before Publish.'
+            },
+            {
+                label: 'Pinned queries',
+                id: 'pinnedQueries',
+                icon: IconDatabaseSearch,
+                description: "Test every specialist's pinned queries from one place."
             },
             {
                 label: 'Rate Limit',
@@ -144,6 +154,13 @@ const CONFIGURATION_GROUPS = [
         label: 'Advanced',
         sections: [
             {
+                label: 'Query Lab',
+                id: 'queryLab',
+                icon: IconDatabaseSearch,
+                description: 'Configure the isolated Query Lab experience for this Harness.',
+                beta: true
+            },
+            {
                 label: 'Analytics',
                 id: 'analyseChatflow',
                 icon: IconChartBar,
@@ -186,6 +203,8 @@ export function getSectionStatus(sectionId, chatflow) {
     }
 
     switch (sectionId) {
+        case 'queryLab':
+            return chatbotConfig?.queryLab?.enabled === true
         case 'rateLimit':
             return apiConfig?.rateLimit?.status === true
         case 'allowedDomains':
@@ -263,7 +282,16 @@ const ChatflowConfigurationDialog = ({ show, isAgentCanvas, dialogProps, onCance
     const customization = useSelector((state) => state.customization)
     const draftStatus = dialogProps?.draftStatus
 
-    const [activeSection, setActiveSection] = useState('rateLimit')
+    const { config } = useConfig() || {}
+    const pinnedOn = config?.PINNED_QUERIES === true
+    const isHarnessFlow = Boolean(dialogProps?.isHarnessCanvas || dialogProps?.chatflow?.type === 'HARNESS' || chatflow?.type === 'HARNESS')
+    const [activeSection, setActiveSection] = useState(dialogProps?.initialSection || 'rateLimit')
+
+    useEffect(() => {
+        if (show && dialogProps?.initialSection) {
+            setActiveSection(dialogProps.initialSection)
+        }
+    }, [show, dialogProps?.initialSection])
 
     const isDark = theme.palette.mode === 'dark' || customization?.isDarkMode
 
@@ -272,6 +300,8 @@ const ChatflowConfigurationDialog = ({ show, isAgentCanvas, dialogProps, onCance
         return CONFIGURATION_GROUPS.map((group) => ({
             ...group,
             sections: group.sections.filter((section) => {
+                if (section.id === 'pinnedQueries' && (!isHarnessFlow || !pinnedOn)) return false
+                if (section.id === 'queryLab' && !isHarnessFlow) return false
                 if (section.id === 'publishInstantly' && !showPublishInstantly(draftStatus)) return false
                 if (
                     section.id === 'publishGate' &&
@@ -284,7 +314,7 @@ const ChatflowConfigurationDialog = ({ show, isAgentCanvas, dialogProps, onCance
                 return !isAgentCanvas || !section.hideInAgentFlow
             })
         })).filter((group) => group.sections.length > 0)
-    }, [isAgentCanvas, draftStatus, chatflow?.type, chatflow?.flowData, dialogProps?.chatflow?.type])
+    }, [isAgentCanvas, draftStatus, chatflow?.type, chatflow?.flowData, dialogProps?.chatflow?.type, isHarnessFlow, pinnedOn])
 
     // Get all section IDs for validation
     const allSectionIds = useMemo(() => {
@@ -302,6 +332,10 @@ const ChatflowConfigurationDialog = ({ show, isAgentCanvas, dialogProps, onCance
                 return <PublishInstantly {...props} />
             case 'publishGate':
                 return <PublishGateSettings {...props} />
+            case 'pinnedQueries':
+                return <BulkPinnedQueryTest {...props} onClose={onCancel} />
+            case 'queryLab':
+                return <QueryLabSettings {...props} />
             case 'rateLimit':
                 return <RateLimit {...props} hideTitle />
             case 'allowedDomains':
@@ -487,6 +521,7 @@ const ChatflowConfigurationDialog = ({ show, isAgentCanvas, dialogProps, onCance
                                                 >
                                                     {section.label}
                                                 </Typography>
+                                                {section.beta && <Chip label='Beta' size='small' sx={{ height: 18, fontSize: '0.6rem' }} />}
 
                                                 {/* Status badge - only show when enabled */}
                                                 {isEnabled && (

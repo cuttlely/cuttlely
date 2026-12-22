@@ -10,6 +10,7 @@ export const SUGGEST_KEYS = new Set(['nodeId', 'sql', 'params', 'canvas'])
 export const CANVAS_KEYS = new Set(['credential', 'inputs'])
 export const CANVAS_INPUT_KEYS = new Set([
     'analystRelations',
+    'analystDenyAll',
     'analystAllowedFunctions',
     'analystRowCap',
     'analystTimeoutSeconds',
@@ -44,9 +45,11 @@ const ID_RE = /^[A-Za-z0-9_-]{1,80}$/
 
 export class PinnedRequestError extends Error {
     statusCode: number
-    constructor(statusCode: number, message: string) {
+    code?: string
+    constructor(statusCode: number, message: string, code?: string) {
         super(message)
         this.statusCode = statusCode
+        if (code) this.code = code
     }
 }
 

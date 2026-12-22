@@ -89,8 +89,12 @@ export function addVerified(draft, result, slot, page, uuid = () => crypto.rando
     const added = cards.map((c) => {
         const preview = result.previews?.find((p) => p.cardId === c.id)
         const id = previous?.id || uuid()
-        const position = slot?.x !== undefined ? slot : cardPosition(occupied)
         const dimensions = c.kind === 'table' && !c.width ? { width: 752, height: 420 } : {}
+        // Place with the size the card will actually have, so a 752-wide table never lands in a narrower gap.
+        const placedSize = previous?.width
+            ? { width: previous.width, height: previous.height }
+            : { width: c.width || dimensions.width, height: c.height || dimensions.height }
+        const position = slot?.x !== undefined ? slot : cardPosition(occupied, placedSize)
         const next = {
             ...c,
             ...dimensions,

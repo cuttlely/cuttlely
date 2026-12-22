@@ -377,7 +377,7 @@ export function placeWithoutOverlap(items, point, size) {
             if (!overlaps(x, y)) return { x, y }
         }
     }
-    return cardPosition(cards)
+    return cardPosition(cards, size)
 }
 
 export function suggestDrilldown(draft, card) {
@@ -642,4 +642,59 @@ export function findCatalogQueryByKey(queries, key) {
     return (
         queries.find((q) => q && q.key === key) || queries.find((q) => q && Array.isArray(q.aliasKeys) && q.aliasKeys.includes(key)) || null
     )
+}
+
+export function titleDifferentiatorMap(items) {
+    const map = new Map()
+    const list = Array.isArray(items) ? items : []
+    const groups = new Map()
+    for (const q of list) {
+        if (!q || !q.key) continue
+        const norm = humanizeQueryTitle(q).trim().toLowerCase()
+        if (!norm) continue
+        if (!groups.has(norm)) groups.set(norm, [])
+        groups.get(norm).push(q)
+    }
+    for (const group of groups.values()) {
+        if (group.length < 2) continue
+        const specialists = new Set(group.map((q) => String(q.specialist || '').trim()).filter(Boolean))
+        if (specialists.size > 1) {
+            for (const q of group) {
+                const tag = String(q.specialist || '').trim()
+                if (tag) map.set(q.key, tag)
+            }
+            continue
+        }
+        const colLists = group.map((q) =>
+            (Array.isArray(q.columns) ? q.columns : [])
+                .map((c) => (typeof c === 'string' ? c : c?.name))
+                .filter((name) => typeof name === 'string' && name.trim())
+        )
+        const common = new Set(colLists[0] || [])
+        for (let i = 1; i < colLists.length; i++) {
+            const set = new Set(colLists[i])
+            for (const name of [...common]) {
+                if (!set.has(name)) common.delete(name)
+            }
+        }
+        let allHaveColHint = true
+        const hints = group.map((_q, idx) => {
+            const uniqueCol = colLists[idx].find((name) => !common.has(name))
+            if (!uniqueCol) allHaveColHint = false
+            return uniqueCol ? `has ${uniqueCol}` : ''
+        })
+        if (allHaveColHint) {
+            for (let i = 0; i < group.length; i++) map.set(group[i].key, hints[i])
+            continue
+        }
+        for (let i = 0; i < group.length; i++) {
+            if (hints[i]) {
+                map.set(group[i].key, hints[i])
+            } else {
+                const raw = String(group[i].hash || group[i].key || '').replace(/[^a-zA-Z0-9]/g, '')
+                map.set(group[i].key, '#' + (raw.slice(0, 4) || String(i + 1)))
+            }
+        }
+    }
+    return map
 }

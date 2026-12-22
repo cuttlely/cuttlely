@@ -1175,9 +1175,11 @@
     flex-direction: column;
     gap: 8px;
     margin-top: 4px;
+    min-width: 0;
 }
 .vs .vs-qp-untested-toggle {
     width: 100%;
+    max-width: 100%;
     text-align: left;
     padding: 7px 10px;
     border-radius: 8px;
@@ -1186,7 +1188,17 @@
     color: var(--df-muted);
     font-size: 11.5px;
     line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
     cursor: pointer;
+}
+.vs .vs-qp-untested-helper {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--df-muted);
+    overflow-wrap: anywhere;
 }
 .vs .vs-qp-untested-toggle:hover {
     border-color: var(--df-accent);

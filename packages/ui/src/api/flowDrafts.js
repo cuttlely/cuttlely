@@ -10,6 +10,9 @@ const saveDraft = (chatflowId, flowData, options = {}) => {
         const hash = options.expectedDraftHash
         if (typeof hash === 'string' || hash === null) body.expectedDraftHash = hash
     }
+    if (typeof options?.expectedLiveUpdatedDate === 'string' && options.expectedLiveUpdatedDate) {
+        body.expectedLiveUpdatedDate = options.expectedLiveUpdatedDate
+    }
     if (options && options.overwriteDraftChanges === true) body.overwriteDraftChanges = true
     if (options && options.strictDraftHash === true) body.strictDraftHash = true
     return client.put(path(chatflowId), body, { retry: false, authReplay: false })
@@ -22,7 +25,13 @@ const updateSettings = (chatflowId, body) =>
 
 const publish = (chatflowId, body = {}) => client.post(`${path(chatflowId)}/publish`, body)
 
-const rollback = (chatflowId, sha) => client.post(`${path(chatflowId)}/rollback`, { sha })
+const rollback = (chatflowId, sha, options = {}) => {
+    const body = { sha }
+    if (typeof options?.expectedLiveUpdatedDate === 'string' && options.expectedLiveUpdatedDate) {
+        body.expectedLiveUpdatedDate = options.expectedLiveUpdatedDate
+    }
+    return client.post(`${path(chatflowId)}/rollback`, body)
+}
 
 const getCheckSetup = (chatflowId) => client.get(`${path(chatflowId)}/check`)
 

@@ -81,7 +81,7 @@ import { gitSourceUrlHint } from '@/utils/gitSourceUrl'
 import InputHintDialog from '@/ui-component/dialog/InputHintDialog'
 import { useConfig } from '@/store/context/ConfigContext'
 import PinnedQueriesBlock from './pinnedQueries/PinnedQueriesBlock'
-import { showFreeSql, FREE_SQL_LABEL, readPins, canvasFor } from './pinnedQueries/model'
+import { showFreeSql, FREE_SQL_LABEL, readPins, canvasFor, pinSourceIdentity } from './pinnedQueries/model'
 import { FreeSqlNote } from './pinnedQueries/PinnedQueriesView'
 import NvidiaNIMDialog from '@/ui-component/dialog/NvidiaNIMDialog'
 import PromptGeneratorDialog from '@/ui-component/dialog/PromptGeneratorDialog'
@@ -976,6 +976,7 @@ const NodeInputHandler = ({
                                 chatflowId={chatflowId}
                                 nodeId={data.id}
                                 canvas={canvasFor(data)}
+                                sourceIdentity={pinSourceIdentity(data)}
                                 pins={readPins(data.inputs?.pinnedQueries)}
                                 nodes={canvasNodes}
                                 edges={canvasEdges}

@@ -90,6 +90,7 @@ export async function resolveInputs(binding, ctx, cache, input) {
         category: binding.category,
         outputs: binding.outputs || { output: 'text' },
         ...(binding.credential ? { credential: binding.credential } : {}),
+        ...(binding.queryLabScope?.version === 1 ? { queryLabScope: { ...binding.queryLabScope } } : {}),
         ...(binding.nodeData || {}),
         inputs: { ...(binding.inputs || {}), ...injected }
     }
@@ -123,6 +124,21 @@ async function buildNode(binding, ctx, cache, input) {
     const flowOptions = ctx.flowOptions || {}
     assertServerContext(flowOptions)
     assertNotCallerChatflow(binding, flowOptions)
+    if (binding.nodeName === 'postgreSQLMCP' && binding.queryLabScope?.version === 1) {
+        const recorded = binding.queryLabScope.credentialUpdatedDate
+        if (
+            !binding.credential ||
+            typeof recorded !== 'string' ||
+            !recorded ||
+            typeof flowOptions.queryLabCredentialVersion !== 'function'
+        ) {
+            throw new HarnessError('QL_CREDENTIAL_CHANGED', 'The managed PostgreSQL credential changed. Review and apply its scope again.')
+        }
+        const current = await flowOptions.queryLabCredentialVersion(binding.credential)
+        if (!current || current !== recorded) {
+            throw new HarnessError('QL_CREDENTIAL_CHANGED', 'The managed PostgreSQL credential changed. Review and apply its scope again.')
+        }
+    }
     const instance = await freshNodeInstance(binding.nodeName, ctx)
     // The source-only card never reads its model or embeddings. Initialize only the
     // reader and carry the admitted user's original URLs through direct and delegated calls.

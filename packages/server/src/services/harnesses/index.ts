@@ -10,12 +10,14 @@ import { pathToFileURL } from 'url'
 import { StatusCodes } from 'http-status-codes'
 import { DataSource } from 'typeorm'
 import { Organization, User, Workspace } from '../../database/entities/identity'
+import { Credential } from '../../database/entities/Credential'
 import { AppError } from '../../errors/appError'
 import { getErrorMessage } from '../../errors/utils'
 import { requireWorkspaceId } from '../../identity/workspaceScope'
 import { databaseEntities } from '../../utils'
 import { getRunningExpressApp } from '../../utils/getRunningExpressApp'
 import logger from '../../utils/logger'
+import credentialsService from '../credentials'
 
 export { logger }
 import { orgIdForWorkspace } from '../etl'
@@ -376,6 +378,17 @@ type HarnessNestedFlowContext = {
     signal?: AbortSignal
 }
 
+function queryLabCredentialVersion(dataSource: DataSource, workspaceId?: string) {
+    return async (credentialId: string): Promise<string> => {
+        if (!workspaceId || typeof credentialId !== 'string' || !credentialId) return ''
+        await credentialsService.assertCredentialInWorkspace(credentialId, workspaceId).catch(() => {
+            throw new AppError(StatusCodes.CONFLICT, 'The managed PostgreSQL credential changed. Review and apply its scope again.')
+        })
+        const credential = await dataSource.getRepository(Credential).findOneBy({ id: credentialId })
+        return credential?.updatedDate instanceof Date ? credential.updatedDate.toISOString() : ''
+    }
+}
+
 // A nested canvas in an external worker uses its existing runtime, with the target
 // canvas as the parent of any later nested calls. It does not configure the server runtime.
 function contextFromRuntime(
@@ -401,6 +414,7 @@ function contextFromRuntime(
         subscriptionId: runtime.subscriptionId,
         productId: runtime.productId
     }
+    flowOptions.queryLabCredentialVersion = queryLabCredentialVersion(runtime.appDataSource, workspaceId)
     if (chatflowId && workspaceId && nested.nestedFlowCaller) {
         Object.assign(
             flowOptions,
@@ -436,6 +450,7 @@ export async function contextFor(
         baseURL: process.env.CUTTLELY_BASE_URL || `http://127.0.0.1:${process.env.PORT || 3000}`,
         cachePool: appServer.cachePool
     }
+    flowOptions.queryLabCredentialVersion = queryLabCredentialVersion(appServer.AppDataSource, record?.workspaceId || undefined)
     if (record?.chatflowId && record.workspaceId && nested.nestedFlowCaller) {
         const organization = orgId ? await appServer.AppDataSource.getRepository(Organization).findOneBy({ id: orgId }) : null
         Object.assign(

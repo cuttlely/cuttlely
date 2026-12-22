@@ -57,7 +57,13 @@ import controller from './index'
 import { BadQuestionIdsError } from '../../services/flow-check/question-ids-error'
 import { resetRuntimeLimitsForTests } from '../../settings/runtime'
 
-const FLOW = { id: '0b5c3a1e-1111-2222-3333-444455556666', type: 'CHATFLOW', flowData: '{"nodes":[],"edges":[]}', workspaceId: 'team-a' }
+const FLOW = {
+    id: '0b5c3a1e-1111-2222-3333-444455556666',
+    type: 'CHATFLOW',
+    flowData: '{"nodes":[],"edges":[]}',
+    workspaceId: 'team-a',
+    updatedDate: '2026-12-22T03:00:00.000Z'
+}
 
 function request(body: any = {}) {
     return {
@@ -433,6 +439,7 @@ describe('Publish', () => {
         await controller.publishDraft(request(), res, jest.fn())
         // The same compare-and-swap as a real publish, so a Live change landing meanwhile is caught (409).
         expect(updateChatflow.mock.calls[0][5].expectedFlowData).toBe(FLOW.flowData)
+        expect(updateChatflow.mock.calls[0][5].expectedLiveUpdatedDate).toBe(new Date(FLOW.updatedDate).toISOString())
         expect(drafts.afterLiveSet).not.toHaveBeenCalled()
         // Only the draft that was checked: a newer one saved meanwhile is kept.
         expect(drafts.clearDraftIfStill).toHaveBeenCalledWith(expect.objectContaining({ id: FLOW.id }), FLOW.flowData)
@@ -507,7 +514,8 @@ describe('Roll back Live', () => {
         expect(drafts.draftToPublish).not.toHaveBeenCalled()
         expect(putVersionLive).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: FLOW.id }), 'abcdef1', {
             kind: 'rollback',
-            verb: 'Rolled back Live to'
+            verb: 'Rolled back Live to',
+            expectedLiveUpdatedDate: new Date(FLOW.updatedDate).toISOString()
         })
         expect(drafts.afterLiveSet).toHaveBeenCalledWith(saved, SHA)
         expect(res.json.mock.calls[0][0]).toMatchObject({

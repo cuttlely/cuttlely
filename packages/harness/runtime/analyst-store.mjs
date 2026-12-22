@@ -2307,7 +2307,14 @@ async function runUrlPostgres(
         connectionTimeoutMillis: 10000
     })
     client.on('error', () => {})
-    const signal = analystCall.getStore()?.signal
+    // Harness runs pass the abort signal through withAnalystScope. Server callers outside a harness run, such as bulk
+    // pinned-query tests, pass it as options.signal. Either one cancels the query.
+    const scopeSignal = analystCall.getStore()?.signal
+    const optionSignal = options.signal
+    const signal =
+        scopeSignal && optionSignal && scopeSignal !== optionSignal
+            ? AbortSignal.any([scopeSignal, optionSignal])
+            : scopeSignal || optionSignal
     signal?.throwIfAborted()
     let cancellation
     let closing
@@ -2727,6 +2734,7 @@ function requirePinnedReadOnly(options) {
 }
 
 export async function queryAnalystUrl(postgresUrl, sqlOrInput, options = {}) {
+    if (options.denyAll === true) throw new AnalystToolError('No relations are selected for this specialist.', 'expected')
     const compiled = compileStoreOptions(options, options.env || process.env, Boolean(sqlOrInput?.cursor))
     options = compiled.options
     if (compiled.statement && !sqlOrInput?.cursor) sqlOrInput = compiled.statement
@@ -2747,6 +2755,7 @@ export async function queryAnalystUrl(postgresUrl, sqlOrInput, options = {}) {
         // A cursor made without the node's text check is checked now, before a node page connects.
         if (options.readOnlySql) checkReadOnlySql(replay.plan.statement)
         return runUrlPostgres(postgresUrl, replay.plan.statement, replay, options.statementTimeoutMs, env, relations, {
+            signal: options.signal,
             readOnlySql: Boolean(options.readOnlySql),
             allowedFunctions: options.allowedFunctions,
             ...(replay.plan.binds ? { binds: replay.plan.binds } : {}),
@@ -2770,6 +2779,7 @@ export async function queryAnalystUrl(postgresUrl, sqlOrInput, options = {}) {
         env,
         relations,
         {
+            signal: options.signal,
             readOnlySql: Boolean(options.readOnlySql),
             allowedFunctions: options.allowedFunctions,
             ...(options.binds != null ? { binds: options.binds } : {}),
@@ -2799,6 +2809,7 @@ function copyRelations(list) {
 
 // The selected relations that still exist, with kind, column count and comment.
 export async function analystUrlRelations(postgresUrl, names, options = {}) {
+    if (options.denyAll === true) throw new AnalystToolError('No relations are selected for this specialist.', 'expected')
     const cacheMs = positiveInt(options.cacheMs)
     const key = cacheMs ? [urlStoreKey(postgresUrl), ...(names || []).map(String)].join('\0') : ''
     const now = Date.now()
@@ -2814,6 +2825,7 @@ export async function analystUrlRelations(postgresUrl, names, options = {}) {
 }
 
 export async function describeAnalystUrlRelation(postgresUrl, input, names, options = {}) {
+    if (options.denyAll === true) throw new AnalystToolError('No relations are selected for this specialist.', 'expected')
     const requested =
         typeof input === 'string'
             ? input

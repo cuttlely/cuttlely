@@ -99,7 +99,9 @@ const VersionHistoryDrawer = ({ open, chatflow, isDirty, draftMode, onClose, onR
         setRollingBack(true)
         setRollbackError('')
         try {
-            const res = await flowDraftsApi.rollback(chatflow.id, rollbackTarget.sha)
+            const res = await flowDraftsApi.rollback(chatflow.id, rollbackTarget.sha, {
+                expectedLiveUpdatedDate: chatflow.updatedDate ? new Date(chatflow.updatedDate).toISOString() : undefined
+            })
             setRollbackTarget(null)
             onRolledBack?.(res.data)
             setState((prev) => ({ ...prev, loading: true }))

@@ -28,6 +28,11 @@ describe('flowDrafts api', () => {
         expect(client.put).toHaveBeenCalledWith('/flow-drafts/id/settings', { publishInstantly: true })
         expect(client.post).toHaveBeenCalledWith('/flow-drafts/id/publish', { overwriteLiveChanges: true })
         expect(client.post).toHaveBeenCalledWith('/flow-drafts/id/rollback', { sha: 'abc1234' })
+        flowDrafts.rollback('id', 'abc1234', { expectedLiveUpdatedDate: '2026-12-22T00:00:00.000Z' })
+        expect(client.post).toHaveBeenCalledWith('/flow-drafts/id/rollback', {
+            sha: 'abc1234',
+            expectedLiveUpdatedDate: '2026-12-22T00:00:00.000Z'
+        })
     })
 
     test('publish sends an empty body when nothing extra is asked', () => {

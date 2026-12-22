@@ -17,6 +17,7 @@ import { SPECIALIST_PRESETS, presetName } from './presets.mjs'
 import { assertPinnedQueryRoster } from './pinned-names.mjs'
 import { specialistCapacityWaitSeconds } from './capacity-wait.mjs'
 import { validateRunMode } from './run-mode.mjs'
+import queryLabScope from './query-lab-scope.cjs'
 
 function boolInput(value) {
     return value === true || value === 'true'
@@ -98,6 +99,15 @@ function bindingFromNode(node, flow, seen) {
         inputs: plainInputs(rawInputs),
         outputs: data.outputs || {},
         ...(data.credential ? { credential: data.credential } : {}),
+        ...(data.queryLabManaged?.version === 1
+            ? {
+                  queryLabScope: {
+                      version: 1,
+                      credentialUpdatedDate: String(data.queryLabManaged.credentialUpdatedDate || ''),
+                      materializedFingerprint: String(data.queryLabManaged.materializedFingerprint || '')
+                  }
+              }
+            : {}),
         ...(Object.keys(upstream).length ? { upstream } : {})
     }
 }
@@ -185,6 +195,7 @@ export function rosterFromFlow({ name, chatflowId, flowData, componentNodes, wor
     const flow = parseFlow(flowData)
     const nodes = flow.nodes || []
     const edges = flow.edges || []
+    queryLabScope.assertQueryLabScopeNormalForm(flow)
     const graph = {
         name,
         edges,
@@ -288,8 +299,9 @@ export function rosterForCanvasRun(args, { published, tryOwner, livePrediction, 
 
 // A draft save checks only the record limits. A draft may still lack a model, a name or a wire that a full
 // save needs, so this reads each specialist's directly wired nodes and nothing else.
-export function assertFlowLimits({ name, flowData }) {
+export function assertFlowLimits({ name, flowData }, options = {}) {
     const flow = parseFlow(flowData)
+    queryLabScope.assertQueryLabScopeNormalForm(flow, options)
     const nodes = flow?.nodes || []
     const edges = flow?.edges || []
     const byId = Object.fromEntries(nodes.map((node) => [node?.id, node]))

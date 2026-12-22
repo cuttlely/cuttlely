@@ -1058,7 +1058,7 @@ export const getVariableValue = async (
  * @returns {INodeData}
  */
 /** Node inputs that are never filled from variables, request values or other nodes' output (PostgreSQL MCP Allowed functions). */
-export const UNRESOLVED_INPUT_NAMES: ReadonlySet<string> = new Set(['analystAllowedFunctions'])
+export const UNRESOLVED_INPUT_NAMES: ReadonlySet<string> = new Set(['analystAllowedFunctions', 'analystDenyAll'])
 
 export const resolveVariables = async (
     reactFlowNodeData: INodeData,

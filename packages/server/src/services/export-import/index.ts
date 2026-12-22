@@ -21,6 +21,20 @@ import { stripPublicPassword } from '../../utils/chatflowPassword'
 function stripPasswordFromFlows(flows: ChatFlow[]): ChatFlow[] {
     return flows.map((flow) => {
         if (!flow || typeof flow.chatbotConfig !== 'string' || !flow.chatbotConfig) return flow
+        try {
+            const config = JSON.parse(flow.chatbotConfig)
+            if (config?.queryLab && typeof config.queryLab === 'object') {
+                config.queryLab = {
+                    ...config.queryLab,
+                    enabled: false,
+                    ...(config.queryLab.llm ? { llm: { ...config.queryLab.llm, credentialId: undefined } } : {})
+                }
+                if (config.queryLab.llm) delete config.queryLab.llm.credentialId
+                flow = { ...flow, chatbotConfig: JSON.stringify(config) }
+            }
+        } catch {
+            // The established export path handles malformed configuration.
+        }
         const stripped = stripPublicPassword(flow.chatbotConfig).chatbotConfig
         return stripped === flow.chatbotConfig ? flow : { ...flow, chatbotConfig: stripped as string }
     })
