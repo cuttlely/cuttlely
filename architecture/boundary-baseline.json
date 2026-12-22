@@ -3999,6 +3999,11 @@
             "reason": "Unit tests and made-up fixtures for the inherited import and validation code"
         },
         {
+            "from": "packages/ui/src/utils/unsavedSelectionExit.test.js",
+            "to": "packages/ui/src/views/canvas/queryLab/UnsavedSelectionDialog.jsx",
+            "reason": "Canvas asks before leaving with unsaved Query Lab selection edits; the dialog belongs to the Query Lab workbench it guards."
+        },
+        {
             "from": "packages/ui/src/views/agentflowsv2/Canvas.jsx",
             "to": "packages/ui/src/views/canvas/CanvasLoadGuard.jsx",
             "reason": "Silent retry follow-up to #455: core resilience code and its tests call the inherited nodes API client and canvas store; the edges stay until those modules move to core."
@@ -4007,6 +4012,11 @@
             "from": "packages/ui/src/views/canvas/index.jsx",
             "to": "packages/ui/src/views/canvas/CanvasLoadGuard.jsx",
             "reason": "Silent retry follow-up to #455: core resilience code and its tests call the inherited nodes API client and canvas store; the edges stay until those modules move to core."
+        },
+        {
+            "from": "packages/ui/src/views/canvas/index.jsx",
+            "to": "packages/ui/src/views/canvas/queryLab/UnsavedSelectionDialog.jsx",
+            "reason": "Canvas asks before leaving with unsaved Query Lab selection edits; the dialog belongs to the Query Lab workbench it guards."
         },
         {
             "from": "packages/ui/src/views/chatflows/APICodeDialog.jsx",
@@ -5422,6 +5432,10 @@
         {
             "path": "packages/ui/src/utils/migrationScan.test.js",
             "reason": "Unit tests and made-up fixtures for the inherited import and validation code"
+        },
+        {
+            "path": "packages/ui/src/utils/unsavedSelectionExit.test.js",
+            "reason": "Canvas asks before leaving with unsaved Query Lab selection edits; the dialog belongs to the Query Lab workbench it guards."
         },
         {
             "path": "packages/ui/src/views/canvas/AddNodes.test.js",

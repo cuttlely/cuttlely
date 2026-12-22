@@ -17,7 +17,7 @@ import { Link, Outlet, RouterProvider, createMemoryRouter, useNavigate } from 'r
 import { ThemeProvider, createTheme } from '@mui/material/styles'
 
 import { usePrompt } from '@/utils/usePrompt'
-import UnsavedSelectionDialog from './UnsavedSelectionDialog'
+import UnsavedSelectionDialog from '@/views/canvas/queryLab/UnsavedSelectionDialog'
 
 const theme = createTheme()
 
