@@ -324,4 +324,57 @@ describe('Query Lab promptDefense', () => {
         expect((caught as QueryLabError).statusCode).toBe(422)
         expect((caught as QueryLabError).code).toBe('QL_MODEL_OUTPUT_INVALID')
     })
+
+    test('bounds multi-byte role envelope to fit within 8192-token model context while still including catalog candidates', () => {
+        const georgianRole = 'ა'.repeat(4_000)
+        const built = buildSuggestionPrompt({
+            purpose: 'role',
+            roleText: georgianRole,
+            specialistName: 'analytics',
+            relations: [
+                {
+                    name: '"public"."orders"',
+                    schema: 'public',
+                    relation: 'orders',
+                    kind: 'table',
+                    isPartition: false,
+                    comment: null,
+                    commentTruncated: false,
+                    estimatedRows: 100,
+                    estimateSource: 'pg_class.reltuples',
+                    columnCount: 1,
+                    columns: [{ name: 'id', ordinal: 1, type: 'bigint', nullable: false, comment: null, commentTruncated: false }]
+                }
+            ],
+            modelContextTokens: 8_192
+        })
+        expect(built.estimatedInputTokens).toBeLessThanOrEqual(8_192 - 900 - 3_000)
+        expect(built.catalogCoverage.candidates).toBe(1)
+        expect(built.warnings).toContain(WARNING_ROLE_TRUNCATED)
+    })
+
+    test('rejects model output missing required starterQuestions array with 422 QL_MODEL_OUTPUT_INVALID', () => {
+        const built = buildSuggestionPrompt({
+            purpose: 'question',
+            question: 'orders',
+            relations: [
+                {
+                    name: '"public"."orders"',
+                    schema: 'public',
+                    relation: 'orders',
+                    kind: 'table',
+                    isPartition: false,
+                    comment: null,
+                    commentTruncated: false,
+                    estimatedRows: 100,
+                    estimateSource: 'pg_class.reltuples',
+                    columnCount: 1,
+                    columns: [{ name: 'id', ordinal: 1, type: 'bigint', nullable: false, comment: null, commentTruncated: false }]
+                }
+            ]
+        })
+        expect(() => parseAndValidateSuggestionOutput(JSON.stringify({ suggestions: [] }), built.candidateMap, 'req-missing-sq')).toThrow(
+            expect.objectContaining({ statusCode: 422, code: 'QL_MODEL_OUTPUT_INVALID' })
+        )
+    })
 })

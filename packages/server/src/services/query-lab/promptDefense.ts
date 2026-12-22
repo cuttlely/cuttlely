@@ -30,13 +30,32 @@ export const WARNING_NO_VALID_SUGGESTIONS = 'No suggested relations matched the 
 export const WARNING_REJECTED_ITEMS = 'Some model suggestions were discarded because they did not match verified catalog metadata.'
 
 /**
- * Conservative UTF-8 byte upper-bound token estimator (2 bytes/token).
- * Stays at or above BPE token counts even on punctuation-dense JSON catalogs when
- * no native provider token counter is used; always reported as estimatedInputTokens.
+ * Strict UTF-8 byte upper-bound token estimator (1 byte = 1 token).
+ * Byte-level BPE tokenizers (cl100k_base, o200k_base, Claude, Gemini, Llama) never emit
+ * more than one token per UTF-8 byte, so this is a guaranteed conservative upper bound
+ * across ASCII JSON and multi-byte non-Latin scripts; always reported as estimatedInputTokens.
  */
 export function estimateTokensUtf8(text: string): number {
     if (!text) return 0
-    return Math.ceil(Buffer.byteLength(text, 'utf8') / 2)
+    return Buffer.byteLength(text, 'utf8')
+}
+
+function truncateToTokenBudget(text: string, maxTokens: number): { value: string; truncated: boolean } {
+    if (maxTokens <= 0) return { value: '', truncated: text.length > 0 }
+    if (estimateTokensUtf8(JSON.stringify(text)) <= maxTokens) return { value: text, truncated: false }
+    const chars = Array.from(text)
+    let lo = 0
+    let hi = chars.length
+    while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2)
+        const slice = chars.slice(0, mid).join('')
+        if (estimateTokensUtf8(JSON.stringify(slice)) <= maxTokens) {
+            lo = mid
+        } else {
+            hi = mid - 1
+        }
+    }
+    return { value: chars.slice(0, lo).join(''), truncated: true }
 }
 
 /**
@@ -221,14 +240,35 @@ export function buildSuggestionPrompt(input: {
             : MAX_ESTIMATED_INPUT_TOKENS
 
     const systemTokens = estimateTokensUtf8(SYSTEM_CONTRACT)
+    const safeSpecialistName = input.specialistName ? truncateToTokenBudget(stripControlChars(input.specialistName), 200).value : null
+    const baseUserPrefix = '<<<UNTRUSTED_DATA_JSON>>>\n'
+    const baseUserSuffix = '\n<<<END_UNTRUSTED_DATA_JSON>>>'
+    const emptyEnvelopeTokens =
+        systemTokens +
+        estimateTokensUtf8(
+            baseUserPrefix +
+                JSON.stringify({
+                    purpose: input.purpose,
+                    specialistName: safeSpecialistName,
+                    focus: '',
+                    candidates: [] as SerializedCandidate[]
+                }) +
+                baseUserSuffix
+        )
+    const maxFocusTokens = Math.max(0, Math.floor((maxInputTokens - emptyEnvelopeTokens) * 0.5))
+    const boundedFocus = truncateToTokenBudget(focusText, maxFocusTokens)
+    if (boundedFocus.truncated) {
+        focusText = boundedFocus.value
+        if (input.purpose === 'role' && !warnings.includes(WARNING_ROLE_TRUNCATED)) {
+            warnings.push(WARNING_ROLE_TRUNCATED)
+        }
+    }
     const baseEnvelope = {
         purpose: input.purpose,
-        specialistName: input.specialistName ? stripControlChars(input.specialistName) : null,
+        specialistName: safeSpecialistName,
         focus: focusText,
         candidates: [] as SerializedCandidate[]
     }
-    const baseUserPrefix = '<<<UNTRUSTED_DATA_JSON>>>\n'
-    const baseUserSuffix = '\n<<<END_UNTRUSTED_DATA_JSON>>>'
     let runningTokens = systemTokens + estimateTokensUtf8(baseUserPrefix + JSON.stringify(baseEnvelope) + baseUserSuffix)
 
     const includedRelations: CatalogRelationWithColumns[] = []
@@ -310,6 +350,9 @@ export function buildSuggestionPrompt(input: {
     ]
 
     const estimatedInputTokens = estimateTokensUtf8(SYSTEM_CONTRACT) + estimateTokensUtf8(userContent)
+    if (estimatedInputTokens > maxInputTokens) {
+        throw new QueryLabError(422, 'QL_BAD_REQUEST', 'The suggestion prompt exceeds the selected model context window.')
+    }
 
     return {
         messages,
@@ -495,17 +538,15 @@ export function parseAndValidateSuggestionOutput(
     }
 
     const starterQuestions: string[] = []
-    if (parsed.starterQuestions !== undefined) {
-        if (!Array.isArray(parsed.starterQuestions) || parsed.starterQuestions.length > MAX_STARTER_QUESTIONS) {
-            throw invalid()
-        }
-        for (const q of parsed.starterQuestions) {
-            if (typeof q !== 'string') throw invalid()
-            const clean = stripControlChars(q.trim())
-            if (!clean || clean.length > MAX_STARTER_QUESTION_CHARS) continue
-            if (SQL_STATEMENT_RE.test(clean)) continue
-            starterQuestions.push(clean)
-        }
+    if (!Array.isArray(parsed.starterQuestions) || parsed.starterQuestions.length > MAX_STARTER_QUESTIONS) {
+        throw invalid()
+    }
+    for (const q of parsed.starterQuestions) {
+        if (typeof q !== 'string') throw invalid()
+        const clean = stripControlChars(q.trim())
+        if (!clean || clean.length > MAX_STARTER_QUESTION_CHARS) continue
+        if (SQL_STATEMENT_RE.test(clean)) continue
+        starterQuestions.push(clean)
     }
 
     const rejected: SuggestionRejection[] = []

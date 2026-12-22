@@ -252,6 +252,12 @@ export default function QueryLabSettings({ dialogProps }) {
                                 value={temperature}
                                 onChange={(event) => setTemperature(event.target.value)}
                                 size='small'
+                                error={!temperatureValid}
+                                helperText={
+                                    fixedTemperatureModel
+                                        ? 'This model uses a fixed temperature; set temperature to 0.'
+                                        : '0 to 2 (default 0 for deterministic suggestions).'
+                                }
                                 inputProps={{ min: 0, max: 2, step: 0.1 }}
                             />
                         </>

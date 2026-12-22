@@ -144,17 +144,7 @@ export async function validateQueryLabLlm(
     }
 
     const fixedTemp = FIXED_TEMPERATURE_MODEL_RE.test(llm.model)
-    if (fixedTemp && llm.temperature !== 1 && llm.temperature !== 0) {
-        throw new QueryLabError(
-            422,
-            'QL_MODEL_UNSUPPORTED',
-            'Selected reasoning model requires temperature 0 or 1; update the model temperature setting.',
-            {
-                requestId,
-                fields: [{ path: 'llm.temperature', code: 'unsupported_temperature' }]
-            }
-        )
-    }
+    assertModelTemperatureCompatible(llm.model, llm.temperature, requestId)
 
     try {
         await d.assertCredentialInWorkspace(llm.credentialId, workspaceId)
