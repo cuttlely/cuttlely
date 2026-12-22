@@ -1,0 +1,243 @@
+import { ChatMessage } from '../builder/core'
+import { chatModelInvokeWithOptions, ChatModelUsage } from '../builder/model'
+import { PartDefinition } from '../builder/recipe'
+import { contextFor } from '../harnesses'
+import { QueryLabError, QueryLabLlm, structurallyCompleteLlm } from './suggestionTypes'
+import { MAX_OUTPUT_TOKENS } from './promptDefense'
+
+export const DEFAULT_MODEL_TIMEOUT_MS = 20_000
+
+/**
+ * Phase 1 allowlisted registered Chat Models adapters (§3.4).
+ * Never accepts a client-supplied filePath or arbitrary node names.
+ */
+export const ALLOWED_CHAT_MODEL_PROVIDERS: ReadonlySet<string> = new Set([
+    'chatOpenAI',
+    'chatAnthropic',
+    'chatGoogleGenerativeAI',
+    'azureChatOpenAI',
+    'awsChatBedrock',
+    'chatGroq',
+    'chatMistralAI',
+    'chatCohere',
+    'chatXAI',
+    'chatOpenAICustom',
+    'chatTogetherAI',
+    'chatFireworks',
+    'chatDeepseek',
+    'chatPerplexity'
+])
+
+/**
+ * Models known to fix/forbid non-default temperature values (§3.4).
+ */
+const FIXED_TEMPERATURE_MODEL_RE = /^(o1|o3|o4|gpt-5|gpt-6)/i
+
+export interface ValidatedProviderContext {
+    llm: QueryLabLlm
+    componentNodes: Record<string, PartDefinition>
+    flowOptions: Record<string, any>
+    supportsTemperature: boolean
+}
+
+export interface ModelAdapterDeps {
+    getWorkspaceContext: (workspaceId: string) => Promise<{
+        componentNodes: Record<string, PartDefinition>
+        flowOptions: Record<string, any>
+    }>
+    assertCredentialInWorkspace: (credentialId: string, workspaceId: string) => Promise<void>
+    getWorkspaceCredentials: (workspaceId: string) => Promise<Array<{ id: string; credentialName: string }>>
+    invokeModel: typeof chatModelInvokeWithOptions
+}
+
+const defaultDeps: ModelAdapterDeps = {
+    getWorkspaceContext: async (workspaceId) => {
+        const ctx = await contextFor({ workspaceId })
+        return {
+            componentNodes: ctx.componentNodes as Record<string, PartDefinition>,
+            flowOptions: ctx.flowOptions as Record<string, any>
+        }
+    },
+    assertCredentialInWorkspace: async (credentialId, workspaceId) => {
+        const { default: credentials } = await import('../credentials')
+        await credentials.assertCredentialInWorkspace(credentialId, workspaceId)
+    },
+    getWorkspaceCredentials: async (workspaceId) => {
+        const { default: credentials } = await import('../credentials')
+        const list = await credentials.getAllCredentials(undefined, workspaceId)
+        return Array.isArray(list) ? list : []
+    },
+    invokeModel: chatModelInvokeWithOptions
+}
+
+function getCredentialTypes(node: any): string[] | null {
+    const direct = node?.credential?.credentialNames
+    if (Array.isArray(direct) && direct.length > 0) return direct
+    const inputs = Array.isArray(node?.inputs) ? node.inputs : Array.isArray(node?.inputParams) ? node.inputParams : []
+    const credParam = inputs.find((i: any) => i?.type === 'credential')
+    return Array.isArray(credParam?.credentialNames) && credParam.credentialNames.length > 0 ? credParam.credentialNames : null
+}
+
+function hasInputParam(node: any, name: string): boolean {
+    const inputs = Array.isArray(node?.inputs) ? node.inputs : Array.isArray(node?.inputParams) ? node.inputParams : []
+    return inputs.some((i: any) => i?.name === name)
+}
+
+/**
+ * Validate provider/model/credential/temperature against the installed Chat Models registry
+ * and workspace credentials. Never returns or logs secrets.
+ */
+export async function validateQueryLabLlm(
+    llm: unknown,
+    workspaceId: string,
+    deps: Partial<ModelAdapterDeps> = {},
+    requestId?: string
+): Promise<ValidatedProviderContext> {
+    if (!structurallyCompleteLlm(llm)) {
+        throw new QueryLabError(422, 'QL_CONFIG_INCOMPLETE', 'Complete the Query Lab model configuration before running.', {
+            requestId
+        })
+    }
+
+    if (!ALLOWED_CHAT_MODEL_PROVIDERS.has(llm.provider)) {
+        throw new QueryLabError(422, 'QL_MODEL_UNSUPPORTED', 'Selected chat model provider is not supported for Query Lab.', {
+            requestId,
+            fields: [{ path: 'llm.provider', code: 'unsupported_provider' }]
+        })
+    }
+
+    const d: ModelAdapterDeps = { ...defaultDeps, ...deps }
+    const { componentNodes, flowOptions } = await d.getWorkspaceContext(workspaceId)
+
+    const node: any = Object.prototype.hasOwnProperty.call(componentNodes, llm.provider) ? componentNodes[llm.provider] : null
+    const credentialTypes = getCredentialTypes(node)
+    if (!node || node.category !== 'Chat Models' || !credentialTypes) {
+        throw new QueryLabError(422, 'QL_MODEL_UNSUPPORTED', 'Selected chat model provider is not installed or incompatible.', {
+            requestId,
+            fields: [{ path: 'llm.provider', code: 'unsupported_provider' }]
+        })
+    }
+
+    // Require modelName adapter input when inputs metadata is exposed.
+    const rawInputs = Array.isArray(node.inputs) ? node.inputs : Array.isArray(node.inputParams) ? node.inputParams : null
+    if (rawInputs && rawInputs.length > 0 && !hasInputParam(node, 'modelName')) {
+        throw new QueryLabError(422, 'QL_MODEL_UNSUPPORTED', 'Selected chat model adapter does not support modelName selection.', {
+            requestId,
+            fields: [{ path: 'llm.provider', code: 'missing_model_adapter' }]
+        })
+    }
+
+    const fixedTemp = FIXED_TEMPERATURE_MODEL_RE.test(llm.model)
+    if (fixedTemp && llm.temperature !== 1 && llm.temperature !== 0) {
+        throw new QueryLabError(
+            422,
+            'QL_MODEL_UNSUPPORTED',
+            'Selected reasoning model requires temperature 0 or 1; update the model temperature setting.',
+            {
+                requestId,
+                fields: [{ path: 'llm.temperature', code: 'unsupported_temperature' }]
+            }
+        )
+    }
+
+    try {
+        await d.assertCredentialInWorkspace(llm.credentialId, workspaceId)
+    } catch {
+        throw new QueryLabError(409, 'QL_CREDENTIAL_CHANGED', 'The configured Query Lab model credential is no longer accessible.', {
+            requestId,
+            retryable: false
+        })
+    }
+
+    const keys = await d.getWorkspaceCredentials(workspaceId)
+    if (!keys.some((k) => k.id === llm.credentialId && credentialTypes.includes(k.credentialName))) {
+        throw new QueryLabError(403, 'QL_FORBIDDEN', 'Configured credential is not compatible with the selected chat model.', {
+            requestId
+        })
+    }
+
+    const supportsTemperature = !fixedTemp && (!rawInputs || rawInputs.length === 0 || hasInputParam(node, 'temperature'))
+
+    return {
+        llm,
+        componentNodes,
+        flowOptions,
+        supportsTemperature
+    }
+}
+
+/**
+ * Classify any upstream model/transport error into a fixed, secret-free QueryLabError.
+ * Never echoes raw upstream error messages, keys, URLs, or stack traces.
+ */
+export function classifyModelError(error: unknown, requestId?: string): QueryLabError {
+    if (error instanceof QueryLabError) return error
+    const err = error as { name?: string; status?: number; statusCode?: number; code?: string } | null
+    const name = typeof err?.name === 'string' ? err.name : ''
+    const status = typeof err?.status === 'number' ? err.status : typeof err?.statusCode === 'number' ? err.statusCode : 0
+    const code = typeof err?.code === 'string' ? err.code : ''
+
+    if (name === 'TimeoutError' || name === 'AbortError' || code === 'ETIMEDOUT' || code === 'ABORT_ERR') {
+        return new QueryLabError(504, 'QL_MODEL_TIMEOUT', 'The model request timed out before completing.', {
+            requestId,
+            retryable: true
+        })
+    }
+    if (status === 429) {
+        return new QueryLabError(429, 'QL_RATE_LIMIT', 'The model provider rate-limited this request. Retry shortly.', {
+            requestId,
+            retryable: true,
+            retryAfterSeconds: 15
+        })
+    }
+    if (status === 401 || status === 403) {
+        return new QueryLabError(409, 'QL_CREDENTIAL_CHANGED', 'The model provider rejected the configured credential.', {
+            requestId,
+            retryable: false
+        })
+    }
+    return new QueryLabError(502, 'QL_MODEL_UNAVAILABLE', 'The model provider could not complete the request.', {
+        requestId,
+        retryable: true
+    })
+}
+
+export async function invokeQueryLabModel(input: {
+    validated: ValidatedProviderContext
+    messages: ChatMessage[]
+    signal?: AbortSignal
+    timeoutMs?: number
+    maxOutputTokens?: number
+    requestId?: string
+    deps?: Partial<ModelAdapterDeps>
+}): Promise<{ text: string; usage: ChatModelUsage }> {
+    const d: ModelAdapterDeps = { ...defaultDeps, ...(input.deps || {}) }
+    const { llm, componentNodes, flowOptions, supportsTemperature } = input.validated
+
+    const modelInputs: Record<string, unknown> = {
+        modelName: llm.model
+    }
+    if (supportsTemperature) {
+        modelInputs.temperature = llm.temperature
+    }
+
+    try {
+        return await d.invokeModel(
+            {
+                name: llm.provider,
+                credential: llm.credentialId,
+                inputs: modelInputs
+            },
+            componentNodes,
+            flowOptions,
+            input.messages,
+            {
+                signal: input.signal,
+                timeoutMs: input.timeoutMs ?? DEFAULT_MODEL_TIMEOUT_MS,
+                maxOutputTokens: input.maxOutputTokens ?? MAX_OUTPUT_TOKENS
+            }
+        )
+    } catch (error) {
+        throw classifyModelError(error, input.requestId)
+    }
+}
