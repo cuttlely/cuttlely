@@ -21,3 +21,14 @@ export function queryLabVisible(flowType, settings) {
             llm.credentialId
     )
 }
+
+export function reconcileLiveUpdatedDate(current, next) {
+    if (typeof next !== 'string' || !next) return current || ''
+    if (!current || current === next) return next
+    const currentTime = Date.parse(current)
+    const nextTime = Date.parse(next)
+    if (!Number.isNaN(currentTime) && !Number.isNaN(nextTime) && nextTime > currentTime) {
+        return next
+    }
+    return current
+}

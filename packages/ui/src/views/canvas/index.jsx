@@ -46,7 +46,7 @@ import { rebindImportedFlow } from '@/utils/credentialRebind'
 import BuildLandingDialog from '@/ui-component/dialog/BuildLandingDialog'
 import etlApi from '@/api/etl'
 import flowDraftsApi from '@/api/flowDrafts'
-import { queryLabSettings, queryLabVisible } from '@/utils/queryLab'
+import { queryLabSettings, queryLabVisible, reconcileLiveUpdatedDate } from '@/utils/queryLab'
 import QueryLabWorkbench from './queryLab/QueryLabWorkbench'
 
 // Hooks
@@ -259,6 +259,12 @@ const Canvas = () => {
     const reactFlowWrapper = useRef(null)
 
     const [lastUpdatedDateTime, setLasUpdatedDateTime] = useState('')
+
+    useEffect(() => {
+        if (!canvas.chatflow?.id || !canvas.chatflow?.updatedDate) return
+        if (chatflowId && canvas.chatflow.id !== chatflowId) return
+        setLasUpdatedDateTime((current) => reconcileLiveUpdatedDate(current, canvas.chatflow.updatedDate))
+    }, [canvas.chatflow?.id, canvas.chatflow?.updatedDate, chatflowId])
     // ==============================|| Chatflow API ||============================== //
 
     const getNodesApi = useApi(nodesApi.getAllNodes)

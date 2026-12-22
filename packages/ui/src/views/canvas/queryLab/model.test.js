@@ -1,3 +1,4 @@
+import { reconcileLiveUpdatedDate } from '@/utils/queryLab'
 import {
     commitQueryLabPlan,
     effectiveAnalystConnectionCount,
@@ -324,4 +325,10 @@ it('stages multiple shared specialists together so a pinned shared node can adop
     })
     expect(staged.nodes[1].data.queryLab.bindings[0]).toMatchObject({ mode: 'inherit', postgresNodeId: 'pg-1' })
     expect(staged.nodes[2].data.queryLab.bindings[0]).toMatchObject({ mode: 'inherit', postgresNodeId: 'pg-1' })
+})
+
+it('reconciles Canvas Live updatedDate when Query Lab settings advance chatflowUpdatedDate', () => {
+    expect(reconcileLiveUpdatedDate('2026-12-22T05:00:00.000Z', '2026-12-22T05:01:00.000Z')).toBe('2026-12-22T05:01:00.000Z')
+    expect(reconcileLiveUpdatedDate('2026-12-22T05:01:00.000Z', '2026-12-22T05:00:00.000Z')).toBe('2026-12-22T05:01:00.000Z')
+    expect(reconcileLiveUpdatedDate('', '2026-12-22T05:01:00.000Z')).toBe('2026-12-22T05:01:00.000Z')
 })
