@@ -193,3 +193,77 @@ it('reuses a fresh sibling catalog for the same credential without triggering a 
         { nodeId: 'pg-2', catalogId: 'still-fresh' }
     ])
 })
+
+it('clears obsolete queryLabManaged from a preserved original node after splitting for a manual consumer', () => {
+    const staged = {
+        nodes: [
+            {
+                id: 'pg-1',
+                data: {
+                    id: 'pg-1',
+                    name: 'postgreSQLMCP',
+                    credential: 'credential-1',
+                    inputs: { mcpActions: ['query'], analystRelations: ['public.metrics'] },
+                    queryLabManaged: {
+                        version: 1,
+                        ownerBindings: [{ specialistNodeId: 'specialist-1', bindingId: 'b1' }],
+                        sourceNodeId: 'pg-1',
+                        materializedFingerprint: 'old-fp',
+                        credentialUpdatedDate: '2026-12-22T00:00:00.000Z'
+                    }
+                }
+            },
+            {
+                id: 'specialist-1',
+                data: {
+                    id: 'specialist-1',
+                    name: 'harnessSpecialist',
+                    queryLab: {
+                        version: 1,
+                        bindings: [
+                            { id: 'b1', postgresNodeId: 'pg-1', mode: 'inherit', relations: [{ name: 'public.metrics' }], provenance: [] }
+                        ]
+                    }
+                }
+            },
+            { id: 'manual-1', data: { id: 'manual-1', name: 'toolAgent', inputs: {} } }
+        ],
+        edges: [
+            { id: 'e1', source: 'pg-1', target: 'specialist-1' },
+            { id: 'e2', source: 'pg-1', target: 'manual-1' }
+        ]
+    }
+    const markDirty = jest.fn()
+    const applied = commitQueryLabPlan(
+        staged,
+        {
+            blockers: [],
+            splits: [
+                {
+                    sourceNodeId: 'pg-1',
+                    newNodeId: 'pg-1_ql_clone',
+                    consumerSpecialistNodeIds: ['specialist-1'],
+                    reason: 'unmanaged-consumer'
+                }
+            ],
+            changes: [
+                {
+                    nodeId: 'pg-1_ql_clone',
+                    sourceNodeId: 'pg-1',
+                    before: { relations: ['public.metrics'], denyAll: false },
+                    after: { relations: ['public.metrics'], denyAll: false },
+                    ownerBindings: [{ specialistNodeId: 'specialist-1', bindingId: 'b1' }],
+                    invalidatePinIds: [],
+                    credentialUpdatedDate: '2026-12-22T00:00:00.000Z',
+                    materializedFingerprint: 'new-fp'
+                }
+            ]
+        },
+        markDirty
+    )
+    const preserved = applied.nodes.find((node) => node.id === 'pg-1')
+    const cloneNode = applied.nodes.find((node) => node.id === 'pg-1_ql_clone')
+    expect(preserved.data.queryLabManaged).toBeUndefined()
+    expect(preserved.data.inputs.analystRelations).toEqual(['public.metrics'])
+    expect(cloneNode.data.queryLabManaged.materializedFingerprint).toBe('new-fp')
+})

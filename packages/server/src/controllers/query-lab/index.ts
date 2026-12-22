@@ -93,7 +93,7 @@ const catalog = async (req: Request, res: Response, next: NextFunction) => {
 const relation = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const { workspaceId } = await workbench(req)
-        res.json(await describeQueryLabRelation(req.params.chatflowId, workspaceId, req.body || {}))
+        res.json(await describeQueryLabRelation(req.params.chatflowId, workspaceId, req.body || {}, harnessRateKey(req)))
     } catch (error) {
         next(error)
     }
@@ -121,7 +121,7 @@ const previewSync = async (req: Request, res: Response, next: NextFunction) => {
         ) {
             throw new QueryLabError(409, 'QL_GRAPH_CHANGED', 'The harness changed after this editor snapshot. Refresh and try again.')
         }
-        res.json(await previewQueryLabSync(req.body, workspaceId))
+        res.json(await previewQueryLabSync(req.body, workspaceId, { chatflowId: req.params.chatflowId, actorKey: harnessRateKey(req) }))
     } catch (error) {
         next(error)
     }

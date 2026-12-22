@@ -133,11 +133,30 @@ function isManagedCanvas(canvas) {
     return (canvas.nodes || []).some((node) => node?.data?.queryLab?.version === 1 || node?.data?.queryLabManaged?.version === 1)
 }
 
+function parseMaybeJsonList(value) {
+    if (Array.isArray(value)) return value
+    if (typeof value !== 'string' || !value.trim()) return []
+    try {
+        const parsed = JSON.parse(value)
+        return Array.isArray(parsed) ? parsed : parsed && typeof parsed === 'object' ? [parsed] : []
+    } catch {
+        return []
+    }
+}
+
 function inlineAnalystConnectionCount(value, seen = new Set()) {
     if (!value || typeof value !== 'object' || seen.has(value)) return 0
     seen.add(value)
     if (value.nodeName === 'postgreSQLMCP' && actionsOfferAnalyst(value?.inputs?.mcpActions)) return 1
-    return Object.values(value).reduce((total, child) => total + inlineAnalystConnectionCount(child, seen), 0)
+    let total = 0
+    for (const [key, child] of Object.entries(value)) {
+        if ((key === 'modules' || key === 'mcpServers') && typeof child === 'string') {
+            total += inlineAnalystConnectionCount(parseMaybeJsonList(child), seen)
+        } else {
+            total += inlineAnalystConnectionCount(child, seen)
+        }
+    }
+    return total
 }
 
 function analystConnectionCount(specialist, index) {
@@ -400,6 +419,12 @@ function applyQueryLabScopePlan(canvas, reviewedPlan) {
             materializedFingerprint: managedFingerprint(node, change),
             credentialUpdatedDate: change.credentialUpdatedDate || source?.data?.queryLabManaged?.credentialUpdatedDate || ''
         }
+    }
+    const managedNodeIds = new Set((reviewedPlan.changes || []).map((change) => change.nodeId))
+    for (const split of reviewedPlan.splits || []) {
+        if (managedNodeIds.has(split.sourceNodeId)) continue
+        const source = byId.get(split.sourceNodeId)
+        if (source?.data?.queryLabManaged) delete source.data.queryLabManaged
     }
     assertQueryLabScopeNormalForm(next)
     return next

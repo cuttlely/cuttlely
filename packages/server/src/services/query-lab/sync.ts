@@ -18,7 +18,11 @@ function scopeModule(): string {
 }
 const scope = harnessRequire(scopeModule()) as any
 
-export async function previewQueryLabSync(body: unknown, workspaceId: string): Promise<any> {
+export async function previewQueryLabSync(
+    body: unknown,
+    workspaceId: string,
+    context?: { chatflowId?: string; actorKey?: string }
+): Promise<any> {
     const request = assertExactRequest(body, ['canvas', 'configRevision', 'catalogs'])
     if (!Array.isArray(request.catalogs) || request.catalogs.length > 20) {
         throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The catalog references are invalid.')
@@ -49,7 +53,7 @@ export async function previewQueryLabSync(body: unknown, workspaceId: string): P
     if (plan.changes.length && request.catalogs.length === 0) {
         throw new QueryLabError(409, 'QL_SYNC_REQUIRED', 'Load the PostgreSQL catalog before applying this scope.')
     }
-    const verifiedRelations = await validateQueryLabCatalogSelections(workspaceId, request.catalogs as any, canvas, plan.changes)
+    const verifiedRelations = await validateQueryLabCatalogSelections(workspaceId, request.catalogs as any, canvas, plan.changes, context)
     return {
         plan,
         verifiedRelations,

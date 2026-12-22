@@ -243,3 +243,39 @@ test('the harness compile gate reports the same connection-cardinality code', as
         code: 'QL_MULTIPLE_POSTGRES_CONNECTIONS'
     })
 })
+
+test('serialized JSON-string modules and mcpServers count toward the Beta single-connection limit', () => {
+    for (const field of ['modules', 'mcpServers']) {
+        const managed = specialist('ZZ-TEST-summary-metrics', 'pg-1', [{ name: 'public.metrics' }], {
+            inputs: { [field]: JSON.stringify([{ nodeName: 'postgreSQLMCP', inputs: { mcpActions: ['query'] } }]) }
+        })
+        const graph = { nodes: [postgres('pg-1'), managed], edges: [edge('pg-1', managed.id)] }
+        const plan = scope.planQueryLabScopes(graph, 'revision-1')
+        assert.equal(plan.blockers[0].code, 'QL_MULTIPLE_POSTGRES_CONNECTIONS')
+        assert.throws(() => scope.assertQueryLabConnectionCardinality(graph), { code: 'QL_MULTIPLE_POSTGRES_CONNECTIONS' })
+    }
+})
+
+test('splitting an already-managed node that gained a manual consumer clears obsolete queryLabManaged on the preserved original', () => {
+    const original = postgres('pg-1', { analystRelations: ['public.metrics'] })
+    original.data.queryLabManaged = {
+        version: 1,
+        ownerBindings: [{ specialistNodeId: 'ZZ-TEST-summary-metrics', bindingId: 'ZZ-TEST-summary-metrics-binding' }],
+        sourceNodeId: 'pg-1',
+        materializedFingerprint: 'old-fp',
+        credentialUpdatedDate: '2026-12-22T00:00:00.000Z'
+    }
+    const manual = { id: 'ZZ-TEST-manual-agent', data: { id: 'ZZ-TEST-manual-agent', name: 'toolAgent', inputs: {} } }
+    const graph = {
+        nodes: [original, specialist('ZZ-TEST-summary-metrics', 'pg-1', [{ name: 'public.metrics' }]), manual],
+        edges: [edge('pg-1', 'ZZ-TEST-summary-metrics'), edge('pg-1', manual.id)]
+    }
+    const plan = scope.planQueryLabScopes(graph, 'revision-2')
+    assert.equal(plan.blockers.length, 0)
+    assert.equal(plan.splits.length, 1)
+    const applied = scope.applyQueryLabScopePlan(graph, plan)
+    const preserved = applied.nodes.find((node) => node.id === 'pg-1')
+    assert.equal(preserved.data.queryLabManaged, undefined)
+    assert.deepEqual(preserved.data.inputs.analystRelations, ['public.metrics'])
+    assert.equal(scope.assertQueryLabScopeNormalForm(applied), true)
+})

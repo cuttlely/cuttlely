@@ -138,6 +138,12 @@ export const applyQueryLabPlan = (stagedGraph, plan) => {
             credentialUpdatedDate: change.credentialUpdatedDate
         }
     }
+    const managedNodeIds = new Set((plan?.changes || []).map((change) => change.nodeId))
+    for (const split of plan?.splits || []) {
+        if (managedNodeIds.has(split.sourceNodeId)) continue
+        const source = byId.get(split.sourceNodeId)
+        if (source?.data?.queryLabManaged) delete source.data.queryLabManaged
+    }
     return graph
 }
 

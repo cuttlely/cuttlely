@@ -12,12 +12,24 @@ import { QueryLabError } from './types'
 import { assertExactRequest, parseSettings, queryLabVisible } from './validation'
 import { withQueryLabLease } from './rateLimit'
 
+export type CatalogDescriptor = {
+    v: 1
+    id: string
+    w: string
+    c: string
+    u: string
+    s: string[]
+    f: string
+    e: number
+}
+
 type CatalogSnapshot = {
     catalogId: string
     key: string
     workspaceId: string
     credentialId: string
     credentialUpdatedDate: string
+    schemas: string[]
     fingerprint: string
     fetchedAt: number
     expiresAt: number
@@ -103,12 +115,65 @@ function touch(snapshot: CatalogSnapshot): void {
     snapshots.set(snapshot.catalogId, snapshot)
 }
 
+const CATALOG_ID_PREFIX = 'qlc1_'
+const MAX_CATALOG_ID_BYTES = 4096
+
+export function encodeCatalogId(descriptor: CatalogDescriptor): string {
+    return CATALOG_ID_PREFIX + Buffer.from(JSON.stringify(descriptor), 'utf8').toString('base64url')
+}
+
+export function decodeCatalogId(value: unknown): CatalogDescriptor | null {
+    if (typeof value !== 'string' || !value.startsWith(CATALOG_ID_PREFIX) || Buffer.byteLength(value, 'utf8') > MAX_CATALOG_ID_BYTES) {
+        return null
+    }
+    try {
+        const parsed = JSON.parse(Buffer.from(value.slice(CATALOG_ID_PREFIX.length), 'base64url').toString('utf8'))
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || parsed.v !== 1) return null
+        if (
+            typeof parsed.id !== 'string' ||
+            !parsed.id ||
+            parsed.id.length > 64 ||
+            typeof parsed.w !== 'string' ||
+            !parsed.w ||
+            parsed.w.length > 128 ||
+            typeof parsed.c !== 'string' ||
+            !parsed.c ||
+            parsed.c.length > 128 ||
+            typeof parsed.u !== 'string' ||
+            !parsed.u ||
+            parsed.u.length > 64 ||
+            typeof parsed.f !== 'string' ||
+            !/^[0-9a-f]{64}$/.test(parsed.f) ||
+            !Array.isArray(parsed.s) ||
+            parsed.s.length > 20 ||
+            parsed.s.some((item: unknown) => typeof item !== 'string' || !item || item.length > 128) ||
+            typeof parsed.e !== 'number' ||
+            !Number.isInteger(parsed.e) ||
+            parsed.e <= 0
+        ) {
+            return null
+        }
+        return {
+            v: 1,
+            id: parsed.id,
+            w: parsed.w,
+            c: parsed.c,
+            u: parsed.u,
+            s: parsed.s,
+            f: parsed.f,
+            e: parsed.e
+        }
+    } catch {
+        return null
+    }
+}
+
 function cursor(catalogId: string, offset: number): string {
     return Buffer.from(JSON.stringify({ v: 1, catalogId, offset }), 'utf8').toString('base64url')
 }
 
 function readCursor(value: unknown): { catalogId: string; offset: number } | null {
-    if (typeof value !== 'string' || !value) return null
+    if (typeof value !== 'string' || !value || Buffer.byteLength(value, 'utf8') > MAX_CATALOG_ID_BYTES + 256) return null
     try {
         const parsed = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'))
         if (parsed?.v !== 1 || typeof parsed.catalogId !== 'string' || !Number.isInteger(parsed.offset) || parsed.offset < 0) return null
@@ -212,10 +277,11 @@ async function loadSnapshot(
     const credential = await authorizedCredential(credentialId, workspaceId)
     const flow = await authorizedFlow(chatflowId, workspaceId, request.configRevision)
     assertNode(await graphFor(flow, request.canvas), request.nodeId, credentialId)
-    const schemas = Array.isArray(request.schemas) ? [...new Set(request.schemas.map(String))] : []
+    const schemas = Array.isArray(request.schemas) ? [...new Set(request.schemas.map(String))].sort() : []
     if (schemas.length > 20 || schemas.some((value) => !value || value.length > 128))
         throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The schema filter is invalid.')
-    const key = JSON.stringify([workspaceId, credentialId, new Date(credential.updatedDate).toISOString(), schemas])
+    const credentialUpdatedDate = new Date(credential.updatedDate).toISOString()
+    const key = JSON.stringify([workspaceId, credentialId, credentialUpdatedDate, schemas])
     sweep()
     const currentId = byKey.get(key)
     const current = currentId ? snapshots.get(currentId) : undefined
@@ -223,15 +289,62 @@ async function loadSnapshot(
         touch(current)
         return current
     }
-    const url = await credentialUrl(credentialId, workspaceId)
+    const loaded = await introspectAuthorizedConnection({ chatflowId, workspaceId, credentialId, schemas, actorKey })
+    const fingerprint = fingerprintOf(loaded.relations, loaded.details)
+    const fetchedAt = Date.now()
+    const expiresAt = fetchedAt + TTL_MS
+    const serialized = JSON.stringify({ relations: loaded.relations, details: [...loaded.details] })
+    const size = Buffer.byteLength(serialized, 'utf8')
+    if (size > MAX_SNAPSHOT_BYTES)
+        throw new QueryLabError(422, 'QL_CATALOG_TOO_LARGE', 'Narrow the schema selection before loading this catalog.')
+    const catalogId = encodeCatalogId({
+        v: 1,
+        id: randomUUID(),
+        w: workspaceId,
+        c: credentialId,
+        u: credentialUpdatedDate,
+        s: schemas,
+        f: fingerprint,
+        e: expiresAt
+    })
+    const snapshot: CatalogSnapshot = {
+        catalogId,
+        key,
+        workspaceId,
+        credentialId,
+        credentialUpdatedDate,
+        schemas,
+        fingerprint,
+        fetchedAt,
+        expiresAt,
+        size,
+        relations: loaded.relations,
+        details: loaded.details
+    }
+    if (currentId) removeSnapshot(currentId)
+    snapshots.set(snapshot.catalogId, snapshot)
+    byKey.set(key, snapshot.catalogId)
+    totalBytes += size
+    sweep()
+    return snapshot
+}
+
+async function introspectAuthorizedConnection(params: {
+    chatflowId: string
+    workspaceId: string
+    credentialId: string
+    schemas: string[]
+    actorKey: string
+}) {
+    const url = await credentialUrl(params.credentialId, params.workspaceId)
     try {
-        const loaded = await withQueryLabLease(
+        return await withQueryLabLease(
             getRunningExpressApp().AppDataSource,
             {
-                workspaceId,
-                actorKey,
-                chatflowId,
-                credentialId,
+                workspaceId: params.workspaceId,
+                actorKey: params.actorKey,
+                chatflowId: params.chatflowId,
+                credentialId: params.credentialId,
                 kind: 'catalog',
                 workspaceCap: 4,
                 actorHarnessCap: 1,
@@ -239,40 +352,96 @@ async function loadSnapshot(
             },
             async () => {
                 const runtime = await importEsm<any>(pathToFileURL(catalogRuntimeFile()).href)
-                return runtime.readQueryLabCatalog(url, { schemas })
+                return runtime.readQueryLabCatalog(url, { schemas: params.schemas })
             }
         )
-        const fingerprint = fingerprintOf(loaded.relations, loaded.details)
-        const fetchedAt = Date.now()
-        const serialized = JSON.stringify({ relations: loaded.relations, details: [...loaded.details] })
-        const size = Buffer.byteLength(serialized, 'utf8')
-        if (size > MAX_SNAPSHOT_BYTES)
-            throw new QueryLabError(422, 'QL_CATALOG_TOO_LARGE', 'Narrow the schema selection before loading this catalog.')
-        const snapshot: CatalogSnapshot = {
-            catalogId: randomUUID(),
-            key,
-            workspaceId,
-            credentialId,
-            credentialUpdatedDate: new Date(credential.updatedDate).toISOString(),
-            fingerprint,
-            fetchedAt,
-            expiresAt: fetchedAt + TTL_MS,
-            size,
-            relations: loaded.relations,
-            details: loaded.details
-        }
-        if (currentId) removeSnapshot(currentId)
-        snapshots.set(snapshot.catalogId, snapshot)
-        byKey.set(key, snapshot.catalogId)
-        totalBytes += size
-        sweep()
-        return snapshot
     } catch (error) {
         if (error instanceof QueryLabError) throw error
         if ((error as any)?.code === 'QL_CATALOG_TOO_LARGE')
             throw new QueryLabError(422, 'QL_CATALOG_TOO_LARGE', 'Narrow the schema selection before loading this catalog.')
         throw new QueryLabError(502, 'QL_DATABASE_UNAVAILABLE', 'The PostgreSQL catalog is unavailable.', { retryable: true })
     }
+}
+
+async function resolveSnapshotByCatalogId(params: {
+    catalogId: string
+    chatflowId: string
+    workspaceId: string
+    credentialId: string
+    actorKey: string
+    missingCode: 'QL_CATALOG_STALE' | 'QL_SYNC_REQUIRED'
+    missingMessage: string
+    credentialChangedCode: 'QL_CATALOG_STALE' | 'QL_CREDENTIAL_CHANGED'
+    credentialChangedMessage: string
+}): Promise<{ snapshot: CatalogSnapshot; currentVersion: string }> {
+    const local = snapshots.get(params.catalogId)
+    if (local) {
+        if (local.expiresAt <= Date.now()) throw new QueryLabError(409, 'QL_CATALOG_STALE', 'Refresh the PostgreSQL catalog.')
+        if (local.workspaceId !== params.workspaceId || local.credentialId !== params.credentialId) {
+            throw new QueryLabError(404, 'QL_NOT_FOUND', 'Catalog not found.')
+        }
+        const credential = await authorizedCredential(params.credentialId, params.workspaceId)
+        const currentVersion = new Date(credential.updatedDate).toISOString()
+        if (currentVersion !== local.credentialUpdatedDate) {
+            throw new QueryLabError(409, params.credentialChangedCode, params.credentialChangedMessage)
+        }
+        touch(local)
+        return { snapshot: local, currentVersion }
+    }
+
+    // Replica / restart / cache miss: decode bounded descriptor, re-authorize, re-introspect, and verify fingerprint.
+    const desc = decodeCatalogId(params.catalogId)
+    if (!desc) throw new QueryLabError(409, params.missingCode, params.missingMessage)
+    if (desc.w !== params.workspaceId || desc.c !== params.credentialId) {
+        throw new QueryLabError(404, 'QL_NOT_FOUND', 'Catalog not found.')
+    }
+    if (desc.e <= Date.now()) throw new QueryLabError(409, 'QL_CATALOG_STALE', 'Refresh the PostgreSQL catalog.')
+    const credential = await authorizedCredential(params.credentialId, params.workspaceId)
+    const currentVersion = new Date(credential.updatedDate).toISOString()
+    if (currentVersion !== desc.u) {
+        throw new QueryLabError(409, params.credentialChangedCode, params.credentialChangedMessage)
+    }
+    const schemas = [...new Set(desc.s)].sort()
+    const loaded = await introspectAuthorizedConnection({
+        chatflowId: params.chatflowId,
+        workspaceId: params.workspaceId,
+        credentialId: params.credentialId,
+        schemas,
+        actorKey: params.actorKey
+    })
+    const fingerprint = fingerprintOf(loaded.relations, loaded.details)
+    if (fingerprint !== desc.f) {
+        throw new QueryLabError(409, 'QL_CATALOG_STALE', 'Refresh the PostgreSQL catalog.')
+    }
+    const now = Date.now()
+    const expiresAt = Math.min(desc.e, now + TTL_MS)
+    if (expiresAt <= now) throw new QueryLabError(409, 'QL_CATALOG_STALE', 'Refresh the PostgreSQL catalog.')
+    const serialized = JSON.stringify({ relations: loaded.relations, details: [...loaded.details] })
+    const size = Buffer.byteLength(serialized, 'utf8')
+    if (size > MAX_SNAPSHOT_BYTES)
+        throw new QueryLabError(422, 'QL_CATALOG_TOO_LARGE', 'Narrow the schema selection before loading this catalog.')
+    const key = JSON.stringify([params.workspaceId, params.credentialId, currentVersion, schemas])
+    const reconstructed: CatalogSnapshot = {
+        catalogId: params.catalogId,
+        key,
+        workspaceId: params.workspaceId,
+        credentialId: params.credentialId,
+        credentialUpdatedDate: currentVersion,
+        schemas,
+        fingerprint,
+        fetchedAt: now,
+        expiresAt,
+        size,
+        relations: loaded.relations,
+        details: loaded.details
+    }
+    const existingId = byKey.get(key)
+    if (existingId && existingId !== params.catalogId) removeSnapshot(existingId)
+    snapshots.set(reconstructed.catalogId, reconstructed)
+    byKey.set(key, reconstructed.catalogId)
+    totalBytes += size
+    sweep()
+    return { snapshot: reconstructed, currentVersion }
 }
 
 function page(snapshot: CatalogSnapshot, offset: number) {
@@ -306,20 +475,25 @@ export async function introspectQueryLabCatalog(chatflowId: string, workspaceId:
     const decoded = readCursor(request.cursor)
     if (request.cursor !== undefined && !decoded) throw new QueryLabError(409, 'QL_CATALOG_STALE', 'Refresh the PostgreSQL catalog.')
     if (decoded) {
-        const snapshot = snapshots.get(decoded.catalogId)
-        if (!snapshot || snapshot.expiresAt <= Date.now())
-            throw new QueryLabError(409, 'QL_CATALOG_STALE', 'Refresh the PostgreSQL catalog.')
-        await authorizedCredential(snapshot.credentialId, workspaceId)
-        await authorizedFlow(chatflowId, workspaceId, request.configRevision)
-        if (snapshot.workspaceId !== workspaceId || snapshot.credentialId !== request.credentialId)
-            throw new QueryLabError(404, 'QL_NOT_FOUND', 'Catalog not found.')
-        touch(snapshot)
+        const flow = await authorizedFlow(chatflowId, workspaceId, request.configRevision)
+        assertNode(await graphFor(flow, request.canvas), request.nodeId, request.credentialId)
+        const { snapshot } = await resolveSnapshotByCatalogId({
+            catalogId: decoded.catalogId,
+            chatflowId,
+            workspaceId,
+            credentialId: String(request.credentialId),
+            actorKey,
+            missingCode: 'QL_CATALOG_STALE',
+            missingMessage: 'Refresh the PostgreSQL catalog.',
+            credentialChangedCode: 'QL_CATALOG_STALE',
+            credentialChangedMessage: 'Refresh the PostgreSQL catalog.'
+        })
         return page(snapshot, decoded.offset)
     }
     return page(await loadSnapshot(chatflowId, workspaceId, request, request.refresh === true, actorKey), 0)
 }
 
-export async function describeQueryLabRelation(chatflowId: string, workspaceId: string, body: unknown) {
+export async function describeQueryLabRelation(chatflowId: string, workspaceId: string, body: unknown, actorKey = 'relation') {
     const request = assertExactRequest(body, [
         'nodeId',
         'credentialId',
@@ -342,13 +516,19 @@ export async function describeQueryLabRelation(chatflowId: string, workspaceId: 
     ) {
         throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The relation request is invalid.')
     }
-    const snapshot = snapshots.get(String(request.catalogId || ''))
-    if (!snapshot || snapshot.expiresAt <= Date.now()) throw new QueryLabError(409, 'QL_CATALOG_STALE', 'Refresh the PostgreSQL catalog.')
-    await authorizedCredential(snapshot.credentialId, workspaceId)
     const flow = await authorizedFlow(chatflowId, workspaceId, request.configRevision)
     assertNode(await graphFor(flow, request.canvas), request.nodeId, request.credentialId)
-    if (snapshot.workspaceId !== workspaceId || snapshot.credentialId !== request.credentialId)
-        throw new QueryLabError(404, 'QL_NOT_FOUND', 'Catalog not found.')
+    const { snapshot } = await resolveSnapshotByCatalogId({
+        catalogId: String(request.catalogId || ''),
+        chatflowId,
+        workspaceId,
+        credentialId: String(request.credentialId || ''),
+        actorKey,
+        missingCode: 'QL_CATALOG_STALE',
+        missingMessage: 'Refresh the PostgreSQL catalog.',
+        credentialChangedCode: 'QL_CATALOG_STALE',
+        credentialChangedMessage: 'Refresh the PostgreSQL catalog.'
+    })
     const detail = snapshot.details.get(String(request.relationName || ''))
     if (!detail) throw new QueryLabError(422, 'QL_RELATION_UNAVAILABLE', 'The selected relation is unavailable.')
     let offset = 0
@@ -369,7 +549,8 @@ export async function validateQueryLabCatalogSelections(
     workspaceId: string,
     catalogs: Array<{ nodeId: string; catalogId: string }>,
     canvas: any,
-    changes: any[]
+    changes: any[],
+    context: { chatflowId?: string; actorKey?: string } = {}
 ): Promise<number> {
     const references = new Map<string, string>()
     for (const reference of catalogs) {
@@ -389,17 +570,19 @@ export async function validateQueryLabCatalogSelections(
     for (const change of changes) {
         const sourceNodeId = String(change.sourceNodeId || change.nodeId || '')
         const node = canvas.nodes.find((item: any) => item?.id === sourceNodeId)
-        const snapshot = snapshots.get(references.get(sourceNodeId) || '')
-        if (!snapshot) throw new QueryLabError(409, 'QL_SYNC_REQUIRED', 'Load the PostgreSQL catalog before applying this scope.')
-        if (snapshot.expiresAt <= Date.now()) throw new QueryLabError(409, 'QL_CATALOG_STALE', 'Refresh the PostgreSQL catalog.')
-        if (snapshot.workspaceId !== workspaceId || snapshot.credentialId !== node?.data?.credential) {
-            throw new QueryLabError(404, 'QL_NOT_FOUND', 'Catalog not found.')
-        }
-        const credential = await authorizedCredential(snapshot.credentialId, workspaceId)
-        const currentVersion = new Date(credential.updatedDate).toISOString()
-        if (currentVersion !== snapshot.credentialUpdatedDate) {
-            throw new QueryLabError(409, 'QL_CREDENTIAL_CHANGED', 'The PostgreSQL credential changed. Refresh its catalog.')
-        }
+        const catalogId = references.get(sourceNodeId) || ''
+        if (!catalogId) throw new QueryLabError(409, 'QL_SYNC_REQUIRED', 'Load the PostgreSQL catalog before applying this scope.')
+        const { snapshot, currentVersion } = await resolveSnapshotByCatalogId({
+            catalogId,
+            chatflowId: context.chatflowId || 'preview',
+            workspaceId,
+            credentialId: String(node?.data?.credential || ''),
+            actorKey: context.actorKey || 'preview',
+            missingCode: 'QL_SYNC_REQUIRED',
+            missingMessage: 'Load the PostgreSQL catalog before applying this scope.',
+            credentialChangedCode: 'QL_CREDENTIAL_CHANGED',
+            credentialChangedMessage: 'The PostgreSQL credential changed. Refresh its catalog.'
+        })
         const available = new Set(snapshot.relations.map((relation) => relation.name))
         if (change.after.relations.some((name: string) => !available.has(name))) {
             throw new QueryLabError(422, 'QL_RELATION_UNAVAILABLE', 'A selected relation is unavailable.')
