@@ -1422,6 +1422,9 @@ packages/server/src/services/nodes/nodes.test.ts
 packages/server/src/services/openai-assistants-vector-store/index.ts
 packages/server/src/services/openai-assistants/index.ts
 packages/server/src/services/openai-realtime/index.ts
+packages/server/src/services/pinned-queries/bulk.real-runner.child.mjs
+packages/server/src/services/pinned-queries/bulk.test.ts
+packages/server/src/services/pinned-queries/bulk.ts
 packages/server/src/services/pinned-queries/index.ts
 packages/server/src/services/pinned-queries/sql.test.ts
 packages/server/src/services/pinned-queries/sql.ts
@@ -1930,10 +1933,13 @@ packages/ui/src/views/canvas/canvasSavePermission.test.js
 packages/ui/src/views/canvas/cardActions.test.js
 packages/ui/src/views/canvas/index.css
 packages/ui/src/views/canvas/index.jsx
+packages/ui/src/views/canvas/pinnedQueries/BulkPinnedQueryTest.jsx
 packages/ui/src/views/canvas/pinnedQueries/PinnedQueriesBlock.jsx
 packages/ui/src/views/canvas/pinnedQueries/PinnedQueriesBlock.test.js
 packages/ui/src/views/canvas/pinnedQueries/PinnedQueriesView.jsx
+packages/ui/src/views/canvas/pinnedQueries/bulkTest.test.js
 packages/ui/src/views/canvas/pinnedQueries/model.js
+packages/ui/src/views/canvas/pinnedQueries/openPinBus.js
 packages/ui/src/views/canvas/pinnedQueries/pinnedQueries.test.js
 packages/ui/src/views/chatbot/index.jsx
 packages/ui/src/views/chatflows/APICodeDialog.jsx

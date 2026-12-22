@@ -11,6 +11,7 @@ import {
     matchesQuery,
     normalizeCatalogItem,
     normalizeQueryName,
+    titleDifferentiatorMap,
     splitAndSortQueries,
     tooltipForQuery
 } from './queryPalette'
@@ -233,6 +234,9 @@ export default function QueryPalette({
         return untestedItems.filter((q) => matchesQuery(q, appliedSearch))
     }, [untestedItems, appliedSearch])
 
+    const readyDiffMap = useMemo(() => titleDifferentiatorMap(readyMatches), [readyMatches])
+    const untestedDiffMap = useMemo(() => titleDifferentiatorMap(untestedMatches), [untestedMatches])
+
     const renderedReady = useMemo(() => readyMatches.slice(0, visibleCount), [readyMatches, visibleCount])
     const renderedReadySignature = renderedReady.map((q) => q.key).join('\n')
 
@@ -423,7 +427,7 @@ export default function QueryPalette({
         }
     }
 
-    const renderTile = (q) => {
+    const renderTile = (q, diffMap) => {
         const title = humanizeQueryTitle(q)
         const inferred = inferCard(q, q.status === 'ready' ? q.preview : null)
         const kindLabel = chartLabels[inferred.kind] || inferred.kind
@@ -441,6 +445,7 @@ export default function QueryPalette({
         const rowCount = q.status === 'ready' && q.preview && typeof q.preview.count === 'number' ? q.preview.count : null
         const truncated = Boolean(q.preview?.truncated)
         const hasNameCollision = duplicateNameSet.has(normalizeQueryName(q.name))
+        const titleDiff = diffMap?.get(q.key) || ''
         const isTileLoading = activePreviewKeys.has(q.key)
 
         return (
@@ -449,7 +454,7 @@ export default function QueryPalette({
                     role='button'
                     tabIndex={tileDisabled ? -1 : 0}
                     aria-disabled={tileDisabled}
-                    aria-label={'Add saved query ' + title + ' as ' + kindLabel}
+                    aria-label={'Add saved query ' + title + (titleDiff ? ' (' + titleDiff + ')' : '') + ' as ' + kindLabel}
                     title={tooltipForQuery(q, title, hasNameCollision)}
                     className='vs-qp-tile-main'
                     draggable={canDrag}
@@ -477,7 +482,11 @@ export default function QueryPalette({
                                 {truncated ? '+' : ''} rows
                             </span>
                         )}
-                        {hasNameCollision && q.specialist && <span className='vs-qp-specialist'>{q.specialist}</span>}
+                        {titleDiff ? (
+                            <span className='vs-qp-specialist'>{titleDiff}</span>
+                        ) : (
+                            hasNameCollision && q.specialist && <span className='vs-qp-specialist'>{q.specialist}</span>
+                        )}
                         {paramCount > 0 && <span className='vs-qp-param-badge'>{paramCount} params</span>}
                     </div>
                 </div>
@@ -634,7 +643,7 @@ export default function QueryPalette({
             )}
 
             {!loading && harness && !appliedSearch && readyCount === 0 && untestedCount > 0 && (
-                <p className='vs-qp-empty'>No tested saved queries yet. Re-test saved queries in Query Lab to use them here.</p>
+                <p className='vs-qp-empty'>No tested saved queries yet. Test pinned queries in Harness configuration to use them here.</p>
             )}
 
             {!loading && harness && appliedSearch && readyMatches.length === 0 && untestedMatches.length > 0 && (
@@ -650,7 +659,7 @@ export default function QueryPalette({
 
             {renderedReady.length > 0 && (
                 <div className='vs-qp-list' ref={listRef}>
-                    {renderedReady.map(renderTile)}
+                    {renderedReady.map((q) => renderTile(q, readyDiffMap))}
                     {readyMatches.length > visibleCount && (
                         <div ref={sentinelRef} className='vs-qp-more-wrap'>
                             <button
@@ -674,25 +683,30 @@ export default function QueryPalette({
                         aria-controls='vs-qp-untested'
                         onClick={() => setShowUntested((v) => !v)}
                     >
-                        {showUntested ? 'Hide' : 'Show'} untested queries ({untestedMatches.length}) — re-test in Query Lab to enable
+                        {showUntested ? 'Hide' : 'Show'} untested ({untestedMatches.length})
                     </button>
                     {showUntested && (
-                        <div id='vs-qp-untested' className='vs-qp-list vs-qp-list-untested'>
-                            {untestedMatches.slice(0, untestedVisibleCount).map(renderTile)}
-                            {untestedMatches.length > untestedVisibleCount && (
-                                <div className='vs-qp-more-wrap'>
-                                    <button
-                                        type='button'
-                                        className='vs-qp-load-more'
-                                        onClick={() =>
-                                            setUntestedVisibleCount((prev) => Math.min(untestedMatches.length, prev + PAGE_SIZE))
-                                        }
-                                    >
-                                        Show more ({Math.min(untestedVisibleCount, untestedMatches.length)}/{untestedMatches.length})
-                                    </button>
-                                </div>
-                            )}
-                        </div>
+                        <>
+                            <p className='vs-qp-untested-helper'>
+                                Test these in Harness configuration → Test pinned queries to use them here.
+                            </p>
+                            <div id='vs-qp-untested' className='vs-qp-list vs-qp-list-untested'>
+                                {untestedMatches.slice(0, untestedVisibleCount).map((q) => renderTile(q, untestedDiffMap))}
+                                {untestedMatches.length > untestedVisibleCount && (
+                                    <div className='vs-qp-more-wrap'>
+                                        <button
+                                            type='button'
+                                            className='vs-qp-load-more'
+                                            onClick={() =>
+                                                setUntestedVisibleCount((prev) => Math.min(untestedMatches.length, prev + PAGE_SIZE))
+                                            }
+                                        >
+                                            Show more ({Math.min(untestedVisibleCount, untestedMatches.length)}/{untestedMatches.length})
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        </>
                     )}
                 </div>
             )}
