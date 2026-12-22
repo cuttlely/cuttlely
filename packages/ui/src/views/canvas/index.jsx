@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, useCallback, useContext, lazy, Su
 import ReactFlow, { addEdge, Controls, Background, ReactFlowProvider, useNodesState, useEdgesState } from 'reactflow'
 import 'reactflow/dist/style.css'
 
-import { useDispatch, useSelector } from 'react-redux'
+import { useDispatch, useSelector, useStore } from 'react-redux'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
     REMOVE_DIRTY,
@@ -162,6 +162,7 @@ const Canvas = () => {
     const { confirm } = useConfirm()
 
     const dispatch = useDispatch()
+    const store = useStore()
     const customization = useSelector((state) => state.customization)
     const canvas = useSelector((state) => state.canvas)
     const canvasRef = useRef(canvas)
@@ -742,7 +743,9 @@ const Canvas = () => {
             errorFailed('Draft status is still unknown. Retry loading before you save.')
             return
         }
-        const saveRev = canvas.editRev
+        // Read the revision from the store, not this render's closure: Save and leave applies the pending Query Lab
+        // selection first, which increments editRev, and a save acknowledged with the older revision stays dirty.
+        const saveRev = store.getState().canvas.editRev
         if (typeof chatflowName === 'string') pendingSaveNameRef.current = chatflowName
         if (reactFlowInstance) {
             const rfInstanceObject = preserveImportHold(draftStatusRef.current?.draft?.flowData, canvasSaveDocument(reactFlowInstance))

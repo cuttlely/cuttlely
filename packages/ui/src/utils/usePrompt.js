@@ -1,4 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { createElement, useContext, useEffect, useRef } from 'react'
+import PropTypes from 'prop-types'
+import { UNSAFE_DataRouterContext } from 'react-router'
 import { useBlocker } from 'react-router-dom'
 
 // Asks the browser to confirm a reload, tab close or full-page navigation while there are unsaved changes.
@@ -38,4 +40,33 @@ export function usePrompt(message, when = true, { intercept = null, guardUnload 
         if (!unload) return undefined
         return guardBeforeUnload(window, message)
     }, [unload, message])
+}
+
+// Blocks navigation inside the app (links, Back, browser Back) while `when` is true and asks `message` with
+// window.confirm. Confirming leaves; cancelling stays on the page. Unlike usePrompt it does not add a beforeunload
+// guard, for pages that already register their own, and it does nothing outside a data router.
+function DataRouterExitGuard({ message, when }) {
+    const blocker = useBlocker(when)
+    useEffect(() => {
+        if (blocker.state !== 'blocked') return
+        if (window.confirm(message)) blocker.proceed()
+        else blocker.reset()
+    }, [blocker, message])
+    return null
+}
+
+export function RouterExitGuard({ message, when = true }) {
+    const dataRouter = useContext(UNSAFE_DataRouterContext)
+    if (!dataRouter) return null
+    return createElement(DataRouterExitGuard, { message, when })
+}
+
+DataRouterExitGuard.propTypes = {
+    message: PropTypes.string,
+    when: PropTypes.bool
+}
+
+RouterExitGuard.propTypes = {
+    message: PropTypes.string,
+    when: PropTypes.bool
 }

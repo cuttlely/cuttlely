@@ -45,6 +45,7 @@ import { useWorkspaceUi } from '@/views/workspace-ui/preference'
 import './dashflows.css'
 import './studio.css'
 import VisualStudio from './VisualStudio'
+import { RouterExitGuard } from '@/utils/usePrompt'
 import { DASHFLOW_QUERY_TIMEOUT_MS } from './requestLimits'
 import BusinessView from './BusinessView'
 import ReviewThread from './ReviewThread'
@@ -1082,6 +1083,8 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
             data-df-theme={definition.theme}
             className={`df-root ${!building ? 'df-command' : ''}`}
         >
+            {/* Browser Back inside the app is a router navigation, which beforeunload does not see. */}
+            <RouterExitGuard message='Discard unsaved dashboard changes?' when={editable && !published && (dirty || saving)} />
             <div className='df-eyebrow'>
                 <IconLayoutDashboard size={19} aria-hidden='true' /> GRASP / DASHFLOWS
             </div>

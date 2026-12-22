@@ -33,6 +33,7 @@ import EvidencePanel from './EvidencePanel'
 import { filterCardSnapshot } from './cachedViews'
 import { chartLabels } from './GuidedCard'
 import useStudioDraft, { explain } from './useStudioDraft'
+import { RouterExitGuard } from '@/utils/usePrompt'
 import StudioLibrary, { componentFor } from './StudioLibrary'
 import StudioRailResize from './StudioRailResize'
 import {
@@ -2223,6 +2224,11 @@ export default function VisualStudio(props) {
                     />
                 )}
             </Drawer>
+            {/* Browser Back inside the app is a router navigation, which beforeunload does not see. */}
+            <RouterExitGuard
+                message='You have unsaved dashboard changes that are not saved yet. Leave without them?'
+                when={!published && !publicLink && dirty}
+            />
         </main>
     )
 }
