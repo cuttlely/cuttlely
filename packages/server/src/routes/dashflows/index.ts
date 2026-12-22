@@ -22,6 +22,7 @@ import harnessesService from '../../services/harnesses'
 import { AppError } from '../../errors/appError'
 import { publishedCardCsv } from '../../services/dashflows/export'
 import { previewHarnessQueries } from '../../services/dashflows/queryPreviews'
+import { listHarnessQueries } from '../../services/dashflows/queryCatalog'
 import { checkedModel, testDesigner, suggestFileDesign, proposeDashboard, suggestSource } from '../../services/dashflows/proposal'
 import {
     listUploads,
@@ -267,6 +268,21 @@ router.get(
     '/sources/:name',
     edit,
     action(async (req, res, ws) => res.json(await sources(req.params.name, ws, req.user?.apiKeyId ? undefined : req.user?.id)))
+)
+router.get(
+    '/sources/:name/queries',
+    edit,
+    harnessRunRateLimit('read'),
+    action(async (req, res, ws) => {
+        if (req.user?.apiKeyId) throw new AppError(403, 'Sign in to browse saved queries.')
+        res.setHeader('Cache-Control', 'no-store')
+        return res.json(
+            await listHarnessQueries(req.params.name, ws, {
+                q: req.query.q,
+                readyOnly: req.query.readyOnly
+            })
+        )
+    })
 )
 router.post(
     '/sources/:name/query-previews',

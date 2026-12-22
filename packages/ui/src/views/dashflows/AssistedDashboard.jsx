@@ -33,7 +33,7 @@ const starters = {
     'Pipeline review': 'Show open deals for the next 30 days and break down their risk.'
 }
 
-export function CardSample({ card: input, preview }) {
+export function CardSample({ card: input, preview, compact = false }) {
     const card = withUnits(input, preview)
     const [selected, inspect] = useState(null)
     if (!preview) return null
@@ -43,8 +43,13 @@ export function CardSample({ card: input, preview }) {
     }
     if (card.kind === 'metric')
         return (
-            <Box sx={{ fontSize: 24, fontWeight: 650, letterSpacing: '-.03em' }}>
-                {displayValue(preview.rows[0][card.valueField], card.valueField, card, false, preview.rows[0])}
+            <Box>
+                <Box sx={{ fontSize: compact ? 32 : 24, fontWeight: 650, letterSpacing: '-.03em', lineHeight: 1.1 }}>
+                    {displayValue(preview.rows[0][card.valueField], card.valueField, card, false, preview.rows[0])}
+                </Box>
+                {compact && card.valueField && (
+                    <Box sx={{ fontSize: 15, color: 'text.secondary', mt: 0.5 }}>{fieldLabel(card.valueField)}</Box>
+                )}
             </Box>
         )
     if (card.kind && card.kind !== 'table' && preview.rows.length === preview.count) {
@@ -75,16 +80,16 @@ export function CardSample({ card: input, preview }) {
     }
     const report = reportTable(card, preview)
     const count = report?.rows.length ?? preview.count
-    const rows = (report?.rows || preview.rows).slice(0, 3)
+    const rows = (report?.rows || preview.rows).slice(0, compact ? 4 : 3)
     if (!rows.length) return <small>No matching rows</small>
-    const fields = report ? humanColumns(rows).slice(0, 4) : Object.keys(rows[0]).slice(0, 3)
+    const fields = report ? humanColumns(rows).slice(0, 4) : Object.keys(rows[0]).slice(0, compact ? 4 : 3)
     return (
         <Box
             component='table'
             sx={{
                 width: '100%',
                 tableLayout: 'fixed',
-                fontSize: 12,
+                fontSize: compact ? 15 : 12,
                 textAlign: 'left',
                 '& th, & td': { overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', pr: 1 },
                 '& th': { color: 'text.secondary' }
@@ -117,7 +122,7 @@ export function CardSample({ card: input, preview }) {
     )
 }
 
-CardSample.propTypes = { card: PropTypes.object.isRequired, preview: PropTypes.object }
+CardSample.propTypes = { card: PropTypes.object, preview: PropTypes.object, compact: PropTypes.bool }
 
 const examples = {
     metric: 'Total renewal ACV for the next 30 days',

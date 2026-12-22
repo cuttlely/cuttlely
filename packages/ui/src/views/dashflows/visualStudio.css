@@ -270,11 +270,82 @@
 .vs-library,
 .vs-panel {
     background: var(--vs-chrome);
-    flex: 0 0 218px;
     padding: 16px;
     overflow: auto;
     border-right: 1px solid var(--vs-line);
     scrollbar-width: thin;
+}
+.vs-panel {
+    flex: 0 0 218px;
+}
+.vs .vs-library-wrap {
+    position: relative;
+    display: flex;
+    flex: 0 0 auto;
+    min-height: 0;
+}
+.vs .vs-library-wrap > .vs-library {
+    flex: 0 0 var(--vs-rail-width, 260px);
+    width: var(--vs-rail-width, 260px);
+    container-type: inline-size;
+    container-name: vs-rail;
+}
+.vs .vs-rail-resize {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: -4px;
+    width: 8px;
+    cursor: col-resize;
+    z-index: 6;
+    touch-action: none;
+}
+.vs .vs-rail-resize:hover,
+.vs .vs-rail-resize:focus-visible {
+    background: color-mix(in srgb, var(--df-accent) 35%, transparent);
+    outline: none;
+}
+.vs.is-rail-resizing,
+.vs.is-rail-resizing * {
+    cursor: col-resize !important;
+    user-select: none !important;
+}
+.vs .vs-library-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+.vs .vs-library-head > span {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--df-muted);
+}
+.vs .vs-library-head .vs-rail-expand {
+    position: static;
+    opacity: 1;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 8px;
+    border: 1px solid var(--df-edge);
+    background: var(--df-surface);
+    color: var(--df-ink);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+.vs .vs-library-head .vs-rail-expand:hover:not(:disabled) {
+    border-color: var(--df-accent);
+    color: var(--df-accent);
+}
+.vs .vs-library-head .vs-rail-expand:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
 }
 .vs-library label,
 .vs-ask label {
@@ -326,7 +397,7 @@
 .vs-library section > div > div:nth-child(3n) svg {
     color: var(--df-muted);
 }
-.vs .vs-library button[aria-pressed] {
+.vs .vs-library section > div > div > button[aria-pressed] {
     position: absolute;
     padding: 2px;
     right: 2px;
@@ -564,13 +635,18 @@
     }
 }
 @media (max-width: 760px) {
-    .vs .vs-library {
+    .vs .vs-library-wrap {
         position: absolute;
         left: 0;
         top: 0;
         bottom: 0;
         z-index: 9;
-        width: 218px;
+    }
+    .vs .vs-library-wrap > .vs-library {
+        width: min(var(--vs-rail-width, 260px), 92vw);
+    }
+    .vs .vs-rail-resize {
+        display: none;
     }
     .vs-name {
         min-width: 55%;
@@ -1047,13 +1123,74 @@
     font-size: 12px;
     outline: none;
 }
+.vs .vs-qp-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.vs .vs-qp-counts {
+    font-size: 11px;
+    color: var(--df-muted);
+    white-space: nowrap;
+}
 .vs .vs-qp-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    max-height: 440px;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+@container vs-rail (min-width: 388px) {
+    .vs .vs-qp-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+    .vs .vs-library section:not(.vs-qp) > div {
+        grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    }
+    .vs .vs-qp-thumb {
+        min-height: 120px;
+        max-height: 150px;
+    }
+}
+.vs .vs-library-wrap.vs-rail-wide .vs-qp-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+.vs .vs-library-wrap.vs-rail-wide .vs-library section:not(.vs-qp) > div {
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+}
+.vs .vs-library-wrap.vs-rail-wide .vs-qp-thumb {
+    min-height: 120px;
+    max-height: 150px;
+}
+.vs .vs-qp-more-wrap {
+    grid-column: 1 / -1;
+}
+.vs .vs-qp-untested-wrap {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    max-height: 360px;
-    overflow-y: auto;
-    padding-right: 2px;
+    margin-top: 4px;
+}
+.vs .vs-qp-untested-toggle {
+    width: 100%;
+    text-align: left;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px dashed var(--df-edge);
+    background: var(--vs-chrome);
+    color: var(--df-muted);
+    font-size: 11.5px;
+    line-height: 1.35;
+    cursor: pointer;
+}
+.vs .vs-qp-untested-toggle:hover {
+    border-color: var(--df-accent);
+    color: var(--df-ink);
 }
 .vs .vs-qp-tile {
     position: relative;
@@ -1081,20 +1218,21 @@
     outline: 2px solid var(--df-accent);
     border-radius: 6px;
 }
-.vs .vs-qp-tile-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    padding-right: 24px;
-}
 .vs .vs-qp-tile-title {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--df-ink);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    text-overflow: clip;
+    font-weight: 600;
+    font-size: 12.5px;
+    line-height: 1.3;
+    min-height: calc(2 * 1.3em);
+    padding-right: 26px;
+    color: var(--df-ink);
 }
 .vs .vs-qp-badge {
     font-size: 10px;
@@ -1103,12 +1241,17 @@
     background: var(--vs-chrome);
     border: 1px solid var(--df-edge);
     color: var(--df-muted);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
 }
 .vs .vs-qp-thumb {
-    width: 220px;
+    width: 100%;
     max-width: 100%;
-    height: 96px;
+    height: auto;
+    min-height: 104px;
+    max-height: 132px;
     overflow: hidden;
     border-radius: 6px;
     background: var(--vs-chrome);
@@ -1117,6 +1260,17 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
+    position: relative;
+}
+.vs .vs-qp-thumb-live {
+    justify-content: flex-start;
+    align-items: flex-start;
+}
+.vs .vs-qp-thumb-scale {
+    transform-origin: top left;
+}
+.vs .vs-qp-thumb .df-chart-legend {
+    display: none;
 }
 .vs .vs-qp-thumb-empty,
 .vs .vs-qp-thumb-meta {
@@ -1156,10 +1310,18 @@
 }
 .vs .vs-qp-tile-meta {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 4px 8px;
     font-size: 11px;
+    min-width: 0;
     color: var(--df-muted);
+}
+.vs .vs-qp-specialist {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 .vs .vs-qp-param-badge {
     padding: 0 5px;

@@ -1,4 +1,18 @@
-import { buildQueryCard, columnRole, inferCard, placeWithoutOverlap, resolveQueryBinding, suggestDrilldown } from './queryPalette'
+import { findCatalogQueryByKey } from './queryPalette'
+import {
+    canonicalQueryKey,
+    dedupeQueries,
+    matchesQuery,
+    splitAndSortQueries,
+    normalizeCatalogItem,
+    tooltipForQuery,
+    buildQueryCard,
+    columnRole,
+    inferCard,
+    placeWithoutOverlap,
+    resolveQueryBinding,
+    suggestDrilldown
+} from './queryPalette'
 
 describe('queryPalette helpers', () => {
     it('classifies column types from tested Postgres column metadata', () => {
@@ -180,5 +194,145 @@ describe('queryPalette helpers', () => {
             detailField: 'Region'
         })
         expect(suggestDrilldown(draft, { id: 'kpi-1', kind: 'metric', labelField: 'region' })).toBeNull()
+    })
+})
+
+describe('queryPalette catalog helpers', () => {
+    it('matchesQuery requires all whitespace-separated terms across title, name, purpose, specialist, and columns', () => {
+        const item = {
+            key: 'revops:0:pq_pipeline_health',
+            name: 'pq_pipeline_health',
+            title: 'Pipeline health by quarter',
+            purpose: 'Quarterly stage breakdown',
+            specialist: 'revenue_ops',
+            columns: [{ name: 'fiscal_quarter', type: 'text' }]
+        }
+        expect(matchesQuery(item, 'pipeline quarter')).toBe(true)
+        expect(matchesQuery(item, 'revenue_ops fiscal_quarter')).toBe(true)
+        expect(matchesQuery(item, 'pipeline missing_term')).toBe(false)
+        expect(matchesQuery(item, '   ')).toBe(true)
+    })
+
+    it('splitAndSortQueries puts ready queries first with deterministic secondary sort', () => {
+        const items = [
+            { key: 'a:0:3', name: 'pq_untested', title: 'Alpha untested', columns: [] },
+            { key: 'a:0:2', name: 'pq_zeta', title: 'Zeta metrics', columns: [{ name: 'val', type: 'numeric' }] },
+            { key: 'a:0:1', name: 'pq_beta', title: 'Beta metrics', columns: [{ name: 'val', type: 'numeric' }] }
+        ]
+        const { ready, untested } = splitAndSortQueries(items)
+        expect(ready.map((i) => i.key)).toEqual(['a:0:1', 'a:0:2'])
+        expect(untested.map((i) => i.key)).toEqual(['a:0:3'])
+    })
+
+    it('dedupeQueries collapses same name+hash keeping best copy, records aliasKeys, and keeps different hashes', () => {
+        expect(canonicalQueryKey({ name: ' PQ_A ', hash: 'h1', version: '1' })).toBe('pq_a|h1')
+        expect(canonicalQueryKey({ name: 'PQ_A', hash: '', version: '2' })).toBe('pq_a|2')
+
+        const { items, duplicatesRemoved } = dedupeQueries([
+            { key: 's1:0:pq_a', name: 'pq_a', hash: 'h1', version: '1', columns: [] },
+            {
+                key: 's2:0:pq_a',
+                name: 'pq_a',
+                hash: 'h1',
+                version: '1',
+                columns: [{ name: 'c', type: 'text' }],
+                testedAt: '2026-12-19T00:00:00Z'
+            },
+            {
+                key: 's3:0:pq_a',
+                name: 'pq_a',
+                hash: 'h1',
+                version: '2',
+                columns: [{ name: 'c', type: 'text' }],
+                testedAt: '2026-12-18T00:00:00Z'
+            },
+            {
+                key: 's4:0:pq_a',
+                name: 'pq_a',
+                hash: 'h2',
+                version: '1',
+                columns: [{ name: 'c', type: 'text' }]
+            }
+        ])
+        expect(items).toHaveLength(2)
+        expect(duplicatesRemoved).toBe(2)
+        expect(items[0].key).toBe('s3:0:pq_a')
+        expect(items[0].copies).toBe(3)
+        expect(items[0].aliasKeys).toEqual(['s1:0:pq_a', 's2:0:pq_a'])
+        expect(items[1].key).toBe('s4:0:pq_a')
+
+        const tip = tooltipForQuery({ ...items[0], specialist: 's3', purpose: 'Long description' }, 'My Title')
+        expect(tip).toContain('My Title')
+        expect(tip).toContain('Also saved on 2 other specialists')
+
+        // Distinct bindingHash keeps same-name same-hash queries separate
+        const multiBinding = dedupeQueries([
+            { key: 'a:0:pq_x', name: 'pq_x', hash: 'h1', bindingHash: 'conn_1', columns: [{ name: 'c', type: 'text' }] },
+            { key: 'b:0:pq_x', name: 'pq_x', hash: 'h1', bindingHash: 'conn_2', columns: [{ name: 'c', type: 'text' }] }
+        ])
+        expect(multiBinding.items).toHaveLength(2)
+
+        // Required params without defaults immediately classify as needs_params
+        const normalized = normalizeCatalogItem({
+            key: 'a:0:pq_param',
+            name: 'pq_param',
+            columns: [{ name: 'c', type: 'text' }],
+            params: [
+                { name: 'region', type: 'text', required: true },
+                { name: 'limit', type: 'integer', required: true, default: 10 }
+            ]
+        })
+        expect(normalized.status).toBe('needs_params')
+        expect(normalized.missingParams).toEqual(['region'])
+    })
+})
+
+describe('findCatalogQueryByKey', () => {
+    const catalog = [
+        { key: 'spec_a:0:pq_orders', aliasKeys: ['spec_b:0:pq_orders', 'spec_c:0:pq_orders'] },
+        { key: 'spec_d:0:pq_other', aliasKeys: [] }
+    ]
+
+    it('resolves kept keys and alias keys of deduplicated copies for drops and the inspector', () => {
+        expect(findCatalogQueryByKey(catalog, 'spec_a:0:pq_orders')?.key).toBe('spec_a:0:pq_orders')
+        // An existing card bound to a deduplicated copy still resolves to the kept entry.
+        expect(findCatalogQueryByKey(catalog, 'spec_c:0:pq_orders')?.key).toBe('spec_a:0:pq_orders')
+        expect(findCatalogQueryByKey(catalog, 'spec_d:0:pq_other')?.key).toBe('spec_d:0:pq_other')
+    })
+
+    it('returns null for unknown keys and invalid input', () => {
+        expect(findCatalogQueryByKey(catalog, 'missing:0:pq')).toBeNull()
+        expect(findCatalogQueryByKey(undefined, 'spec_a:0:pq_orders')).toBeNull()
+        expect(findCatalogQueryByKey(catalog, '')).toBeNull()
+    })
+})
+
+describe('deduplicated specialist search', () => {
+    it('keeps every contributing specialist and matches a search for a non-winning aliased specialist', () => {
+        const { items } = dedupeQueries([
+            {
+                key: 'sales_west:0:pq_orders',
+                specialist: 'sales_west',
+                name: 'pq_orders',
+                hash: 'h1',
+                version: '2',
+                columns: [{ name: 'c', type: 'text' }]
+            },
+            {
+                key: 'billing_east:0:pq_orders',
+                specialist: 'billing_east',
+                name: 'pq_orders',
+                hash: 'h1',
+                version: '1',
+                columns: [{ name: 'c', type: 'text' }]
+            },
+            { key: 'support_north:0:pq_orders', specialist: 'support_north', name: 'pq_orders', hash: 'h1', version: '1', columns: [] }
+        ])
+        expect(items).toHaveLength(1)
+        expect(items[0].key).toBe('sales_west:0:pq_orders')
+        expect(items[0].specialists).toEqual(['sales_west', 'billing_east', 'support_north'])
+        expect(matchesQuery(items[0], 'billing_east')).toBe(true)
+        expect(matchesQuery(items[0], 'support_north orders')).toBe(true)
+        expect(matchesQuery(items[0], 'unknown_team')).toBe(false)
     })
 })
