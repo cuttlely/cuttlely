@@ -3,16 +3,16 @@
 Install **Node.js 20 or newer** and **Docker**, and start Docker. Then run:
 
 ```bash
-npx cuttlely@2.5.6 start
+npx cuttlely@2.5.7 start
 ```
 
-The published npm package is a Docker launcher. It pulls `ghcr.io/cuttlely/cuttlely:2.5.6`, waits for readiness and opens [http://localhost:43117](http://localhost:43117). The default port is **43117**; add `--port 8080` if it is busy. Without Docker, use [Build from source](./from-source.md), which requires Node 24.
+The published npm package is a Docker launcher. It pulls `ghcr.io/cuttlely/cuttlely:2.5.7`, waits for readiness and opens [http://localhost:43117](http://localhost:43117). The default port is **43117**; add `--port 8080` if it is busy. Without Docker, use [Build from source](./from-source.md), which requires Node 24.
 
 Data is kept in the **`cuttlely-data` Docker volume**, mounted at `/var/cuttlely`: the database and encryption key are under `data`, uploads under `storage`, and logs under `logs`. Back up the volume, including the encryption key, before upgrading an existing installation. See [Upgrade warnings](../upgrading.md).
 
 ## Create the first account
 
-1. Run `npx cuttlely@2.5.6 logs` and wait for the ready block with its one-time setup link and code. Log timestamps and code expiry are in UTC.
+1. Run `npx cuttlely@2.5.7 logs` and wait for the ready block with its one-time setup link and code. Log timestamps and code expiry are in UTC.
 2. Open the `/setup#code=...` link. After the code is accepted, enter your name, email, password and password confirmation. The password needs at least eight characters, including a lowercase letter, an uppercase letter, a digit and a special character.
 3. Create the account. You are signed in and land on **Chatflows**. Next time, use [Sign in](http://localhost:43117/signin).
 
@@ -24,7 +24,7 @@ For an empty installation managed from host configuration, generate the hash wit
 
 ```bash
 umask 077
-docker run --rm -i ghcr.io/cuttlely/cuttlely:2.5.6 \
+docker run --rm -i ghcr.io/cuttlely/cuttlely:2.5.7 \
   packages/server/bin/run hash-password < password.txt > owner.hash
 ```
 
@@ -33,7 +33,7 @@ docker run --rm -i ghcr.io/cuttlely/cuttlely:2.5.6 \
 ## Stop and start again
 
 ```bash
-npx cuttlely@2.5.6 stop
+npx cuttlely@2.5.7 stop
 ```
 
 Closing the terminal does not stop the detached container. The stop command keeps its volume. Run the same `start` command to return to your existing installation.
@@ -58,7 +58,7 @@ docker run -d --name cuttlely --restart unless-stopped --init --stop-timeout 35 
   -e CUTTLELY_DATA_DIR=/var/cuttlely \
   -e CUTTLELY_HERMES_HOME=/var/cuttlely/hermes -e HERMES_HOME=/var/cuttlely/hermes \
   -e CUTTLELY_ETL_DIR=/var/cuttlely/etl -e CUTTLELY_INSTALL=docker \
-  ghcr.io/cuttlely/cuttlely:2.5.6
+  ghcr.io/cuttlely/cuttlely:2.5.7
 ```
 
 The server sizes its own heap at startup (about 65% of the container's memory by default). To choose a size, set a memory target in **Admin → Server Settings → Advanced → Memory**. See [Server settings](./server-settings.md#server-heap-memory-target).

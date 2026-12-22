@@ -1,5 +1,7 @@
 # Releases and support
 
+Version **2.5.7** adds the Saved queries palette, resizable Components rail, and edit-in-place inspector in [Dashflows](./how-to/dashflows.md). [Upgrade checks](./upgrading.md#upgrading-to-257).
+
 Version **2.5.6** adds summary-to-detail card drilldown in [Dashflows](./how-to/dashflows.md) and refreshes the bundled model catalog. [Upgrade checks](./upgrading.md#upgrading-to-256).
 
 Version **2.5.5** opens published dashboards and public dashboard links in Reading view, shows every slice in donut legends in Reading view, and makes trendline charts taller there. [Upgrade checks](./upgrading.md#upgrading-to-255).
