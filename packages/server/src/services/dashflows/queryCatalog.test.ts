@@ -122,6 +122,7 @@ describe('queryCatalog', () => {
             title: 'Open deals by owner',
             purpose: 'Pipeline review',
             specialist: 'revenue_ops',
+            specialists: ['revenue_ops'],
             version: '1',
             hash: 'h1',
             params: [],
