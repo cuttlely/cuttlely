@@ -122,7 +122,7 @@ const settings = {
     ]
 }
 
-export const settingsForCanvas = (isHarnessCanvas) => {
+export const settingsForCanvas = (isHarnessCanvas, showPinnedQueries = true) => {
     if (!isHarnessCanvas) return settings
     const children = []
     for (const item of settings.children) {
@@ -130,7 +130,7 @@ export const settingsForCanvas = (isHarnessCanvas) => {
             ...item,
             title: item.title.replaceAll('Chatflow', 'Harness')
         })
-        if (item.id === 'chatflowConfiguration') {
+        if (showPinnedQueries && item.id === 'chatflowConfiguration') {
             children.push({
                 id: 'testPinnedQueries',
                 title: 'Test pinned queries',

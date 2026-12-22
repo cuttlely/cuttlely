@@ -178,6 +178,8 @@ describe('settingsForCanvas', () => {
 
         const regularMenu = settingsForCanvas(false).children
         expect(regularMenu.find((i) => i.id === 'testPinnedQueries')).toBeUndefined()
+        const featureOffMenu = settingsForCanvas(true, false).children
+        expect(featureOffMenu.find((i) => i.id === 'testPinnedQueries')).toBeUndefined()
     })
 })
 

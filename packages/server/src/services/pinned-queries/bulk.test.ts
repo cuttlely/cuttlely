@@ -444,4 +444,104 @@ describe('Bulk pinned-query testing (routes, plan, dedupe, job, stamping)', () =
         expect(cancelled.body.counts.passed).toBeGreaterThanOrEqual(1)
         expect(cancelled.body.counts.cancelled).toBeGreaterThanOrEqual(1)
     })
+
+    it('classifies discovery failures as Failed and cancellation during discovery as Cancelled', async () => {
+        const paramPins = [
+            makePin({
+                id: 'dp-1',
+                name: 'pq_by_region',
+                purpose: 'By region',
+                sql: 'SELECT count(*) AS deals FROM orders WHERE region = :region LIMIT 10',
+                params: [{ name: 'region', type: 'text', required: true }]
+            }),
+            makePin({
+                id: 'dp-2',
+                name: 'pq_by_stage',
+                purpose: 'By stage',
+                sql: 'SELECT count(*) AS deals FROM orders WHERE stage = :stage LIMIT 10',
+                params: [{ name: 'stage', type: 'text', required: true }]
+            })
+        ]
+        flowNodesData = [makeNode('pg-1', paramPins)]
+        setPinnedQueryDeps({
+            pinnedQueriesEnabled: () => true,
+            hasAnyPermission: async () => true,
+            getChatflowByIdForWorkspace: async () => ({ id: FLOW, type: 'HARNESS', workspaceId: 'ws-a' }),
+            flowDataForTestChat: async () => JSON.stringify({ nodes: flowNodesData, edges: [] }),
+            loadCredentialUrl: async () => CRED_URL,
+            resolveAnalystConnection: ({ credentialUrl }) => ({ kind: 'url', postgresUrl: credentialUrl || CRED_URL }),
+            analystCallLimits: () => ({ rowCap: 100, timeoutMs: 15000 }),
+            compilePinned: (e: any) => ({
+                runText: e.sql,
+                checkText: e.sql,
+                binds: [],
+                order: [],
+                statementHash: crypto.createHash('sha256').update(e.sql).digest('hex').slice(0, 16)
+            }),
+            validateArgs: () => [],
+            stampPayload: (f) => JSON.stringify(f),
+            computeStamp: (k, p) => crypto.createHmac('sha256', k).update(p).digest('hex'),
+            pinnedToolDefinition: (e: any) => ({ name: e.name, description: e.purpose, inputSchema: {} }),
+            getPinnedQueryKey: async () => HMAC_KEY,
+            queryAnalystUrl: async () => {
+                throw new Error('ECONNREFUSED connecting to database')
+            },
+            recordTest: async () => {}
+        })
+
+        const app = buildApp(signedInUser())
+        const payload = { mode: 'all', nodes: [{ nodeId: 'pg-1', credential: 'cred-1', inputs: flowNodesData[0].data.inputs }] }
+        const startFail = await request(app)
+            .post('/api/v1/pinned-queries/' + FLOW + '/test-all')
+            .send(payload)
+        let snap = startFail.body
+        for (let i = 0; i < 30 && snap.status === 'running'; i++) {
+            await new Promise((r) => setTimeout(r, 15))
+            snap = (await request(app).get('/api/v1/pinned-queries/' + FLOW + '/test-all/' + startFail.body.jobId)).body
+        }
+        expect(snap.status).toBe('completed')
+        expect(snap.counts.failed).toBe(2)
+        expect(snap.counts.needsSampleInputs).toBe(0)
+
+        // Now test cancel during slow discovery -> all selected pins receive Cancelled outcome
+        setPinnedQueryDeps({
+            pinnedQueriesEnabled: () => true,
+            hasAnyPermission: async () => true,
+            getChatflowByIdForWorkspace: async () => ({ id: FLOW, type: 'HARNESS', workspaceId: 'ws-a' }),
+            flowDataForTestChat: async () => JSON.stringify({ nodes: flowNodesData, edges: [] }),
+            loadCredentialUrl: async () => CRED_URL,
+            resolveAnalystConnection: ({ credentialUrl }) => ({ kind: 'url', postgresUrl: credentialUrl || CRED_URL }),
+            analystCallLimits: () => ({ rowCap: 100, timeoutMs: 15000 }),
+            compilePinned: (e: any) => ({
+                runText: e.sql,
+                checkText: e.sql,
+                binds: [],
+                order: [],
+                statementHash: crypto.createHash('sha256').update(e.sql).digest('hex').slice(0, 16)
+            }),
+            validateArgs: () => [],
+            stampPayload: (f) => JSON.stringify(f),
+            computeStamp: (k, p) => crypto.createHmac('sha256', k).update(p).digest('hex'),
+            pinnedToolDefinition: (e: any) => ({ name: e.name, description: e.purpose, inputSchema: {} }),
+            getPinnedQueryKey: async () => HMAC_KEY,
+            queryAnalystUrl: async () => {
+                await new Promise((r) => setTimeout(r, 60))
+                return { rows: [] }
+            },
+            recordTest: async () => {}
+        })
+        const startCancel = await request(app)
+            .post('/api/v1/pinned-queries/' + FLOW + '/test-all')
+            .send(payload)
+        await new Promise((r) => setTimeout(r, 10))
+        await request(app).post('/api/v1/pinned-queries/' + FLOW + '/test-all/' + startCancel.body.jobId + '/cancel')
+        let cancelSnap = (await request(app).get('/api/v1/pinned-queries/' + FLOW + '/test-all/' + startCancel.body.jobId)).body
+        for (let i = 0; i < 30 && cancelSnap.status === 'running'; i++) {
+            await new Promise((r) => setTimeout(r, 15))
+            cancelSnap = (await request(app).get('/api/v1/pinned-queries/' + FLOW + '/test-all/' + startCancel.body.jobId)).body
+        }
+        expect(cancelSnap.status).toBe('cancelled')
+        expect(cancelSnap.completedPins).toBe(2)
+        expect(cancelSnap.counts.cancelled).toBe(2)
+    })
 })

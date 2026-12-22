@@ -580,6 +580,15 @@ export function applyBulkResultsToNodes(nodes, results, snapshotMap) {
                 skippedRemoved.push({ nodeId, pinId: r.pinId, pinName: r.pinName, purpose: r.purpose })
                 continue
             }
+            if (
+                r.entry.testedStamp &&
+                existing.testedStamp === r.entry.testedStamp &&
+                !existing.needsRetest &&
+                !existing.columnsChanged &&
+                !existing.importedVerification
+            ) {
+                continue
+            }
             const snap = snapshotMap?.get(`${nodeId}:${r.pinId}`)
             if (snap) {
                 const sameSql = String(existing.sql || '') === snap.sql

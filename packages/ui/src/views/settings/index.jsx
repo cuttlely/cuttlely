@@ -18,6 +18,7 @@ import agentsettings from '@/menu-items/agentsettings'
 import customAssistantSettings from '@/menu-items/customassistant'
 import { legacySafeSettings } from '@/utils/legacyAgentflows'
 import { useAuth } from '@/hooks/useAuth'
+import { useConfig } from '@/store/context/ConfigContext'
 
 // ==============================|| SETTINGS ||============================== //
 
@@ -41,6 +42,7 @@ const Settings = ({
     const importExpect = useRef('flowise')
     const [open, setOpen] = useState(false)
     const { hasPermission } = useAuth()
+    const pinnedOn = (useConfig() || {}).config?.PINNED_QUERIES === true
 
     const handleFileUpload = (e) => {
         if (!e.target.files) return
@@ -65,7 +67,7 @@ const Settings = ({
             setSettingsMenu(customAssistantSettings.children)
             return
         }
-        const menus = isHarnessCanvas ? settingsForCanvas(true) : isAgentCanvas ? agentsettings : settings
+        const menus = isHarnessCanvas ? settingsForCanvas(true, pinnedOn) : isAgentCanvas ? agentsettings : settings
         let children = legacySafeSettings(menus.children, chatflow.type)
         if (!allowLangflowImport) children = children.filter((menu) => menu.id !== 'loadLangflow')
         if (!chatflow.id) {
@@ -81,7 +83,7 @@ const Settings = ({
             return
         }
         setSettingsMenu(children)
-    }, [chatflow, isAgentCanvas, isHarnessCanvas, isCustomAssistant, allowLangflowImport])
+    }, [chatflow, isAgentCanvas, isHarnessCanvas, isCustomAssistant, allowLangflowImport, pinnedOn])
 
     useEffect(() => {
         setOpen(isSettingsOpen)

@@ -22,10 +22,7 @@ function saveTrackedJob(flowId, tracked) {
                 JSON.stringify({
                     jobId: tracked.jobId,
                     mode: tracked.mode,
-                    snapshotEntries: [...tracked.snapshotMap.entries()],
-                    appliedKeys: [...tracked.appliedKeys],
-                    skippedRemoved: tracked.skippedRemoved,
-                    skippedEdited: tracked.skippedEdited
+                    snapshotEntries: [...tracked.snapshotMap.entries()]
                 })
             )
         }
@@ -47,9 +44,9 @@ function loadTrackedJob(flowId) {
                 jobId: parsed.jobId,
                 mode: parsed.mode || 'untested',
                 snapshotMap: new Map(Array.isArray(parsed.snapshotEntries) ? parsed.snapshotEntries : []),
-                appliedKeys: new Set(Array.isArray(parsed.appliedKeys) ? parsed.appliedKeys : []),
-                skippedRemoved: Array.isArray(parsed.skippedRemoved) ? parsed.skippedRemoved : [],
-                skippedEdited: Array.isArray(parsed.skippedEdited) ? parsed.skippedEdited : []
+                appliedKeys: new Set(),
+                skippedRemoved: [],
+                skippedEdited: []
             }
             activeJobsByFlow.set(flowId, hydrated)
             return hydrated
@@ -287,8 +284,12 @@ export default function BulkPinnedQueryTest({ dialogProps, onClose }) {
             const tracked = loadTrackedJob(chatflowId)
             if (snap && tracked) applyNewPasses(snap, tracked)
             if (snap) setJob(snap)
-            clearTrackedJob(chatflowId)
             if (pollTimerRef.current) clearTimeout(pollTimerRef.current)
+            if (snap && snap.status === 'running' && tracked) {
+                pollTimerRef.current = setTimeout(() => pollJob(chatflowId, tracked), POLL_INTERVAL_MS)
+            } else {
+                clearTrackedJob(chatflowId)
+            }
         } catch (err) {
             setError(messageFrom(err))
         } finally {

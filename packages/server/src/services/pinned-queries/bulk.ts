@@ -118,6 +118,7 @@ interface PreparedGroup {
     statementHash: string
     compileError?: string
     needsSampleParams?: string[]
+    cancelled?: boolean
 }
 
 interface RunningJob {
@@ -404,7 +405,8 @@ async function discoverSamplesForPin(
     used: PinnedDeps,
     pin: PreparedPin,
     signal?: AbortSignal
-): Promise<{ sample: Record<string, unknown>; missing: string[]; connectionError?: string }> {
+): Promise<{ sample: Record<string, unknown>; missing: string[]; discoveryError?: string; cancelled?: boolean }> {
+    if (signal?.aborted) return { sample: {}, missing: [], cancelled: true }
     const params = (pin.testedEntry.params || []) as ParamSpec[]
     if (!params.length) return { sample: {}, missing: [] }
 
@@ -421,7 +423,6 @@ async function discoverSamplesForPin(
         return { sample, missing: [] }
     }
 
-    // Try literal samples from SQL first
     sample = { ...sample, ...literalSamples(String(pin.entry.sql || ''), nonSecureParams) }
     if (!missingRequired(nonSecureParams, sample).length) {
         return { sample, missing: [] }
@@ -448,7 +449,7 @@ async function discoverSamplesForPin(
         return { rows: _bulkInternals.rowsOf(raw).rows }
     }
 
-    let connectionError = ''
+    let discoveryError = ''
     const planned = planDiscovery(String(pin.entry.sql || ''), pin.guard.relations)
     if ('text' in planned) {
         try {
@@ -462,35 +463,37 @@ async function discoverSamplesForPin(
                 )
             }
         } catch (error: any) {
-            if (error?.cancelled || signal?.aborted) throw error
-            const msg = sanitizeBulkError(error, '')
-            if (/connect|credential|ECONN|ENOTFOUND|password|auth/i.test(msg)) connectionError = msg
+            if (error?.cancelled || signal?.aborted) return { sample: {}, missing: [], cancelled: true }
+            discoveryError = sanitizeBulkError(error, 'Sample discovery failed.')
         }
     }
 
-    const remaining = nonSecureParams.filter((p) => p.required !== false && sample[p.name] === undefined)
-    for (const lookup of expressionLookups(String(pin.entry.sql || ''), pin.guard.relations, remaining)) {
-        const name = lookup.bindings[0]?.param
-        if (!name || sample[name] !== undefined) continue
-        try {
-            const found = await runDiscoveryQuery(lookup.text)
-            Object.assign(
-                sample,
-                valuesFromDiscovery(
-                    nonSecureParams.filter((p) => p.name === name),
-                    found.rows || [],
-                    lookup.bindings
+    if (!discoveryError) {
+        const remaining = nonSecureParams.filter((p) => p.required !== false && sample[p.name] === undefined)
+        for (const lookup of expressionLookups(String(pin.entry.sql || ''), pin.guard.relations, remaining)) {
+            if (signal?.aborted) return { sample: {}, missing: [], cancelled: true }
+            const name = lookup.bindings[0]?.param
+            if (!name || sample[name] !== undefined) continue
+            try {
+                const found = await runDiscoveryQuery(lookup.text)
+                Object.assign(
+                    sample,
+                    valuesFromDiscovery(
+                        nonSecureParams.filter((p) => p.name === name),
+                        found.rows || [],
+                        lookup.bindings
+                    )
                 )
-            )
-        } catch (error: any) {
-            if (error?.cancelled || signal?.aborted) throw error
-            const msg = sanitizeBulkError(error, '')
-            if (/connect|credential|ECONN|ENOTFOUND|password|auth/i.test(msg)) connectionError = msg
+            } catch (error: any) {
+                if (error?.cancelled || signal?.aborted) return { sample: {}, missing: [], cancelled: true }
+                discoveryError = sanitizeBulkError(error, 'Sample discovery failed.')
+                break
+            }
         }
     }
 
     const missing = missingRequired(nonSecureParams, sample)
-    return { sample, missing, ...(connectionError ? { connectionError } : {}) }
+    return { sample, missing, ...(discoveryError ? { discoveryError } : {}) }
 }
 
 async function runWithConcurrency<T>(items: T[], limit: number, worker: (item: T) => Promise<void>): Promise<void> {
@@ -585,34 +588,59 @@ async function buildPreparedGroups(
     const standaloneGroups: PreparedGroup[] = []
 
     // Run discovery under the same concurrency limit
-    const discovered = new Map<PreparedPin, { sample: Record<string, unknown>; missing: string[]; connectionError?: string }>()
+    const discovered = new Map<
+        PreparedPin,
+        { sample: Record<string, unknown>; missing: string[]; discoveryError?: string; cancelled?: boolean }
+    >()
     await runWithConcurrency(selectedPins, configuredConcurrency(), async (pin) => {
-        if (signal?.aborted) return
-        const res = await discoverSamplesForPin(used, pin, signal)
-        discovered.set(pin, res)
+        if (signal?.aborted) {
+            discovered.set(pin, { sample: {}, missing: [], cancelled: true })
+            return
+        }
+        try {
+            const res = await discoverSamplesForPin(used, pin, signal)
+            discovered.set(pin, res)
+        } catch (error: any) {
+            if (error?.cancelled || signal?.aborted) {
+                discovered.set(pin, { sample: {}, missing: [], cancelled: true })
+            } else {
+                discovered.set(pin, { sample: {}, missing: [], discoveryError: sanitizeBulkError(error, 'Sample discovery failed.') })
+            }
+        }
     })
 
     for (const pin of selectedPins) {
-        const disc = discovered.get(pin) || { sample: {}, missing: [] }
+        const disc = discovered.get(pin) || (signal?.aborted ? { sample: {}, missing: [], cancelled: true } : { sample: {}, missing: [] })
+        if (disc.cancelled || signal?.aborted) {
+            standaloneGroups.push({
+                key: 'cancelled:' + pin.nodeId + ':' + pin.pinId,
+                representative: pin,
+                copies: [pin],
+                sampleValues: {},
+                statementHash: '',
+                cancelled: true
+            })
+            continue
+        }
+        if (disc.discoveryError) {
+            standaloneGroups.push({
+                key: 'discerr:' + pin.nodeId + ':' + pin.pinId,
+                representative: pin,
+                copies: [pin],
+                sampleValues: {},
+                statementHash: '',
+                compileError: disc.discoveryError
+            })
+            continue
+        }
         if (disc.missing.length) {
             standaloneGroups.push({
-                key: `missing:${pin.nodeId}:${pin.pinId}`,
+                key: 'missing:' + pin.nodeId + ':' + pin.pinId,
                 representative: pin,
                 copies: [pin],
                 sampleValues: {},
                 statementHash: '',
                 needsSampleParams: disc.missing
-            })
-            continue
-        }
-        if (disc.connectionError) {
-            standaloneGroups.push({
-                key: `connerr:${pin.nodeId}:${pin.pinId}`,
-                representative: pin,
-                copies: [pin],
-                sampleValues: {},
-                statementHash: '',
-                compileError: disc.connectionError
             })
             continue
         }
@@ -690,6 +718,15 @@ async function executeGroup(
     user: Request['user']
 ): Promise<BulkPinResult[]> {
     const rep = group.representative
+    if (group.cancelled) {
+        return group.copies.map((copy) => ({
+            nodeId: copy.nodeId,
+            pinId: copy.pinId,
+            pinName: copy.entry.name,
+            purpose: copy.entry.purpose,
+            outcome: 'cancelled' as const
+        }))
+    }
     if (group.needsSampleParams?.length) {
         return group.copies.map((copy) => ({
             nodeId: copy.nodeId,
@@ -986,7 +1023,7 @@ export async function startBulkPinnedTest(req: Request): Promise<BulkJobSnapshot
                 job.results.push(...immediateFailures)
                 job.completedPins += immediateFailures.length
             }
-            const runnableGroups = groups.filter((g) => !g.needsSampleParams?.length && !g.compileError)
+            const runnableGroups = groups.filter((g) => !g.cancelled && !g.needsSampleParams?.length && !g.compileError)
             job.totalGroups = runnableGroups.length
             for (const g of groups) job.pendingGroups.add(g)
 
@@ -1007,7 +1044,7 @@ export async function startBulkPinnedTest(req: Request): Promise<BulkJobSnapshot
                 return
             }
 
-            const nonRunnable = groups.filter((g) => g.needsSampleParams?.length || g.compileError)
+            const nonRunnable = groups.filter((g) => g.cancelled || g.needsSampleParams?.length || g.compileError)
             for (const g of nonRunnable) {
                 job.pendingGroups.delete(g)
                 const res = await executeGroup(auth.used, job, g, auth.flow, req.user)
