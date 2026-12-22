@@ -8,7 +8,8 @@ import {
     selectedRelationsFor,
     stageQueryLabBinding,
     stageQueryLabBindings,
-    toggleRelation
+    toggleRelation,
+    unavailableSelections
 } from './model'
 
 const graph = {
@@ -338,4 +339,12 @@ it('removes unavailable selections so switching to another PostgreSQL credential
     const selected = new Set(['public.old_only', 'public.shared_metrics', 'analytics.missing'])
     const repaired = removeUnavailableSelections(selected, ['public.old_only', 'analytics.missing'])
     expect([...repaired]).toEqual(['public.shared_metrics'])
+})
+
+it('does not mark selections as unavailable while more catalog pages remain unloaded', () => {
+    const selected = new Set(['public.on_page_1', 'public.on_page_2'])
+    const page1 = [{ name: 'public.on_page_1' }]
+    expect(unavailableSelections(selected, { nextCursor: 'cursor-2', complete: true }, page1)).toEqual([])
+    expect(unavailableSelections(selected, { nextCursor: null, complete: false }, page1)).toEqual([])
+    expect(unavailableSelections(selected, { nextCursor: null, complete: true }, page1)).toEqual(['public.on_page_2'])
 })

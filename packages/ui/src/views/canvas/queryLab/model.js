@@ -93,6 +93,12 @@ export const toggleRelation = (selected, name, checked) => {
     return next
 }
 
+export const unavailableSelections = (selected, catalog, relations = []) => {
+    if (!catalog || catalog.nextCursor || catalog.complete === false) return []
+    const loaded = new Set(relations.map((relation) => relation.name))
+    return [...selected].filter((name) => !loaded.has(name))
+}
+
 export const removeUnavailableSelections = (selected, unavailable = []) => {
     const next = new Set(selected)
     for (const name of unavailable) next.delete(name)

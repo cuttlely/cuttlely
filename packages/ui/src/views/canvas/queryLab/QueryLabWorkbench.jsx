@@ -23,7 +23,8 @@ import {
     resolvePreviewCatalogs,
     selectedRelationsFor,
     stageQueryLabBindings,
-    toggleRelation
+    toggleRelation,
+    unavailableSelections
 } from './model'
 
 const specialistLabel = (node) => node?.data?.inputs?.specialistName || node?.data?.label || node?.id
@@ -142,7 +143,7 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
     const visible = relations.filter(
         (relation) => kinds.has(relation.kind) && (!filter.trim() || relation.name.toLowerCase().includes(filter.trim().toLowerCase()))
     )
-    const unavailable = [...selected].filter((name) => catalog && !relations.some((relation) => relation.name === name))
+    const unavailable = unavailableSelections(selected, catalog, relations)
     const wired = direct.some((pair) => pair.connection.id === nodeId)
 
     const ensureCatalogs = async (graph) => {
