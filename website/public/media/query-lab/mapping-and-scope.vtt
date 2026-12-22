@@ -1,0 +1,22 @@
+WEBVTT
+
+1
+00:00:00.300 --> 00:00:07.068
+Give each specialist only the PostgreSQL relations it needs, with a preview before changing your canvas.
+
+2
+00:00:07.518 --> 00:00:18.438
+Select Sales Summary and check its revenue views, then switch to Customer Ops and check customers and orders. You can discard local checkbox edits anytime without touching the canvas.
+
+3
+00:00:18.888 --> 00:00:28.224
+Open Sync preview. Because both specialists share one pin-free PostgreSQL node, Query Lab offers an explicit Split by scope confirmation.
+
+4
+00:00:28.674 --> 00:00:34.794
+Confirm the split and click Apply mapping changes, then click Save harness to persist the draft.
+
+5
+00:00:35.244 --> 00:00:42.324
+Back on the canvas, each specialist now has its own PostgreSQL node with isolated analyst relations.
+
