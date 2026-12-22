@@ -10,6 +10,7 @@ import { harnessRateKey, noteHarnessAudit } from '../../services/harnesses/apiAc
 import { queryLabAuditDetail } from '../../services/query-lab/audit'
 import { hasAnyPermission } from '../../identity/rbac'
 import { updatePermissionFor } from '../../services/pinned-queries/sql'
+import { QueryLabError } from '../../services/query-lab/types'
 
 function workspace(req: Request): string {
     if (!req.user?.id || req.user?.apiKeyId) throw new AppError(403, 'Sign in to use Query Lab.')
@@ -31,9 +32,13 @@ async function workbench(req: Request): Promise<{ flow: any; workspaceId: string
     const workspaceId = workspace(req)
     const flow = await harness(req)
     const settings = parseSettings(flow.chatbotConfig)
-    if (!queryLabVisible(flow.type, settings)) throw new AppError(422, 'Enable Query Lab with complete model settings first.')
-    if (!Number.isInteger(req.body?.configRevision)) throw new AppError(400, 'A valid Query Lab configuration token is required.')
-    if (req.body.configRevision !== settings?.revision) throw new AppError(409, 'Query Lab settings changed. Refresh and try again.')
+    if (!queryLabVisible(flow.type, settings)) throw new QueryLabError(404, 'QL_DISABLED', 'Query Lab is not enabled for this harness.')
+    if (!Number.isInteger(req.body?.configRevision)) {
+        throw new QueryLabError(400, 'QL_BAD_REQUEST', 'A valid Query Lab configuration token is required.')
+    }
+    if (req.body.configRevision !== settings?.revision) {
+        throw new QueryLabError(409, 'QL_CONFIG_CHANGED', 'Query Lab settings changed. Refresh and try again.')
+    }
     return { flow, workspaceId }
 }
 
@@ -114,7 +119,7 @@ const previewSync = async (req: Request, res: Response, next: NextFunction) => {
             req.body.canvas?.base?.expectedDraftHash !== expectedDraftHash ||
             req.body.canvas?.base?.expectedLiveUpdatedDate !== expectedLiveUpdatedDate
         ) {
-            throw new AppError(409, 'The harness changed after this editor snapshot. Refresh and try again.')
+            throw new QueryLabError(409, 'QL_GRAPH_CHANGED', 'The harness changed after this editor snapshot. Refresh and try again.')
         }
         res.json(previewQueryLabSync(req.body))
     } catch (error) {
@@ -132,7 +137,7 @@ const suggestions = async (req: Request, _res: Response, next: NextFunction) => 
             queryLabAuditDetail({ chatflowId: req.params.chatflowId, reason: 'feature_stage' }),
             workspaceId
         )
-        throw new AppError(501, 'Query Lab suggestions are available in the next feature stage.')
+        throw new QueryLabError(501, 'QL_FEATURE_STAGE', 'Query Lab suggestions are available in the next feature stage.')
     } catch (error) {
         next(error)
     }
