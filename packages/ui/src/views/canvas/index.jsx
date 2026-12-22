@@ -1732,7 +1732,7 @@ const Canvas = () => {
                                                 nodes={nodes}
                                                 edges={edges}
                                                 draftStatus={draftStatus}
-                                                isDirty={isDirty}
+                                                isDirty={Boolean(canvasDataStore.isDirty)}
                                                 saveBusy={draftSave.busy}
                                                 pinJobRunning={pinJobRunning}
                                                 editorRevision={canvas.editRev}

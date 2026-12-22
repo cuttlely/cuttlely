@@ -782,9 +782,10 @@ export default function useQueryLab({
     // A successful shared Canvas/header save persists applied mappings too; clear the unsaved-mapping warning.
     const wasDirtyRef = useRef(isDirty)
     useEffect(() => {
-        if (wasDirtyRef.current && !isDirty && !saveBusy) setAppliedNeedsSave(false)
+        // Clear on the dirty -> clean transition itself; the save acknowledgement can land while the queue is still busy.
+        if (wasDirtyRef.current && !isDirty) setAppliedNeedsSave(false)
         wasDirtyRef.current = isDirty
-    }, [isDirty, saveBusy])
+    }, [isDirty])
 
     return {
         postgresNodes,
