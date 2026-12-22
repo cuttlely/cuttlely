@@ -3804,6 +3804,11 @@
             "reason": "The grader test scores a check answer so a credential from another workspace is refused before decrypt and before a model call."
         },
         {
+            "from": "packages/server/src/services/pinned-queries/bulk.ts",
+            "to": "packages/server/src/services/import-verify/discover.ts",
+            "reason": "Harness bulk pinned-query testing service, UI dialog section, open-pin bus, and tests"
+        },
+        {
             "from": "packages/server/src/services/settings/index.ts",
             "to": "packages/server/src/services/dashflows/enabled.ts",
             "reason": "Dashflows reads the public DASH_FLOWS config flag; public settings reuses dashFlowsEnabled."
@@ -5075,6 +5080,14 @@
             "reason": "tests for inherited public config endpoints and template saving"
         },
         {
+            "path": "packages/server/src/services/pinned-queries/bulk.test.ts",
+            "reason": "Harness bulk pinned-query testing service, UI dialog section, open-pin bus, and tests"
+        },
+        {
+            "path": "packages/server/src/services/pinned-queries/bulk.ts",
+            "reason": "Harness bulk pinned-query testing service, UI dialog section, open-pin bus, and tests"
+        },
+        {
             "path": "packages/server/src/services/pinned-queries/index.ts",
             "reason": "Pinned query test route, dialog and their tests"
         },
@@ -5251,8 +5264,20 @@
             "reason": "Unit test for the accessible name of the Add Nodes search field in the inherited AddNodes component (#689)"
         },
         {
+            "path": "packages/ui/src/views/canvas/pinnedQueries/BulkPinnedQueryTest.jsx",
+            "reason": "Harness bulk pinned-query testing service, UI dialog section, open-pin bus, and tests"
+        },
+        {
+            "path": "packages/ui/src/views/canvas/pinnedQueries/bulkTest.test.js",
+            "reason": "Harness bulk pinned-query testing service, UI dialog section, open-pin bus, and tests"
+        },
+        {
             "path": "packages/ui/src/views/canvas/pinnedQueries/model.js",
             "reason": "Pinned query test route, dialog and their tests"
+        },
+        {
+            "path": "packages/ui/src/views/canvas/pinnedQueries/openPinBus.js",
+            "reason": "Harness bulk pinned-query testing service, UI dialog section, open-pin bus, and tests"
         },
         {
             "path": "packages/ui/src/views/canvas/pinnedQueries/pinnedQueries.test.js",
