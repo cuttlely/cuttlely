@@ -211,6 +211,7 @@ const QueryLabWorkbench = ({
                                 error={ql.suggestionError}
                                 stale={ql.suggestionStale}
                                 disabled={interactionBlocked}
+                                cooldownSeconds={ql.suggestCooldownSeconds}
                                 onRequestSuggestions={ql.requestSuggestions}
                                 onCancelSuggestions={ql.cancelSuggestions}
                                 onInspectRelation={ql.inspectRelation}

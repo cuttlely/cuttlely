@@ -235,8 +235,16 @@ export function listHarnessSpecialists(nodes = [], edges = [], draftBindingsBySp
     const pgMap = new Map(listHarnessPostgresNodes(nodes).map((pg) => [pg.nodeId, pg]))
     const specialists = (Array.isArray(nodes) ? nodes : []).filter(isHarnessSpecialistNode)
     const consumersByPg = new Map()
+    const nodeById = new Map((Array.isArray(nodes) ? nodes : []).map((n) => [n.id, n]))
+    const isAnalystCapablePg = (pgId) => {
+        const pgNode = nodeById.get(pgId)
+        if (!pgNode) return false
+        const actions = pgNode?.data?.inputs?.mcpActions
+        return actions === undefined ? true : actionsOfferAnalyst(actions)
+    }
+
     for (const sp of specialists) {
-        const wired = findWiredPostgresNodeIds(sp.id, nodes, edges)
+        const wired = findWiredPostgresNodeIds(sp.id, nodes, edges).filter(isAnalystCapablePg)
         for (const pgId of wired) {
             if (!consumersByPg.has(pgId)) consumersByPg.set(pgId, [])
             consumersByPg.get(pgId).push(sp.id)
@@ -244,7 +252,8 @@ export function listHarnessSpecialists(nodes = [], edges = [], draftBindingsBySp
     }
 
     return specialists.map((sp) => {
-        const wiredPostgresIds = findWiredPostgresNodeIds(sp.id, nodes, edges)
+        const wiredPostgresIds = findWiredPostgresNodeIds(sp.id, nodes, edges).filter(isAnalystCapablePg)
+        const effectiveCount = Math.max(wiredPostgresIds.length, effectiveAnalystConnectionCount(nodes, edges, sp.id))
         const storedBindings = getSpecialistBindings(sp)
         const activeBindings = Array.isArray(draftBindingsBySpecialist?.[sp.id]) ? draftBindingsBySpecialist[sp.id] : storedBindings
         const primaryPgId = wiredPostgresIds[0] || activeBindings[0]?.postgresNodeId || null
@@ -253,7 +262,7 @@ export function listHarnessSpecialists(nodes = [], edges = [], draftBindingsBySp
         const selectedNames = Array.isArray(primaryBinding?.relations) ? primaryBinding.relations.map((r) => r.name) : []
 
         let status = 'manual'
-        if (wiredPostgresIds.length > 1) {
+        if (effectiveCount > 1) {
             status = 'multiple-connections'
         } else if (!primaryPg) {
             status = 'missing-connection'
@@ -305,10 +314,18 @@ export function buildLocalScopePlan(nodes = [], edges = [], draftBindingsBySpeci
     const changes = []
     const splits = []
 
+    const nodeById = new Map((Array.isArray(nodes) ? nodes : []).map((n) => [n.id, n]))
+    const isAnalystCapablePg = (pgId) => {
+        const pgNode = nodeById.get(pgId)
+        if (!pgNode) return false
+        const actions = pgNode?.data?.inputs?.mcpActions
+        return actions === undefined ? true : actionsOfferAnalyst(actions)
+    }
     const consumersByPg = new Map()
     for (const sp of specialistNodes) {
-        const wired = findWiredPostgresNodeIds(sp.id, nodes, edges)
-        if (wired.length > 1) {
+        const wired = findWiredPostgresNodeIds(sp.id, nodes, edges).filter(isAnalystCapablePg)
+        const effectiveCount = Math.max(wired.length, effectiveAnalystConnectionCount(nodes, edges, sp.id))
+        if (effectiveCount > 1) {
             blockers.push({
                 code: 'QL_MULTIPLE_POSTGRES_CONNECTIONS',
                 status: 422,
@@ -524,12 +541,17 @@ export function applyLocalScopePlan(nodes = [], edges = [], plan, draftBindingsB
         } else {
             delete pgNode.data.inputs.analystDenyAll
         }
+        if (Array.isArray(change.invalidatePinIds) && change.invalidatePinIds.length > 0) {
+            pgNode.data.inputs.pinnedQueries = invalidatePins(pgNode.data.inputs.pinnedQueries, change.invalidatePinIds)
+        }
         pgNode.data.queryLabManaged = {
             version: 1,
             ownerBindings: change.ownerBindings || [],
-            sourceNodeId: (plan.splits || []).find((s) => s.newNodeId === change.nodeId)?.sourceNodeId || change.nodeId,
-            materializedFingerprint: `local:${change.after.denyAll ? 'deny' : change.after.relations.join(',')}`,
-            credentialUpdatedDate: pgNode.data.queryLabManaged?.credentialUpdatedDate || ''
+            sourceNodeId:
+                change.sourceNodeId || (plan.splits || []).find((s) => s.newNodeId === change.nodeId)?.sourceNodeId || change.nodeId,
+            materializedFingerprint:
+                change.materializedFingerprint || `local:${change.after.denyAll ? 'deny' : change.after.relations.join(',')}`,
+            credentialUpdatedDate: change.credentialUpdatedDate || pgNode.data.queryLabManaged?.credentialUpdatedDate || ''
         }
     }
 

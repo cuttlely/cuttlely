@@ -26,6 +26,7 @@ import TidyLayoutButton from './TidyLayoutButton'
 import CanvasHeader from './CanvasHeader'
 import { detachManagedPostgresNode, parseQueryLabSettings, queryLabVisible } from './queryLab/model'
 import { requestOpenPin } from './pinnedQueries/openPinBus'
+import { subscribeActiveBulkJob } from './pinnedQueries/BulkPinnedQueryTest'
 
 const QueryLabWorkbench = lazy(() => import('./queryLab/QueryLabWorkbench'))
 import CanvasLoadGuard, { canvasLoadBlocked, canvasLoadRetryRequest, createdFlowRouteAction, flowLoadAction } from './CanvasLoadGuard'
@@ -153,19 +154,6 @@ const Canvas = () => {
     const { kind, id: chatflowId } = canvasAddress(pathname, document.location.pathname)
     const isAgentCanvas = kind === 'agentcanvas'
     const isHarnessCanvas = kind === 'harnesscanvas'
-    const queryLabSettings = useMemo(() => parseQueryLabSettings(chatflow?.chatbotConfig), [chatflow?.chatbotConfig])
-    const isQueryLabVisible = useMemo(
-        () => queryLabVisible(isHarnessCanvas ? 'HARNESS' : chatflow?.type, queryLabSettings),
-        [isHarnessCanvas, chatflow?.type, queryLabSettings]
-    )
-    const [studioMode, setStudioMode] = useState('canvas')
-    const [queryLabFocusNodeId, setQueryLabFocusNodeId] = useState(null)
-    const [pinJobRunning] = useState(false)
-    useEffect(() => {
-        if (!isQueryLabVisible && studioMode !== 'canvas') {
-            setStudioMode('canvas')
-        }
-    }, [isQueryLabVisible, studioMode])
     const isEtlCanvas = kind === 'etlcanvas'
     const isChatCanvas = !isAgentCanvas && !isHarnessCanvas && !isEtlCanvas
     const canvasTitle = isEtlCanvas ? 'Pipeline' : isHarnessCanvas ? 'Harness' : isAgentCanvas ? 'Agent' : 'Chatflow'
@@ -179,6 +167,27 @@ const Canvas = () => {
     canvasRef.current = canvas
     const [canvasDataStore, setCanvasDataStore] = useState(canvas)
     const [chatflow, setChatflow] = useState(null)
+    const queryLabSettings = useMemo(() => parseQueryLabSettings(chatflow?.chatbotConfig), [chatflow?.chatbotConfig])
+    const isQueryLabVisible = useMemo(
+        () => queryLabVisible(isHarnessCanvas ? 'HARNESS' : chatflow?.type, queryLabSettings),
+        [isHarnessCanvas, chatflow?.type, queryLabSettings]
+    )
+    const [studioMode, setStudioMode] = useState('canvas')
+    const [queryLabFocusNodeId, setQueryLabFocusNodeId] = useState(null)
+    const [pinJobRunning, setPinJobRunning] = useState(false)
+    useEffect(() => {
+        if (!isQueryLabVisible && studioMode !== 'canvas') {
+            setStudioMode('canvas')
+        }
+    }, [isQueryLabVisible, studioMode])
+    useEffect(() => {
+        const activeFlowId = chatflow?.id || chatflowId
+        if (!activeFlowId) {
+            setPinJobRunning(false)
+            return undefined
+        }
+        return subscribeActiveBulkJob(activeFlowId, setPinJobRunning)
+    }, [chatflow?.id, chatflowId])
     const [draftStatus, setDraftStatusState] = useState(null)
     const [draftStatusLoad, setDraftStatusLoad] = useState({ flowId: null, known: false, loading: false, error: null })
     const [draftStatusRetry, setDraftStatusRetry] = useState(0)

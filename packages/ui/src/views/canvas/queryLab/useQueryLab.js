@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import queryLabApi, { normalizeQueryLabError } from '@/api/queryLab'
 import {
-    applyLocalScopePlan,
     buildLocalScopePlan,
     mergeStagedRelationRefs,
     resolvePreviewCatalogs,
@@ -23,6 +22,7 @@ export default function useQueryLab({
     edges = [],
     draftStatus = null,
     chatflowUpdatedDate = '',
+    editorRevision: externalEditorRevision = 0,
     initialFocusNodeId = null
 }) {
     const [selectedSpecialistId, setSelectedSpecialistId] = useState(null)
@@ -76,13 +76,14 @@ export default function useQueryLab({
         }
     }, [])
 
+    const cooldownActive = suggestCooldownSeconds > 0
     useEffect(() => {
-        if (suggestCooldownSeconds <= 0) return undefined
+        if (!cooldownActive) return undefined
         const timer = setInterval(() => {
             setSuggestCooldownSeconds((current) => (current <= 1 ? 0 : current - 1))
         }, 1000)
         return () => clearInterval(timer)
-    }, [suggestCooldownSeconds > 0])
+    }, [cooldownActive])
 
     const postgresNodes = useMemo(() => listHarnessPostgresNodes(nodes), [nodes])
 
@@ -129,15 +130,43 @@ export default function useQueryLab({
             catalogAbortRef.current?.abort()
             detailAbortRef.current?.abort()
             suggestAbortRef.current?.abort()
+            previewAbortRef.current?.abort()
             setCatalogByKey({})
             setDetailByName({})
             setSuggestionResult(null)
+            setSuggestionLoading(false)
+            setSuggestionError(null)
             setSuggestionStale(true)
             setServerPlan(null)
             setSyncPreviewMeta(null)
+            setPreviewError(null)
         }
         activeScopeKeyRef.current = scopeKey
     }, [chatflowId, configRevision])
+
+    // Invalidate suggestions and abort in-flight suggestion requests when specialist, connection, credential, catalog, or external canvas revision changes.
+    const suggestionContextKey = `${selectedSpecialistId || ''}:${selectedPostgresNodeId || ''}:${activePostgresNode?.credentialId || ''}:${
+        activeCatalog?.catalogFingerprint || ''
+    }:${externalEditorRevision}`
+    const prevSuggestionContextRef = useRef(suggestionContextKey)
+    useEffect(() => {
+        if (prevSuggestionContextRef.current !== suggestionContextKey) {
+            prevSuggestionContextRef.current = suggestionContextKey
+            suggestAbortRef.current?.abort()
+            setSuggestionLoading(false)
+            setSuggestionResult(null)
+            setSuggestionError(null)
+            setSuggestionStale(false)
+        }
+    }, [suggestionContextKey])
+
+    // Fix 4: invalidate serverPlan whenever draftBindings, graph, specialist, connection, or catalog fingerprint changes.
+    useEffect(() => {
+        previewAbortRef.current?.abort()
+        setServerPlan(null)
+        setSyncPreviewMeta(null)
+        setPreviewError(null)
+    }, [draftBindings, nodes, edges, selectedSpecialistId, selectedPostgresNodeId, activeCatalog?.catalogFingerprint])
 
     // Abort everything on unmount
     useEffect(() => {
@@ -216,13 +245,19 @@ export default function useQueryLab({
         }
     }, [activePostgresNode?.nodeId, activePostgresNode?.credentialId, activeCatalog, catalogLoading, catalogError, loadCatalog])
 
+    const detailCacheKey = useCallback(
+        (relationName) => `${catalogKey}:${activeCatalog?.catalogFingerprint || ''}::${relationName}`,
+        [catalogKey, activeCatalog?.catalogFingerprint]
+    )
+
     const inspectRelation = useCallback(
         async (relationName) => {
             setInspectedRelationName(relationName)
             if (!relationName || !chatflowId || !activePostgresNode?.credentialId || !activeCatalog?.catalogId || !configRevision) {
                 return
             }
-            if (detailByName[relationName]) return
+            const cacheKey = detailCacheKey(relationName)
+            if (detailByName[cacheKey]) return
 
             detailAbortRef.current?.abort()
             const controller = new AbortController()
@@ -245,7 +280,7 @@ export default function useQueryLab({
                     { signal: controller.signal }
                 )
                 if (activeScopeKeyRef.current !== requestScope) return
-                setDetailByName((prev) => ({ ...prev, [relationName]: res?.data }))
+                setDetailByName((prev) => ({ ...prev, [cacheKey]: res?.data }))
             } catch (err) {
                 const normalized = normalizeQueryLabError(err)
                 if (normalized.code !== 'QL_CANCELLED') setDetailError(normalized)
@@ -253,7 +288,7 @@ export default function useQueryLab({
                 if (detailAbortRef.current === controller) setDetailLoading(false)
             }
         },
-        [chatflowId, configRevision, activePostgresNode, activeCatalog?.catalogId, detailByName, buildEditorSnapshot]
+        [chatflowId, configRevision, activePostgresNode, activeCatalog?.catalogId, detailByName, detailCacheKey, buildEditorSnapshot]
     )
 
     const updateSpecialistRelations = useCallback(
@@ -468,7 +503,23 @@ export default function useQueryLab({
         setPreviewLoading(true)
         setPreviewError(null)
         try {
-            const stagedGraph = applyLocalScopePlan(nodes, edges, localPlan, draftBindings)
+            const stagedGraph = {
+                nodes: (Array.isArray(nodes) ? nodes : []).map((node) => {
+                    const pending = draftBindings?.[node.id]
+                    if (!Array.isArray(pending)) return node
+                    return {
+                        ...node,
+                        data: {
+                            ...node.data,
+                            queryLab: {
+                                version: 1,
+                                bindings: pending
+                            }
+                        }
+                    }
+                }),
+                edges: Array.isArray(edges) ? edges : []
+            }
             const currentByNode = {}
             for (const pg of postgresNodes) {
                 const entry = catalogByKey[`${pg.nodeId}:${pg.credentialId}`]
@@ -595,7 +646,7 @@ export default function useQueryLab({
         loadCatalog,
         inspectedRelationName,
         inspectRelation,
-        inspectedDetail: inspectedRelationName ? detailByName[inspectedRelationName] || null : null,
+        inspectedDetail: inspectedRelationName ? detailByName[detailCacheKey(inspectedRelationName)] || null : null,
         detailLoading,
         detailError,
         selectedRelations,
