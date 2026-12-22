@@ -1,9 +1,11 @@
 import {
     commitQueryLabPlan,
+    effectiveAnalystConnectionCount,
     inheritCatalogNodeIds,
     resolvePreviewCatalogs,
     selectedRelationsFor,
     stageQueryLabBinding,
+    stageQueryLabBindings,
     toggleRelation
 } from './model'
 
@@ -266,4 +268,60 @@ it('clears obsolete queryLabManaged from a preserved original node after splitti
     expect(preserved.data.queryLabManaged).toBeUndefined()
     expect(preserved.data.inputs.analystRelations).toEqual(['public.metrics'])
     expect(cloneNode.data.queryLabManaged.materializedFingerprint).toBe('new-fp')
+})
+
+it('counts only effective analyst connections so a pin-only second PostgreSQL node does not block mapping', () => {
+    const mixed = {
+        nodes: [
+            { id: 'pg-analyst', data: { id: 'pg-analyst', name: 'postgreSQLMCP', inputs: { mcpActions: ['query'] } } },
+            { id: 'pg-pins', data: { id: 'pg-pins', name: 'postgreSQLMCP', inputs: { mcpActions: ['run_saved_query'] } } },
+            { id: 'specialist-1', data: { id: 'specialist-1', name: 'harnessSpecialist', inputs: {} } }
+        ],
+        edges: [
+            { id: 'e1', source: 'pg-analyst', target: 'specialist-1' },
+            { id: 'e2', source: 'pg-pins', target: 'specialist-1' }
+        ]
+    }
+    expect(effectiveAnalystConnectionCount(mixed.nodes, mixed.edges, 'specialist-1')).toBe(1)
+
+    const twoAnalysts = {
+        ...mixed,
+        nodes: [
+            mixed.nodes[0],
+            { id: 'pg-pins', data: { id: 'pg-pins', name: 'postgreSQLMCP', inputs: { mcpActions: ['describe'] } } },
+            mixed.nodes[2]
+        ]
+    }
+    expect(effectiveAnalystConnectionCount(twoAnalysts.nodes, twoAnalysts.edges, 'specialist-1')).toBe(2)
+})
+
+it('stages multiple shared specialists together so a pinned shared node can adopt one identical scope without splitting', () => {
+    const sharedPinned = {
+        nodes: [
+            {
+                id: 'pg-1',
+                data: {
+                    id: 'pg-1',
+                    name: 'postgreSQLMCP',
+                    credential: 'cred-1',
+                    inputs: { mcpActions: ['query'], pinnedQueries: [{ id: 'pin-1', sql: 'select 1' }] }
+                }
+            },
+            { id: 'specialist-1', data: { id: 'specialist-1', name: 'harnessSpecialist', inputs: {} } },
+            { id: 'specialist-2', data: { id: 'specialist-2', name: 'harnessSpecialist', inputs: {} } }
+        ],
+        edges: [
+            { id: 'e1', source: 'pg-1', target: 'specialist-1' },
+            { id: 'e2', source: 'pg-1', target: 'specialist-2' }
+        ]
+    }
+    const staged = stageQueryLabBindings({
+        ...sharedPinned,
+        specialistIds: ['specialist-1', 'specialist-2'],
+        nodeId: 'pg-1',
+        relations: [{ name: 'public.metrics', schema: 'public', relation: 'metrics', kind: 'table' }],
+        catalogFingerprint: 'fp-1'
+    })
+    expect(staged.nodes[1].data.queryLab.bindings[0]).toMatchObject({ mode: 'inherit', postgresNodeId: 'pg-1' })
+    expect(staged.nodes[2].data.queryLab.bindings[0]).toMatchObject({ mode: 'inherit', postgresNodeId: 'pg-1' })
 })

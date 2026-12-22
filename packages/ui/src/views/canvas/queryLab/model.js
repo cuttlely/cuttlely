@@ -14,6 +14,60 @@ const list = (value) => {
     }
 }
 
+const actionsOfferAnalyst = (value) => list(value).some((action) => action === 'query' || action === 'describe')
+
+const parseMaybeJsonList = (value) => {
+    if (Array.isArray(value)) return value
+    if (typeof value !== 'string' || !value.trim()) return []
+    try {
+        const parsed = JSON.parse(value)
+        return Array.isArray(parsed) ? parsed : parsed && typeof parsed === 'object' ? [parsed] : []
+    } catch {
+        return []
+    }
+}
+
+const inlineAnalystConnectionCount = (value, seen = new Set()) => {
+    if (!value || typeof value !== 'object' || seen.has(value)) return 0
+    seen.add(value)
+    if (value.nodeName === 'postgreSQLMCP' && actionsOfferAnalyst(value?.inputs?.mcpActions)) return 1
+    let total = 0
+    for (const [key, child] of Object.entries(value)) {
+        if ((key === 'modules' || key === 'mcpServers') && typeof child === 'string') {
+            total += inlineAnalystConnectionCount(parseMaybeJsonList(child), seen)
+        } else {
+            total += inlineAnalystConnectionCount(child, seen)
+        }
+    }
+    return total
+}
+
+export const effectiveAnalystConnectionCount = (nodes = [], edges = [], specialistId) => {
+    if (!specialistId) return 0
+    const byId = new Map(nodes.map((node) => [node.id, node]))
+    const upstream = new Map()
+    for (const edge of edges) {
+        if (!upstream.has(edge.target)) upstream.set(edge.target, [])
+        upstream.get(edge.target).push(edge.source)
+    }
+    const visited = new Set()
+    const postgres = new Set()
+    let inline = 0
+    const visit = (id) => {
+        if (visited.has(id)) return
+        visited.add(id)
+        const node = byId.get(id)
+        if (!node) return
+        if (node?.data?.name === 'postgreSQLMCP' && actionsOfferAnalyst(node.data?.inputs?.mcpActions)) {
+            postgres.add(node.id)
+        }
+        inline += inlineAnalystConnectionCount(node.data?.inputs || {})
+        for (const sourceId of upstream.get(id) || []) visit(sourceId)
+    }
+    visit(specialistId)
+    return postgres.size + inline
+}
+
 export const queryLabInventory = (nodes = [], edges = []) => {
     const byId = new Map(nodes.map((node) => [node.id, node]))
     const connections = nodes.filter((node) => node?.data?.name === 'postgreSQLMCP')
@@ -60,6 +114,23 @@ export const stageQueryLabBinding = ({ nodes, edges, specialistId, nodeId, relat
     }
     queryLab.bindings = [...queryLab.bindings.filter((binding) => binding?.postgresNodeId !== nodeId), nextBinding]
     specialist.data.queryLab = queryLab
+    return graph
+}
+
+export const stageQueryLabBindings = ({ nodes, edges, specialistIds, nodeId, relations, catalogFingerprint }) => {
+    const targets = [...new Set((specialistIds || []).filter((id) => typeof id === 'string' && id))]
+    if (!targets.length) throw new Error('Choose a directly connected specialist and PostgreSQL node.')
+    let graph = { nodes, edges }
+    for (const targetId of targets) {
+        graph = stageQueryLabBinding({
+            nodes: graph.nodes,
+            edges: graph.edges,
+            specialistId: targetId,
+            nodeId,
+            relations,
+            catalogFingerprint
+        })
+    }
     return graph
 }
 

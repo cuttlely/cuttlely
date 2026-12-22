@@ -17,10 +17,11 @@ import {
 import queryLabApi from '@/api/queryLab'
 import {
     commitQueryLabPlan,
+    effectiveAnalystConnectionCount,
     queryLabInventory,
     resolvePreviewCatalogs,
     selectedRelationsFor,
-    stageQueryLabBinding,
+    stageQueryLabBindings,
     toggleRelation
 } from './model'
 
@@ -45,6 +46,23 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
     const [preview, setPreview] = useState(null)
     const [staged, setStaged] = useState(null)
     const [catalogsByNode, setCatalogsByNode] = useState({})
+    const [additionalOwnerIds, setAdditionalOwnerIds] = useState(new Set())
+    const sharedSpecialists = useMemo(
+        () => inventory.pairs.filter((pair) => pair.connection.id === nodeId).map((pair) => pair.specialist),
+        [inventory.pairs, nodeId]
+    )
+    const siblingSpecialists = useMemo(
+        () => sharedSpecialists.filter((item) => item.id !== specialistId),
+        [sharedSpecialists, specialistId]
+    )
+    const selectedOwnerIds = useMemo(
+        () => [specialistId, ...siblingSpecialists.map((item) => item.id).filter((id) => additionalOwnerIds.has(id))].filter(Boolean),
+        [specialistId, siblingSpecialists, additionalOwnerIds]
+    )
+    const hasMultipleAnalystConnections = useMemo(
+        () => selectedOwnerIds.some((id) => effectiveAnalystConnectionCount(nodes, edges, id) > 1),
+        [nodes, edges, selectedOwnerIds]
+    )
 
     useEffect(() => {
         if (!inventory.specialists.some((item) => item.id === specialistId)) setSpecialistId(inventory.specialists[0]?.id || '')
@@ -63,6 +81,7 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
         setPreview(null)
         setStaged(null)
         setError('')
+        setAdditionalOwnerIds(new Set())
         setSelected(selectedRelationsFor(specialist, connection))
     }, [specialist, connection])
 
@@ -170,10 +189,10 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
         const baseText = JSON.stringify({ nodes, edges })
         let graph
         try {
-            graph = stageQueryLabBinding({
+            graph = stageQueryLabBindings({
                 nodes,
                 edges,
-                specialistId,
+                specialistIds: selectedOwnerIds,
                 nodeId,
                 relations: selectedObjects,
                 catalogFingerprint: catalog.catalogFingerprint
@@ -266,7 +285,34 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
                             {connection && !wired && (
                                 <Alert severity='info'>Connect this PostgreSQL node directly to the selected specialist on Canvas.</Alert>
                             )}
-                            {direct.length > 1 && (
+                            {siblingSpecialists.length > 0 && (
+                                <Stack gap={0.5}>
+                                    <Typography variant='caption' color='text.secondary'>
+                                        Also adopt this scope on shared specialists
+                                    </Typography>
+                                    {siblingSpecialists.map((item) => (
+                                        <FormControlLabel
+                                            key={item.id}
+                                            control={
+                                                <Checkbox
+                                                    size='small'
+                                                    checked={additionalOwnerIds.has(item.id)}
+                                                    onChange={(event) => {
+                                                        const next = new Set(additionalOwnerIds)
+                                                        if (event.target.checked) next.add(item.id)
+                                                        else next.delete(item.id)
+                                                        setAdditionalOwnerIds(next)
+                                                        setPreview(null)
+                                                        setStaged(null)
+                                                    }}
+                                                />
+                                            }
+                                            label={specialistLabel(item)}
+                                        />
+                                    ))}
+                                </Stack>
+                            )}
+                            {hasMultipleAnalystConnections && (
                                 <Alert severity='warning'>
                                     Query Lab Beta supports one PostgreSQL analyst connection per specialist. Use separate specialists for
                                     separate databases.
@@ -372,7 +418,7 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
                                 </Typography>
                                 <Button
                                     variant='outlined'
-                                    disabled={!catalog || Boolean(busy) || direct.length !== 1 || !wired}
+                                    disabled={!catalog || Boolean(busy) || hasMultipleAnalystConnections || !wired}
                                     onClick={previewSync}
                                 >
                                     {busy === 'preview' ? 'Previewing…' : 'Preview sync'}
