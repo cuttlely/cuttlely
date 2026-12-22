@@ -111,14 +111,17 @@ function graphIndex(canvas) {
     const nodes = canvas.nodes || []
     const byId = new Map(nodes.map((node) => [node.id, node]))
     const consumers = new Map()
+    const upstream = new Map()
     for (const edge of canvas.edges || []) {
         const source = byId.get(edge.source)
         const target = byId.get(edge.target)
+        if (!upstream.has(edge.target)) upstream.set(edge.target, [])
+        upstream.get(edge.target).push(edge.source)
         if (!isPostgres(source)) continue
         if (!consumers.has(source.id)) consumers.set(source.id, [])
         consumers.get(source.id).push({ specialist: target?.data?.name === 'harnessSpecialist' ? target : null, edge })
     }
-    return { byId, consumers, edges: canvas.edges || [] }
+    return { byId, consumers, upstream, edges: canvas.edges || [] }
 }
 
 function hasPins(node) {
@@ -130,19 +133,28 @@ function isManagedCanvas(canvas) {
     return (canvas.nodes || []).some((node) => node?.data?.queryLab?.version === 1 || node?.data?.queryLabManaged?.version === 1)
 }
 
+function inlineAnalystConnectionCount(value, seen = new Set()) {
+    if (!value || typeof value !== 'object' || seen.has(value)) return 0
+    seen.add(value)
+    if (value.nodeName === 'postgreSQLMCP' && actionsOfferAnalyst(value?.inputs?.mcpActions)) return 1
+    return Object.values(value).reduce((total, child) => total + inlineAnalystConnectionCount(child, seen), 0)
+}
+
 function analystConnectionCount(specialist, index) {
-    const direct = new Set()
-    for (const edge of index.edges) {
-        if (edge?.target !== specialist.id) continue
-        const node = index.byId.get(edge.source)
-        if (isPostgres(node) && actionsOfferAnalyst(node.data?.inputs?.mcpActions)) direct.add(node.id)
+    const visited = new Set()
+    const postgres = new Set()
+    let inline = 0
+    const visit = (nodeId) => {
+        if (visited.has(nodeId)) return
+        visited.add(nodeId)
+        const node = index.byId.get(nodeId)
+        if (!node) return
+        if (isPostgres(node) && actionsOfferAnalyst(node.data?.inputs?.mcpActions)) postgres.add(node.id)
+        inline += inlineAnalystConnectionCount(node.data?.inputs || {})
+        for (const sourceId of index.upstream.get(nodeId) || []) visit(sourceId)
     }
-    let count = direct.size
-    const inputs = specialist?.data?.inputs || {}
-    for (const binding of [...inlineBindings(inputs.modules), ...inlineBindings(inputs.mcpServers)]) {
-        if (binding?.nodeName === 'postgreSQLMCP' && actionsOfferAnalyst(binding?.inputs?.mcpActions)) count += 1
-    }
-    return count
+    visit(specialist.id)
+    return postgres.size + inline
 }
 
 function managedSpecialistIds(canvas) {
@@ -305,7 +317,7 @@ function managedFingerprint(node, change) {
     return digest({
         version: 1,
         credentialId: node?.data?.credential || '',
-        credentialUpdatedDate: node?.data?.queryLabManaged?.credentialUpdatedDate || '',
+        credentialUpdatedDate: change.credentialUpdatedDate || node?.data?.queryLabManaged?.credentialUpdatedDate || '',
         analystRelations: change.after.relations,
         analystDenyAll: change.after.denyAll
     })
@@ -386,7 +398,7 @@ function applyQueryLabScopePlan(canvas, reviewedPlan) {
             ownerBindings: clone(change.ownerBindings || []),
             sourceNodeId: change.sourceNodeId || node.id,
             materializedFingerprint: managedFingerprint(node, change),
-            credentialUpdatedDate: source?.data?.queryLabManaged?.credentialUpdatedDate || ''
+            credentialUpdatedDate: change.credentialUpdatedDate || source?.data?.queryLabManaged?.credentialUpdatedDate || ''
         }
     }
     assertQueryLabScopeNormalForm(next)
@@ -448,6 +460,31 @@ function assertQueryLabTransition(previousCanvas, nextCanvas) {
     for (const id of managedSpecialistIds(next)) carried.add(id)
     const blockers = cardinalityBlockers(next, carried)
     if (blockers.length) throw new QueryLabScopeError(MULTIPLE_CODE, MULTIPLE_MESSAGE, 422, blockers)
+    const previousIndex = graphIndex(previous)
+    const nextIndex = graphIndex(next)
+    for (const previousSpecialist of previous.nodes.filter((node) => node?.data?.name === 'harnessSpecialist')) {
+        const nextSpecialist = nextIndex.byId.get(previousSpecialist.id)
+        if (!nextSpecialist) continue
+        for (const binding of bindingsOf(previousSpecialist).filter((item) => item?.mode === 'inherit')) {
+            const nextBinding = bindingsOf(nextSpecialist).find((item) => item?.id === binding.id)
+            if (nextBinding?.mode === 'inherit') continue
+            const previousNode = previousIndex.byId.get(binding.postgresNodeId)
+            const nextNode = nextIndex.byId.get(binding.postgresNodeId)
+            const explicitlyDetached =
+                nextBinding?.mode === 'manual' &&
+                isPostgres(nextNode) &&
+                stableStringify(uniqueNames(previousNode?.data?.inputs?.analystRelations).sort()) ===
+                    stableStringify(uniqueNames(nextNode?.data?.inputs?.analystRelations).sort()) &&
+                (previousNode?.data?.inputs?.analystDenyAll === true) === (nextNode?.data?.inputs?.analystDenyAll === true)
+            if (!explicitlyDetached) {
+                throw new QueryLabScopeError(
+                    'QL_MANAGED_SCOPE_REMOVED',
+                    'A managed Query Lab scope must be explicitly detached before its ownership metadata is removed.',
+                    409
+                )
+            }
+        }
+    }
     if (isManagedCanvas(next)) assertQueryLabScopeNormalForm(next)
     return true
 }

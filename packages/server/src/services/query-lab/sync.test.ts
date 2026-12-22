@@ -29,7 +29,7 @@ function request(graph: unknown) {
 }
 
 describe('Query Lab sync preview', () => {
-    it('returns the fixed saved-query split blocker', () => {
+    it('returns the fixed saved-query split blocker', async () => {
         const graph = {
             nodes: [
                 postgres({ pinnedQueries: [{ id: 'pin-1', sql: 'select 1' }] }),
@@ -41,20 +41,28 @@ describe('Query Lab sync preview', () => {
                 { id: 'two', source: 'pg-1', target: 'ZZ-TEST-detail-risk' }
             ]
         }
-        expect(() => previewQueryLabSync(request(graph))).toThrow(
+        await expect(previewQueryLabSync(request(graph), 'workspace-1')).rejects.toEqual(
             expect.objectContaining({ statusCode: 409, code: 'SHARED_NODE_HAS_PINS' })
         )
     })
 
-    it('refuses multiple effective connections before producing a plan', () => {
+    it('refuses multiple effective connections before producing a plan', async () => {
         const managed = specialist('ZZ-TEST-summary-metrics', 'public.metrics')
         managed.data.inputs = {
             specialistName: managed.id,
             modules: [{ nodeName: 'postgreSQLMCP', inputs: { mcpActions: ['query'] } }]
         } as any
         const graph = { nodes: [postgres(), managed], edges: [{ id: 'one', source: 'pg-1', target: managed.id }] }
-        expect(() => previewQueryLabSync(request(graph))).toThrow(
+        await expect(previewQueryLabSync(request(graph), 'workspace-1')).rejects.toEqual(
             expect.objectContaining({ statusCode: 422, code: 'QL_MULTIPLE_POSTGRES_CONNECTIONS' })
+        )
+    })
+
+    it('does not claim verified relations without an authorized catalog snapshot', async () => {
+        const managed = specialist('ZZ-TEST-summary-metrics', 'public.metrics')
+        const graph = { nodes: [postgres(), managed], edges: [{ id: 'one', source: 'pg-1', target: managed.id }] }
+        await expect(previewQueryLabSync(request(graph), 'workspace-1')).rejects.toEqual(
+            expect.objectContaining({ statusCode: 409, code: 'QL_SYNC_REQUIRED' })
         )
     })
 })

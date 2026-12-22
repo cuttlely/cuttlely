@@ -3,6 +3,9 @@ import { getRunningExpressApp } from '../../utils/getRunningExpressApp'
 import { withChatflowLock } from '../flow-drafts'
 import { QueryLabError, QueryLabLlm, QueryLabSettingsV1 } from './types'
 import { assertExactRequest, parseSettings, validateConfigRequest, validateLlm } from './validation'
+import { contextFor } from '../harnesses'
+import { chatModelInvokeWithOptions } from '../builder/model'
+import { modelConfig } from '../dashflows/designerModel'
 
 function iso(value: Date | string): string {
     return new Date(value).toISOString()
@@ -18,13 +21,17 @@ function parseConfig(value: unknown): Record<string, unknown> {
     }
 }
 
-async function assertModelCapability(llm: QueryLabLlm, workspaceId: string): Promise<void> {
+async function checkedQueryLabModel(llm: QueryLabLlm, workspaceId: string): Promise<any> {
     try {
         const { checkedModel } = await import('../dashflows/proposal')
-        await checkedModel({ nodeName: llm.provider, modelName: llm.model, credential: llm.credentialId }, workspaceId)
+        return await checkedModel({ nodeName: llm.provider, modelName: llm.model, credential: llm.credentialId }, workspaceId)
     } catch {
         throw new QueryLabError(422, 'QL_MODEL_UNSUPPORTED', 'This credential is not compatible with the selected chat model.')
     }
+}
+
+async function assertModelCapability(llm: QueryLabLlm, workspaceId: string): Promise<void> {
+    await checkedQueryLabModel(llm, workspaceId)
 }
 
 export async function updateQueryLabConfig(chatflowId: string, workspaceId: string, body: unknown) {
@@ -83,8 +90,30 @@ export async function validateQueryLabModel(chatflowId: string, workspaceId: str
     if ((current?.revision || null) !== value.expectedConfigRevision || iso(flow.updatedDate) !== iso(value.expectedChatflowUpdatedDate)) {
         throw new QueryLabError(409, 'QL_CONFIG_CHANGED', 'Query Lab settings changed. Reload and try again.')
     }
-    await assertModelCapability(llm, workspaceId)
-    throw new QueryLabError(501, 'QL_FEATURE_STAGE', 'Model calls are not available in this Query Lab stage.')
+    const model = await checkedQueryLabModel(llm, workspaceId)
+    const configured = modelConfig(model)
+    const { componentNodes, flowOptions } = await contextFor({ workspaceId })
+    try {
+        const result = await chatModelInvokeWithOptions(
+            {
+                name: configured.nodeName,
+                credential: configured.credential,
+                inputs: { ...configured.inputs, temperature: llm.temperature }
+            },
+            componentNodes,
+            flowOptions,
+            [
+                { role: 'system', content: 'Respond with one JSON object and no other text.' },
+                { role: 'user', content: 'Return exactly {"ok":true}.' }
+            ],
+            { timeoutMs: 10_000, maxOutputTokens: 32 }
+        )
+        if (result.text.length > 100 || JSON.parse(result.text)?.ok !== true) throw new Error('invalid response')
+        return { ok: true }
+    } catch (error: any) {
+        if (error?.name === 'TimeoutError') throw new QueryLabError(408, 'QL_MODEL_TIMEOUT', 'The model test timed out.')
+        throw new QueryLabError(422, 'QL_MODEL_UNAVAILABLE', 'The model did not return the expected test response.')
+    }
 }
 
 export function preserveStoredQueryLab(existingConfig: unknown, incomingConfig: unknown): string | undefined {

@@ -124,6 +124,16 @@ test('a managed specialist with a second effective PostgreSQL source is refused'
     })
 })
 
+test('a PostgreSQL source wrapped by an upstream tool still counts toward the managed limit', () => {
+    const wrapper = { id: 'wrapper-1', data: { name: 'toolWrapper', inputs: {} } }
+    const managed = specialist('ZZ-TEST-summary-metrics', 'pg-1', [{ name: 'public.metrics' }])
+    const graph = {
+        nodes: [postgres('pg-1'), postgres('pg-2'), wrapper, managed],
+        edges: [edge('pg-1', managed.id), edge('pg-2', wrapper.id), edge(wrapper.id, managed.id)]
+    }
+    assert.throws(() => scope.assertQueryLabConnectionCardinality(graph), { code: 'QL_MULTIPLE_POSTGRES_CONNECTIONS' })
+})
+
 test('removing authoring markers cannot bypass connection cardinality', () => {
     const previous = {
         nodes: [postgres('pg-1'), specialist('ZZ-TEST-summary-metrics', 'pg-1', [{ name: 'public.metrics' }])],
@@ -136,6 +146,32 @@ test('removing authoring markers cannot bypass connection cardinality', () => {
         { nodeName: 'postgreSQLMCP', inputs: { mcpActions: ['query'] } }
     ]
     assert.throws(() => scope.assertQueryLabTransition(previous, next), { code: 'QL_MULTIPLE_POSTGRES_CONNECTIONS' })
+})
+
+test('managed ownership cannot be stripped into an unrestricted legacy connection', () => {
+    const draft = {
+        nodes: [postgres('pg-1'), specialist('ZZ-TEST-summary-metrics', 'pg-1', [{ name: 'public.metrics' }])],
+        edges: [edge('pg-1', 'ZZ-TEST-summary-metrics')]
+    }
+    const previous = scope.applyQueryLabScopePlan(draft, scope.planQueryLabScopes(draft, 'revision-1'))
+    const next = structuredClone(previous)
+    delete next.nodes.find((node) => node.id === 'pg-1').data.queryLabManaged
+    delete next.nodes.find((node) => node.id === 'ZZ-TEST-summary-metrics').data.queryLab
+    next.nodes.find((node) => node.id === 'pg-1').data.inputs.analystRelations = []
+    delete next.nodes.find((node) => node.id === 'pg-1').data.inputs.analystDenyAll
+    assert.throws(() => scope.assertQueryLabTransition(previous, next), { code: 'QL_MANAGED_SCOPE_REMOVED' })
+})
+
+test('an explicit manual detach preserves the reviewed restriction', () => {
+    const draft = {
+        nodes: [postgres('pg-1'), specialist('ZZ-TEST-summary-metrics', 'pg-1', [{ name: 'public.metrics' }])],
+        edges: [edge('pg-1', 'ZZ-TEST-summary-metrics')]
+    }
+    const previous = scope.applyQueryLabScopePlan(draft, scope.planQueryLabScopes(draft, 'revision-1'))
+    const next = structuredClone(previous)
+    next.nodes.find((node) => node.id === 'ZZ-TEST-summary-metrics').data.queryLab.bindings[0].mode = 'manual'
+    delete next.nodes.find((node) => node.id === 'pg-1').data.queryLabManaged
+    assert.equal(scope.assertQueryLabTransition(previous, next), true)
 })
 
 test('an unrelated unmarked specialist keeps its established connection behavior', () => {

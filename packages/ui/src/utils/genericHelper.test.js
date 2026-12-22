@@ -397,11 +397,27 @@ describe('export of a node that is not installed', () => {
                         },
                         queryLabManaged: { credentialUpdatedDate: 'private-time' }
                     }
+                },
+                {
+                    id: 'pg-1',
+                    data: {
+                        id: 'pg-1',
+                        name: 'postgreSQLMCP',
+                        inputParams: [],
+                        inputs: { analystRelations: ['public.metrics'], analystDenyAll: false },
+                        queryLabManaged: {
+                            version: 1,
+                            sourceNodeId: 'pg-1',
+                            ownerBindings: [{ specialistNodeId: 'specialist-1', bindingId: 'binding-1' }],
+                            credentialUpdatedDate: 'private-time',
+                            materializedFingerprint: 'private-fingerprint'
+                        }
+                    }
                 }
             ],
             edges: []
         }
-        const out = generateExportFlowData(JSON.parse(JSON.stringify(flow)), ['harnessSpecialist'])
+        const out = generateExportFlowData(JSON.parse(JSON.stringify(flow)), ['harnessSpecialist', 'postgreSQLMCP'])
         const text = JSON.stringify(out)
         expect(out.nodes[0].data.queryLab.bindings[0].relations[0]).toEqual({
             name: 'public.metrics',
@@ -413,5 +429,8 @@ describe('export of a node that is not installed', () => {
         expect(text).not.toContain('private-time')
         expect(text).not.toContain('snapshotOid')
         expect(text).not.toContain('fingerprint-1')
+        expect(out.nodes[0].data.queryLab.bindings[0].mode).toBe('manual')
+        expect(out.nodes[1].data.queryLabManaged).toBeUndefined()
+        expect(text).not.toContain('private-fingerprint')
     })
 })

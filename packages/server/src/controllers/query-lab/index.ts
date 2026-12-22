@@ -101,7 +101,7 @@ const relation = async (req: Request, res: Response, next: NextFunction) => {
 
 const previewSync = async (req: Request, res: Response, next: NextFunction) => {
     try {
-        const { flow } = await workbench(req)
+        const { flow, workspaceId } = await workbench(req)
         const status = await flowDraftsService.getDraftStatus(flow)
         const expectedDraftHash = status.draft?.hash || null
         const expectedLiveUpdatedDate = new Date(flow.updatedDate).toISOString()
@@ -121,7 +121,7 @@ const previewSync = async (req: Request, res: Response, next: NextFunction) => {
         ) {
             throw new QueryLabError(409, 'QL_GRAPH_CHANGED', 'The harness changed after this editor snapshot. Refresh and try again.')
         }
-        res.json(previewQueryLabSync(req.body))
+        res.json(await previewQueryLabSync(req.body, workspaceId))
     } catch (error) {
         next(error)
     }

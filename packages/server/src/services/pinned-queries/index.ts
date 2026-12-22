@@ -57,6 +57,7 @@ export interface PinnedDeps {
     getChatflowByIdForWorkspace: (chatflowId: string, workspaceId: string) => Promise<any>
     flowDataForTestChat: (flow: any) => Promise<string>
     loadCredentialUrl: (credentialId: string, workspaceId: string) => Promise<string>
+    loadCredentialVersion: (credentialId: string, workspaceId: string) => Promise<string>
     resolveAnalystConnection: (input: { credentialUrl?: string; analystUrl?: string; env?: NodeJS.ProcessEnv }) => {
         kind: string
         postgresUrl?: string
@@ -153,6 +154,17 @@ async function defaultLoadCredentialUrl(credentialId: string, workspaceId: strin
     return typeof data?.postgresUrl === 'string' ? data.postgresUrl : ''
 }
 
+async function defaultLoadCredentialVersion(credentialId: string, workspaceId: string): Promise<string> {
+    const [{ getRunningExpressApp }, { Credential }, { default: credentialsService }] = await Promise.all([
+        import('../../utils/getRunningExpressApp'),
+        import('../../database/entities/Credential'),
+        import('../credentials')
+    ])
+    await credentialsService.assertCredentialInWorkspace(credentialId, workspaceId)
+    const credential = await getRunningExpressApp().AppDataSource.getRepository(Credential).findOneBy({ id: credentialId })
+    return credential?.updatedDate instanceof Date ? credential.updatedDate.toISOString() : ''
+}
+
 async function defaultGetPinnedQueryKey(): Promise<Buffer> {
     const { getPinnedQueryKey } = await import('@cuttlely/components')
     if (typeof getPinnedQueryKey !== 'function') {
@@ -187,6 +199,7 @@ function deps(): PinnedDeps {
             return flowDraftsService.flowDataForTestChat(flow)
         },
         loadCredentialUrl: defaultLoadCredentialUrl,
+        loadCredentialVersion: defaultLoadCredentialVersion,
         resolveAnalystConnection: () => {
             throw new PinnedRequestError(500, 'Pinned queries could not resolve the saved connection.')
         },
@@ -284,11 +297,27 @@ function withCanvas(node: any, canvas: unknown): any {
     }
 }
 
-async function connectionFor(node: any, workspaceId: string, used: PinnedDeps): Promise<{ postgresUrl: string; credentialId: string }> {
+async function connectionFor(
+    node: any,
+    workspaceId: string,
+    used: PinnedDeps
+): Promise<{ postgresUrl: string; credentialId: string; credentialVersion: string }> {
     if (nodeGuard().nodeGuardSettings(node?.data?.inputs).denyAll) {
         throw new PinnedRequestError(422, 'No relations are selected for this specialist.')
     }
     const credentialId = String(node?.data?.credential || '')
+    const recordedVersion = node?.data?.queryLabManaged?.version === 1 ? String(node.data.queryLabManaged.credentialUpdatedDate || '') : ''
+    let credentialVersion = ''
+    if (node?.data?.queryLabManaged?.version === 1) {
+        credentialVersion = await used.loadCredentialVersion(credentialId, workspaceId).catch(() => '')
+        if (!recordedVersion || !credentialVersion || credentialVersion !== recordedVersion) {
+            throw new PinnedRequestError(
+                409,
+                'The managed PostgreSQL credential changed. Review and apply its scope again.',
+                'QL_CREDENTIAL_CHANGED'
+            )
+        }
+    }
     let credentialUrl = ''
     if (credentialId) {
         try {
@@ -315,7 +344,19 @@ async function connectionFor(node: any, workspaceId: string, used: PinnedDeps): 
             'Pinned queries need the Postgres URL saved on the node. Isolated analyst storage cannot run them.'
         )
     }
-    return { postgresUrl: decision.postgresUrl, credentialId }
+    return { postgresUrl: decision.postgresUrl, credentialId, credentialVersion }
+}
+
+async function assertCredentialUnchanged(node: any, workspaceId: string, version: string, used: PinnedDeps): Promise<void> {
+    if (node?.data?.queryLabManaged?.version !== 1) return
+    const current = await used.loadCredentialVersion(String(node?.data?.credential || ''), workspaceId).catch(() => '')
+    if (!version || current !== version) {
+        throw new PinnedRequestError(
+            409,
+            'The managed PostgreSQL credential changed. Review and apply its scope again.',
+            'QL_CREDENTIAL_CHANGED'
+        )
+    }
 }
 
 function guardOptions(node: any, entry: NormalizedEntry | null, used: PinnedDeps) {
@@ -428,7 +469,7 @@ export async function approvePinnedQueryMissingInputs(req: Request): Promise<Rec
     const entry = normalizeEntry(req.body.entry)
     const params = structuredClone(req.body.entry.params || [])
     const { flow, node, workspaceId } = await savedNode(req, used)
-    const { postgresUrl, credentialId } = await connectionFor(node, workspaceId, used)
+    const { postgresUrl, credentialId, credentialVersion } = await connectionFor(node, workspaceId, used)
     const guard = guardOptions(node, entry, used)
     let compiled: CompiledPin
     try {
@@ -448,6 +489,7 @@ export async function approvePinnedQueryMissingInputs(req: Request): Promise<Rec
     } catch (error) {
         refuseRunner(error)
     }
+    await assertCredentialUnchanged(node, workspaceId, credentialVersion, used)
     const testedColumns: { name: string; type: string }[] = []
     const payload = used.stampPayload({
         workspaceId,
@@ -553,7 +595,7 @@ async function executePinnedTest(
     const inputs = (node?.data?.inputs || {}) as Record<string, unknown>
     const clash = savedPins(inputs).find((pin) => pin && pin.name === entry.name && pin.id !== entry.id)
     if (clash) throw new PinnedRequestError(400, `Another pinned query on this node is already named ${entry.name}.`)
-    const { postgresUrl, credentialId } = await connectionFor(node, workspaceId, used)
+    const { postgresUrl, credentialId, credentialVersion } = await connectionFor(node, workspaceId, used)
     const guard = guardOptions(node, entry, used)
     let compiled: CompiledPin
     try {
@@ -629,6 +671,7 @@ async function executePinnedTest(
         }
     }
     const testedColumns = columns.filter((column) => column.name && column.type)
+    await assertCredentialUnchanged(node, workspaceId, credentialVersion, used)
     const payload = used.stampPayload({
         workspaceId,
         cred: credentialId,
@@ -782,6 +825,7 @@ export const _bulkInternals = {
     refuseIfOff,
     withCanvas,
     connectionFor,
+    assertCredentialUnchanged,
     guardOptions,
     analystOptions,
     rowsOf,

@@ -334,12 +334,38 @@ export function mergeTestedPin(pins, tested) {
 }
 
 // The node's unsaved credential and guard inputs, so a test checks what Save will store. Never a connection URL.
-export const CANVAS_INPUT_KEYS = ['analystRelations', 'analystAllowedFunctions', 'analystRowCap', 'analystTimeoutSeconds', 'pinnedQueries']
+export const CANVAS_INPUT_KEYS = [
+    'analystRelations',
+    'analystDenyAll',
+    'analystAllowedFunctions',
+    'analystRowCap',
+    'analystTimeoutSeconds',
+    'pinnedQueries'
+]
 
 export function canvasFor(data) {
     const inputs = {}
     for (const key of CANVAS_INPUT_KEYS) if (data?.inputs?.[key] !== undefined) inputs[key] = data.inputs[key]
     return { credential: typeof data?.credential === 'string' ? data.credential : '', inputs }
+}
+
+export function pinSourceIdentity(data, pinId = '') {
+    const inputs = data?.inputs || {}
+    const relations = Array.isArray(inputs.analystRelations)
+        ? inputs.analystRelations
+        : typeof inputs.analystRelations === 'string'
+        ? inputs.analystRelations
+        : []
+    return JSON.stringify({
+        credential: typeof data?.credential === 'string' ? data.credential : '',
+        credentialUpdatedDate: data?.queryLabManaged?.credentialUpdatedDate || '',
+        relations,
+        denyAll: inputs.analystDenyAll === true,
+        functions: inputs.analystAllowedFunctions || [],
+        rowCap: inputs.analystRowCap ?? null,
+        timeoutSeconds: inputs.analystTimeoutSeconds ?? null,
+        pinId
+    })
 }
 
 export function needsRetestMark(pin) {
@@ -530,7 +556,8 @@ export function collectHarnessPins(nodes, edges) {
                 snapshot: {
                     sql: String(pin.sql || ''),
                     params: JSON.stringify(Array.isArray(pin.params) ? pin.params : []),
-                    version: Number(pin.version) || 1
+                    version: Number(pin.version) || 1,
+                    sourceIdentity: pinSourceIdentity(node.data, pin.id)
                 }
             })
         }
@@ -600,7 +627,8 @@ export function applyBulkResultsToNodes(nodes, results, snapshotMap) {
                 const sameSql = String(existing.sql || '') === snap.sql
                 const sameParams = JSON.stringify(Array.isArray(existing.params) ? existing.params : []) === snap.params
                 const sameVer = (Number(existing.version) || 1) === snap.version
-                if (!sameSql || !sameParams || !sameVer) {
+                const sameSource = !snap.sourceIdentity || snap.sourceIdentity === pinSourceIdentity(node.data, r.pinId)
+                if (!sameSql || !sameParams || !sameVer || !sameSource) {
                     skippedEdited.push({ nodeId, pinId: r.pinId, pinName: r.pinName, purpose: r.purpose })
                     continue
                 }

@@ -418,15 +418,6 @@ class PostgreSQL_MCP implements INode {
                     'Tick the tables and views the analyst may query. It sees one line per ticked item and describes one when it needs the columns. A query that reads anything else is refused. Leave all unticked to allow every table this login can read. Applies to a database connected by credential or CUTTLELY_POSTGRES_URL.'
             },
             {
-                label: 'Block all relations',
-                name: 'analystDenyAll',
-                type: 'boolean',
-                optional: true,
-                default: false,
-                additionalParams: true,
-                description: 'Managed empty selections use this guard. Query Lab controls it.'
-            },
-            {
                 label: 'Rules',
                 name: 'analystRules',
                 type: 'string',
@@ -437,6 +428,15 @@ class PostgreSQL_MCP implements INode {
                     'Use monthly_sales for questions about sales by month.\nStore names are written as in the stores table, for example Old Town.',
                 description:
                     'Your own instructions for the analyst on a harness, such as which view answers which question or how names are written. They go into its instructions in a marked section. They cannot widen Tables and views or allow changes.'
+            },
+            {
+                label: 'Block all relations',
+                name: 'analystDenyAll',
+                type: 'boolean',
+                optional: true,
+                default: false,
+                additionalParams: true,
+                description: 'Managed empty selections use this guard. Query Lab controls it.'
             },
             {
                 label: 'Allowed functions',

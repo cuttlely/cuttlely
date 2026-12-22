@@ -353,6 +353,67 @@ export async function describeQueryLabRelation(chatflowId: string, workspaceId: 
     return { catalogId: snapshot.catalogId, ...detail, relation, columns, nextColumnCursor }
 }
 
+export async function validateQueryLabCatalogSelections(
+    workspaceId: string,
+    catalogs: Array<{ nodeId: string; catalogId: string }>,
+    canvas: any,
+    changes: any[]
+): Promise<number> {
+    const references = new Map<string, string>()
+    for (const reference of catalogs) {
+        if (
+            !reference ||
+            typeof reference.nodeId !== 'string' ||
+            !reference.nodeId ||
+            typeof reference.catalogId !== 'string' ||
+            !reference.catalogId ||
+            references.has(reference.nodeId)
+        ) {
+            throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The catalog references are invalid.')
+        }
+        references.set(reference.nodeId, reference.catalogId)
+    }
+    let verified = 0
+    for (const change of changes) {
+        const sourceNodeId = String(change.sourceNodeId || change.nodeId || '')
+        const node = canvas.nodes.find((item: any) => item?.id === sourceNodeId)
+        const snapshot = snapshots.get(references.get(sourceNodeId) || '')
+        if (!snapshot) throw new QueryLabError(409, 'QL_SYNC_REQUIRED', 'Load the PostgreSQL catalog before applying this scope.')
+        if (snapshot.expiresAt <= Date.now()) throw new QueryLabError(409, 'QL_CATALOG_STALE', 'Refresh the PostgreSQL catalog.')
+        if (snapshot.workspaceId !== workspaceId || snapshot.credentialId !== node?.data?.credential) {
+            throw new QueryLabError(404, 'QL_NOT_FOUND', 'Catalog not found.')
+        }
+        const credential = await authorizedCredential(snapshot.credentialId, workspaceId)
+        const currentVersion = new Date(credential.updatedDate).toISOString()
+        if (currentVersion !== snapshot.credentialUpdatedDate) {
+            throw new QueryLabError(409, 'QL_CREDENTIAL_CHANGED', 'The PostgreSQL credential changed. Refresh its catalog.')
+        }
+        const available = new Set(snapshot.relations.map((relation) => relation.name))
+        if (change.after.relations.some((name: string) => !available.has(name))) {
+            throw new QueryLabError(422, 'QL_RELATION_UNAVAILABLE', 'A selected relation is unavailable.')
+        }
+        change.credentialUpdatedDate = currentVersion
+        if (node?.data?.queryLabManaged?.credentialUpdatedDate !== currentVersion) {
+            change.invalidatePinIds = (
+                Array.isArray(node?.data?.inputs?.pinnedQueries)
+                    ? node.data.inputs.pinnedQueries
+                    : (() => {
+                          try {
+                              return JSON.parse(node?.data?.inputs?.pinnedQueries || '[]')
+                          } catch {
+                              return []
+                          }
+                      })()
+            )
+                .map((pin: any) => pin?.id)
+                .filter((id: unknown) => typeof id === 'string')
+        }
+        verified += change.after.relations.length
+        touch(snapshot)
+    }
+    return verified
+}
+
 export function resetQueryLabCatalogForTests(): void {
     snapshots.clear()
     byKey.clear()

@@ -2,7 +2,7 @@ import PropTypes from 'prop-types'
 import { useState, useMemo, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useSelector } from 'react-redux'
-import { Box, Dialog, DialogContent, DialogTitle, Typography, IconButton } from '@mui/material'
+import { Box, Chip, Dialog, DialogContent, DialogTitle, Typography, IconButton } from '@mui/material'
 import { alpha, useTheme } from '@mui/material/styles'
 import {
     IconX,
@@ -48,11 +48,19 @@ import { PublishGateSettings } from '@/views/canvas/PublishCheck'
 import { showPublishGate, showPublishInstantly } from '@/utils/flowDrafts'
 import { useConfig } from '@/store/context/ConfigContext'
 import BulkPinnedQueryTest from '@/views/canvas/pinnedQueries/BulkPinnedQueryTest'
+import QueryLabSettings from '@/ui-component/extended/QueryLabSettings'
 
 const CONFIGURATION_GROUPS = [
     {
         label: 'General',
         sections: [
+            {
+                label: 'Query Lab',
+                id: 'queryLab',
+                icon: IconDatabaseSearch,
+                description: 'Configure the isolated Query Lab experience for this Harness.',
+                beta: true
+            },
             {
                 label: 'Publish instantly',
                 id: 'publishInstantly',
@@ -195,6 +203,8 @@ export function getSectionStatus(sectionId, chatflow) {
     }
 
     switch (sectionId) {
+        case 'queryLab':
+            return chatbotConfig?.queryLab?.enabled === true
         case 'rateLimit':
             return apiConfig?.rateLimit?.status === true
         case 'allowedDomains':
@@ -291,6 +301,7 @@ const ChatflowConfigurationDialog = ({ show, isAgentCanvas, dialogProps, onCance
             ...group,
             sections: group.sections.filter((section) => {
                 if (section.id === 'pinnedQueries' && (!isHarnessFlow || !pinnedOn)) return false
+                if (section.id === 'queryLab' && !isHarnessFlow) return false
                 if (section.id === 'publishInstantly' && !showPublishInstantly(draftStatus)) return false
                 if (
                     section.id === 'publishGate' &&
@@ -323,6 +334,8 @@ const ChatflowConfigurationDialog = ({ show, isAgentCanvas, dialogProps, onCance
                 return <PublishGateSettings {...props} />
             case 'pinnedQueries':
                 return <BulkPinnedQueryTest {...props} onClose={onCancel} />
+            case 'queryLab':
+                return <QueryLabSettings {...props} />
             case 'rateLimit':
                 return <RateLimit {...props} hideTitle />
             case 'allowedDomains':
@@ -508,6 +521,7 @@ const ChatflowConfigurationDialog = ({ show, isAgentCanvas, dialogProps, onCance
                                                 >
                                                     {section.label}
                                                 </Typography>
+                                                {section.beta && <Chip label='Beta' size='small' sx={{ height: 18, fontSize: '0.6rem' }} />}
 
                                                 {/* Status badge - only show when enabled */}
                                                 {isEnabled && (

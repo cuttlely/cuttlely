@@ -106,6 +106,28 @@ describe('Bulk pinned-query model helpers', () => {
         expect(previewUniqueCount(inv.items.filter((i) => i.untested))).toBe(1)
     })
 
+    it('includes deny-all in the overlay and discards a result when managed scope changes', () => {
+        const pin = { id: 'p1', name: 'pq_a', purpose: 'A', sql: 'SELECT 1', params: [], version: 1 }
+        const node = makePgNode('pg-1', [pin])
+        node.data.inputs.analystDenyAll = false
+        node.data.queryLabManaged = { version: 1, credentialUpdatedDate: '2026-12-22T00:00:00.000Z' }
+        const inventory = collectHarnessPins([node], [])
+        expect(inventory.nodesPayload[0].inputs.analystDenyAll).toBe(false)
+        const snapshotMap = new Map([['pg-1:p1', inventory.items[0].snapshot]])
+        const changed = makePgNode('pg-1', [pin])
+        changed.data.inputs.analystDenyAll = true
+        changed.data.queryLabManaged = node.data.queryLabManaged
+        const result = {
+            nodeId: 'pg-1',
+            pinId: 'p1',
+            outcome: 'passed',
+            entry: { ...pin, testedStamp: 'new', testedColumns: [{ name: 'x', type: 'int4' }] }
+        }
+        const applied = applyBulkResultsToNodes([changed], [result], snapshotMap)
+        expect(applied.appliedCount).toBe(0)
+        expect(applied.skippedEdited).toHaveLength(1)
+    })
+
     it('applies passed bulk results incrementally and skips removed or mid-run edited pins', () => {
         const p1 = {
             id: 'p1',

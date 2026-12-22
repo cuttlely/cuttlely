@@ -30,7 +30,16 @@ jest.mock('../../utils/getRunningExpressApp', () => ({
     })
 }))
 
-import { disableTransferredQueryLab, preserveStoredQueryLab, updateQueryLabConfig } from './config'
+const invokeModel = jest.fn(async () => ({ text: '{"ok":true}' }))
+jest.mock('../dashflows/proposal', () => ({
+    checkedModel: jest.fn(async () => ({ nodeName: 'chatModel', modelName: 'small-model', credential: 'credential-1' }))
+}))
+jest.mock('../harnesses', () => ({
+    contextFor: jest.fn(async () => ({ componentNodes: { chatModel: { category: 'Chat Models' } }, flowOptions: {} }))
+}))
+jest.mock('../builder/model', () => ({ chatModelInvokeWithOptions: invokeModel }))
+
+import { disableTransferredQueryLab, preserveStoredQueryLab, updateQueryLabConfig, validateQueryLabModel } from './config'
 import { parseSettings, queryLabVisible } from './validation'
 
 describe('Query Lab configuration', () => {
@@ -112,5 +121,23 @@ describe('Query Lab configuration', () => {
         )
         expect(JSON.parse(text).queryLab).toEqual({ version: 1, enabled: false, revision: 1 })
         expect(text).not.toContain('credential-private')
+    })
+
+    it('performs a bounded model call and reports success', async () => {
+        const llm = { provider: 'chatModel', model: 'small-model', credentialId: 'credential-1', temperature: 0 }
+        await expect(
+            validateQueryLabModel(row.id, row.workspaceId, {
+                llm,
+                expectedConfigRevision: null,
+                expectedChatflowUpdatedDate: row.updatedDate.toISOString()
+            })
+        ).resolves.toEqual({ ok: true })
+        expect(invokeModel).toHaveBeenCalledWith(
+            expect.objectContaining({ name: 'chatModel', credential: 'credential-1' }),
+            expect.any(Object),
+            expect.any(Object),
+            expect.any(Array),
+            { timeoutMs: 10_000, maxOutputTokens: 32 }
+        )
     })
 })

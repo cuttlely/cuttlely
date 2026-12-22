@@ -46,6 +46,7 @@ import { rebindImportedFlow } from '@/utils/credentialRebind'
 import BuildLandingDialog from '@/ui-component/dialog/BuildLandingDialog'
 import etlApi from '@/api/etl'
 import flowDraftsApi from '@/api/flowDrafts'
+import { queryLabSettings, queryLabVisible } from '@/utils/queryLab'
 
 // Hooks
 import useApi from '@/hooks/useApi'
@@ -162,6 +163,8 @@ const Canvas = () => {
     canvasRef.current = canvas
     const [canvasDataStore, setCanvasDataStore] = useState(canvas)
     const [chatflow, setChatflow] = useState(null)
+    const [queryLabMode, setQueryLabMode] = useState('canvas')
+    const queryLabOn = queryLabVisible(chatflow?.type, queryLabSettings(chatflow?.chatbotConfig))
     const [draftStatus, setDraftStatusState] = useState(null)
     const [draftStatusLoad, setDraftStatusLoad] = useState({ flowId: null, known: false, loading: false, error: null })
     const [draftStatusRetry, setDraftStatusRetry] = useState(0)
@@ -212,6 +215,10 @@ const Canvas = () => {
     useNotifier()
     const enqueueSnackbar = (...args) => dispatch(enqueueSnackbarAction(...args))
     const closeSnackbar = (...args) => dispatch(closeSnackbarAction(...args))
+
+    useEffect(() => {
+        if (!queryLabOn) setQueryLabMode('canvas')
+    }, [queryLabOn])
 
     // ==============================|| ReactFlow ||============================== //
 
@@ -525,7 +532,7 @@ const Canvas = () => {
             {
                 id: flowId,
                 rev: saveRev,
-                body,
+                body: { ...body, expectedLiveUpdatedDate: baseUpdatedDate },
                 baseUpdatedDate,
                 beforeWrite,
                 onAck: (saved) => {
@@ -1685,6 +1692,55 @@ const Canvas = () => {
                             <CanvasPanelContext.Provider value={panelContext}>
                                 <div className='reactflow-parent-wrapper'>
                                     <div className='reactflow-wrapper' ref={reactFlowWrapper} style={{ position: 'relative' }}>
+                                        {queryLabOn && (
+                                            <Box
+                                                sx={{
+                                                    position: 'absolute',
+                                                    top: 16,
+                                                    left: '50%',
+                                                    transform: 'translateX(-50%)',
+                                                    zIndex: 8,
+                                                    display: 'flex',
+                                                    gap: 1
+                                                }}
+                                            >
+                                                <Button
+                                                    size='small'
+                                                    variant={queryLabMode === 'canvas' ? 'contained' : 'outlined'}
+                                                    onClick={() => setQueryLabMode('canvas')}
+                                                >
+                                                    Canvas
+                                                </Button>
+                                                <Button
+                                                    size='small'
+                                                    variant={queryLabMode === 'lab' ? 'contained' : 'outlined'}
+                                                    onClick={() => setQueryLabMode('lab')}
+                                                >
+                                                    Query Lab (Beta)
+                                                </Button>
+                                            </Box>
+                                        )}
+                                        {queryLabOn && queryLabMode === 'lab' && (
+                                            <Box
+                                                sx={{
+                                                    position: 'absolute',
+                                                    inset: 0,
+                                                    zIndex: 7,
+                                                    bgcolor: 'background.default',
+                                                    display: 'grid',
+                                                    placeItems: 'center',
+                                                    p: 4
+                                                }}
+                                            >
+                                                <Box sx={{ maxWidth: 560, textAlign: 'center' }}>
+                                                    <h2>Query Lab (Beta)</h2>
+                                                    <p>
+                                                        Catalog and specialist mapping controls arrive in the next Query Lab change. Use
+                                                        Advanced settings to test or change the model.
+                                                    </p>
+                                                </Box>
+                                            </Box>
+                                        )}
                                         <ReactFlow
                                             nodes={nodes}
                                             edges={edges}
