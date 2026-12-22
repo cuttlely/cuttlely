@@ -6,6 +6,10 @@ Read the release's entry in the [changelog](../CHANGELOG.md) first. Anything you
 
 On the starting page after an in-place restart, liveness can already answer 200 while sign-in and `/api` still answer 503. Wait for startup to finish before signing in or calling the API.
 
+## Upgrading to 2.5.7
+
+Upgrade the server. No migration or new permissions are required. Existing Dashflows and saved queries keep working as before; Visual Studio adds the Saved queries palette, resizable Components rail, and edit-in-place inspector.
+
 ## Upgrading to 2.5.6
 
 Upgrade the server. No migration or new permissions are required. Existing Dashflows and saved flows keep their current cards and selected model IDs; add optional `drilldown` config to link summary cards to a detail table card on the same dashboard.

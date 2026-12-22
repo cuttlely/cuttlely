@@ -2,6 +2,10 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
+## New in 2.5.7
+
+Dashflows Visual Studio adds a **Saved queries** palette with scaled mini-previews, full-catalog search, a resizable Components rail, and an edit-in-place card inspector. [Dashflows](./dashflows.md).
+
 ## New in 2.5.6
 
 Add summary-to-detail card [drilldown](./dashflows.md) across Dashflow cards, plus the December 21 bundled model catalog refresh.

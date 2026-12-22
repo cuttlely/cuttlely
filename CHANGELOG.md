@@ -4,11 +4,12 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.5.7] - 2026-12-21
+
 ### Added
 
--   Dashflow Visual Studio **Saved queries** palette polish: resizable and expandable Components rail (`240px`–`640px` with `localStorage` persistence and 2-column gallery toggle), readable 2-line tile titles with scaled mini-previews and footer badges, ready-first ordering with collapsed untested disclosure, metadata-only `GET /api/v1/dashflows/sources/:name/queries` for instant full-catalog search and visible-only preview batching, and canonical deduplication across specialists.
-
--   Dashflow Visual Studio **Saved queries** palette and edit-in-place inspector: browse tested harness queries with live bounded mini-previews (`POST /api/v1/dashflows/sources/:name/query-previews`), drag or click tiles to place pre-bound cards with deterministic chart inference and source-binding reuse, and customize scope, fields, chart type, sort order, parameters, and optional detail-table drill-down directly in the side inspector.
+-   Dashflow Visual Studio **Saved queries** palette polish: resizable and expandable Components rail (`240px`–`640px` with `localStorage` persistence and 2-column gallery toggle), readable 2-line tile titles with scaled mini-previews and footer badges, ready-first ordering with collapsed untested disclosure, metadata-only `GET /api/v1/dashflows/sources/:name/queries` for instant full-catalog search and visible-only preview batching, and canonical deduplication across specialists. (#821)
+-   Dashflow Visual Studio **Saved queries** palette and edit-in-place inspector: browse tested harness queries with live bounded mini-previews (`POST /api/v1/dashflows/sources/:name/query-previews`), drag or click tiles to place pre-bound cards with deterministic chart inference and source-binding reuse, and customize scope, fields, chart type, sort order, parameters, and optional detail-table drill-down directly in the side inspector. (#820)
 
 ## [2.5.6] - 2026-12-21
 
@@ -1616,7 +1617,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.5.6...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.5.7...HEAD
+[2.5.7]: https://github.com/cuttlely/cuttlely/compare/v2.5.6...v2.5.7
 [2.5.6]: https://github.com/cuttlely/cuttlely/compare/v2.5.5...v2.5.6
 [2.5.5]: https://github.com/cuttlely/cuttlely/compare/v2.5.4...v2.5.5
 [2.5.4]: https://github.com/cuttlely/cuttlely/compare/v2.5.3...v2.5.4
