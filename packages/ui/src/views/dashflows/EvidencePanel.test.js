@@ -768,3 +768,38 @@ describe('Summary-to-detail card drilldown in EvidencePanel', () => {
         expect(container.textContent).not.toContain('Beta West')
     })
 })
+
+it('an aggregated bar inspection shows the summed insight and every contributing row', () => {
+    const evidence = {
+        card: {
+            title: 'Deals by region',
+            kind: 'bar',
+            labelField: 'region',
+            valueField: 'deals',
+            aggregateSql: 'SELECT region, stage, COUNT(*) AS deals FROM t GROUP BY region, stage'
+        },
+        row: 0,
+        aggregate: { indexes: [0, 2], summed: true, value: 5 },
+        snapshot: {
+            rows: [
+                { region: 'West', stage: 'Won', deals: 2 },
+                { region: 'East', stage: 'Won', deals: 4 },
+                { region: 'West', stage: 'Open', deals: 3 }
+            ],
+            source: {}
+        }
+    }
+    act(() => root.render(createElement(EvidencePanel, { evidence, harness: 'example', onClose: () => {} })))
+    const combined = container.querySelector('[data-testid="df-aggregated-rows"]')
+    expect(combined).toBeTruthy()
+    expect(combined.textContent).toContain('Won')
+    expect(combined.textContent).toContain('Open')
+    expect(combined.textContent).not.toContain('East')
+    const insight = [...container.querySelectorAll('section.df-evidence-section')].find(
+        (s) => s.querySelector('h3')?.textContent === 'Selected insight'
+    )
+    expect(insight).toBeTruthy()
+    const cells = [...insight.querySelectorAll('td')].map((td) => td.textContent.trim())
+    expect(cells).toContain('5')
+    expect(cells).not.toContain('2')
+})

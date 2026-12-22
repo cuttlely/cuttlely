@@ -47,7 +47,16 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
     const card = useMemo(() => withUnits(evidence.card, stored), [evidence.card, stored])
     const report = useMemo(() => reportTable(card, stored), [card, stored])
     const snapshot = report ? { ...stored, rows: report.rows } : stored
+    const aggregateIndexes =
+        Array.isArray(evidence.aggregate?.indexes) && Number.isInteger(evidence.row)
+            ? evidence.aggregate.indexes.filter((i) => Number.isInteger(i) && snapshot.rows[i] != null)
+            : []
+    const aggregateGroup = aggregateIndexes.length > 1 ? aggregateIndexes.map((i) => snapshot.rows[i]) : null
     const initial = evidence.row === undefined ? null : snapshot.rows[evidence.row]
+    const selectedInsight =
+        aggregateGroup && initial && typeof initial === 'object' && evidence.aggregate.summed
+            ? { ...initial, [card.valueField]: evidence.aggregate.value }
+            : initial
     const effectiveDefinition = definition || dashboard?.definition
     const drilldown = useMemo(
         () =>
@@ -81,14 +90,18 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
         () => (selected && dashboard ? collectAccountTabs(selected, dashboard) : { notes: [], tickets: [], renewals: [], highlights: [] }),
         [selected, dashboard]
     )
-    const summaryRows = initial ? [initial] : snapshot.rows
+    const summaryRows = selectedInsight ? [selectedInsight] : snapshot.rows
     const pointSelected =
         initial &&
         ['scatter', 'pipeline', 'table'].includes(card.kind) &&
         !card.aggregateSql &&
         !snapshot.evidenceRows &&
         !snapshot.source?.selection
-    const evidenceRows = card.aggregateSql
+    const evidenceRows = aggregateGroup
+        ? card.aggregateSql
+            ? measureInputRows(snapshot, aggregateGroup)
+            : aggregateGroup
+        : card.aggregateSql
         ? measureInputRows(snapshot, summaryRows)
         : pointSelected
         ? [initial]
@@ -160,40 +173,63 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                 <span>Exploring does not run a query</span>
             </div>
             {(card.kind !== 'table' || drilldownActive) && (
-                <section className='df-evidence-section'>
-                    <h3>{initial ? 'Selected insight' : 'Source summary'}</h3>
-                    <SourceTable
-                        rows={summaryRows}
-                        card={card}
-                        detail
-                        selectedColumns={
-                            card.kind === 'table'
-                                ? card.columns
-                                : card.kind === 'metric'
-                                ? [
-                                      card.valueField,
-                                      'window_start_inclusive',
-                                      'window_end_exclusive',
-                                      'start_date',
-                                      'end_exclusive',
-                                      'cohort_start',
-                                      'cohort_end_exclusive',
-                                      'renewal_year',
-                                      'source_as_of',
-                                      'latest_opportunity_sync'
-                                  ]
-                                : [
-                                      card.labelField,
-                                      card.valueField,
-                                      ...(card.comparison ? ['source_rows', 'known_values', 'period_coverage'] : []),
-                                      'risk_signal_scope',
-                                      'percent_of_risk_accounts',
-                                      'known_deal_acv',
-                                      'known_acv_count'
-                                  ].filter(Boolean)
-                        }
-                    />
-                </section>
+                <>
+                    {aggregateGroup && (
+                        <section className='df-evidence-section' data-testid='df-aggregated-rows'>
+                            <div className='df-evidence-section-heading'>
+                                <h3>Rows combined in this bar</h3>
+                                <span>{aggregateGroup.length} rows</span>
+                            </div>
+                            <SourceTable
+                                rows={aggregateGroup}
+                                card={card}
+                                detail
+                                selectedColumns={[
+                                    card.labelField,
+                                    card.seriesField,
+                                    card.valueField,
+                                    ...Object.keys(aggregateGroup[0] || {}).filter(
+                                        (key) => ![card.labelField, card.valueField, card.seriesField].includes(key)
+                                    )
+                                ].filter(Boolean)}
+                            />
+                        </section>
+                    )}
+                    <section className='df-evidence-section'>
+                        <h3>{initial ? 'Selected insight' : 'Source summary'}</h3>
+                        <SourceTable
+                            rows={summaryRows}
+                            card={card}
+                            detail
+                            selectedColumns={
+                                card.kind === 'table'
+                                    ? card.columns
+                                    : card.kind === 'metric'
+                                    ? [
+                                          card.valueField,
+                                          'window_start_inclusive',
+                                          'window_end_exclusive',
+                                          'start_date',
+                                          'end_exclusive',
+                                          'cohort_start',
+                                          'cohort_end_exclusive',
+                                          'renewal_year',
+                                          'source_as_of',
+                                          'latest_opportunity_sync'
+                                      ]
+                                    : [
+                                          card.labelField,
+                                          card.valueField,
+                                          ...(card.comparison ? ['source_rows', 'known_values', 'period_coverage'] : []),
+                                          'risk_signal_scope',
+                                          'percent_of_risk_accounts',
+                                          'known_deal_acv',
+                                          'known_acv_count'
+                                      ].filter(Boolean)
+                            }
+                        />
+                    </section>
+                </>
             )}
             {drilldownActive ? (
                 <section className='df-evidence-section'>

@@ -644,7 +644,19 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
         setDirty(true)
     }
     const remove = (cardId) => change({ cards: definition.cards.filter((c) => c.id !== cardId) })
-    const inspect = useCallback((card, snapshot, row) => setEvidence({ card, snapshot, row }), [])
+    const inspect = useCallback((card, snapshot, row) => {
+        // An aggregated bar passes its first source row plus every contributing row, so the evidence explains the total.
+        if (row && typeof row === 'object' && Array.isArray(row.indexes)) {
+            setEvidence({
+                card,
+                snapshot,
+                row: row.index,
+                aggregate: { indexes: row.indexes, summed: Boolean(row.summed), value: row.value }
+            })
+            return
+        }
+        setEvidence({ card, snapshot, row })
+    }, [])
     const displayedSnapshot = selectPipelineView(record?.snapshot, viewKey)
     const detailSnapshots = useMemo(() => {
         if (!evidence) return null

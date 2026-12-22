@@ -324,3 +324,31 @@ it('aggregateBarRows does not sum underscore-separated avg_days or conversion_ra
     expect(convRate.aggregated).toBe(false)
     expect(convRate.nonAdditiveNote).toBe(true)
 })
+
+it('clicking an aggregated bar passes every contributing source row to inspection', () => {
+    const card = {
+        kind: 'bar',
+        labelField: 'region',
+        valueField: 'deals',
+        aggregateSql: 'SELECT region, stage, COUNT(*) AS deals FROM t GROUP BY region, stage'
+    }
+    const rows = [
+        { region: 'West', stage: 'Won', deals: 2 },
+        { region: 'East', stage: 'Won', deals: 4 },
+        { region: 'West', stage: 'Open', deals: 3 }
+    ]
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    const inspect = jest.fn()
+    act(() => root.render(createElement(Chart, { card, rows, inspect })))
+    const west = [...container.querySelectorAll('button.df-bar-row')].find((b) => b.getAttribute('aria-label').startsWith('West'))
+    expect(west.getAttribute('aria-label')).toContain('5')
+    act(() => west.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    expect(inspect).toHaveBeenCalledWith({ index: 0, indexes: [0, 2], summed: true, value: 5 })
+    const east = [...container.querySelectorAll('button.df-bar-row')].find((b) => b.getAttribute('aria-label').startsWith('East'))
+    act(() => east.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    expect(inspect).toHaveBeenLastCalledWith(1)
+    act(() => root.unmount())
+    container.remove()
+})

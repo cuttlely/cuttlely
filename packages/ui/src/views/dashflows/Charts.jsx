@@ -133,6 +133,8 @@ export function aggregateBarRows(card, rows) {
             }
             const merged = { ...first.row, [card.valueField]: hasNumeric ? sum : null }
             Object.defineProperty(merged, '__sourceIndex', { value: first.index, enumerable: false })
+            Object.defineProperty(merged, '__sourceIndexes', { value: items.map((item) => item.index), enumerable: false })
+            Object.defineProperty(merged, '__aggregatedSum', { value: true, enumerable: false })
             aggregatedRows.push(merged)
         }
         return { rows: aggregatedRows, aggregated: true, nonAdditiveNote: false }
@@ -145,6 +147,7 @@ export function aggregateBarRows(card, rows) {
         const deduped = [...groups.values()].map((items) => {
             const merged = { ...items[0].row }
             Object.defineProperty(merged, '__sourceIndex', { value: items[0].index, enumerable: false })
+            Object.defineProperty(merged, '__sourceIndexes', { value: items.map((item) => item.index), enumerable: false })
             return merged
         })
         return { rows: deduped, aggregated: true, nonAdditiveNote: false }
@@ -367,7 +370,20 @@ export default function Chart({ card, rows, snapshot, inspect, tallTrend = false
                     <button
                         className='df-bar-row'
                         aria-label={`${label(row)}: ${barValue(row)} · View evidence`}
-                        onClick={() => inspect(typeof row.__sourceIndex === 'number' ? row.__sourceIndex : index)}
+                        onClick={() =>
+                            inspect(
+                                Array.isArray(row.__sourceIndexes) && row.__sourceIndexes.length > 1
+                                    ? {
+                                          index: row.__sourceIndex,
+                                          indexes: row.__sourceIndexes,
+                                          summed: row.__aggregatedSum === true,
+                                          value: row[card.valueField]
+                                      }
+                                    : typeof row.__sourceIndex === 'number'
+                                    ? row.__sourceIndex
+                                    : index
+                            )
+                        }
                     >
                         <span>{label(row)}</span>
                         <strong>{barValue(row)}</strong>
