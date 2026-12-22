@@ -138,6 +138,7 @@ const saveDraft = async (req: Request, res: Response, next: NextFunction) => {
             subscriptionId: req.user?.activeOrganizationSubscriptionId || '',
             caller: await harnessCallerFor(req),
             expectedDraftHash: req.body?.expectedDraftHash,
+            expectedLiveUpdatedDate: req.body?.expectedLiveUpdatedDate,
             overwriteDraftChanges: req.body?.overwriteDraftChanges,
             strictDraftHash: req.body?.strictDraftHash === true
         })

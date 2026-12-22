@@ -10,6 +10,9 @@ const saveDraft = (chatflowId, flowData, options = {}) => {
         const hash = options.expectedDraftHash
         if (typeof hash === 'string' || hash === null) body.expectedDraftHash = hash
     }
+    if (typeof options?.expectedLiveUpdatedDate === 'string' && options.expectedLiveUpdatedDate) {
+        body.expectedLiveUpdatedDate = options.expectedLiveUpdatedDate
+    }
     if (options && options.overwriteDraftChanges === true) body.overwriteDraftChanges = true
     if (options && options.strictDraftHash === true) body.strictDraftHash = true
     return client.put(path(chatflowId), body, { retry: false, authReplay: false })

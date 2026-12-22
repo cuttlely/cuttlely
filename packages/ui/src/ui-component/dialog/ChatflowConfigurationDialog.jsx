@@ -55,13 +55,6 @@ const CONFIGURATION_GROUPS = [
         label: 'General',
         sections: [
             {
-                label: 'Query Lab',
-                id: 'queryLab',
-                icon: IconDatabaseSearch,
-                description: 'Configure the isolated Query Lab experience for this Harness.',
-                beta: true
-            },
-            {
                 label: 'Publish instantly',
                 id: 'publishInstantly',
                 icon: IconBolt,
@@ -160,6 +153,13 @@ const CONFIGURATION_GROUPS = [
     {
         label: 'Advanced',
         sections: [
+            {
+                label: 'Query Lab',
+                id: 'queryLab',
+                icon: IconDatabaseSearch,
+                description: 'Configure the isolated Query Lab experience for this Harness.',
+                beta: true
+            },
             {
                 label: 'Analytics',
                 id: 'analyseChatflow',

@@ -47,6 +47,7 @@ import BuildLandingDialog from '@/ui-component/dialog/BuildLandingDialog'
 import etlApi from '@/api/etl'
 import flowDraftsApi from '@/api/flowDrafts'
 import { queryLabSettings, queryLabVisible } from '@/utils/queryLab'
+import QueryLabWorkbench from './queryLab/QueryLabWorkbench'
 
 // Hooks
 import useApi from '@/hooks/useApi'
@@ -797,6 +798,7 @@ const Canvas = () => {
                         rev: saveRev,
                         flowData: plan.draft.flowData,
                         liveFlowData: chatflow.flowData,
+                        expectedLiveUpdatedDate: chatflow.updatedDate,
                         name: chatflowName,
                         overwriteDraftChanges: saveOptions?.overwriteDraftChanges === true,
                         onAck: (status, details) => {
@@ -1720,26 +1722,20 @@ const Canvas = () => {
                                                 </Button>
                                             </Box>
                                         )}
-                                        {queryLabOn && queryLabMode === 'lab' && (
-                                            <Box
-                                                sx={{
-                                                    position: 'absolute',
-                                                    inset: 0,
-                                                    zIndex: 7,
-                                                    bgcolor: 'background.default',
-                                                    display: 'grid',
-                                                    placeItems: 'center',
-                                                    p: 4
+                                        {queryLabOn && queryLabMode === 'lab' && chatflow && (
+                                            <QueryLabWorkbench
+                                                nodes={nodes}
+                                                edges={edges}
+                                                chatflow={chatflow}
+                                                settings={queryLabSettings(chatflow.chatbotConfig)}
+                                                draftStatus={draftStatus}
+                                                editorRevision={canvas.editRev}
+                                                onApply={(graph) => {
+                                                    setNodes(graph.nodes || [])
+                                                    setEdges(graph.edges || [])
+                                                    setDirty()
                                                 }}
-                                            >
-                                                <Box sx={{ maxWidth: 560, textAlign: 'center' }}>
-                                                    <h2>Query Lab (Beta)</h2>
-                                                    <p>
-                                                        Catalog and specialist mapping controls arrive in the next Query Lab change. Use
-                                                        Advanced settings to test or change the model.
-                                                    </p>
-                                                </Box>
-                                            </Box>
+                                            />
                                         )}
                                         <ReactFlow
                                             nodes={nodes}

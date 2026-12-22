@@ -177,6 +177,7 @@ export interface DraftFlow {
     flowData: string
     workspaceId: string
     name?: string
+    updatedDate?: Date | string
 }
 
 export interface DraftInfo {
@@ -471,6 +472,9 @@ export interface SaveDraftContext {
     // The draft hash the canvas loaded. Null means it loaded with no draft. Leave it out when the caller
     // does not track the draft (an older client, an import, or an API save).
     expectedDraftHash?: unknown
+    // Managed Query Lab drafts also compare the Live row the editor loaded. This
+    // closes the no-draft window after another tab publishes and clears a draft.
+    expectedLiveUpdatedDate?: unknown
     // Only literal true replaces a draft someone else saved after this canvas opened.
     overwriteDraftChanges?: unknown
     // Verification checkpoints conflict when the stored draft is not the hash they last wrote,
@@ -497,6 +501,19 @@ function savedAtIso(value: Date | string | null): string | null {
     const date = value instanceof Date ? value : new Date(value)
     if (Number.isNaN(date.getTime())) return null
     return date.toISOString()
+}
+
+function assertManagedLiveRevisionToken(expected: unknown): asserts expected is string {
+    if (typeof expected !== 'string' || !expected || Number.isNaN(new Date(expected).getTime())) {
+        throw new AppError(StatusCodes.BAD_REQUEST, 'expectedLiveUpdatedDate is required for a managed Query Lab draft.')
+    }
+}
+
+export function assertManagedLiveRevision(current: Date | string, expected: unknown): void {
+    assertManagedLiveRevisionToken(expected)
+    if (new Date(current).toISOString() !== new Date(expected).toISOString()) {
+        throw new AppError(StatusCodes.CONFLICT, 'Live changed after this managed Query Lab editor loaded. Reload and try again.')
+    }
 }
 
 // Whether this save would replace a draft the caller has not seen.
@@ -569,6 +586,7 @@ export async function saveDraft(flow: DraftFlow, flowData: unknown, context: Sav
     }
     const managedSave = flow.type === 'HARNESS' && (hasManagedQueryLab(seen?.draftFlowData ?? flow.flowData) || hasManagedQueryLab(canvas))
     const saveContext = managedSave ? { ...context, strictDraftHash: true, overwriteDraftChanges: false } : context
+    if (managedSave) assertManagedLiveRevisionToken(saveContext.expectedLiveUpdatedDate)
     assertHarnessReferencesWellFormed(canvas)
     assertCallerMayUseHarnesses(context.caller, referencedHarnessNames(canvas))
     if (flow.type === 'HARNESS') {
@@ -597,6 +615,7 @@ export async function saveDraft(flow: DraftFlow, flowData: unknown, context: Sav
         if (!chat || (chat.type || 'CHATFLOW') !== (flow.type || 'CHATFLOW')) {
             throw new AppError(StatusCodes.CONFLICT, TYPE_CHANGED)
         }
+        if (managedSave) assertManagedLiveRevision(chat.updatedDate, saveContext.expectedLiveUpdatedDate)
         const stateRepo = manager.getRepository(FlowVersionState)
         const state = await stateRepo.findOneBy({ chatflowId: flow.id })
         // The chatflow row lock, or the SQLite per-flow queue, makes this read the one to compare.

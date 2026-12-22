@@ -429,7 +429,7 @@ describe('export of a node that is not installed', () => {
         expect(text).not.toContain('private-time')
         expect(text).not.toContain('snapshotOid')
         expect(text).not.toContain('fingerprint-1')
-        expect(out.nodes[0].data.queryLab.bindings[0].mode).toBe('manual')
+        expect(out.nodes[0].data.queryLab.bindings[0].mode).toBe('inherit')
         expect(out.nodes[1].data.queryLabManaged).toBeUndefined()
         expect(text).not.toContain('private-fingerprint')
     })

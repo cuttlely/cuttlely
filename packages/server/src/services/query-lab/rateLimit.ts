@@ -1,7 +1,7 @@
 import type { DataSource } from 'typeorm'
 import type { RequestHandler } from 'express'
 import { rateLimit } from 'express-rate-limit'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { claimHarnessRequest, type SharedRateKind } from '../harnesses/sharedRateLimit'
 import { harnessRateKey } from '../harnesses/apiAccess'
 import { QueryLabError } from './types'
@@ -91,8 +91,8 @@ type LeaseInput = {
 
 const localLeases = new Map<string, LeaseInput>()
 
-function lockKey(input: LeaseInput): number {
-    return createHash('sha256').update(`${input.workspaceId}:${input.kind}`).digest().readInt32BE(0)
+function lockNamespace(input: LeaseInput): string {
+    return `${input.workspaceId}:${input.kind}`
 }
 
 function busy(): never {
@@ -121,7 +121,9 @@ async function sharedAdmission(data: DataSource, input: LeaseInput) {
     try {
         await runner.connect()
         await runner.startTransaction()
-        await runner.query('SELECT pg_advisory_xact_lock($1)', [lockKey(input)])
+        // PostgreSQL derives the advisory-lock integer from non-secret workspace and
+        // operation identifiers. Actor and credential keys never become lock material.
+        await runner.query('SELECT pg_advisory_xact_lock(pg_catalog.hashtextextended($1, 0))', [lockNamespace(input)])
         await runner.query('DELETE FROM query_lab_lease WHERE "expiresAt" <= clock_timestamp()')
         const [counts] = await runner.query(
             `SELECT count(*)::integer AS workspace_count,

@@ -2860,8 +2860,18 @@
         },
         {
             "from": "packages/ui/src/ui-component/extended/QueryLabSettings.jsx",
+            "to": "packages/ui/src/api/nodes.js",
+            "reason": "Query Lab registered model and credential selection reuses Studio's node catalog and credential picker."
+        },
+        {
+            "from": "packages/ui/src/ui-component/extended/QueryLabSettings.jsx",
             "to": "packages/ui/src/store/actions.js",
             "reason": "Query Lab Studio settings API and visibility helpers belong to the Harness subsystem."
+        },
+        {
+            "from": "packages/ui/src/ui-component/extended/QueryLabSettings.jsx",
+            "to": "packages/ui/src/views/canvas/CredentialInputHandler.jsx",
+            "reason": "Query Lab registered model and credential selection reuses Studio's node catalog and credential picker."
         },
         {
             "from": "packages/ui/src/ui-component/extended/ShowToolEvents.jsx",
@@ -3957,6 +3967,11 @@
             "from": "packages/ui/src/views/canvas/index.jsx",
             "to": "packages/ui/src/views/canvas/CanvasLoadGuard.jsx",
             "reason": "Silent retry follow-up to #455: core resilience code and its tests call the inherited nodes API client and canvas store; the edges stay until those modules move to core."
+        },
+        {
+            "from": "packages/ui/src/views/canvas/index.jsx",
+            "to": "packages/ui/src/views/canvas/queryLab/QueryLabWorkbench",
+            "reason": "Query Lab workbench UI, settings and managed draft Live CAS edges for Beta PR 1."
         },
         {
             "from": "packages/ui/src/views/chatflows/APICodeDialog.jsx",

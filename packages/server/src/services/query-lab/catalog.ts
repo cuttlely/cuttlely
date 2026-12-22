@@ -35,6 +35,18 @@ const byKey = new Map<string, string>()
 let totalBytes = 0
 const importEsm = new Function('specifier', 'return import(specifier)') as <T>(specifier: string) => Promise<T>
 
+function stableStringify(value: any): string {
+    if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
+    if (value && typeof value === 'object') {
+        return `{${Object.keys(value)
+            .sort()
+            .filter((key) => value[key] !== undefined)
+            .map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`)
+            .join(',')}}`
+    }
+    return JSON.stringify(value == null ? null : value)
+}
+
 function harnessRuntimeFile(name: string): string {
     let dir = __dirname
     for (let i = 0; i < 9; i += 1) {
@@ -393,7 +405,8 @@ export async function validateQueryLabCatalogSelections(
             throw new QueryLabError(422, 'QL_RELATION_UNAVAILABLE', 'A selected relation is unavailable.')
         }
         change.credentialUpdatedDate = currentVersion
-        if (node?.data?.queryLabManaged?.credentialUpdatedDate !== currentVersion) {
+        const priorCredentialVersion = node?.data?.queryLabManaged?.credentialUpdatedDate
+        if (shouldInvalidatePinsForCredential(priorCredentialVersion, currentVersion)) {
             change.invalidatePinIds = (
                 Array.isArray(node?.data?.inputs?.pinnedQueries)
                     ? node.data.inputs.pinnedQueries
@@ -408,10 +421,25 @@ export async function validateQueryLabCatalogSelections(
                 .map((pin: any) => pin?.id)
                 .filter((id: unknown) => typeof id === 'string')
         }
+        change.materializedFingerprint = createHash('sha256')
+            .update(
+                stableStringify({
+                    version: 1,
+                    credentialId: node?.data?.credential || '',
+                    credentialUpdatedDate: currentVersion,
+                    analystRelations: change.after.relations,
+                    analystDenyAll: change.after.denyAll
+                })
+            )
+            .digest('hex')
         verified += change.after.relations.length
         touch(snapshot)
     }
     return verified
+}
+
+export function shouldInvalidatePinsForCredential(priorCredentialVersion: unknown, currentVersion: string): boolean {
+    return typeof priorCredentialVersion === 'string' && Boolean(priorCredentialVersion) && priorCredentialVersion !== currentVersion
 }
 
 export function resetQueryLabCatalogForTests(): void {

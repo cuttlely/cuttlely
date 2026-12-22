@@ -71,6 +71,21 @@ describe('Query Lab configuration', () => {
         expect(result.settings).toEqual({ version: 1, enabled: false, revision: 3, llm })
     })
 
+    it('refuses an incomplete enable without changing stored settings', async () => {
+        const before = JSON.stringify({ theme: 'dark', queryLab: { version: 1, enabled: false, revision: 4 } })
+        row.chatbotConfig = before
+        await expect(
+            updateQueryLabConfig(row.id, row.workspaceId, {
+                action: 'set',
+                enabled: true,
+                expectedConfigRevision: 4,
+                expectedChatflowUpdatedDate: row.updatedDate.toISOString()
+            })
+        ).rejects.toMatchObject({ statusCode: 422, code: 'QL_CONFIG_INCOMPLETE' })
+        expect(row.chatbotConfig).toBe(before)
+        expect(repo.save).not.toHaveBeenCalled()
+    })
+
     it('clears only the Query Lab member', async () => {
         row.chatbotConfig = JSON.stringify({ theme: 'dark', queryLab: { version: 1, enabled: false, revision: 1 } })
         const result = await updateQueryLabConfig(row.id, row.workspaceId, {

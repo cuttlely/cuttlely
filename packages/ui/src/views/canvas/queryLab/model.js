@@ -1,0 +1,148 @@
+const clone = (value) => JSON.parse(JSON.stringify(value))
+
+const list = (value) => {
+    if (Array.isArray(value)) return value
+    if (typeof value !== 'string' || !value.trim()) return []
+    try {
+        const parsed = JSON.parse(value)
+        return Array.isArray(parsed) ? parsed : []
+    } catch {
+        return value
+            .split(',')
+            .map((item) => item.trim())
+            .filter(Boolean)
+    }
+}
+
+export const queryLabInventory = (nodes = [], edges = []) => {
+    const byId = new Map(nodes.map((node) => [node.id, node]))
+    const connections = nodes.filter((node) => node?.data?.name === 'postgreSQLMCP')
+    const specialists = nodes.filter((node) => node?.data?.name === 'harnessSpecialist')
+    const pairs = edges
+        .map((edge) => ({ edge, connection: byId.get(edge.source), specialist: byId.get(edge.target) }))
+        .filter(
+            ({ connection, specialist }) => connection?.data?.name === 'postgreSQLMCP' && specialist?.data?.name === 'harnessSpecialist'
+        )
+    return { connections, specialists, pairs }
+}
+
+export const selectedRelationsFor = (specialist, node) => {
+    const binding = specialist?.data?.queryLab?.bindings?.find((item) => item?.postgresNodeId === node?.id)
+    if (binding) return new Set((binding.relations || []).map((relation) => relation?.name).filter(Boolean))
+    return new Set(list(node?.data?.inputs?.analystRelations).filter((name) => typeof name === 'string'))
+}
+
+export const toggleRelation = (selected, name, checked) => {
+    const next = new Set(selected)
+    if (checked) next.add(name)
+    else next.delete(name)
+    return next
+}
+
+const bindingId = (specialistId, nodeId) => `ql_${specialistId}_${nodeId}`.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 180)
+
+export const stageQueryLabBinding = ({ nodes, edges, specialistId, nodeId, relations, catalogFingerprint }) => {
+    const graph = clone({ nodes, edges })
+    const specialist = graph.nodes.find((node) => node.id === specialistId && node?.data?.name === 'harnessSpecialist')
+    const connection = graph.nodes.find((node) => node.id === nodeId && node?.data?.name === 'postgreSQLMCP')
+    const wired = graph.edges.some((edge) => edge.source === nodeId && edge.target === specialistId)
+    if (!specialist || !connection || !wired) throw new Error('Choose a directly connected specialist and PostgreSQL node.')
+    const queryLab = specialist.data.queryLab?.version === 1 ? clone(specialist.data.queryLab) : { version: 1, bindings: [] }
+    const existing = queryLab.bindings.find((binding) => binding?.postgresNodeId === nodeId)
+    const portable = relations.map(({ name, schema, relation, kind }) => ({ name, schema, relation, kind }))
+    const nextBinding = {
+        ...(existing || {}),
+        id: existing?.id || bindingId(specialistId, nodeId),
+        postgresNodeId: nodeId,
+        mode: 'inherit',
+        relations: portable,
+        provenance: portable.map((item) => ({ name: item.name, source: 'manual', catalogFingerprint }))
+    }
+    queryLab.bindings = [...queryLab.bindings.filter((binding) => binding?.postgresNodeId !== nodeId), nextBinding]
+    specialist.data.queryLab = queryLab
+    return graph
+}
+
+const rewriteIdentity = (value, sourceId, targetId) => {
+    if (Array.isArray(value)) return value.map((item) => rewriteIdentity(item, sourceId, targetId))
+    if (!value || typeof value !== 'object') return typeof value === 'string' ? value.split(sourceId).join(targetId) : value
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, rewriteIdentity(item, sourceId, targetId)]))
+}
+
+const invalidatePins = (value, ids = []) => {
+    const pins = list(value)
+    if (!ids.length || !pins.length) return value
+    const invalid = new Set(ids)
+    const next = pins.map((pin) => {
+        if (!pin || typeof pin !== 'object' || !invalid.has(pin.id)) return pin
+        const changed = { ...pin, needsRetest: true, retestReason: 'Relation scope changed' }
+        delete changed.testedStamp
+        delete changed.testedAt
+        delete changed.testedBy
+        return changed
+    })
+    return typeof value === 'string' ? JSON.stringify(next) : next
+}
+
+export const applyQueryLabPlan = (stagedGraph, plan) => {
+    if (plan?.blockers?.length) throw new Error('Resolve the preview blockers before applying this mapping.')
+    const graph = clone(stagedGraph)
+    const byId = new Map(graph.nodes.map((node) => [node.id, node]))
+    for (const split of plan?.splits || []) {
+        if (byId.has(split.newNodeId)) continue
+        const source = byId.get(split.sourceNodeId)
+        if (!source) throw new Error('The previewed PostgreSQL node is no longer available.')
+        const copied = clone(source)
+        copied.id = split.newNodeId
+        copied.data = {
+            ...copied.data,
+            id: split.newNodeId,
+            inputAnchors: rewriteIdentity(copied.data?.inputAnchors, split.sourceNodeId, split.newNodeId),
+            outputAnchors: rewriteIdentity(copied.data?.outputAnchors, split.sourceNodeId, split.newNodeId),
+            outputs: rewriteIdentity(copied.data?.outputs, split.sourceNodeId, split.newNodeId)
+        }
+        graph.nodes.push(copied)
+        byId.set(copied.id, copied)
+        const consumers = new Set(split.consumerSpecialistNodeIds || [])
+        graph.edges = graph.edges.map((edge) =>
+            edge.source === split.sourceNodeId && consumers.has(edge.target)
+                ? {
+                      ...edge,
+                      source: split.newNodeId,
+                      sourceHandle:
+                          typeof edge.sourceHandle === 'string'
+                              ? edge.sourceHandle.split(split.sourceNodeId).join(split.newNodeId)
+                              : edge.sourceHandle
+                  }
+                : edge
+        )
+        for (const specialistId of consumers) {
+            const specialist = byId.get(specialistId)
+            for (const binding of specialist?.data?.queryLab?.bindings || []) {
+                if (binding.postgresNodeId === split.sourceNodeId) binding.postgresNodeId = split.newNodeId
+            }
+        }
+    }
+    for (const change of plan?.changes || []) {
+        const node = byId.get(change.nodeId)
+        if (!node) throw new Error('The previewed PostgreSQL node is no longer available.')
+        node.data.inputs = { ...(node.data.inputs || {}), analystRelations: [...change.after.relations] }
+        if (change.after.denyAll) node.data.inputs.analystDenyAll = true
+        else delete node.data.inputs.analystDenyAll
+        node.data.inputs.pinnedQueries = invalidatePins(node.data.inputs.pinnedQueries, change.invalidatePinIds)
+        node.data.queryLabManaged = {
+            version: 1,
+            ownerBindings: clone(change.ownerBindings || []),
+            sourceNodeId: change.sourceNodeId || node.id,
+            materializedFingerprint: change.materializedFingerprint,
+            credentialUpdatedDate: change.credentialUpdatedDate
+        }
+    }
+    return graph
+}
+
+export const commitQueryLabPlan = (stagedGraph, plan, onApply) => {
+    const applied = applyQueryLabPlan(stagedGraph, plan)
+    onApply(applied)
+    return applied
+}

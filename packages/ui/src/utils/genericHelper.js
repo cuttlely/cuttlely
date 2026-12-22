@@ -368,10 +368,6 @@ export const generateExportFlowData = (flowData, knownNodeNames, credentials) =>
     // password, file, and folder inputs, and credential ids are still removed.
     const known = Array.isArray(knownNodeNames) && knownNodeNames.length ? new Set(knownNodeNames) : null
     const namedCredentials = Array.isArray(credentials) ? credentialById(credentials) : null
-    const managedPostgresIds = new Set(
-        nodes.filter((item) => item?.data?.name === 'postgreSQLMCP' && item?.data?.queryLabManaged?.version === 1).map((item) => item.id)
-    )
-
     for (let i = 0; i < nodes.length; i += 1) {
         const node = nodes[i]
         if (known && node?.data?.name && !known.has(node.data.name)) {
@@ -408,7 +404,7 @@ export const generateExportFlowData = (flowData, knownNodeNames, credentials) =>
                     ? node.data.queryLab.bindings.map((binding) => ({
                           id: binding.id,
                           postgresNodeId: binding.postgresNodeId,
-                          mode: managedPostgresIds.has(binding.postgresNodeId) ? 'manual' : binding.mode,
+                          mode: binding.mode === 'inherit' ? 'inherit' : 'manual',
                           relations: Array.isArray(binding.relations)
                               ? binding.relations.map(({ name, schema, relation, kind }) => ({ name, schema, relation, kind }))
                               : [],
