@@ -1,0 +1,18 @@
+WEBVTT
+
+1
+00:00:00.300 --> 00:00:05.796
+Query Lab scopes flow straight into Grasp Dashflows with zero duplicate configuration.
+
+2
+00:00:06.246 --> 00:00:14.622
+Because Query Lab writes standard analyst relations onto your PostgreSQL node, publishing makes that approved scope available to Grasp.
+
+3
+00:00:15.072 --> 00:00:24.072
+Open Grasp SQL datasets, choose your published harness, and test a read-only query with a limit above the returned rows against the allowed revenue view.
+
+4
+00:00:24.522 --> 00:00:31.938
+Save the dataset and bind it to a Dashflow card—every refresh stays pinned to the exact scope you approved in Query Lab.
+
