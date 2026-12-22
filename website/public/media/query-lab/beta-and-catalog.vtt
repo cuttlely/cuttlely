@@ -1,0 +1,22 @@
+WEBVTT
+
+1
+00:00:00.300 --> 00:00:06.420
+Query Lab Beta lets you inspect a live PostgreSQL catalog right inside Harness Studio.
+
+2
+00:00:06.870 --> 00:00:20.670
+Open Settings, choose Configuration, then Advanced and Query Lab. Turn on Enable Query Lab Beta, choose a saved model configuration, click Save and enable, and close the dialog with Escape or X.
+
+3
+00:00:21.120 --> 00:00:29.496
+Switch to Query Lab in the header to filter tables, partitioned tables, views, and materialized views by schema, kind, or keyword.
+
+4
+00:00:29.946 --> 00:00:38.946
+Select any relation to inspect columns, keys, comments, and approximate row counts from catalog metadata, without running table scans.
+
+5
+00:00:39.396 --> 00:00:46.164
+Turn Beta off anytime to hide the workbench while keeping your saved model settings and specialist scopes intact.
+

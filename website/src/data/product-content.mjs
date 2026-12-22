@@ -4,6 +4,44 @@ const guide = (title, slug, description) => ({ title, href: `/docs/how-to/${slug
 const feature = (title, text, href, status = 'Available today') => ({ title, text, href, status })
 
 export const demoLibrary = {
+    'query-lab-beta-catalog': {
+        title: 'Query Lab · Enable Beta and inspect a catalog',
+        file: '/media/query-lab/beta-and-catalog.mp4',
+        poster: '/media/query-lab/beta-and-catalog.webp',
+        captions: '/media/query-lab/beta-and-catalog.vtt',
+        duration: '0:47',
+        summary:
+            'Turn on Query Lab (Beta) in Harness Configuration, inspect live tables, views, and materialized views from catalog metadata, and toggle Beta off without losing saved scopes.',
+        guide: '/docs/how-to/query-lab/#configuring-query-lab-beta'
+    },
+    'query-lab-mapping-scope': {
+        title: 'Query Lab · Map relations and split scopes',
+        file: '/media/query-lab/mapping-and-scope.mp4',
+        poster: '/media/query-lab/mapping-and-scope.webp',
+        captions: '/media/query-lab/mapping-and-scope.vtt',
+        duration: '0:43',
+        summary:
+            'Assign per-specialist PostgreSQL scopes, preview Split by scope on a shared pin-free node, apply mapping changes, and save the harness.',
+        guide: '/docs/how-to/query-lab/#mapping-relations-per-specialist'
+    },
+    'query-lab-suggestions-qa': {
+        title: 'Query Lab · Bounded suggestions and scoped Q&A',
+        file: '/media/query-lab/suggestions-and-qa.mp4',
+        poster: '/media/query-lab/suggestions-and-qa.webp',
+        captions: '/media/query-lab/suggestions-and-qa.vtt',
+        duration: '0:45',
+        summary: 'Stage unchecked model relation proposals, verify in-scope answers on Draft and Live, and confirm out-of-scope refusals.',
+        guide: '/docs/how-to/query-lab/#requesting-bounded-model-suggestions'
+    },
+    'query-lab-dashflows': {
+        title: 'Query Lab · Published scopes in Dashflows',
+        file: '/media/query-lab/dashflows-from-scope.mp4',
+        poster: '/media/query-lab/dashflows-from-scope.webp',
+        captions: '/media/query-lab/dashflows-from-scope.vtt',
+        duration: '0:33',
+        summary: 'Reuse published Query Lab analyst relations in Grasp SQL datasets and Dashflows with zero duplicate configuration.',
+        guide: '/docs/how-to/query-lab/#using-mapped-scopes-with-pinned-queries-and-dashflows'
+    },
     'visual-canvas': {
         title: 'Grasp · The visual canvas',
         file: '/media/grasp/visual-canvas.mp4',
@@ -164,7 +202,17 @@ export const productContent = {
                 '/docs/how-to/share-and-embed/'
             )
         ],
-        demos: ['harnesses', 'build-with-ai', 'chatflows', 'agentflows', 'knowledge-pipelines', 'share-and-embed'],
+        demos: [
+            'harnesses',
+            'build-with-ai',
+            'query-lab-beta-catalog',
+            'query-lab-mapping-scope',
+            'query-lab-suggestions-qa',
+            'chatflows',
+            'agentflows',
+            'knowledge-pipelines',
+            'share-and-embed'
+        ],
         demoContext:
             'Watch STUDIO design capabilities in action: build a team, configure conversations and workflows, prepare knowledge, then share an application. Follow each companion guide for the current settings.',
         walkthrough: {
@@ -371,7 +419,7 @@ export const productContent = {
                 'Available by default'
             )
         ],
-        demos: ['visual-canvas', 'renewal-review', 'investigate', 'file-dashboard', 'prompt-dashboard'],
+        demos: ['visual-canvas', 'renewal-review', 'investigate', 'file-dashboard', 'prompt-dashboard', 'query-lab-dashflows'],
         demoContext: 'Follow a sales team from a renewal question to a call list, or use a spreadsheet to explore pipeline and churn.',
         walkthrough: {
             title: 'Find the renewals that need a call',
