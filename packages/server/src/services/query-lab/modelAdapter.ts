@@ -38,7 +38,15 @@ export function resolveModelContextTokens(provider: string, model: string): numb
 /**
  * Models known to fix/forbid non-default temperature values (§3.4).
  */
-const FIXED_TEMPERATURE_MODEL_RE = /^(o1|o3|o4|gpt-5|gpt-6)/i
+export const FIXED_TEMPERATURE_MODEL_RE = /^(o1|o3|o4|gpt-5|gpt-6)/i
+
+export function assertModelTemperatureCompatible(model: string, temperature: number, requestId?: string): void {
+    if (FIXED_TEMPERATURE_MODEL_RE.test((model || '').trim()) && temperature !== 0) {
+        throw new QueryLabError(422, 'QL_MODEL_UNSUPPORTED', 'The selected model uses a fixed temperature; set temperature to 0.', {
+            requestId
+        })
+    }
+}
 
 export interface ValidatedProviderContext {
     llm: QueryLabLlm

@@ -5,7 +5,7 @@ import { QueryLabError, QueryLabLlm, QueryLabSettingsV1 } from './types'
 import { assertExactRequest, parseSettings, validateConfigRequest, validateLlm } from './validation'
 import { contextFor } from '../harnesses'
 import { chatModelInvokeWithOptions } from '../builder/model'
-import { ALLOWED_CHAT_MODEL_PROVIDERS } from './modelAdapter'
+import { ALLOWED_CHAT_MODEL_PROVIDERS, assertModelTemperatureCompatible, FIXED_TEMPERATURE_MODEL_RE } from './modelAdapter'
 import { modelConfig } from '../dashflows/designerModel'
 
 function iso(value: Date | string): string {
@@ -26,6 +26,7 @@ async function checkedQueryLabModel(llm: QueryLabLlm, workspaceId: string): Prom
     if (!ALLOWED_CHAT_MODEL_PROVIDERS.has(llm.provider)) {
         throw new QueryLabError(422, 'QL_MODEL_UNSUPPORTED', 'This chat model provider is not supported for Query Lab.')
     }
+    assertModelTemperatureCompatible(llm.model, llm.temperature)
     try {
         const { checkedModel } = await import('../dashflows/proposal')
         return await checkedModel({ nodeName: llm.provider, modelName: llm.model, credential: llm.credentialId }, workspaceId)
@@ -102,7 +103,9 @@ export async function validateQueryLabModel(chatflowId: string, workspaceId: str
             {
                 name: configured.nodeName,
                 credential: configured.credential,
-                inputs: { ...configured.inputs, temperature: llm.temperature }
+                inputs: FIXED_TEMPERATURE_MODEL_RE.test(llm.model.trim())
+                    ? { ...configured.inputs }
+                    : { ...configured.inputs, temperature: llm.temperature }
             },
             componentNodes,
             flowOptions,

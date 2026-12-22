@@ -20,6 +20,8 @@ const SUPPORTED_QUERY_LAB_PROVIDERS = new Set([
     'chatGoogleGenerativeAI'
 ])
 
+const FIXED_TEMPERATURE_MODEL_RE = /^(o1|o3|o4|gpt-5|gpt-6)/i
+
 const modelField = (provider) =>
     (Array.isArray(provider?.inputs) ? provider.inputs : provider?.inputParams || []).find((input) => input?.name === 'modelName')
 
@@ -100,6 +102,8 @@ export default function QueryLabSettings({ dialogProps }) {
     }, [provider, input, credentialId])
 
     const llm = { provider: providerName, model: model.trim(), credentialId, temperature: Number(temperature) }
+    const fixedTemperatureModel = FIXED_TEMPERATURE_MODEL_RE.test(llm.model)
+    const temperatureValid = !fixedTemperatureModel || llm.temperature === 0
     const valid = Boolean(
         flow?.id &&
             provider &&
@@ -107,7 +111,8 @@ export default function QueryLabSettings({ dialogProps }) {
             llm.credentialId &&
             Number.isFinite(llm.temperature) &&
             llm.temperature >= 0 &&
-            llm.temperature <= 2
+            llm.temperature <= 2 &&
+            temperatureValid
     )
     const token = {
         expectedConfigRevision: saved?.revision || null,
@@ -185,7 +190,7 @@ export default function QueryLabSettings({ dialogProps }) {
                 <Box>
                     <Typography variant='subtitle2'>Enable Query Lab (Beta)</Typography>
                     <Typography variant='body2' color='text.secondary'>
-                        Choose relations for each specialist with live schema inspection. Assisted suggestions arrive in a later stage.
+                        Choose relations for each specialist with live schema inspection and optional model-assisted suggestions.
                     </Typography>
                 </Box>
             </Stack>

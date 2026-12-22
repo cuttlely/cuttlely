@@ -547,4 +547,47 @@ describe('Query Lab suggestions Express route & controller', () => {
             await srv.close()
         }
     })
+
+    test('emits organizationId on suggestion-requested, suggestion-completed, and suggestion-refused audit events', async () => {
+        const events: any[] = []
+        const okDeps = makeDeps()
+        okDeps.onAudit = async (ev) => {
+            events.push(ev)
+        }
+        const app = express()
+        app.use(express.json())
+        app.use((req: any, _res, next) => {
+            req.user = { id: 'user-1', activeWorkspaceId: 'ws-1', activeOrganizationId: 'org-1' }
+            next()
+        })
+        app.use('/api/v1/query-lab', createQueryLabSuggestionsRouter({ deps: okDeps, authMiddleware: [requireInteractiveQueryLabUser] }))
+        const srv = await startServer(app)
+        try {
+            const okRes = await fetch(`${srv.url}/api/v1/query-lab/flow-1/suggestions`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify(validPayload)
+            })
+            expect(okRes.status).toBe(200)
+            expect(events.map((e) => [e.action, e.organizationId])).toEqual([
+                ['suggestion-requested', 'org-1'],
+                ['suggestion-completed', 'org-1']
+            ])
+
+            events.length = 0
+            okDeps.loadCatalogSnapshot = async () => null
+            const failRes = await fetch(`${srv.url}/api/v1/query-lab/flow-1/suggestions`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify(validPayload)
+            })
+            expect(failRes.status).toBe(409)
+            expect(events.map((e) => [e.action, e.organizationId])).toEqual([
+                ['suggestion-requested', 'org-1'],
+                ['suggestion-refused', 'org-1']
+            ])
+        } finally {
+            await srv.close()
+        }
+    })
 })

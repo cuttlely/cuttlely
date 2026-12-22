@@ -177,4 +177,24 @@ describe('Query Lab configuration', () => {
             ).rejects.toMatchObject({ statusCode: 422, code: 'QL_MODEL_UNSUPPORTED' })
         }
     })
+
+    it('rejects non-zero temperature for fixed-temperature models in both config save and model test', async () => {
+        await expect(
+            updateQueryLabConfig(row.id, row.workspaceId, {
+                action: 'set',
+                enabled: true,
+                llm: { provider: 'chatOpenAI', model: 'gpt-5', credentialId: 'cred-1', temperature: 0.7 },
+                expectedConfigRevision: null,
+                expectedChatflowUpdatedDate: row.updatedDate.toISOString()
+            })
+        ).rejects.toMatchObject({ statusCode: 422, code: 'QL_MODEL_UNSUPPORTED' })
+
+        await expect(
+            validateQueryLabModel(row.id, row.workspaceId, {
+                llm: { provider: 'chatOpenAI', model: 'gpt-5', credentialId: 'cred-1', temperature: 0.7 },
+                expectedConfigRevision: null,
+                expectedChatflowUpdatedDate: row.updatedDate.toISOString()
+            })
+        ).rejects.toMatchObject({ statusCode: 422, code: 'QL_MODEL_UNSUPPORTED' })
+    })
 })
