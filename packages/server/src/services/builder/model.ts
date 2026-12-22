@@ -32,11 +32,9 @@ export const BOUNDED_CHAT_MODEL_CAPABILITIES: Readonly<Record<string, BoundedCha
     chatOpenAICustom: { maxOutputInputKey: 'maxTokens' },
     chatXAI: { maxOutputInputKey: 'maxTokens' },
     chatDeepseek: { maxOutputInputKey: 'maxTokens' },
-    chatPerplexity: { maxOutputInputKey: 'maxTokens' },
-    chatGroq: { maxOutputInputKey: 'maxTokens' },
+    groqChat: { maxOutputInputKey: 'maxTokens' },
     chatAnthropic: { maxOutputInputKey: 'maxTokensToSample' },
-    chatGoogleGenerativeAI: { maxOutputInputKey: 'maxOutputTokens' },
-    awsChatBedrock: { maxOutputInputKey: 'max_tokens_to_sample' }
+    chatGoogleGenerativeAI: { maxOutputInputKey: 'maxOutputTokens' }
 })
 
 export function disableModelRetries(model: unknown, seen: Set<unknown> = new Set()): void {

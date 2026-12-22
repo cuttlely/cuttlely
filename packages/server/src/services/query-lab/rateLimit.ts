@@ -95,10 +95,29 @@ type LeaseInput = {
     kind: 'catalog' | 'model'
     workspaceCap: number
     actorHarnessCap: number
+    processCap?: number
     credentialCap?: number
 }
 
 const localLeases = new Map<string, LeaseInput>()
+const processLeases = new Map<string, LeaseInput['kind']>()
+
+function acquireProcessSlot(kind: LeaseInput['kind'], processCap?: number): () => void {
+    if (processCap === undefined) return () => undefined
+    let active = 0
+    for (const k of processLeases.values()) {
+        if (k === kind) active += 1
+    }
+    if (active >= processCap) busy()
+    const id = randomUUID()
+    processLeases.set(id, kind)
+    let released = false
+    return () => {
+        if (released) return
+        released = true
+        processLeases.delete(id)
+    }
+}
 
 function lockNamespace(input: LeaseInput): string {
     return `${input.workspaceId}:${input.kind}`
@@ -182,20 +201,34 @@ export async function acquireQueryLabLease(
     data: DataSource,
     input: LeaseInput
 ): Promise<{ release: () => Promise<void>; isRenewalHealthy: () => boolean }> {
+    const releaseProcess = acquireProcessSlot(input.kind, input.processCap)
     const replicas = Math.max(1, Number.parseInt(process.env.CUTTLELY_API_KEY_INSTANCES || '1', 10) || 1)
     if (replicas === 1) {
-        const releaseLocal = localAdmission(input)
-        return {
-            release: async () => {
-                releaseLocal()
-            },
-            isRenewalHealthy: () => true
+        try {
+            const releaseLocal = localAdmission(input)
+            return {
+                release: async () => {
+                    releaseLocal()
+                    releaseProcess()
+                },
+                isRenewalHealthy: () => true
+            }
+        } catch (error) {
+            releaseProcess()
+            throw error
         }
     }
     if (data.options.type !== 'postgres') {
+        releaseProcess()
         throw new QueryLabError(503, 'QL_ADMISSION_UNAVAILABLE', 'Query Lab shared admission is unavailable.', { retryable: true })
     }
-    const lease = await sharedAdmission(data, input)
+    let lease: Awaited<ReturnType<typeof sharedAdmission>>
+    try {
+        lease = await sharedAdmission(data, input)
+    } catch (error) {
+        releaseProcess()
+        throw error
+    }
     let renewalFailed = false
     const timer = setInterval(() => {
         void lease
@@ -212,6 +245,7 @@ export async function acquireQueryLabLease(
         isRenewalHealthy: () => !renewalFailed,
         release: async () => {
             clearInterval(timer)
+            releaseProcess()
             await lease.release().catch(() => undefined)
         }
     }

@@ -78,6 +78,7 @@ export function createProductionSuggestionDeps(): SuggestionDeps {
                         chatflowId,
                         kind: 'model',
                         workspaceCap: 4,
+                        processCap: 4,
                         actorHarnessCap: 1
                     })
                     return { release: lease.release }

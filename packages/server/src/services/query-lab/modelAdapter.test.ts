@@ -1,4 +1,7 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { BOUNDED_CHAT_MODEL_CAPABILITIES, chatModelInvokeWithOptions, disableModelRetries } from '../builder/model'
+import { acquireQueryLabLease } from './rateLimit'
 import { classifyModelError, invokeQueryLabModel, resolveModelContextTokens, validateQueryLabLlm } from './modelAdapter'
 import { QueryLabError } from './suggestionTypes'
 
@@ -142,7 +145,15 @@ describe('Query Lab modelAdapter & builder/model wrapper', () => {
     })
 
     test('rejects adapters without verified output-token bounds (chatTogetherAI, chatCohere, chatFireworks)', async () => {
-        for (const provider of ['chatTogetherAI', 'chatCohere', 'chatFireworks', 'chatMistralAI']) {
+        for (const provider of [
+            'chatTogetherAI',
+            'chatCohere',
+            'chatFireworks',
+            'chatMistralAI',
+            'chatGroq',
+            'awsChatBedrock',
+            'chatPerplexity'
+        ]) {
             await expect(
                 validateQueryLabLlm({ provider, model: 'test-model', credentialId: 'cred-1', temperature: 0 }, 'ws-1', {
                     getWorkspaceContext: async () => ({
@@ -166,7 +177,7 @@ describe('Query Lab modelAdapter & builder/model wrapper', () => {
 
     test('BOUNDED_CHAT_MODEL_CAPABILITIES maps provider-specific output-token keys accurately', () => {
         expect(BOUNDED_CHAT_MODEL_CAPABILITIES.chatAnthropic.maxOutputInputKey).toBe('maxTokensToSample')
-        expect(BOUNDED_CHAT_MODEL_CAPABILITIES.awsChatBedrock.maxOutputInputKey).toBe('max_tokens_to_sample')
+        expect(BOUNDED_CHAT_MODEL_CAPABILITIES.groqChat.maxOutputInputKey).toBe('maxTokens')
         expect(BOUNDED_CHAT_MODEL_CAPABILITIES.chatGoogleGenerativeAI.maxOutputInputKey).toBe('maxOutputTokens')
         expect(BOUNDED_CHAT_MODEL_CAPABILITIES.chatOpenAI.maxOutputInputKey).toBe('maxTokens')
     })
@@ -211,5 +222,61 @@ describe('Query Lab modelAdapter & builder/model wrapper', () => {
         expect(resolveModelContextTokens('chatOpenAI', 'gpt-4')).toBe(8192)
         expect(resolveModelContextTokens('chatAnthropic', 'claude-3-5-sonnet-latest')).toBe(200000)
         expect(resolveModelContextTokens('chatOpenAI', 'gpt-4o-mini')).toBe(128000)
+    })
+
+    test('every BOUNDED_CHAT_MODEL_CAPABILITIES entry matches an installed Chat Model node name, modelName input, and output-cap input key', () => {
+        const chatmodelsDir = path.resolve(__dirname, '../../../../components/nodes/chatmodels')
+        const nodeSources = new Map<string, string>()
+        const walk = (dir: string) => {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name)
+                if (entry.isDirectory()) walk(full)
+                else if (entry.isFile() && entry.name.endsWith('.ts')) {
+                    const src = fs.readFileSync(full, 'utf8')
+                    const m = src.match(/this\.name\s*=\s*['"]([^'"]+)['"]/)
+                    if (m) nodeSources.set(m[1], src)
+                }
+            }
+        }
+        walk(chatmodelsDir)
+        for (const [provider, cap] of Object.entries(BOUNDED_CHAT_MODEL_CAPABILITIES)) {
+            const src = nodeSources.get(provider)
+            expect(src).toBeDefined()
+            expect(src).toMatch(/name:\s*['"]modelName['"]/)
+            expect(src).toContain(cap.maxOutputInputKey)
+        }
+    })
+
+    test('acquireQueryLabLease enforces processCap: 4 across distinct workspaces in a single process', async () => {
+        const leases: Array<{ release: () => Promise<void> }> = []
+        const fakeDataSource = { options: { type: 'sqlite' } } as any
+        try {
+            for (let i = 1; i <= 4; i += 1) {
+                leases.push(
+                    await acquireQueryLabLease(fakeDataSource, {
+                        workspaceId: `ws-proc-${i}`,
+                        actorKey: `user:u-${i}`,
+                        chatflowId: `flow-${i}`,
+                        kind: 'model',
+                        workspaceCap: 4,
+                        processCap: 4,
+                        actorHarnessCap: 1
+                    })
+                )
+            }
+            await expect(
+                acquireQueryLabLease(fakeDataSource, {
+                    workspaceId: 'ws-proc-5',
+                    actorKey: 'user:u-5',
+                    chatflowId: 'flow-5',
+                    kind: 'model',
+                    workspaceCap: 4,
+                    processCap: 4,
+                    actorHarnessCap: 1
+                })
+            ).rejects.toMatchObject({ statusCode: 503, code: 'QL_BUSY' })
+        } finally {
+            await Promise.all(leases.map((l) => l.release()))
+        }
     })
 })

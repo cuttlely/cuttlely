@@ -15,11 +15,9 @@ const SUPPORTED_QUERY_LAB_PROVIDERS = new Set([
     'chatOpenAICustom',
     'chatXAI',
     'chatDeepseek',
-    'chatPerplexity',
-    'chatGroq',
+    'groqChat',
     'chatAnthropic',
-    'chatGoogleGenerativeAI',
-    'awsChatBedrock'
+    'chatGoogleGenerativeAI'
 ])
 
 const modelField = (provider) =>

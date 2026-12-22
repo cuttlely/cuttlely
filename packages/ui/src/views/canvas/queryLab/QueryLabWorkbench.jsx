@@ -94,6 +94,7 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
     useEffect(() => {
         suggestAbortRef.current?.abort()
         suggestAbortRef.current = null
+        setBusy((current) => (current === 'suggest' ? '' : current))
         setCatalog(null)
         setRelations([])
         setPreview(null)
@@ -111,6 +112,7 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
     useEffect(() => {
         suggestAbortRef.current?.abort()
         suggestAbortRef.current = null
+        setBusy((current) => (current === 'suggest' ? '' : current))
         setSuggestions(null)
     }, [catalog?.catalogId, catalog?.catalogFingerprint, settings?.revision, editorRevision])
 

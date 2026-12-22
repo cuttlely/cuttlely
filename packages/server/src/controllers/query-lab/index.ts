@@ -76,6 +76,7 @@ const testConfig = async (req: Request, res: Response, next: NextFunction) => {
             chatflowId: req.params.chatflowId,
             kind: 'model',
             workspaceCap: 4,
+            processCap: 4,
             actorHarnessCap: 1
         })
         try {
