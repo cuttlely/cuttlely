@@ -1944,6 +1944,7 @@ packages/ui/src/views/canvas/pinnedQueries/bulkTest.test.js
 packages/ui/src/views/canvas/pinnedQueries/model.js
 packages/ui/src/views/canvas/pinnedQueries/openPinBus.js
 packages/ui/src/views/canvas/pinnedQueries/pinnedQueries.test.js
+packages/ui/src/views/canvas/queryLabSaveLeave.test.js
 packages/ui/src/views/chatbot/index.jsx
 packages/ui/src/views/chatflows/APICodeDialog.jsx
 packages/ui/src/views/chatflows/EmbedChat.jsx

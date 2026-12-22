@@ -5484,6 +5484,10 @@
             "reason": "Pinned query test route, dialog and their tests"
         },
         {
+            "path": "packages/ui/src/views/canvas/queryLabSaveLeave.test.js",
+            "reason": "Test of the harness canvas Save and leave path for unsaved Query Lab selection edits; it renders the inherited canvas view."
+        },
+        {
             "path": "packages/ui/src/views/chatmessage/ChatPopUp.test.js",
             "reason": "regression test for the inherited chat popup's Start a new session"
         },
