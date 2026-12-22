@@ -33,7 +33,7 @@ Until both conditions are met, the **Canvas | Query Lab** switch does not appear
 
 ### Turning Beta off and back on
 
-Turning **Enable Query Lab (Beta)** off hides the workbench immediately while keeping your saved model configuration and specialist relation scopes intact. Turning the toggle back on restores the **Canvas | Query Lab** switch without remapping your specialists. Selecting **Clear saved model settings** removes the Query Lab configuration block from the harness without deleting shared credentials or altering saved relation scopes.
+Turning **Enable Query Lab (Beta)** off hides the workbench immediately while keeping your saved model configuration and specialist relation scopes intact. Turning **Enable Query Lab (Beta)** back on and then selecting **Save and enable** restores the **Canvas | Query Lab** switch without remapping your specialists. Selecting **Clear saved model settings** removes the Query Lab configuration block from the harness without deleting shared credentials or altering saved relation scopes.
 
 ## Inspecting a live catalog
 
