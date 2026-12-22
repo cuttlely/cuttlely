@@ -9,6 +9,25 @@ import { SET_CHATFLOW } from '@/store/actions'
 import { credentialNamesOf } from '@/utils/yourKey'
 import { queryLabSettings } from '@/utils/queryLab'
 
+const SUPPORTED_QUERY_LAB_PROVIDERS = new Set([
+    'chatOpenAI',
+    'azureChatOpenAI',
+    'chatOpenAICustom',
+    'chatXAI',
+    'chatDeepseek',
+    'groqChat',
+    'chatAnthropic',
+    'chatGoogleGenerativeAI'
+])
+
+const FIXED_TEMPERATURE_PATTERNS = [
+    /^(o1|o3|o4|gpt-5|gpt-6)/i,
+    /opus-4-[7-9](?:\b|-)/i,
+    /(?:opus|sonnet|haiku)-(?:[5-9]|[1-9]\d)(?!\d)/i,
+    /(?:fable|mythos)-\d/i
+]
+const isFixedTemperatureModel = (value) => FIXED_TEMPERATURE_PATTERNS.some((pattern) => pattern.test(String(value || '').trim()))
+
 const modelField = (provider) =>
     (Array.isArray(provider?.inputs) ? provider.inputs : provider?.inputParams || []).find((input) => input?.name === 'modelName')
 
@@ -51,7 +70,11 @@ export default function QueryLabSettings({ dialogProps }) {
                 if (!current) return
                 setProviders(
                     (Array.isArray(data) ? data : []).filter(
-                        (item) => modelField(item) && credentialNamesOf(item).length && !/deprecat/i.test(String(item?.badge || ''))
+                        (item) =>
+                            SUPPORTED_QUERY_LAB_PROVIDERS.has(item?.name) &&
+                            modelField(item) &&
+                            credentialNamesOf(item).length &&
+                            !/deprecat/i.test(String(item?.badge || ''))
                     )
                 )
             })
@@ -85,6 +108,8 @@ export default function QueryLabSettings({ dialogProps }) {
     }, [provider, input, credentialId])
 
     const llm = { provider: providerName, model: model.trim(), credentialId, temperature: Number(temperature) }
+    const fixedTemperatureModel = isFixedTemperatureModel(llm.model)
+    const temperatureValid = !fixedTemperatureModel || llm.temperature === 0
     const valid = Boolean(
         flow?.id &&
             provider &&
@@ -92,7 +117,8 @@ export default function QueryLabSettings({ dialogProps }) {
             llm.credentialId &&
             Number.isFinite(llm.temperature) &&
             llm.temperature >= 0 &&
-            llm.temperature <= 2
+            llm.temperature <= 2 &&
+            temperatureValid
     )
     const token = {
         expectedConfigRevision: saved?.revision || null,
@@ -170,7 +196,7 @@ export default function QueryLabSettings({ dialogProps }) {
                 <Box>
                     <Typography variant='subtitle2'>Enable Query Lab (Beta)</Typography>
                     <Typography variant='body2' color='text.secondary'>
-                        Choose relations for each specialist with live schema inspection. Assisted suggestions arrive in a later stage.
+                        Choose relations for each specialist with live schema inspection and optional model-assisted suggestions.
                     </Typography>
                 </Box>
             </Stack>
@@ -232,6 +258,12 @@ export default function QueryLabSettings({ dialogProps }) {
                                 value={temperature}
                                 onChange={(event) => setTemperature(event.target.value)}
                                 size='small'
+                                error={!temperatureValid}
+                                helperText={
+                                    fixedTemperatureModel
+                                        ? 'This model uses a fixed temperature; set temperature to 0.'
+                                        : '0 to 2 (default 0 for deterministic suggestions).'
+                                }
                                 inputProps={{ min: 0, max: 2, step: 0.1 }}
                             />
                         </>
