@@ -1,5 +1,5 @@
 import { ChatMessage } from '../builder/core'
-import { chatModelInvokeWithOptions, ChatModelUsage } from '../builder/model'
+import { BOUNDED_CHAT_MODEL_CAPABILITIES, chatModelInvokeWithOptions, ChatModelUsage } from '../builder/model'
 import { PartDefinition } from '../builder/recipe'
 import { QueryLabError, QueryLabLlm, structurallyCompleteLlm } from './suggestionTypes'
 import { MAX_OUTPUT_TOKENS } from './promptDefense'
@@ -10,22 +10,30 @@ export const DEFAULT_MODEL_TIMEOUT_MS = 20_000
  * Phase 1 allowlisted registered Chat Models adapters (§3.4).
  * Never accepts a client-supplied filePath or arbitrary node names.
  */
-export const ALLOWED_CHAT_MODEL_PROVIDERS: ReadonlySet<string> = new Set([
-    'chatOpenAI',
-    'chatAnthropic',
-    'chatGoogleGenerativeAI',
-    'azureChatOpenAI',
-    'awsChatBedrock',
-    'chatGroq',
-    'chatMistralAI',
-    'chatCohere',
-    'chatXAI',
-    'chatOpenAICustom',
-    'chatTogetherAI',
-    'chatFireworks',
-    'chatDeepseek',
-    'chatPerplexity'
-])
+export const ALLOWED_CHAT_MODEL_PROVIDERS: ReadonlySet<string> = new Set(Object.keys(BOUNDED_CHAT_MODEL_CAPABILITIES))
+
+/**
+ * Conservative context-window lookup (in tokens) for selected chat models so prompt
+ * budgeting respects smaller-context models after reserving contract and output space.
+ */
+export function resolveModelContextTokens(provider: string, model: string): number {
+    const m = (model || '').trim().toLowerCase()
+    if (/^gpt-4(?:-\d{4})?$/.test(m)) return 8_192
+    if (/^gpt-4-32k/.test(m)) return 32_768
+    if (/^gpt-3\.5/.test(m)) return 16_385
+    if (/^(gpt-4o|gpt-4-turbo|gpt-4\.1|gpt-5|gpt-6|o1|o3|o4)/.test(m)) return 128_000
+    if (/claude-(3|4|sonnet-4|opus-4|haiku-4)/.test(m)) return 200_000
+    if (/gemini-(1\.5|2|2\.5)/.test(m)) return 128_000
+    if (/grok-(2|3|4)/.test(m)) return 128_000
+    if (/deepseek/.test(m)) return 64_000
+    if (/mistral|mixtral|codestral/.test(m)) return 32_768
+    if (/llama-3\.1|llama-3\.2|llama-3\.3|llama-4/.test(m)) return 128_000
+    if (/llama-3(?!\.)|llama3(?!\.)/.test(m)) return 8_192
+    if (/sonar/.test(m)) return 128_000
+    if (provider === 'chatAnthropic') return 200_000
+    if (provider === 'chatGoogleGenerativeAI') return 128_000
+    return 16_384
+}
 
 /**
  * Models known to fix/forbid non-default temperature values (§3.4).
@@ -234,7 +242,9 @@ export async function invokeQueryLabModel(input: {
             {
                 signal: input.signal,
                 timeoutMs: input.timeoutMs ?? DEFAULT_MODEL_TIMEOUT_MS,
-                maxOutputTokens: input.maxOutputTokens ?? MAX_OUTPUT_TOKENS
+                maxOutputTokens: input.maxOutputTokens ?? MAX_OUTPUT_TOKENS,
+                disableRetries: true,
+                requireBoundedCapability: true
             }
         )
     } catch (error) {

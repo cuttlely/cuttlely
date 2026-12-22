@@ -42,12 +42,13 @@ export function createQueryLabSuggestionsController(deps: SuggestionDeps, logger
                     : crypto.randomUUID()
 
             const abortController = new AbortController()
-            const onClose = () => {
+            const onDisconnect = () => {
                 if (!res.writableEnded) {
                     abortController.abort(new Error('client_disconnected'))
                 }
             }
-            req.on('close', onClose)
+            res.on('close', onDisconnect)
+            req.on('aborted', onDisconnect)
 
             try {
                 const actor = extractInteractiveActor(req, requestId)
@@ -79,7 +80,8 @@ export function createQueryLabSuggestionsController(deps: SuggestionDeps, logger
                 }
                 return res.status(qlError.statusCode).json(qlError.toFailure())
             } finally {
-                req.off('close', onClose)
+                res.off('close', onDisconnect)
+                req.off('aborted', onDisconnect)
             }
         }
     }

@@ -1,6 +1,9 @@
 import express from 'express'
 import http from 'http'
+import { EventEmitter } from 'node:events'
 import { createQueryLabSuggestionsRouter, requireInteractiveQueryLabUser } from './suggestions'
+import { createQueryLabSuggestionsController } from '../../controllers/query-lab/suggestions'
+import { queryLabRateLimit } from '../../services/query-lab/rateLimit'
 import { sanitizeLoggedObject, suppressLoggedRequestBody } from '../../utils/logger'
 import { InMemorySuggestionLimiter, StoredHarnessRecord, SuggestionDeps } from '../../services/query-lab/suggestions'
 
@@ -418,6 +421,128 @@ describe('Query Lab suggestions Express route & controller', () => {
             expect(res.status).toBe(400)
             const data = await res.json()
             expect(data.code).toBe('QL_BAD_REQUEST')
+        } finally {
+            await srv.close()
+        }
+    })
+
+    test('accepts realistic encoded qlc1_... catalog handles longer than 160 characters', async () => {
+        const longCatalogId =
+            'qlc1_' +
+            Buffer.from(
+                JSON.stringify({
+                    v: 1,
+                    id: '11111111-2222-4333-8444-555555555555',
+                    w: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+                    c: '99999999-8888-4777-8666-555555555555',
+                    u: '2026-12-22T07:00:00.000Z',
+                    s: ['public', 'analytics', 'reporting'],
+                    f: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+                    e: Date.now() + 30_000
+                }),
+                'utf8'
+            ).toString('base64url')
+        expect(longCatalogId.length).toBeGreaterThan(250)
+
+        const deps = makeDeps()
+        const baseLoader = deps.loadCatalogSnapshot
+        deps.loadCatalogSnapshot = async (input) => {
+            const snap = await baseLoader(input)
+            return snap ? { ...snap, catalogId: input.catalogId } : null
+        }
+
+        const app = express()
+        app.use(express.json())
+        app.use((req: any, _res, next) => {
+            req.user = { id: 'user-1', activeWorkspaceId: 'ws-1' }
+            next()
+        })
+        app.use('/api/v1/query-lab', createQueryLabSuggestionsRouter({ deps, authMiddleware: [requireInteractiveQueryLabUser] }))
+        const srv = await startServer(app)
+        try {
+            const res = await fetch(`${srv.url}/api/v1/query-lab/flow-1/suggestions`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ ...validPayload, catalogId: longCatalogId })
+            })
+            expect(res.status).toBe(200)
+            const body = await res.json()
+            expect(body.suggestions).toHaveLength(1)
+        } finally {
+            await srv.close()
+        }
+    })
+
+    test('controller ignores req close after body completion and aborts only on res close before writableEnded', async () => {
+        let capturedSignal: AbortSignal | undefined
+        let resolveModel!: (value: any) => void
+        const deps = makeDeps(
+            jest.fn(
+                async (_m, _n, _o, _msgs, invOpts) =>
+                    new Promise((resolve) => {
+                        capturedSignal = invOpts?.signal
+                        resolveModel = resolve
+                    })
+            )
+        )
+        const controller = createQueryLabSuggestionsController(deps)
+
+        const req: any = new EventEmitter()
+        req.headers = {}
+        req.params = { chatflowId: 'flow-1' }
+        req.body = validPayload
+        req.user = { id: 'user-1', activeWorkspaceId: 'ws-1' }
+
+        const res: any = new EventEmitter()
+        res.writableEnded = false
+        res.headers = {}
+        res.setHeader = (k: string, v: string) => {
+            res.headers[k] = v
+        }
+        res.status = () => res
+        res.json = (body: any) => {
+            res.writableEnded = true
+            res.body = body
+            return res
+        }
+
+        const pending = controller.suggest(req, res, jest.fn())
+        await new Promise((r) => setTimeout(r, 25))
+        expect(capturedSignal).toBeDefined()
+        expect(capturedSignal!.aborted).toBe(false)
+
+        req.emit('close')
+        expect(capturedSignal!.aborted).toBe(false)
+
+        res.emit('close')
+        expect(capturedSignal!.aborted).toBe(true)
+
+        resolveModel({ text: '{"suggestions":[],"starterQuestions":[]}', usage: { inputTokens: null, outputTokens: null } })
+        await pending
+        expect(res.listenerCount('close')).toBe(0)
+        expect(req.listenerCount('aborted')).toBe(0)
+    })
+
+    test('queryLabRateLimit shares one local ql_model budget across config/test and suggestions', async () => {
+        const limiterA = queryLabRateLimit('ql_model', 6)
+        const limiterB = queryLabRateLimit('ql_model', 6)
+        const app = express()
+        app.use((req: any, _res, next) => {
+            req.user = { id: 'shared-budget-user', activeWorkspaceId: 'ws-shared-budget' }
+            next()
+        })
+        app.post('/a', limiterA, (_req, res) => res.json({ ok: true }))
+        app.post('/b', limiterB, (_req, res) => res.json({ ok: true }))
+        const srv = await startServer(app)
+        try {
+            for (let i = 0; i < 3; i += 1) {
+                const rA = await fetch(`${srv.url}/a`, { method: 'POST' })
+                expect(rA.status).toBe(200)
+                const rB = await fetch(`${srv.url}/b`, { method: 'POST' })
+                expect(rB.status).toBe(200)
+            }
+            const r7 = await fetch(`${srv.url}/b`, { method: 'POST' })
+            expect(r7.status).toBe(429)
         } finally {
             await srv.close()
         }

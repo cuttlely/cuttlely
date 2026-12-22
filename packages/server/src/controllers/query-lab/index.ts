@@ -11,6 +11,8 @@ import { queryLabAuditDetail } from '../../services/query-lab/audit'
 import { hasAnyPermission } from '../../identity/rbac'
 import { updatePermissionFor } from '../../services/pinned-queries/sql'
 import { QueryLabError } from '../../services/query-lab/types'
+import { acquireQueryLabLease } from '../../services/query-lab/rateLimit'
+import { getRunningExpressApp } from '../../utils/getRunningExpressApp'
 
 function workspace(req: Request): string {
     if (!req.user?.id || req.user?.apiKeyId) throw new AppError(403, 'Sign in to use Query Lab.')
@@ -67,7 +69,20 @@ const saveConfig = async (req: Request, res: Response, next: NextFunction) => {
 const testConfig = async (req: Request, res: Response, next: NextFunction) => {
     try {
         await harness(req)
-        res.json(await validateQueryLabModel(req.params.chatflowId, workspace(req), req.body))
+        const workspaceId = workspace(req)
+        const lease = await acquireQueryLabLease(getRunningExpressApp().AppDataSource, {
+            workspaceId,
+            actorKey: harnessRateKey(req),
+            chatflowId: req.params.chatflowId,
+            kind: 'model',
+            workspaceCap: 4,
+            actorHarnessCap: 1
+        })
+        try {
+            res.json(await validateQueryLabModel(req.params.chatflowId, workspaceId, req.body))
+        } finally {
+            await lease.release()
+        }
     } catch (error) {
         next(error)
     }

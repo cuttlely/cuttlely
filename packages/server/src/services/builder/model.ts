@@ -13,10 +13,77 @@ const replyText = (content: unknown): string => {
     return ''
 }
 
+export type ChatModelOutputCapKey = 'maxTokens' | 'maxTokensToSample' | 'maxOutputTokens' | 'max_tokens_to_sample'
+
+export interface BoundedChatModelCapability {
+    maxOutputInputKey: ChatModelOutputCapKey
+}
+
+/**
+ * Verified registered Chat Model adapters whose node init() enforces an output-token cap
+ * and whose LangChain/provider clients support single-attempt retry suppression.
+ * Adapters whose init() ignores output-token inputs (e.g. chatTogetherAI, chatCohere,
+ * chatFireworks) are intentionally excluded until their adapters enforce bounds.
+ */
+export const BOUNDED_CHAT_MODEL_CAPABILITIES: Readonly<Record<string, BoundedChatModelCapability>> = Object.freeze({
+    chatOpenAI: { maxOutputInputKey: 'maxTokens' },
+    azureChatOpenAI: { maxOutputInputKey: 'maxTokens' },
+    chatOpenAICustom: { maxOutputInputKey: 'maxTokens' },
+    chatXAI: { maxOutputInputKey: 'maxTokens' },
+    chatDeepseek: { maxOutputInputKey: 'maxTokens' },
+    chatPerplexity: { maxOutputInputKey: 'maxTokens' },
+    chatGroq: { maxOutputInputKey: 'maxTokens' },
+    chatAnthropic: { maxOutputInputKey: 'maxTokensToSample' },
+    chatGoogleGenerativeAI: { maxOutputInputKey: 'maxOutputTokens' },
+    chatMistralAI: { maxOutputInputKey: 'maxOutputTokens' },
+    awsChatBedrock: { maxOutputInputKey: 'max_tokens_to_sample' }
+})
+
+export function disableModelRetries(model: unknown, seen: Set<unknown> = new Set()): void {
+    if (!model || typeof model !== 'object' || seen.has(model)) return
+    seen.add(model)
+    const obj = model as Record<string, any>
+
+    if ('maxRetries' in obj) {
+        obj.maxRetries = 0
+    }
+    if (obj.caller && typeof obj.caller === 'object') {
+        const CallerCtor = obj.caller.constructor
+        if (typeof CallerCtor === 'function' && CallerCtor !== Object) {
+            try {
+                obj.caller = new CallerCtor({ maxRetries: 0 })
+            } catch {
+                obj.caller.maxRetries = 0
+            }
+        } else {
+            obj.caller.maxRetries = 0
+        }
+    }
+    if (obj.clientConfig && typeof obj.clientConfig === 'object') {
+        obj.clientConfig = { ...obj.clientConfig, maxRetries: 0 }
+    }
+    if (obj.clientOptions && typeof obj.clientOptions === 'object') {
+        obj.clientOptions = { ...obj.clientOptions, maxRetries: 0 }
+    }
+    if (obj.client && typeof obj.client === 'object') {
+        if ('maxRetries' in obj.client) obj.client.maxRetries = 0
+        if (obj.client.config && typeof obj.client.config === 'object' && 'maxAttempts' in obj.client.config) {
+            obj.client.config.maxAttempts = () => Promise.resolve(1)
+        }
+    }
+    for (const sub of ['completions', 'responses']) {
+        if (obj[sub] && typeof obj[sub] === 'object') {
+            disableModelRetries(obj[sub], seen)
+        }
+    }
+}
+
 export interface ChatModelInvokeOptions {
     signal?: AbortSignal
     timeoutMs?: number
     maxOutputTokens?: number
+    disableRetries?: boolean
+    requireBoundedCapability?: boolean
 }
 
 export interface ChatModelUsage {
@@ -62,7 +129,7 @@ export async function chatModelAsk(
 
 /**
  * Additive invocation wrapper for callers that need AbortSignal propagation,
- * bounded timeout/output tokens, and honest measured usage metadata.
+ * bounded timeout/output tokens, single-attempt retry suppression, and honest measured usage metadata.
  * Leaves chatModelAsk's existing signature and defaults unchanged.
  */
 export async function chatModelInvokeWithOptions(
@@ -75,16 +142,28 @@ export async function chatModelInvokeWithOptions(
     const component = componentNodes[chatModel.name]
     if (!component || component.category !== 'Chat Models') throw new Error(`"${chatModel.name}" is not a chat model.`)
 
-    const inputs = { ...(chatModel.inputs || {}) }
+    const capability = BOUNDED_CHAT_MODEL_CAPABILITIES[chatModel.name]
+    if (invokeOptions.requireBoundedCapability && !capability) {
+        throw new Error(`"${chatModel.name}" does not have a verified bounded output-token capability mapping.`)
+    }
+
+    const inputs: Record<string, any> = { ...(chatModel.inputs || {}) }
     if (typeof invokeOptions.maxOutputTokens === 'number' && Number.isFinite(invokeOptions.maxOutputTokens)) {
         const cap = Math.max(1, Math.floor(invokeOptions.maxOutputTokens))
-        inputs.maxTokens = cap
-        inputs.maxOutputTokens = cap
+        if (capability) {
+            inputs[capability.maxOutputInputKey] = cap
+        } else {
+            inputs.maxTokens = cap
+            inputs.maxOutputTokens = cap
+        }
     }
 
     const nodeData = { ...chatModel, credential: modelCredential(chatModel), inputs }
     const nodeModule = await import(component.filePath as string)
     const model = await new nodeModule.nodeClass().init(nodeData, '', options)
+    if (invokeOptions.disableRetries !== false) {
+        disableModelRetries(model)
+    }
 
     const controller = new AbortController()
     const onExternalAbort = () => controller.abort(invokeOptions.signal?.reason ?? new Error('aborted'))

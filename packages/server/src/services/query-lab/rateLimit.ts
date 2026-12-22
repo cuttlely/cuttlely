@@ -16,19 +16,26 @@ function actorKey(req: any): string {
     return `${String(req.user?.activeWorkspaceId || 'none')}:${harnessRateKey(req)}`
 }
 
+const sharedLocalLimiters = new Map<string, RequestHandler>()
+
 export function queryLabRateLimit(
     kind: (typeof QUERY_LAB_RATE_KINDS)[number],
     max: number,
     keyFor: (req: any) => string = actorKey
 ): RequestHandler {
-    const local = rateLimit({
-        windowMs: 60_000,
-        max,
-        standardHeaders: true,
-        legacyHeaders: false,
-        keyGenerator: keyFor,
-        message: { statusCode: 429, success: false, code: 'QL_RATE_LIMIT', message: 'Query Lab request limit reached.' }
-    })
+    const shareKey = keyFor === actorKey ? `${kind}:${max}` : null
+    let local = shareKey ? sharedLocalLimiters.get(shareKey) : undefined
+    if (!local) {
+        local = rateLimit({
+            windowMs: 60_000,
+            max,
+            standardHeaders: true,
+            legacyHeaders: false,
+            keyGenerator: keyFor,
+            message: { statusCode: 429, success: false, code: 'QL_RATE_LIMIT', message: 'Query Lab request limit reached.' }
+        })
+        if (shareKey) sharedLocalLimiters.set(shareKey, local)
+    }
     return (req, res, next) => {
         const replicas = Math.max(1, Number.parseInt(process.env.CUTTLELY_API_KEY_INSTANCES || '1', 10) || 1)
         if (replicas === 1) return local(req, res, next)
@@ -72,6 +79,8 @@ const refreshBudget = queryLabRateLimit('ql_ref', 6, (req) => {
     const credential = typeof req.body?.credentialId === 'string' ? req.body.credentialId.slice(0, 128) : 'none'
     return `${actorKey(req)}:credential:${credential}`
 })
+
+export const queryLabModelRateLimit: RequestHandler = queryLabRateLimit('ql_model', 6)
 
 export const queryLabRefreshRateLimit: RequestHandler = (req, res, next) => {
     if (req.body?.refresh !== true) return next()

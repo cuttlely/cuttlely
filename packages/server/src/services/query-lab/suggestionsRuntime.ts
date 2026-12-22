@@ -74,7 +74,7 @@ export function createProductionSuggestionDeps(): SuggestionDeps {
                 try {
                     const lease = await acquireQueryLabLease(getRunningExpressApp().AppDataSource, {
                         workspaceId,
-                        actorKey,
+                        actorKey: actorKey.startsWith('user:') ? actorKey : `user:${actorKey}`,
                         chatflowId,
                         kind: 'model',
                         workspaceCap: 4,

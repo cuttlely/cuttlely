@@ -1,5 +1,5 @@
-import { chatModelInvokeWithOptions } from '../builder/model'
-import { classifyModelError, invokeQueryLabModel, validateQueryLabLlm } from './modelAdapter'
+import { BOUNDED_CHAT_MODEL_CAPABILITIES, chatModelInvokeWithOptions, disableModelRetries } from '../builder/model'
+import { classifyModelError, invokeQueryLabModel, resolveModelContextTokens, validateQueryLabLlm } from './modelAdapter'
 import { QueryLabError } from './suggestionTypes'
 
 describe('Query Lab modelAdapter & builder/model wrapper', () => {
@@ -139,5 +139,78 @@ describe('Query Lab modelAdapter & builder/model wrapper', () => {
         await expect(
             chatModelInvokeWithOptions({ name: 'notAModel', inputs: {} }, {}, {}, [{ role: 'user', content: 'hi' }])
         ).rejects.toThrow('"notAModel" is not a chat model.')
+    })
+
+    test('rejects adapters without verified output-token bounds (chatTogetherAI, chatCohere, chatFireworks)', async () => {
+        for (const provider of ['chatTogetherAI', 'chatCohere', 'chatFireworks']) {
+            await expect(
+                validateQueryLabLlm({ provider, model: 'test-model', credentialId: 'cred-1', temperature: 0 }, 'ws-1', {
+                    getWorkspaceContext: async () => ({
+                        componentNodes: {
+                            [provider]: {
+                                name: provider,
+                                category: 'Chat Models',
+                                filePath: '/fake/model.js',
+                                credential: { credentialNames: ['testApi'] },
+                                inputs: []
+                            } as any
+                        },
+                        flowOptions: {}
+                    }),
+                    assertCredentialInWorkspace: async () => {},
+                    getWorkspaceCredentials: async () => [{ id: 'cred-1', credentialName: 'testApi' }]
+                })
+            ).rejects.toMatchObject({ statusCode: 422, code: 'QL_MODEL_UNSUPPORTED' })
+        }
+    })
+
+    test('BOUNDED_CHAT_MODEL_CAPABILITIES maps provider-specific output-token keys accurately', () => {
+        expect(BOUNDED_CHAT_MODEL_CAPABILITIES.chatAnthropic.maxOutputInputKey).toBe('maxTokensToSample')
+        expect(BOUNDED_CHAT_MODEL_CAPABILITIES.awsChatBedrock.maxOutputInputKey).toBe('max_tokens_to_sample')
+        expect(BOUNDED_CHAT_MODEL_CAPABILITIES.chatGoogleGenerativeAI.maxOutputInputKey).toBe('maxOutputTokens')
+        expect(BOUNDED_CHAT_MODEL_CAPABILITIES.chatMistralAI.maxOutputInputKey).toBe('maxOutputTokens')
+        expect(BOUNDED_CHAT_MODEL_CAPABILITIES.chatOpenAI.maxOutputInputKey).toBe('maxTokens')
+    })
+
+    test('disableModelRetries zeros LangChain caller, sub-model callers, and SDK client retry settings', async () => {
+        class FakeCaller {
+            maxRetries: number
+            constructor(opts: { maxRetries: number }) {
+                this.maxRetries = opts.maxRetries
+            }
+        }
+        const fakeModel: any = {
+            maxRetries: 6,
+            caller: new FakeCaller({ maxRetries: 6 }),
+            clientConfig: { apiKey: 'zz-synthetic-key', maxRetries: 2 },
+            clientOptions: { maxRetries: 2 },
+            client: {
+                maxRetries: 2,
+                config: { maxAttempts: () => Promise.resolve(3) }
+            },
+            completions: {
+                caller: new FakeCaller({ maxRetries: 6 }),
+                clientConfig: { maxRetries: 2 }
+            },
+            responses: {
+                caller: new FakeCaller({ maxRetries: 6 })
+            }
+        }
+        disableModelRetries(fakeModel)
+        expect(fakeModel.maxRetries).toBe(0)
+        expect(fakeModel.caller.maxRetries).toBe(0)
+        expect(fakeModel.clientConfig.maxRetries).toBe(0)
+        expect(fakeModel.clientOptions.maxRetries).toBe(0)
+        expect(fakeModel.client.maxRetries).toBe(0)
+        expect(await fakeModel.client.config.maxAttempts()).toBe(1)
+        expect(fakeModel.completions.caller.maxRetries).toBe(0)
+        expect(fakeModel.completions.clientConfig.maxRetries).toBe(0)
+        expect(fakeModel.responses.caller.maxRetries).toBe(0)
+    })
+
+    test('resolveModelContextTokens respects smaller-context models and larger-context models', () => {
+        expect(resolveModelContextTokens('chatOpenAI', 'gpt-4')).toBe(8192)
+        expect(resolveModelContextTokens('chatAnthropic', 'claude-3-5-sonnet-latest')).toBe(200000)
+        expect(resolveModelContextTokens('chatOpenAI', 'gpt-4o-mini')).toBe(128000)
     })
 })

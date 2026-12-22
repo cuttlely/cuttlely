@@ -293,6 +293,8 @@ const SUGGESTION_REQUEST_KEYS = new Set([
 const CANVAS_KEYS = new Set(['flowData', 'base', 'editorRevision'])
 const GRAPH_BASE_KEYS = new Set(['expectedDraftHash', 'expectedLiveUpdatedDate'])
 
+export const MAX_CATALOG_ID_BYTES = 4096
+
 const isNonEmptyBoundedString = (v: unknown, maxLen: number): v is string =>
     typeof v === 'string' && v.trim().length > 0 && v.length <= maxLen
 
@@ -328,7 +330,12 @@ export function validateSuggestionRequest(body: unknown, requestId?: string): Su
     if (!isNonEmptyBoundedString(raw.nodeId, 160)) fieldErrors.push({ path: 'nodeId', code: 'invalid_value' })
     if (!isNonEmptyBoundedString(raw.credentialId, 160)) fieldErrors.push({ path: 'credentialId', code: 'invalid_value' })
     if (!isNonEmptyBoundedString(raw.specialistNodeId, 160)) fieldErrors.push({ path: 'specialistNodeId', code: 'invalid_value' })
-    if (!isNonEmptyBoundedString(raw.catalogId, 160)) fieldErrors.push({ path: 'catalogId', code: 'invalid_value' })
+    if (
+        typeof raw.catalogId !== 'string' ||
+        raw.catalogId.trim().length === 0 ||
+        Buffer.byteLength(raw.catalogId, 'utf8') > MAX_CATALOG_ID_BYTES
+    )
+        fieldErrors.push({ path: 'catalogId', code: 'invalid_value' })
     if (typeof raw.configRevision !== 'number' || !Number.isInteger(raw.configRevision) || raw.configRevision < 1) {
         fieldErrors.push({ path: 'configRevision', code: 'invalid_value' })
     }

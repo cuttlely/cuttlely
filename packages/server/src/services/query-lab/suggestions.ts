@@ -10,7 +10,13 @@ import {
     validateSuggestionRequest
 } from './suggestionTypes'
 import { buildSuggestionPrompt, parseAndValidateSuggestionOutput } from './promptDefense'
-import { DEFAULT_MODEL_TIMEOUT_MS, invokeQueryLabModel, ModelAdapterDeps, validateQueryLabLlm } from './modelAdapter'
+import {
+    DEFAULT_MODEL_TIMEOUT_MS,
+    invokeQueryLabModel,
+    ModelAdapterDeps,
+    resolveModelContextTokens,
+    validateQueryLabLlm
+} from './modelAdapter'
 
 export interface SuggestionActor {
     userId: string
@@ -413,7 +419,7 @@ export async function suggestQueryLabRelations(input: {
             relations: catalog.relations,
             totalRelations: catalog.totalRelations,
             selectedRelationNames: graphCtx.selectedRelationNames,
-            modelContextTokens: input.deps.modelContextTokens
+            modelContextTokens: input.deps.modelContextTokens ?? resolveModelContextTokens(settings.llm.provider, settings.llm.model)
         })
 
         // Step 7: Bounded single invocation with 20s deadline and AbortSignal (zero retries).

@@ -30,12 +30,13 @@ export const WARNING_NO_VALID_SUGGESTIONS = 'No suggested relations matched the 
 export const WARNING_REJECTED_ITEMS = 'Some model suggestions were discarded because they did not match verified catalog metadata.'
 
 /**
- * Conservative UTF-8 byte upper-bound token estimator (~3 bytes/token).
- * Used when the provider does not expose a native token counter; always reported as estimatedInputTokens.
+ * Conservative UTF-8 byte upper-bound token estimator (2 bytes/token).
+ * Stays at or above BPE token counts even on punctuation-dense JSON catalogs when
+ * no native provider token counter is used; always reported as estimatedInputTokens.
  */
 export function estimateTokensUtf8(text: string): number {
     if (!text) return 0
-    return Math.ceil(Buffer.byteLength(text, 'utf8') / 3)
+    return Math.ceil(Buffer.byteLength(text, 'utf8') / 2)
 }
 
 /**
