@@ -492,3 +492,7 @@ Use `/api/v1/ping/live` for liveness and `/api/v1/ping` for readiness. A success
 ## Runtime warm-up
 
 In Cuttlely 2.0.0 and later, Chromata runs inside the application and workers. Earlier releases offered warm-up controls for their separate agent process. Use the [1.8.0 harness guide](https://github.com/cuttlely/cuttlely/blob/v1.8.0/docs/how-to/harnesses.md#runtime-warm-up) when maintaining that earlier release.
+
+## Scoping PostgreSQL relations with Query Lab (Beta)
+
+For harnesses with `PostgreSQL (MCP)` analyst nodes, you can opt into **Settings → Configuration → Advanced → Query Lab (Beta)** to inspect live tables, views, and materialized views and assign per-specialist relation scopes. See [Query Lab (Beta)](./query-lab.md).

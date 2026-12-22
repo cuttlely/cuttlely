@@ -194,3 +194,7 @@ For `month = 2026-01-01` and `n = 2` the rows are cedar tea 200.00, then linen t
 -   A parameter that chooses `LIMIT`, `OFFSET`, `ORDER BY`, a column, or a table.
 -   One shared `pinned_query` tool that takes a name. Each pin is its own tool.
 -   Blocking a call because the columns drifted. v1 warns in the result that the pin needs a re-test.
+
+## Related
+
+-   [Query Lab (Beta)](./query-lab.md) — opt-in schema browser and per-specialist relation scoping inside Harness Studio.

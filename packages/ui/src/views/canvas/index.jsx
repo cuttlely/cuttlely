@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useCallback, useContext } from 'react'
+import { useEffect, useMemo, useRef, useState, useCallback, useContext, lazy, Suspense } from 'react'
 import ReactFlow, { addEdge, Controls, Background, ReactFlowProvider, useNodesState, useEdgesState } from 'reactflow'
 import 'reactflow/dist/style.css'
 
@@ -24,6 +24,9 @@ import ButtonEdge from './ButtonEdge'
 import StickyNote from './StickyNote'
 import TidyLayoutButton from './TidyLayoutButton'
 import CanvasHeader from './CanvasHeader'
+import { parseQueryLabSettings, queryLabVisible } from './queryLab/model'
+
+const QueryLabWorkbench = lazy(() => import('./queryLab/QueryLabWorkbench'))
 import CanvasLoadGuard, { canvasLoadBlocked, canvasLoadRetryRequest, createdFlowRouteAction, flowLoadAction } from './CanvasLoadGuard'
 import AddNodes from './AddNodes'
 import NodeSidePanel from './NodeSidePanel'
@@ -148,6 +151,17 @@ const Canvas = () => {
     const { kind, id: chatflowId } = canvasAddress(pathname, document.location.pathname)
     const isAgentCanvas = kind === 'agentcanvas'
     const isHarnessCanvas = kind === 'harnesscanvas'
+    const queryLabSettings = useMemo(() => parseQueryLabSettings(chatflow?.chatbotConfig), [chatflow?.chatbotConfig])
+    const isQueryLabVisible = useMemo(
+        () => queryLabVisible(isHarnessCanvas ? 'HARNESS' : chatflow?.type, queryLabSettings),
+        [isHarnessCanvas, chatflow?.type, queryLabSettings]
+    )
+    const [studioMode, setStudioMode] = useState('canvas')
+    useEffect(() => {
+        if (!isQueryLabVisible && studioMode !== 'canvas') {
+            setStudioMode('canvas')
+        }
+    }, [isQueryLabVisible, studioMode])
     const isEtlCanvas = kind === 'etlcanvas'
     const isChatCanvas = !isAgentCanvas && !isHarnessCanvas && !isEtlCanvas
     const canvasTitle = isEtlCanvas ? 'Pipeline' : isHarnessCanvas ? 'Harness' : isAgentCanvas ? 'Agent' : 'Chatflow'
@@ -1633,6 +1647,9 @@ const Canvas = () => {
                                 }}
                                 isAgentCanvas={isAgentCanvas}
                                 isHarnessCanvas={isHarnessCanvas}
+                                studioMode={studioMode}
+                                onStudioModeChange={setStudioMode}
+                                queryLabVisible={isQueryLabVisible}
                                 isEtlCanvas={isEtlCanvas}
                                 draftStatus={draftStatus}
                                 onDraftStatus={setDraftStatus}
@@ -1669,7 +1686,33 @@ const Canvas = () => {
                     <Box sx={{ pt: { xs: '120px', md: '70px' }, height: 'calc(100dvh - var(--studio-header-height, 0px))', width: '100%' }}>
                         <ReactFlowProvider>
                             <CanvasPanelContext.Provider value={panelContext}>
-                                <div className='reactflow-parent-wrapper'>
+                                {isQueryLabVisible && studioMode === 'queryLab' && (
+                                    <Suspense fallback={<Box sx={{ p: 3 }}>Loading Query Lab…</Box>}>
+                                        <QueryLabWorkbench
+                                            chatflow={chatflow}
+                                            queryLabSettings={queryLabSettings}
+                                            nodes={nodes}
+                                            edges={edges}
+                                            draftStatus={draftStatus}
+                                            isDirty={isDirty}
+                                            saveBusy={draftSave.busy}
+                                            onApplyGraphUpdate={({ nodes: nextNodes, edges: nextEdges }) => {
+                                                setNodes(nextNodes)
+                                                setEdges(nextEdges)
+                                                setDirty()
+                                            }}
+                                            onSaveHarness={() => handleSaveFlow(chatflow?.name || 'untitled-harness')}
+                                            onConnectCredential={(pgNodeId) => {
+                                                setStudioMode('canvas')
+                                                setPanelNodeId(pgNodeId)
+                                            }}
+                                        />
+                                    </Suspense>
+                                )}
+                                <div
+                                    className='reactflow-parent-wrapper'
+                                    style={isQueryLabVisible && studioMode === 'queryLab' ? { display: 'none' } : undefined}
+                                >
                                     <div className='reactflow-wrapper' ref={reactFlowWrapper} style={{ position: 'relative' }}>
                                         <ReactFlow
                                             nodes={nodes}

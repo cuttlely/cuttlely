@@ -7,6 +7,44 @@ import NodeInputHandler from './NodeInputHandler'
 import { MODEL_NOTE, fieldHint, postgresGroups, setCount } from '@/utils/postgresPanel'
 import { MODE_TEXT, useAnalystMode } from '@/utils/analystStatus'
 
+const isQueryLabActive = (chatflow) => {
+    if (chatflow?.type !== 'HARNESS' || !chatflow?.chatbotConfig) return false
+    try {
+        const cfg = typeof chatflow.chatbotConfig === 'string' ? JSON.parse(chatflow.chatbotConfig) : chatflow.chatbotConfig
+        const ql = cfg?.queryLab
+        const llm = ql?.llm
+        return Boolean(
+            ql?.version === 1 &&
+                ql.enabled === true &&
+                typeof llm?.provider === 'string' &&
+                llm.provider.trim() &&
+                typeof llm?.model === 'string' &&
+                llm.model.trim() &&
+                typeof llm?.credentialId === 'string' &&
+                llm.credentialId.trim() &&
+                typeof llm?.temperature === 'number' &&
+                Number.isFinite(llm.temperature) &&
+                llm.temperature >= 0 &&
+                llm.temperature <= 2
+        )
+    } catch {
+        return false
+    }
+}
+
+const countAnalystRelations = (raw) => {
+    if (Array.isArray(raw)) return raw.filter((item) => String(item || '').trim()).length
+    if (typeof raw === 'string' && raw.trim()) {
+        try {
+            const parsed = JSON.parse(raw)
+            if (Array.isArray(parsed)) return parsed.filter((item) => String(item || '').trim()).length
+        } catch {
+            return raw.split(',').filter((part) => part.trim()).length
+        }
+    }
+    return 0
+}
+
 // The mode the server would use for this card, read from the server, never guessed from text.
 export const ModeBadge = ({ mode, loading, onRetry }) => {
     if (loading) {
@@ -93,13 +131,18 @@ GroupHeader.propTypes = {
 }
 
 // The Postgres (MCP) card's settings in plain-language groups. The fields are the node's own, saved as before.
-const PostgresPanelSections = ({ node, readOnly = false }) => {
+const PostgresPanelSections = ({ node, readOnly = false, onEditInQueryLab, onDetachManagedScope }) => {
     const data = node.data
     // A picked connection is written onto the node data in place, so redraw to re-read it for the badge.
     const [, redraw] = useState(0)
     const { mode, loading, retry } = useAnalystMode(data, true)
     // In sandbox mode the server keeps its own tables, so there is nothing to tick.
     const catalog = useSelector((state) => state.canvas.componentNodes)
+    const chatflow = useSelector((state) => state.canvas.chatflow)
+    const managedScope = data?.queryLabManaged?.version === 1 ? data.queryLabManaged : null
+    const qlEnabled = isQueryLabActive(chatflow)
+    const effectiveRelationCount = countAnalystRelations(data?.inputs?.analystRelations)
+    const isDenyAll = data?.inputs?.analystDenyAll === true
     const groups = postgresGroups(data, { catalog, hide: mode === 'sandbox' ? ['analystRelations'] : [] })
     const [open, setOpen] = useState(() => Object.fromEntries(groups.map((group) => [group.key, !group.collapsed])))
 
@@ -112,6 +155,43 @@ const PostgresPanelSections = ({ node, readOnly = false }) => {
                 <GroupHeader title={group.title} open={isOpen} onToggle={toggle} count={setCount(group, data.inputs)} id={id} />
                 <Box id={id} hidden={!isOpen}>
                     {group.key === 'source' && <ModeBadge mode={mode} loading={loading} onRetry={retry} />}
+                    {group.key === 'see' && managedScope && (
+                        <Alert
+                            severity='info'
+                            variant='outlined'
+                            data-testid='ql-managed-scope-banner'
+                            sx={{ mx: 2, mt: 1, py: 0.5 }}
+                            action={
+                                qlEnabled && onEditInQueryLab ? (
+                                    <Button
+                                        size='small'
+                                        color='inherit'
+                                        onClick={() => onEditInQueryLab(node.id)}
+                                        data-testid='ql-edit-in-query-lab-btn'
+                                        sx={{ textTransform: 'none', whiteSpace: 'nowrap' }}
+                                    >
+                                        Edit in Query Lab
+                                    </Button>
+                                ) : !qlEnabled && !readOnly && onDetachManagedScope ? (
+                                    <Button
+                                        size='small'
+                                        color='inherit'
+                                        onClick={() => onDetachManagedScope(node.id)}
+                                        data-testid='ql-detach-manual-btn'
+                                        sx={{ textTransform: 'none', whiteSpace: 'nowrap' }}
+                                    >
+                                        Detach to manual
+                                    </Button>
+                                ) : null
+                            }
+                        >
+                            <strong>{qlEnabled ? 'Inherited Query Lab scope' : 'Saved mapped scope'}</strong>
+                            {' · '}
+                            {isDenyAll
+                                ? 'Deny all (0 relations)'
+                                : `${effectiveRelationCount} ${effectiveRelationCount === 1 ? 'relation' : 'relations'}`}
+                        </Alert>
+                    )}
                     {group.key === 'see' && mode === 'sandbox' && (
                         <Typography variant='caption' color='text.secondary' sx={{ display: 'block', px: 2, pt: 1 }}>
                             Sandbox: the analyst keeps its own tables, so there are no tables to pick here.
@@ -148,6 +228,11 @@ const PostgresPanelSections = ({ node, readOnly = false }) => {
     })
 }
 
-PostgresPanelSections.propTypes = { node: PropTypes.object.isRequired, readOnly: PropTypes.bool }
+PostgresPanelSections.propTypes = {
+    node: PropTypes.object.isRequired,
+    readOnly: PropTypes.bool,
+    onEditInQueryLab: PropTypes.func,
+    onDetachManagedScope: PropTypes.func
+}
 
 export default PostgresPanelSections

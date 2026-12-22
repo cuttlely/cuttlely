@@ -398,6 +398,29 @@ export const generateExportFlowData = (flowData, knownNodeNames, credentials) =>
             selected: false
         }
         if (typeof node.data.nodePack === 'string' && node.data.nodePack) newNodeData.nodePack = node.data.nodePack
+        if (node.data.name === 'harnessSpecialist' && node.data.queryLab?.version === 1 && Array.isArray(node.data.queryLab.bindings)) {
+            const safeBindings = node.data.queryLab.bindings
+                .filter((b) => b && typeof b.postgresNodeId === 'string' && b.postgresNodeId)
+                .map((b) => ({
+                    id: String(b.id || ''),
+                    postgresNodeId: b.postgresNodeId,
+                    mode: b.mode === 'inherit' ? 'inherit' : 'manual',
+                    relations: Array.isArray(b.relations)
+                        ? b.relations
+                              .filter((r) => r && typeof r.name === 'string' && r.name)
+                              .map((r) => ({
+                                  name: r.name,
+                                  schema: String(r.schema || ''),
+                                  relation: String(r.relation || ''),
+                                  kind: r.kind === 'view' || r.kind === 'materialized_view' ? r.kind : 'table'
+                              }))
+                        : [],
+                    ...(typeof b.description === 'string' && b.description.trim()
+                        ? { description: b.description.trim().slice(0, 500) }
+                        : {})
+                }))
+            if (safeBindings.length > 0) newNodeData.queryLab = { version: 1, bindings: safeBindings }
+        }
 
         // Remove password, file & folder
         if (node.data.inputs && Object.keys(node.data.inputs).length) {

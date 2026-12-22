@@ -40,6 +40,7 @@ import { canvasNamePermission, canvasSaveButtonPermission, canvasUpdatePermissio
 import VersionHistoryDrawer from '@/views/canvas/VersionHistoryDrawer'
 import CanvasWorkspaceMenu from '@/views/workspace-ui/CanvasWorkspaceMenu'
 import PublishDialog from '@/views/canvas/PublishDialog'
+import QueryLabModeSwitch from './queryLab/QueryLabModeSwitch'
 
 // API
 import chatflowsApi from '@/api/chatflows'
@@ -155,6 +156,9 @@ const CanvasHeader = ({
     chatflow,
     isAgentCanvas,
     isHarnessCanvas,
+    studioMode = 'canvas',
+    onStudioModeChange,
+    queryLabVisible = false,
     isAgentflowV2,
     isEtlCanvas,
     handleSaveFlow,
@@ -817,6 +821,14 @@ const CanvasHeader = ({
                         )}
                     </Box>
                 </Stack>
+                {isHarnessCanvas && queryLabVisible && (
+                    <QueryLabModeSwitch
+                        visible={Boolean(isHarnessCanvas && queryLabVisible)}
+                        mode={studioMode}
+                        onChange={onStudioModeChange}
+                        disabled={saveQueueBusy}
+                    />
+                )}
                 <Box
                     sx={{
                         display: 'flex',
@@ -1154,6 +1166,9 @@ CanvasHeader.propTypes = {
     onApplyMigration: PropTypes.func,
     isAgentCanvas: PropTypes.bool,
     isHarnessCanvas: PropTypes.bool,
+    studioMode: PropTypes.oneOf(['canvas', 'queryLab']),
+    onStudioModeChange: PropTypes.func,
+    queryLabVisible: PropTypes.bool,
     isEtlCanvas: PropTypes.bool,
     isAgentflowV2: PropTypes.bool,
     draftStatus: PropTypes.object,

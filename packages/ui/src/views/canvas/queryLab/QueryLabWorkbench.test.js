@@ -1,0 +1,423 @@
+/**
+ * @jest-environment <rootDir>/src/__mocks__/jsdomCanvasEnvironment.js
+ */
+jest.mock('@/store/constant', () => ({ uiBaseURL: 'http://localhost', baseURL: 'http://localhost' }))
+jest.mock('@mui/material/useMediaQuery', () => () => false)
+jest.mock('@/api/queryLab', () => ({
+    __esModule: true,
+    default: {
+        fetchCatalog: jest.fn(),
+        fetchRelationDetail: jest.fn(),
+        requestSuggestions: jest.fn(),
+        previewSync: jest.fn(),
+        saveConfig: jest.fn(),
+        testConfig: jest.fn()
+    },
+    normalizeQueryLabError: (e) => ({
+        status: e?.response?.status ?? null,
+        code: e?.response?.data?.code || 'QL_REQUEST_FAILED',
+        message: e?.response?.data?.message || 'Request failed',
+        requestId: null,
+        retryable: false,
+        retryAfterSeconds: null,
+        fields: []
+    })
+}))
+
+import { createElement } from 'react'
+import { act } from 'react-dom/test-utils'
+import { createRoot } from 'react-dom/client'
+import { ThemeProvider, createTheme } from '@mui/material/styles'
+
+import queryLabApi from '@/api/queryLab'
+import QueryLabModeSwitch from './QueryLabModeSwitch'
+import QueryLabWorkbench from './QueryLabWorkbench'
+
+const theme = createTheme()
+
+const flush = () =>
+    act(async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+    })
+const byTestId = (rootEl, id) =>
+    Array.from(rootEl.querySelectorAll('[data-testid]')).find((el) => el.getAttribute('data-testid') === id) || null
+
+const sampleCatalog = {
+    catalogId: 'cat-1',
+    catalogFingerprint: 'fp-1',
+    fetchedAt: '2026-12-22T01:00:00Z',
+    expiresAt: '2026-12-22T01:15:00Z',
+    schemas: [{ name: 'analytics', relationCount: 3 }],
+    relations: [
+        {
+            name: '"analytics"."fact_orders"',
+            schema: 'analytics',
+            relation: 'fact_orders',
+            kind: 'table',
+            isPartition: false,
+            comment: 'Orders fact table',
+            commentTruncated: false,
+            estimatedRows: 12000,
+            estimateSource: 'pg_class.reltuples',
+            columnCount: 5
+        },
+        {
+            name: '"analytics"."mv_monthly_summary"',
+            schema: 'analytics',
+            relation: 'mv_monthly_summary',
+            kind: 'materialized_view',
+            isPartition: false,
+            comment: 'Monthly rollup materialized view',
+            commentTruncated: false,
+            estimatedRows: 48,
+            estimateSource: 'pg_class.reltuples',
+            columnCount: 4
+        },
+        {
+            name: '"analytics"."v_risk_events"',
+            schema: 'analytics',
+            relation: 'v_risk_events',
+            kind: 'view',
+            isPartition: false,
+            comment: 'Risk events view',
+            commentTruncated: false,
+            estimatedRows: null,
+            estimateSource: null,
+            columnCount: 3
+        }
+    ],
+    nextCursor: null,
+    complete: true
+}
+
+const makeNodesAndEdges = ({ shared = false, sharedPins = [], multiConn = false } = {}) => {
+    const pg1 = {
+        id: 'pg_1',
+        position: { x: 0, y: 0 },
+        data: {
+            id: 'pg_1',
+            name: 'postgreSQLMCP',
+            label: 'Analytics DB',
+            credential: 'cred-pg-1',
+            inputs: {
+                analystRelations: [],
+                ...(sharedPins.length ? { pinnedQueries: sharedPins } : {})
+            }
+        }
+    }
+    const pg2 = {
+        id: 'pg_2',
+        position: { x: 0, y: 120 },
+        data: {
+            id: 'pg_2',
+            name: 'postgreSQLMCP',
+            label: 'Archive DB',
+            credential: 'cred-pg-2',
+            inputs: { analystRelations: [] }
+        }
+    }
+    const sp1 = {
+        id: 'sp_1',
+        position: { x: 300, y: 0 },
+        data: {
+            id: 'sp_1',
+            name: 'harnessSpecialist',
+            label: 'Summary Metrics',
+            inputs: { specialistName: 'ZZ-TEST-summary-metrics', routingSummary: 'Monthly totals' }
+        }
+    }
+    const sp2 = {
+        id: 'sp_2',
+        position: { x: 300, y: 120 },
+        data: {
+            id: 'sp_2',
+            name: 'harnessSpecialist',
+            label: 'Detail Risk',
+            inputs: { specialistName: 'ZZ-TEST-detail-risk', routingSummary: 'Risk detail' }
+        }
+    }
+
+    if (multiConn) {
+        return {
+            nodes: [pg1, pg2, sp1],
+            edges: [
+                { id: 'e1', source: 'pg_1', target: 'sp_1' },
+                { id: 'e2', source: 'pg_2', target: 'sp_1' }
+            ]
+        }
+    }
+    if (shared) {
+        return {
+            nodes: [pg1, sp1, sp2],
+            edges: [
+                { id: 'e1', source: 'pg_1', target: 'sp_1' },
+                { id: 'e2', source: 'pg_1', target: 'sp_2' }
+            ]
+        }
+    }
+    return {
+        nodes: [pg1, sp1],
+        edges: [{ id: 'e1', source: 'pg_1', target: 'sp_1' }]
+    }
+}
+
+describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
+    let container
+    let root
+
+    beforeEach(() => {
+        jest.clearAllMocks()
+        container = document.createElement('div')
+        document.body.appendChild(container)
+        root = createRoot(container)
+        queryLabApi.fetchCatalog.mockResolvedValue({ data: sampleCatalog })
+        queryLabApi.fetchRelationDetail.mockResolvedValue({
+            data: {
+                catalogId: 'cat-1',
+                relation: sampleCatalog.relations[1],
+                columns: [
+                    { name: 'month_start', ordinal: 1, type: 'date', nullable: false, comment: 'Reporting month', commentTruncated: false }
+                ],
+                primaryKey: ['month_start'],
+                uniqueKeys: [],
+                foreignKeys: [],
+                nextColumnCursor: null
+            }
+        })
+        queryLabApi.requestSuggestions.mockResolvedValue({
+            data: {
+                suggestionId: 'sug-1',
+                catalogId: 'cat-1',
+                catalogFingerprint: 'fp-1',
+                configRevision: 1,
+                inputRevision: 'rev-1',
+                suggestions: [
+                    {
+                        relation: {
+                            name: '"analytics"."mv_monthly_summary"',
+                            schema: 'analytics',
+                            relation: 'mv_monthly_summary',
+                            kind: 'materialized_view'
+                        },
+                        rationale: 'Contains monthly aggregated totals.',
+                        confidence: 0.92,
+                        citations: [{ relation: '"analytics"."mv_monthly_summary"', columns: ['month_start'] }]
+                    }
+                ],
+                rejected: [],
+                starterQuestions: ['What were the monthly totals for Q4?'],
+                model: { provider: 'chatOpenAI', model: 'gpt-4o-mini' },
+                usage: { inputTokens: 120, outputTokens: 45, estimatedInputTokens: 115 },
+                catalogCoverage: { candidates: 3, total: 3, omitted: 0 },
+                warnings: []
+            }
+        })
+    })
+
+    afterEach(() => {
+        act(() => {
+            root.unmount()
+        })
+        container.remove()
+    })
+
+    test('QueryLabModeSwitch renders nothing when visible=false and shows Beta tab when visible=true', () => {
+        act(() => {
+            root.render(createElement(ThemeProvider, { theme }, createElement(QueryLabModeSwitch, { visible: false, mode: 'canvas' })))
+        })
+        expect(container.querySelector('[data-testid="query-lab-mode-switch"]')).toBeNull()
+
+        const onChange = jest.fn()
+        act(() => {
+            root.render(
+                createElement(ThemeProvider, { theme }, createElement(QueryLabModeSwitch, { visible: true, mode: 'canvas', onChange }))
+            )
+        })
+        const qlTab = container.querySelector('[data-testid="mode-tab-query-lab"]')
+        expect(qlTab).not.toBeNull()
+        expect(qlTab.textContent).toContain('Beta')
+        act(() => {
+            qlTab.click()
+        })
+        expect(onChange).toHaveBeenCalledWith('queryLab')
+    })
+
+    test('loads catalog, inspects materialized view columns, runs assistant suggestions, applies, and saves harness', async () => {
+        const { nodes, edges } = makeNodesAndEdges()
+        const onApplyGraphUpdate = jest.fn()
+        const onSaveHarness = jest.fn(() => Promise.resolve())
+
+        act(() => {
+            root.render(
+                createElement(
+                    ThemeProvider,
+                    { theme },
+                    createElement(QueryLabWorkbench, {
+                        chatflow: { id: 'cf-1', name: 'ZZ-TEST-harness', updatedDate: '2026-12-22T01:00:00Z' },
+                        queryLabSettings: {
+                            version: 1,
+                            enabled: true,
+                            revision: 1,
+                            llm: { provider: 'chatOpenAI', model: 'gpt-4o-mini', credentialId: 'cred-llm', temperature: 0 }
+                        },
+                        nodes,
+                        edges,
+                        credentialsById: { 'cred-pg-1': { name: 'Read-only Analytics' } },
+                        onApplyGraphUpdate,
+                        onSaveHarness
+                    })
+                )
+            )
+        })
+        await flush()
+
+        expect(container.querySelector('[data-testid="ql-workbench-beta-badge"]').textContent).toBe('Beta')
+        expect(container.textContent).toContain('ZZ-TEST-summary-metrics')
+        expect(container.textContent).toContain('"analytics"."mv_monthly_summary"')
+        expect(container.textContent).toContain('Materialized View')
+
+        // Click materialized view row to inspect columns
+        const mvRow = byTestId(container, 'ql-relation-row-"analytics"."mv_monthly_summary"')
+        act(() => {
+            mvRow.click()
+        })
+        await flush()
+        expect(queryLabApi.fetchRelationDetail).toHaveBeenCalled()
+        expect(container.querySelector('[data-testid="ql-relation-inspector"]').textContent).toContain('month_start')
+
+        // Request role suggestions -> proposals start unchecked -> select & apply to local checkboxes
+        const roleBtn = container.querySelector('[data-testid="ql-suggest-role-btn"]')
+        act(() => {
+            roleBtn.click()
+        })
+        await flush()
+        expect(queryLabApi.requestSuggestions).toHaveBeenCalled()
+        expect(onApplyGraphUpdate).not.toHaveBeenCalled()
+
+        const selectSuggested = container.querySelector('[data-testid="ql-select-suggested-btn"]')
+        act(() => {
+            selectSuggested.click()
+        })
+        const reviewBtn = container.querySelector('[data-testid="ql-apply-proposals-review-btn"]')
+        act(() => {
+            reviewBtn.click()
+        })
+        const confirmLocal = container.querySelector('[data-testid="ql-confirm-apply-proposals"]')
+        act(() => {
+            confirmLocal.click()
+        })
+
+        // Apply mapping changes -> updates graph & shows Applied changes need Save -> Save harness
+        const applyBtn = container.querySelector('[data-testid="ql-apply-mapping-changes"]')
+        expect(applyBtn.disabled).toBe(false)
+        act(() => {
+            applyBtn.click()
+        })
+        expect(onApplyGraphUpdate).toHaveBeenCalledTimes(1)
+        expect(container.querySelector('[data-testid="ql-applied-needs-save"]')).not.toBeNull()
+
+        const saveBtn = container.querySelector('[data-testid="ql-save-harness"]')
+        await act(async () => {
+            saveBtn.click()
+        })
+        expect(onSaveHarness).toHaveBeenCalledTimes(1)
+    })
+
+    test('surfaces 409 SHARED_NODE_HAS_PINS refusal and disables Apply on shared node with pins', async () => {
+        const { nodes, edges } = makeNodesAndEdges({
+            shared: true,
+            sharedPins: [{ id: 'p1', name: 'monthly_total', sql: 'SELECT 1' }]
+        })
+        act(() => {
+            root.render(
+                createElement(
+                    ThemeProvider,
+                    { theme },
+                    createElement(QueryLabWorkbench, {
+                        chatflow: { id: 'cf-2', name: 'ZZ-TEST-shared-pins', updatedDate: '2026-12-22T01:00:00Z' },
+                        queryLabSettings: {
+                            version: 1,
+                            enabled: true,
+                            revision: 1,
+                            llm: { provider: 'chatOpenAI', model: 'gpt-4o-mini', credentialId: 'c1', temperature: 0 }
+                        },
+                        nodes,
+                        edges
+                    })
+                )
+            )
+        })
+        await flush()
+
+        // Check a relation on sp_1 while sp_2 stays unmanaged -> triggers SHARED_NODE_HAS_PINS
+        const cb = byTestId(container, 'ql-relation-checkbox-"analytics"."fact_orders"').querySelector('input')
+        act(() => {
+            cb.click()
+        })
+        expect(container.querySelector('[data-testid="ql-shared-node-has-pins-alert"]')).not.toBeNull()
+        expect(container.querySelector('[data-testid="ql-apply-mapping-changes"]').disabled).toBe(true)
+    })
+
+    test('surfaces Split by scope confirmation for pin-free shared node and blocks QL_MULTIPLE_POSTGRES_CONNECTIONS', async () => {
+        const { nodes, edges } = makeNodesAndEdges({ shared: true })
+        act(() => {
+            root.render(
+                createElement(
+                    ThemeProvider,
+                    { theme },
+                    createElement(QueryLabWorkbench, {
+                        chatflow: { id: 'cf-3', name: 'ZZ-TEST-split', updatedDate: '2026-12-22T01:00:00Z' },
+                        queryLabSettings: {
+                            version: 1,
+                            enabled: true,
+                            revision: 1,
+                            llm: { provider: 'chatOpenAI', model: 'gpt-4o-mini', credentialId: 'c1', temperature: 0 }
+                        },
+                        nodes,
+                        edges
+                    })
+                )
+            )
+        })
+        await flush()
+
+        const cb = byTestId(container, 'ql-relation-checkbox-"analytics"."fact_orders"').querySelector('input')
+        act(() => {
+            cb.click()
+        })
+        expect(container.querySelector('[data-testid="ql-split-by-scope-review"]')).not.toBeNull()
+        expect(container.querySelector('[data-testid="ql-apply-mapping-changes"]').disabled).toBe(true)
+
+        const confirmSplit = container.querySelector('[data-testid="ql-confirm-split-by-scope"] input')
+        act(() => {
+            confirmSplit.click()
+        })
+        expect(container.querySelector('[data-testid="ql-apply-mapping-changes"]').disabled).toBe(false)
+
+        // Now render multi-connection topology
+        const multi = makeNodesAndEdges({ multiConn: true })
+        act(() => {
+            root.render(
+                createElement(
+                    ThemeProvider,
+                    { theme },
+                    createElement(QueryLabWorkbench, {
+                        chatflow: { id: 'cf-4', name: 'ZZ-TEST-multi', updatedDate: '2026-12-22T01:00:00Z' },
+                        queryLabSettings: {
+                            version: 1,
+                            enabled: true,
+                            revision: 1,
+                            llm: { provider: 'chatOpenAI', model: 'gpt-4o-mini', credentialId: 'c1', temperature: 0 }
+                        },
+                        nodes: multi.nodes,
+                        edges: multi.edges
+                    })
+                )
+            )
+        })
+        await flush()
+        expect(container.querySelector('[data-testid="ql-multiple-connections-alert"]')).not.toBeNull()
+        expect(container.querySelector('[data-testid="ql-multi-conn-blocker-alert"]')).not.toBeNull()
+    })
+})

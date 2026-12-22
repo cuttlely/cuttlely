@@ -381,3 +381,7 @@ For a dashboard with cards, choose **Edit with AI**. Describe the change, for ex
 For manual design, choose **Scatter plot** and bind two numeric axes, or **Pipeline stages** with a stage label and a nonnegative measure in the desired source order. A pipeline displays observed values at each stage. For a median trend, choose a trend line, select **MEDIAN**, and group by a period column such as an ISO month. Each point uses the median of the non-null observations in its period. Hover or focus a chart mark for details and select it to open the evidence flyout.
 
 **Dashboard theme** in the canvas offers Light, Dark, High visibility and Office. Classic retains the original appearance. The dashboard saves the theme with its definition and includes it in its published snapshot.
+
+## Related
+
+-   [Query Lab (Beta)](./query-lab.md) — map per-specialist PostgreSQL tables, views, and materialized views in Harness Studio before testing and publishing sources for Dashflows.

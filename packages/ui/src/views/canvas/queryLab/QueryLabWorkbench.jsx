@@ -1,0 +1,252 @@
+import PropTypes from 'prop-types'
+import { useState } from 'react'
+import { Box, Button, Chip, Divider, Drawer, Stack, Typography, useMediaQuery } from '@mui/material'
+import { useTheme } from '@mui/material/styles'
+import ConnectionRail from './ConnectionRail'
+import RelationBrowser from './RelationBrowser'
+import RelationInspector from './RelationInspector'
+import SuggestionAssistant from './SuggestionAssistant'
+import SyncPreview from './SyncPreview'
+import useQueryLab from './useQueryLab'
+import { QUERY_LAB_BETA_LABEL, applyLocalScopePlan } from './model'
+
+const QueryLabWorkbench = ({
+    chatflow,
+    queryLabSettings,
+    nodes = [],
+    edges = [],
+    credentialsById = {},
+    draftStatus = null,
+    isDirty = false,
+    saveBusy = false,
+    pinJobRunning = false,
+    onApplyGraphUpdate,
+    onSaveHarness,
+    onConnectCredential
+}) => {
+    const theme = useTheme()
+    const isNarrow = useMediaQuery(theme.breakpoints.down('lg'))
+    const [assistantDrawerOpen, setAssistantDrawerOpen] = useState(false)
+
+    const ql = useQueryLab({
+        chatflowId: chatflow?.id,
+        configRevision: queryLabSettings?.revision ?? 1,
+        nodes,
+        edges,
+        draftStatus,
+        chatflowUpdatedDate: chatflow?.updatedDate || ''
+    })
+
+    const handleApplyPlan = (plan) => {
+        const updated = applyLocalScopePlan(nodes, edges, plan, ql.draftBindings)
+        onApplyGraphUpdate?.(updated)
+        ql.markAppliedCheckpoint()
+    }
+
+    const handleSave = async () => {
+        await onSaveHarness?.()
+        ql.markSaved()
+    }
+
+    const interactionBlocked = ql.activeSpecialist?.status === 'multiple-connections' || !ql.activeSpecialist || !ql.activePostgresNode
+
+    return (
+        <Box
+            data-testid='query-lab-workbench'
+            onKeyDown={(e) => {
+                // Suspend canvas keyboard/delete handlers while workbench has focus (§6.1).
+                e.stopPropagation()
+            }}
+            sx={{
+                display: 'flex',
+                flexDirection: 'column',
+                height: '100%',
+                width: '100%',
+                overflow: 'hidden',
+                bgcolor: 'background.default'
+            }}
+        >
+            {/* Workbench Header */}
+            <Box
+                sx={{
+                    px: 2,
+                    py: 1,
+                    borderBottom: '1px solid',
+                    borderColor: 'divider',
+                    bgcolor: 'background.paper'
+                }}
+            >
+                <Stack direction='row' alignItems='center' justifyContent='space-between' spacing={1} flexWrap='wrap' useFlexGap>
+                    <Stack direction='row' alignItems='center' spacing={1} flexWrap='wrap' useFlexGap>
+                        <Typography variant='h6' sx={{ fontWeight: 700, fontSize: '1rem' }}>
+                            Query Lab
+                        </Typography>
+                        <Chip
+                            label={QUERY_LAB_BETA_LABEL}
+                            size='small'
+                            variant='outlined'
+                            color='primary'
+                            data-testid='ql-workbench-beta-badge'
+                            sx={{ height: 20, fontWeight: 700 }}
+                        />
+                        {chatflow?.name && (
+                            <Typography variant='body2' color='text.secondary'>
+                                {chatflow.name}
+                            </Typography>
+                        )}
+                        <Chip
+                            size='small'
+                            variant='outlined'
+                            label={draftStatus?.draft ? 'Draft' : 'Live'}
+                            sx={{ height: 20, fontSize: '0.7rem' }}
+                        />
+                        {ql.appliedNeedsSave && (
+                            <Chip
+                                size='small'
+                                color='warning'
+                                label='Applied changes need Save'
+                                data-testid='ql-applied-needs-save'
+                                sx={{ height: 20, fontSize: '0.7rem', fontWeight: 600 }}
+                            />
+                        )}
+                    </Stack>
+
+                    {isNarrow && (
+                        <Button
+                            size='small'
+                            variant='outlined'
+                            onClick={() => setAssistantDrawerOpen(true)}
+                            data-testid='ql-open-assistant-drawer'
+                            sx={{ textTransform: 'none' }}
+                        >
+                            Suggestion assistant
+                        </Button>
+                    )}
+                </Stack>
+            </Box>
+
+            {/* Main 3-pane body */}
+            <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, flex: 1, minHeight: 0, overflow: 'hidden' }}>
+                <ConnectionRail
+                    postgresNodes={ql.postgresNodes}
+                    specialists={ql.specialists}
+                    credentialsById={credentialsById}
+                    selectedSpecialistId={ql.selectedSpecialistId}
+                    onSelectSpecialist={ql.setSelectedSpecialistId}
+                    selectedPostgresNodeId={ql.selectedPostgresNodeId}
+                    onSelectPostgresNode={ql.setSelectedPostgresNodeId}
+                    onRefreshCatalog={(nodeId) => ql.loadCatalog({ nodeId, refresh: true })}
+                    onConnectCredential={onConnectCredential}
+                    catalogLoading={ql.catalogLoading}
+                />
+
+                {/* Center browser + inspector */}
+                <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' }}>
+                    <RelationBrowser
+                        catalog={ql.activeCatalog}
+                        loading={ql.catalogLoading}
+                        error={ql.catalogError}
+                        selectedRelations={ql.selectedRelations}
+                        isUnrestrictedManual={Boolean(ql.activeSpecialist?.isUnrestrictedManual)}
+                        disabled={interactionBlocked}
+                        inspectedRelationName={ql.inspectedRelationName}
+                        onInspectRelation={ql.inspectRelation}
+                        onToggleRelation={ql.toggleRelation}
+                        onSelectRelations={ql.selectRelations}
+                        onClearRelations={ql.clearRelations}
+                        onClearAllDenyAll={ql.clearAllDenyAll}
+                        onRemoveUnavailable={ql.removeUnavailable}
+                        onLoadMore={
+                            ql.activeCatalog?.nextCursor
+                                ? () => ql.loadCatalog({ nodeId: ql.selectedPostgresNodeId, cursor: ql.activeCatalog.nextCursor })
+                                : undefined
+                        }
+                    />
+                    <Divider />
+                    <Box sx={{ maxHeight: 240, overflowY: 'auto', bgcolor: 'background.paper' }}>
+                        <RelationInspector
+                            relationName={ql.inspectedRelationName}
+                            detail={ql.inspectedDetail}
+                            loading={ql.detailLoading}
+                            error={ql.detailError}
+                            fetchedAt={ql.activeCatalog?.fetchedAt || null}
+                        />
+                    </Box>
+                </Box>
+
+                {/* Right assistant drawer (docked on lg+, collapsible Drawer on narrower viewports) */}
+                {!isNarrow ? (
+                    <SuggestionAssistant
+                        specialist={ql.activeSpecialist}
+                        postgresNode={ql.activePostgresNode}
+                        llmConfig={queryLabSettings?.llm || null}
+                        catalog={ql.activeCatalog}
+                        selectedRelations={ql.selectedRelations}
+                        suggestionResult={ql.suggestionResult}
+                        loading={ql.suggestionLoading}
+                        error={ql.suggestionError}
+                        stale={ql.suggestionStale}
+                        disabled={interactionBlocked}
+                        onRequestSuggestions={ql.requestSuggestions}
+                        onCancelSuggestions={ql.cancelSuggestions}
+                        onInspectRelation={ql.inspectRelation}
+                        onApplyProposals={ql.applyProposals}
+                    />
+                ) : (
+                    <Drawer anchor='right' open={assistantDrawerOpen} onClose={() => setAssistantDrawerOpen(false)}>
+                        <Box sx={{ width: 340, maxWidth: '90vw' }}>
+                            <SuggestionAssistant
+                                specialist={ql.activeSpecialist}
+                                postgresNode={ql.activePostgresNode}
+                                llmConfig={queryLabSettings?.llm || null}
+                                catalog={ql.activeCatalog}
+                                selectedRelations={ql.selectedRelations}
+                                suggestionResult={ql.suggestionResult}
+                                loading={ql.suggestionLoading}
+                                error={ql.suggestionError}
+                                stale={ql.suggestionStale}
+                                disabled={interactionBlocked}
+                                onRequestSuggestions={ql.requestSuggestions}
+                                onCancelSuggestions={ql.cancelSuggestions}
+                                onInspectRelation={ql.inspectRelation}
+                                onApplyProposals={ql.applyProposals}
+                            />
+                        </Box>
+                    </Drawer>
+                )}
+            </Box>
+
+            {/* Bottom Sync Preview */}
+            <SyncPreview
+                plan={ql.effectivePlan}
+                syncPreviewMeta={ql.syncPreviewMeta}
+                hasPendingSelectionEdits={ql.hasPendingSelectionEdits}
+                appliedNeedsSave={ql.appliedNeedsSave}
+                isDirty={isDirty}
+                saveBusy={saveBusy}
+                draftStatus={draftStatus}
+                pinJobRunning={pinJobRunning}
+                onApplyPlan={handleApplyPlan}
+                onDiscardSelectionEdits={ql.discardSelectionEdits}
+                onSaveHarness={handleSave}
+            />
+        </Box>
+    )
+}
+
+QueryLabWorkbench.propTypes = {
+    chatflow: PropTypes.object,
+    queryLabSettings: PropTypes.object,
+    nodes: PropTypes.array,
+    edges: PropTypes.array,
+    credentialsById: PropTypes.object,
+    draftStatus: PropTypes.object,
+    isDirty: PropTypes.bool,
+    saveBusy: PropTypes.bool,
+    pinJobRunning: PropTypes.bool,
+    onApplyGraphUpdate: PropTypes.func,
+    onSaveHarness: PropTypes.func,
+    onConnectCredential: PropTypes.func
+}
+
+export default QueryLabWorkbench

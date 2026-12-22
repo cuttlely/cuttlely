@@ -19,6 +19,7 @@ import {
     IconCode,
     IconServer,
     IconAdjustments,
+    IconDatabase,
     IconBolt,
     IconClipboardCheck,
     IconSparkles
@@ -31,6 +32,8 @@ import TextToSpeech from '@/ui-component/extended/TextToSpeech'
 import RateLimit from '@/ui-component/extended/RateLimit'
 import AllowedDomains from '@/ui-component/extended/AllowedDomains'
 import OverrideConfig from '@/ui-component/extended/OverrideConfig'
+import QueryLabSettings from '@/ui-component/extended/QueryLabSettings'
+import { getQueryLabStatus } from '@/views/canvas/queryLab/model'
 import ChatFeedback from '@/ui-component/extended/ChatFeedback'
 import EnhancedStatusMessages from '@/ui-component/extended/EnhancedStatusMessages'
 import ShowToolEvents from '@/ui-component/extended/ShowToolEvents'
@@ -166,6 +169,14 @@ const CONFIGURATION_GROUPS = [
                 id: 'overrideConfig',
                 icon: IconAdjustments,
                 description: 'Override flow configuration via API'
+            },
+            {
+                label: 'Query Lab',
+                badge: 'Beta',
+                id: 'queryLab',
+                icon: IconDatabase,
+                description: 'Opt-in schema browser and specialist relation scoping (Beta)',
+                harnessOnly: true
             }
         ]
     }
@@ -246,6 +257,8 @@ export function getSectionStatus(sectionId, chatflow) {
         }
         case 'overrideConfig':
             return apiConfig?.overrideConfig?.status === true
+        case 'queryLab':
+            return getQueryLabStatus(chatflow)
         default:
             return false
     }
@@ -281,6 +294,8 @@ const ChatflowConfigurationDialog = ({ show, isAgentCanvas, dialogProps, onCance
                     ])
                 )
                     return false
+                const effectiveFlowType = dialogProps?.chatflow?.type || chatflow?.type
+                if (section.harnessOnly && effectiveFlowType !== 'HARNESS') return false
                 return !isAgentCanvas || !section.hideInAgentFlow
             })
         })).filter((group) => group.sections.length > 0)
@@ -332,6 +347,8 @@ const ChatflowConfigurationDialog = ({ show, isAgentCanvas, dialogProps, onCance
                 return <McpServer {...props} />
             case 'overrideConfig':
                 return <OverrideConfig {...props} hideTitle />
+            case 'queryLab':
+                return <QueryLabSettings {...props} />
             default:
                 return null
         }
@@ -486,6 +503,7 @@ const ChatflowConfigurationDialog = ({ show, isAgentCanvas, dialogProps, onCance
                                                     }}
                                                 >
                                                     {section.label}
+                                                    {section.badge ? ` (${section.badge})` : ''}
                                                 </Typography>
 
                                                 {/* Status badge - only show when enabled */}
