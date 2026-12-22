@@ -1,3 +1,7 @@
+## Query Lab exit and Dashflow Back fixes (issue #830)
+
+A branch fixes issue #830 and is not merged yet. Leaving a harness canvas with unapplied Query Lab relation selections asks to save or discard them, and Save and leave saves the harness with the revision after the selection is applied before it leaves. The narrow suggestion assistant drawer gets its own close button. The Dashflow editor's Back to Dashflows link opens the dashboard list, and browser Back with unsaved Dashflow edits in the visual or advanced editor asks before leaving. Live verification is still pending.
+
 ## Query Lab Beta suggestion assistant
 
 Query Lab (Experimental Beta) now wires the bounded LLM table-suggestion service (`POST /api/v1/query-lab/:chatflowId/suggestions`) with registered chat-model capability validation, additive AbortSignal/deadline/usage invocation, deterministic candidate selection, prompt-injection boundaries, strict JSON/catalog citation validation, response-time permission/config/credential rechecks, shared model rate and lease limits, and an explicit Suggestion assistant panel in the workbench that stages proposals locally for Preview and Apply without writing graphs directly.

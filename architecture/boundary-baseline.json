@@ -3385,9 +3385,19 @@
             "reason": "Dashflows reads the public DASH_FLOWS config flag; public settings reuses dashFlowsEnabled."
         },
         {
+            "from": "packages/ui/src/views/dashflows/index.jsx",
+            "to": "packages/ui/src/utils/usePrompt.js",
+            "reason": "Dashflow editors ask before router navigation, such as browser Back, drops unsaved dashboard edits; the guard reuses the canvas navigation prompt module."
+        },
+        {
             "from": "packages/ui/src/views/dashflows/PublishedDashboards.jsx",
             "to": "packages/ui/src/api/client.js",
             "reason": "Grasp Dashflows integrates audited team routes, versioned SQL datasets, the existing harness model and the shared authenticated UI client."
+        },
+        {
+            "from": "packages/ui/src/views/dashflows/VisualStudio.jsx",
+            "to": "packages/ui/src/utils/usePrompt.js",
+            "reason": "Dashflow editors ask before router navigation, such as browser Back, drops unsaved dashboard edits; the guard reuses the canvas navigation prompt module."
         },
         {
             "from": "packages/ui/src/views/etl/index.jsx",
@@ -3999,6 +4009,11 @@
             "reason": "Unit tests and made-up fixtures for the inherited import and validation code"
         },
         {
+            "from": "packages/ui/src/utils/unsavedSelectionExit.test.js",
+            "to": "packages/ui/src/views/canvas/queryLab/UnsavedSelectionDialog.jsx",
+            "reason": "Canvas asks before leaving with unsaved Query Lab selection edits; the dialog belongs to the Query Lab workbench it guards."
+        },
+        {
             "from": "packages/ui/src/views/agentflowsv2/Canvas.jsx",
             "to": "packages/ui/src/views/canvas/CanvasLoadGuard.jsx",
             "reason": "Silent retry follow-up to #455: core resilience code and its tests call the inherited nodes API client and canvas store; the edges stay until those modules move to core."
@@ -4007,6 +4022,11 @@
             "from": "packages/ui/src/views/canvas/index.jsx",
             "to": "packages/ui/src/views/canvas/CanvasLoadGuard.jsx",
             "reason": "Silent retry follow-up to #455: core resilience code and its tests call the inherited nodes API client and canvas store; the edges stay until those modules move to core."
+        },
+        {
+            "from": "packages/ui/src/views/canvas/index.jsx",
+            "to": "packages/ui/src/views/canvas/queryLab/UnsavedSelectionDialog.jsx",
+            "reason": "Canvas asks before leaving with unsaved Query Lab selection edits; the dialog belongs to the Query Lab workbench it guards."
         },
         {
             "from": "packages/ui/src/views/chatflows/APICodeDialog.jsx",
@@ -5424,6 +5444,10 @@
             "reason": "Unit tests and made-up fixtures for the inherited import and validation code"
         },
         {
+            "path": "packages/ui/src/utils/unsavedSelectionExit.test.js",
+            "reason": "Canvas asks before leaving with unsaved Query Lab selection edits; the dialog belongs to the Query Lab workbench it guards."
+        },
+        {
             "path": "packages/ui/src/views/canvas/AddNodes.test.js",
             "reason": "Unit test for the accessible name of the Add Nodes search field in the inherited AddNodes component (#689)"
         },
@@ -5458,6 +5482,10 @@
         {
             "path": "packages/ui/src/views/canvas/pinnedQueries/PinnedQueriesView.jsx",
             "reason": "Pinned query test route, dialog and their tests"
+        },
+        {
+            "path": "packages/ui/src/views/canvas/queryLabSaveLeave.test.js",
+            "reason": "Test of the harness canvas Save and leave path for unsaved Query Lab selection edits; it renders the inherited canvas view."
         },
         {
             "path": "packages/ui/src/views/chatmessage/ChatPopUp.test.js",

@@ -33,6 +33,7 @@ import EvidencePanel from './EvidencePanel'
 import { filterCardSnapshot } from './cachedViews'
 import { chartLabels } from './GuidedCard'
 import useStudioDraft, { explain } from './useStudioDraft'
+import { RouterExitGuard } from '@/utils/usePrompt'
 import StudioLibrary, { componentFor } from './StudioLibrary'
 import StudioRailResize from './StudioRailResize'
 import {
@@ -147,7 +148,10 @@ export default function VisualStudio(props) {
     const displayOnly =
         (publicLink && (record?.publicMode === 'display' || !draft.harness)) ||
         (record?.publicMode === 'display' && published && !draft.harness)
-    const [panel, open] = useState('')
+    // Back to Dashflows links here with ?dashboards=1 so the page opens on the dashboard list (My dashboards).
+    const [panel, open] = useState(() =>
+        typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('dashboards') === '1' ? 'recent' : ''
+    )
     const [tab, show] = useState('Appearance')
     const [selected, select] = useState([])
     const [drag, setDrag] = useState({})
@@ -976,7 +980,7 @@ export default function VisualStudio(props) {
         >
             <div className='vs-top'>
                 {!publicLink && (
-                    <a aria-label='Back to Dashflows' href={record || published ? '/dashflows' : '/workspace/grasp'}>
+                    <a aria-label='Back to Dashflows' href={record || published ? '/dashflows?dashboards=1' : '/workspace/grasp'}>
                         <IconArrowLeft size={19} />
                     </a>
                 )}
@@ -2220,6 +2224,11 @@ export default function VisualStudio(props) {
                     />
                 )}
             </Drawer>
+            {/* Browser Back inside the app is a router navigation, which beforeunload does not see. */}
+            <RouterExitGuard
+                message='You have unsaved dashboard changes that are not saved yet. Leave without them?'
+                when={!published && !publicLink && dirty}
+            />
         </main>
     )
 }

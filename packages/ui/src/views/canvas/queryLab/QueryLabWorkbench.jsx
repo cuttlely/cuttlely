@@ -1,6 +1,7 @@
 import PropTypes from 'prop-types'
-import { useState } from 'react'
-import { Box, Button, Chip, Divider, Drawer, Stack, Typography, useMediaQuery } from '@mui/material'
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { Box, Button, Chip, Divider, Drawer, IconButton, Stack, Typography, useMediaQuery } from '@mui/material'
+import { IconX } from '@tabler/icons-react'
 import { useTheme } from '@mui/material/styles'
 import ConnectionRail from './ConnectionRail'
 import RelationBrowser from './RelationBrowser'
@@ -10,24 +11,28 @@ import SyncPreview from './SyncPreview'
 import useQueryLab from './useQueryLab'
 import { QUERY_LAB_BETA_LABEL, applyLocalScopePlan } from './model'
 
-const QueryLabWorkbench = ({
-    chatflow,
-    queryLabSettings,
-    nodes = [],
-    edges = [],
-    credentialsById = {},
-    draftStatus = null,
-    isDirty = false,
-    saveBusy = false,
-    pinJobRunning = false,
-    editorRevision = 0,
-    initialFocusNodeId = null,
-    focusRequestId = 0,
-    visible = true,
-    onApplyGraphUpdate,
-    onSaveHarness,
-    onConnectCredential
-}) => {
+const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
+    {
+        chatflow,
+        queryLabSettings,
+        nodes = [],
+        edges = [],
+        credentialsById = {},
+        draftStatus = null,
+        isDirty = false,
+        saveBusy = false,
+        pinJobRunning = false,
+        editorRevision = 0,
+        initialFocusNodeId = null,
+        focusRequestId = 0,
+        visible = true,
+        onApplyGraphUpdate,
+        onSaveHarness,
+        onConnectCredential,
+        onPendingSelectionEditsChange
+    },
+    ref
+) {
     const theme = useTheme()
     const isNarrow = useMediaQuery(theme.breakpoints.down('lg'))
     const [assistantDrawerOpen, setAssistantDrawerOpen] = useState(false)
@@ -52,6 +57,51 @@ const QueryLabWorkbench = ({
         onApplyGraphUpdate?.(updated)
         ql.markAppliedCheckpoint(updated.nodes)
     }
+
+    // Lets the canvas page save or discard unapplied selection edits when the user leaves with them pending.
+    const latest = useRef({})
+    latest.current = { ql, nodes, edges, onApplyGraphUpdate }
+    useImperativeHandle(
+        ref,
+        () => ({
+            discardSelectionEdits: () => latest.current.ql.discardSelectionEdits(),
+            // Previews the pending selection edits and applies them to the canvas when the plan needs no review.
+            // Returns { ok: true } once applied, or { ok: false, message } when the user has to review something first.
+            applyPendingSelectionEdits: async () => {
+                const data = await latest.current.ql.runPreviewSync()
+                const plan = data?.plan
+                if (!plan) {
+                    return {
+                        ok: false,
+                        message: 'The sync preview could not be verified. Review the selection in Query Lab, then try again.'
+                    }
+                }
+                const blockers = Array.isArray(plan.blockers) ? plan.blockers : []
+                if (blockers.length > 0) {
+                    return { ok: false, message: 'The mapping has a blocker shown in Query Lab. Resolve it there, or discard the edits.' }
+                }
+                if (Array.isArray(plan.splits) && plan.splits.length > 0) {
+                    return {
+                        ok: false,
+                        message:
+                            'This mapping needs a Split by scope review. Confirm the split in Query Lab, apply it and save, or discard the edits.'
+                    }
+                }
+                const { nodes: currentNodes, edges: currentEdges, ql: current, onApplyGraphUpdate: apply } = latest.current
+                const updated = applyLocalScopePlan(currentNodes, currentEdges, plan, current.draftBindings)
+                apply?.(updated)
+                current.markAppliedCheckpoint(updated.nodes)
+                return { ok: true }
+            }
+        }),
+        []
+    )
+
+    const pendingSelectionEdits = Boolean(ql.hasPendingSelectionEdits)
+    useEffect(() => {
+        onPendingSelectionEditsChange?.(pendingSelectionEdits)
+    }, [pendingSelectionEdits, onPendingSelectionEditsChange])
+    useEffect(() => () => onPendingSelectionEditsChange?.(false), [onPendingSelectionEditsChange])
 
     const handleSave = async () => {
         // Only queue the save; the dirty-to-clean acknowledgement clears the unsaved-mapping warning.
@@ -208,8 +258,24 @@ const QueryLabWorkbench = ({
                         onApplyProposals={ql.applyProposals}
                     />
                 ) : (
-                    <Drawer anchor='right' open={assistantDrawerOpen} onClose={() => setAssistantDrawerOpen(false)}>
+                    <Drawer
+                        anchor='right'
+                        open={assistantDrawerOpen}
+                        onClose={() => setAssistantDrawerOpen(false)}
+                        aria-label='Suggestion assistant'
+                    >
                         <Box sx={{ width: 340, maxWidth: '90vw' }}>
+                            <Box sx={{ display: 'flex', justifyContent: 'flex-end', px: 1, pt: 1 }}>
+                                <IconButton
+                                    size='small'
+                                    aria-label='Close suggestion assistant'
+                                    title='Close'
+                                    onClick={() => setAssistantDrawerOpen(false)}
+                                    data-testid='ql-close-assistant-drawer'
+                                >
+                                    <IconX size={18} />
+                                </IconButton>
+                            </Box>
                             <SuggestionAssistant
                                 specialist={ql.activeSpecialist}
                                 postgresNode={ql.activePostgresNode}
@@ -254,7 +320,7 @@ const QueryLabWorkbench = ({
             />
         </Box>
     )
-}
+})
 
 QueryLabWorkbench.propTypes = {
     chatflow: PropTypes.object,
@@ -272,7 +338,10 @@ QueryLabWorkbench.propTypes = {
     visible: PropTypes.bool,
     onApplyGraphUpdate: PropTypes.func,
     onSaveHarness: PropTypes.func,
-    onConnectCredential: PropTypes.func
+    onConnectCredential: PropTypes.func,
+    onPendingSelectionEditsChange: PropTypes.func
 }
+
+QueryLabWorkbench.displayName = 'QueryLabWorkbench'
 
 export default QueryLabWorkbench

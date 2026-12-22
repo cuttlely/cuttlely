@@ -1,7 +1,8 @@
 import DisplaySettings from './DisplaySettings'
 import { MAX_CARDS, MAX_CARDS_PER_PAGE, MAX_PAGES } from './studio'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import * as Router from 'react-router-dom'
+import { UNSAFE_DataRouterContext } from 'react-router'
 import { useSelector } from 'react-redux'
 import ReactFlow, { Background, Controls } from 'reactflow'
 import 'reactflow/dist/style.css'
@@ -45,6 +46,7 @@ import { useWorkspaceUi } from '@/views/workspace-ui/preference'
 import './dashflows.css'
 import './studio.css'
 import VisualStudio from './VisualStudio'
+import { RouterExitGuard } from '@/utils/usePrompt'
 import { DASHFLOW_QUERY_TIMEOUT_MS } from './requestLimits'
 import BusinessView from './BusinessView'
 import ReviewThread from './ReviewThread'
@@ -329,6 +331,8 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const { enabled: workspaceUi } = useWorkspaceUi()
     const compact = useMediaQuery('(max-width:650px)')
     const changeRoute = useRouteChange()
+    // Inside the app's data router, RouterExitGuard asks once before any exit, including Back to Dashflows.
+    const dataRouter = Boolean(useContext(UNSAFE_DataRouterContext))
     const { hasPermission } = useAuth()
     const designer = !published && hasPermission('dashflows:design,chatflows:update')
     const canPublish = !published && hasPermission('dashflows:publish,chatflows:update')
@@ -362,6 +366,10 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const [viewKey, setViewKey] = useState(null)
     const [dirty, setDirty] = useState(false)
     const [saving, setSaving] = useState(false)
+    // Path of the redirect that follows an acknowledged save of a new dashboard or a copy. The exit guard lets that
+    // one navigation through, because the saved state is not committed yet when the redirect starts.
+    const savedRedirect = useRef(null)
+    const guardState = useRef({})
     const [conflict, setConflict] = useState(null)
     const saveAbort = useRef(null)
     const edited = useRef(false)
@@ -456,6 +464,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     })
     const canPrepare = editable && !fileBoard && hasPermission('dashflows:author-sql')
     const resetDrafts = drafts.reset
+    guardState.current = { block: editable && !published && (dirty || saving), dirty, clearDraft: drafts.clear }
     const adopt = useCallback(
         (value) => {
             resetDrafts()
@@ -868,7 +877,10 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     if (!signal.aborted) setNotice('Draft saved. Check refresh status before retrying.')
                 }
             }
-            if ((!id || copy) && !signal.aborted) changeRoute(`/dashflows/${data.id}`)
+            if ((!id || copy) && !signal.aborted) {
+                savedRedirect.current = `/dashflows/${data.id}`
+                changeRoute(`/dashflows/${data.id}`)
+            }
             return data
         } finally {
             if (saveAbort.current === controller) {
@@ -1073,7 +1085,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const launch = !id && editable && !building && !definition.cards.length && !dirty
     const suggestedHarness = definition.harness || (harnesses.length === 1 ? harnesses[0].name : '')
     const shareUrl = id ? `${window.location.origin}/dashboards/${id}` : ''
-    const backPath = id ? '/dashflows' : workspaceUi ? '/workspace/grasp' : null
+    const backPath = id ? '/dashflows?dashboards=1' : workspaceUi ? '/workspace/grasp' : null
     return (
         <main
             data-launch={launch}
@@ -1082,6 +1094,21 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
             data-df-theme={definition.theme}
             className={`df-root ${!building ? 'df-command' : ''}`}
         >
+            {/* Browser Back inside the app is a router navigation, which beforeunload does not see. */}
+            <RouterExitGuard
+                message='Discard unsaved dashboard changes?'
+                when={({ nextLocation }) => {
+                    const saved = savedRedirect.current
+                    if (saved && nextLocation.pathname === saved) {
+                        savedRedirect.current = null
+                        return false
+                    }
+                    return guardState.current.block
+                }}
+                onProceed={() => {
+                    if (guardState.current.dirty) guardState.current.clearDraft()
+                }}
+            />
             <div className='df-eyebrow'>
                 <IconLayoutDashboard size={19} aria-hidden='true' /> GRASP / DASHFLOWS
             </div>
@@ -1096,10 +1123,14 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                             to={backPath}
                             disabled={busy}
                             startIcon={<IconArrowLeft size={17} aria-hidden='true' />}
-                            onClick={(event) => {
-                                if (dirty && !window.confirm('Discard unsaved dashboard changes?')) event.preventDefault()
-                                else if (dirty) drafts.clear()
-                            }}
+                            onClick={
+                                dataRouter
+                                    ? undefined
+                                    : (event) => {
+                                          if (dirty && !window.confirm('Discard unsaved dashboard changes?')) event.preventDefault()
+                                          else if (dirty) drafts.clear()
+                                      }
+                            }
                         >
                             {id ? 'Back to Dashflows' : 'Back to GRASP'}
                         </Button>
