@@ -96,6 +96,8 @@ export interface LiveRecord {
     // Promote: the title of the version on Dev (it is not in this server's history) and its full id.
     title?: string
     promotedFrom?: string
+    // Managed Query Lab Live writes compare this token under the chatflow lock.
+    expectedLiveUpdatedDate?: string
 }
 
 export interface LiveResult {
@@ -207,6 +209,10 @@ export async function putVersionLive(req: Request, flow: ChatFlow, sha: string, 
     update.category = (version.category || null) as unknown as string
     const subscriptionId = req.user?.activeOrganizationSubscriptionId || ''
     let recorded: Promise<string | null> = Promise.resolve(null)
+    const expectedLiveUpdatedDate =
+        typeof record.expectedLiveUpdatedDate === 'string' && record.expectedLiveUpdatedDate
+            ? record.expectedLiveUpdatedDate
+            : new Date(flow.updatedDate).toISOString()
     const chatflow = await chatflowsService.updateChatflow(flow, update, orgId, workspaceId, subscriptionId, {
         versionRecord: {
             kind: record.kind,
@@ -217,6 +223,7 @@ export async function putVersionLive(req: Request, flow: ChatFlow, sha: string, 
         caller: await harnessCallerFor(req),
         // The version replaces Live only while Live is still the canvas this check read.
         expectedFlowData: flow.flowData,
+        expectedLiveUpdatedDate,
         onVersionQueued: (result) => {
             recorded = result
         }

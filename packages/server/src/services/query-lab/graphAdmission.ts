@@ -18,10 +18,14 @@ function scopeModule(): string {
     throw new QueryLabError(503, 'QL_RUNTIME_UNAVAILABLE', 'Query Lab graph validation is unavailable.')
 }
 
-export function assertQueryLabGraphTransition(previousFlowData: string, nextFlowData: string): void {
+export function assertQueryLabGraphTransition(
+    previousFlowData: string,
+    nextFlowData: string,
+    options: { allowUnverifiedInherit?: boolean } = {}
+): void {
     try {
         const scope = harnessRequire(scopeModule())
-        scope.assertQueryLabTransition(JSON.parse(previousFlowData), JSON.parse(nextFlowData))
+        scope.assertQueryLabTransition(JSON.parse(previousFlowData), JSON.parse(nextFlowData), options)
     } catch (error: any) {
         if (error?.code === 'QL_MULTIPLE_POSTGRES_CONNECTIONS') throw new QueryLabError(422, error.code, error.message)
         if (typeof error?.code === 'string' && (error.code.startsWith('QL_') || error.code === 'SHARED_NODE_HAS_PINS')) {

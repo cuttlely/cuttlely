@@ -221,6 +221,10 @@ const publishDraft = async (req: Request, res: Response, next: NextFunction) => 
             {
                 versionRecord: { kind: 'publish', titlePrefix: 'Published: ' },
                 expectedFlowData: liveBefore,
+                expectedLiveUpdatedDate:
+                    typeof req.body?.expectedLiveUpdatedDate === 'string' && req.body.expectedLiveUpdatedDate
+                        ? req.body.expectedLiveUpdatedDate
+                        : new Date(flow.updatedDate).toISOString(),
                 actor: actorFromUser(req.user),
                 caller: await harnessCallerFor(req),
                 onVersionQueued: (result) => {
@@ -261,7 +265,14 @@ const rollbackLive = async (req: Request, res: Response, next: NextFunction) => 
         const sha = typeof req.body?.sha === 'string' ? req.body.sha : ''
         if (!SHA.test(sha)) throw new AppError(StatusCodes.BAD_REQUEST, 'sha is a version id: 7 to 40 lowercase hex characters.')
         // A version of another flow type is refused while the flow has unpublished changes (updateChatflow).
-        const result = await putVersionLive(req, flow, sha, { kind: 'rollback', verb: 'Rolled back Live to' })
+        const result = await putVersionLive(req, flow, sha, {
+            kind: 'rollback',
+            verb: 'Rolled back Live to',
+            expectedLiveUpdatedDate:
+                typeof req.body?.expectedLiveUpdatedDate === 'string' && req.body.expectedLiveUpdatedDate
+                    ? req.body.expectedLiveUpdatedDate
+                    : new Date(flow.updatedDate).toISOString()
+        })
         const status = await shownStatus(
             req,
             result.chatflow

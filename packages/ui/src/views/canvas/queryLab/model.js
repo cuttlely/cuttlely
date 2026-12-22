@@ -146,3 +146,16 @@ export const commitQueryLabPlan = (stagedGraph, plan, onApply) => {
     onApply(applied)
     return applied
 }
+
+export const inheritCatalogNodeIds = (graph) => {
+    const needed = new Set()
+    for (const item of graph?.nodes || []) {
+        if (item?.data?.name !== 'harnessSpecialist') continue
+        for (const binding of item?.data?.queryLab?.bindings || []) {
+            if (binding?.mode === 'inherit' && typeof binding.postgresNodeId === 'string' && binding.postgresNodeId) {
+                needed.add(binding.postgresNodeId)
+            }
+        }
+    }
+    return [...needed]
+}

@@ -148,6 +148,43 @@ test('removing authoring markers cannot bypass connection cardinality', () => {
     assert.throws(() => scope.assertQueryLabTransition(previous, next), { code: 'QL_MULTIPLE_POSTGRES_CONNECTIONS' })
 })
 
+test('portable inherit without ownership is allowed when drafts opt in', () => {
+    const canvas = {
+        nodes: [
+            {
+                id: 'pg-1',
+                data: {
+                    name: 'postgreSQLMCP',
+                    inputs: { mcpActions: ['query'], analystRelations: ['public.metrics'] }
+                }
+            },
+            {
+                id: 'ZZ-TEST-summary-metrics',
+                data: {
+                    name: 'harnessSpecialist',
+                    inputs: { specialistName: 'ZZ-TEST-summary-metrics' },
+                    queryLab: {
+                        version: 1,
+                        bindings: [
+                            {
+                                id: 'binding-1',
+                                postgresNodeId: 'pg-1',
+                                mode: 'inherit',
+                                relations: [{ name: 'public.metrics' }],
+                                provenance: []
+                            }
+                        ]
+                    }
+                }
+            }
+        ],
+        edges: [{ id: 'e1', source: 'pg-1', target: 'ZZ-TEST-summary-metrics' }]
+    }
+    assert.throws(() => scope.assertQueryLabScopeNormalForm(canvas), { code: 'QL_SYNC_REQUIRED' })
+    assert.equal(scope.assertQueryLabScopeNormalForm(canvas, { allowUnverifiedInherit: true }), true)
+    assert.equal(scope.assertQueryLabTransition(canvas, canvas, { allowUnverifiedInherit: true }), true)
+})
+
 test('managed ownership cannot be stripped into an unrestricted legacy connection', () => {
     const draft = {
         nodes: [postgres('pg-1'), specialist('ZZ-TEST-summary-metrics', 'pg-1', [{ name: 'public.metrics' }])],

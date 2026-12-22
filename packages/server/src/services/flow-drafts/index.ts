@@ -622,7 +622,9 @@ export async function saveDraft(flow: DraftFlow, flowData: unknown, context: Sav
         // Checked before a canvas equal to Live can clear the draft.
         await throwIfDraftChanged(state, saveContext)
         if (flow.type === 'HARNESS') {
-            assertQueryLabGraphTransition(state?.draftFlowData ?? chat.flowData ?? flow.flowData, canvas)
+            assertQueryLabGraphTransition(state?.draftFlowData ?? chat.flowData ?? flow.flowData, canvas, {
+                allowUnverifiedInherit: true
+            })
             await assertQueryLabCredentialVersions(canvas, flow.workspaceId)
         }
         if (draftWriteHooks.afterStateRead) await draftWriteHooks.afterStateRead()

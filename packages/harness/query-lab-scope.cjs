@@ -405,7 +405,8 @@ function applyQueryLabScopePlan(canvas, reviewedPlan) {
     return next
 }
 
-function assertQueryLabScopeNormalForm(canvas) {
+function assertQueryLabScopeNormalForm(canvas, options = {}) {
+    const allowUnverifiedInherit = options.allowUnverifiedInherit === true
     const parsed = parseCanvas(canvas)
     assertQueryLabConnectionCardinality(parsed)
     if (!isManagedCanvas(parsed)) return true
@@ -424,7 +425,13 @@ function assertQueryLabScopeNormalForm(canvas) {
             if (stableStringify(expected) !== stableStringify(actual) || denyAll !== (expected.length === 0)) {
                 throw new QueryLabScopeError('QL_SYNC_REQUIRED', 'A managed PostgreSQL scope needs to be applied again.', 409)
             }
-            const owners = node.data?.queryLabManaged?.ownerBindings
+            const managed = node.data?.queryLabManaged
+            if (!managed || managed.version !== 1) {
+                // Portable inherit intent without ownership is allowed in drafts; Apply rebuilds ownership before Live.
+                if (allowUnverifiedInherit) continue
+                throw new QueryLabScopeError('QL_SYNC_REQUIRED', 'A managed PostgreSQL scope has incomplete ownership metadata.', 409)
+            }
+            const owners = managed.ownerBindings
             if (
                 !Array.isArray(owners) ||
                 !owners.some((owner) => owner.specialistNodeId === specialist.id && owner.bindingId === binding.id)
@@ -453,7 +460,7 @@ function assertQueryLabScopeNormalForm(canvas) {
     return true
 }
 
-function assertQueryLabTransition(previousCanvas, nextCanvas) {
+function assertQueryLabTransition(previousCanvas, nextCanvas, options = {}) {
     const previous = parseCanvas(previousCanvas)
     const next = parseCanvas(nextCanvas)
     const carried = managedSpecialistIds(previous)
@@ -485,7 +492,7 @@ function assertQueryLabTransition(previousCanvas, nextCanvas) {
             }
         }
     }
-    if (isManagedCanvas(next)) assertQueryLabScopeNormalForm(next)
+    if (isManagedCanvas(next)) assertQueryLabScopeNormalForm(next, options)
     return true
 }
 

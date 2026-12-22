@@ -15,7 +15,14 @@ import {
     Typography
 } from '@mui/material'
 import queryLabApi from '@/api/queryLab'
-import { commitQueryLabPlan, queryLabInventory, selectedRelationsFor, stageQueryLabBinding, toggleRelation } from './model'
+import {
+    commitQueryLabPlan,
+    inheritCatalogNodeIds,
+    queryLabInventory,
+    selectedRelationsFor,
+    stageQueryLabBinding,
+    toggleRelation
+} from './model'
 
 const specialistLabel = (node) => node?.data?.inputs?.specialistName || node?.data?.label || node?.id
 const connectionLabel = (node) => node?.data?.label || node?.data?.inputs?.label || node?.id
@@ -37,6 +44,7 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
     const [error, setError] = useState('')
     const [preview, setPreview] = useState(null)
     const [staged, setStaged] = useState(null)
+    const [catalogsByNode, setCatalogsByNode] = useState({})
 
     useEffect(() => {
         if (!inventory.specialists.some((item) => item.id === specialistId)) setSpecialistId(inventory.specialists[0]?.id || '')
@@ -86,6 +94,10 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
             })
             const data = response.data
             setCatalog(data)
+            setCatalogsByNode((current) => ({
+                ...current,
+                [connection.id]: { catalogId: data.catalogId, catalogFingerprint: data.catalogFingerprint }
+            }))
             setRelations((current) => (cursor ? [...current, ...data.relations] : data.relations))
             setPreview(null)
             setStaged(null)
@@ -108,6 +120,32 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
     )
     const unavailable = [...selected].filter((name) => catalog && !relations.some((relation) => relation.name === name))
     const wired = direct.some((pair) => pair.connection.id === nodeId)
+
+    const ensureCatalogs = async (graph) => {
+        const needed = inheritCatalogNodeIds(graph)
+        const next = { ...catalogsByNode }
+        if (catalog?.catalogId && connection?.id)
+            next[connection.id] = { catalogId: catalog.catalogId, catalogFingerprint: catalog.catalogFingerprint }
+        for (const id of needed) {
+            if (next[id]?.catalogId) continue
+            const node = (graph.nodes || []).find((item) => item.id === id)
+            const credentialId = node?.data?.credential
+            if (!credentialId) throw new Error('Load the PostgreSQL catalog for every mapped connection before previewing.')
+            const response = await queryLabApi.catalog(chatflow.id, {
+                nodeId: id,
+                credentialId,
+                configRevision: settings.revision,
+                canvas: {
+                    flowData: JSON.stringify(graph),
+                    base: graphBase(),
+                    editorRevision: Number.isInteger(editorRevision) ? editorRevision : 0
+                }
+            })
+            next[id] = { catalogId: response.data.catalogId, catalogFingerprint: response.data.catalogFingerprint }
+        }
+        setCatalogsByNode(next)
+        return needed.map((id) => ({ nodeId: id, catalogId: next[id].catalogId }))
+    }
 
     const previewSync = async () => {
         if (!catalog || !specialist || !connection) return
@@ -134,9 +172,10 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
         setBusy('preview')
         setError('')
         try {
+            const catalogs = await ensureCatalogs(graph)
             const response = await queryLabApi.previewSync(chatflow.id, {
                 configRevision: settings.revision,
-                catalogs: [{ nodeId, catalogId: catalog.catalogId }],
+                catalogs,
                 canvas: {
                     flowData: JSON.stringify(graph),
                     base: graphBase(),

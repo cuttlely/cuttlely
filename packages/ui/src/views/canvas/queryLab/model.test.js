@@ -1,4 +1,4 @@
-import { commitQueryLabPlan, selectedRelationsFor, stageQueryLabBinding, toggleRelation } from './model'
+import { commitQueryLabPlan, inheritCatalogNodeIds, selectedRelationsFor, stageQueryLabBinding, toggleRelation } from './model'
 
 const graph = {
     nodes: [
@@ -61,4 +61,31 @@ describe('Query Lab manual mapping workbench model', () => {
             materializedFingerprint: 'managed-1'
         })
     })
+})
+
+it('lists every inherit postgres node for preview catalogs', () => {
+    const two = {
+        nodes: [
+            { id: 'pg-1', data: { name: 'postgreSQLMCP', credential: 'c1', inputs: { mcpActions: ['query'] } } },
+            { id: 'pg-2', data: { name: 'postgreSQLMCP', credential: 'c2', inputs: { mcpActions: ['query'] } } },
+            {
+                id: 'specialist-1',
+                data: {
+                    name: 'harnessSpecialist',
+                    queryLab: {
+                        version: 1,
+                        bindings: [
+                            { id: 'b1', postgresNodeId: 'pg-1', mode: 'inherit', relations: [{ name: 'public.a' }], provenance: [] },
+                            { id: 'b2', postgresNodeId: 'pg-2', mode: 'inherit', relations: [{ name: 'public.b' }], provenance: [] }
+                        ]
+                    }
+                }
+            }
+        ],
+        edges: [
+            { id: 'e1', source: 'pg-1', target: 'specialist-1' },
+            { id: 'e2', source: 'pg-2', target: 'specialist-1' }
+        ]
+    }
+    expect(inheritCatalogNodeIds(two).sort()).toEqual(['pg-1', 'pg-2'])
 })

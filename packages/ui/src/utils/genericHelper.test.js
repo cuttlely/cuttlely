@@ -434,3 +434,65 @@ describe('export of a node that is not installed', () => {
         expect(text).not.toContain('private-fingerprint')
     })
 })
+
+describe('Query Lab portable export', () => {
+    test('exported inherit mapping stays portable for draft admission', () => {
+        const { generateExportFlowData } = require('./genericHelper')
+        const exported = generateExportFlowData({
+            nodes: [
+                {
+                    id: 'pg-1',
+                    data: {
+                        id: 'pg-1',
+                        name: 'postgreSQLMCP',
+                        label: 'PG',
+                        category: 'Tools',
+                        inputParams: [],
+                        inputAnchors: [],
+                        outputAnchors: [],
+                        inputs: { mcpActions: ['query'], analystRelations: ['public.metrics'] },
+                        credential: 'cred-1',
+                        queryLabManaged: {
+                            version: 1,
+                            ownerBindings: [{ specialistNodeId: 'specialist-1', bindingId: 'b1' }],
+                            sourceNodeId: 'pg-1',
+                            materializedFingerprint: 'fp',
+                            credentialUpdatedDate: '2026-12-22T00:00:00.000Z'
+                        }
+                    }
+                },
+                {
+                    id: 'specialist-1',
+                    data: {
+                        id: 'specialist-1',
+                        name: 'harnessSpecialist',
+                        label: 'S',
+                        category: 'Harness',
+                        inputParams: [],
+                        inputAnchors: [],
+                        outputAnchors: [],
+                        inputs: {},
+                        queryLab: {
+                            version: 1,
+                            bindings: [
+                                {
+                                    id: 'b1',
+                                    postgresNodeId: 'pg-1',
+                                    mode: 'inherit',
+                                    relations: [{ name: 'public.metrics', schema: 'public', relation: 'metrics', kind: 'table' }],
+                                    provenance: [{ name: 'public.metrics', source: 'manual', catalogFingerprint: 'c1' }]
+                                }
+                            ]
+                        }
+                    }
+                }
+            ],
+            edges: [{ id: 'e1', source: 'pg-1', target: 'specialist-1' }]
+        })
+        const specialist = exported.nodes.find((node) => node.data.name === 'harnessSpecialist')
+        const pg = exported.nodes.find((node) => node.data.name === 'postgreSQLMCP')
+        expect(specialist.data.queryLab.bindings[0].mode).toBe('inherit')
+        expect(specialist.data.queryLab.bindings[0].provenance).toEqual([])
+        expect(pg.data.queryLabManaged).toBeUndefined()
+    })
+})
