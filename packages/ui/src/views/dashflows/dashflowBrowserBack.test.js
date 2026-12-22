@@ -170,3 +170,128 @@ describe('Dashflow browser Back with unsaved edits (issue #830)', () => {
         await waitFor(() => expect(router.state.location.pathname).toBe('/dashflows'))
     })
 })
+
+const draftKey = JSON.stringify(['dashflow-draft', 'team', 'designer', 'dash-1'])
+
+const advancedGet = async (url) => {
+    if (url === '/dashflows') return { data: [dashboard] }
+    if (url.startsWith('/dashflows/sources')) return { data: { sources: [] } }
+    return { data: dashboard }
+}
+
+async function editAdvancedTitle() {
+    await screen.findByRole('heading', { name: 'ZZ-TEST sample dashboard' })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit canvas' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Dashboard settings' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), { target: { value: 'ZZ-TEST unfinished' } })
+    await waitFor(() => expect(window.sessionStorage.getItem(draftKey)).not.toBeNull())
+}
+
+function advancedSetup() {
+    mockGet.mockReset()
+    mockPut.mockReset()
+    window.sessionStorage.clear()
+    window.localStorage.setItem('cuttlely.workspace-ui.designer', 'new')
+}
+
+describe('Advanced editor Back to Dashflows with unsaved changes (issue #830)', () => {
+    beforeEach(() => {
+        advancedSetup()
+        window.history.replaceState(null, '', '/dashflows/dash-1?advanced=1')
+        mockGet.mockImplementation(advancedGet)
+    })
+    afterEach(() => {
+        jest.restoreAllMocks()
+        window.history.replaceState(null, '', '/')
+    })
+
+    it('asks once, and cancelling keeps the edits and the recovery copy', async () => {
+        const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false)
+        const router = mount('/dashflows/dash-1?advanced=1', true)
+        await editAdvancedTitle()
+
+        fireEvent.click(screen.getByRole('link', { name: 'Back to Dashflows' }))
+        await flush()
+        expect(confirm).toHaveBeenCalledTimes(1)
+        expect(confirm).toHaveBeenCalledWith('Discard unsaved dashboard changes?')
+        expect(router.state.location.pathname).toBe('/dashflows/dash-1')
+        expect(screen.getByRole('textbox', { name: 'Title' }).value).toBe('ZZ-TEST unfinished')
+        expect(window.sessionStorage.getItem(draftKey)).not.toBeNull()
+    })
+
+    it('asks once, and accepting leaves and clears the recovery copy', async () => {
+        const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true)
+        const router = mount('/dashflows/dash-1?advanced=1', true)
+        await editAdvancedTitle()
+
+        fireEvent.click(screen.getByRole('link', { name: 'Back to Dashflows' }))
+        await waitFor(() => expect(router.state.location.pathname).toBe('/dashflows'))
+        expect(confirm).toHaveBeenCalledTimes(1)
+        expect(window.sessionStorage.getItem(draftKey)).toBeNull()
+    })
+})
+
+// The creation page is /dashflows itself, so here /dashflows renders the editor and the list sits elsewhere.
+function mountCreate() {
+    const store = createStore(() => ({ auth: { isAuthenticated: true, user: { id: 'designer', activeWorkspaceId: 'team' } } }))
+    const router = createMemoryRouter(
+        [
+            {
+                element: createElement(Outlet),
+                children: [
+                    { path: '/workspace/grasp', element: createElement('h1', null, 'GRASP home') },
+                    { path: '/dashflows', element: createElement(DashFlowsEnabled, { visual: false }) },
+                    { path: '/dashflows/:id', element: createElement(DashFlowsEnabled, { visual: false }) }
+                ]
+            }
+        ],
+        { initialEntries: ['/dashflows?advanced=1'] }
+    )
+    render(createElement(Provider, { store }, createElement(RouterProvider, { router })))
+    return router
+}
+
+describe('Advanced editor create redirect (issue #830)', () => {
+    beforeEach(() => {
+        advancedSetup()
+        window.history.replaceState(null, '', '/dashflows?advanced=1')
+    })
+    afterEach(() => {
+        jest.restoreAllMocks()
+        window.history.replaceState(null, '', '/')
+    })
+
+    it('opens the saved dashboard after Save draft without asking to discard changes', async () => {
+        const created = { ...dashboard, id: 'dash-new', definition: { ...dashboard.definition, title: 'ZZ-TEST new dashboard' } }
+        mockGet.mockImplementation(async (url) => {
+            if (url === '/dashflows') return { data: [] }
+            if (url === '/dashflows/sources') return { data: [{ name: 'test-harness' }] }
+            if (url.startsWith('/dashflows/sources/')) return { data: { sources: [] } }
+            return { data: created }
+        })
+        const api = jest.requireMock('@/api/client').default
+        api.post.mockReset()
+        api.post.mockImplementation(async (url) => {
+            if (url === '/dashflows') return { data: created }
+            return new Promise(() => {})
+        })
+        const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false)
+        const router = mountCreate()
+        await flush()
+        await flush()
+        fireEvent.click(screen.getByRole('button', { name: 'Edit canvas' }))
+        const title = screen.getByRole('textbox', { name: 'Title' })
+        fireEvent.change(title, { target: { value: 'ZZ-TEST new dashboard' } })
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Harness' }))
+        fireEvent.click(await screen.findByRole('option', { name: 'test-harness' }))
+        const save = screen.getByRole('button', { name: 'Save draft' })
+        fireEvent.click(save)
+        await waitFor(() => expect(api.post).toHaveBeenCalled())
+        await flush()
+        await flush()
+        await waitFor(() => expect(router.state.location.pathname).toBe('/dashflows/dash-new'))
+        expect(confirm).not.toHaveBeenCalled()
+        expect(api.post.mock.calls.filter((c) => c[0] === '/dashflows')).toHaveLength(1)
+        await screen.findByRole('heading', { name: 'ZZ-TEST new dashboard' })
+    })
+})
