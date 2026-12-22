@@ -45,7 +45,9 @@ export default function useQueryLab({
     chatflowUpdatedDate = '',
     editorRevision: externalEditorRevision = 0,
     initialFocusNodeId = null,
-    focusRequestId = 0
+    focusRequestId = 0,
+    isDirty = false,
+    saveBusy = false
 }) {
     const [selectedSpecialistId, setSelectedSpecialistId] = useState(null)
     const [selectedPostgresNodeId, setSelectedPostgresNodeId] = useState(null)
@@ -776,6 +778,13 @@ export default function useQueryLab({
     const markSaved = useCallback(() => {
         setAppliedNeedsSave(false)
     }, [])
+
+    // A successful shared Canvas/header save persists applied mappings too; clear the unsaved-mapping warning.
+    const wasDirtyRef = useRef(isDirty)
+    useEffect(() => {
+        if (wasDirtyRef.current && !isDirty && !saveBusy) setAppliedNeedsSave(false)
+        wasDirtyRef.current = isDirty
+    }, [isDirty, saveBusy])
 
     return {
         postgresNodes,

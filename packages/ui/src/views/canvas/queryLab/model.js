@@ -335,6 +335,18 @@ export function buildLocalScopePlan(nodes = [], edges = [], draftBindingsBySpeci
             (pgId) => nodeById.get(pgId)?.data?.queryLabManaged?.version === 1
         )
         const isManagedSpecialist = activeBindings.length > 0 || wiredFromManagedNode
+        const orphanedInherit = inheritBindings.some(
+            (b) => b.postgresNodeId && !findWiredPostgresNodeIds(sp.id, nodes, edges).includes(b.postgresNodeId)
+        )
+        if (orphanedInherit) {
+            blockers.push({
+                code: 'QL_SYNC_REQUIRED',
+                status: 409,
+                nodeId: sp.id,
+                message:
+                    'This specialist has a Query Lab mapping but no wired PostgreSQL connection. Reconnect it in Canvas or discard the mapping.'
+            })
+        }
         if (isManagedSpecialist && (mappedNodeIds.size > 1 || effectiveCount > 1)) {
             blockers.push({
                 code: 'QL_MULTIPLE_POSTGRES_CONNECTIONS',

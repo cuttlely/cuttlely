@@ -40,7 +40,9 @@ const QueryLabWorkbench = ({
         chatflowUpdatedDate: chatflow?.updatedDate || '',
         editorRevision,
         initialFocusNodeId,
-        focusRequestId
+        focusRequestId,
+        isDirty,
+        saveBusy
     })
 
     const handleApplyPlan = (plan) => {
@@ -240,6 +242,7 @@ const QueryLabWorkbench = ({
                 pinJobRunning={pinJobRunning}
                 hasVerifiedPreview={ql.hasVerifiedPreview}
                 activeSpecialistMultipleConnections={ql.activeSpecialist?.status === 'multiple-connections'}
+                activeSpecialistMissingConnection={ql.activeSpecialist?.status === 'missing-connection'}
                 previewLoading={ql.previewLoading}
                 previewError={ql.previewError}
                 onPreviewSync={ql.runPreviewSync}

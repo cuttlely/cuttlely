@@ -13,6 +13,7 @@ const SyncPreview = ({
     pinJobRunning = false,
     hasVerifiedPreview = false,
     activeSpecialistMultipleConnections = false,
+    activeSpecialistMissingConnection = false,
     previewLoading = false,
     previewError = null,
     onPreviewSync,
@@ -37,10 +38,12 @@ const SyncPreview = ({
               }
             : null)
     const otherBlockers = blockers.filter((b) => b.code !== 'SHARED_NODE_HAS_PINS' && b.code !== 'QL_MULTIPLE_POSTGRES_CONNECTIONS')
+    const connectionBlocked = Boolean(multiConnBlocker) || activeSpecialistMissingConnection
 
     const requiresSplitReview = splits.length > 0 && blockers.length === 0
     const hasPendingWork = changes.length > 0 || splits.length > 0 || hasPendingSelectionEdits
-    const canApply = hasVerifiedPreview && blockers.length === 0 && hasPendingWork && (!requiresSplitReview || splitConfirmed)
+    const canApply =
+        hasVerifiedPreview && blockers.length === 0 && !connectionBlocked && hasPendingWork && (!requiresSplitReview || splitConfirmed)
 
     const hasDraft = Boolean(draftStatus?.draft)
     const saveStateLabel = appliedNeedsSave
@@ -104,7 +107,7 @@ const SyncPreview = ({
                         <Button
                             size='small'
                             variant='outlined'
-                            disabled={previewLoading || blockers.length > 0}
+                            disabled={previewLoading || blockers.length > 0 || connectionBlocked}
                             onClick={onPreviewSync}
                             data-testid='ql-preview-sync'
                             sx={{ textTransform: 'none' }}
@@ -154,6 +157,12 @@ const SyncPreview = ({
                     <strong>409 SHARED_NODE_HAS_PINS:</strong>{' '}
                     {sharedPinsBlocker.message ||
                         'Cannot auto-split a shared PostgreSQL node that already has saved pinned queries. Remove or migrate its pins, or wire a dedicated PostgreSQL node.'}
+                </Alert>
+            )}
+
+            {activeSpecialistMissingConnection && (
+                <Alert severity='warning' variant='outlined' sx={{ mb: 1 }} data-testid='ql-missing-connection-blocker-alert'>
+                    This specialist has no wired PostgreSQL connection. Connect it in Canvas before previewing or applying a mapping.
                 </Alert>
             )}
 
@@ -235,6 +244,7 @@ SyncPreview.propTypes = {
     pinJobRunning: PropTypes.bool,
     hasVerifiedPreview: PropTypes.bool,
     activeSpecialistMultipleConnections: PropTypes.bool,
+    activeSpecialistMissingConnection: PropTypes.bool,
     previewLoading: PropTypes.bool,
     previewError: PropTypes.object,
     onPreviewSync: PropTypes.func,
