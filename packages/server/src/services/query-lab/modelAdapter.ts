@@ -1,7 +1,6 @@
 import { ChatMessage } from '../builder/core'
 import { chatModelInvokeWithOptions, ChatModelUsage } from '../builder/model'
 import { PartDefinition } from '../builder/recipe'
-import { contextFor } from '../harnesses'
 import { QueryLabError, QueryLabLlm, structurallyCompleteLlm } from './suggestionTypes'
 import { MAX_OUTPUT_TOKENS } from './promptDefense'
 
@@ -52,6 +51,7 @@ export interface ModelAdapterDeps {
 
 const defaultDeps: ModelAdapterDeps = {
     getWorkspaceContext: async (workspaceId) => {
+        const { contextFor } = await import('../harnesses')
         const ctx = await contextFor({ workspaceId })
         return {
             componentNodes: ctx.componentNodes as Record<string, PartDefinition>,

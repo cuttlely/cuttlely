@@ -32,6 +32,7 @@ export interface SuggestionAuditEvent {
     chatflowId: string
     nodeId: string
     specialistNodeId: string
+    organizationId?: string
     workspaceId: string
     userId: string
     provider?: string
@@ -322,7 +323,9 @@ export async function suggestQueryLabRelations(input: {
     // Verify graph base when canvas overlay is supplied.
     const stored = await input.deps.resolveFlowData(flow)
     if (req.canvas) {
-        const liveUpdatedIso = flow.updatedDate instanceof Date ? flow.updatedDate.toISOString() : String(flow.updatedDate || '')
+        const liveInstant = flow.updatedDate ? new Date(flow.updatedDate) : null
+        const liveUpdatedIso =
+            liveInstant && !Number.isNaN(liveInstant.getTime()) ? liveInstant.toISOString() : String(flow.updatedDate || '')
         if (
             req.canvas.base.expectedDraftHash !== stored.draftHash ||
             (liveUpdatedIso && req.canvas.base.expectedLiveUpdatedDate !== liveUpdatedIso)
@@ -372,6 +375,7 @@ export async function suggestQueryLabRelations(input: {
         chatflowId: input.chatflowId,
         nodeId: req.nodeId,
         specialistNodeId: req.specialistNodeId,
+        organizationId: input.actor.organizationId,
         workspaceId: input.actor.workspaceId,
         userId: input.actor.userId,
         provider: settings.llm.provider,

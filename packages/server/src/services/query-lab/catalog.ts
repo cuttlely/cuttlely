@@ -630,3 +630,34 @@ export function resetQueryLabCatalogForTests(): void {
     byKey.clear()
     totalBytes = 0
 }
+
+export async function loadQueryLabCatalogSnapshotForSuggestions(input: {
+    chatflowId: string
+    workspaceId: string
+    nodeId: string
+    credentialId: string
+    catalogId: string
+    actorKey?: string
+}) {
+    const { snapshot } = await resolveSnapshotByCatalogId({
+        catalogId: input.catalogId,
+        chatflowId: input.chatflowId,
+        workspaceId: input.workspaceId,
+        credentialId: input.credentialId,
+        actorKey: input.actorKey || 'suggestions',
+        missingCode: 'QL_CATALOG_STALE',
+        missingMessage: 'Catalog snapshot is stale or unavailable. Refresh the catalog and try again.',
+        credentialChangedCode: 'QL_CREDENTIAL_CHANGED',
+        credentialChangedMessage: 'The PostgreSQL credential changed. Refresh its catalog.'
+    })
+    return {
+        catalogId: snapshot.catalogId,
+        catalogFingerprint: snapshot.fingerprint,
+        fetchedAt: new Date(snapshot.fetchedAt).toISOString(),
+        relations: snapshot.relations.map(({ snapshotOid: _snapshotOid, ...relation }) => ({
+            ...relation,
+            columns: snapshot.details.get(relation.name)?.columns || []
+        })),
+        totalRelations: snapshot.relations.length
+    }
+}

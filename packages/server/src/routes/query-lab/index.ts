@@ -1,5 +1,8 @@
 import express from 'express'
 import queryLabController from '../../controllers/query-lab'
+import logger from '../../utils/logger'
+import { createQueryLabSuggestionsRouter } from './suggestions'
+import { createProductionSuggestionDeps } from '../../services/query-lab/suggestionsRuntime'
 import { requirePermission } from '../../identity/rbac'
 import { requireHarnessCanvasAccess } from '../../services/harnesses/apiAccess'
 import { queryLabRateLimit, queryLabRefreshRateLimit } from '../../services/query-lab/rateLimit'
@@ -42,14 +45,7 @@ router.post(
     queryLabController.relation
 )
 router.post('/:chatflowId/preview-sync', view, update, canvas, queryLabRateLimit('ql_sync', 30), queryLabController.previewSync)
-router.post(
-    '/:chatflowId/suggestions',
-    view,
-    update,
-    credentialView,
-    canvas,
-    queryLabRateLimit('ql_model', 6),
-    queryLabController.suggestions
-)
+router.use('/:chatflowId/suggestions', queryLabRateLimit('ql_model', 6))
+router.use(createQueryLabSuggestionsRouter({ deps: createProductionSuggestionDeps(), logger }))
 
 export default router

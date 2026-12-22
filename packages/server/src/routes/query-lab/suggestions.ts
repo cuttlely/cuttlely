@@ -17,7 +17,7 @@ export function requireInteractiveQueryLabUser(req: Request, res: Response, next
             ? req.headers['x-request-id'].trim().slice(0, 120)
             : crypto.randomUUID()
 
-    if (anyReq.apiKey || anyReq.authType === 'apiKey' || anyReq.isApiKey === true) {
+    if (anyReq.apiKey || anyReq.authType === 'apiKey' || anyReq.isApiKey === true || Boolean(anyReq.user?.apiKeyId)) {
         const err = new QueryLabError(403, 'QL_FORBIDDEN', 'Sign in to use Query Lab.', { requestId })
         return res.status(403).json(err.toFailure())
     }

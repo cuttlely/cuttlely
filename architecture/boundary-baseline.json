@@ -1110,6 +1110,16 @@
             "reason": "Test files for optional public chatflow password protection"
         },
         {
+            "from": "packages/server/src/routes/query-lab/index.ts",
+            "to": "packages/server/src/utils/logger.ts",
+            "reason": "Query Lab PR 2 suggestions reuse server logger, workspace credential checks, and AppError base"
+        },
+        {
+            "from": "packages/server/src/routes/query-lab/suggestions.test.ts",
+            "to": "packages/server/src/utils/logger.ts",
+            "reason": "Query Lab PR 2 suggestions reuse server logger, workspace credential checks, and AppError base"
+        },
+        {
             "from": "packages/server/src/routes/server-metrics/index.ts",
             "to": "packages/components/src/index.ts",
             "reason": "SQWD reuses the existing application database entities, operator HTTP client, model catalog, readiness, and GeoIP lookup for read-only metrics reports."
@@ -2009,9 +2019,19 @@
             "reason": "Query Lab managed credential-version checks load workspace Credential metadata through harness and graph-admission entry points."
         },
         {
+            "from": "packages/server/src/services/query-lab/modelAdapter.ts",
+            "to": "packages/server/src/services/credentials/index.ts",
+            "reason": "Query Lab PR 2 suggestions reuse server logger, workspace credential checks, and AppError base"
+        },
+        {
             "from": "packages/server/src/services/query-lab/rateLimit.ts",
             "to": "packages/server/src/utils/getRunningExpressApp.ts",
             "reason": "Query Lab authoring services load workspace chatflows, credentials, draft helpers and shared request utilities that live outside the Harness subsystem; keep these recorded edges rather than duplicating those modules."
+        },
+        {
+            "from": "packages/server/src/services/query-lab/suggestionTypes.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Query Lab PR 2 suggestions reuse server logger, workspace credential checks, and AppError base"
         },
         {
             "from": "packages/server/src/services/query-lab/types.ts",

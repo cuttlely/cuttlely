@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
     Alert,
     Box,
@@ -23,6 +23,7 @@ import {
     resolvePreviewCatalogs,
     selectedRelationsFor,
     stageQueryLabBindings,
+    stageSuggestedRelations,
     toggleRelation,
     unavailableSelections
 } from './model'
@@ -48,6 +49,9 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
     const [preview, setPreview] = useState(null)
     const [staged, setStaged] = useState(null)
     const [catalogsByNode, setCatalogsByNode] = useState({})
+    const [question, setQuestion] = useState('')
+    const [suggestions, setSuggestions] = useState(null)
+    const suggestAbortRef = useRef(null)
     const [additionalOwnerIds, setAdditionalOwnerIds] = useState(new Set())
     const sharedSpecialists = useMemo(
         () => inventory.pairs.filter((pair) => pair.connection.id === nodeId).map((pair) => pair.specialist),
@@ -78,10 +82,13 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
     }, [inventory.connections, inventory.pairs, specialistId, nodeId])
 
     useEffect(() => {
+        suggestAbortRef.current?.abort()
+        suggestAbortRef.current = null
         setCatalog(null)
         setRelations([])
         setPreview(null)
         setStaged(null)
+        setSuggestions(null)
         setError('')
         setAdditionalOwnerIds(new Set())
         setSelected(selectedRelationsFor(specialist, connection))
@@ -137,8 +144,11 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
         const values = new Map(relations.map((relation) => [relation.name, relation]))
         const binding = specialist?.data?.queryLab?.bindings?.find((item) => item?.postgresNodeId === nodeId)
         for (const relation of binding?.relations || []) if (!values.has(relation.name)) values.set(relation.name, relation)
+        for (const item of suggestions?.suggestions || []) {
+            if (item?.relation?.name && !values.has(item.relation.name)) values.set(item.relation.name, item.relation)
+        }
         return values
-    }, [relations, specialist, nodeId])
+    }, [relations, specialist, nodeId, suggestions])
 
     const visible = relations.filter(
         (relation) => kinds.has(relation.kind) && (!filter.trim() || relation.name.toLowerCase().includes(filter.trim().toLowerCase()))
@@ -179,6 +189,54 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
         })
         setCatalogsByNode(nextByNode)
         return catalogs
+    }
+
+    const requestSuggestions = async (purpose) => {
+        if (!catalog?.catalogId || !specialist || !connection?.data?.credential || busy) return
+        if (purpose === 'question' && !question.trim()) {
+            setError('Enter a question before asking for question-based suggestions.')
+            return
+        }
+        suggestAbortRef.current?.abort()
+        const controller = new AbortController()
+        suggestAbortRef.current = controller
+        setBusy('suggest')
+        setError('')
+        try {
+            const response = await queryLabApi.suggest(
+                chatflow.id,
+                {
+                    nodeId: connection.id,
+                    credentialId: connection.data.credential,
+                    specialistNodeId: specialist.id,
+                    catalogId: catalog.catalogId,
+                    configRevision: settings.revision,
+                    purpose,
+                    ...(purpose === 'question' ? { question: question.trim() } : {}),
+                    canvas: snapshot()
+                },
+                { signal: controller.signal }
+            )
+            setSuggestions(response.data)
+        } catch (failure) {
+            if (controller.signal.aborted || failure?.code === 'ERR_CANCELED' || failure?.name === 'CanceledError') return
+            setError(failure?.response?.data?.message || failure?.message || 'Suggestions could not be generated.')
+        } finally {
+            if (suggestAbortRef.current === controller) suggestAbortRef.current = null
+            setBusy('')
+        }
+    }
+
+    const cancelSuggestions = () => {
+        suggestAbortRef.current?.abort()
+        suggestAbortRef.current = null
+        setBusy('')
+    }
+
+    const stageSuggestions = (relationNames) => {
+        setSelected((current) => stageSuggestedRelations(current, relationNames))
+        setPreview(null)
+        setStaged(null)
     }
 
     const previewSync = async () => {
@@ -449,10 +507,140 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
                     <Stack gap={2}>
                         <Paper variant='outlined' sx={{ p: 2 }}>
                             <Stack gap={1.5}>
-                                <Typography variant='h5'>Mapping preview</Typography>
-                                <Typography variant='body2' color='text.secondary'>
-                                    Manual catalog mapping is available now. Model suggestions are disabled for this feature stage.
+                                <Typography variant='h5'>Suggestion assistant</Typography>
+                                <Typography variant='caption' color='text.secondary'>
+                                    Selected model: {settings?.llm?.provider || 'unconfigured'} / {settings?.llm?.model || 'unconfigured'}
                                 </Typography>
+                                <TextField
+                                    size='small'
+                                    label='Question for suggestions (optional)'
+                                    value={question}
+                                    onChange={(event) => setQuestion(event.target.value)}
+                                    disabled={Boolean(busy)}
+                                    multiline
+                                    minRows={2}
+                                />
+                                <Stack direction='row' gap={1} flexWrap='wrap'>
+                                    <Button
+                                        size='small'
+                                        variant='outlined'
+                                        disabled={!catalog || !wired || Boolean(busy)}
+                                        onClick={() => requestSuggestions('role')}
+                                    >
+                                        Suggest for role
+                                    </Button>
+                                    <Button
+                                        size='small'
+                                        variant='outlined'
+                                        disabled={!catalog || !wired || !question.trim() || Boolean(busy)}
+                                        onClick={() => requestSuggestions('question')}
+                                    >
+                                        Suggest for question
+                                    </Button>
+                                    {busy === 'suggest' && (
+                                        <Button size='small' color='inherit' onClick={cancelSuggestions}>
+                                            Cancel
+                                        </Button>
+                                    )}
+                                </Stack>
+                                {busy === 'suggest' && <CircularProgress size={20} />}
+                                {suggestions && (
+                                    <Stack gap={1}>
+                                        <Typography variant='caption' color='text.secondary'>
+                                            Model: {suggestions.model?.provider} / {suggestions.model?.model} ·{' '}
+                                            {suggestions.usage?.inputTokens !== null && suggestions.usage?.outputTokens !== null
+                                                ? `Usage: ${suggestions.usage.inputTokens} in / ${suggestions.usage.outputTokens} out`
+                                                : `Estimated input: ${suggestions.usage?.estimatedInputTokens ?? 0} tokens`}
+                                        </Typography>
+                                        {suggestions.catalogCoverage && (
+                                            <Typography variant='caption' color='text.secondary'>
+                                                Evaluated {suggestions.catalogCoverage.candidates} of {suggestions.catalogCoverage.total}{' '}
+                                                relations
+                                                {suggestions.catalogCoverage.omitted > 0
+                                                    ? ` (${suggestions.catalogCoverage.omitted} omitted)`
+                                                    : ''}
+                                            </Typography>
+                                        )}
+                                        {suggestions.warnings?.length > 0 && (
+                                            <Alert severity='info'>{suggestions.warnings.join(' ')}</Alert>
+                                        )}
+                                        {suggestions.rejected?.length > 0 && (
+                                            <Typography variant='caption' color='text.secondary'>
+                                                Filtered items:{' '}
+                                                {suggestions.rejected.map((item) => `${item.code}: ${item.count}`).join(', ')}
+                                            </Typography>
+                                        )}
+                                        {suggestions.suggestions?.length > 0 ? (
+                                            <>
+                                                <Button
+                                                    size='small'
+                                                    variant='contained'
+                                                    onClick={() =>
+                                                        stageSuggestions(suggestions.suggestions.map((item) => item.relation.name))
+                                                    }
+                                                >
+                                                    Stage all suggested ({suggestions.suggestions.length})
+                                                </Button>
+                                                {suggestions.suggestions.map((item) => (
+                                                    <Paper key={item.relation.name} variant='outlined' sx={{ p: 1 }}>
+                                                        <Stack gap={0.5}>
+                                                            <Stack
+                                                                direction='row'
+                                                                justifyContent='space-between'
+                                                                alignItems='center'
+                                                                gap={1}
+                                                            >
+                                                                <Typography variant='body2' fontWeight={600} noWrap>
+                                                                    {item.relation.name}
+                                                                </Typography>
+                                                                <Button
+                                                                    size='small'
+                                                                    disabled={selected.has(item.relation.name)}
+                                                                    onClick={() => stageSuggestions([item.relation.name])}
+                                                                >
+                                                                    {selected.has(item.relation.name) ? 'Staged' : 'Stage'}
+                                                                </Button>
+                                                            </Stack>
+                                                            <Typography variant='caption' color='text.secondary'>
+                                                                Model confidence: {Math.round((item.confidence || 0) * 100)}%
+                                                            </Typography>
+                                                            <Typography variant='body2'>{item.rationale}</Typography>
+                                                            {item.citations?.length > 0 && (
+                                                                <Typography variant='caption' color='text.secondary'>
+                                                                    Citations:{' '}
+                                                                    {item.citations
+                                                                        .map((cite) => `${cite.relation} (${cite.columns.join(', ')})`)
+                                                                        .join('; ')}
+                                                                </Typography>
+                                                            )}
+                                                        </Stack>
+                                                    </Paper>
+                                                ))}
+                                            </>
+                                        ) : (
+                                            <Typography variant='body2' color='text.secondary'>
+                                                No catalog relations matched this request.
+                                            </Typography>
+                                        )}
+                                        {suggestions.starterQuestions?.length > 0 && (
+                                            <Stack gap={0.25}>
+                                                <Typography variant='caption' fontWeight={600}>
+                                                    Starter question hints
+                                                </Typography>
+                                                {suggestions.starterQuestions.map((hint, idx) => (
+                                                    <Typography key={idx} variant='caption' color='text.secondary'>
+                                                        • {hint}
+                                                    </Typography>
+                                                ))}
+                                            </Stack>
+                                        )}
+                                    </Stack>
+                                )}
+                            </Stack>
+                        </Paper>
+                        <Paper variant='outlined' sx={{ p: 2 }}>
+                            <Stack gap={1.5}>
+                                <Typography variant='h5'>Mapping preview</Typography>
                                 <Button
                                     variant='outlined'
                                     disabled={!catalog || Boolean(busy) || hasMultipleAnalystConnections || !wired}

@@ -105,6 +105,14 @@ export const removeUnavailableSelections = (selected, unavailable = []) => {
     return next
 }
 
+export const stageSuggestedRelations = (selected, relationNames = []) => {
+    const next = new Set(selected)
+    for (const name of relationNames) {
+        if (typeof name === 'string' && name) next.add(name)
+    }
+    return next
+}
+
 const bindingId = (specialistId, nodeId) => `ql_${specialistId}_${nodeId}`.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 180)
 
 export const stageQueryLabBinding = ({ nodes, edges, specialistId, nodeId, relations, catalogFingerprint }) => {

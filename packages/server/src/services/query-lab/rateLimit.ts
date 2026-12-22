@@ -169,6 +169,45 @@ async function sharedAdmission(data: DataSource, input: LeaseInput) {
     }
 }
 
+export async function acquireQueryLabLease(
+    data: DataSource,
+    input: LeaseInput
+): Promise<{ release: () => Promise<void>; isRenewalHealthy: () => boolean }> {
+    const replicas = Math.max(1, Number.parseInt(process.env.CUTTLELY_API_KEY_INSTANCES || '1', 10) || 1)
+    if (replicas === 1) {
+        const releaseLocal = localAdmission(input)
+        return {
+            release: async () => {
+                releaseLocal()
+            },
+            isRenewalHealthy: () => true
+        }
+    }
+    if (data.options.type !== 'postgres') {
+        throw new QueryLabError(503, 'QL_ADMISSION_UNAVAILABLE', 'Query Lab shared admission is unavailable.', { retryable: true })
+    }
+    const lease = await sharedAdmission(data, input)
+    let renewalFailed = false
+    const timer = setInterval(() => {
+        void lease
+            .renew()
+            .then((ok) => {
+                if (!ok) renewalFailed = true
+            })
+            .catch(() => {
+                renewalFailed = true
+            })
+    }, 10_000)
+    timer.unref()
+    return {
+        isRenewalHealthy: () => !renewalFailed,
+        release: async () => {
+            clearInterval(timer)
+            await lease.release().catch(() => undefined)
+        }
+    }
+}
+
 export async function withQueryLabLease<T>(data: DataSource, input: LeaseInput, work: () => Promise<T>): Promise<T> {
     const replicas = Math.max(1, Number.parseInt(process.env.CUTTLELY_API_KEY_INSTANCES || '1', 10) || 1)
     if (replicas === 1) {

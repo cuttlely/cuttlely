@@ -81,20 +81,22 @@ describe('Query Lab modelAdapter & builder/model wrapper', () => {
     })
 
     test('classifyModelError sanitizes secret-bearing upstream exceptions into fixed QueryLabError', () => {
-        const secretErr = new Error('Request failed for https://user:supersecret@api.example.com with sk-live-SYNTHETIC-SECRET-99999')
+        const secretErr = new Error(
+            'Request failed for https://user:supersecret@api.example.com with zz-synthetic-live-SYNTHETIC-SECRET-99999'
+        )
         const classified = classifyModelError(secretErr, 'req-123')
         expect(classified).toBeInstanceOf(QueryLabError)
         expect(classified.statusCode).toBe(502)
         expect(classified.code).toBe('QL_MODEL_UNAVAILABLE')
-        expect(classified.message).not.toContain('sk-live-SYNTHETIC-SECRET-99999')
+        expect(classified.message).not.toContain('zz-synthetic-live-SYNTHETIC-SECRET-99999')
         expect(classified.message).not.toContain('supersecret')
         expect(classified.message).not.toContain('api.example.com')
 
-        const timeoutErr = Object.assign(new Error('timed out with sk-secret-abc'), { name: 'TimeoutError' })
+        const timeoutErr = Object.assign(new Error('timed out with zz-synthetic-secret-abc'), { name: 'TimeoutError' })
         const classifiedTimeout = classifyModelError(timeoutErr, 'req-456')
         expect(classifiedTimeout.statusCode).toBe(504)
         expect(classifiedTimeout.code).toBe('QL_MODEL_TIMEOUT')
-        expect(classifiedTimeout.message).not.toContain('sk-secret-abc')
+        expect(classifiedTimeout.message).not.toContain('zz-synthetic-secret-abc')
     })
 
     test('invokeQueryLabModel propagates AbortSignal and timeout and sanitizes provider failures', async () => {
@@ -120,7 +122,7 @@ describe('Query Lab modelAdapter & builder/model wrapper', () => {
                     invokeModel: async (_m, _nodes, _opts, _msgs, invOpts) => {
                         receivedSignal = invOpts?.signal
                         receivedTimeout = invOpts?.timeoutMs
-                        throw new Error('upstream 500 Authorization: Bearer sk-secret-do-not-leak')
+                        throw new Error('upstream 500 Authorization: Bearer zz-synthetic-secret-do-not-leak')
                     }
                 }
             })

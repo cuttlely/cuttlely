@@ -127,20 +127,4 @@ const previewSync = async (req: Request, res: Response, next: NextFunction) => {
     }
 }
 
-const suggestions = async (req: Request, _res: Response, next: NextFunction) => {
-    try {
-        const { workspaceId } = await workbench(req)
-        await noteHarnessAudit(
-            req,
-            'query_lab_access',
-            'Query Lab suggestion refused',
-            queryLabAuditDetail({ chatflowId: req.params.chatflowId, reason: 'feature_stage' }),
-            workspaceId
-        )
-        throw new QueryLabError(501, 'QL_FEATURE_STAGE', 'Query Lab suggestions are available in the next feature stage.')
-    } catch (error) {
-        next(error)
-    }
-}
-
-export default { saveConfig, testConfig, catalog, relation, previewSync, suggestions }
+export default { saveConfig, testConfig, catalog, relation, previewSync }
