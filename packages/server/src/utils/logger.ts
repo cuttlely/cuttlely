@@ -14,7 +14,7 @@ const { combine, timestamp, printf, errors } = format
 
 function mandatoryLogRedaction() {
     return format((info) => {
-        const safe = sanitizeLoggedObject(info)
+        const safe = sanitizeLoggedObject(info, new WeakSet(), false)
         for (const key of Object.keys(info)) info[key] = safe[key]
         return info
     })()
@@ -224,7 +224,7 @@ function maskEmailLike(value: string): string {
     return out
 }
 
-export function sanitizeLoggedObject(obj: any, seen: WeakSet<object> = new WeakSet()): any {
+export function sanitizeLoggedObject(obj: any, seen: WeakSet<object> = new WeakSet(), maskEmails = true): any {
     if (!obj || typeof obj !== 'object') return obj
     if (seen.has(obj)) return '[Circular]'
     seen.add(obj)
@@ -241,8 +241,8 @@ export function sanitizeLoggedObject(obj: any, seen: WeakSet<object> = new WeakS
         ) {
             sanitized[key] = '[redacted]'
         } else if (sanitized[key] && typeof sanitized[key] === 'object') {
-            sanitized[key] = sanitizeLoggedObject(sanitized[key], seen)
-        } else if (typeof sanitized[key] === 'string') {
+            sanitized[key] = sanitizeLoggedObject(sanitized[key], seen, maskEmails)
+        } else if (maskEmails && typeof sanitized[key] === 'string') {
             sanitized[key] = maskEmailLike(sanitized[key])
         }
     })

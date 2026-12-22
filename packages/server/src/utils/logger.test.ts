@@ -35,7 +35,7 @@ let auditLogger: any
 let redactLoggedUrl: (url: string) => string
 let redactLoggedHeaderValue: (value: unknown) => unknown
 let redactLoggedCookies: (header: string) => string
-let sanitizeLoggedObject: (value: unknown) => unknown
+let sanitizeLoggedObject: (value: unknown, seen?: WeakSet<object>, maskEmails?: boolean) => unknown
 let suppressLoggedRequestBody: (method: string, url: string) => boolean
 
 const ORIGINAL_ENV = process.env
@@ -325,6 +325,19 @@ describe('logger.ts', () => {
             expect(
                 sanitized.response === '[Circular]' || sanitized.request.res?.request === '[Circular]' || sanitized.request === '[Circular]'
             ).toBe(true)
+        })
+
+        it('preserves long error messages with package scopes when email masking is disabled for Winston entries', () => {
+            const longMessage =
+                'The installation encryption key could not be verified. ' +
+                'at start (/workspace/node_modules/@cuttlely/server/dist/index.js:1:1) '.repeat(12)
+            const sanitized = sanitizeLoggedObject(
+                { level: 'error', message: longMessage, apiKey: 'zz-secret-value' },
+                new WeakSet(),
+                false
+            ) as any
+            expect(sanitized.message).toContain('The installation encryption key could not be verified.')
+            expect(sanitized.apiKey).toBe('[redacted]')
         })
 
         it('does not emit a synthetic key from suppressed request bodies at debug level', () => {

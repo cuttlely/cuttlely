@@ -526,11 +526,15 @@ const saveChatflow = async (
     await keepHarnessCanvas(dbResponse, record?.caller, () => deleteChatflowRow(dbResponse.id), skipHarnessSync)
     if (saveInitialDraft) {
         try {
+            const liveInstant = dbResponse.updatedDate ? new Date(dbResponse.updatedDate) : null
+            const liveToken = liveInstant && !Number.isNaN(liveInstant.getTime()) ? liveInstant.toISOString() : undefined
             await flowDraftsService.saveDraft(dbResponse, initialDraft, {
                 userId: actor?.id || null,
                 orgId,
                 subscriptionId,
-                caller: record?.caller
+                caller: record?.caller,
+                expectedDraftHash: null,
+                ...(liveToken ? { expectedLiveUpdatedDate: liveToken } : {})
             })
         } catch (error) {
             try {

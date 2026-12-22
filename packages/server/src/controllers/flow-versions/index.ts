@@ -282,12 +282,17 @@ const restoreVersion = async (req: Request, res: Response, next: NextFunction) =
             await validateReferencedHarnesses({ ...flow, flowData: version.flowData }, caller)
         }
         await completeAccessKeyAdmission(req)
+        const restoreLiveInstant = flow.updatedDate ? new Date(flow.updatedDate) : null
+        const restoreLiveToken =
+            restoreLiveInstant && !Number.isNaN(restoreLiveInstant.getTime()) ? restoreLiveInstant.toISOString() : undefined
         const status = redactDraftStatus(
             await flowDraftsService.saveDraft(flow, version.flowData, {
                 userId: req.user?.id || null,
                 orgId,
                 subscriptionId: req.user?.activeOrganizationSubscriptionId || '',
-                caller: await harnessCallerFor(req)
+                caller: await harnessCallerFor(req),
+                expectedDraftHash: drafts.draft?.hash ?? null,
+                ...(restoreLiveToken ? { expectedLiveUpdatedDate: restoreLiveToken } : {})
             }),
             {
                 datasets: await hasAnyPermission(req, 'datasets:view'),

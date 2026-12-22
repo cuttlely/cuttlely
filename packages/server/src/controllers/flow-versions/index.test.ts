@@ -335,7 +335,8 @@ describe('restore while the canvas saves to a draft', () => {
             userId: 'user-1',
             orgId: 'org-1',
             subscriptionId: 'sub-1',
-            caller: { via: 'session' }
+            caller: { via: 'session' },
+            expectedDraftHash: null
         })
         const body = res.json.mock.calls[0][0]
         expect(body).toMatchObject({ restoredFrom: 'abcdef1', restoredTo: 'draft', unchanged: false, recorded: false, version: null })

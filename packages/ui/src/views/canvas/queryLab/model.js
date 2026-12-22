@@ -159,3 +159,45 @@ export const inheritCatalogNodeIds = (graph) => {
     }
     return [...needed]
 }
+
+export const isCatalogEntryFresh = (entry, now = Date.now()) =>
+    Boolean(entry?.catalogId && typeof entry.expiresAt === 'number' && entry.expiresAt > now + 1_000)
+
+export const resolvePreviewCatalogs = async ({ graph, currentByNode = {}, fetchCatalog, now = Date.now() }) => {
+    const needed = inheritCatalogNodeIds(graph)
+    const nextByNode = { ...currentByNode }
+    const nodesById = new Map((graph?.nodes || []).map((item) => [item.id, item]))
+    const freshByCredential = new Map()
+    const hadCatalogByCredential = new Set()
+
+    for (const [nodeId, entry] of Object.entries(nextByNode)) {
+        const credentialId = nodesById.get(nodeId)?.data?.credential
+        if (!credentialId) continue
+        if (entry?.catalogId) hadCatalogByCredential.add(credentialId)
+        if (isCatalogEntryFresh(entry, now) && !freshByCredential.has(credentialId)) {
+            freshByCredential.set(credentialId, entry)
+        }
+    }
+
+    for (const id of needed) {
+        const node = nodesById.get(id)
+        const credentialId = node?.data?.credential
+        if (!credentialId) throw new Error('Load the PostgreSQL catalog for every mapped connection before previewing.')
+        if (freshByCredential.has(credentialId)) {
+            nextByNode[id] = freshByCredential.get(credentialId)
+            continue
+        }
+        const entry = await fetchCatalog({
+            nodeId: id,
+            credentialId,
+            refresh: hadCatalogByCredential.has(credentialId)
+        })
+        freshByCredential.set(credentialId, entry)
+        nextByNode[id] = entry
+    }
+
+    return {
+        nextByNode,
+        catalogs: needed.map((id) => ({ nodeId: id, catalogId: nextByNode[id].catalogId }))
+    }
+}

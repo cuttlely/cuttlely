@@ -1,4 +1,11 @@
-import { commitQueryLabPlan, inheritCatalogNodeIds, selectedRelationsFor, stageQueryLabBinding, toggleRelation } from './model'
+import {
+    commitQueryLabPlan,
+    inheritCatalogNodeIds,
+    resolvePreviewCatalogs,
+    selectedRelationsFor,
+    stageQueryLabBinding,
+    toggleRelation
+} from './model'
 
 const graph = {
     nodes: [
@@ -88,4 +95,101 @@ it('lists every inherit postgres node for preview catalogs', () => {
         ]
     }
     expect(inheritCatalogNodeIds(two).sort()).toEqual(['pg-1', 'pg-2'])
+})
+
+it('refreshes once per shared credential after catalog expiry and reuses the fresh catalogId across nodes', async () => {
+    const sharedGraph = {
+        nodes: [
+            { id: 'pg-1', data: { name: 'postgreSQLMCP', credential: 'cred-shared', inputs: { mcpActions: ['query'] } } },
+            { id: 'pg-2', data: { name: 'postgreSQLMCP', credential: 'cred-shared', inputs: { mcpActions: ['query'] } } },
+            { id: 'pg-3', data: { name: 'postgreSQLMCP', credential: 'cred-other', inputs: { mcpActions: ['query'] } } },
+            {
+                id: 'specialist-1',
+                data: {
+                    name: 'harnessSpecialist',
+                    queryLab: {
+                        version: 1,
+                        bindings: [
+                            { id: 'b1', postgresNodeId: 'pg-1', mode: 'inherit', relations: [{ name: 'public.a' }], provenance: [] },
+                            { id: 'b2', postgresNodeId: 'pg-2', mode: 'inherit', relations: [{ name: 'public.b' }], provenance: [] },
+                            { id: 'b3', postgresNodeId: 'pg-3', mode: 'inherit', relations: [{ name: 'public.c' }], provenance: [] }
+                        ]
+                    }
+                }
+            }
+        ],
+        edges: [
+            { id: 'e1', source: 'pg-1', target: 'specialist-1' },
+            { id: 'e2', source: 'pg-2', target: 'specialist-1' },
+            { id: 'e3', source: 'pg-3', target: 'specialist-1' }
+        ]
+    }
+    const now = 1_000_000
+    const fetchCatalog = jest.fn(async ({ credentialId }) => ({
+        catalogId: `fresh-${credentialId}`,
+        catalogFingerprint: `fp-${credentialId}`,
+        expiresAt: now + 60_000
+    }))
+
+    const { catalogs } = await resolvePreviewCatalogs({
+        graph: sharedGraph,
+        now,
+        currentByNode: {
+            'pg-1': { catalogId: 'old-1', catalogFingerprint: 'fp', expiresAt: now - 10 },
+            'pg-2': { catalogId: 'old-2', catalogFingerprint: 'fp', expiresAt: now - 10 }
+        },
+        fetchCatalog
+    })
+
+    expect(fetchCatalog).toHaveBeenCalledTimes(2)
+    expect(fetchCatalog).toHaveBeenNthCalledWith(1, { nodeId: 'pg-1', credentialId: 'cred-shared', refresh: true })
+    expect(fetchCatalog).toHaveBeenNthCalledWith(2, { nodeId: 'pg-3', credentialId: 'cred-other', refresh: false })
+    expect(catalogs).toEqual([
+        { nodeId: 'pg-1', catalogId: 'fresh-cred-shared' },
+        { nodeId: 'pg-2', catalogId: 'fresh-cred-shared' },
+        { nodeId: 'pg-3', catalogId: 'fresh-cred-other' }
+    ])
+})
+
+it('reuses a fresh sibling catalog for the same credential without triggering a refresh that evicts it', async () => {
+    const sharedGraph = {
+        nodes: [
+            { id: 'pg-1', data: { name: 'postgreSQLMCP', credential: 'cred-shared', inputs: { mcpActions: ['query'] } } },
+            { id: 'pg-2', data: { name: 'postgreSQLMCP', credential: 'cred-shared', inputs: { mcpActions: ['query'] } } },
+            {
+                id: 'specialist-1',
+                data: {
+                    name: 'harnessSpecialist',
+                    queryLab: {
+                        version: 1,
+                        bindings: [
+                            { id: 'b1', postgresNodeId: 'pg-1', mode: 'inherit', relations: [{ name: 'public.a' }], provenance: [] },
+                            { id: 'b2', postgresNodeId: 'pg-2', mode: 'inherit', relations: [{ name: 'public.b' }], provenance: [] }
+                        ]
+                    }
+                }
+            }
+        ],
+        edges: [
+            { id: 'e1', source: 'pg-1', target: 'specialist-1' },
+            { id: 'e2', source: 'pg-2', target: 'specialist-1' }
+        ]
+    }
+    const now = 1_000_000
+    const fetchCatalog = jest.fn()
+
+    const { catalogs } = await resolvePreviewCatalogs({
+        graph: sharedGraph,
+        now,
+        currentByNode: {
+            'pg-1': { catalogId: 'still-fresh', catalogFingerprint: 'fp', expiresAt: now + 60_000 }
+        },
+        fetchCatalog
+    })
+
+    expect(fetchCatalog).not.toHaveBeenCalled()
+    expect(catalogs).toEqual([
+        { nodeId: 'pg-1', catalogId: 'still-fresh' },
+        { nodeId: 'pg-2', catalogId: 'still-fresh' }
+    ])
 })
