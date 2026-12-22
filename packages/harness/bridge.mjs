@@ -90,6 +90,7 @@ export async function resolveInputs(binding, ctx, cache, input) {
         category: binding.category,
         outputs: binding.outputs || { output: 'text' },
         ...(binding.credential ? { credential: binding.credential } : {}),
+        ...(binding.queryLabScope?.version === 1 ? { queryLabScope: { ...binding.queryLabScope } } : {}),
         ...(binding.nodeData || {}),
         inputs: { ...(binding.inputs || {}), ...injected }
     }

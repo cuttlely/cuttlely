@@ -35,6 +35,8 @@ let auditLogger: any
 let redactLoggedUrl: (url: string) => string
 let redactLoggedHeaderValue: (value: unknown) => unknown
 let redactLoggedCookies: (header: string) => string
+let sanitizeLoggedObject: (value: unknown) => unknown
+let suppressLoggedRequestBody: (method: string, url: string) => boolean
 
 const ORIGINAL_ENV = process.env
 
@@ -62,6 +64,8 @@ describe('logger.ts', () => {
         redactLoggedUrl = mod.redactLoggedUrl
         redactLoggedHeaderValue = mod.redactLoggedHeaderValue
         redactLoggedCookies = mod.redactLoggedCookies
+        sanitizeLoggedObject = mod.sanitizeLoggedObject
+        suppressLoggedRequestBody = mod.suppressLoggedRequestBody
         // Assert here so beforeEach's clearAllMocks() doesn't wipe call history
         expect(mockExistsSync).toHaveBeenCalled()
         expect(mockMkdirSync).toHaveBeenCalled()
@@ -279,6 +283,90 @@ describe('logger.ts', () => {
             const req = { url: '/api/v1/chatflows', method: 'GET', params: {} } as any
             expressRequestLogger(req, {} as any, next)
             expect(next).toHaveBeenCalled()
+        })
+
+        it('suppresses credential mutations and every Query Lab body regardless of URL decoration', () => {
+            for (const method of ['POST', 'PUT', 'PATCH']) {
+                expect(suppressLoggedRequestBody(method, '/api/v1/credentials')).toBe(true)
+                expect(suppressLoggedRequestBody(method, '/api/v1/credentials/credential-1/?view=edit')).toBe(true)
+            }
+            expect(suppressLoggedRequestBody('POST', '/api/v1/query-lab/flow-1/catalog?refresh=true')).toBe(true)
+            expect(suppressLoggedRequestBody('GET', '/api/v1/query-lab/flow-1/catalog/')).toBe(true)
+            expect(suppressLoggedRequestBody('GET', '/api/v1/credentials/credential-1')).toBe(false)
+        })
+
+        it('recursively hides credential payloads and provider secret spellings without optional settings', () => {
+            delete process.env.LOG_SANITIZE_BODY_FIELDS
+            const secret = 'zz-synthetic-provider-key'
+            const sanitized = sanitizeLoggedObject({
+                plainDataObj: { harmless: 'value', apiKey: secret },
+                nested: [
+                    { ProviderApiKey: secret },
+                    { client_secret: secret },
+                    { safe: 'kept' },
+                    [{ accessToken: secret }, { CALLBACK_SECRET: secret }, { providerSecretKey: secret }]
+                ]
+            }) as any
+            expect(JSON.stringify(sanitized)).not.toContain(secret)
+            expect(sanitized.plainDataObj).toBe('[redacted]')
+            expect(sanitized.nested[2].safe).toBe('kept')
+        })
+
+        it('does not emit a synthetic key from suppressed request bodies at debug level', () => {
+            process.env.DEBUG = 'true'
+            const secret = 'zz-synthetic-request-key'
+            const infoSpy = jest.spyOn(logger, 'info').mockImplementation(() => logger)
+            for (const req of [
+                {
+                    url: '/api/v1/credentials/?source=dialog',
+                    originalUrl: '/api/v1/credentials/?source=dialog',
+                    method: 'POST',
+                    params: {},
+                    query: {},
+                    headers: {},
+                    body: { plainDataObj: { apiKey: secret } }
+                },
+                {
+                    url: '/api/v1/query-lab/flow-1/config/test?attempt=1',
+                    originalUrl: '/api/v1/query-lab/flow-1/config/test?attempt=1',
+                    method: 'POST',
+                    params: {},
+                    query: {},
+                    headers: {},
+                    body: { nested: { providerApiKey: secret } }
+                },
+                {
+                    url: '/api/v1/credentials/credential-1',
+                    originalUrl: '/api/v1/credentials/credential-1',
+                    method: 'PUT',
+                    params: {},
+                    query: {},
+                    headers: {},
+                    body: { plainDataObj: { providerSecretKey: secret } }
+                },
+                {
+                    url: '/api/v1/query-lab/flow-1/catalog',
+                    originalUrl: '/api/v1/query-lab/flow-1/catalog',
+                    method: 'POST',
+                    params: {},
+                    query: {},
+                    headers: {},
+                    body: { refused: { accessToken: secret } }
+                },
+                {
+                    url: '/api/v1/query-lab/flow-1/suggestions',
+                    originalUrl: '/api/v1/query-lab/flow-1/suggestions',
+                    method: 'POST',
+                    params: {},
+                    query: {},
+                    headers: {},
+                    body: { failure: { clientSecret: secret } }
+                }
+            ])
+                expressRequestLogger(req as any, {} as any, next)
+            expect(JSON.stringify(infoSpy.mock.calls)).not.toContain(secret)
+            for (const call of infoSpy.mock.calls) expect((call[1] as any).request.body).toBe('[redacted]')
+            infoSpy.mockRestore()
         })
 
         it('does not write a question search on the check history request line', () => {

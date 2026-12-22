@@ -363,4 +363,55 @@ describe('export of a node that is not installed', () => {
         expect(JSON.stringify(out)).toContain(marker)
         expect(JSON.stringify(out)).not.toContain(`sk-${marker}`)
     })
+
+    it('exports only portable Query Lab mapping intent', () => {
+        const flow = {
+            nodes: [
+                {
+                    id: 'specialist-1',
+                    data: {
+                        id: 'specialist-1',
+                        name: 'harnessSpecialist',
+                        inputParams: [],
+                        inputs: { specialistName: 'ZZ-TEST-summary-metrics' },
+                        queryLab: {
+                            version: 1,
+                            bindings: [
+                                {
+                                    id: 'binding-1',
+                                    postgresNodeId: 'pg-1',
+                                    mode: 'inherit',
+                                    relations: [
+                                        { name: 'public.metrics', schema: 'public', relation: 'metrics', kind: 'table', snapshotOid: '77' }
+                                    ],
+                                    provenance: [
+                                        {
+                                            name: 'public.metrics',
+                                            source: 'assistant',
+                                            suggestionId: 'private-result',
+                                            catalogFingerprint: 'fingerprint-1'
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        queryLabManaged: { credentialUpdatedDate: 'private-time' }
+                    }
+                }
+            ],
+            edges: []
+        }
+        const out = generateExportFlowData(JSON.parse(JSON.stringify(flow)), ['harnessSpecialist'])
+        const text = JSON.stringify(out)
+        expect(out.nodes[0].data.queryLab.bindings[0].relations[0]).toEqual({
+            name: 'public.metrics',
+            schema: 'public',
+            relation: 'metrics',
+            kind: 'table'
+        })
+        expect(text).not.toContain('private-result')
+        expect(text).not.toContain('private-time')
+        expect(text).not.toContain('snapshotOid')
+        expect(text).not.toContain('fingerprint-1')
+    })
 })

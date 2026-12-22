@@ -3,6 +3,7 @@ import path from 'path'
 import { pathToFileURL } from 'url'
 import { StatusCodes } from 'http-status-codes'
 import { AppError } from '../../errors/appError'
+import { QueryLabError } from '../query-lab/types'
 import { getErrorMessage } from '../../errors/utils'
 
 // tsc rewrites import() into require(), which cannot load the ESM harness package.
@@ -59,6 +60,9 @@ export async function assertHarnessDraftLimits(
     try {
         sync.assertFlowLimits({ name, flowData })
     } catch (error: any) {
+        if (typeof error?.code === 'string' && (error.code.startsWith('QL_') || error.code === 'SHARED_NODE_HAS_PINS')) {
+            throw new QueryLabError(Number(error.statusCode) || 409, error.code, getErrorMessage(error))
+        }
         const words = action !== 'save' && error?.problem ? PUT_BACK[action] : null
         const message = !words
             ? getErrorMessage(error)

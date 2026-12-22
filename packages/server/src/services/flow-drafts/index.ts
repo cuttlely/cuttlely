@@ -45,6 +45,7 @@ import { datasetStartRefusal } from '../flow-check/kinds'
 import { importVerifyPublishBlock } from '../import-verify'
 import { casesFromDataset, currentTestSetHash, loadEvaluators } from '../flow-check/score'
 import { assertHarnessDraftLimits } from './harnessLimits'
+import { assertQueryLabGraphTransition } from '../query-lab/graphAdmission'
 
 export { redactDraftStatus } from './gate'
 export { DraftChangedError } from './draftChanged'
@@ -556,7 +557,10 @@ export async function saveDraft(flow: DraftFlow, flowData: unknown, context: Sav
     let canvas = checkCanvas(flowData)
     assertHarnessReferencesWellFormed(canvas)
     assertCallerMayUseHarnesses(context.caller, referencedHarnessNames(canvas))
-    if (flow.type === 'HARNESS') await assertHarnessDraftLimits(flow.name || '', canvas)
+    if (flow.type === 'HARNESS') {
+        assertQueryLabGraphTransition(seen?.draftFlowData ?? flow.flowData, canvas)
+        await assertHarnessDraftLimits(flow.name || '', canvas)
+    }
     // Before any uploaded file is stored. The check inside the lock is the one that decides.
     await throwIfDraftChanged(seen, context)
     if (containsBase64File({ flowData: canvas } as any)) {

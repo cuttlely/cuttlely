@@ -35,6 +35,7 @@ export const accessKeyRouteGuard: RequestHandler = (req, _res, next) => {
         if (root === 'vector' && req.method === 'POST' && parts[1] === 'upsert' && parts.length <= 3) return
         const key = accessContext(req)?.key || (await authenticateRequest(req))
         if (!key) throw new AccessKeyAuthenticationError()
+        if (root === 'query-lab') throw new AppError(403, 'Sign in to use Query Lab.')
         // Import & verify lists credentials and runs saved queries. It stays a signed-in action, including
         // for a legacy key, the same way a draft check is not a scoped management operation.
         if (root === 'import-verify') throw new AppError(403, 'Sign in to import and verify a flow.')

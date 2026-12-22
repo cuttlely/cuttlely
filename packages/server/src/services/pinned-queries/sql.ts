@@ -10,6 +10,7 @@ export const SUGGEST_KEYS = new Set(['nodeId', 'sql', 'params', 'canvas'])
 export const CANVAS_KEYS = new Set(['credential', 'inputs'])
 export const CANVAS_INPUT_KEYS = new Set([
     'analystRelations',
+    'analystDenyAll',
     'analystAllowedFunctions',
     'analystRowCap',
     'analystTimeoutSeconds',

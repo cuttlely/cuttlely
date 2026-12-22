@@ -12,6 +12,14 @@ const isExternalAgentLogUrl = (url: string): boolean => {
 
 const { combine, timestamp, printf, errors } = format
 
+function mandatoryLogRedaction() {
+    return format((info) => {
+        const safe = sanitizeLoggedObject(info)
+        for (const key of Object.keys(info)) info[key] = safe[key]
+        return info
+    })()
+}
+
 let requestLogger: any
 
 const provider = StorageProviderFactory.getProvider(true)
@@ -30,6 +38,7 @@ if (!fs.existsSync(logDir)) {
 
 const logger = createLogger({
     format: combine(
+        mandatoryLogRedaction(),
         timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
         format.json(),
         printf(({ level, message, timestamp, stack }) => {
@@ -53,7 +62,7 @@ const logger = createLogger({
 })
 
 requestLogger = createLogger({
-    format: combine(timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }), format.json(), errors({ stack: true })),
+    format: combine(mandatoryLogRedaction(), timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }), format.json(), errors({ stack: true })),
     defaultMeta: {
         package: 'server'
     },
@@ -91,6 +100,17 @@ const SESSION_LOG_FIELDS = new Set([
     'code',
     'email'
 ])
+// Provider credentials use many spellings across installed adapters. These fields are always hidden,
+// independently of optional operator configuration and independently of the request route.
+function providerSecretField(value: string): boolean {
+    const key = value.replace(/[^a-z0-9]/gi, '').toLowerCase()
+    return (
+        /(?:api|access).*key$/.test(key) ||
+        /(?:secret|secretkey|token|password|passphrase|privatekey)$/.test(key) ||
+        key === 'credential' ||
+        key === 'credentialdata'
+    )
+}
 const REDACTED_QUERY_NAMES = new Set(['chatid', 'sessionid', 'sessiontoken', 'token', 'code', 'setupcode', 'q', 'cursor'])
 const MAX_NAME_DECODES = 16
 const PARAM_DELIMS = new Set(['?', '#', '&', ';', ' ', '\t', '\n', '\r'])
@@ -204,17 +224,22 @@ function maskEmailLike(value: string): string {
     return out
 }
 
-function sanitizeObject(obj: any): any {
+export function sanitizeLoggedObject(obj: any): any {
     if (!obj || typeof obj !== 'object') return obj
 
     const sensitiveFields = getSensitiveBodyFields()
     const sanitized = Array.isArray(obj) ? [...obj] : { ...obj }
     Object.keys(sanitized).forEach((key) => {
         const lowerKey = key.toLowerCase()
-        if (sensitiveFields.includes(lowerKey) || SESSION_LOG_FIELDS.has(lowerKey)) {
+        if (
+            lowerKey === 'plaindataobj' ||
+            sensitiveFields.includes(lowerKey) ||
+            SESSION_LOG_FIELDS.has(lowerKey) ||
+            providerSecretField(key)
+        ) {
             sanitized[key] = '[redacted]'
         } else if (sanitized[key] && typeof sanitized[key] === 'object') {
-            sanitized[key] = sanitizeObject(sanitized[key])
+            sanitized[key] = sanitizeLoggedObject(sanitized[key])
         } else if (typeof sanitized[key] === 'string') {
             sanitized[key] = maskEmailLike(sanitized[key])
         }
@@ -224,7 +249,7 @@ function sanitizeObject(obj: any): any {
 }
 
 function redactLoggedQuery(query: any): any {
-    const sanitized = sanitizeObject(query)
+    const sanitized = sanitizeLoggedObject(query)
     if (!sanitized || typeof sanitized !== 'object' || Array.isArray(sanitized)) return sanitized
     for (const key of Object.keys(sanitized)) {
         if (isRedactedQueryName(key)) sanitized[key] = '[redacted]'
@@ -268,6 +293,14 @@ function requestPath(url: string): string {
     const beforeHash = hashAt === -1 ? url : url.slice(0, hashAt)
     const queryAt = beforeHash.indexOf('?')
     return queryAt === -1 ? beforeHash : beforeHash.slice(0, queryAt)
+}
+
+/** Routes whose bodies can contain credentials, prompts, catalog metadata, or rejected secret-shaped input. */
+export function suppressLoggedRequestBody(method: string, url: string): boolean {
+    const path = (requestPath(url).replace(/\/+$/, '') || '/').toLowerCase()
+    if (path === '/api/v1/query-lab' || path.startsWith('/api/v1/query-lab/')) return true
+    if (!['POST', 'PUT', 'PATCH'].includes(String(method || '').toUpperCase())) return false
+    return path === '/api/v1/credentials' || /^\/api\/v1\/credentials\/[^/]+$/.test(path)
 }
 
 /** First-run setup, CLI pairing and owner routes. Their logs keep method, path, and status only. */
@@ -321,7 +354,7 @@ export function expressRequestLogger(req: Request, res: Response, next: NextFunc
 
         // Only include headers, body, and query if log level is debug
         if (isDebugLevel) {
-            const sanitizedBody = sanitizeObject(req.body)
+            const sanitizedBody = sanitizeLoggedObject(req.body)
             const sanitizedQuery = redactLoggedQuery(req.query)
             const sanitizedHeaders: Record<string, unknown> = {}
             for (const [name, value] of Object.entries(req.headers)) {
@@ -343,7 +376,10 @@ export function expressRequestLogger(req: Request, res: Response, next: NextFunc
 
             // Server settings bodies can hold secrets (database password, API keys). Never log them, even at debug.
             // Orchestrate and A2A bodies hold question text and raw context ids.
-            requestMetadata.request.body = isServerSettingsUrl(req.url) || isExternalAgentLogUrl(req.url) ? '[redacted]' : sanitizedBody
+            requestMetadata.request.body =
+                isServerSettingsUrl(req.url) || isExternalAgentLogUrl(req.url) || suppressLoggedRequestBody(req.method, rawUrl)
+                    ? '[redacted]'
+                    : sanitizedBody
             requestMetadata.request.query = sanitizedQuery
             requestMetadata.request.headers = sanitizedHeaders
         }
@@ -370,7 +406,7 @@ export function expressRequestLogger(req: Request, res: Response, next: NextFunc
 }
 
 export const auditLogger = createLogger({
-    format: combine(timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }), format.json(), errors({ stack: true })),
+    format: combine(mandatoryLogRedaction(), timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }), format.json(), errors({ stack: true })),
     defaultMeta: { package: 'server' },
     exitOnError: false,
     transports: [...(process.env.DEBUG === 'true' ? [new transports.Console()] : []), ...auditTransports]

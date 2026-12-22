@@ -3789,6 +3789,16 @@
             "reason": "The chat flow delete registers itself so the Agent Team card delete can remove a harness canvas without the harness service importing the chat flow service."
         },
         {
+            "from": "packages/server/src/services/chatflows/index.ts",
+            "to": "packages/server/src/services/query-lab/config",
+            "reason": "Query Lab settings and managed-graph admission are called from chatflow save so chatbotConfig.queryLab and managed scope cannot be widened by a stale writer."
+        },
+        {
+            "from": "packages/server/src/services/chatflows/index.ts",
+            "to": "packages/server/src/services/query-lab/graphAdmission",
+            "reason": "Query Lab settings and managed-graph admission are called from chatflow save so chatbotConfig.queryLab and managed scope cannot be widened by a stale writer."
+        },
+        {
             "from": "packages/server/src/services/chatflows/pinnedQueryAudit.test.ts",
             "to": "packages/server/src/identity/auditLog.ts",
             "reason": "Pinned query saves and tests write audit rows through the shared audit writer"

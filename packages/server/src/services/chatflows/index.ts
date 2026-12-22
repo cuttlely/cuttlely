@@ -64,6 +64,8 @@ import { VersionActor } from '../flow-versions/author'
 import { VersionKind } from '../flow-versions/store'
 import { updateStorageUsage } from '../../utils/quotaUsage'
 import { stampNodePack, withoutRemovedNodes } from '../../utils/nodePacks'
+import { disableTransferredQueryLab, preserveStoredQueryLab } from '../query-lab/config'
+import { assertQueryLabGraphTransition } from '../query-lab/graphAdmission'
 
 export const enum ChatflowErrorMessage {
     INVALID_CHATFLOW_TYPE = 'Invalid Chatflow Type',
@@ -472,6 +474,7 @@ const saveChatflow = async (
     newChatFlow.apiAccessMode ??= newChatFlow.apikeyid ? 'private' : EXPLICIT_LEGACY_PUBLIC
     if (newChatFlow.chatbotConfig) {
         newChatFlow.chatbotConfig = stripReservedConfigKeyOnCreate(newChatFlow.chatbotConfig) as string
+        newChatFlow.chatbotConfig = disableTransferredQueryLab(newChatFlow.chatbotConfig)
     }
     const initialDraft = newChatFlow.type === EnumChatflowType.HARNESS ? record?.draftFlowData : undefined
     if (typeof initialDraft === 'string' && !flowDraftsService.isDraftsEnabled()) {
@@ -817,6 +820,7 @@ const updateChatflow = async (
     if ((rebinding || updateChatFlow.apiAccessMode !== undefined) && conditional)
         throw new AppError(400, 'Change API access separately from canvas restoration or type changes.')
     if (typeof updateChatFlow.flowData === 'string') updateChatFlow.flowData = stampNodePack(updateChatFlow.flowData)
+    if (typeof updateChatFlow.flowData === 'string') assertQueryLabGraphTransition(chatflow.flowData, updateChatFlow.flowData)
     if (updateChatFlow.flowData && containsBase64File(updateChatFlow)) {
         updateChatFlow.flowData = stampNodePack(
             await updateFlowDataWithFilePaths(
@@ -858,9 +862,10 @@ const updateChatflow = async (
         }
     }
     const resultingIsPublic = updateChatFlow.isPublic !== undefined ? Boolean(updateChatFlow.isPublic) : Boolean(chatflow.isPublic)
+    const protectedChatbotConfig = preserveStoredQueryLab(chatflow.chatbotConfig, updateChatFlow.chatbotConfig)
     const nextChatbotConfig = applyPublicLockConfig({
         existingChatbotConfig: chatflow.chatbotConfig,
-        incomingChatbotConfig: updateChatFlow.chatbotConfig,
+        incomingChatbotConfig: protectedChatbotConfig,
         makePublic: resultingIsPublic,
         passwordInput: options.publicPassword
     })

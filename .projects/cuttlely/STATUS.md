@@ -1,3 +1,7 @@
+## Query Lab backend foundation
+
+Query Lab (Experimental Beta) now has opt-in harness settings, signed-in authoring routes, bounded read-only PostgreSQL metadata, specialist scope planning, empty-scope runtime protection and portable mapping intent. The suggestion service and complete Studio workbench remain later stages; release, deployment and live acceptance are separate.
+
 ## Dashflow Saved Queries palette polish
 
 Polished Visual Studio's Saved Queries palette and Components rail: added a resizable/expandable rail (`studioRailWidth.js`, `StudioRailResize.jsx`, `240px`–`640px`, `localStorage` persistence, 2-column gallery at `>= 420px`), full-width 2-line tile titles with footer card-type badges and scaled 320px `CardSample` mini-previews (`QueryPreviewThumb.jsx`), ready-first ordering with a collapsed untested disclosure, a metadata-only `GET /api/v1/dashflows/sources/:name/queries` endpoint (`packages/server/src/services/dashflows/queryCatalog.ts`) powering instant client-side full-catalog search and visible-only preview batching (max 8 ready keys per batch, never untested keys), and canonical deduplication (`normalize(name) + '|' + (hash || version)`) on server and client keeping the best copy with `copies` and `aliasKeys`.

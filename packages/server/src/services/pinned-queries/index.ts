@@ -117,6 +117,7 @@ export interface NodeGuardModule {
         pin?: unknown
     ) => {
         relations: string[]
+        denyAll?: true
         allowedFunctions: string
         stampFunctions: string[]
         requested: { rowCap?: number; statementTimeoutMs?: number }
@@ -284,6 +285,9 @@ function withCanvas(node: any, canvas: unknown): any {
 }
 
 async function connectionFor(node: any, workspaceId: string, used: PinnedDeps): Promise<{ postgresUrl: string; credentialId: string }> {
+    if (nodeGuard().nodeGuardSettings(node?.data?.inputs).denyAll) {
+        throw new PinnedRequestError(422, 'No relations are selected for this specialist.')
+    }
     const credentialId = String(node?.data?.credential || '')
     let credentialUrl = ''
     if (credentialId) {
@@ -502,6 +506,8 @@ export async function describeDatasetRelation(workspaceId: string, node: any, re
     const used = deps()
     await ensureRuntime(used)
     refuseIfOff(process.env, used.pinnedQueriesEnabled)
+    if (nodeGuard().nodeGuardSettings(node?.data?.inputs).denyAll)
+        throw new PinnedRequestError(422, 'No relations are selected for this specialist.')
     const guard = guardOptions(node, null, used)
     if (!guard.relations.includes(relation)) throw new PinnedRequestError(403, 'Choose a table from this connection.')
     const { postgresUrl } = await connectionFor(node, workspaceId, used)
@@ -752,6 +758,7 @@ export async function pinnedSourceVerifier(workspaceId: string) {
     return (pin: Record<string, unknown>, inputs: Record<string, unknown>, cred: string): boolean => {
         try {
             const guard = nodeGuard().nodeGuardSettings(inputs)
+            if (guard.denyAll) return false
             const payload = stamp.stampPayload({
                 workspaceId,
                 cred,

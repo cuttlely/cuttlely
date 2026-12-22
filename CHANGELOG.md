@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+-   Query Lab (Experimental Beta) adds opt-in harness settings, read-only PostgreSQL catalog metadata, specialist relation scopes, empty-scope protection and signed-in authoring APIs. Model suggestions and the complete Studio workbench remain staged for later delivery.
+
 ## [2.5.7] - 2026-12-21
 
 ### Added

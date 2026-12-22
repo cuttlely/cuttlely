@@ -2727,6 +2727,7 @@ function requirePinnedReadOnly(options) {
 }
 
 export async function queryAnalystUrl(postgresUrl, sqlOrInput, options = {}) {
+    if (options.denyAll === true) throw new AnalystToolError('No relations are selected for this specialist.', 'expected')
     const compiled = compileStoreOptions(options, options.env || process.env, Boolean(sqlOrInput?.cursor))
     options = compiled.options
     if (compiled.statement && !sqlOrInput?.cursor) sqlOrInput = compiled.statement
@@ -2799,6 +2800,7 @@ function copyRelations(list) {
 
 // The selected relations that still exist, with kind, column count and comment.
 export async function analystUrlRelations(postgresUrl, names, options = {}) {
+    if (options.denyAll === true) throw new AnalystToolError('No relations are selected for this specialist.', 'expected')
     const cacheMs = positiveInt(options.cacheMs)
     const key = cacheMs ? [urlStoreKey(postgresUrl), ...(names || []).map(String)].join('\0') : ''
     const now = Date.now()
@@ -2814,6 +2816,7 @@ export async function analystUrlRelations(postgresUrl, names, options = {}) {
 }
 
 export async function describeAnalystUrlRelation(postgresUrl, input, names, options = {}) {
+    if (options.denyAll === true) throw new AnalystToolError('No relations are selected for this specialist.', 'expected')
     const requested =
         typeof input === 'string'
             ? input
