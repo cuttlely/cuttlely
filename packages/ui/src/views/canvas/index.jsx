@@ -1719,30 +1719,35 @@ const Canvas = () => {
                     <Box sx={{ pt: { xs: '120px', md: '70px' }, height: 'calc(100dvh - var(--studio-header-height, 0px))', width: '100%' }}>
                         <ReactFlowProvider>
                             <CanvasPanelContext.Provider value={panelContext}>
-                                {isQueryLabVisible && studioMode === 'queryLab' && (
+                                {isQueryLabVisible && (
                                     <Suspense fallback={<Box sx={{ p: 3 }}>Loading Query Lab…</Box>}>
-                                        <QueryLabWorkbench
-                                            chatflow={chatflow}
-                                            queryLabSettings={queryLabSettings}
-                                            nodes={nodes}
-                                            edges={edges}
-                                            draftStatus={draftStatus}
-                                            isDirty={isDirty}
-                                            saveBusy={draftSave.busy}
-                                            pinJobRunning={pinJobRunning}
-                                            editorRevision={canvas.editRev}
-                                            initialFocusNodeId={queryLabFocusNodeId}
-                                            onApplyGraphUpdate={({ nodes: nextNodes, edges: nextEdges }) => {
-                                                setNodes(nextNodes)
-                                                setEdges(nextEdges)
-                                                setDirty()
-                                            }}
-                                            onSaveHarness={() => handleSaveFlow(chatflow?.name || 'untitled-harness')}
-                                            onConnectCredential={(pgNodeId) => {
-                                                setStudioMode('canvas')
-                                                setPanelNodeId(pgNodeId)
-                                            }}
-                                        />
+                                        <Box
+                                            sx={{ display: studioMode === 'queryLab' ? 'contents' : 'none' }}
+                                            aria-hidden={studioMode !== 'queryLab'}
+                                        >
+                                            <QueryLabWorkbench
+                                                chatflow={chatflow}
+                                                queryLabSettings={queryLabSettings}
+                                                nodes={nodes}
+                                                edges={edges}
+                                                draftStatus={draftStatus}
+                                                isDirty={isDirty}
+                                                saveBusy={draftSave.busy}
+                                                pinJobRunning={pinJobRunning}
+                                                editorRevision={canvas.editRev}
+                                                initialFocusNodeId={queryLabFocusNodeId}
+                                                onApplyGraphUpdate={({ nodes: nextNodes, edges: nextEdges }) => {
+                                                    setNodes(nextNodes)
+                                                    setEdges(nextEdges)
+                                                    setDirty()
+                                                }}
+                                                onSaveHarness={() => handleSaveFlow(chatflow?.name || 'untitled-harness')}
+                                                onConnectCredential={(pgNodeId) => {
+                                                    setStudioMode('canvas')
+                                                    setPanelNodeId(pgNodeId)
+                                                }}
+                                            />
+                                        </Box>
                                     </Suspense>
                                 )}
                                 <div

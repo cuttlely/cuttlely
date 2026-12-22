@@ -52,7 +52,11 @@ const QueryLabWorkbench = ({
         ql.markSaved()
     }
 
-    const interactionBlocked = ql.activeSpecialist?.status === 'multiple-connections' || !ql.activeSpecialist || !ql.activePostgresNode
+    const interactionBlocked =
+        ql.activeSpecialist?.status === 'multiple-connections' ||
+        ql.activeSpecialist?.status === 'missing-connection' ||
+        !ql.activeSpecialist ||
+        !ql.activePostgresNode
 
     return (
         <Box

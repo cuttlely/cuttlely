@@ -108,21 +108,45 @@ export default function useQueryLab({
 
     const postgresNodes = useMemo(() => listHarnessPostgresNodes(nodes), [nodes])
 
+    const specialists = useMemo(() => listHarnessSpecialists(nodes, edges, draftBindings), [nodes, edges, draftBindings])
+
+    // "Edit in Query Lab" selects the specialist that owns the requested PostgreSQL node (wiring or binding).
+    const focusOwnerSpecialistId = useMemo(() => {
+        if (!initialFocusNodeId || !postgresNodes.some((n) => n.nodeId === initialFocusNodeId)) return null
+        const owner = specialists.find(
+            (s) =>
+                (Array.isArray(s.wiredPostgresIds) && s.wiredPostgresIds.includes(initialFocusNodeId)) ||
+                s.primaryPostgresNodeId === initialFocusNodeId
+        )
+        return owner?.nodeId || null
+    }, [initialFocusNodeId, postgresNodes, specialists])
+    const appliedFocusRef = useRef(null)
     useEffect(() => {
-        if (initialFocusNodeId && postgresNodes.some((n) => n.nodeId === initialFocusNodeId)) {
+        const focusKey = initialFocusNodeId ? `${initialFocusNodeId}` : null
+        if (!focusKey) {
+            appliedFocusRef.current = null
+            return
+        }
+        if (appliedFocusRef.current === focusKey) return
+        if (focusOwnerSpecialistId) {
+            appliedFocusRef.current = focusKey
+            setSelectedSpecialistId(focusOwnerSpecialistId)
+            setSelectedPostgresNodeId(initialFocusNodeId)
+        } else if (postgresNodes.some((n) => n.nodeId === initialFocusNodeId) && specialists.length > 0) {
+            appliedFocusRef.current = focusKey
             setSelectedPostgresNodeId(initialFocusNodeId)
         }
-    }, [initialFocusNodeId, postgresNodes])
-    const specialists = useMemo(() => listHarnessSpecialists(nodes, edges, draftBindings), [nodes, edges, draftBindings])
+    }, [initialFocusNodeId, focusOwnerSpecialistId, postgresNodes, specialists.length])
 
     // Initialize default selected specialist and connection
     useEffect(() => {
+        if (initialFocusNodeId && appliedFocusRef.current !== initialFocusNodeId) return
         if (!selectedSpecialistId && specialists.length > 0) {
             setSelectedSpecialistId(specialists[0].nodeId)
         } else if (selectedSpecialistId && !specialists.some((s) => s.nodeId === selectedSpecialistId)) {
             setSelectedSpecialistId(specialists[0]?.nodeId || null)
         }
-    }, [specialists, selectedSpecialistId])
+    }, [specialists, selectedSpecialistId, initialFocusNodeId])
 
     const activeSpecialist = useMemo(
         () => specialists.find((s) => s.nodeId === selectedSpecialistId) || null,
@@ -130,11 +154,14 @@ export default function useQueryLab({
     )
 
     useEffect(() => {
-        const wiredPg = activeSpecialist?.primaryPostgresNodeId || postgresNodes[0]?.nodeId || null
+        // Only follow the active specialist's own wired connection; never fall back to an unrelated node.
+        const wiredPg = activeSpecialist?.primaryPostgresNodeId || null
         if (wiredPg && wiredPg !== selectedPostgresNodeId) {
             setSelectedPostgresNodeId(wiredPg)
+        } else if (!wiredPg && activeSpecialist && selectedPostgresNodeId) {
+            setSelectedPostgresNodeId(null)
         }
-    }, [activeSpecialist?.primaryPostgresNodeId, postgresNodes, selectedPostgresNodeId])
+    }, [activeSpecialist, activeSpecialist?.primaryPostgresNodeId, selectedPostgresNodeId])
 
     const activePostgresNode = useMemo(
         () => postgresNodes.find((pg) => pg.nodeId === selectedPostgresNodeId) || null,
