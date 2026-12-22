@@ -256,7 +256,8 @@ export function listHarnessSpecialists(nodes = [], edges = [], draftBindingsBySp
         const effectiveCount = Math.max(wiredPostgresIds.length, effectiveAnalystConnectionCount(nodes, edges, sp.id))
         const storedBindings = getSpecialistBindings(sp)
         const activeBindings = Array.isArray(draftBindingsBySpecialist?.[sp.id]) ? draftBindingsBySpecialist[sp.id] : storedBindings
-        const primaryPgId = wiredPostgresIds[0] || activeBindings[0]?.postgresNodeId || null
+        // A stored binding never stands in for a removed wire: an unwired specialist is missing its connection.
+        const primaryPgId = wiredPostgresIds[0] || null
         const primaryPg = primaryPgId ? pgMap.get(primaryPgId) || null : null
         const primaryBinding = activeBindings.find((b) => b.postgresNodeId === primaryPgId) || activeBindings[0] || null
         const selectedNames = Array.isArray(primaryBinding?.relations) ? primaryBinding.relations.map((r) => r.name) : []

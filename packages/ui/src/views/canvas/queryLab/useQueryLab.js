@@ -44,7 +44,8 @@ export default function useQueryLab({
     draftStatus = null,
     chatflowUpdatedDate = '',
     editorRevision: externalEditorRevision = 0,
-    initialFocusNodeId = null
+    initialFocusNodeId = null,
+    focusRequestId = 0
 }) {
     const [selectedSpecialistId, setSelectedSpecialistId] = useState(null)
     const [selectedPostgresNodeId, setSelectedPostgresNodeId] = useState(null)
@@ -106,9 +107,15 @@ export default function useQueryLab({
         return () => clearInterval(timer)
     }, [cooldownActive])
 
-    const postgresNodes = useMemo(() => listHarnessPostgresNodes(nodes), [nodes])
+    // Canvas edits can mutate node data in place, so editorRevision also invalidates derived inventory.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const postgresNodes = useMemo(() => listHarnessPostgresNodes(nodes), [nodes, externalEditorRevision])
 
-    const specialists = useMemo(() => listHarnessSpecialists(nodes, edges, draftBindings), [nodes, edges, draftBindings])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const specialists = useMemo(
+        () => listHarnessSpecialists(nodes, edges, draftBindings),
+        [nodes, edges, draftBindings, externalEditorRevision]
+    )
 
     // "Edit in Query Lab" selects the specialist that owns the requested PostgreSQL node (wiring or binding).
     const focusOwnerSpecialistId = useMemo(() => {
@@ -122,7 +129,7 @@ export default function useQueryLab({
     }, [initialFocusNodeId, postgresNodes, specialists])
     const appliedFocusRef = useRef(null)
     useEffect(() => {
-        const focusKey = initialFocusNodeId ? `${initialFocusNodeId}` : null
+        const focusKey = initialFocusNodeId ? `${initialFocusNodeId}#${focusRequestId}` : null
         if (!focusKey) {
             appliedFocusRef.current = null
             return
@@ -136,7 +143,7 @@ export default function useQueryLab({
             appliedFocusRef.current = focusKey
             setSelectedPostgresNodeId(initialFocusNodeId)
         }
-    }, [initialFocusNodeId, focusOwnerSpecialistId, postgresNodes, specialists.length])
+    }, [initialFocusNodeId, focusRequestId, focusOwnerSpecialistId, postgresNodes, specialists.length])
 
     // Initialize default selected specialist and connection
     useEffect(() => {
@@ -214,7 +221,15 @@ export default function useQueryLab({
         setServerPlan(null)
         setSyncPreviewMeta(null)
         setPreviewError(null)
-    }, [draftBindings, nodes, edges, selectedSpecialistId, selectedPostgresNodeId, activeCatalog?.catalogFingerprint])
+    }, [
+        draftBindings,
+        nodes,
+        edges,
+        selectedSpecialistId,
+        selectedPostgresNodeId,
+        activeCatalog?.catalogFingerprint,
+        externalEditorRevision
+    ])
 
     // Abort everything on unmount
     useEffect(() => {
@@ -568,9 +583,38 @@ export default function useQueryLab({
         [activeSpecialist, activePostgresNode, updateSpecialistRelations]
     )
 
+    const storedBindingsKey = useMemo(
+        () =>
+            JSON.stringify(
+                (Array.isArray(nodes) ? nodes : [])
+                    .filter((node) => node?.data?.name === 'harnessSpecialist')
+                    .map((node) => [node.id, node?.data?.queryLab?.version === 1 ? node.data.queryLab.bindings || [] : null])
+            ),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [nodes, externalEditorRevision]
+    )
+    const lastStoredBindingsKeyRef = useRef(storedBindingsKey)
+    const selfAppliedBindingsKeyRef = useRef(null)
+    useEffect(() => {
+        if (lastStoredBindingsKeyRef.current === storedBindingsKey) return
+        lastStoredBindingsKeyRef.current = storedBindingsKey
+        if (selfAppliedBindingsKeyRef.current === storedBindingsKey) {
+            selfAppliedBindingsKeyRef.current = null
+            return
+        }
+        previewAbortRef.current?.abort()
+        setDraftBindings({})
+        setCheckpointBindings({})
+        setAppliedNeedsSave(false)
+        setServerPlan(null)
+        setSyncPreviewMeta(null)
+        setPreviewError(null)
+    }, [storedBindingsKey])
+
     const localPlan = useMemo(
         () => buildLocalScopePlan(nodes, edges, draftBindings, `rev-${editorRevision}`),
-        [nodes, edges, draftBindings, editorRevision]
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [nodes, edges, draftBindings, editorRevision, externalEditorRevision]
     )
 
     const runPreviewSync = useCallback(async () => {
@@ -713,6 +757,11 @@ export default function useQueryLab({
                         rebased[node.id] = node.data.queryLab.bindings
                     }
                 }
+                selfAppliedBindingsKeyRef.current = JSON.stringify(
+                    appliedNodes
+                        .filter((node) => node?.data?.name === 'harnessSpecialist')
+                        .map((node) => [node.id, node?.data?.queryLab?.version === 1 ? node.data.queryLab.bindings || [] : null])
+                )
                 setDraftBindings(rebased)
                 setCheckpointBindings(rebased)
             } else {

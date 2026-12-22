@@ -174,6 +174,7 @@ const Canvas = () => {
     )
     const [studioMode, setStudioMode] = useState('canvas')
     const [queryLabFocusNodeId, setQueryLabFocusNodeId] = useState(null)
+    const [queryLabFocusRequest, setQueryLabFocusRequest] = useState(0)
     const [pinJobRunning, setPinJobRunning] = useState(false)
     useEffect(() => {
         if (!isQueryLabVisible && studioMode !== 'canvas') {
@@ -1736,6 +1737,7 @@ const Canvas = () => {
                                                 pinJobRunning={pinJobRunning}
                                                 editorRevision={canvas.editRev}
                                                 initialFocusNodeId={queryLabFocusNodeId}
+                                                focusRequestId={queryLabFocusRequest}
                                                 onApplyGraphUpdate={({ nodes: nextNodes, edges: nextEdges }) => {
                                                     setNodes(nextNodes)
                                                     setEdges(nextEdges)
@@ -1941,6 +1943,7 @@ const Canvas = () => {
                                             onDelete={() => deleteNode(openPanelNode.id)}
                                             onEditInQueryLab={(pgNodeId) => {
                                                 setQueryLabFocusNodeId(pgNodeId)
+                                                setQueryLabFocusRequest((current) => current + 1)
                                                 setStudioMode('queryLab')
                                                 setPanelNodeId(null)
                                             }}

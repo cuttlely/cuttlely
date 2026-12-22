@@ -22,6 +22,7 @@ const QueryLabWorkbench = ({
     pinJobRunning = false,
     editorRevision = 0,
     initialFocusNodeId = null,
+    focusRequestId = 0,
     onApplyGraphUpdate,
     onSaveHarness,
     onConnectCredential
@@ -38,7 +39,8 @@ const QueryLabWorkbench = ({
         draftStatus,
         chatflowUpdatedDate: chatflow?.updatedDate || '',
         editorRevision,
-        initialFocusNodeId
+        initialFocusNodeId,
+        focusRequestId
     })
 
     const handleApplyPlan = (plan) => {
@@ -261,6 +263,7 @@ QueryLabWorkbench.propTypes = {
     pinJobRunning: PropTypes.bool,
     editorRevision: PropTypes.number,
     initialFocusNodeId: PropTypes.string,
+    focusRequestId: PropTypes.number,
     onApplyGraphUpdate: PropTypes.func,
     onSaveHarness: PropTypes.func,
     onConnectCredential: PropTypes.func
