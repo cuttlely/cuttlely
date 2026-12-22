@@ -680,8 +680,20 @@ export default function VisualStudio(props) {
                   inspect: displayOnly
                       ? ignore
                       : (card, snapshot, row) => {
-                            const value = snapshot.rows[row]?.[card.filterField]
+                            // An aggregated bar passes its first source row plus every contributing row, so the evidence explains the total.
+                            const aggregated = Boolean(row && typeof row === 'object' && Array.isArray(row.indexes))
+                            const index = aggregated ? row.index : row
+                            const value = snapshot.rows[index]?.[card.filterField]
                             if (value != null && card.filterField) filter({ ...filters, [card.filterField]: String(value) })
+                            if (aggregated) {
+                                inspect({
+                                    card,
+                                    snapshot,
+                                    row: index,
+                                    aggregate: { indexes: row.indexes, summed: Boolean(row.summed), value: row.value }
+                                })
+                                return
+                            }
                             inspect({ card, snapshot, row })
                         },
                   ...(editing && !busy
