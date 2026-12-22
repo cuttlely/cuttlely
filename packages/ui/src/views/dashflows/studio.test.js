@@ -56,3 +56,26 @@ test('computeRequiredZoom keeps compact KPI pages readable and flags dense multi
     ]
     expect(computeRequiredZoom(denseTables, 1280, 720)).toBeLessThan(VIEWER_MIN_READABLE_ZOOM)
 })
+
+test('a generated table is placed with its 752 x 420 size, so it skips a gap narrower than the table', () => {
+    const metric = { id: 'm', title: 'Revenue', kind: 'metric', x: 0, y: 0, width: 320, height: 220 }
+    const table = { id: 't', title: 'Orders', kind: 'table', x: 800, y: 0, width: 752, height: 420 }
+    const page = { harness: 'Sales', title: 'Sales dashboard', cards: [metric, table] }
+    const result = {
+        definition: { cards: [{ id: 'g', title: 'Generated orders', kind: 'table' }] },
+        previews: [{ cardId: 'g', count: 1, rows: [{ region: 'West' }] }]
+    }
+    const { definition } = addVerified(page, result, null, 'Overview', () => 'generated')
+    const added = definition.cards.find((c) => c.id === 'generated')
+    expect(added).toMatchObject({ width: 752, height: 420 })
+    for (const existing of [metric, table]) {
+        const separated =
+            added.x >= existing.x + existing.width + 32 ||
+            added.x + added.width + 32 <= existing.x ||
+            added.y >= existing.y + existing.height + 32 ||
+            added.y + added.height + 32 <= existing.y
+        expect(separated).toBe(true)
+    }
+    // The gap after the metric (x=352) is too narrow for a 752-wide table, so it lands below the lowest card.
+    expect(added.x).not.toBe(352)
+})

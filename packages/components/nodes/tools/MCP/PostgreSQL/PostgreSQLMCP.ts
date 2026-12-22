@@ -63,6 +63,7 @@ type NodeGuardModule = {
         pin?: unknown
     ) => {
         relations: string[]
+        denyAll?: true
         allowedFunctions: string
         stampFunctions: string[]
         requested: { rowCap?: number; statementTimeoutMs?: number }
@@ -117,6 +118,7 @@ const PIN_DEFINITION_SQL_BYTES = 128 * 1024
 const PIN_DEFINITION_BYTES = 256 * 1024
 const PINNED_COLUMN_WARNING = 'The columns from this pinned query differ from the columns recorded when it was tested.'
 const RETEST_DIAGNOSTIC = 'postgres_saved_queries_need_retest'
+const DENY_ALL_MESSAGE = 'No relations are selected for this specialist.'
 
 function diagnosticText(value: unknown, fallback: string): string {
     const text = String(value || '')
@@ -201,7 +203,7 @@ function workspaceIdOf(options: ICommonObject): string {
 }
 
 // Called only after the native URL store has completed its read-only guard and query.
-// The marker is server metadata; the harness strips it before showing the result to a model.
+// The marker is server metadata; the harness removes it before showing the result to a model.
 function attestReadOnlyQueryResult(result: unknown, limits: { rowCap: number; timeoutMs: number }): unknown {
     if (!result || typeof result !== 'object' || Array.isArray(result)) return result
     const body = { ...(result as Record<string, unknown>) }
@@ -428,6 +430,15 @@ class PostgreSQL_MCP implements INode {
                     'Your own instructions for the analyst on a harness, such as which view answers which question or how names are written. They go into its instructions in a marked section. They cannot widen Tables and views or allow changes.'
             },
             {
+                label: 'Block all relations',
+                name: 'analystDenyAll',
+                type: 'boolean',
+                optional: true,
+                default: false,
+                additionalParams: true,
+                description: 'Managed empty selections use this guard. Query Lab controls it.'
+            },
+            {
                 label: 'Allowed functions',
                 name: 'analystAllowedFunctions',
                 type: 'string',
@@ -539,6 +550,7 @@ class PostgreSQL_MCP implements INode {
         },
         listRelations: async (nodeData: INodeData, options: ICommonObject): Promise<INodeOptionsValue[]> => {
             try {
+                if (guardSettings(nodeData).denyAll) return [{ label: DENY_ALL_MESSAGE, name: 'error', description: DENY_ALL_MESSAGE }]
                 const connection = await this.connection(nodeData, options)
                 if (connection.kind === 'auto') {
                     return [
@@ -621,10 +633,11 @@ class PostgreSQL_MCP implements INode {
     }
 
     async getTools(nodeData: INodeData, options: ICommonObject): Promise<Tool[]> {
+        const guard = guardSettings(nodeData)
+        if (guard.denyAll) throw expectedFailure(DENY_ALL_MESSAGE)
         const decision = await this.connection(nodeData, options)
         // Each workspace has its own analyst area. A harness run also passes its workspace with the call.
         const workspace = options?.searchOptions?.workspaceId?._value || options?.workspaceId || ''
-        const guard = guardSettings(nodeData)
         if (decision.kind === 'auto' && options.requireReadOnlyAnalystUrl === true)
             throw expectedFailure('This Analyst turn requires a read-only PostgreSQL connection.')
         if (decision.kind === 'auto') return this.isolatedTools(typeof workspace === 'string' ? workspace : '', guard.requested)
@@ -734,6 +747,7 @@ class PostgreSQL_MCP implements INode {
     // One tool per entry whose stamp matches this node. The stamp check is HMAC only. listActions does not call this.
     async pinnedTools(nodeData: INodeData, options: ICommonObject): Promise<Tool[]> {
         if (!pinnedQueriesEnabled()) return []
+        if (guardSettings(nodeData).denyAll) throw expectedFailure(DENY_ALL_MESSAGE)
         const { entries } = readPinnedEntries(nodeData.inputs?.pinnedQueries)
         reportUnstampedPins(
             nodeData,

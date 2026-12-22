@@ -1,7 +1,8 @@
 import PropTypes from 'prop-types'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import pinnedQueriesApi from '@/api/pinnedQueries'
 import { PinnedQueriesView } from './PinnedQueriesView'
+import { consumeOpenPin, subscribeOpenPin } from './openPinBus'
 import {
     applySuggestions,
     blankEditor,
@@ -32,6 +33,7 @@ export default function PinnedQueriesBlock({
     pins,
     nodes,
     edges,
+    sourceIdentity = '',
     disabled = false,
     onChange
 }) {
@@ -39,11 +41,27 @@ export default function PinnedQueriesBlock({
     // A test can take a while. The canvas may change meanwhile, so merge into the newest list.
     const latestPins = useRef(pins)
     latestPins.current = pins
+    const latestSourceIdentity = useRef(sourceIdentity)
+    latestSourceIdentity.current = sourceIdentity
     const [editor, setEditor] = useState(null)
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState('')
     const [result, setResult] = useState(null)
     const warning = pinWarning(specialistPinTotal(nodes, edges, nodeId))
+
+    useEffect(() => {
+        if (!enabled || !nodeId) return
+        const openById = (pinId) => {
+            const target = readPins(latestPins.current).find((pin) => pin && pin.id === pinId)
+            if (!target) return
+            setError('')
+            setResult(null)
+            setEditor(editorFromPin(target))
+        }
+        const pending = consumeOpenPin(nodeId)
+        if (pending) openById(pending)
+        return subscribeOpenPin(nodeId, openById)
+    }, [enabled, nodeId])
 
     if (!enabled) return null
 
@@ -82,6 +100,7 @@ export default function PinnedQueriesBlock({
         setBusy(true)
         setError('')
         let current = editor
+        const testedSourceIdentity = `${sourceIdentity}:${current.id}`
         try {
             if (current.params.some((param) => !param.type)) {
                 try {
@@ -113,6 +132,11 @@ export default function PinnedQueriesBlock({
             })
             const tested = response?.data?.entry
             if (!tested) throw new Error('The test did not return a saved query.')
+            if (`${latestSourceIdentity.current}:${current.id}` !== testedSourceIdentity) {
+                setResult(null)
+                setError('Scope changed while testing. Test the saved query again.')
+                return
+            }
             if (!current.descriptionTouched) {
                 tested.description = describePin(tested.purpose, tested.params, response.data.columns)
             }
@@ -182,6 +206,7 @@ PinnedQueriesBlock.propTypes = {
     pins: PropTypes.oneOfType([PropTypes.array, PropTypes.string]),
     nodes: PropTypes.array,
     edges: PropTypes.array,
+    sourceIdentity: PropTypes.string,
     disabled: PropTypes.bool,
     onChange: PropTypes.func
 }

@@ -24,7 +24,8 @@ import ButtonEdge from './ButtonEdge'
 import StickyNote from './StickyNote'
 import TidyLayoutButton from './TidyLayoutButton'
 import CanvasHeader from './CanvasHeader'
-import { parseQueryLabSettings, queryLabVisible } from './queryLab/model'
+import { detachManagedPostgresNode, parseQueryLabSettings, queryLabVisible } from './queryLab/model'
+import { requestOpenPin } from './pinnedQueries/openPinBus'
 
 const QueryLabWorkbench = lazy(() => import('./queryLab/QueryLabWorkbench'))
 import CanvasLoadGuard, { canvasLoadBlocked, canvasLoadRetryRequest, createdFlowRouteAction, flowLoadAction } from './CanvasLoadGuard'
@@ -48,6 +49,7 @@ import { rebindImportedFlow } from '@/utils/credentialRebind'
 import BuildLandingDialog from '@/ui-component/dialog/BuildLandingDialog'
 import etlApi from '@/api/etl'
 import flowDraftsApi from '@/api/flowDrafts'
+import { reconcileLiveUpdatedDate } from '@/utils/queryLab'
 
 // Hooks
 import useApi from '@/hooks/useApi'
@@ -157,6 +159,8 @@ const Canvas = () => {
         [isHarnessCanvas, chatflow?.type, queryLabSettings]
     )
     const [studioMode, setStudioMode] = useState('canvas')
+    const [queryLabFocusNodeId, setQueryLabFocusNodeId] = useState(null)
+    const [pinJobRunning] = useState(false)
     useEffect(() => {
         if (!isQueryLabVisible && studioMode !== 'canvas') {
             setStudioMode('canvas')
@@ -264,6 +268,12 @@ const Canvas = () => {
     const reactFlowWrapper = useRef(null)
 
     const [lastUpdatedDateTime, setLasUpdatedDateTime] = useState('')
+
+    useEffect(() => {
+        if (!canvas.chatflow?.id || !canvas.chatflow?.updatedDate) return
+        if (chatflowId && canvas.chatflow.id !== chatflowId) return
+        setLasUpdatedDateTime((current) => reconcileLiveUpdatedDate(current, canvas.chatflow.updatedDate))
+    }, [canvas.chatflow?.id, canvas.chatflow?.updatedDate, chatflowId])
     // ==============================|| Chatflow API ||============================== //
 
     const getNodesApi = useApi(nodesApi.getAllNodes)
@@ -538,7 +548,7 @@ const Canvas = () => {
             {
                 id: flowId,
                 rev: saveRev,
-                body,
+                body: { ...body, expectedLiveUpdatedDate: baseUpdatedDate },
                 baseUpdatedDate,
                 beforeWrite,
                 onAck: (saved) => {
@@ -803,6 +813,7 @@ const Canvas = () => {
                         rev: saveRev,
                         flowData: plan.draft.flowData,
                         liveFlowData: chatflow.flowData,
+                        expectedLiveUpdatedDate: chatflow.updatedDate,
                         name: chatflowName,
                         overwriteDraftChanges: saveOptions?.overwriteDraftChanges === true,
                         onAck: (status, details) => {
@@ -1573,6 +1584,18 @@ const Canvas = () => {
     // New look: with the switch on, cards are compact and clicking a card opens its settings in a side panel on the right.
     const openPanelNode = panelNode(nodes, sidePanelOn ? panelNodeId : null)
     const openPanelNodeId = openPanelNode?.id ?? null
+    const handleOpenPin = useCallback(
+        ({ nodeId, pinId }) => {
+            if (!nodeId) return
+            if (pinId) requestOpenPin({ nodeId, pinId })
+            setNodes((nds) => nds.map((n) => ({ ...n, selected: n.id === nodeId })))
+            setPanelNodeId(nodeId)
+            if (reactFlowInstance && !sidePanelOn) {
+                reactFlowInstance.fitView({ nodes: [{ id: nodeId }], padding: 0.35, duration: 200, maxZoom: 1 })
+            }
+        },
+        [reactFlowInstance, sidePanelOn, setNodes]
+    )
     const panelOpenRef = useRef(false)
     panelOpenRef.current = Boolean(openPanelNodeId)
     // Duplicating while the panel is open selects the copy and moves the panel onto it.
@@ -1646,6 +1669,7 @@ const Canvas = () => {
                                     }
                                 }}
                                 isAgentCanvas={isAgentCanvas}
+                                onOpenPin={handleOpenPin}
                                 isHarnessCanvas={isHarnessCanvas}
                                 studioMode={studioMode}
                                 onStudioModeChange={setStudioMode}
@@ -1696,6 +1720,9 @@ const Canvas = () => {
                                             draftStatus={draftStatus}
                                             isDirty={isDirty}
                                             saveBusy={draftSave.busy}
+                                            pinJobRunning={pinJobRunning}
+                                            editorRevision={canvas.editRev}
+                                            initialFocusNodeId={queryLabFocusNodeId}
                                             onApplyGraphUpdate={({ nodes: nextNodes, edges: nextEdges }) => {
                                                 setNodes(nextNodes)
                                                 setEdges(nextEdges)
@@ -1898,6 +1925,15 @@ const Canvas = () => {
                                                 if (created?.id) onDuplicated(created)
                                             }}
                                             onDelete={() => deleteNode(openPanelNode.id)}
+                                            onEditInQueryLab={(pgNodeId) => {
+                                                setQueryLabFocusNodeId(pgNodeId)
+                                                setStudioMode('queryLab')
+                                                setPanelNodeId(null)
+                                            }}
+                                            onDetachManagedScope={(pgNodeId) => {
+                                                setNodes((current) => detachManagedPostgresNode(current, pgNodeId))
+                                                setDirty()
+                                            }}
                                         />
                                     )}
                                 </div>

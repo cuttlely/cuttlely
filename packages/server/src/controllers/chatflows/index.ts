@@ -290,7 +290,9 @@ const updateChatflow = async (req: Request, res: Response, next: NextFunction) =
         const body = { ...req.body }
         const hasPublicPasswordField = Object.prototype.hasOwnProperty.call(body, 'publicPassword')
         const publicPasswordInput = hasPublicPasswordField ? body.publicPassword : undefined
+        const expectedLiveUpdatedDate = body.expectedLiveUpdatedDate
         delete body.publicPassword
+        delete body.expectedLiveUpdatedDate
         delete body.retainIncompleteHarness
         await legacyBindingTarget(req, body.apikeyid, chatflow.apikeyid)
         const updateChatFlow = new ChatFlow()
@@ -303,6 +305,7 @@ const updateChatflow = async (req: Request, res: Response, next: NextFunction) =
         const apiResponse = await chatflowsService.updateChatflow(chatflow, updateChatFlow, orgId, workspaceId, subscriptionId, {
             actor: actorFromUser(req.user),
             caller: await harnessCallerFor(req),
+            ...(typeof expectedLiveUpdatedDate === 'string' ? { expectedLiveUpdatedDate } : {}),
             ...(hasPublicPasswordField ? { publicPassword: publicPasswordInput } : {})
         })
         return res.json(sanitizeChatflowResponse(apiResponse))

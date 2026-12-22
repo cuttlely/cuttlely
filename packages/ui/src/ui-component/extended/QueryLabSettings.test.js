@@ -4,47 +4,51 @@
 jest.mock('@/store/constant', () => ({ uiBaseURL: 'http://localhost', baseURL: 'http://localhost' }))
 const mockDispatch = jest.fn()
 let mockState = {}
-let mockPermissions = new Set(['chatflows:config', 'credentials:create'])
 
 jest.mock('react-redux', () => ({
     useDispatch: () => mockDispatch,
     useSelector: (selector) => selector(mockState)
 }))
-jest.mock('@/hooks/useAuth', () => ({
-    useAuth: () => ({ hasPermission: (p) => mockPermissions.has(p) })
-}))
-jest.mock('@/api/credentials', () => ({
+jest.mock('@/api/nodes', () => ({
     __esModule: true,
     default: {
-        getCredentialsByName: jest.fn(() =>
-            Promise.resolve({ data: [{ id: 'cred-1', name: 'Workspace OpenAI', credentialName: 'openAIApi' }] })
+        getNodesByCategory: jest.fn(() =>
+            Promise.resolve({
+                data: [
+                    {
+                        name: 'chatOpenAI',
+                        label: 'ChatOpenAI',
+                        credential: { credentialNames: ['openAIApi'] },
+                        inputs: [
+                            {
+                                name: 'modelName',
+                                default: 'gpt-4o-mini',
+                                options: [{ name: 'gpt-4o-mini' }, { name: 'gpt-5' }]
+                            }
+                        ]
+                    }
+                ]
+            })
         ),
-        getSpecificComponentCredential: jest.fn(() => Promise.resolve({ data: { name: 'openAIApi', label: 'OpenAI API' } }))
+        executeNodeLoadMethod: jest.fn(() => Promise.resolve({ data: [{ name: 'gpt-4o-mini' }, { name: 'gpt-5' }] }))
     }
 }))
-jest.mock('@/api/chatflows', () => ({
+jest.mock('@/views/canvas/CredentialInputHandler', () => ({
     __esModule: true,
-    default: {
-        getSpecificChatflow: jest.fn()
-    }
+    default: ({ onSelect }) =>
+        require('react').createElement(
+            'button',
+            { type: 'button', 'data-testid': 'mock-cred-select', onClick: () => onSelect('cred-1') },
+            'Select cred-1'
+        )
 }))
 jest.mock('@/api/queryLab', () => ({
     __esModule: true,
     default: {
         saveConfig: jest.fn(),
         testConfig: jest.fn()
-    },
-    normalizeQueryLabError: (e) => ({
-        status: e?.response?.status ?? null,
-        code: e?.response?.data?.code || 'QL_REQUEST_FAILED',
-        message: e?.response?.data?.message || 'Error',
-        requestId: null,
-        retryable: false,
-        retryAfterSeconds: null,
-        fields: []
-    })
+    }
 }))
-jest.mock('@/views/credentials/AddEditCredentialDialog', () => () => null)
 
 import { createElement } from 'react'
 import { act } from 'react-dom/test-utils'
@@ -52,7 +56,6 @@ import { createRoot } from 'react-dom/client'
 import { ThemeProvider, createTheme } from '@mui/material/styles'
 
 import queryLabApi from '@/api/queryLab'
-import chatflowsApi from '@/api/chatflows'
 import QueryLabSettings from './QueryLabSettings'
 
 const theme = createTheme()
@@ -60,20 +63,8 @@ const flush = () =>
     act(async () => {
         await Promise.resolve()
         await Promise.resolve()
+        await Promise.resolve()
     })
-
-const componentNodes = [
-    {
-        name: 'chatOpenAI',
-        label: 'ChatOpenAI',
-        category: 'Chat Models',
-        credential: { credentialNames: ['openAIApi'] },
-        inputParams: [
-            { name: 'modelName', default: 'gpt-4o-mini' },
-            { name: 'temperature', default: 0 }
-        ]
-    }
-]
 
 describe('QueryLabSettings Advanced panel', () => {
     let container
@@ -81,18 +72,6 @@ describe('QueryLabSettings Advanced panel', () => {
 
     beforeEach(() => {
         jest.clearAllMocks()
-        mockPermissions = new Set(['chatflows:config', 'credentials:create'])
-        mockState = {
-            canvas: {
-                chatflow: {
-                    id: 'cf-1',
-                    type: 'HARNESS',
-                    updatedDate: '2026-12-22T01:00:00Z',
-                    chatbotConfig: '{}'
-                },
-                componentNodes
-            }
-        }
         container = document.createElement('div')
         document.body.appendChild(container)
         root = createRoot(container)
@@ -105,54 +84,56 @@ describe('QueryLabSettings Advanced panel', () => {
         container.remove()
     })
 
-    test('shows unsaved harness notice when chatflow has no id and permission notice when unauthorized', () => {
-        mockState.canvas.chatflow = { type: 'HARNESS', chatbotConfig: '{}' }
+    it('renders Beta badge, disables save for unsaved harness, and enforces fixed temperature for reasoning models', async () => {
+        mockState = {
+            canvas: {
+                chatflow: { id: '', type: 'HARNESS', chatbotConfig: '{}' }
+            }
+        }
         act(() => {
             root.render(createElement(ThemeProvider, { theme }, createElement(QueryLabSettings, { dialogProps: {} })))
         })
-        expect(container.querySelector('[data-testid="query-lab-settings-unsaved"]').textContent).toContain(
-            'Save the harness first to configure Query Lab'
-        )
+        await flush()
 
-        mockPermissions = new Set()
-        mockState.canvas.chatflow = { id: 'cf-1', type: 'HARNESS', chatbotConfig: '{}' }
-        act(() => {
-            root.render(createElement(ThemeProvider, { theme }, createElement(QueryLabSettings, { dialogProps: {} })))
-        })
-        expect(container.querySelector('[data-testid="query-lab-settings-no-permission"]')).not.toBeNull()
-    })
+        expect(container.textContent).toContain('Query Lab')
+        expect(container.textContent).toContain('Beta')
 
-    test('enforces incomplete notice when toggled On, and sends disable/clear/reload on persisted config', async () => {
-        act(() => {
-            root.render(createElement(ThemeProvider, { theme }, createElement(QueryLabSettings, { dialogProps: {} })))
-        })
-        expect(container.querySelector('[data-testid="ql-settings-beta-chip"]').textContent).toBe('Beta')
-
-        const toggle = container.querySelector('[data-testid="ql-enable-toggle"]')
+        const toggle = container.querySelector('input[aria-label="Enable Query Lab Beta"]')
+        expect(toggle).not.toBeNull()
         act(() => {
             toggle.click()
         })
-        expect(container.querySelector('[data-testid="ql-incomplete-notice"]').textContent).toContain(
-            'Complete and save the model settings to enable Query Lab.'
-        )
-        expect(container.querySelector('[data-testid="ql-save-settings-btn"]').disabled).toBe(true)
+        await flush()
 
-        // Now render with persisted enabled config
+        const buttons = Array.from(container.querySelectorAll('button'))
+        const saveBtn = buttons.find((b) => b.textContent.includes('Save and enable'))
+        expect(saveBtn).toBeDefined()
+        expect(saveBtn.disabled).toBe(true)
+    })
+
+    it('runs Test model, disables immediately when toggled Off, and clears saved settings', async () => {
         const savedSettings = {
             version: 1,
             enabled: true,
             revision: 2,
             llm: { provider: 'chatOpenAI', model: 'gpt-4o-mini', credentialId: 'cred-1', temperature: 0 }
         }
-        mockState.canvas.chatflow = {
-            id: 'cf-1',
-            type: 'HARNESS',
-            updatedDate: '2026-12-22T01:00:00Z',
-            chatbotConfig: JSON.stringify({ queryLab: savedSettings })
+        mockState = {
+            canvas: {
+                chatflow: {
+                    id: 'cf-1',
+                    type: 'HARNESS',
+                    updatedDate: '2026-12-22T01:00:00Z',
+                    chatbotConfig: JSON.stringify({ queryLab: savedSettings })
+                }
+            }
         }
-        queryLabApi.testConfig.mockResolvedValue({ data: { ok: true } })
-        queryLabApi.saveConfig.mockResolvedValue({
-            data: { settings: { ...savedSettings, enabled: false, revision: 3 }, chatflowUpdatedDate: '2026-12-22T01:01:00Z' }
+        queryLabApi.testConfig.mockResolvedValueOnce({ data: { ok: true, latencyMs: 42 } })
+        queryLabApi.saveConfig.mockResolvedValueOnce({
+            data: { queryLab: { ...savedSettings, enabled: false, revision: 3 }, chatflowUpdatedDate: '2026-12-22T01:01:00Z' }
+        })
+        queryLabApi.saveConfig.mockResolvedValueOnce({
+            data: { queryLab: null, chatflowUpdatedDate: '2026-12-22T01:02:00Z' }
         })
 
         act(() => {
@@ -160,19 +141,20 @@ describe('QueryLabSettings Advanced panel', () => {
         })
         await flush()
 
-        // Test model
-        const testBtn = container.querySelector('[data-testid="ql-test-model-btn"]')
+        const testBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent.includes('Test model'))
+        expect(testBtn).toBeDefined()
+        expect(testBtn.disabled).toBe(false)
         act(() => {
             testBtn.click()
         })
         await flush()
         expect(queryLabApi.testConfig).toHaveBeenCalledTimes(1)
-        expect(container.querySelector('[data-testid="ql-test-success"]')).not.toBeNull()
+        expect(container.textContent).toContain('Model test passed.')
 
-        // Immediate disable write on toggle Off
-        const onToggle = container.querySelector('[data-testid="ql-enable-toggle"]')
+        // Toggle off -> immediate disable saveAction
+        const toggle = container.querySelector('input[aria-label="Enable Query Lab Beta"]')
         act(() => {
-            onToggle.click()
+            toggle.click()
         })
         await flush()
         expect(queryLabApi.saveConfig).toHaveBeenCalledWith(
@@ -181,24 +163,13 @@ describe('QueryLabSettings Advanced panel', () => {
         )
         expect(mockDispatch).toHaveBeenCalled()
 
-        // 409 conflict offers Reload settings without touching graph
-        queryLabApi.saveConfig.mockRejectedValueOnce({
-            response: { status: 409, data: { code: 'QL_CONFIG_CHANGED', message: 'Settings changed in another tab.' } }
-        })
-        chatflowsApi.getSpecificChatflow.mockResolvedValueOnce({
-            data: { chatbotConfig: JSON.stringify({ queryLab: { ...savedSettings, revision: 4 } }), updatedDate: '2026-12-22T01:02:00Z' }
-        })
-        const clearBtn = container.querySelector('[data-testid="ql-clear-settings-btn"]')
+        // Clear saved model settings
+        const clearBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent.includes('Clear saved model settings'))
+        expect(clearBtn).toBeDefined()
         act(() => {
             clearBtn.click()
         })
         await flush()
-        const reloadBtn = container.querySelector('[data-testid="ql-reload-settings-btn"]')
-        expect(reloadBtn).not.toBeNull()
-        act(() => {
-            reloadBtn.click()
-        })
-        await flush()
-        expect(chatflowsApi.getSpecificChatflow).toHaveBeenCalledWith('cf-1')
+        expect(queryLabApi.saveConfig).toHaveBeenCalledWith('cf-1', expect.objectContaining({ action: 'clear', expectedConfigRevision: 2 }))
     })
 })

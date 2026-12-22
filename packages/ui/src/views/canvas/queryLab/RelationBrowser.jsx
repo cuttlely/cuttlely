@@ -62,7 +62,7 @@ const RelationBrowser = ({
 
     const selectedSet = useMemo(() => new Set((selectedRelations || []).map((r) => r.name)), [selectedRelations])
     const unavailableSelections = useMemo(
-        () => (catalog ? findUnavailableSelections(selectedRelations, relations) : []),
+        () => (catalog ? findUnavailableSelections(selectedRelations, relations, catalog) : []),
         [catalog, selectedRelations, relations]
     )
 

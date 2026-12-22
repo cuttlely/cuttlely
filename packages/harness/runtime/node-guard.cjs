@@ -66,6 +66,7 @@ function nodeGuardSettings(inputs, pin) {
     const seconds = optionalPositive(values.analystTimeoutSeconds)
     return {
         relations: parseRelationSelection(values.analystRelations),
+        ...(values.analystDenyAll === true ? { denyAll: true } : {}),
         allowedFunctions,
         stampFunctions: allowedFunctions
             .split('\n')

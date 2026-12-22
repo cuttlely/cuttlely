@@ -45,7 +45,9 @@ export const AUDIT_TYPES = [
     'scim_mapping',
     'scim_auth_failure',
     'api_key_change',
-    'api_key_use'
+    'api_key_use',
+    'query_lab_change',
+    'query_lab_access'
 ] as const
 
 export type AuditType = (typeof AUDIT_TYPES)[number]
@@ -263,6 +265,8 @@ export function auditSummary(type: AuditType): string {
     if (type === 'harness_schedule') return 'Harness schedule changed'
     if (type === 'dashflow_change') return 'Dashboard activity'
     if (type === 'pinned_query_change') return 'Pinned query changed'
+    if (type === 'query_lab_change') return 'Query Lab configuration changed'
+    if (type === 'query_lab_access') return 'Query Lab accessed'
     if (type === 'auth_method_change') return 'Sign-in method changed'
     if (type === 'auth_config_warning_ack') return 'Authentication warning acknowledged'
     if (type === 'auth_config_change') return 'OIDC configuration changed'

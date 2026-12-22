@@ -11,6 +11,9 @@ const SyncPreview = ({
     saveBusy = false,
     draftStatus = null,
     pinJobRunning = false,
+    previewLoading = false,
+    previewError = null,
+    onPreviewSync,
     onApplyPlan,
     onDiscardSelectionEdits,
     onSaveHarness
@@ -89,10 +92,22 @@ const SyncPreview = ({
                     >
                         Discard selection edits
                     </Button>
+                    {onPreviewSync && (
+                        <Button
+                            size='small'
+                            variant='outlined'
+                            disabled={previewLoading || blockers.length > 0}
+                            onClick={onPreviewSync}
+                            data-testid='ql-preview-sync'
+                            sx={{ textTransform: 'none' }}
+                        >
+                            {previewLoading ? 'Previewing…' : 'Preview sync'}
+                        </Button>
+                    )}
                     <Button
                         size='small'
                         variant='contained'
-                        disabled={!canApply}
+                        disabled={!canApply || previewLoading}
                         onClick={() => {
                             onApplyPlan?.(plan)
                             setSplitConfirmed(false)
@@ -115,6 +130,11 @@ const SyncPreview = ({
                 </Stack>
             </Stack>
 
+            {previewError && (
+                <Alert severity='error' variant='outlined' sx={{ mb: 1 }} data-testid='ql-preview-error'>
+                    {previewError.message || 'Sync preview failed.'}
+                </Alert>
+            )}
             {pinJobRunning && (
                 <Alert severity='info' variant='outlined' sx={{ mb: 1 }} data-testid='ql-pin-job-notice'>
                     A pinned-query test run is in progress. Applying scope changes will invalidate in-flight results for modified sources.
@@ -205,6 +225,9 @@ SyncPreview.propTypes = {
     saveBusy: PropTypes.bool,
     draftStatus: PropTypes.object,
     pinJobRunning: PropTypes.bool,
+    previewLoading: PropTypes.bool,
+    previewError: PropTypes.object,
+    onPreviewSync: PropTypes.func,
     onApplyPlan: PropTypes.func,
     onDiscardSelectionEdits: PropTypes.func,
     onSaveHarness: PropTypes.func

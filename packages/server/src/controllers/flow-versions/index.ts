@@ -96,6 +96,8 @@ export interface LiveRecord {
     // Promote: the title of the version on Dev (it is not in this server's history) and its full id.
     title?: string
     promotedFrom?: string
+    // Managed Query Lab Live writes compare this token under the chatflow lock.
+    expectedLiveUpdatedDate?: string
 }
 
 export interface LiveResult {
@@ -207,6 +209,15 @@ export async function putVersionLive(req: Request, flow: ChatFlow, sha: string, 
     update.category = (version.category || null) as unknown as string
     const subscriptionId = req.user?.activeOrganizationSubscriptionId || ''
     let recorded: Promise<string | null> = Promise.resolve(null)
+    const liveToken =
+        typeof record.expectedLiveUpdatedDate === 'string' && record.expectedLiveUpdatedDate
+            ? record.expectedLiveUpdatedDate
+            : flow.updatedDate
+            ? (() => {
+                  const instant = new Date(flow.updatedDate)
+                  return Number.isFinite(instant.getTime()) ? instant.toISOString() : undefined
+              })()
+            : undefined
     const chatflow = await chatflowsService.updateChatflow(flow, update, orgId, workspaceId, subscriptionId, {
         versionRecord: {
             kind: record.kind,
@@ -217,6 +228,7 @@ export async function putVersionLive(req: Request, flow: ChatFlow, sha: string, 
         caller: await harnessCallerFor(req),
         // The version replaces Live only while Live is still the canvas this check read.
         expectedFlowData: flow.flowData,
+        ...(liveToken ? { expectedLiveUpdatedDate: liveToken } : {}),
         onVersionQueued: (result) => {
             recorded = result
         }
@@ -270,12 +282,17 @@ const restoreVersion = async (req: Request, res: Response, next: NextFunction) =
             await validateReferencedHarnesses({ ...flow, flowData: version.flowData }, caller)
         }
         await completeAccessKeyAdmission(req)
+        const restoreLiveInstant = flow.updatedDate ? new Date(flow.updatedDate) : null
+        const restoreLiveToken =
+            restoreLiveInstant && !Number.isNaN(restoreLiveInstant.getTime()) ? restoreLiveInstant.toISOString() : undefined
         const status = redactDraftStatus(
             await flowDraftsService.saveDraft(flow, version.flowData, {
                 userId: req.user?.id || null,
                 orgId,
                 subscriptionId: req.user?.activeOrganizationSubscriptionId || '',
-                caller: await harnessCallerFor(req)
+                caller: await harnessCallerFor(req),
+                expectedDraftHash: drafts.draft?.hash ?? null,
+                ...(restoreLiveToken ? { expectedLiveUpdatedDate: restoreLiveToken } : {})
             }),
             {
                 datasets: await hasAnyPermission(req, 'datasets:view'),

@@ -20,7 +20,7 @@ export { PANEL_DEFAULT_WIDTH as NODE_SIDE_PANEL_WIDTH } from '@/utils/nodePanelW
 
 // ===========================|| NODE SIDE PANEL ||=========================== //
 
-const NodeSidePanel = ({ node, onClose, onDuplicate, onDelete, readOnly = false }) => {
+const NodeSidePanel = ({ node, onClose, onDuplicate, onDelete, readOnly = false, onEditInQueryLab, onDetachManagedScope }) => {
     const theme = useTheme()
     const panelRef = useRef(null)
     const data = node.data
@@ -120,7 +120,14 @@ const NodeSidePanel = ({ node, onClose, onDuplicate, onDelete, readOnly = false 
                     </Typography>
                 )}
                 <NodeLinkNotes data={data} />
-                {grouped && <PostgresPanelSections node={node} readOnly={readOnly} />}
+                {grouped && (
+                    <PostgresPanelSections
+                        node={node}
+                        readOnly={readOnly}
+                        onEditInQueryLab={onEditInQueryLab}
+                        onDetachManagedScope={onDetachManagedScope}
+                    />
+                )}
                 {!grouped && main.length === 0 && more.length === 0 && (
                     <Typography sx={{ p: 2 }} color='text.secondary'>
                         This card has no settings. Connect it on the canvas.
@@ -156,7 +163,9 @@ NodeSidePanel.propTypes = {
     onClose: PropTypes.func.isRequired,
     onDuplicate: PropTypes.func,
     onDelete: PropTypes.func,
-    readOnly: PropTypes.bool
+    readOnly: PropTypes.bool,
+    onEditInQueryLab: PropTypes.func,
+    onDetachManagedScope: PropTypes.func
 }
 
 export default NodeSidePanel

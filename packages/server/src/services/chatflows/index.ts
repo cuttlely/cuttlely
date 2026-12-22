@@ -64,6 +64,8 @@ import { VersionActor } from '../flow-versions/author'
 import { VersionKind } from '../flow-versions/store'
 import { updateStorageUsage } from '../../utils/quotaUsage'
 import { stampNodePack, withoutRemovedNodes } from '../../utils/nodePacks'
+import { disableTransferredQueryLab, preserveStoredQueryLab } from '../query-lab/config'
+import { assertQueryLabCredentialVersions, assertQueryLabGraphTransition } from '../query-lab/graphAdmission'
 
 export const enum ChatflowErrorMessage {
     INVALID_CHATFLOW_TYPE = 'Invalid Chatflow Type',
@@ -472,6 +474,7 @@ const saveChatflow = async (
     newChatFlow.apiAccessMode ??= newChatFlow.apikeyid ? 'private' : EXPLICIT_LEGACY_PUBLIC
     if (newChatFlow.chatbotConfig) {
         newChatFlow.chatbotConfig = stripReservedConfigKeyOnCreate(newChatFlow.chatbotConfig) as string
+        newChatFlow.chatbotConfig = disableTransferredQueryLab(newChatFlow.chatbotConfig)
     }
     const initialDraft = newChatFlow.type === EnumChatflowType.HARNESS ? record?.draftFlowData : undefined
     if (typeof initialDraft === 'string' && !flowDraftsService.isDraftsEnabled()) {
@@ -523,11 +526,15 @@ const saveChatflow = async (
     await keepHarnessCanvas(dbResponse, record?.caller, () => deleteChatflowRow(dbResponse.id), skipHarnessSync)
     if (saveInitialDraft) {
         try {
+            const liveInstant = dbResponse.updatedDate ? new Date(dbResponse.updatedDate) : null
+            const liveToken = liveInstant && !Number.isNaN(liveInstant.getTime()) ? liveInstant.toISOString() : undefined
             await flowDraftsService.saveDraft(dbResponse, initialDraft, {
                 userId: actor?.id || null,
                 orgId,
                 subscriptionId,
-                caller: record?.caller
+                caller: record?.caller,
+                expectedDraftHash: null,
+                ...(liveToken ? { expectedLiveUpdatedDate: liveToken } : {})
             })
         } catch (error) {
             try {
@@ -642,6 +649,7 @@ export interface UpdateChatflowOptions {
     // the save returns 409 instead of overwriting it. Publish writes only flowData. A version put Live
     // writes the whole row, still only while this canvas is the one stored.
     expectedFlowData?: string
+    expectedLiveUpdatedDate?: string
     // A new harness can save its first canvas as a draft in this create operation while Live stays empty.
     draftFlowData?: unknown
     /** Optional public password mutation for shared chatflows (string to set/rotate, null/'' to remove, undefined to preserve). */
@@ -657,6 +665,41 @@ export const liveWriteHooks: {
 const PUBLISH_CONFLICT = 'Live changed while publishing, so nothing was published. Try again.'
 const SAVE_CONFLICT = 'Live changed while this was being saved, so nothing was changed. Try again.'
 const TYPE_CONFLICT = "This flow has unpublished changes. Publish or discard them before changing the flow's type."
+
+function hasManagedQueryLab(flowData: unknown): boolean {
+    if (typeof flowData !== 'string') return false
+    try {
+        return JSON.parse(flowData).nodes.some(
+            (node: any) => node?.data?.queryLab?.version === 1 || node?.data?.queryLabManaged?.version === 1
+        )
+    } catch {
+        return false
+    }
+}
+
+async function saveManagedLiveRevision(
+    chatflowId: string,
+    workspaceId: string,
+    patch: ChatFlow,
+    expectedUpdatedDate: string | undefined
+): Promise<ChatFlow> {
+    if (!expectedUpdatedDate) throw new AppError(StatusCodes.CONFLICT, 'A managed Query Lab save needs the Live version that was loaded.')
+    return withChatflowLock(chatflowId, async (manager) => {
+        const repo = manager.getRepository(ChatFlow)
+        const current = await repo.findOneBy({ id: chatflowId, workspaceId })
+        if (!current || new Date(current.updatedDate).toISOString() !== expectedUpdatedDate) {
+            throw new AppError(StatusCodes.CONFLICT, SAVE_CONFLICT)
+        }
+        if (typeof patch.flowData === 'string') assertQueryLabGraphTransition(current.flowData, patch.flowData)
+        if (typeof patch.flowData === 'string') await assertQueryLabCredentialVersions(patch.flowData, workspaceId)
+        const saved = repo.merge(current, patch)
+        saved.id = current.id
+        saved.workspaceId = workspaceId
+        saved.apikeyid = current.apikeyid
+        saved.apiAccessMode = current.apiAccessMode
+        return repo.save(saved)
+    })
+}
 
 const ROW_KEYS = [
     'name',
@@ -811,12 +854,18 @@ const updateChatflow = async (
     if (updateChatFlow.apikeyid && updateChatFlow.apikeyid !== chatflow.apikeyid && updateChatFlow.apiAccessMode === undefined)
         updateChatFlow.apiAccessMode = 'private'
     const rebinding = updateChatFlow.apikeyid !== undefined && (updateChatFlow.apikeyid ?? null) !== (chatflow.apikeyid ?? null)
+    const managedLiveSave =
+        typeof updateChatFlow.flowData === 'string' &&
+        (hasManagedQueryLab(chatflow.flowData) || hasManagedQueryLab(updateChatFlow.flowData))
+    if (managedLiveSave && rebinding) throw new AppError(400, 'Change API access separately from a managed Query Lab canvas.')
     const requestedType = typeof updateChatFlow.type === 'string' ? updateChatFlow.type : chatflow.type
     const typeChanging = (requestedType || 'CHATFLOW') !== (chatflow.type || 'CHATFLOW')
     const conditional = options.expectedFlowData !== undefined || typeChanging
     if ((rebinding || updateChatFlow.apiAccessMode !== undefined) && conditional)
         throw new AppError(400, 'Change API access separately from canvas restoration or type changes.')
     if (typeof updateChatFlow.flowData === 'string') updateChatFlow.flowData = stampNodePack(updateChatFlow.flowData)
+    if (managedLiveSave) assertQueryLabGraphTransition(chatflow.flowData, updateChatFlow.flowData)
+    if (managedLiveSave) await assertQueryLabCredentialVersions(updateChatFlow.flowData, workspaceId)
     if (updateChatFlow.flowData && containsBase64File(updateChatFlow)) {
         updateChatFlow.flowData = stampNodePack(
             await updateFlowDataWithFilePaths(
@@ -858,9 +907,10 @@ const updateChatflow = async (
         }
     }
     const resultingIsPublic = updateChatFlow.isPublic !== undefined ? Boolean(updateChatFlow.isPublic) : Boolean(chatflow.isPublic)
+    const protectedChatbotConfig = preserveStoredQueryLab(chatflow.chatbotConfig, updateChatFlow.chatbotConfig)
     const nextChatbotConfig = applyPublicLockConfig({
         existingChatbotConfig: chatflow.chatbotConfig,
-        incomingChatbotConfig: updateChatFlow.chatbotConfig,
+        incomingChatbotConfig: protectedChatbotConfig,
         makePublic: resultingIsPublic,
         passwordInput: options.publicPassword
     })
@@ -886,7 +936,9 @@ const updateChatflow = async (
     // as between two ordinary saves.
     await _checkAndUpdateDocumentStoreUsage(newDbChatflow, workspaceId)
     try {
-        if (canvasOnly) {
+        if (managedLiveSave) {
+            dbResponse = await saveManagedLiveRevision(chatflow.id, workspaceId, newDbChatflow, options.expectedLiveUpdatedDate)
+        } else if (canvasOnly) {
             dbResponse = await saveIfLiveUnchanged(newDbChatflow, workspaceId, options.expectedFlowData as string, storedType)
         } else if (conditional) {
             dbResponse = await saveIfRowUnchanged(

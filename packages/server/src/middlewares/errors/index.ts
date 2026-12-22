@@ -71,11 +71,19 @@ async function errorHandlerMiddleware(err: AppError, req: Request, res: Response
     if (error.message.includes('401 Incorrect API key provided'))
         error.message = '401 Unauthorized – check your API key and ensure it has access to the requested model.'
     const problems = clientProblems(error)
+    const queryLab = typeof error.code === 'string' && (error.code.startsWith('QL_') || error.code === 'SHARED_NODE_HAS_PINS')
     let displayedError = {
         statusCode,
         success: false,
         message: error.message,
-        ...(error.code === 'RUNTIME_UNAVAILABLE' ? { code: error.code } : {}),
+        ...(error.code === 'RUNTIME_UNAVAILABLE' || queryLab ? { code: error.code } : {}),
+        ...(queryLab
+            ? {
+                  requestId: typeof (error as any).requestId === 'string' ? (error as any).requestId : 'unavailable',
+                  retryable: (error as any).retryable === true,
+                  ...(Array.isArray((error as any).fields) ? { fields: (error as any).fields } : {})
+              }
+            : {}),
         ...(problems ? { problems } : {}),
         // Provide error stack trace only in development
         stack: process.env.NODE_ENV === 'development' ? error.stack : {}

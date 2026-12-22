@@ -195,6 +195,16 @@ For `month = 2026-01-01` and `n = 2` the rows are cedar tea 200.00, then linen t
 -   One shared `pinned_query` tool that takes a name. Each pin is its own tool.
 -   Blocking a call because the columns drifted. v1 warns in the result that the pin needs a re-test.
 
+## Testing all pinned queries in a harness
+
+To verify pinned queries across every PostgreSQL MCP node in a harness without opening each specialist one by one:
+
+1. Open the harness canvas and choose **Settings → Test pinned queries** (or **Settings → Configuration → Pinned queries**).
+2. Review the summary of total and untested pinned queries, and choose **Test untested only** (default) or **Re-test all**. Identical queries sharing the same connection, guard settings, parameters, and sample values are deduplicated so each unique SQL statement runs once and stamps every matching copy.
+3. Select **Test pinned queries** to start. Progress updates live and you can close the dialog without cancelling the run; reopening the section reattaches to the active job.
+4. Passed pins are applied to the live canvas nodes incrementally as results arrive (pins edited or removed while testing are skipped so unsaved edits are never overwritten). Save the harness to persist the verified stamps.
+5. Pins that require manual or secure sample inputs or that fail execution are listed with an **Open pin** button that jumps directly to the node and pin editor.
+
 ## Related
 
--   [Query Lab (Beta)](./query-lab.md) — opt-in schema browser and per-specialist relation scoping inside Harness Studio.
+-   [Query Lab (Beta)](./query-lab.md) — manage per-specialist PostgreSQL table and view scopes in Harness Studio before testing pinned queries.

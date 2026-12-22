@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import queryLabApi, { normalizeQueryLabError } from '@/api/queryLab'
 import {
+    applyLocalScopePlan,
     buildLocalScopePlan,
+    mergeStagedRelationRefs,
+    resolvePreviewCatalogs,
     deterministicCompare,
     getSpecialistBindings,
     listHarnessPostgresNodes,
@@ -13,7 +16,15 @@ function makeBindingId(specialistNodeId, postgresNodeId) {
     return `qlb-${specialistNodeId}-${postgresNodeId}`
 }
 
-export default function useQueryLab({ chatflowId, configRevision, nodes = [], edges = [], draftStatus = null, chatflowUpdatedDate = '' }) {
+export default function useQueryLab({
+    chatflowId,
+    configRevision,
+    nodes = [],
+    edges = [],
+    draftStatus = null,
+    chatflowUpdatedDate = '',
+    initialFocusNodeId = null
+}) {
     const [selectedSpecialistId, setSelectedSpecialistId] = useState(null)
     const [selectedPostgresNodeId, setSelectedPostgresNodeId] = useState(null)
     const [inspectedRelationName, setInspectedRelationName] = useState(null)
@@ -46,9 +57,40 @@ export default function useQueryLab({ chatflowId, configRevision, nodes = [], ed
     const catalogAbortRef = useRef(null)
     const detailAbortRef = useRef(null)
     const suggestAbortRef = useRef(null)
+    const previewAbortRef = useRef(null)
+    const mountedRef = useRef(true)
+    const [previewLoading, setPreviewLoading] = useState(false)
+    const [previewError, setPreviewError] = useState(null)
+    const [suggestCooldownSeconds, setSuggestCooldownSeconds] = useState(0)
+    const [stagedSuggestedRefs, setStagedSuggestedRefs] = useState({ fingerprint: null, byName: {} })
     const activeScopeKeyRef = useRef('')
 
+    useEffect(() => {
+        mountedRef.current = true
+        return () => {
+            mountedRef.current = false
+            catalogAbortRef.current?.abort()
+            detailAbortRef.current?.abort()
+            suggestAbortRef.current?.abort()
+            previewAbortRef.current?.abort()
+        }
+    }, [])
+
+    useEffect(() => {
+        if (suggestCooldownSeconds <= 0) return undefined
+        const timer = setInterval(() => {
+            setSuggestCooldownSeconds((current) => (current <= 1 ? 0 : current - 1))
+        }, 1000)
+        return () => clearInterval(timer)
+    }, [suggestCooldownSeconds > 0])
+
     const postgresNodes = useMemo(() => listHarnessPostgresNodes(nodes), [nodes])
+
+    useEffect(() => {
+        if (initialFocusNodeId && postgresNodes.some((n) => n.nodeId === initialFocusNodeId)) {
+            setSelectedPostgresNodeId(initialFocusNodeId)
+        }
+    }, [initialFocusNodeId, postgresNodes])
     const specialists = useMemo(() => listHarnessSpecialists(nodes, edges, draftBindings), [nodes, edges, draftBindings])
 
     // Initialize default selected specialist and connection
@@ -328,7 +370,14 @@ export default function useQueryLab({ chatflowId, configRevision, nodes = [], ed
 
     const requestSuggestions = useCallback(
         async ({ purpose, question }) => {
-            if (!chatflowId || !activeSpecialist || !activePostgresNode?.credentialId || !activeCatalog?.catalogId || !configRevision) {
+            if (
+                !chatflowId ||
+                !activeSpecialist ||
+                !activePostgresNode?.credentialId ||
+                !activeCatalog?.catalogId ||
+                !configRevision ||
+                suggestCooldownSeconds > 0
+            ) {
                 return
             }
             suggestAbortRef.current?.abort()
@@ -353,14 +402,23 @@ export default function useQueryLab({ chatflowId, configRevision, nodes = [], ed
                     },
                     { signal: controller.signal }
                 )
-                if (activeScopeKeyRef.current !== requestScope) return
+                if (!mountedRef.current || activeScopeKeyRef.current !== requestScope || controller.signal.aborted) return
                 setSuggestionResult(res?.data || null)
                 setSuggestionStale(false)
             } catch (err) {
+                if (!mountedRef.current || suggestAbortRef.current !== controller) return
                 const normalized = normalizeQueryLabError(err)
-                if (normalized.code !== 'QL_CANCELLED') setSuggestionError(normalized)
+                if (normalized.code !== 'QL_CANCELLED') {
+                    if (normalized.status === 429 && Number.isFinite(normalized.retryAfterSeconds) && normalized.retryAfterSeconds > 0) {
+                        setSuggestCooldownSeconds(Math.ceil(normalized.retryAfterSeconds))
+                    }
+                    setSuggestionError(normalized)
+                }
             } finally {
-                if (suggestAbortRef.current === controller) setSuggestionLoading(false)
+                if (suggestAbortRef.current === controller) {
+                    suggestAbortRef.current = null
+                    if (mountedRef.current) setSuggestionLoading(false)
+                }
             }
         },
         [chatflowId, configRevision, activeSpecialist, activePostgresNode, activeCatalog?.catalogId, buildEditorSnapshot]
@@ -374,6 +432,15 @@ export default function useQueryLab({ chatflowId, configRevision, nodes = [], ed
     const applyProposals = useCallback(
         ({ proposedRelations, mode, suggestionId, catalogFingerprint }) => {
             if (!activeSpecialist || !activePostgresNode) return
+            const fp = catalogFingerprint || activeCatalog?.catalogFingerprint || null
+            setStagedSuggestedRefs((current) =>
+                mergeStagedRelationRefs(
+                    current,
+                    fp,
+                    (proposedRelations || []).map((relation) => ({ relation })),
+                    (proposedRelations || []).map((r) => r?.name).filter(Boolean)
+                )
+            )
             updateSpecialistRelations(activeSpecialist.nodeId, activePostgresNode.nodeId, (binding) =>
                 mergeSuggestionProposals({
                     currentRelations: binding.relations || [],
@@ -392,6 +459,104 @@ export default function useQueryLab({ chatflowId, configRevision, nodes = [], ed
         () => buildLocalScopePlan(nodes, edges, draftBindings, `rev-${editorRevision}`),
         [nodes, edges, draftBindings, editorRevision]
     )
+
+    const runPreviewSync = useCallback(async () => {
+        if (!chatflowId || !configRevision) return null
+        previewAbortRef.current?.abort()
+        const controller = new AbortController()
+        previewAbortRef.current = controller
+        setPreviewLoading(true)
+        setPreviewError(null)
+        try {
+            const stagedGraph = applyLocalScopePlan(nodes, edges, localPlan, draftBindings)
+            const currentByNode = {}
+            for (const pg of postgresNodes) {
+                const entry = catalogByKey[`${pg.nodeId}:${pg.credentialId}`]
+                if (entry?.catalogId) {
+                    currentByNode[pg.nodeId] = {
+                        catalogId: entry.catalogId,
+                        catalogFingerprint: entry.catalogFingerprint,
+                        expiresAt: entry.expiresAt ? new Date(entry.expiresAt).getTime() : Date.now() + 30_000
+                    }
+                }
+            }
+            const { catalogs } = await resolvePreviewCatalogs({
+                graph: stagedGraph,
+                currentByNode,
+                fetchCatalog: async ({ nodeId: targetNodeId, credentialId, refresh }) => {
+                    const response = await queryLabApi.fetchCatalog(
+                        chatflowId,
+                        {
+                            nodeId: targetNodeId,
+                            credentialId,
+                            configRevision,
+                            canvas: {
+                                flowData: JSON.stringify(stagedGraph),
+                                base: {
+                                    expectedDraftHash: draftStatus?.draft?.hash ?? null,
+                                    expectedLiveUpdatedDate: chatflowUpdatedDate ? new Date(chatflowUpdatedDate).toISOString() : ''
+                                },
+                                editorRevision
+                            },
+                            ...(refresh ? { refresh: true } : {})
+                        },
+                        { signal: controller.signal }
+                    )
+                    return {
+                        catalogId: response.data.catalogId,
+                        catalogFingerprint: response.data.catalogFingerprint,
+                        expiresAt: response.data.expiresAt ? new Date(response.data.expiresAt).getTime() : Date.now() + 30_000
+                    }
+                }
+            })
+            const res = await queryLabApi.previewSync(
+                chatflowId,
+                {
+                    configRevision,
+                    catalogs,
+                    canvas: {
+                        flowData: JSON.stringify(stagedGraph),
+                        base: {
+                            expectedDraftHash: draftStatus?.draft?.hash ?? null,
+                            expectedLiveUpdatedDate: chatflowUpdatedDate ? new Date(chatflowUpdatedDate).toISOString() : ''
+                        },
+                        editorRevision
+                    }
+                },
+                { signal: controller.signal }
+            )
+            if (!mountedRef.current || previewAbortRef.current !== controller || controller.signal.aborted) return null
+            const data = res?.data || null
+            if (data?.plan) setServerPlan(data.plan)
+            setSyncPreviewMeta({
+                verifiedRelations: data?.verifiedRelations ?? data?.plan?.verifiedRelations ?? 0,
+                affectedPins: data?.affectedPins ?? data?.plan?.affectedPins ?? 0
+            })
+            return data
+        } catch (err) {
+            if (!mountedRef.current || previewAbortRef.current !== controller) return null
+            const normalized = normalizeQueryLabError(err)
+            if (normalized.code !== 'QL_CANCELLED') setPreviewError(normalized)
+            return null
+        } finally {
+            if (previewAbortRef.current === controller) {
+                previewAbortRef.current = null
+                if (mountedRef.current) setPreviewLoading(false)
+            }
+        }
+    }, [
+        chatflowId,
+        configRevision,
+        nodes,
+        edges,
+        localPlan,
+        draftBindings,
+        postgresNodes,
+        catalogByKey,
+        draftStatus?.draft?.hash,
+        chatflowUpdatedDate,
+        editorRevision
+    ])
 
     const effectivePlan = serverPlan || localPlan
 
@@ -443,12 +608,17 @@ export default function useQueryLab({ chatflowId, configRevision, nodes = [], ed
         suggestionLoading,
         suggestionError,
         suggestionStale,
+        suggestCooldownSeconds,
+        stagedSuggestedRefs,
         requestSuggestions,
         cancelSuggestions,
         applyProposals,
         draftBindings,
         effectivePlan,
         syncPreviewMeta,
+        previewLoading,
+        previewError,
+        runPreviewSync,
         hasPendingSelectionEdits,
         appliedNeedsSave,
         discardSelectionEdits,

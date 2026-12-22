@@ -368,7 +368,6 @@ export const generateExportFlowData = (flowData, knownNodeNames, credentials) =>
     // password, file, and folder inputs, and credential ids are still removed.
     const known = Array.isArray(knownNodeNames) && knownNodeNames.length ? new Set(knownNodeNames) : null
     const namedCredentials = Array.isArray(credentials) ? credentialById(credentials) : null
-
     for (let i = 0; i < nodes.length; i += 1) {
         const node = nodes[i]
         if (known && node?.data?.name && !known.has(node.data.name)) {
@@ -398,30 +397,23 @@ export const generateExportFlowData = (flowData, knownNodeNames, credentials) =>
             selected: false
         }
         if (typeof node.data.nodePack === 'string' && node.data.nodePack) newNodeData.nodePack = node.data.nodePack
-        if (node.data.name === 'harnessSpecialist' && node.data.queryLab?.version === 1 && Array.isArray(node.data.queryLab.bindings)) {
-            const safeBindings = node.data.queryLab.bindings
-                .filter((b) => b && typeof b.postgresNodeId === 'string' && b.postgresNodeId)
-                .map((b) => ({
-                    id: String(b.id || ''),
-                    postgresNodeId: b.postgresNodeId,
-                    mode: b.mode === 'inherit' ? 'inherit' : 'manual',
-                    relations: Array.isArray(b.relations)
-                        ? b.relations
-                              .filter((r) => r && typeof r.name === 'string' && r.name)
-                              .map((r) => ({
-                                  name: r.name,
-                                  schema: String(r.schema || ''),
-                                  relation: String(r.relation || ''),
-                                  kind: r.kind === 'view' || r.kind === 'materialized_view' ? r.kind : 'table'
-                              }))
-                        : [],
-                    ...(typeof b.description === 'string' && b.description.trim()
-                        ? { description: b.description.trim().slice(0, 500) }
-                        : {})
-                }))
-            if (safeBindings.length > 0) newNodeData.queryLab = { version: 1, bindings: safeBindings }
+        if (node.data.name === 'harnessSpecialist' && node.data.queryLab?.version === 1) {
+            newNodeData.queryLab = {
+                version: 1,
+                bindings: Array.isArray(node.data.queryLab.bindings)
+                    ? node.data.queryLab.bindings.map((binding) => ({
+                          id: binding.id,
+                          postgresNodeId: binding.postgresNodeId,
+                          mode: binding.mode === 'inherit' ? 'inherit' : 'manual',
+                          relations: Array.isArray(binding.relations)
+                              ? binding.relations.map(({ name, schema, relation, kind }) => ({ name, schema, relation, kind }))
+                              : [],
+                          ...(typeof binding.description === 'string' ? { description: binding.description.slice(0, 500) } : {}),
+                          provenance: []
+                      }))
+                    : []
+            }
         }
-
         // Remove password, file & folder
         if (node.data.inputs && Object.keys(node.data.inputs).length) {
             newNodeData.inputs = omitSecretInputs(node.data.inputs, node.data.inputParams)

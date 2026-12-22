@@ -405,6 +405,7 @@ export const createSaveQueue = ({
             try {
                 const response = await putDraft(entry.id, entry.flowData, {
                     expectedDraftHash: entry.expectedDraftHash,
+                    expectedLiveUpdatedDate: entry.expectedLiveUpdatedDate,
                     ...(entry.overwriteDraftChanges === true ? { overwriteDraftChanges: true } : {})
                 })
                 attemptTiming.settledAt = now()

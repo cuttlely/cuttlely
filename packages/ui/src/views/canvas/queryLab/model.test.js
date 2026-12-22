@@ -226,7 +226,7 @@ describe('Query Lab model — scope planning, SHARED_NODE_HAS_PINS, and fingerpr
         // Export strips provenance/suggestionId/catalogFingerprint while keeping non-secret relation intent
         const exported = generateExportFlowData({ nodes: [structuredClone(sp)], edges: [] })
         expect(exported.nodes[0].data.queryLab.bindings[0].relations).toEqual([relA])
-        expect(exported.nodes[0].data.queryLab.bindings[0].provenance).toBeUndefined()
+        expect(exported.nodes[0].data.queryLab.bindings[0].provenance).toEqual([])
 
         // Detach to manual clears queryLabManaged and switches binding to manual without altering analystRelations
         const detached = detachManagedPostgresNode([pg, sp], 'pg_1')

@@ -93,6 +93,7 @@ jest.mock('./harnessLimits', () => ({
 }))
 
 import {
+    assertManagedLiveRevision,
     canvasHash,
     draftChangedBy,
     DraftChangedError,
@@ -131,6 +132,17 @@ const flow = (overrides: Record<string, unknown> = {}) => ({
     ...overrides
 })
 const context = { userId: 'user-1', orgId: 'org-1', subscriptionId: 'sub-1' }
+
+describe('managed Query Lab Live concurrency', () => {
+    test('same-user tabs cannot reuse the no-draft state after Live changes', () => {
+        const loaded = '2026-12-22T00:00:00.000Z'
+        expect(() => assertManagedLiveRevision(loaded, loaded)).not.toThrow()
+        expect(() => assertManagedLiveRevision('2026-12-22T00:00:01.000Z', loaded)).toThrow(
+            'Live changed after this managed Query Lab editor loaded'
+        )
+        expect(() => assertManagedLiveRevision(loaded, undefined)).toThrow('expectedLiveUpdatedDate is required')
+    })
+})
 
 // Postgres aborts the transaction on a unique violation. Later statements fail with 25P02 until
 // the savepoint is rolled back.

@@ -493,6 +493,10 @@ Use `/api/v1/ping/live` for liveness and `/api/v1/ping` for readiness. A success
 
 In Cuttlely 2.0.0 and later, Chromata runs inside the application and workers. Earlier releases offered warm-up controls for their separate agent process. Use the [1.8.0 harness guide](https://github.com/cuttlely/cuttlely/blob/v1.8.0/docs/how-to/harnesses.md#runtime-warm-up) when maintaining that earlier release.
 
-## Scoping PostgreSQL relations with Query Lab (Beta)
+## Bulk-testing pinned queries from Harness configuration
 
-For harnesses with `PostgreSQL (MCP)` analyst nodes, you can opt into **Settings → Configuration → Advanced → Query Lab (Beta)** to inspect live tables, views, and materialized views and assign per-specialist relation scopes. See [Query Lab (Beta)](./query-lab.md).
+From any harness canvas, open **Settings → Test pinned queries** or **Settings → Configuration → Pinned queries** to test every PostgreSQL MCP node's pinned queries in one run. The runner deduplicates identical queries across specialists, discovers sample values read-only when possible, applies verified stamps to your live canvas nodes as they complete, and reminds you to save the harness once finished.
+
+## Related
+
+-   [Query Lab (Beta)](./query-lab.md) — opt-in Harness Studio workbench for mapping PostgreSQL tables, views, and materialized views to specialists.

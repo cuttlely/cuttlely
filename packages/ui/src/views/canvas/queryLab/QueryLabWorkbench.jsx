@@ -20,6 +20,8 @@ const QueryLabWorkbench = ({
     isDirty = false,
     saveBusy = false,
     pinJobRunning = false,
+    editorRevision = 0,
+    initialFocusNodeId = null,
     onApplyGraphUpdate,
     onSaveHarness,
     onConnectCredential
@@ -34,7 +36,9 @@ const QueryLabWorkbench = ({
         nodes,
         edges,
         draftStatus,
-        chatflowUpdatedDate: chatflow?.updatedDate || ''
+        chatflowUpdatedDate: chatflow?.updatedDate || '',
+        editorRevision,
+        initialFocusNodeId
     })
 
     const handleApplyPlan = (plan) => {
@@ -187,6 +191,7 @@ const QueryLabWorkbench = ({
                         error={ql.suggestionError}
                         stale={ql.suggestionStale}
                         disabled={interactionBlocked}
+                        cooldownSeconds={ql.suggestCooldownSeconds}
                         onRequestSuggestions={ql.requestSuggestions}
                         onCancelSuggestions={ql.cancelSuggestions}
                         onInspectRelation={ql.inspectRelation}
@@ -226,6 +231,9 @@ const QueryLabWorkbench = ({
                 saveBusy={saveBusy}
                 draftStatus={draftStatus}
                 pinJobRunning={pinJobRunning}
+                previewLoading={ql.previewLoading}
+                previewError={ql.previewError}
+                onPreviewSync={ql.runPreviewSync}
                 onApplyPlan={handleApplyPlan}
                 onDiscardSelectionEdits={ql.discardSelectionEdits}
                 onSaveHarness={handleSave}
@@ -244,6 +252,8 @@ QueryLabWorkbench.propTypes = {
     isDirty: PropTypes.bool,
     saveBusy: PropTypes.bool,
     pinJobRunning: PropTypes.bool,
+    editorRevision: PropTypes.number,
+    initialFocusNodeId: PropTypes.string,
     onApplyGraphUpdate: PropTypes.func,
     onSaveHarness: PropTypes.func,
     onConnectCredential: PropTypes.func

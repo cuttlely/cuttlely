@@ -69,7 +69,10 @@ function contextFrom(loaded) {
                 chatflowid: record?.chatflowId,
                 workspaceId: record?.workspaceId || undefined,
                 orgId: organization?.id,
-                baseURL
+                baseURL,
+                queryLabCredentialVersion: loaded.queryLabCredentialVersion
+                    ? loaded.queryLabCredentialVersion(record?.workspaceId || undefined)
+                    : undefined
             }
             if (
                 record?.chatflowId &&
@@ -186,6 +189,25 @@ async function loadBuiltServer() {
     }
     const workspaceEntity = appDataSource.entityMetadatas?.find((item) => item.name === 'Workspace')?.target
     const organizationEntity = appDataSource.entityMetadatas?.find((item) => item.name === 'Organization')?.target
+    const credentialEntity =
+        utils.databaseEntities?.Credential || appDataSource.entityMetadatas?.find((item) => item.name === 'Credential')?.target
+    const workspaceSharedEntity =
+        utils.databaseEntities?.WorkspaceShared || appDataSource.entityMetadatas?.find((item) => item.name === 'WorkspaceShared')?.target
+    const queryLabCredentialVersion = (workspaceId) => async (credentialId) => {
+        if (!workspaceId || typeof credentialId !== 'string' || !credentialId || !credentialEntity) return ''
+        const repo = appDataSource.getRepository(credentialEntity)
+        const owned = await repo.findOneBy({ id: credentialId, workspaceId })
+        if (!owned && workspaceSharedEntity) {
+            const shared = await appDataSource.getRepository(workspaceSharedEntity).count({
+                where: { workspaceId, sharedItemId: credentialId, itemType: 'credential' }
+            })
+            if (!shared) return ''
+        } else if (!owned) {
+            return ''
+        }
+        const credential = owned || (await repo.findOneBy({ id: credentialId }))
+        return credential?.updatedDate instanceof Date ? credential.updatedDate.toISOString() : ''
+    }
     return {
         syncLiveLimits,
         componentNodes: nodesPool.componentNodes,
@@ -198,6 +220,7 @@ async function loadBuiltServer() {
         telemetry: new Telemetry(),
         usageCacheManager: await UsageCacheManager.getInstance(),
         sseStreamer: new SSEStreamer(),
-        productId: ''
+        productId: '',
+        queryLabCredentialVersion
     }
 }

@@ -26,6 +26,7 @@ const SuggestionAssistant = ({
     error = null,
     stale = false,
     disabled = false,
+    cooldownSeconds = 0,
     onRequestSuggestions,
     onCancelSuggestions,
     onInspectRelation,
@@ -72,7 +73,7 @@ const SuggestionAssistant = ({
         return (selectedRelations || []).filter((r) => !keep.has(r.name)).map((r) => r.name)
     }, [replaceMode, chosenProposals, selectedRelations])
 
-    const canSubmit = Boolean(!disabled && !loading && specialist && postgresNode && catalog?.catalogId)
+    const canSubmit = Boolean(!disabled && !loading && cooldownSeconds <= 0 && specialist && postgresNode && catalog?.catalogId)
 
     const toggleProposal = (name) => {
         setCheckedProposalNames((prev) => {
@@ -192,6 +193,11 @@ const SuggestionAssistant = ({
                 </Alert>
             )}
 
+            {cooldownSeconds > 0 && (
+                <Alert severity='warning' variant='outlined' data-testid='ql-suggestion-cooldown'>
+                    Rate limit active — retry available in {cooldownSeconds}s.
+                </Alert>
+            )}
             {error && (
                 <Alert severity='error' variant='outlined' data-testid='ql-suggest-error'>
                     <Typography variant='caption' sx={{ display: 'block', fontWeight: 700 }}>
@@ -416,6 +422,7 @@ SuggestionAssistant.propTypes = {
     error: PropTypes.object,
     stale: PropTypes.bool,
     disabled: PropTypes.bool,
+    cooldownSeconds: PropTypes.number,
     onRequestSuggestions: PropTypes.func,
     onCancelSuggestions: PropTypes.func,
     onInspectRelation: PropTypes.func,
