@@ -148,10 +148,7 @@ export default function VisualStudio(props) {
     const displayOnly =
         (publicLink && (record?.publicMode === 'display' || !draft.harness)) ||
         (record?.publicMode === 'display' && published && !draft.harness)
-    // Back to Dashflows links here with ?dashboards=1 so the page opens on the dashboard list (My dashboards).
-    const [panel, open] = useState(() =>
-        typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('dashboards') === '1' ? 'recent' : ''
-    )
+    const [panel, open] = useState('')
     const [tab, show] = useState('Appearance')
     const [selected, select] = useState([])
     const [drag, setDrag] = useState({})

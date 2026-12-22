@@ -455,6 +455,7 @@ Answer table sorting: `packages/chat-widget/src/tables.js` owns the shared row-i
 -   `packages/harness/dashflows-postgres.mjs`, `dashflows-postgres.test.mjs` and `test/dashflows-pg.mjs`: the application-database backend, boot copy/verify, rollback and privilege refusal behind `CUTTLELY_APP_DATABASE_STORES`; `dashflows.test.mjs` runs its store suite on both backends.
 -   `packages/server/src/services/dashflows/` and `routes/dashflows/`: authenticated workspace API and schedule polling.
 -   `packages/ui/src/views/dashflows/`: canvas, source binding, evidence, team view and source-field preset.
+-   `packages/ui/src/views/dashflows/DashboardLibrary.jsx` is the **My dashboards** page for `/dashflows?dashboards=1` with no dashboard id. `dashflowBack.test.js` covers that landing, the plain `/dashflows` start screen, and Back from the visual and advanced editors. `dashflowBrowserBack.test.js` covers unsaved-exit prompts and the advanced create redirect.
 
 -   `scripts/live-e2e/dashflows-ui.mjs`: Chromium acceptance with synthetic fixtures, including the account report button contrast check, signed-in and public report runs, and period filtering.
 -   `docs/images/dashflows/supreme-showcase.png`: synthetic-data showcase of the implemented canvas.

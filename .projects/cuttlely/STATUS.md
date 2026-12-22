@@ -1,6 +1,8 @@
-## Query Lab exit and Dashflow Back fixes (issue #830)
+## Dashflow Back returns to the dashboard list
 
-A branch fixes issue #830 and is not merged yet. Leaving a harness canvas with unapplied Query Lab relation selections asks to save or discard them, and Save and leave saves the harness with the revision after the selection is applied before it leaves. The narrow suggestion assistant drawer gets its own close button. The Dashflow editor's Back to Dashflows link opens the dashboard list, and browser Back with unsaved Dashflow edits in the visual or advanced editor asks before leaving. Live verification is still pending.
+Issue [#830](https://github.com/cuttlely/cuttlely/issues/830) landed in [#831](https://github.com/cuttlely/cuttlely/pull/831). Leaving a harness canvas with unapplied Query Lab relation selections asks to save or discard them. The narrow suggestion assistant drawer has its own close button. Browser Back with unsaved Dashflow edits in the visual or advanced editor asks before leaving. Saving a new advanced dashboard opens that dashboard without a prompt.
+
+On `main` after that merge, **Back to Dashflows** still opened `/dashflows?dashboards=1` as the untitled new-dashboard start screen, with **My dashboards** only as a side panel. A follow-up branch makes `/dashflows?dashboards=1` with no dashboard id render **My dashboards** as the page. Plain `/dashflows` stays the new-dashboard start screen. On Node 24.15.0, UI Jest `packages/ui/src/views/dashflows` passed 36 suites and 513 tests, and `pnpm verify --quick` passed. That quick report is for the uncommitted tree on `d75a47dc` and is not a committed-head full gate, publication, or live landing result. Live verification of the list landing is still pending.
 
 ## Query Lab Beta suggestion assistant
 

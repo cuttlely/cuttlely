@@ -66,6 +66,7 @@ import GuidedCard, { chartLabels } from './GuidedCard'
 import LayoutImport from './LayoutImport'
 import DashboardJson from './DashboardJson'
 import PublishedDashboards from './PublishedDashboards'
+import DashboardLibrary from './DashboardLibrary'
 import ReaderScopes from './ReaderScopes'
 import PeriodComparison from './PeriodComparison'
 import MeasureBuilder from './MeasureBuilder'
@@ -326,6 +327,8 @@ TeamDashFlows.propTypes = { published: PropTypes.bool }
 export function DashFlowsEnabled({ published = false, publicLink = false, visual = false }) {
     const [loaded, markLoaded] = useState(false)
     const { id, token } = Router.useParams()
+    const [searchParams] = Router.useSearchParams()
+    const showDashboardLibrary = !published && !publicLink && !id && searchParams.get('dashboards') === '1'
     const publicToken = publicLink ? token : null
     const workspaceId = useSelector((state) => state.auth.user?.activeWorkspaceId)
     const { enabled: workspaceUi } = useWorkspaceUi()
@@ -1020,6 +1023,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
             void run(() => applyPipeline(filters))
         }
     }
+    if (showDashboardLibrary) return <DashboardLibrary dashboards={dashboards} loaded={loaded} error={error} />
     if (visual && !loaded)
         return (
             <main className='df-root' role='status'>

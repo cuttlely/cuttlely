@@ -12,6 +12,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
+-   Dashflow editor **Back to Dashflows** returns to the dashboard list. Opening `/dashflows?dashboards=1` shows **My dashboards** as the page, and plain `/dashflows` still starts a new dashboard.
+
 -   Dashflow Visual Studio **Saved queries** palette cleanup: removed nonexistent "Query Lab" copy and shortened the collapsed untested toggle to `Show untested (N)` with clean wrapping at narrow rail widths, updated `+` card placement to use real card dimensions and latest draft state so consecutive clicks never overlap, added visible differentiator tags (specialist, distinguishing column, or short hash) for same-title tiles, and aggregated duplicate category labels for additive measures when switching a two-dimension stacked bar chart to a plain Bar chart.
 
 ## [2.5.7] - 2026-12-21
