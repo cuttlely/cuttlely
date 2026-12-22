@@ -722,6 +722,21 @@
             "reason": "The public prediction route runs HARNESS canvases through the shared canvas chat runner, which takes the server error helper and caller types; its test drives the inherited prediction route"
         },
         {
+            "from": "packages/server/src/controllers/query-lab/index.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Query Lab authoring services load workspace chatflows, credentials, draft helpers and shared request utilities that live outside the Harness subsystem; keep these recorded edges rather than duplicating those modules."
+        },
+        {
+            "from": "packages/server/src/controllers/query-lab/index.ts",
+            "to": "packages/server/src/services/chatflows/index.ts",
+            "reason": "Query Lab authoring services load workspace chatflows, credentials, draft helpers and shared request utilities that live outside the Harness subsystem; keep these recorded edges rather than duplicating those modules."
+        },
+        {
+            "from": "packages/server/src/controllers/query-lab/index.ts",
+            "to": "packages/server/src/services/pinned-queries/sql.ts",
+            "reason": "Query Lab authoring services load workspace chatflows, credentials, draft helpers and shared request utilities that live outside the Harness subsystem; keep these recorded edges rather than duplicating those modules."
+        },
+        {
             "from": "packages/server/src/controllers/text-to-speech/index.test.ts",
             "to": "packages/components/src/index.ts"
         },
@@ -1927,6 +1942,56 @@
             "from": "packages/server/src/services/orchestrate/mapRequest.test.ts",
             "to": "packages/server/src/utils/index.ts",
             "reason": "Orchestrate adapter runs a published chatflow through prediction, session ownership, and the SSE encoder"
+        },
+        {
+            "from": "packages/server/src/services/query-lab/catalog.ts",
+            "to": "packages/components/src/index.ts",
+            "reason": "Query Lab authoring services load workspace chatflows, credentials, draft helpers and shared request utilities that live outside the Harness subsystem; keep these recorded edges rather than duplicating those modules."
+        },
+        {
+            "from": "packages/server/src/services/query-lab/catalog.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "Query Lab authoring services load workspace chatflows, credentials, draft helpers and shared request utilities that live outside the Harness subsystem; keep these recorded edges rather than duplicating those modules."
+        },
+        {
+            "from": "packages/server/src/services/query-lab/catalog.ts",
+            "to": "packages/server/src/database/entities/Credential.ts",
+            "reason": "Query Lab authoring services load workspace chatflows, credentials, draft helpers and shared request utilities that live outside the Harness subsystem; keep these recorded edges rather than duplicating those modules."
+        },
+        {
+            "from": "packages/server/src/services/query-lab/catalog.ts",
+            "to": "packages/server/src/services/credentials/index.ts",
+            "reason": "Query Lab authoring services load workspace chatflows, credentials, draft helpers and shared request utilities that live outside the Harness subsystem; keep these recorded edges rather than duplicating those modules."
+        },
+        {
+            "from": "packages/server/src/services/query-lab/catalog.ts",
+            "to": "packages/server/src/utils/getRunningExpressApp.ts",
+            "reason": "Query Lab authoring services load workspace chatflows, credentials, draft helpers and shared request utilities that live outside the Harness subsystem; keep these recorded edges rather than duplicating those modules."
+        },
+        {
+            "from": "packages/server/src/services/query-lab/catalog.ts",
+            "to": "packages/server/src/utils/index.ts",
+            "reason": "Query Lab authoring services load workspace chatflows, credentials, draft helpers and shared request utilities that live outside the Harness subsystem; keep these recorded edges rather than duplicating those modules."
+        },
+        {
+            "from": "packages/server/src/services/query-lab/config.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "Query Lab authoring services load workspace chatflows, credentials, draft helpers and shared request utilities that live outside the Harness subsystem; keep these recorded edges rather than duplicating those modules."
+        },
+        {
+            "from": "packages/server/src/services/query-lab/config.ts",
+            "to": "packages/server/src/utils/getRunningExpressApp.ts",
+            "reason": "Query Lab authoring services load workspace chatflows, credentials, draft helpers and shared request utilities that live outside the Harness subsystem; keep these recorded edges rather than duplicating those modules."
+        },
+        {
+            "from": "packages/server/src/services/query-lab/rateLimit.ts",
+            "to": "packages/server/src/utils/getRunningExpressApp.ts",
+            "reason": "Query Lab authoring services load workspace chatflows, credentials, draft helpers and shared request utilities that live outside the Harness subsystem; keep these recorded edges rather than duplicating those modules."
+        },
+        {
+            "from": "packages/server/src/services/query-lab/types.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Query Lab authoring services load workspace chatflows, credentials, draft helpers and shared request utilities that live outside the Harness subsystem; keep these recorded edges rather than duplicating those modules."
         },
         {
             "from": "packages/server/src/services/server-metrics/questionInsights.ts",
@@ -3784,19 +3849,19 @@
             "reason": "the inherited stats route parses feedbackType with the shared filter"
         },
         {
+            "from": "packages/server/src/database/migrations/postgres/index.ts",
+            "to": "packages/server/src/database/migrations/postgres/1801500000001-QueryLabLease.ts",
+            "reason": "Query Lab authoring services load workspace chatflows, credentials, draft helpers and shared request utilities that live outside the Harness subsystem; keep these recorded edges rather than duplicating those modules."
+        },
+        {
+            "from": "packages/server/src/routes/index.ts",
+            "to": "packages/server/src/routes/query-lab/index.ts",
+            "reason": "Query Lab authoring services load workspace chatflows, credentials, draft helpers and shared request utilities that live outside the Harness subsystem; keep these recorded edges rather than duplicating those modules."
+        },
+        {
             "from": "packages/server/src/services/chatflows/index.ts",
             "to": "packages/server/src/services/harnesses/canvasDelete.ts",
             "reason": "The chat flow delete registers itself so the Agent Team card delete can remove a harness canvas without the harness service importing the chat flow service."
-        },
-        {
-            "from": "packages/server/src/services/chatflows/index.ts",
-            "to": "packages/server/src/services/query-lab/config",
-            "reason": "Query Lab settings and managed-graph admission are called from chatflow save so chatbotConfig.queryLab and managed scope cannot be widened by a stale writer."
-        },
-        {
-            "from": "packages/server/src/services/chatflows/index.ts",
-            "to": "packages/server/src/services/query-lab/graphAdmission",
-            "reason": "Query Lab settings and managed-graph admission are called from chatflow save so chatbotConfig.queryLab and managed scope cannot be widened by a stale writer."
         },
         {
             "from": "packages/server/src/services/chatflows/pinnedQueryAudit.test.ts",
