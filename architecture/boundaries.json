@@ -723,7 +723,8 @@
                 "packages/ui/src/api/queryLab.js",
                 "packages/ui/src/ui-component/extended/QueryLabSettings.jsx",
                 "packages/ui/src/views/canvas/queryLab/QueryLabWorkbench.jsx",
-                "packages/ui/src/utils/queryLab.js"
+                "packages/ui/src/utils/queryLab.js",
+                "packages/ui/src/views/canvas/queryLab/model.js"
             ]
         },
         {

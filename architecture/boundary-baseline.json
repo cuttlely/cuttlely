@@ -3969,11 +3969,6 @@
             "reason": "Silent retry follow-up to #455: core resilience code and its tests call the inherited nodes API client and canvas store; the edges stay until those modules move to core."
         },
         {
-            "from": "packages/ui/src/views/canvas/index.jsx",
-            "to": "packages/ui/src/views/canvas/queryLab/QueryLabWorkbench",
-            "reason": "Query Lab workbench UI, settings and managed draft Live CAS edges for Beta PR 1."
-        },
-        {
             "from": "packages/ui/src/views/chatflows/APICodeDialog.jsx",
             "to": "packages/ui/src/api/apikey.js",
             "reason": "Access keys owns inbound principals, credentials, grants and management; its adapters retain the existing flow, runtime, request and storage integration boundaries."
