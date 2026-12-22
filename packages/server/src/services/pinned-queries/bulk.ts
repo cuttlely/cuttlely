@@ -101,10 +101,10 @@ interface PreparedPin {
     postgresUrl: string
     guard: {
         relations: string[]
-        allowedFunctions: string[]
+        allowedFunctions: string
         stampFunctions: string[]
         limits: { rowCap: number; timeoutMs: number }
-        storedCap: number | null
+        storedCap?: number
     }
     bindingIdentity: string
     timeoutMs: number
@@ -144,7 +144,6 @@ interface RunningJob {
 
 const jobs = new Map<string, RunningJob>()
 const activeByFlow = new Map<string, string>()
-const startingFlows = new Set<string>()
 
 let bulkConcurrencyOverride: number | null = null
 let bulkTimeoutCapOverride: number | null = null
@@ -188,7 +187,11 @@ function timeoutCapMs(): number {
     return typeof bulkTimeoutCapOverride === 'number' && bulkTimeoutCapOverride > 0 ? bulkTimeoutCapOverride : PER_QUERY_TIMEOUT_CAP_MS
 }
 
-export function describePinServer(purpose: string, params: { name?: string }[] = [], columns: ({ name?: string } | string)[] = []): string {
+export function describePinServer(
+    purpose: string,
+    params: { name?: string }[] = [],
+    columns: ({ name?: string; type?: string } | string)[] = []
+): string {
     const names = (params || []).map((param) => param?.name).filter(Boolean)
     const cols = (columns || []).map((column) => (typeof column === 'string' ? column : column?.name)).filter(Boolean)
     const parts: string[] = []
@@ -231,7 +234,7 @@ export function isPinUntestedServer(pin: Record<string, unknown>): boolean {
 function bindingIdentityFor(
     node: any,
     credentialId: string,
-    guard: { relations: string[]; allowedFunctions: string[]; limits: { rowCap: number; timeoutMs: number } }
+    guard: { relations: string[]; allowedFunctions: string; limits: { rowCap: number; timeoutMs: number } }
 ): string {
     const rawInputs = node?.data?.inputs && typeof node.data.inputs === 'object' ? node.data.inputs : {}
     const connectionEntries = Object.entries(rawInputs)
@@ -250,41 +253,51 @@ function bindingIdentityFor(
     return crypto.createHash('sha256').update(payload).digest('hex')
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number, signal?: AbortSignal): Promise<T> {
-    if (signal?.aborted) {
-        return Promise.reject(Object.assign(new Error('Cancelled'), { cancelled: true }))
+async function runCancellableQuery<T>(
+    invoke: (querySignal: AbortSignal) => Promise<T>,
+    ms: number,
+    parentSignal?: AbortSignal
+): Promise<T> {
+    if (parentSignal?.aborted) {
+        throw Object.assign(new Error('Cancelled'), { cancelled: true })
     }
-    return new Promise<T>((resolve, reject) => {
-        let settled = false
-        const timer = setTimeout(() => {
-            if (settled) return
-            settled = true
-            reject(new PinnedRequestError(408, `Query timed out after ${Math.round(ms / 1000)}s.`))
-        }, ms)
-        const onAbort = () => {
-            if (settled) return
-            settled = true
-            clearTimeout(timer)
-            reject(Object.assign(new Error('Cancelled'), { cancelled: true }))
-        }
-        signal?.addEventListener('abort', onAbort, { once: true })
-        promise.then(
-            (val) => {
-                if (settled) return
-                settled = true
-                clearTimeout(timer)
-                signal?.removeEventListener('abort', onAbort)
-                resolve(val)
-            },
-            (err) => {
-                if (settled) return
-                settled = true
-                clearTimeout(timer)
-                signal?.removeEventListener('abort', onAbort)
-                reject(err)
-            }
-        )
-    })
+    const queryController = new AbortController()
+    let timedOut = false
+    const onParentAbort = () => queryController.abort()
+    parentSignal?.addEventListener('abort', onParentAbort, { once: true })
+    const timer = setTimeout(() => {
+        timedOut = true
+        queryController.abort()
+    }, ms)
+
+    const underlying = invoke(queryController.signal)
+    let outcome: { ok: true; value: T } | { ok: false; error: unknown }
+    try {
+        const value = await Promise.race<T>([
+            underlying,
+            new Promise<never>((_resolve, reject) => {
+                queryController.signal.addEventListener(
+                    'abort',
+                    () => {
+                        if (timedOut) reject(new PinnedRequestError(408, 'Query timed out after ' + Math.round(ms / 1000) + 's.'))
+                        else reject(Object.assign(new Error('Cancelled'), { cancelled: true }))
+                    },
+                    { once: true }
+                )
+            })
+        ])
+        outcome = { ok: true, value }
+    } catch (error) {
+        // Retain concurrency slot until underlying runner cleanup settles so we never oversubscribe.
+        await underlying.catch(() => undefined)
+        outcome = { ok: false, error }
+    } finally {
+        clearTimeout(timer)
+        parentSignal?.removeEventListener('abort', onParentAbort)
+    }
+
+    if (outcome.ok) return outcome.value
+    throw outcome.error
 }
 
 async function authorizeBulkRequest(req: Request): Promise<{
@@ -415,18 +428,20 @@ async function discoverSamplesForPin(
     }
 
     const runDiscoveryQuery = async (sql: string): Promise<{ rows: Record<string, unknown>[] }> => {
-        const raw = await withTimeout(
-            used.queryAnalystUrl(
-                pin.postgresUrl,
-                sql,
-                _bulkInternals.analystOptions({
-                    readOnlySql: true,
-                    relations: pin.guard.relations,
-                    allowedFunctions: pin.guard.allowedFunctions,
-                    rowCap: Math.min(20, pin.guard.limits.rowCap),
-                    statementTimeoutMs: pin.timeoutMs
-                })
-            ),
+        const raw = await runCancellableQuery(
+            (querySignal) =>
+                used.queryAnalystUrl(
+                    pin.postgresUrl,
+                    sql,
+                    _bulkInternals.analystOptions({
+                        readOnlySql: true,
+                        relations: pin.guard.relations,
+                        allowedFunctions: pin.guard.allowedFunctions,
+                        rowCap: Math.min(20, pin.guard.limits.rowCap),
+                        statementTimeoutMs: pin.timeoutMs,
+                        signal: querySignal
+                    })
+                ),
             pin.timeoutMs,
             signal
         )
@@ -527,7 +542,8 @@ async function buildPreparedGroups(
 
         for (const rawPin of targetPins) {
             try {
-                const entry = normalizeEntry(rawPin)
+                const { importedVerification: _iv, verifiedHere: _vh, ...cleanPin } = rawPin as Record<string, unknown>
+                const entry = normalizeEntry(cleanPin)
                 const originalParams = structuredClone((rawPin as any).params || [])
                 const testedEntry = { ...entry, params: originalParams as NormalizedEntry['params'] }
                 const guard = _bulkInternals.guardOptions(node, entry, used)
@@ -706,18 +722,20 @@ async function executeGroup(
     let pageColumns: { name: string; type: string }[] = []
     let raw: unknown
     try {
-        raw = await withTimeout(
-            used.queryAnalystUrl(
-                rep.postgresUrl,
-                null,
-                _bulkInternals.analystOptions({
-                    ...runOptions,
-                    capturePageColumns: (fields: typeof pageColumns) => {
-                        pageColumns = fields
-                    },
-                    pinned: { entry: rep.testedEntry, args: group.sampleValues, tool: rep.entry.name }
-                })
-            ),
+        raw = await runCancellableQuery(
+            (querySignal) =>
+                used.queryAnalystUrl(
+                    rep.postgresUrl,
+                    null,
+                    _bulkInternals.analystOptions({
+                        ...runOptions,
+                        signal: querySignal,
+                        capturePageColumns: (fields: typeof pageColumns) => {
+                            pageColumns = fields
+                        },
+                        pinned: { entry: rep.testedEntry, args: group.sampleValues, tool: rep.entry.name }
+                    })
+                ),
             rep.timeoutMs,
             job.controller.signal
         )
@@ -766,15 +784,17 @@ async function executeGroup(
                 params: rep.testedEntry.params
             }
             const probed = _bulkInternals.rowsOf(
-                await withTimeout(
-                    used.queryAnalystUrl(
-                        rep.postgresUrl,
-                        null,
-                        _bulkInternals.analystOptions({
-                            ...runOptions,
-                            pinned: { entry: probeEntry, args: group.sampleValues, tool: rep.entry.name }
-                        })
-                    ),
+                await runCancellableQuery(
+                    (querySignal) =>
+                        used.queryAnalystUrl(
+                            rep.postgresUrl,
+                            null,
+                            _bulkInternals.analystOptions({
+                                ...runOptions,
+                                signal: querySignal,
+                                pinned: { entry: probeEntry, args: group.sampleValues, tool: rep.entry.name }
+                            })
+                        ),
                     rep.timeoutMs,
                     job.controller.signal
                 )
@@ -918,28 +938,11 @@ export async function startBulkPinnedTest(req: Request): Promise<BulkJobSnapshot
         activeByFlow.delete(flowKey)
     }
 
-    if (startingFlows.has(flowKey)) {
-        throw new PinnedRequestError(409, 'A pinned-query test is already starting for this harness.')
-    }
-    startingFlows.add(flowKey)
-    let mode: BulkMode
-    let selectedCount: number
-    let groups: PreparedGroup[]
-    let immediateFailures: BulkPinResult[]
+    const parsed = parseBulkBody(req.body, auth.canvasNodes)
+    const mode = parsed.mode
+    const initialSelectedCount = mode === 'all' ? parsed.totalPins : parsed.untestedPins
     const controller = new AbortController()
-    try {
-        const parsed = parseBulkBody(req.body, auth.canvasNodes)
-        mode = parsed.mode
-        const built = await buildPreparedGroups(auth.used, auth.workspaceId, mode, parsed.resolvedNodes, controller.signal)
-        selectedCount = built.selectedCount
-        groups = built.groups
-        immediateFailures = built.immediateFailures
-    } finally {
-        startingFlows.delete(flowKey)
-    }
-
     const jobId = crypto.randomUUID()
-    const runnableGroups = groups.filter((g) => !g.needsSampleParams?.length && !g.compileError)
     const job: RunningJob = {
         jobId,
         workspaceId: auth.workspaceId,
@@ -948,14 +951,14 @@ export async function startBulkPinnedTest(req: Request): Promise<BulkJobSnapshot
         organizationId: auth.organizationId,
         mode,
         status: 'running',
-        totalPins: selectedCount,
-        totalGroups: runnableGroups.length,
+        totalPins: initialSelectedCount,
+        totalGroups: 0,
         completedGroups: 0,
-        completedPins: immediateFailures.length,
-        results: [...immediateFailures],
+        completedPins: 0,
+        results: [],
         startedAt: new Date().toISOString(),
         controller,
-        pendingGroups: new Set(groups)
+        pendingGroups: new Set()
     }
 
     jobs.set(jobId, job)
@@ -971,7 +974,39 @@ export async function startBulkPinnedTest(req: Request): Promise<BulkJobSnapshot
 
     const run = async () => {
         try {
-            // Immediately record needs-sample-inputs and compile errors so the UI sees them right away
+            const { selectedCount, groups, immediateFailures } = await buildPreparedGroups(
+                auth.used,
+                auth.workspaceId,
+                mode,
+                parsed.resolvedNodes,
+                controller.signal
+            )
+            job.totalPins = selectedCount
+            if (immediateFailures.length) {
+                job.results.push(...immediateFailures)
+                job.completedPins += immediateFailures.length
+            }
+            const runnableGroups = groups.filter((g) => !g.needsSampleParams?.length && !g.compileError)
+            job.totalGroups = runnableGroups.length
+            for (const g of groups) job.pendingGroups.add(g)
+
+            if (job.controller.signal.aborted) {
+                for (const group of groups) {
+                    job.pendingGroups.delete(group)
+                    const cancelled = group.copies.map((copy) => ({
+                        nodeId: copy.nodeId,
+                        pinId: copy.pinId,
+                        pinName: copy.entry.name,
+                        purpose: copy.entry.purpose,
+                        outcome: 'cancelled' as const
+                    }))
+                    job.results.push(...cancelled)
+                    job.completedPins += cancelled.length
+                }
+                job.status = 'cancelled'
+                return
+            }
+
             const nonRunnable = groups.filter((g) => g.needsSampleParams?.length || g.compileError)
             for (const g of nonRunnable) {
                 job.pendingGroups.delete(g)
@@ -996,7 +1031,7 @@ export async function startBulkPinnedTest(req: Request): Promise<BulkJobSnapshot
                 }
                 const res = await executeGroup(auth.used, job, group, auth.flow, req.user)
                 job.results.push(...res)
-                job.completedGroups += 1
+                if (!job.controller.signal.aborted) job.completedGroups += 1
                 job.completedPins += res.length
             })
 

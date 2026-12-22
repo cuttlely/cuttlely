@@ -97,7 +97,7 @@ describe('Bulk pinned-query testing (routes, plan, dedupe, job, stamping)', () =
         flowNodesData = [
             makeNode('pg-1', [makePin({ id: 'p1', name: 'pq_orders', purpose: 'Orders by region' })]),
             makeNode('pg-2', [makePin({ id: 'p2', name: 'pq_orders_copy', purpose: 'Orders copy', description: 'Hand-written summary' })]),
-            makeNode('pg-3', [makePin({ id: 'p3', name: 'pq_orders_3', purpose: 'Orders third copy' })])
+            makeNode('pg-3', [makePin({ id: 'p3', name: 'pq_orders_3', purpose: 'Orders third copy', importedVerification: 'untrusted' })])
         ]
 
         setTeamPermissionLookup({
@@ -105,7 +105,7 @@ describe('Bulk pinned-query testing (routes, plan, dedupe, job, stamping)', () =
                 return { owner: false, permissions: ['chatflows:update', 'agentflows:update'] }
             }
         })
-        setHarnessFlowLookup(async () => ({ id: FLOW, type: 'HARNESS', workspaceId: 'ws-a' }))
+        setHarnessFlowLookup(async () => ({ id: FLOW, type: 'HARNESS', workspaceId: 'ws-a' } as any))
 
         setPinnedQueryDeps({
             pinnedQueriesEnabled: () => featureOn,

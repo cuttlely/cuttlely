@@ -27,7 +27,68 @@ export function chartOrderedRows(card, rows) {
 }
 const NON_ADDITIVE_SQL_RE = /\b(?:AVG|MEDIAN|MIN|MAX)\s*\(/i
 const ADDITIVE_SQL_RE = /\b(?:COUNT|SUM)\s*\(/i
-const NON_ADDITIVE_FIELD_RE = /\b(?:avg|average|mean|median|min|max|rate|ratio|pct|percent|share)\b/i
+const NON_ADDITIVE_TOKENS = new Set([
+    'avg',
+    'average',
+    'mean',
+    'median',
+    'min',
+    'max',
+    'rate',
+    'ratio',
+    'pct',
+    'percent',
+    'percentage',
+    'share',
+    'score',
+    'index',
+    'days',
+    'duration',
+    'latency',
+    'age'
+])
+const ADDITIVE_TOKENS = new Set([
+    'count',
+    'cnt',
+    'total',
+    'sum',
+    'qty',
+    'quantity',
+    'deals',
+    'orders',
+    'tickets',
+    'records',
+    'rows',
+    'users',
+    'items',
+    'leads',
+    'events',
+    'sessions',
+    'amount',
+    'revenue',
+    'sales',
+    'cost',
+    'spend',
+    'volume',
+    'units',
+    'cases',
+    'accounts',
+    'customers',
+    'value'
+])
+function fieldTokens(name) {
+    return String(name || '')
+        .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter(Boolean)
+}
+function isNonAdditiveField(name) {
+    return fieldTokens(name).some((tok) => NON_ADDITIVE_TOKENS.has(tok))
+}
+function hasAdditiveFieldHint(name) {
+    return fieldTokens(name).some((tok) => ADDITIVE_TOKENS.has(tok))
+}
 
 export function aggregateBarRows(card, rows) {
     if (!card || card.kind !== 'bar' || card.seriesField || !Array.isArray(rows) || rows.length <= 1) {
@@ -48,7 +109,8 @@ export function aggregateBarRows(card, rows) {
     const nonNullValues = rows.map((row) => row[card.valueField]).filter((v) => v != null)
     const looksLikeCounts =
         !sql &&
-        !NON_ADDITIVE_FIELD_RE.test(String(card.valueField || '')) &&
+        !isNonAdditiveField(card.valueField) &&
+        hasAdditiveFieldHint(card.valueField) &&
         nonNullValues.length > 0 &&
         nonNullValues.every((v) => {
             const n = Number(v)

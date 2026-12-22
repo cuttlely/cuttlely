@@ -9,11 +9,80 @@ import { applyBulkResultsToNodes, collectHarnessPins, messageFrom, previewUnique
 
 const POLL_INTERVAL_MS = 1000
 
-// Persists running bulk job metadata across dialog close/reopen so closing Configuration never cancels.
+// Persists running bulk job metadata across dialog close/reopen and page reloads so progress & snapshots recover.
 const activeJobsByFlow = new Map()
+const STORAGE_PREFIX = 'cuttlely:bulk-pin-job:'
+
+function saveTrackedJob(flowId, tracked) {
+    activeJobsByFlow.set(flowId, tracked)
+    try {
+        if (typeof window !== 'undefined' && window.sessionStorage) {
+            window.sessionStorage.setItem(
+                STORAGE_PREFIX + flowId,
+                JSON.stringify({
+                    jobId: tracked.jobId,
+                    mode: tracked.mode,
+                    snapshotEntries: [...tracked.snapshotMap.entries()],
+                    appliedKeys: [...tracked.appliedKeys],
+                    skippedRemoved: tracked.skippedRemoved,
+                    skippedEdited: tracked.skippedEdited
+                })
+            )
+        }
+    } catch {
+        // Ignore storage quota or private-mode errors.
+    }
+}
+
+function loadTrackedJob(flowId) {
+    const inMem = activeJobsByFlow.get(flowId)
+    if (inMem) return inMem
+    try {
+        if (typeof window !== 'undefined' && window.sessionStorage) {
+            const raw = window.sessionStorage.getItem(STORAGE_PREFIX + flowId)
+            if (!raw) return null
+            const parsed = JSON.parse(raw)
+            if (!parsed || !parsed.jobId) return null
+            const hydrated = {
+                jobId: parsed.jobId,
+                mode: parsed.mode || 'untested',
+                snapshotMap: new Map(Array.isArray(parsed.snapshotEntries) ? parsed.snapshotEntries : []),
+                appliedKeys: new Set(Array.isArray(parsed.appliedKeys) ? parsed.appliedKeys : []),
+                skippedRemoved: Array.isArray(parsed.skippedRemoved) ? parsed.skippedRemoved : [],
+                skippedEdited: Array.isArray(parsed.skippedEdited) ? parsed.skippedEdited : []
+            }
+            activeJobsByFlow.set(flowId, hydrated)
+            return hydrated
+        }
+    } catch {
+        // Ignore malformed storage entries.
+    }
+    return null
+}
+
+function clearTrackedJob(flowId) {
+    activeJobsByFlow.delete(flowId)
+    try {
+        if (typeof window !== 'undefined' && window.sessionStorage) {
+            window.sessionStorage.removeItem(STORAGE_PREFIX + flowId)
+        }
+    } catch {
+        // Ignore storage errors.
+    }
+}
 
 export function _clearActiveBulkJobsForTest() {
-    activeJobsByFlow.clear()
+    for (const key of [...activeJobsByFlow.keys()]) clearTrackedJob(key)
+    try {
+        if (typeof window !== 'undefined' && window.sessionStorage) {
+            for (let i = window.sessionStorage.length - 1; i >= 0; i--) {
+                const k = window.sessionStorage.key(i)
+                if (k && k.startsWith(STORAGE_PREFIX)) window.sessionStorage.removeItem(k)
+            }
+        }
+    } catch {
+        // Ignore storage errors.
+    }
 }
 
 export default function BulkPinnedQueryTest({ dialogProps, onClose }) {
@@ -130,6 +199,7 @@ export default function BulkPinnedQueryTest({ dialogProps, onClose }) {
                 tracked.skippedEdited.push(...applied.skippedEdited)
                 setSkippedEdited([...tracked.skippedEdited])
             }
+            if (chatflowId && activeJobsByFlow.has(chatflowId)) saveTrackedJob(chatflowId, tracked)
         },
         [reactFlowInstance, dispatch]
     )
@@ -146,12 +216,12 @@ export default function BulkPinnedQueryTest({ dialogProps, onClose }) {
                 if (snap.status === 'running') {
                     pollTimerRef.current = setTimeout(() => pollJob(targetFlowId, tracked), POLL_INTERVAL_MS)
                 } else {
-                    activeJobsByFlow.delete(targetFlowId)
+                    clearTrackedJob(targetFlowId)
                 }
             } catch (err) {
                 if (!mountedRef.current) return
                 setError(messageFrom(err))
-                activeJobsByFlow.delete(targetFlowId)
+                clearTrackedJob(targetFlowId)
             }
         },
         [applyNewPasses]
@@ -160,7 +230,7 @@ export default function BulkPinnedQueryTest({ dialogProps, onClose }) {
     // Reattach to an already-running job when reopening the Configuration dialog.
     useEffect(() => {
         if (!chatflowId) return
-        const tracked = activeJobsByFlow.get(chatflowId)
+        const tracked = loadTrackedJob(chatflowId)
         if (!tracked) return
         setSkippedRemoved([...tracked.skippedRemoved])
         setSkippedEdited([...tracked.skippedEdited])
@@ -198,7 +268,7 @@ export default function BulkPinnedQueryTest({ dialogProps, onClose }) {
             applyNewPasses(snap, tracked)
             setJob(snap)
             if (snap.status === 'running') {
-                activeJobsByFlow.set(chatflowId, tracked)
+                saveTrackedJob(chatflowId, tracked)
                 pollTimerRef.current = setTimeout(() => pollJob(chatflowId, tracked), POLL_INTERVAL_MS)
             }
         } catch (err) {
@@ -214,10 +284,10 @@ export default function BulkPinnedQueryTest({ dialogProps, onClose }) {
         try {
             const res = await pinnedQueriesApi.cancelBulkPinnedTest(chatflowId, job.jobId)
             const snap = res?.data
-            const tracked = activeJobsByFlow.get(chatflowId)
+            const tracked = loadTrackedJob(chatflowId)
             if (snap && tracked) applyNewPasses(snap, tracked)
             if (snap) setJob(snap)
-            activeJobsByFlow.delete(chatflowId)
+            clearTrackedJob(chatflowId)
             if (pollTimerRef.current) clearTimeout(pollTimerRef.current)
         } catch (err) {
             setError(messageFrom(err))

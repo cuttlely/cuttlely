@@ -174,7 +174,8 @@ const CanvasHeader = ({
     saveQueueBusy = false,
     catalogLoading = false,
     catalogError = null,
-    onRetryCatalog
+    onRetryCatalog,
+    onOpenPin
 }) => {
     const theme = useTheme()
     // Below md the actions sit on a second row. Below sm the draft label uses the short word.
@@ -1184,7 +1185,8 @@ CanvasHeader.propTypes = {
     saveQueueBusy: PropTypes.bool,
     catalogLoading: PropTypes.bool,
     catalogError: PropTypes.any,
-    onRetryCatalog: PropTypes.func
+    onRetryCatalog: PropTypes.func,
+    onOpenPin: PropTypes.func
 }
 
 export default CanvasHeader

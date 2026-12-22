@@ -596,6 +596,7 @@ export function applyBulkResultsToNodes(nodes, results, snapshotMap) {
                 needsRetest: false
             }
             delete mergedEntry.columnsChanged
+            delete mergedEntry.importedVerification
             currentPins = mergeTestedPin(currentPins, mergedEntry)
             appliedCount += 1
             nodeChanged = true

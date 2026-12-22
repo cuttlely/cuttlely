@@ -308,3 +308,19 @@ it('aggregateBarRows sums duplicate X labels for additive measures, preserves or
     expect(countRes.aggregated).toBe(true)
     expect(countRes.rows[0].count).toBe(10)
 })
+
+it('aggregateBarRows does not sum underscore-separated avg_days or conversion_rate without aggregateSql', () => {
+    const avgDays = aggregateBarRows({ kind: 'bar', labelField: 'region', valueField: 'avg_days' }, [
+        { region: 'East', stage: 'A', avg_days: 30 },
+        { region: 'East', stage: 'B', avg_days: 60 }
+    ])
+    expect(avgDays.aggregated).toBe(false)
+    expect(avgDays.nonAdditiveNote).toBe(true)
+
+    const convRate = aggregateBarRows({ kind: 'bar', labelField: 'region', valueField: 'conversion_rate' }, [
+        { region: 'East', stage: 'A', conversion_rate: 30 },
+        { region: 'East', stage: 'B', conversion_rate: 60 }
+    ])
+    expect(convRate.aggregated).toBe(false)
+    expect(convRate.nonAdditiveNote).toBe(true)
+})
