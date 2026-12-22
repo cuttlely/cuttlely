@@ -360,4 +360,78 @@ describe('BulkPinnedQueryTest component', () => {
         expect(screen.getByText(/Save the harness first so the test can use this canvas/i)).toBeTruthy()
         expect(screen.getByRole('button', { name: /Test pinned queries/i }).disabled).toBe(true)
     })
+
+    it('keeps tracking a running job after a lost connection, resumes polling, and reattaches on reopen', async () => {
+        const p1 = { id: 'p1', name: 'pq_a', purpose: 'A', sql: 'SELECT 1 AS x LIMIT 1', params: [], version: 1 }
+        const nodes = [makePgNode('pg-1', [p1]), makeSpecialist('spec-1', 'Revenue')]
+        const edges = [{ source: 'pg-1', target: 'spec-1' }]
+        const counts = { passed: 0, needsSampleInputs: 0, failed: 0, cancelled: 0 }
+        const running = {
+            jobId: 'job-net',
+            status: 'running',
+            mode: 'untested',
+            totalPins: 1,
+            totalGroups: 1,
+            completedGroups: 0,
+            completedPins: 0,
+            counts,
+            results: []
+        }
+        const done = {
+            ...running,
+            status: 'completed',
+            completedGroups: 1,
+            completedPins: 1,
+            counts: { ...counts, passed: 1 },
+            results: [
+                {
+                    nodeId: 'pg-1',
+                    pinId: 'p1',
+                    pinName: 'pq_a',
+                    purpose: 'A',
+                    outcome: 'passed',
+                    entry: { ...p1, testedStamp: 'stamp-a', testedAt: '2026-12-22T06:00:00.000Z', testedBy: 'user-1', needsRetest: false }
+                }
+            ]
+        }
+        pinnedQueriesApi.planBulkPinnedTest.mockResolvedValue({
+            data: {
+                mode: 'untested',
+                totalPins: 1,
+                untestedPins: 1,
+                selectedPins: 1,
+                runnablePins: 1,
+                uniqueQueries: 1,
+                needsSampleCount: 0,
+                needsSample: []
+            }
+        })
+        pinnedQueriesApi.startBulkPinnedTest.mockResolvedValue({ data: running })
+        const offline = Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' })
+        pinnedQueriesApi.getBulkPinnedTestStatus
+            .mockRejectedValueOnce(offline)
+            .mockRejectedValueOnce(offline)
+            .mockResolvedValue({ data: running })
+
+        const first = renderBulk({ nodes, edges })
+        await waitFor(() => expect(screen.getByRole('button', { name: /Test pinned queries/i }).disabled).toBe(false))
+        fireEvent.click(screen.getByRole('button', { name: /Test pinned queries/i }))
+        await waitFor(() => expect(pinnedQueriesApi.getBulkPinnedTestStatus).toHaveBeenCalledTimes(1), { timeout: 4000 })
+        await waitFor(() => expect(screen.getByText('Network Error')).toBeTruthy())
+        expect(window.sessionStorage.getItem('cuttlely:bulk-pin-job:flow-1')).toContain('job-net')
+
+        // Closing the dialog while offline keeps the job; reopening reattaches to it.
+        first.unmount()
+        const callsBeforeReopen = pinnedQueriesApi.getBulkPinnedTestStatus.mock.calls.length
+        const second = renderBulk({ nodes, edges })
+        await waitFor(() => expect(pinnedQueriesApi.getBulkPinnedTestStatus.mock.calls.length).toBeGreaterThan(callsBeforeReopen))
+        expect(pinnedQueriesApi.getBulkPinnedTestStatus).toHaveBeenLastCalledWith('flow-1', 'job-net')
+
+        // Once the connection is back, polling continues and the finished result lands on the canvas.
+        pinnedQueriesApi.getBulkPinnedTestStatus.mockResolvedValue({ data: done })
+        await waitFor(() => expect(second.setNodes).toHaveBeenCalled(), { timeout: 8000 })
+        const pins = JSON.parse(second.getNodes()[0].data.inputs.pinnedQueries)
+        expect(pins[0].testedStamp).toBe('stamp-a')
+        await waitFor(() => expect(window.sessionStorage.getItem('cuttlely:bulk-pin-job:flow-1')).toBeNull())
+    }, 15000)
 })

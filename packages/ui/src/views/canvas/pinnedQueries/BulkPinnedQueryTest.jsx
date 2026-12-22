@@ -8,6 +8,7 @@ import { SET_DIRTY } from '@/store/actions'
 import { applyBulkResultsToNodes, collectHarnessPins, messageFrom, previewUniqueCount } from './model'
 
 const POLL_INTERVAL_MS = 1000
+const POLL_RETRY_MAX_MS = 10000
 
 // Persists running bulk job metadata across dialog close/reopen and page reloads so progress & snapshots recover.
 const activeJobsByFlow = new Map()
@@ -210,6 +211,8 @@ export default function BulkPinnedQueryTest({ dialogProps, onClose }) {
                 if (!mountedRef.current || !snap) return
                 applyNewPasses(snap, tracked)
                 setJob(snap)
+                tracked.pollFailures = 0
+                setError('')
                 if (snap.status === 'running') {
                     pollTimerRef.current = setTimeout(() => pollJob(targetFlowId, tracked), POLL_INTERVAL_MS)
                 } else {
@@ -218,7 +221,16 @@ export default function BulkPinnedQueryTest({ dialogProps, onClose }) {
             } catch (err) {
                 if (!mountedRef.current) return
                 setError(messageFrom(err))
-                clearTrackedJob(targetFlowId)
+                const status = err?.response?.status
+                // Only a definite refusal ends tracking. A dropped connection or a server hiccup keeps the job, so
+                // polling resumes with backoff and reopening the dialog reattaches while the server job continues.
+                if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
+                    clearTrackedJob(targetFlowId)
+                    return
+                }
+                tracked.pollFailures = (tracked.pollFailures || 0) + 1
+                const delay = Math.min(POLL_INTERVAL_MS * 2 ** Math.min(tracked.pollFailures, 4), POLL_RETRY_MAX_MS)
+                pollTimerRef.current = setTimeout(() => pollJob(targetFlowId, tracked), delay)
             }
         },
         [applyNewPasses]
