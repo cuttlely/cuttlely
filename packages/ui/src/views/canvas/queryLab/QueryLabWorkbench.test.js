@@ -172,6 +172,65 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
         document.body.appendChild(container)
         root = createRoot(container)
         queryLabApi.fetchCatalog.mockResolvedValue({ data: sampleCatalog })
+        queryLabApi.previewSync.mockImplementation((_chatflowId, payload) => {
+            const parsed = JSON.parse(payload.canvas.flowData)
+            const spNodes = (parsed.nodes || []).filter((n) => n?.data?.name === 'harnessSpecialist')
+            const changes = []
+            const splits = []
+            const pgToSps = new Map()
+            for (const edge of parsed.edges || []) {
+                if (!pgToSps.has(edge.source)) pgToSps.set(edge.source, [])
+                pgToSps.get(edge.source).push(edge.target)
+            }
+            for (const sp of spNodes) {
+                for (const b of sp?.data?.queryLab?.bindings || []) {
+                    if (b.mode !== 'inherit') continue
+                    const consumers = pgToSps.get(b.postgresNodeId) || []
+                    const relations = (b.relations || []).map((r) => r.name)
+                    if (consumers.length > 1) {
+                        const newNodeId = b.postgresNodeId + '_ql_split'
+                        splits.push({
+                            sourceNodeId: b.postgresNodeId,
+                            newNodeId,
+                            consumerSpecialistNodeIds: [sp.id]
+                        })
+                        changes.push({
+                            nodeId: newNodeId,
+                            sourceNodeId: b.postgresNodeId,
+                            ownerBindings: [{ specialistNodeId: sp.id, bindingId: b.id }],
+                            before: { relations: [], denyAll: false },
+                            after: { relations, denyAll: relations.length === 0 },
+                            invalidatePinIds: [],
+                            materializedFingerprint: 'srv-fp-1',
+                            credentialUpdatedDate: '2026-12-22T01:00:00.000Z'
+                        })
+                    } else {
+                        changes.push({
+                            nodeId: b.postgresNodeId,
+                            sourceNodeId: b.postgresNodeId,
+                            ownerBindings: [{ specialistNodeId: sp.id, bindingId: b.id }],
+                            before: { relations: [], denyAll: false },
+                            after: { relations, denyAll: relations.length === 0 },
+                            invalidatePinIds: [],
+                            materializedFingerprint: 'srv-fp-1',
+                            credentialUpdatedDate: '2026-12-22T01:00:00.000Z'
+                        })
+                    }
+                }
+            }
+            return Promise.resolve({
+                data: {
+                    plan: {
+                        inputRevision: 'srv-1',
+                        blockers: [],
+                        splits,
+                        changes
+                    },
+                    verifiedRelations: changes.reduce((sum, c) => sum + c.after.relations.length, 0),
+                    affectedPins: 0
+                }
+            })
+        })
         queryLabApi.fetchRelationDetail.mockResolvedValue({
             data: {
                 catalogId: 'cat-1',
@@ -308,8 +367,18 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
             confirmLocal.click()
         })
 
-        // Apply mapping changes -> updates graph & shows Applied changes need Save -> Save harness
+        // Apply stays disabled until Preview sync returns an authoritative server plan
         const applyBtn = container.querySelector('[data-testid="ql-apply-mapping-changes"]')
+        expect(applyBtn.disabled).toBe(true)
+
+        const previewBtn = container.querySelector('[data-testid="ql-preview-sync"]')
+        expect(previewBtn).not.toBeNull()
+        act(() => {
+            previewBtn.click()
+        })
+        await flush()
+        await flush()
+        expect(queryLabApi.previewSync).toHaveBeenCalledTimes(1)
         expect(applyBtn.disabled).toBe(false)
         act(() => {
             applyBtn.click()
@@ -388,6 +457,15 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
         })
         expect(container.querySelector('[data-testid="ql-split-by-scope-review"]')).not.toBeNull()
         expect(container.querySelector('[data-testid="ql-apply-mapping-changes"]').disabled).toBe(true)
+
+        const previewBtn = container.querySelector('[data-testid="ql-preview-sync"]')
+        expect(previewBtn).not.toBeNull()
+        act(() => {
+            previewBtn.click()
+        })
+        await flush()
+        await flush()
+        expect(queryLabApi.previewSync).toHaveBeenCalled()
 
         const confirmSplit = container.querySelector('[data-testid="ql-confirm-split-by-scope"] input')
         act(() => {

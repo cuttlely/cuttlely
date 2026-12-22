@@ -44,7 +44,7 @@ const QueryLabWorkbench = ({
     const handleApplyPlan = (plan) => {
         const updated = applyLocalScopePlan(nodes, edges, plan, ql.draftBindings)
         onApplyGraphUpdate?.(updated)
-        ql.markAppliedCheckpoint()
+        ql.markAppliedCheckpoint(updated.nodes)
     }
 
     const handleSave = async () => {
@@ -232,6 +232,7 @@ const QueryLabWorkbench = ({
                 saveBusy={saveBusy}
                 draftStatus={draftStatus}
                 pinJobRunning={pinJobRunning}
+                hasVerifiedPreview={ql.hasVerifiedPreview}
                 previewLoading={ql.previewLoading}
                 previewError={ql.previewError}
                 onPreviewSync={ql.runPreviewSync}

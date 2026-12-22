@@ -486,7 +486,16 @@ export function applyLocalScopePlan(nodes = [], edges = [], plan, draftBindingsB
                 ...sourceNode.data,
                 id: split.newNodeId,
                 label: `${sourceNode.data.label || 'PostgreSQL (MCP)'} (Scoped)`,
-                inputs: clonedInputs
+                inputs: clonedInputs,
+                ...(sourceNode.data?.inputAnchors
+                    ? { inputAnchors: rewriteIdentity(sourceNode.data.inputAnchors, split.sourceNodeId, split.newNodeId) }
+                    : {}),
+                ...(sourceNode.data?.outputAnchors
+                    ? { outputAnchors: rewriteIdentity(sourceNode.data.outputAnchors, split.sourceNodeId, split.newNodeId) }
+                    : {}),
+                ...(sourceNode.data?.outputs
+                    ? { outputs: rewriteIdentity(sourceNode.data.outputs, split.sourceNodeId, split.newNodeId) }
+                    : {})
             }
         }
         nextNodes.push(clonedNode)
@@ -516,13 +525,18 @@ export function applyLocalScopePlan(nodes = [], edges = [], plan, draftBindingsB
         })
     }
 
-    // 3. Persist specialist queryLab bindings (outside inputs), updating postgresNodeId if split.
+    // 3. Persist specialist queryLab bindings (outside inputs), updating postgresNodeId if split (including unchanged specialists).
     for (const node of nextNodes) {
         if (!isHarnessSpecialistNode(node)) continue
         const draftBindings = draftBindingsBySpecialist?.[node.id]
-        if (!Array.isArray(draftBindings)) continue
         const rewire = splitRewireMap.get(node.id)
-        const updatedBindings = draftBindings.map((b) =>
+        const sourceBindings = Array.isArray(draftBindings)
+            ? draftBindings
+            : rewire && node?.data?.queryLab?.version === 1 && Array.isArray(node.data.queryLab.bindings)
+            ? node.data.queryLab.bindings
+            : null
+        if (!sourceBindings) continue
+        const updatedBindings = sourceBindings.map((b) =>
             rewire && b.postgresNodeId === rewire.sourceNodeId ? { ...b, postgresNodeId: rewire.newNodeId } : { ...b }
         )
         node.data.queryLab = {

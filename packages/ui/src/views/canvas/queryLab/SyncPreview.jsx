@@ -11,6 +11,7 @@ const SyncPreview = ({
     saveBusy = false,
     draftStatus = null,
     pinJobRunning = false,
+    hasVerifiedPreview = false,
     previewLoading = false,
     previewError = null,
     onPreviewSync,
@@ -29,10 +30,8 @@ const SyncPreview = ({
     const otherBlockers = blockers.filter((b) => b.code !== 'SHARED_NODE_HAS_PINS' && b.code !== 'QL_MULTIPLE_POSTGRES_CONNECTIONS')
 
     const requiresSplitReview = splits.length > 0 && blockers.length === 0
-    const canApply =
-        blockers.length === 0 &&
-        (changes.length > 0 || splits.length > 0 || hasPendingSelectionEdits) &&
-        (!requiresSplitReview || splitConfirmed)
+    const hasPendingWork = changes.length > 0 || splits.length > 0 || hasPendingSelectionEdits
+    const canApply = hasVerifiedPreview && blockers.length === 0 && hasPendingWork && (!requiresSplitReview || splitConfirmed)
 
     const hasDraft = Boolean(draftStatus?.draft)
     const saveStateLabel = appliedNeedsSave
@@ -225,6 +224,7 @@ SyncPreview.propTypes = {
     saveBusy: PropTypes.bool,
     draftStatus: PropTypes.object,
     pinJobRunning: PropTypes.bool,
+    hasVerifiedPreview: PropTypes.bool,
     previewLoading: PropTypes.bool,
     previewError: PropTypes.object,
     onPreviewSync: PropTypes.func,

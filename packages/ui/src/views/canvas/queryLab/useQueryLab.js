@@ -381,7 +381,7 @@ export default function useQueryLab({
                 provenance: (binding.provenance || []).filter((p) => !drop.has(p.name))
             }))
         },
-        [activeSpecialist, activePostgresNode, updateSpecialistRelations]
+        [activeSpecialist, activePostgresNode, activeCatalog?.catalogFingerprint, updateSpecialistRelations]
     )
 
     const clearAllDenyAll = useCallback(() => {
@@ -456,7 +456,15 @@ export default function useQueryLab({
                 }
             }
         },
-        [chatflowId, configRevision, activeSpecialist, activePostgresNode, activeCatalog?.catalogId, buildEditorSnapshot]
+        [
+            chatflowId,
+            configRevision,
+            activeSpecialist,
+            activePostgresNode,
+            activeCatalog?.catalogId,
+            buildEditorSnapshot,
+            suggestCooldownSeconds
+        ]
     )
 
     const cancelSuggestions = useCallback(() => {
@@ -600,7 +608,6 @@ export default function useQueryLab({
         configRevision,
         nodes,
         edges,
-        localPlan,
         draftBindings,
         postgresNodes,
         catalogByKey,
@@ -621,11 +628,31 @@ export default function useQueryLab({
         setServerPlan(null)
     }, [checkpointBindings])
 
-    const markAppliedCheckpoint = useCallback(() => {
-        setCheckpointBindings(draftBindings)
-        setAppliedNeedsSave(true)
-        setServerPlan(null)
-    }, [draftBindings])
+    const hasVerifiedPreview = Boolean(serverPlan && !previewLoading && !previewError)
+
+    const markAppliedCheckpoint = useCallback(
+        (appliedNodes = null) => {
+            if (Array.isArray(appliedNodes)) {
+                const rebased = {}
+                for (const node of appliedNodes) {
+                    if (
+                        node?.data?.name === 'harnessSpecialist' &&
+                        node?.data?.queryLab?.version === 1 &&
+                        Array.isArray(node.data.queryLab.bindings)
+                    ) {
+                        rebased[node.id] = node.data.queryLab.bindings
+                    }
+                }
+                setDraftBindings(rebased)
+                setCheckpointBindings(rebased)
+            } else {
+                setCheckpointBindings(draftBindings)
+            }
+            setAppliedNeedsSave(true)
+            setServerPlan(null)
+        },
+        [draftBindings]
+    )
 
     const markSaved = useCallback(() => {
         setAppliedNeedsSave(false)
@@ -666,6 +693,7 @@ export default function useQueryLab({
         applyProposals,
         draftBindings,
         effectivePlan,
+        hasVerifiedPreview,
         syncPreviewMeta,
         previewLoading,
         previewError,

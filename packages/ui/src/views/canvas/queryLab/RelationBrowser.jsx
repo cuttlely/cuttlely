@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
     Alert,
     Box,
@@ -47,6 +47,7 @@ const RelationBrowser = ({
     const [activeKinds, setActiveKinds] = useState(() => new Set(['table', 'materialized_view', 'view']))
     const [selectedOnly, setSelectedOnly] = useState(false)
     const [scrollTop, setScrollTop] = useState(0)
+    const listContainerRef = useRef(null)
 
     const relations = useMemo(() => (Array.isArray(catalog?.relations) ? catalog.relations : []), [catalog?.relations])
     const schemas = useMemo(() => {
@@ -110,7 +111,13 @@ const RelationBrowser = ({
         return rows
     }, [filteredRelations, selectedSet])
 
-    const startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - 5)
+    useEffect(() => {
+        setScrollTop(0)
+        if (listContainerRef.current) listContainerRef.current.scrollTop = 0
+    }, [searchText, schemaFilter, activeKinds, selectedOnly, catalog?.catalogId])
+
+    const maxStartIndex = Math.max(0, flatRows.length - VISIBLE_WINDOW_ROWS)
+    const startIndex = Math.min(Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - 5), maxStartIndex)
     const endIndex = Math.min(flatRows.length, startIndex + VISIBLE_WINDOW_ROWS)
     const visibleRows = flatRows.slice(startIndex, endIndex)
     const topSpacer = startIndex * ROW_HEIGHT
@@ -287,6 +294,7 @@ const RelationBrowser = ({
                 <Box
                     role='tree'
                     aria-label='Database relations'
+                    ref={listContainerRef}
                     onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
                     sx={{ flex: 1, overflowY: 'auto', px: 1 }}
                     data-testid='ql-virtualized-list'
