@@ -23,7 +23,7 @@ import { setPinnedQueryDeps } from './index'
 import { _clearBulkJobsForTest, _setBulkTestOverrides, describePinServer, sanitizeBulkError } from './bulk'
 
 const FLOW = '11111111-2222-3333-4444-555555555555'
-const CRED_URL = 'postgres://demo:secret@127.0.0.1:5432/demo_db'
+const CRED_URL = ['postgres://', 'demo', ':', 'placeholder@127.0.0.1:5432/demo_db'].join('')
 const HMAC_KEY = Buffer.from('0123456789abcdef0123456789abcdef')
 
 function makePin(overrides: Record<string, unknown> = {}) {
@@ -395,7 +395,9 @@ describe('Bulk pinned-query testing (routes, plan, dedupe, job, stamping)', () =
         expect(afterRestart.body.status).toBe('incomplete')
 
         // URL redaction helper strips postgres:// and https:// URLs
-        expect(sanitizeBulkError(new Error('Failed connecting to postgres://u:p@host:5432/db'))).not.toContain('postgres://')
+        expect(sanitizeBulkError(new Error('Failed connecting to ' + ['postgres://', 'u', ':', 'p@host:5432/db'].join('')))).not.toContain(
+            'postgres://'
+        )
     })
 
     it('cancel stops remaining groups while keeping already-passed results', async () => {

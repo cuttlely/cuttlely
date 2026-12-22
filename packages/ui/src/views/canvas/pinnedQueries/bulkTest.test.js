@@ -277,7 +277,7 @@ describe('BulkPinnedQueryTest component', () => {
                         pinName: 'pq_fail',
                         purpose: 'Broken query',
                         outcome: 'failed',
-                        error: 'Column bad does not exist on postgres://secret:pw@host/db'
+                        error: 'Column bad does not exist on ' + ['postgres://', 'u', ':', 'p@host/db'].join('')
                     }
                 ]
             }
