@@ -25,6 +25,7 @@ import StickyNote from './StickyNote'
 import TidyLayoutButton from './TidyLayoutButton'
 import CanvasHeader from './CanvasHeader'
 import { detachManagedPostgresNode, parseQueryLabSettings, queryLabVisible } from './queryLab/model'
+import UnsavedSelectionDialog from './queryLab/UnsavedSelectionDialog'
 import { requestOpenPin } from './pinnedQueries/openPinBus'
 import { subscribeActiveBulkJob } from './pinnedQueries/BulkPinnedQueryTest'
 
@@ -173,6 +174,21 @@ const Canvas = () => {
         [isHarnessCanvas, chatflow?.type, queryLabSettings]
     )
     const [studioMode, setStudioMode] = useState('canvas')
+    // Query Lab selection edits live in the workbench until they are applied, so they never mark the canvas dirty.
+    const queryLabRef = useRef(null)
+    const [queryLabSelectionDirty, setQueryLabSelectionDirty] = useState(false)
+    const queryLabSelectionDirtyRef = useRef(false)
+    queryLabSelectionDirtyRef.current = queryLabSelectionDirty
+    const handleQueryLabSelectionDirty = useCallback((dirty) => setQueryLabSelectionDirty(Boolean(dirty)), [])
+    const [unsavedSelectionPrompt, setUnsavedSelectionPrompt] = useState(null)
+    const [unsavedSelectionBusy, setUnsavedSelectionBusy] = useState(false)
+    const [unsavedSelectionError, setUnsavedSelectionError] = useState(null)
+    const interceptQueryLabExit = useCallback((blocker) => {
+        if (!queryLabSelectionDirtyRef.current) return false
+        setUnsavedSelectionError(null)
+        setUnsavedSelectionPrompt(blocker)
+        return true
+    }, [])
     const [queryLabFocusNodeId, setQueryLabFocusNodeId] = useState(null)
     const [queryLabFocusRequest, setQueryLabFocusRequest] = useState(0)
     const [pendingDetachNodeIds, setPendingDetachNodeIds] = useState([])
@@ -1596,7 +1612,79 @@ const Canvas = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [templateFlowData])
 
-    usePrompt('You have unsaved changes! Do you want to navigate away?', canvasDataStore.isDirty)
+    usePrompt('You have unsaved changes! Do you want to navigate away?', canvasDataStore.isDirty || queryLabSelectionDirty, {
+        intercept: interceptQueryLabExit,
+        guardUnload: queryLabSelectionDirty
+    })
+
+    const closeUnsavedSelectionPrompt = () => {
+        const blocker = unsavedSelectionPrompt
+        setUnsavedSelectionPrompt(null)
+        setUnsavedSelectionError(null)
+        if (blocker?.state === 'blocked') blocker.reset()
+    }
+
+    const leaveAfterUnsavedSelectionPrompt = async (blocker, canvasDirtyNow) => {
+        setUnsavedSelectionPrompt(null)
+        setUnsavedSelectionError(null)
+        if (blocker?.state !== 'blocked') return
+        // Canvas edits that were already unsaved still get their usual confirmation before leaving.
+        if (canvasDirtyNow && !window.confirm('You have unsaved changes! Do you want to navigate away?')) {
+            blocker.reset()
+            return
+        }
+        blocker.proceed()
+    }
+
+    const discardUnsavedSelectionAndLeave = () => {
+        const blocker = unsavedSelectionPrompt
+        queryLabRef.current?.discardSelectionEdits()
+        queryLabSelectionDirtyRef.current = false
+        setQueryLabSelectionDirty(false)
+        leaveAfterUnsavedSelectionPrompt(blocker, Boolean(canvasRef.current?.isDirty))
+    }
+
+    const saveUnsavedSelectionAndLeave = async () => {
+        const blocker = unsavedSelectionPrompt
+        const handle = queryLabRef.current
+        if (!handle) {
+            closeUnsavedSelectionPrompt()
+            return
+        }
+        setUnsavedSelectionBusy(true)
+        setUnsavedSelectionError(null)
+        try {
+            const result = await handle.applyPendingSelectionEdits()
+            if (!result?.ok) {
+                setUnsavedSelectionError(result?.message || 'The selection edits could not be saved. Review them in Query Lab.')
+                return
+            }
+            queryLabSelectionDirtyRef.current = false
+            setQueryLabSelectionDirty(false)
+            // Let the applied graph reach React Flow before the save reads it.
+            await new Promise((resolve) => setTimeout(resolve, 0))
+            await new Promise((resolve) => requestAnimationFrame(() => resolve()))
+            await handleSaveFlow(chatflow?.name || 'untitled-harness')
+            // The save is queued; wait until it is acknowledged (canvas clean) or fails (canvas stays dirty).
+            const started = Date.now()
+            let sawDirty = Boolean(canvasRef.current?.isDirty)
+            while (Date.now() - started < 20000) {
+                await new Promise((resolve) => setTimeout(resolve, 150))
+                const dirtyNow = Boolean(canvasRef.current?.isDirty)
+                if (dirtyNow) sawDirty = true
+                if (sawDirty && !dirtyNow) break
+                if (!sawDirty && Date.now() - started > 1500) break
+            }
+            if (canvasRef.current?.isDirty) {
+                setUnsavedSelectionError('The selection edits were applied but the harness was not saved. Stay here and use Save harness.')
+                return
+            }
+            setUnsavedSelectionPrompt(null)
+            if (blocker?.state === 'blocked') blocker.proceed()
+        } finally {
+            setUnsavedSelectionBusy(false)
+        }
+    }
 
     // New look: with the switch on, cards are compact and clicking a card opens its settings in a side panel on the right.
     const openPanelNode = panelNode(nodes, sidePanelOn ? panelNodeId : null)
@@ -1734,6 +1822,8 @@ const Canvas = () => {
                                             aria-hidden={studioMode !== 'queryLab'}
                                         >
                                             <QueryLabWorkbench
+                                                ref={queryLabRef}
+                                                onPendingSelectionEditsChange={handleQueryLabSelectionDirty}
                                                 chatflow={chatflow}
                                                 queryLabSettings={queryLabSettings}
                                                 nodes={nodes}
@@ -1968,6 +2058,14 @@ const Canvas = () => {
                             </CanvasPanelContext.Provider>
                         </ReactFlowProvider>
                     </Box>
+                    <UnsavedSelectionDialog
+                        open={Boolean(unsavedSelectionPrompt)}
+                        busy={unsavedSelectionBusy}
+                        error={unsavedSelectionError}
+                        onSave={saveUnsavedSelectionAndLeave}
+                        onDiscard={discardUnsavedSelectionAndLeave}
+                        onCancel={closeUnsavedSelectionPrompt}
+                    />
                     <ConfirmDialog />
                     <DraftConflictDialog
                         open={Boolean(draftSave.conflict)}

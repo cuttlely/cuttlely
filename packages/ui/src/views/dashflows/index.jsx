@@ -1073,7 +1073,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const launch = !id && editable && !building && !definition.cards.length && !dirty
     const suggestedHarness = definition.harness || (harnesses.length === 1 ? harnesses[0].name : '')
     const shareUrl = id ? `${window.location.origin}/dashboards/${id}` : ''
-    const backPath = id ? '/dashflows' : workspaceUi ? '/workspace/grasp' : null
+    const backPath = id ? '/dashflows?dashboards=1' : workspaceUi ? '/workspace/grasp' : null
     return (
         <main
             data-launch={launch}

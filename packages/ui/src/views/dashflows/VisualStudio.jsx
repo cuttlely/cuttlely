@@ -147,7 +147,10 @@ export default function VisualStudio(props) {
     const displayOnly =
         (publicLink && (record?.publicMode === 'display' || !draft.harness)) ||
         (record?.publicMode === 'display' && published && !draft.harness)
-    const [panel, open] = useState('')
+    // Back to Dashflows links here with ?dashboards=1 so the page opens on the dashboard list (My dashboards).
+    const [panel, open] = useState(() =>
+        typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('dashboards') === '1' ? 'recent' : ''
+    )
     const [tab, show] = useState('Appearance')
     const [selected, select] = useState([])
     const [drag, setDrag] = useState({})
@@ -976,7 +979,7 @@ export default function VisualStudio(props) {
         >
             <div className='vs-top'>
                 {!publicLink && (
-                    <a aria-label='Back to Dashflows' href={record || published ? '/dashflows' : '/workspace/grasp'}>
+                    <a aria-label='Back to Dashflows' href={record || published ? '/dashflows?dashboards=1' : '/workspace/grasp'}>
                         <IconArrowLeft size={19} />
                     </a>
                 )}
