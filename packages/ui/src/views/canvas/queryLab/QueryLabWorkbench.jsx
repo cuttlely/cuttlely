@@ -19,6 +19,7 @@ import {
     commitQueryLabPlan,
     effectiveAnalystConnectionCount,
     queryLabInventory,
+    removeUnavailableSelections,
     resolvePreviewCatalogs,
     selectedRelationsFor,
     stageQueryLabBindings,
@@ -405,7 +406,42 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
                                     {busy === 'more' ? 'Loading…' : 'Load more'}
                                 </Button>
                             )}
-                            {unavailable.length > 0 && <Alert severity='warning'>Unavailable selections: {unavailable.join(', ')}</Alert>}
+                            {unavailable.length > 0 && (
+                                <Alert
+                                    severity='warning'
+                                    action={
+                                        <Button
+                                            color='inherit'
+                                            size='small'
+                                            onClick={() => {
+                                                setSelected(removeUnavailableSelections(selected, unavailable))
+                                                setPreview(null)
+                                                setStaged(null)
+                                            }}
+                                        >
+                                            Remove all
+                                        </Button>
+                                    }
+                                >
+                                    <Stack gap={0.75}>
+                                        <Typography variant='body2'>Unavailable selections: {unavailable.join(', ')}</Typography>
+                                        <Stack direction='row' gap={0.5} flexWrap='wrap'>
+                                            {unavailable.map((name) => (
+                                                <Chip
+                                                    key={name}
+                                                    size='small'
+                                                    label={name}
+                                                    onDelete={() => {
+                                                        setSelected(toggleRelation(selected, name, false))
+                                                        setPreview(null)
+                                                        setStaged(null)
+                                                    }}
+                                                />
+                                            ))}
+                                        </Stack>
+                                    </Stack>
+                                </Alert>
+                            )}
                             <Typography variant='body2'>{selected.size} selected</Typography>
                         </Stack>
                     </Paper>

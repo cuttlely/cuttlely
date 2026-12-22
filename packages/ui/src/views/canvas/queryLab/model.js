@@ -93,6 +93,12 @@ export const toggleRelation = (selected, name, checked) => {
     return next
 }
 
+export const removeUnavailableSelections = (selected, unavailable = []) => {
+    const next = new Set(selected)
+    for (const name of unavailable) next.delete(name)
+    return next
+}
+
 const bindingId = (specialistId, nodeId) => `ql_${specialistId}_${nodeId}`.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 180)
 
 export const stageQueryLabBinding = ({ nodes, edges, specialistId, nodeId, relations, catalogFingerprint }) => {

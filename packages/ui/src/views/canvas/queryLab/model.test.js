@@ -3,6 +3,7 @@ import {
     commitQueryLabPlan,
     effectiveAnalystConnectionCount,
     inheritCatalogNodeIds,
+    removeUnavailableSelections,
     resolvePreviewCatalogs,
     selectedRelationsFor,
     stageQueryLabBinding,
@@ -331,4 +332,10 @@ it('reconciles Canvas Live updatedDate when Query Lab settings advance chatflowU
     expect(reconcileLiveUpdatedDate('2026-12-22T05:00:00.000Z', '2026-12-22T05:01:00.000Z')).toBe('2026-12-22T05:01:00.000Z')
     expect(reconcileLiveUpdatedDate('2026-12-22T05:01:00.000Z', '2026-12-22T05:00:00.000Z')).toBe('2026-12-22T05:01:00.000Z')
     expect(reconcileLiveUpdatedDate('', '2026-12-22T05:01:00.000Z')).toBe('2026-12-22T05:01:00.000Z')
+})
+
+it('removes unavailable selections so switching to another PostgreSQL credential can be repaired and previewed', () => {
+    const selected = new Set(['public.old_only', 'public.shared_metrics', 'analytics.missing'])
+    const repaired = removeUnavailableSelections(selected, ['public.old_only', 'analytics.missing'])
+    expect([...repaired]).toEqual(['public.shared_metrics'])
 })
