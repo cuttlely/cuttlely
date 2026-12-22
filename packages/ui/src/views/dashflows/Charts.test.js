@@ -2,7 +2,7 @@
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react-dom/test-utils'
-import Chart, { chartOrderedRows, sortedRows } from './Charts'
+import Chart, { aggregateBarRows, chartOrderedRows, sortedRows } from './Charts'
 
 it('sorts rendered values while retaining original evidence row indices and nulls last', () => {
     const rows = [{ value: '12' }, { value: null }, { value: '90' }]
@@ -261,4 +261,94 @@ describe('tall trendlines for Reading view', () => {
         expect(draw(false).every((y) => y === 130)).toBe(true)
         expect(draw(true).every((y) => y === 216)).toBe(true)
     })
+})
+
+it('aggregateBarRows sums duplicate X labels for additive measures, preserves order, and guards non-additive AVG', () => {
+    const barCard = { kind: 'bar', labelField: 'region', valueField: 'deals', aggregateSql: 'SELECT region, SUM(deals) FROM t' }
+    const dupRows = [
+        { region: 'East', stage: 'Won', deals: 5 },
+        { region: 'West', stage: 'Won', deals: 3 },
+        { region: 'East', stage: 'Open', deals: 7 }
+    ]
+    const summed = aggregateBarRows(barCard, dupRows)
+    expect(summed.aggregated).toBe(true)
+    expect(summed.nonAdditiveNote).toBe(false)
+    expect(summed.rows).toEqual([
+        { region: 'East', stage: 'Won', deals: 12 },
+        { region: 'West', stage: 'Won', deals: 3 }
+    ])
+    expect(summed.rows[0].__sourceIndex).toBe(0)
+
+    // No duplicates -> passthrough unchanged
+    const uniqueRows = [
+        { region: 'East', deals: 5 },
+        { region: 'West', deals: 3 }
+    ]
+    const passthrough = aggregateBarRows(barCard, uniqueRows)
+    expect(passthrough.aggregated).toBe(false)
+    expect(passthrough.rows).toBe(uniqueRows)
+
+    // Non-additive AVG with differing values -> does not sum and sets note flag
+    const avgCard = { kind: 'bar', labelField: 'region', valueField: 'avg_deal', aggregateSql: 'SELECT region, AVG(amount) FROM t' }
+    const avgRows = [
+        { region: 'East', stage: 'Won', avg_deal: 100 },
+        { region: 'East', stage: 'Open', avg_deal: 50 }
+    ]
+    const guarded = aggregateBarRows(avgCard, avgRows)
+    expect(guarded.aggregated).toBe(false)
+    expect(guarded.nonAdditiveNote).toBe(true)
+    expect(guarded.rows).toBe(avgRows)
+
+    // Without aggregateSql, integer counts are summed
+    const countCard = { kind: 'bar', labelField: 'region', valueField: 'count' }
+    const countRes = aggregateBarRows(countCard, [
+        { region: 'East', tier: 'A', count: 4 },
+        { region: 'East', tier: 'B', count: 6 }
+    ])
+    expect(countRes.aggregated).toBe(true)
+    expect(countRes.rows[0].count).toBe(10)
+})
+
+it('aggregateBarRows does not sum underscore-separated avg_days or conversion_rate without aggregateSql', () => {
+    const avgDays = aggregateBarRows({ kind: 'bar', labelField: 'region', valueField: 'avg_days' }, [
+        { region: 'East', stage: 'A', avg_days: 30 },
+        { region: 'East', stage: 'B', avg_days: 60 }
+    ])
+    expect(avgDays.aggregated).toBe(false)
+    expect(avgDays.nonAdditiveNote).toBe(true)
+
+    const convRate = aggregateBarRows({ kind: 'bar', labelField: 'region', valueField: 'conversion_rate' }, [
+        { region: 'East', stage: 'A', conversion_rate: 30 },
+        { region: 'East', stage: 'B', conversion_rate: 60 }
+    ])
+    expect(convRate.aggregated).toBe(false)
+    expect(convRate.nonAdditiveNote).toBe(true)
+})
+
+it('clicking an aggregated bar passes every contributing source row to inspection', () => {
+    const card = {
+        kind: 'bar',
+        labelField: 'region',
+        valueField: 'deals',
+        aggregateSql: 'SELECT region, stage, COUNT(*) AS deals FROM t GROUP BY region, stage'
+    }
+    const rows = [
+        { region: 'West', stage: 'Won', deals: 2 },
+        { region: 'East', stage: 'Won', deals: 4 },
+        { region: 'West', stage: 'Open', deals: 3 }
+    ]
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    const inspect = jest.fn()
+    act(() => root.render(createElement(Chart, { card, rows, inspect })))
+    const west = [...container.querySelectorAll('button.df-bar-row')].find((b) => b.getAttribute('aria-label').startsWith('West'))
+    expect(west.getAttribute('aria-label')).toContain('5')
+    act(() => west.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    expect(inspect).toHaveBeenCalledWith({ index: 0, indexes: [0, 2], summed: true, value: 5 })
+    const east = [...container.querySelectorAll('button.df-bar-row')].find((b) => b.getAttribute('aria-label').startsWith('East'))
+    act(() => east.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    expect(inspect).toHaveBeenLastCalledWith(1)
+    act(() => root.unmount())
+    container.remove()
 })

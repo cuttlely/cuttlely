@@ -2307,7 +2307,14 @@ async function runUrlPostgres(
         connectionTimeoutMillis: 10000
     })
     client.on('error', () => {})
-    const signal = analystCall.getStore()?.signal
+    // Harness runs pass the abort signal through withAnalystScope. Server callers outside a harness run, such as bulk
+    // pinned-query tests, pass it as options.signal. Either one cancels the query.
+    const scopeSignal = analystCall.getStore()?.signal
+    const optionSignal = options.signal
+    const signal =
+        scopeSignal && optionSignal && scopeSignal !== optionSignal
+            ? AbortSignal.any([scopeSignal, optionSignal])
+            : scopeSignal || optionSignal
     signal?.throwIfAborted()
     let cancellation
     let closing
@@ -2748,6 +2755,7 @@ export async function queryAnalystUrl(postgresUrl, sqlOrInput, options = {}) {
         // A cursor made without the node's text check is checked now, before a node page connects.
         if (options.readOnlySql) checkReadOnlySql(replay.plan.statement)
         return runUrlPostgres(postgresUrl, replay.plan.statement, replay, options.statementTimeoutMs, env, relations, {
+            signal: options.signal,
             readOnlySql: Boolean(options.readOnlySql),
             allowedFunctions: options.allowedFunctions,
             ...(replay.plan.binds ? { binds: replay.plan.binds } : {}),
@@ -2771,6 +2779,7 @@ export async function queryAnalystUrl(postgresUrl, sqlOrInput, options = {}) {
         env,
         relations,
         {
+            signal: options.signal,
             readOnlySql: Boolean(options.readOnlySql),
             allowedFunctions: options.allowedFunctions,
             ...(options.binds != null ? { binds: options.binds } : {}),

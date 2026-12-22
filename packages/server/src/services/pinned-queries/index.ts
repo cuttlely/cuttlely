@@ -774,3 +774,17 @@ export async function pinnedSourceVerifier(workspaceId: string) {
         }
     }
 }
+
+// Internal helpers shared with bulk pinned-query testing (./bulk.ts).
+export const _bulkInternals = {
+    deps,
+    ensureRuntime,
+    refuseIfOff,
+    withCanvas,
+    connectionFor,
+    guardOptions,
+    analystOptions,
+    rowsOf,
+    refuseRunner,
+    savedPins
+}

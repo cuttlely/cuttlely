@@ -1,7 +1,8 @@
 import PropTypes from 'prop-types'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import pinnedQueriesApi from '@/api/pinnedQueries'
 import { PinnedQueriesView } from './PinnedQueriesView'
+import { consumeOpenPin, subscribeOpenPin } from './openPinBus'
 import {
     applySuggestions,
     blankEditor,
@@ -44,6 +45,20 @@ export default function PinnedQueriesBlock({
     const [error, setError] = useState('')
     const [result, setResult] = useState(null)
     const warning = pinWarning(specialistPinTotal(nodes, edges, nodeId))
+
+    useEffect(() => {
+        if (!enabled || !nodeId) return
+        const openById = (pinId) => {
+            const target = readPins(latestPins.current).find((pin) => pin && pin.id === pinId)
+            if (!target) return
+            setError('')
+            setResult(null)
+            setEditor(editorFromPin(target))
+        }
+        const pending = consumeOpenPin(nodeId)
+        if (pending) openById(pending)
+        return subscribeOpenPin(nodeId, openById)
+    }, [enabled, nodeId])
 
     if (!enabled) return null
 

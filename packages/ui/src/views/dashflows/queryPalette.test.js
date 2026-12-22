@@ -1,4 +1,4 @@
-import { findCatalogQueryByKey } from './queryPalette'
+import { findCatalogQueryByKey, titleDifferentiatorMap } from './queryPalette'
 import {
     canonicalQueryKey,
     dedupeQueries,
@@ -334,5 +334,30 @@ describe('deduplicated specialist search', () => {
         expect(matchesQuery(items[0], 'billing_east')).toBe(true)
         expect(matchesQuery(items[0], 'support_north orders')).toBe(true)
         expect(matchesQuery(items[0], 'unknown_team')).toBe(false)
+    })
+})
+
+describe('titleDifferentiatorMap', () => {
+    it('differentiates colliding titles by specialist, then distinguishing column, then short hash', () => {
+        const bySpec = titleDifferentiatorMap([
+            { key: 'a:0:pq_1', title: 'Open tickets', specialist: 'Tier 1', columns: [{ name: 'id' }], hash: '1111abcd' },
+            { key: 'b:0:pq_2', title: 'Open tickets', specialist: 'Tier 2', columns: [{ name: 'id' }], hash: '2222efgh' }
+        ])
+        expect(bySpec.get('a:0:pq_1')).toBe('Tier 1')
+        expect(bySpec.get('b:0:pq_2')).toBe('Tier 2')
+
+        const byCol = titleDifferentiatorMap([
+            { key: 'a:0:pq_1', title: 'Revenue', specialist: 'Finance', columns: [{ name: 'month' }, { name: 'region' }], hash: 'aaaa' },
+            { key: 'a:0:pq_2', title: 'Revenue', specialist: 'Finance', columns: [{ name: 'month' }, { name: 'segment' }], hash: 'bbbb' }
+        ])
+        expect(byCol.get('a:0:pq_1')).toBe('has region')
+        expect(byCol.get('a:0:pq_2')).toBe('has segment')
+
+        const byHash = titleDifferentiatorMap([
+            { key: 'a:0:pq_1', title: 'Revenue', specialist: 'Finance', columns: [{ name: 'month' }], hash: 'abcd9999' },
+            { key: 'a:0:pq_2', title: 'Revenue', specialist: 'Finance', columns: [{ name: 'month' }], hash: 'ef018888' }
+        ])
+        expect(byHash.get('a:0:pq_1')).toBe('#abcd')
+        expect(byHash.get('a:0:pq_2')).toBe('#ef01')
     })
 })

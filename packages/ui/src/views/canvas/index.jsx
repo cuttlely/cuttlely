@@ -24,6 +24,7 @@ import ButtonEdge from './ButtonEdge'
 import StickyNote from './StickyNote'
 import TidyLayoutButton from './TidyLayoutButton'
 import CanvasHeader from './CanvasHeader'
+import { requestOpenPin } from './pinnedQueries/openPinBus'
 import CanvasLoadGuard, { canvasLoadBlocked, canvasLoadRetryRequest, createdFlowRouteAction, flowLoadAction } from './CanvasLoadGuard'
 import AddNodes from './AddNodes'
 import NodeSidePanel from './NodeSidePanel'
@@ -1559,6 +1560,18 @@ const Canvas = () => {
     // New look: with the switch on, cards are compact and clicking a card opens its settings in a side panel on the right.
     const openPanelNode = panelNode(nodes, sidePanelOn ? panelNodeId : null)
     const openPanelNodeId = openPanelNode?.id ?? null
+    const handleOpenPin = useCallback(
+        ({ nodeId, pinId }) => {
+            if (!nodeId) return
+            if (pinId) requestOpenPin({ nodeId, pinId })
+            setNodes((nds) => nds.map((n) => ({ ...n, selected: n.id === nodeId })))
+            setPanelNodeId(nodeId)
+            if (reactFlowInstance && !sidePanelOn) {
+                reactFlowInstance.fitView({ nodes: [{ id: nodeId }], padding: 0.35, duration: 200, maxZoom: 1 })
+            }
+        },
+        [reactFlowInstance, sidePanelOn, setNodes]
+    )
     const panelOpenRef = useRef(false)
     panelOpenRef.current = Boolean(openPanelNodeId)
     // Duplicating while the panel is open selects the copy and moves the panel onto it.
@@ -1632,6 +1645,7 @@ const Canvas = () => {
                                     }
                                 }}
                                 isAgentCanvas={isAgentCanvas}
+                                onOpenPin={handleOpenPin}
                                 isHarnessCanvas={isHarnessCanvas}
                                 isEtlCanvas={isEtlCanvas}
                                 draftStatus={draftStatus}
