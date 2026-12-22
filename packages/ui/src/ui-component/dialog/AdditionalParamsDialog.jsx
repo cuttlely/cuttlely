@@ -51,7 +51,10 @@ const AdditionalParamsDialog = ({ show, dialogProps, onCancel }) => {
                         .filter((inputParam) => inputParam.display !== false)
                         .map((inputParam, index) => (
                             <NodeInputHandler
-                                disabled={dialogProps.disabled}
+                                disabled={
+                                    dialogProps.disabled ||
+                                    Boolean(dialogProps.lockedInputNames?.length && dialogProps.lockedInputNames.includes(inputParam.name))
+                                }
                                 key={index}
                                 inputParam={inputParam}
                                 data={data}

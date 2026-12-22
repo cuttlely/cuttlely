@@ -1,5 +1,6 @@
 import PropTypes from 'prop-types'
-import { useState } from 'react'
+import { useContext, useState } from 'react'
+import { CanvasPanelContext } from '@/store/context/CanvasPanelContext'
 import { useSelector } from 'react-redux'
 import { Alert, Box, Button, Divider, Typography } from '@mui/material'
 
@@ -140,6 +141,8 @@ const PostgresPanelSections = ({ node, readOnly = false, onEditInQueryLab, onDet
     const catalog = useSelector((state) => state.canvas.componentNodes)
     const chatflow = useSelector((state) => state.canvas.chatflow)
     const managedScope = data?.queryLabManaged?.version === 1 ? data.queryLabManaged : null
+    const { pendingDetachNodeIds = [] } = useContext(CanvasPanelContext)
+    const detachPendingSave = pendingDetachNodeIds.includes(node.id)
     const qlEnabled = isQueryLabActive(chatflow)
     const effectiveRelationCount = countAnalystRelations(data?.inputs?.analystRelations)
     const isDenyAll = data?.inputs?.analystDenyAll === true
@@ -214,7 +217,8 @@ const PostgresPanelSections = ({ node, readOnly = false, onEditInQueryLab, onDet
                                     disabled={
                                         readOnly ||
                                         Boolean(
-                                            managedScope && (inputParam.name === 'analystRelations' || inputParam.name === 'analystDenyAll')
+                                            (managedScope || detachPendingSave) &&
+                                                (inputParam.name === 'analystRelations' || inputParam.name === 'analystDenyAll')
                                         )
                                     }
                                     onCredentialSelect={() => redraw((value) => value + 1)}

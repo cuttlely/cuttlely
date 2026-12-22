@@ -175,6 +175,13 @@ const Canvas = () => {
     const [studioMode, setStudioMode] = useState('canvas')
     const [queryLabFocusNodeId, setQueryLabFocusNodeId] = useState(null)
     const [queryLabFocusRequest, setQueryLabFocusRequest] = useState(0)
+    const [pendingDetachNodeIds, setPendingDetachNodeIds] = useState([])
+    const wasCanvasDirtyRef = useRef(false)
+    useEffect(() => {
+        const dirtyNow = Boolean(canvasDataStore.isDirty)
+        if (wasCanvasDirtyRef.current && !dirtyNow) setPendingDetachNodeIds((current) => (current.length ? [] : current))
+        wasCanvasDirtyRef.current = dirtyNow
+    }, [canvasDataStore.isDirty])
     const [pinJobRunning, setPinJobRunning] = useState(false)
     useEffect(() => {
         if (!isQueryLabVisible && studioMode !== 'canvas') {
@@ -1614,8 +1621,8 @@ const Canvas = () => {
         if (newId && panelOpenRef.current) setPanelNodeId(newId)
     }, [])
     const panelContext = useMemo(
-        () => ({ panelNodeId: openPanelNodeId, compact: sidePanelOn, onDuplicated }),
-        [openPanelNodeId, sidePanelOn, onDuplicated]
+        () => ({ panelNodeId: openPanelNodeId, compact: sidePanelOn, onDuplicated, pendingDetachNodeIds }),
+        [openPanelNodeId, sidePanelOn, onDuplicated, pendingDetachNodeIds]
     )
     // A deleted card must not leave its id open. The next card of that type reuses the id.
     useEffect(() => {
@@ -1950,6 +1957,9 @@ const Canvas = () => {
                                             }}
                                             onDetachManagedScope={(pgNodeId) => {
                                                 setNodes((current) => detachManagedPostgresNode(current, pgNodeId))
+                                                setPendingDetachNodeIds((current) =>
+                                                    current.includes(pgNodeId) ? current : [...current, pgNodeId]
+                                                )
                                                 setDirty()
                                             }}
                                         />
