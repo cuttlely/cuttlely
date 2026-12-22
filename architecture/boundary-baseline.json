@@ -5080,6 +5080,10 @@
             "reason": "tests for inherited public config endpoints and template saving"
         },
         {
+            "path": "packages/server/src/services/pinned-queries/bulk.real-runner.child.mjs",
+            "reason": "Harness bulk pinned-query testing service, UI dialog section, open-pin bus, and tests"
+        },
+        {
             "path": "packages/server/src/services/pinned-queries/bulk.test.ts",
             "reason": "Harness bulk pinned-query testing service, UI dialog section, open-pin bus, and tests"
         },
