@@ -590,7 +590,9 @@ export async function saveDraft(flow: DraftFlow, flowData: unknown, context: Sav
     assertHarnessReferencesWellFormed(canvas)
     assertCallerMayUseHarnesses(context.caller, referencedHarnessNames(canvas))
     if (flow.type === 'HARNESS') {
-        assertQueryLabGraphTransition(seen?.draftFlowData ?? flow.flowData, canvas)
+        assertQueryLabGraphTransition(seen?.draftFlowData ?? flow.flowData, canvas, {
+            allowUnverifiedInherit: true
+        })
         await assertQueryLabCredentialVersions(canvas, flow.workspaceId)
         await assertHarnessDraftLimits(flow.name || '', canvas)
     }

@@ -58,7 +58,7 @@ export async function assertHarnessDraftLimits(
 ): Promise<void> {
     const sync = await loadSync()
     try {
-        sync.assertFlowLimits({ name, flowData })
+        sync.assertFlowLimits({ name, flowData }, { allowUnverifiedInherit: action === 'save' })
     } catch (error: any) {
         if (typeof error?.code === 'string' && (error.code.startsWith('QL_') || error.code === 'SHARED_NODE_HAS_PINS')) {
             throw new QueryLabError(Number(error.statusCode) || 409, error.code, getErrorMessage(error))

@@ -312,6 +312,21 @@ describe('logger.ts', () => {
             expect(sanitized.nested[2].safe).toBe('kept')
         })
 
+        it('sanitizes circular Axios-style error graphs without overflowing the stack', () => {
+            const request: any = { method: 'GET', path: '/api/v1/prediction' }
+            const response: any = { status: 502, config: request }
+            request.res = response
+            response.request = request
+            const error: any = { message: 'socket hang up', request, response, config: request }
+            const sanitized = sanitizeLoggedObject(error) as any
+            expect(sanitized.message).toBe('socket hang up')
+            expect(sanitized.request).toBeDefined()
+            // The first visit clones the nested graph; the back-edge becomes '[Circular]'.
+            expect(
+                sanitized.response === '[Circular]' || sanitized.request.res?.request === '[Circular]' || sanitized.request === '[Circular]'
+            ).toBe(true)
+        })
+
         it('does not emit a synthetic key from suppressed request bodies at debug level', () => {
             process.env.DEBUG = 'true'
             const secret = 'zz-synthetic-request-key'

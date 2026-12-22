@@ -299,9 +299,9 @@ export function rosterForCanvasRun(args, { published, tryOwner, livePrediction, 
 
 // A draft save checks only the record limits. A draft may still lack a model, a name or a wire that a full
 // save needs, so this reads each specialist's directly wired nodes and nothing else.
-export function assertFlowLimits({ name, flowData }) {
+export function assertFlowLimits({ name, flowData }, options = {}) {
     const flow = parseFlow(flowData)
-    queryLabScope.assertQueryLabScopeNormalForm(flow)
+    queryLabScope.assertQueryLabScopeNormalForm(flow, options)
     const nodes = flow?.nodes || []
     const edges = flow?.edges || []
     const byId = Object.fromEntries(nodes.map((node) => [node?.id, node]))

@@ -209,10 +209,15 @@ export async function putVersionLive(req: Request, flow: ChatFlow, sha: string, 
     update.category = (version.category || null) as unknown as string
     const subscriptionId = req.user?.activeOrganizationSubscriptionId || ''
     let recorded: Promise<string | null> = Promise.resolve(null)
-    const expectedLiveUpdatedDate =
+    const liveToken =
         typeof record.expectedLiveUpdatedDate === 'string' && record.expectedLiveUpdatedDate
             ? record.expectedLiveUpdatedDate
-            : new Date(flow.updatedDate).toISOString()
+            : flow.updatedDate
+            ? (() => {
+                  const instant = new Date(flow.updatedDate)
+                  return Number.isFinite(instant.getTime()) ? instant.toISOString() : undefined
+              })()
+            : undefined
     const chatflow = await chatflowsService.updateChatflow(flow, update, orgId, workspaceId, subscriptionId, {
         versionRecord: {
             kind: record.kind,
@@ -223,7 +228,7 @@ export async function putVersionLive(req: Request, flow: ChatFlow, sha: string, 
         caller: await harnessCallerFor(req),
         // The version replaces Live only while Live is still the canvas this check read.
         expectedFlowData: flow.flowData,
-        expectedLiveUpdatedDate,
+        ...(liveToken ? { expectedLiveUpdatedDate: liveToken } : {}),
         onVersionQueued: (result) => {
             recorded = result
         }

@@ -96,7 +96,11 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
             setCatalog(data)
             setCatalogsByNode((current) => ({
                 ...current,
-                [connection.id]: { catalogId: data.catalogId, catalogFingerprint: data.catalogFingerprint }
+                [connection.id]: {
+                    catalogId: data.catalogId,
+                    catalogFingerprint: data.catalogFingerprint,
+                    expiresAt: data.expiresAt ? new Date(data.expiresAt).getTime() : Date.now() + 30_000
+                }
             }))
             setRelations((current) => (cursor ? [...current, ...data.relations] : data.relations))
             setPreview(null)
@@ -121,13 +125,20 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
     const unavailable = [...selected].filter((name) => catalog && !relations.some((relation) => relation.name === name))
     const wired = direct.some((pair) => pair.connection.id === nodeId)
 
+    const catalogStillFresh = (entry) => entry?.catalogId && typeof entry.expiresAt === 'number' && entry.expiresAt > Date.now() + 1_000
+
     const ensureCatalogs = async (graph) => {
         const needed = inheritCatalogNodeIds(graph)
         const next = { ...catalogsByNode }
-        if (catalog?.catalogId && connection?.id)
-            next[connection.id] = { catalogId: catalog.catalogId, catalogFingerprint: catalog.catalogFingerprint }
+        if (catalog?.catalogId && connection?.id) {
+            next[connection.id] = {
+                catalogId: catalog.catalogId,
+                catalogFingerprint: catalog.catalogFingerprint,
+                expiresAt: catalog.expiresAt ? new Date(catalog.expiresAt).getTime() : Date.now() + 30_000
+            }
+        }
         for (const id of needed) {
-            if (next[id]?.catalogId) continue
+            if (catalogStillFresh(next[id])) continue
             const node = (graph.nodes || []).find((item) => item.id === id)
             const credentialId = node?.data?.credential
             if (!credentialId) throw new Error('Load the PostgreSQL catalog for every mapped connection before previewing.')
@@ -139,9 +150,14 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
                     flowData: JSON.stringify(graph),
                     base: graphBase(),
                     editorRevision: Number.isInteger(editorRevision) ? editorRevision : 0
-                }
+                },
+                ...(next[id]?.catalogId ? { refresh: true } : {})
             })
-            next[id] = { catalogId: response.data.catalogId, catalogFingerprint: response.data.catalogFingerprint }
+            next[id] = {
+                catalogId: response.data.catalogId,
+                catalogFingerprint: response.data.catalogFingerprint,
+                expiresAt: response.data.expiresAt ? new Date(response.data.expiresAt).getTime() : Date.now() + 30_000
+            }
         }
         setCatalogsByNode(next)
         return needed.map((id) => ({ nodeId: id, catalogId: next[id].catalogId }))

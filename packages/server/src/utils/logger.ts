@@ -224,8 +224,10 @@ function maskEmailLike(value: string): string {
     return out
 }
 
-export function sanitizeLoggedObject(obj: any): any {
+export function sanitizeLoggedObject(obj: any, seen: WeakSet<object> = new WeakSet()): any {
     if (!obj || typeof obj !== 'object') return obj
+    if (seen.has(obj)) return '[Circular]'
+    seen.add(obj)
 
     const sensitiveFields = getSensitiveBodyFields()
     const sanitized = Array.isArray(obj) ? [...obj] : { ...obj }
@@ -239,7 +241,7 @@ export function sanitizeLoggedObject(obj: any): any {
         ) {
             sanitized[key] = '[redacted]'
         } else if (sanitized[key] && typeof sanitized[key] === 'object') {
-            sanitized[key] = sanitizeLoggedObject(sanitized[key])
+            sanitized[key] = sanitizeLoggedObject(sanitized[key], seen)
         } else if (typeof sanitized[key] === 'string') {
             sanitized[key] = maskEmailLike(sanitized[key])
         }
