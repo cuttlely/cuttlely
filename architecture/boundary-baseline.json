@@ -737,6 +737,11 @@
             "reason": "Query Lab authoring services load workspace chatflows, credentials, draft helpers and shared request utilities that live outside the Harness subsystem; keep these recorded edges rather than duplicating those modules."
         },
         {
+            "from": "packages/server/src/controllers/query-lab/index.ts",
+            "to": "packages/server/src/utils/getRunningExpressApp.ts",
+            "reason": "Query Lab config test acquires shared model concurrency lease via running app DataSource"
+        },
+        {
             "from": "packages/server/src/controllers/text-to-speech/index.test.ts",
             "to": "packages/components/src/index.ts"
         },
