@@ -204,8 +204,13 @@ describe('Query Lab model — scope planning, SHARED_NODE_HAS_PINS, and fingerpr
         const specialists = listHarnessSpecialists([pg1, pg2, sp], edges)
         expect(specialists[0].status).toBe('multiple-connections')
 
-        const plan = buildLocalScopePlan([pg1, pg2, sp], edges, {})
-        expect(plan.blockers).toEqual(
+        const untouchedPlan = buildLocalScopePlan([pg1, pg2, sp], edges, {})
+        expect(untouchedPlan.blockers).toEqual([])
+
+        const managedPlan = buildLocalScopePlan([pg1, pg2, sp], edges, {
+            sp_1: [{ id: 'b1', postgresNodeId: 'pg_1', mode: 'inherit', relations: [] }]
+        })
+        expect(managedPlan.blockers).toEqual(
             expect.arrayContaining([expect.objectContaining({ code: 'QL_MULTIPLE_POSTGRES_CONNECTIONS', status: 422, nodeId: 'sp_1' })])
         )
     })

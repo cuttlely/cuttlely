@@ -11,6 +11,27 @@ import {
     mergeSuggestionProposals
 } from './model'
 
+function parseManualRelation(name, catalogRelations = []) {
+    const found = (catalogRelations || []).find((r) => r && r.name === name)
+    if (found) {
+        return { name: found.name, schema: found.schema, relation: found.relation, kind: found.kind }
+    }
+    const raw = String(name || '').trim()
+    const parts = raw.split('.')
+    const unquote = (s) => s.replace(/^"|"$/g, '')
+    if (parts.length >= 2) {
+        return { name: raw, schema: unquote(parts[0]), relation: unquote(parts.slice(1).join('.')), kind: 'table' }
+    }
+    return { name: raw, schema: 'public', relation: unquote(raw), kind: 'table' }
+}
+
+function manualRelationsFromPostgresNode(pgNode, catalog) {
+    const names = Array.isArray(pgNode?.analystRelations) ? pgNode.analystRelations : []
+    if (names.length === 0) return []
+    const catalogRelations = Array.isArray(catalog?.relations) ? catalog.relations : []
+    return names.map((name) => parseManualRelation(name, catalogRelations))
+}
+
 function makeBindingId(specialistNodeId, postgresNodeId) {
     return `qlb-${specialistNodeId}-${postgresNodeId}`
 }
@@ -295,16 +316,36 @@ export default function useQueryLab({
         (specialistId, postgresId, updater) => {
             if (!specialistId || !postgresId) return
             const spNode = nodes.find((n) => n.id === specialistId)
+            const pgSummary = postgresNodes.find((pg) => pg.nodeId === postgresId) || null
+            const pgCatalog = pgSummary ? catalogByKey[`${pgSummary.nodeId}:${pgSummary.credentialId}`] || null : null
             setDraftBindings((prev) => {
                 const currentBindings = Array.isArray(prev[specialistId]) ? prev[specialistId] : getSpecialistBindings(spNode)
                 const existing = currentBindings.find((b) => b.postgresNodeId === postgresId)
-                const baseBinding = existing || {
-                    id: makeBindingId(specialistId, postgresId),
-                    postgresNodeId: postgresId,
-                    mode: 'inherit',
-                    relations: [],
-                    provenance: []
-                }
+                const existingHasInherit = existing && existing.mode === 'inherit'
+                const seedRelations = existingHasInherit
+                    ? Array.isArray(existing.relations)
+                        ? existing.relations
+                        : []
+                    : manualRelationsFromPostgresNode(pgSummary, pgCatalog)
+                const seedProvenance = existingHasInherit
+                    ? Array.isArray(existing.provenance)
+                        ? existing.provenance
+                        : []
+                    : seedRelations.map((r) => ({
+                          name: r.name,
+                          source: 'manual',
+                          catalogFingerprint: pgCatalog?.catalogFingerprint || ''
+                      }))
+                const baseBinding = existingHasInherit
+                    ? existing
+                    : {
+                          ...(existing || {}),
+                          id: existing?.id || makeBindingId(specialistId, postgresId),
+                          postgresNodeId: postgresId,
+                          mode: 'inherit',
+                          relations: seedRelations,
+                          provenance: seedProvenance
+                      }
                 const updated = updater(baseBinding)
                 const nextBinding = {
                     ...baseBinding,
@@ -319,13 +360,15 @@ export default function useQueryLab({
             setEditorRevision((r) => r + 1)
             setSuggestionStale(false)
         },
-        [nodes]
+        [nodes, postgresNodes, catalogByKey]
     )
 
-    const selectedRelations = useMemo(
-        () => (Array.isArray(activeSpecialist?.primaryBinding?.relations) ? activeSpecialist.primaryBinding.relations : []),
-        [activeSpecialist?.primaryBinding?.relations]
-    )
+    const selectedRelations = useMemo(() => {
+        if (activeSpecialist?.primaryBinding?.mode === 'inherit' && Array.isArray(activeSpecialist.primaryBinding.relations)) {
+            return activeSpecialist.primaryBinding.relations
+        }
+        return manualRelationsFromPostgresNode(activePostgresNode, activeCatalog)
+    }, [activeSpecialist?.primaryBinding, activePostgresNode, activeCatalog])
 
     const toggleRelation = useCallback(
         (rel) => {

@@ -323,9 +323,18 @@ export function buildLocalScopePlan(nodes = [], edges = [], draftBindingsBySpeci
     }
     const consumersByPg = new Map()
     for (const sp of specialistNodes) {
+        const storedBindings = getSpecialistBindings(sp)
+        const activeBindings = Array.isArray(draftBindingsBySpecialist?.[sp.id]) ? draftBindingsBySpecialist[sp.id] : storedBindings
+        const inheritBindings = activeBindings.filter((b) => b && b.mode === 'inherit')
         const wired = findWiredPostgresNodeIds(sp.id, nodes, edges).filter(isAnalystCapablePg)
         const effectiveCount = Math.max(wired.length, effectiveAnalystConnectionCount(nodes, edges, sp.id))
-        if (effectiveCount > 1) {
+        const mappedNodeIds = new Set(inheritBindings.map((b) => b.postgresNodeId).filter(Boolean))
+        // Same boundary as the server planner: specialists with any Query Lab binding, or wired from a managed node.
+        const wiredFromManagedNode = findWiredPostgresNodeIds(sp.id, nodes, edges).some(
+            (pgId) => nodeById.get(pgId)?.data?.queryLabManaged?.version === 1
+        )
+        const isManagedSpecialist = activeBindings.length > 0 || wiredFromManagedNode
+        if (isManagedSpecialist && (mappedNodeIds.size > 1 || effectiveCount > 1)) {
             blockers.push({
                 code: 'QL_MULTIPLE_POSTGRES_CONNECTIONS',
                 status: 422,
@@ -337,8 +346,6 @@ export function buildLocalScopePlan(nodes = [], edges = [], draftBindingsBySpeci
         if (wired.length === 1) {
             const pgId = wired[0]
             if (!consumersByPg.has(pgId)) consumersByPg.set(pgId, [])
-            const storedBindings = getSpecialistBindings(sp)
-            const activeBindings = Array.isArray(draftBindingsBySpecialist?.[sp.id]) ? draftBindingsBySpecialist[sp.id] : storedBindings
             const binding = activeBindings.find((b) => b.postgresNodeId === pgId) || null
             consumersByPg.get(pgId).push({ specialist: sp, binding })
         }
@@ -567,6 +574,13 @@ export function applyLocalScopePlan(nodes = [], edges = [], plan, draftBindingsB
                 change.materializedFingerprint || `local:${change.after.denyAll ? 'deny' : change.after.relations.join(',')}`,
             credentialUpdatedDate: change.credentialUpdatedDate || pgNode.data.queryLabManaged?.credentialUpdatedDate || ''
         }
+    }
+
+    const managedNodeIds = new Set((plan.changes || []).map((change) => change.nodeId))
+    for (const split of plan.splits || []) {
+        if (managedNodeIds.has(split.sourceNodeId)) continue
+        const source = nodeById.get(split.sourceNodeId)
+        if (source?.data?.queryLabManaged) delete source.data.queryLabManaged
     }
 
     return { nodes: nextNodes, edges: nextEdges }

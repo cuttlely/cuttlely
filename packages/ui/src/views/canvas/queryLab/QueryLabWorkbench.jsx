@@ -233,6 +233,7 @@ const QueryLabWorkbench = ({
                 draftStatus={draftStatus}
                 pinJobRunning={pinJobRunning}
                 hasVerifiedPreview={ql.hasVerifiedPreview}
+                activeSpecialistMultipleConnections={ql.activeSpecialist?.status === 'multiple-connections'}
                 previewLoading={ql.previewLoading}
                 previewError={ql.previewError}
                 onPreviewSync={ql.runPreviewSync}

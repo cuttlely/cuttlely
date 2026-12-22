@@ -12,6 +12,7 @@ const SyncPreview = ({
     draftStatus = null,
     pinJobRunning = false,
     hasVerifiedPreview = false,
+    activeSpecialistMultipleConnections = false,
     previewLoading = false,
     previewError = null,
     onPreviewSync,
@@ -26,7 +27,15 @@ const SyncPreview = ({
     const splits = Array.isArray(plan?.splits) ? plan.splits : []
 
     const sharedPinsBlocker = blockers.find((b) => b.code === 'SHARED_NODE_HAS_PINS')
-    const multiConnBlocker = blockers.find((b) => b.code === 'QL_MULTIPLE_POSTGRES_CONNECTIONS')
+    const multiConnBlocker =
+        blockers.find((b) => b.code === 'QL_MULTIPLE_POSTGRES_CONNECTIONS') ||
+        (activeSpecialistMultipleConnections
+            ? {
+                  code: 'QL_MULTIPLE_POSTGRES_CONNECTIONS',
+                  message:
+                      'Query Lab Beta supports one PostgreSQL analyst connection per specialist. Use separate specialists for separate databases.'
+              }
+            : null)
     const otherBlockers = blockers.filter((b) => b.code !== 'SHARED_NODE_HAS_PINS' && b.code !== 'QL_MULTIPLE_POSTGRES_CONNECTIONS')
 
     const requiresSplitReview = splits.length > 0 && blockers.length === 0
@@ -225,6 +234,7 @@ SyncPreview.propTypes = {
     draftStatus: PropTypes.object,
     pinJobRunning: PropTypes.bool,
     hasVerifiedPreview: PropTypes.bool,
+    activeSpecialistMultipleConnections: PropTypes.bool,
     previewLoading: PropTypes.bool,
     previewError: PropTypes.object,
     onPreviewSync: PropTypes.func,

@@ -289,6 +289,20 @@ const RelationBrowser = ({
                             ? 'No readable relations loaded yet. Select a configured PostgreSQL connection and click Refresh.'
                             : 'No relations match the current schema, kind, or search filters.'}
                     </Typography>
+                    {catalog?.nextCursor && onLoadMore && (
+                        <Box sx={{ mt: 1.5 }}>
+                            <Button
+                                size='small'
+                                variant='outlined'
+                                disabled={loading}
+                                onClick={onLoadMore}
+                                data-testid='ql-load-more-relations'
+                                sx={{ textTransform: 'none' }}
+                            >
+                                {loading ? 'Loading…' : 'Load more relations'}
+                            </Button>
+                        </Box>
+                    )}
                 </Box>
             ) : (
                 <Box
