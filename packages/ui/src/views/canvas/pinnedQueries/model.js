@@ -437,3 +437,189 @@ export function filterPins(pins, query = '', onlyRetest = false) {
         return words.every((word) => text.includes(word))
     })
 }
+
+export function hasNamedTestedColumns(pin) {
+    if (!Array.isArray(pin?.testedColumns)) return false
+    return pin.testedColumns.some((col) => typeof col?.name === 'string' && col.name.trim().length > 0)
+}
+
+export function isPinUntested(pin) {
+    if (!pin || typeof pin !== 'object') return true
+    if (!pin.testedStamp) return true
+    if (needsRetestMark(pin)) return true
+    if (!hasNamedTestedColumns(pin)) return true
+    return false
+}
+
+export function specialistNamesForNode(nodes, edges, nodeId) {
+    const list = Array.isArray(nodes) ? nodes : []
+    const links = Array.isArray(edges) ? edges : []
+    const byId = new Map(list.map((node) => [node.id, node]))
+    const names = new Set()
+    for (const edge of links) {
+        if (!edge || edge.source !== nodeId) continue
+        const target = byId.get(edge.target)
+        if (target?.data?.name !== 'harnessSpecialist') continue
+        const label = String(
+            target.data?.inputs?.name || target.data?.inputs?.specialistName || target.data?.label || target.id || ''
+        ).trim()
+        if (label) names.add(label)
+    }
+    return names.size ? [...names].sort((a, b) => a.localeCompare(b)) : ['Not connected to a specialist']
+}
+
+function localBindingKey(data) {
+    const c = canvasFor(data)
+    const entries = Object.entries(c.inputs)
+        .filter(([k]) => k !== 'pinnedQueries')
+        .sort(([a], [b]) => a.localeCompare(b))
+    return JSON.stringify({ credential: c.credential, inputs: entries })
+}
+
+export function previewUniqueCount(items) {
+    const keys = new Set()
+    for (const item of items || []) {
+        const sql = String(item?.pin?.sql || '')
+            .replace(/\s+/g, ' ')
+            .trim()
+        const params = JSON.stringify(Array.isArray(item?.pin?.params) ? item.pin.params : [])
+        keys.add(JSON.stringify([item.bindingKey || '', sql, params]))
+    }
+    return keys.size
+}
+
+export function collectHarnessPins(nodes, edges) {
+    const list = Array.isArray(nodes) ? nodes : []
+    const links = Array.isArray(edges) ? edges : []
+    const items = []
+    const nodesPayload = []
+    const connectedSpecialists = new Set()
+    let untestedPins = 0
+
+    for (const node of list) {
+        if (node?.data?.name !== 'postgreSQLMCP') continue
+        const nodeId = node.id || node.data?.id
+        if (!nodeId) continue
+        const pins = readPins(node.data?.inputs?.pinnedQueries)
+        const specialists = specialistNamesForNode(list, links, nodeId)
+        for (const s of specialists) {
+            if (s !== 'Not connected to a specialist') connectedSpecialists.add(s)
+        }
+        const specialistLabel = specialists.join(', ')
+        const bindingKey = localBindingKey(node.data)
+        const overlay = canvasFor(node.data)
+        nodesPayload.push({
+            nodeId,
+            credential: overlay.credential,
+            inputs: overlay.inputs
+        })
+        for (const pin of pins) {
+            if (!pin || !pin.id) continue
+            const untested = isPinUntested(pin)
+            if (untested) untestedPins += 1
+            items.push({
+                nodeId,
+                pinId: pin.id,
+                name: String(pin.name || ''),
+                title: pinTitle(pin),
+                pin,
+                specialists,
+                specialistLabel,
+                untested,
+                bindingKey,
+                snapshot: {
+                    sql: String(pin.sql || ''),
+                    params: JSON.stringify(Array.isArray(pin.params) ? pin.params : []),
+                    version: Number(pin.version) || 1
+                }
+            })
+        }
+    }
+
+    return {
+        items,
+        totalPins: items.length,
+        untestedPins,
+        specialistCount: connectedSpecialists.size,
+        nodesPayload
+    }
+}
+
+export function applyBulkResultsToNodes(nodes, results, snapshotMap) {
+    const list = Array.isArray(nodes) ? nodes : []
+    const passed = (Array.isArray(results) ? results : []).filter((r) => r && r.outcome === 'passed' && r.entry)
+    if (!passed.length) {
+        return { nextNodes: list, appliedCount: 0, skippedRemoved: [], skippedEdited: [] }
+    }
+
+    const byNode = new Map()
+    for (const r of passed) {
+        if (!byNode.has(r.nodeId)) byNode.set(r.nodeId, [])
+        byNode.get(r.nodeId).push(r)
+    }
+
+    const skippedRemoved = []
+    const skippedEdited = []
+    let appliedCount = 0
+    const seenNodes = new Set()
+
+    const nextNodes = list.map((node) => {
+        const nodeId = node?.id || node?.data?.id
+        const nodeResults = byNode.get(nodeId)
+        if (!nodeResults) return node
+        seenNodes.add(nodeId)
+
+        const rawStored = node.data?.inputs?.pinnedQueries
+        const wasString = typeof rawStored === 'string'
+        let currentPins = readPins(rawStored)
+        let nodeChanged = false
+
+        for (const r of nodeResults) {
+            const existing = currentPins.find((p) => p && p.id === r.pinId)
+            if (!existing) {
+                skippedRemoved.push({ nodeId, pinId: r.pinId, pinName: r.pinName, purpose: r.purpose })
+                continue
+            }
+            const snap = snapshotMap?.get(`${nodeId}:${r.pinId}`)
+            if (snap) {
+                const sameSql = String(existing.sql || '') === snap.sql
+                const sameParams = JSON.stringify(Array.isArray(existing.params) ? existing.params : []) === snap.params
+                const sameVer = (Number(existing.version) || 1) === snap.version
+                if (!sameSql || !sameParams || !sameVer) {
+                    skippedEdited.push({ nodeId, pinId: r.pinId, pinName: r.pinName, purpose: r.purpose })
+                    continue
+                }
+            }
+            const mergedEntry = {
+                ...existing,
+                ...r.entry,
+                needsRetest: false
+            }
+            delete mergedEntry.columnsChanged
+            currentPins = mergeTestedPin(currentPins, mergedEntry)
+            appliedCount += 1
+            nodeChanged = true
+        }
+
+        if (!nodeChanged) return node
+        return {
+            ...node,
+            data: {
+                ...node.data,
+                inputs: {
+                    ...(node.data?.inputs || {}),
+                    pinnedQueries: wasString ? JSON.stringify(currentPins) : currentPins
+                }
+            }
+        }
+    })
+
+    for (const [nodeId, nodeResults] of byNode.entries()) {
+        if (seenNodes.has(nodeId)) continue
+        for (const r of nodeResults) {
+            skippedRemoved.push({ nodeId, pinId: r.pinId, pinName: r.pinName, purpose: r.purpose })
+        }
+    }
+
+    return { nextNodes, appliedCount, skippedRemoved, skippedEdited }
+}

@@ -298,7 +298,20 @@ const CanvasHeader = ({
                 title: `${title} Configuration`,
                 chatflow,
                 draftStatus,
-                onDraftStatus
+                onDraftStatus,
+                isHarnessCanvas,
+                onOpenPin
+            })
+            setChatflowConfigurationDialogOpen(true)
+        } else if (setting === 'testPinnedQueries') {
+            setChatflowConfigurationDialogProps({
+                title: `${title} Configuration`,
+                chatflow,
+                draftStatus,
+                onDraftStatus,
+                isHarnessCanvas,
+                initialSection: 'pinnedQueries',
+                onOpenPin
             })
             setChatflowConfigurationDialogOpen(true)
         } else if (setting === 'duplicateChatflow') {
@@ -506,12 +519,15 @@ const CanvasHeader = ({
 
     useEffect(() => {
         if (!chatflow || !chatflowConfigurationDialogOpen) return
-        setChatflowConfigurationDialogProps({
+        setChatflowConfigurationDialogProps((prev) => ({
+            ...prev,
             title: `${title} Configuration`,
             chatflow,
             draftStatus,
-            onDraftStatus
-        })
+            onDraftStatus,
+            isHarnessCanvas,
+            onOpenPin
+        }))
     }, [chatflow, title, chatflowConfigurationDialogOpen, draftStatus, onDraftStatus])
 
     // Version history shows when the server keeps it: on by default, off with CUTTLELY_VERSIONS=off.

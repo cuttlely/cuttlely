@@ -167,11 +167,13 @@ describe('QueryPalette', () => {
 
         // Untested query is hidden behind collapsed disclosure
         expect(screen.queryByText('Untested query one')).toBeNull()
-        const toggle = screen.getByRole('button', { name: /Show untested queries \(1\)/i })
+        const toggle = screen.getByRole('button', { name: /^Show untested \(1\)$/i })
         expect(toggle.getAttribute('aria-expanded')).toBe('false')
         fireEvent.click(toggle)
         expect(toggle.getAttribute('aria-expanded')).toBe('true')
         expect(screen.getByText('Untested query one')).toBeTruthy()
+        expect(screen.getByText(/Test these in Harness configuration → Test pinned queries/i)).toBeTruthy()
+        expect(document.body.textContent).not.toMatch(/Query Lab/i)
 
         // Tile DOM check: no .vs-qp-tile-head flex row; badge inside .vs-qp-tile-meta; title tooltip present
         expect(container.querySelector('.vs-qp-tile-head')).toBeNull()
@@ -437,4 +439,69 @@ describe('QueryPalette', () => {
             global.IntersectionObserver = originalIO
         }
     })
+})
+
+it('shows Harness configuration empty state (never Query Lab) and differentiates colliding titles', async () => {
+    const dupeA = makeCatalogItem({
+        key: 'spec_a:0:pq_orders_a',
+        name: 'pq_orders_a',
+        title: 'Monthly orders',
+        specialist: 'Revenue',
+        hash: 'aaaa1111',
+        columns: [
+            { name: 'region', type: 'text' },
+            { name: 'orders', type: 'int8' }
+        ]
+    })
+    const dupeB = makeCatalogItem({
+        key: 'spec_b:0:pq_orders_b',
+        name: 'pq_orders_b',
+        title: 'Monthly orders',
+        specialist: 'Support',
+        hash: 'bbbb2222',
+        columns: [
+            { name: 'region', type: 'text' },
+            { name: 'orders', type: 'int8' }
+        ]
+    })
+    const client = {
+        get: jest.fn().mockResolvedValue({ data: { queries: [dupeA, dupeB], readyCount: 2, untestedCount: 0 } }),
+        post: jest.fn().mockResolvedValue({ data: { queries: [] } })
+    }
+    render(
+        <QueryPalette
+            harness='sales-pipeline'
+            harnesses={[{ name: 'sales-pipeline', label: 'Sales pipeline' }]}
+            client={client}
+            editing
+            onPlace={jest.fn()}
+        />
+    )
+    await waitFor(() => expect(client.get).toHaveBeenCalledTimes(1))
+    expect(screen.getByRole('button', { name: /Add saved query Monthly orders \(Revenue\)/i })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Add saved query Monthly orders \(Support\)/i })).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/Query Lab/i)
+
+    // Empty ready + untested state points to Harness configuration
+    const clientUntested = {
+        get: jest.fn().mockResolvedValue({
+            data: {
+                queries: [makeCatalogItem({ key: 'spec:0:pq_u', name: 'pq_u', title: 'Pending pin', ready: false, columns: [] })],
+                readyCount: 0,
+                untestedCount: 1
+            }
+        }),
+        post: jest.fn()
+    }
+    render(
+        <QueryPalette
+            harness='untested-only'
+            harnesses={[{ name: 'untested-only', label: 'Untested only' }]}
+            client={clientUntested}
+            editing
+            onPlace={jest.fn()}
+        />
+    )
+    expect(await screen.findByText(/Test pinned queries in Harness configuration to use them here/i)).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/Query Lab/i)
 })

@@ -8,7 +8,8 @@ import {
     IconDatabaseExport,
     IconAdjustmentsHorizontal,
     IconUsers,
-    IconTemplate
+    IconTemplate,
+    IconDatabaseSearch
 } from '@tabler/icons-react'
 
 // constant
@@ -21,7 +22,8 @@ const icons = {
     IconDatabaseExport,
     IconAdjustmentsHorizontal,
     IconUsers,
-    IconTemplate
+    IconTemplate,
+    IconDatabaseSearch
 }
 
 // ==============================|| SETTINGS MENU ITEMS ||============================== //
@@ -122,12 +124,26 @@ const settings = {
 
 export const settingsForCanvas = (isHarnessCanvas) => {
     if (!isHarnessCanvas) return settings
-    return {
-        ...settings,
-        children: settings.children.map((item) => ({
+    const children = []
+    for (const item of settings.children) {
+        children.push({
             ...item,
             title: item.title.replaceAll('Chatflow', 'Harness')
-        }))
+        })
+        if (item.id === 'chatflowConfiguration') {
+            children.push({
+                id: 'testPinnedQueries',
+                title: 'Test pinned queries',
+                type: 'item',
+                url: '',
+                permission: 'chatflows:config',
+                icon: icons.IconDatabaseSearch
+            })
+        }
+    }
+    return {
+        ...settings,
+        children
     }
 }
 

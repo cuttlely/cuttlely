@@ -4,6 +4,14 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+-   Harness-level bulk **Test pinned queries** in **Harness Configuration → Pinned queries** (and directly from the harness **Settings → Test pinned queries** menu): test all untested pinned queries (or re-test all) across every PostgreSQL MCP node in one run with canonical deduplication across specialists, automatic read-only sample value discovery, concurrency-capped server-side polling with cancel and dialog-reopen persistence, incremental live-canvas result application (preserving mid-run edits), and **Open pin** navigation for pins needing sample inputs or failing.
+
+### Fixed
+
+-   Dashflow Visual Studio **Saved queries** palette cleanup: removed nonexistent "Query Lab" copy and shortened the collapsed untested toggle to \`Show untested (N)\` with clean wrapping at narrow rail widths, updated \`+\` card placement to use real card dimensions and latest draft state so consecutive clicks never overlap, added visible differentiator tags (specialist, distinguishing column, or short hash) for same-title tiles, and aggregated duplicate category labels for additive measures when switching a two-dimension stacked bar chart to a plain Bar chart.
+
 ## [2.5.7] - 2026-12-21
 
 ### Added

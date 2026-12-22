@@ -25,6 +25,71 @@ export function chartOrderedRows(card, rows) {
     }
     return ordered
 }
+const NON_ADDITIVE_SQL_RE = /\b(?:AVG|MEDIAN|MIN|MAX)\s*\(/i
+const ADDITIVE_SQL_RE = /\b(?:COUNT|SUM)\s*\(/i
+const NON_ADDITIVE_FIELD_RE = /\b(?:avg|average|mean|median|min|max|rate|ratio|pct|percent|share)\b/i
+
+export function aggregateBarRows(card, rows) {
+    if (!card || card.kind !== 'bar' || card.seriesField || !Array.isArray(rows) || rows.length <= 1) {
+        return { rows: Array.isArray(rows) ? rows : [], aggregated: false, nonAdditiveNote: false }
+    }
+    const groups = new Map()
+    rows.forEach((row, index) => {
+        const key = rowLabel(row, card.labelField, card)
+        if (!groups.has(key)) groups.set(key, [])
+        groups.get(key).push({ row, index })
+    })
+    if (groups.size === rows.length) {
+        return { rows, aggregated: false, nonAdditiveNote: false }
+    }
+    const sql = String(card.aggregateSql || '')
+    const nonAdditiveSql = NON_ADDITIVE_SQL_RE.test(sql)
+    const additiveSql = ADDITIVE_SQL_RE.test(sql)
+    const nonNullValues = rows.map((row) => row[card.valueField]).filter((v) => v != null)
+    const looksLikeCounts =
+        !sql &&
+        !NON_ADDITIVE_FIELD_RE.test(String(card.valueField || '')) &&
+        nonNullValues.length > 0 &&
+        nonNullValues.every((v) => {
+            const n = Number(v)
+            return Number.isFinite(n) && Number.isInteger(n) && n >= 0
+        })
+    if (!nonAdditiveSql && (additiveSql || looksLikeCounts)) {
+        const aggregatedRows = []
+        for (const items of groups.values()) {
+            const first = items[0]
+            let sum = 0
+            let hasNumeric = false
+            for (const { row } of items) {
+                const raw = row[card.valueField]
+                if (raw == null || raw === '') continue
+                const n = Number(raw)
+                if (Number.isFinite(n)) {
+                    sum += n
+                    hasNumeric = true
+                }
+            }
+            const merged = { ...first.row, [card.valueField]: hasNumeric ? sum : null }
+            Object.defineProperty(merged, '__sourceIndex', { value: first.index, enumerable: false })
+            aggregatedRows.push(merged)
+        }
+        return { rows: aggregatedRows, aggregated: true, nonAdditiveNote: false }
+    }
+    const allDuplicatesEqual = [...groups.values()].every((items) => {
+        const vals = new Set(items.map(({ row }) => (row[card.valueField] == null ? null : Number(row[card.valueField]))))
+        return vals.size <= 1
+    })
+    if (allDuplicatesEqual) {
+        const deduped = [...groups.values()].map((items) => {
+            const merged = { ...items[0].row }
+            Object.defineProperty(merged, '__sourceIndex', { value: items[0].index, enumerable: false })
+            return merged
+        })
+        return { rows: deduped, aggregated: true, nonAdditiveNote: false }
+    }
+    return { rows, aggregated: false, nonAdditiveNote: true }
+}
+
 export default function Chart({ card, rows, snapshot, inspect, tallTrend = false }) {
     if (card.kind === 'scatter') return <ScatterPlot card={card} rows={rows} snapshot={snapshot} inspect={inspect} />
     const ordered = chartOrderedRows(card, rows)
@@ -211,8 +276,14 @@ export default function Chart({ card, rows, snapshot, inspect, tallTrend = false
             </div>
         )
     }
-    const min = Math.min(0, ...values)
-    const span = Math.max(0, ...values) - min || 1
+    const barPrep =
+        card.kind === 'bar' && !card.seriesField ? aggregateBarRows(card, rows) : { rows, aggregated: false, nonAdditiveNote: false }
+    const barOrdered = barPrep.aggregated ? chartOrderedRows(card, barPrep.rows) : ordered
+    const barValues = barPrep.aggregated
+        ? barOrdered.filter(({ row }) => row[card.valueField] != null).map(({ row }) => Number(row[card.valueField]))
+        : values
+    const min = Math.min(0, ...barValues)
+    const span = Math.max(0, ...barValues) - min || 1
     const origin = (-min / span) * 100
     const barValue = (row) =>
         card.comparison && row[card.valueField] == null
@@ -224,12 +295,17 @@ export default function Chart({ card, rows, snapshot, inspect, tallTrend = false
             : text(row[card.valueField])
     return (
         <div className='df-bars nodrag nowheel'>
-            {ordered.map(({ row, index }) => (
+            {barPrep.nonAdditiveNote && (
+                <p className='df-bar-note' role='note' style={{ margin: '0 0 6px', fontSize: 11.5, color: 'var(--df-muted)' }}>
+                    Choose Stacked bars to split by series.
+                </p>
+            )}
+            {barOrdered.map(({ row, index }) => (
                 <ExecutiveTooltip key={index} card={card} row={row} snapshot={snapshot}>
                     <button
                         className='df-bar-row'
                         aria-label={`${label(row)}: ${barValue(row)} · View evidence`}
-                        onClick={() => inspect(index)}
+                        onClick={() => inspect(typeof row.__sourceIndex === 'number' ? row.__sourceIndex : index)}
                     >
                         <span>{label(row)}</span>
                         <strong>{barValue(row)}</strong>

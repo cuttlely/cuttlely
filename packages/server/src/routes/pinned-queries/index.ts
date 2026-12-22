@@ -14,5 +14,9 @@ const gate = [
 
 router.post('/:chatflowId/suggest', ...gate, pinnedQueriesController.suggest)
 router.post('/:chatflowId/test', ...gate, pinnedQueriesController.test)
+router.post('/:chatflowId/test-all/plan', ...gate, pinnedQueriesController.planBulk)
+router.post('/:chatflowId/test-all', ...gate, pinnedQueriesController.startBulk)
+router.get('/:chatflowId/test-all/:jobId', ...gate, pinnedQueriesController.bulkStatus)
+router.post('/:chatflowId/test-all/:jobId/cancel', ...gate, pinnedQueriesController.cancelBulk)
 
 export default router

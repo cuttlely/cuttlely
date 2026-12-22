@@ -1,7 +1,7 @@
 /** @jest-environment <rootDir>/src/__mocks__/jsdomCanvasEnvironment.js */
 import { createElement } from 'react'
 import { render, fireEvent, screen, renderHook, act } from '@testing-library/react'
-import { numeric, correlation, points, describe, designPage, reviewFlags, movementByGroup } from './business'
+import { cardPosition, numeric, correlation, points, describe, designPage, reviewFlags, movementByGroup } from './business'
 import { useDraftTools } from './useDraftTools'
 import BusinessView from './BusinessView'
 import PrepareSource from './PrepareSource'
@@ -133,4 +133,34 @@ it('explains the published SQL grant and rechecks connections without losing the
     await screen.findByText(/demo.sales/)
     expect(screen.getByLabelText('Business question').value).toEqual('Sales by region')
     expect(catalog.post).not.toHaveBeenCalled()
+})
+
+it('cardPosition respects card sizes, places consecutive additions without overlap, and falls back below lowest card', () => {
+    const cards = []
+    const metricSize = { width: 320, height: 220 }
+    for (let i = 0; i < 4; i++) {
+        const pos = cardPosition(cards, metricSize)
+        for (const existing of cards) {
+            const separated =
+                pos.x >= existing.x + existing.width + 32 ||
+                pos.x + metricSize.width + 32 <= existing.x ||
+                pos.y >= existing.y + existing.height + 32 ||
+                pos.y + metricSize.height + 32 <= existing.y
+            expect(separated).toBe(true)
+        }
+        cards.push({ ...pos, ...metricSize })
+    }
+    expect(cards[0]).toEqual({ x: 0, y: 0, width: 320, height: 220 })
+    expect(cards[1].x).toBe(352)
+    expect(cards[1].y).toBe(0)
+
+    const tableSize = { width: 752, height: 420 }
+    const tableCards = [{ x: 0, y: 0, ...tableSize }]
+    const secondTable = cardPosition(tableCards, tableSize)
+    expect(secondTable).toEqual({ x: 784, y: 0 })
+
+    // Full canvas fallback places below lowest card instead of stacking at { x: 0, y: 0 }
+    const crowded = [{ x: 0, y: 0, width: 5100, height: 5100 }]
+    const fallback = cardPosition(crowded, { width: 360, height: 448 })
+    expect(fallback).toEqual({ x: 0, y: 5132 })
 })

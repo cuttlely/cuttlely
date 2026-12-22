@@ -248,6 +248,8 @@ export default function VisualStudio(props) {
         }
     }, [railWide, commitRailWidth, maxRailWidth])
     const flow = useRef()
+    const draftRef = useRef(draft)
+    draftRef.current = draft
     const workRef = useRef(null)
     const pagesMenuRef = useRef(null)
     const prompt = useRef()
@@ -328,6 +330,7 @@ export default function VisualStudio(props) {
         filter({})
     }
     function update(next) {
+        draftRef.current = next
         reply.clear()
         change(next)
         notify('')
@@ -344,7 +347,13 @@ export default function VisualStudio(props) {
     function duplicate(card) {
         if (card.kind && card.source && noRoom) return fail('This page is full. Add a page in Settings.')
         const list = card.source ? 'cards' : 'blocks'
-        update({ ...draft, [list]: [...(draft[list] || []), { ...card, id: crypto.randomUUID(), ...cardPosition(items) }] })
+        update({
+            ...draft,
+            [list]: [
+                ...(draft[list] || []),
+                { ...card, id: crypto.randomUUID(), ...cardPosition(items, { width: card.width, height: card.height }) }
+            ]
+        })
     }
     function undo(back) {
         if (!busy) {
@@ -365,7 +374,8 @@ export default function VisualStudio(props) {
     function add(item, position) {
         if (!item || busy) return
         if (!item.block && noRoom) return fail('This page already has 12 charts. Add another page in Settings.')
-        const pos = position || cardPosition(items)
+        const itemSize = item.block ? { width: 368, height: item.block === 'image' ? 224 : item.block === 'divider' ? 32 : 96 } : undefined
+        const pos = position || cardPosition(items, itemSize)
         if (item.block) {
             if ((draft.blocks || []).length >= MAX_BLOCKS) return fail(`This dashboard already has ${MAX_BLOCKS} layout elements.`)
             if (item.block === 'image' && !item.src) {
@@ -507,12 +517,16 @@ export default function VisualStudio(props) {
         if (query.status === 'needs_params' && !paramOverrides) {
             return fail('Enter the required inputs in the Saved queries tile before adding this card.')
         }
-        if (noRoom) return fail('This page already has 12 charts. Add another page in Settings.')
+        const currentDraft = draftRef.current
+        const currentItems = here(currentDraft, page)
+        const pageFull =
+            currentDraft.cards.filter((c) => pageOf(c) === page).length >= MAX_CARDS_PER_PAGE || currentDraft.cards.length >= MAX_CARDS
+        if (pageFull) return fail('This page already has 12 charts. Add another page in Settings.')
         const inferred = inferCard(query, queryPreview)
-        const placement = point ? placeWithoutOverlap(items, point, inferred.size) : cardPosition(items)
-        const built = buildQueryCard(draft, query, queryPreview, placement, page, undefined, paramOverrides)
+        const placement = point ? placeWithoutOverlap(currentItems, point, inferred.size) : cardPosition(currentItems, inferred.size)
+        const built = buildQueryCard(currentDraft, query, queryPreview, placement, page, undefined, paramOverrides)
         if (built.refused) return fail(built.message)
-        update({ ...draft, cards: [...draft.cards, built.card] })
+        update({ ...currentDraft, cards: [...currentDraft.cards, built.card] })
         if (queryPreview && Array.isArray(queryPreview.rows)) {
             setSamples((prev) => ({
                 ...prev,

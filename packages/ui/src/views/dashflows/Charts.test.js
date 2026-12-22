@@ -2,7 +2,7 @@
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react-dom/test-utils'
-import Chart, { chartOrderedRows, sortedRows } from './Charts'
+import Chart, { aggregateBarRows, chartOrderedRows, sortedRows } from './Charts'
 
 it('sorts rendered values while retaining original evidence row indices and nulls last', () => {
     const rows = [{ value: '12' }, { value: null }, { value: '90' }]
@@ -261,4 +261,50 @@ describe('tall trendlines for Reading view', () => {
         expect(draw(false).every((y) => y === 130)).toBe(true)
         expect(draw(true).every((y) => y === 216)).toBe(true)
     })
+})
+
+it('aggregateBarRows sums duplicate X labels for additive measures, preserves order, and guards non-additive AVG', () => {
+    const barCard = { kind: 'bar', labelField: 'region', valueField: 'deals', aggregateSql: 'SELECT region, SUM(deals) FROM t' }
+    const dupRows = [
+        { region: 'East', stage: 'Won', deals: 5 },
+        { region: 'West', stage: 'Won', deals: 3 },
+        { region: 'East', stage: 'Open', deals: 7 }
+    ]
+    const summed = aggregateBarRows(barCard, dupRows)
+    expect(summed.aggregated).toBe(true)
+    expect(summed.nonAdditiveNote).toBe(false)
+    expect(summed.rows).toEqual([
+        { region: 'East', stage: 'Won', deals: 12 },
+        { region: 'West', stage: 'Won', deals: 3 }
+    ])
+    expect(summed.rows[0].__sourceIndex).toBe(0)
+
+    // No duplicates -> passthrough unchanged
+    const uniqueRows = [
+        { region: 'East', deals: 5 },
+        { region: 'West', deals: 3 }
+    ]
+    const passthrough = aggregateBarRows(barCard, uniqueRows)
+    expect(passthrough.aggregated).toBe(false)
+    expect(passthrough.rows).toBe(uniqueRows)
+
+    // Non-additive AVG with differing values -> does not sum and sets note flag
+    const avgCard = { kind: 'bar', labelField: 'region', valueField: 'avg_deal', aggregateSql: 'SELECT region, AVG(amount) FROM t' }
+    const avgRows = [
+        { region: 'East', stage: 'Won', avg_deal: 100 },
+        { region: 'East', stage: 'Open', avg_deal: 50 }
+    ]
+    const guarded = aggregateBarRows(avgCard, avgRows)
+    expect(guarded.aggregated).toBe(false)
+    expect(guarded.nonAdditiveNote).toBe(true)
+    expect(guarded.rows).toBe(avgRows)
+
+    // Without aggregateSql, integer counts are summed
+    const countCard = { kind: 'bar', labelField: 'region', valueField: 'count' }
+    const countRes = aggregateBarRows(countCard, [
+        { region: 'East', tier: 'A', count: 4 },
+        { region: 'East', tier: 'B', count: 6 }
+    ])
+    expect(countRes.aggregated).toBe(true)
+    expect(countRes.rows[0].count).toBe(10)
 })
