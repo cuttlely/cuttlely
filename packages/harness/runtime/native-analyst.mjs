@@ -45,6 +45,7 @@ export function nativeAnalystBinding(binding) {
     const pins = guard.readPinnedEntries(binding.inputs?.pinnedQueries)
     if (!actions || pins.invalid || actions.some((action) => !['query', 'describe'].includes(action))) return false
     if (!binding.credential && !process.env.CUTTLELY_POSTGRES_URL) return false
+    if (guard.nodeGuardSettings(binding.inputs).denyAll) return false
     // A saved pin is a fixed statement attested to this destination. Free queries require a saved relation selection.
     return actions.length === 0 || guard.nodeGuardSettings(binding.inputs).relations.length > 0
 }

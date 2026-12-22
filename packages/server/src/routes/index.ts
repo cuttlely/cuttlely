@@ -14,6 +14,7 @@ import chatflowsUploadsRouter from './chatflows-uploads'
 import componentsCredentialsRouter from './components-credentials'
 import componentsCredentialsIconRouter from './components-credentials-icon'
 import credentialsRouter from './credentials'
+import queryLabRouter from './query-lab'
 import customMcpServersRouter from './custom-mcp-servers'
 import datasetRouter from './dataset'
 import documentStoreRouter from './documentstore'
@@ -135,6 +136,7 @@ router.use('/chatflows-uploads', chatflowsUploadsRouter)
 router.use('/components-credentials', componentsCredentialsRouter)
 router.use('/components-credentials-icon', uiIconRateLimiter(loadedCredentialCount), componentsCredentialsIconRouter)
 router.use('/credentials', credentialsRouter)
+router.use('/query-lab', queryLabRouter)
 router.use('/datasets', denyClosedFeature('feat:datasets'), datasetRouter)
 router.use('/document-store', documentStoreRouter)
 router.use('/evaluations', denyClosedFeature('feat:evaluations'), evaluationsRouter)

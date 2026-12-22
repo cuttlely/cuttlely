@@ -5,6 +5,7 @@ import { AddDashDatasetVersion1801600000000 } from '../AddDashDatasetVersion'
 import { AddServerTrafficHour1801700000000 } from '../AddServerTrafficHour'
 import { AccessKeys1801300000000 } from './1801300000000-AccessKeys'
 import { HarnessRequestWindows1801500000000 } from './1801500000000-HarnessRequestWindows'
+import { QueryLabLease1801500000001 } from './1801500000001-QueryLabLease'
 import { AddImportVerify1801400000000 } from './1801400000000-AddImportVerify'
 import { Init1693891895163 } from './1693891895163-Init'
 import { ModifyChatFlow1693995626941 } from './1693995626941-ModifyChatFlow'
@@ -189,5 +190,6 @@ export const postgresMigrations = [
     AddCliFlowRequest1802000000000,
     AddServerTrafficHour1801700000000,
     HarnessRequestWindows1801500000000,
+    QueryLabLease1801500000001,
     AccessKeys1801300000000
 ]

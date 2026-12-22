@@ -46,6 +46,8 @@ import { rebindImportedFlow } from '@/utils/credentialRebind'
 import BuildLandingDialog from '@/ui-component/dialog/BuildLandingDialog'
 import etlApi from '@/api/etl'
 import flowDraftsApi from '@/api/flowDrafts'
+import { queryLabSettings, queryLabVisible, reconcileLiveUpdatedDate } from '@/utils/queryLab'
+import QueryLabWorkbench from './queryLab/QueryLabWorkbench'
 
 // Hooks
 import useApi from '@/hooks/useApi'
@@ -162,6 +164,8 @@ const Canvas = () => {
     canvasRef.current = canvas
     const [canvasDataStore, setCanvasDataStore] = useState(canvas)
     const [chatflow, setChatflow] = useState(null)
+    const [queryLabMode, setQueryLabMode] = useState('canvas')
+    const queryLabOn = queryLabVisible(chatflow?.type, queryLabSettings(chatflow?.chatbotConfig))
     const [draftStatus, setDraftStatusState] = useState(null)
     const [draftStatusLoad, setDraftStatusLoad] = useState({ flowId: null, known: false, loading: false, error: null })
     const [draftStatusRetry, setDraftStatusRetry] = useState(0)
@@ -213,6 +217,10 @@ const Canvas = () => {
     const enqueueSnackbar = (...args) => dispatch(enqueueSnackbarAction(...args))
     const closeSnackbar = (...args) => dispatch(closeSnackbarAction(...args))
 
+    useEffect(() => {
+        if (!queryLabOn) setQueryLabMode('canvas')
+    }, [queryLabOn])
+
     // ==============================|| ReactFlow ||============================== //
 
     const [nodes, setNodes, onNodesChange] = useNodesState()
@@ -251,6 +259,12 @@ const Canvas = () => {
     const reactFlowWrapper = useRef(null)
 
     const [lastUpdatedDateTime, setLasUpdatedDateTime] = useState('')
+
+    useEffect(() => {
+        if (!canvas.chatflow?.id || !canvas.chatflow?.updatedDate) return
+        if (chatflowId && canvas.chatflow.id !== chatflowId) return
+        setLasUpdatedDateTime((current) => reconcileLiveUpdatedDate(current, canvas.chatflow.updatedDate))
+    }, [canvas.chatflow?.id, canvas.chatflow?.updatedDate, chatflowId])
     // ==============================|| Chatflow API ||============================== //
 
     const getNodesApi = useApi(nodesApi.getAllNodes)
@@ -525,7 +539,7 @@ const Canvas = () => {
             {
                 id: flowId,
                 rev: saveRev,
-                body,
+                body: { ...body, expectedLiveUpdatedDate: baseUpdatedDate },
                 baseUpdatedDate,
                 beforeWrite,
                 onAck: (saved) => {
@@ -790,6 +804,7 @@ const Canvas = () => {
                         rev: saveRev,
                         flowData: plan.draft.flowData,
                         liveFlowData: chatflow.flowData,
+                        expectedLiveUpdatedDate: chatflow.updatedDate,
                         name: chatflowName,
                         overwriteDraftChanges: saveOptions?.overwriteDraftChanges === true,
                         onAck: (status, details) => {
@@ -1685,6 +1700,49 @@ const Canvas = () => {
                             <CanvasPanelContext.Provider value={panelContext}>
                                 <div className='reactflow-parent-wrapper'>
                                     <div className='reactflow-wrapper' ref={reactFlowWrapper} style={{ position: 'relative' }}>
+                                        {queryLabOn && (
+                                            <Box
+                                                sx={{
+                                                    position: 'absolute',
+                                                    top: 16,
+                                                    left: '50%',
+                                                    transform: 'translateX(-50%)',
+                                                    zIndex: 8,
+                                                    display: 'flex',
+                                                    gap: 1
+                                                }}
+                                            >
+                                                <Button
+                                                    size='small'
+                                                    variant={queryLabMode === 'canvas' ? 'contained' : 'outlined'}
+                                                    onClick={() => setQueryLabMode('canvas')}
+                                                >
+                                                    Canvas
+                                                </Button>
+                                                <Button
+                                                    size='small'
+                                                    variant={queryLabMode === 'lab' ? 'contained' : 'outlined'}
+                                                    onClick={() => setQueryLabMode('lab')}
+                                                >
+                                                    Query Lab (Beta)
+                                                </Button>
+                                            </Box>
+                                        )}
+                                        {queryLabOn && queryLabMode === 'lab' && chatflow && (
+                                            <QueryLabWorkbench
+                                                nodes={nodes}
+                                                edges={edges}
+                                                chatflow={chatflow}
+                                                settings={queryLabSettings(chatflow.chatbotConfig)}
+                                                draftStatus={draftStatus}
+                                                editorRevision={canvas.editRev}
+                                                onApply={(graph) => {
+                                                    setNodes(graph.nodes || [])
+                                                    setEdges(graph.edges || [])
+                                                    setDirty()
+                                                }}
+                                            />
+                                        )}
                                         <ReactFlow
                                             nodes={nodes}
                                             edges={edges}

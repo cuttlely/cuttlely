@@ -99,6 +99,7 @@ interface PreparedPin {
     prevTestedColumns: { name: string; type: string }[]
     credentialId: string
     postgresUrl: string
+    credentialVersion: string
     guard: {
         relations: string[]
         allowedFunctions: string
@@ -525,7 +526,7 @@ async function buildPreparedGroups(
         const targetPins = mode === 'all' ? pins : pins.filter((p) => isPinUntestedServer(p))
         if (!targetPins.length) continue
 
-        let conn: { postgresUrl: string; credentialId: string }
+        let conn: { postgresUrl: string; credentialId: string; credentialVersion: string }
         try {
             conn = await _bulkInternals.connectionFor(node, workspaceId, used)
         } catch (error) {
@@ -566,6 +567,7 @@ async function buildPreparedGroups(
                     prevTestedColumns,
                     credentialId: conn.credentialId,
                     postgresUrl: conn.postgresUrl,
+                    credentialVersion: conn.credentialVersion,
                     guard,
                     bindingIdentity,
                     timeoutMs: Math.min(guard.limits.timeoutMs, timeoutCapMs())
@@ -853,6 +855,19 @@ async function executeGroup(
 
     const results: BulkPinResult[] = []
     for (const copy of group.copies) {
+        try {
+            await _bulkInternals.assertCredentialUnchanged(copy.node, job.workspaceId, copy.credentialVersion, used)
+        } catch (error) {
+            results.push({
+                nodeId: copy.nodeId,
+                pinId: copy.pinId,
+                pinName: copy.entry.name,
+                purpose: copy.entry.purpose,
+                outcome: 'failed',
+                error: sanitizeBulkError(error)
+            })
+            continue
+        }
         const inputs = (copy.node?.data?.inputs || {}) as Record<string, unknown>
         const saved = _bulkInternals.savedPins(inputs).find((p) => p && p.id === copy.entry.id)
         const version = saved

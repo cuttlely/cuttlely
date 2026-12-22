@@ -45,6 +45,7 @@ import { datasetStartRefusal } from '../flow-check/kinds'
 import { importVerifyPublishBlock } from '../import-verify'
 import { casesFromDataset, currentTestSetHash, loadEvaluators } from '../flow-check/score'
 import { assertHarnessDraftLimits } from './harnessLimits'
+import { assertQueryLabCredentialVersions, assertQueryLabGraphTransition } from '../query-lab/graphAdmission'
 
 export { redactDraftStatus } from './gate'
 export { DraftChangedError } from './draftChanged'
@@ -176,6 +177,7 @@ export interface DraftFlow {
     flowData: string
     workspaceId: string
     name?: string
+    updatedDate?: Date | string
 }
 
 export interface DraftInfo {
@@ -470,6 +472,9 @@ export interface SaveDraftContext {
     // The draft hash the canvas loaded. Null means it loaded with no draft. Leave it out when the caller
     // does not track the draft (an older client, an import, or an API save).
     expectedDraftHash?: unknown
+    // Managed Query Lab drafts also compare the Live row the editor loaded. This
+    // closes the no-draft window after another tab publishes and clears a draft.
+    expectedLiveUpdatedDate?: unknown
     // Only literal true replaces a draft someone else saved after this canvas opened.
     overwriteDraftChanges?: unknown
     // Verification checkpoints conflict when the stored draft is not the hash they last wrote,
@@ -498,6 +503,19 @@ function savedAtIso(value: Date | string | null): string | null {
     return date.toISOString()
 }
 
+function assertManagedLiveRevisionToken(expected: unknown): asserts expected is string {
+    if (typeof expected !== 'string' || !expected || Number.isNaN(new Date(expected).getTime())) {
+        throw new AppError(StatusCodes.BAD_REQUEST, 'expectedLiveUpdatedDate is required for a managed Query Lab draft.')
+    }
+}
+
+export function assertManagedLiveRevision(current: Date | string, expected: unknown): void {
+    assertManagedLiveRevisionToken(expected)
+    if (new Date(current).toISOString() !== new Date(expected).toISOString()) {
+        throw new AppError(StatusCodes.CONFLICT, 'Live changed after this managed Query Lab editor loaded. Reload and try again.')
+    }
+}
+
 // Whether this save would replace a draft the caller has not seen.
 // No conflict when the caller sends overwriteDraftChanges true, sends no expected hash, there is no
 // stored draft, the stored draft is the one they loaded, or they saved it themselves. Null and undefined
@@ -513,14 +531,17 @@ export function draftChangedBy(
     if (expectedDraftHash !== undefined && expectedDraftHash !== null && typeof expectedDraftHash !== 'string') {
         throw new AppError(StatusCodes.BAD_REQUEST, 'expectedDraftHash must be a string or null.')
     }
-    if (overwriteDraftChanges === true) return null
+    if (strictDraftHash && expectedDraftHash === undefined) {
+        throw new AppError(StatusCodes.CONFLICT, 'A managed Query Lab draft needs the draft version that was loaded.')
+    }
+    if (!strictDraftHash && overwriteDraftChanges === true) return null
     if (expectedDraftHash === undefined) return null
-    if (!state?.draftFlowData) return null
-    if (canvasHash(state.draftFlowData) === expectedDraftHash) return null
-    const storedBy = state.draftUpdatedBy ?? null
+    const currentHash = state?.draftFlowData ? canvasHash(state.draftFlowData) : null
+    if (currentHash === expectedDraftHash) return null
+    const storedBy = state?.draftUpdatedBy ?? null
     const caller = userId ?? null
     if (!strictDraftHash && storedBy === caller) return null
-    return { savedById: storedBy, savedAt: state.draftUpdatedDate ?? null }
+    return { savedById: storedBy, savedAt: state?.draftUpdatedDate ?? null }
 }
 
 // What Publish knows about the draft the caller saw. The same fields and rules as a save.
@@ -554,11 +575,29 @@ export async function saveDraft(flow: DraftFlow, flowData: unknown, context: Sav
     const seen = await getState(flow.id)
     refuse(flow, seen)
     let canvas = checkCanvas(flowData)
+    const hasManagedQueryLab = (value: string) => {
+        try {
+            return JSON.parse(value).nodes.some(
+                (node: any) => node?.data?.queryLab?.version === 1 || node?.data?.queryLabManaged?.version === 1
+            )
+        } catch {
+            return false
+        }
+    }
+    const managedSave = flow.type === 'HARNESS' && (hasManagedQueryLab(seen?.draftFlowData ?? flow.flowData) || hasManagedQueryLab(canvas))
+    const saveContext = managedSave ? { ...context, strictDraftHash: true, overwriteDraftChanges: false } : context
+    if (managedSave) assertManagedLiveRevisionToken(saveContext.expectedLiveUpdatedDate)
     assertHarnessReferencesWellFormed(canvas)
     assertCallerMayUseHarnesses(context.caller, referencedHarnessNames(canvas))
-    if (flow.type === 'HARNESS') await assertHarnessDraftLimits(flow.name || '', canvas)
+    if (flow.type === 'HARNESS') {
+        assertQueryLabGraphTransition(seen?.draftFlowData ?? flow.flowData, canvas, {
+            allowUnverifiedInherit: true
+        })
+        await assertQueryLabCredentialVersions(canvas, flow.workspaceId)
+        await assertHarnessDraftLimits(flow.name || '', canvas)
+    }
     // Before any uploaded file is stored. The check inside the lock is the one that decides.
-    await throwIfDraftChanged(seen, context)
+    await throwIfDraftChanged(seen, saveContext)
     if (containsBase64File({ flowData: canvas } as any)) {
         const app = getRunningExpressApp()
         canvas = await updateFlowDataWithFilePaths(
@@ -578,13 +617,20 @@ export async function saveDraft(flow: DraftFlow, flowData: unknown, context: Sav
         if (!chat || (chat.type || 'CHATFLOW') !== (flow.type || 'CHATFLOW')) {
             throw new AppError(StatusCodes.CONFLICT, TYPE_CHANGED)
         }
+        if (managedSave) assertManagedLiveRevision(chat.updatedDate, saveContext.expectedLiveUpdatedDate)
         const stateRepo = manager.getRepository(FlowVersionState)
         const state = await stateRepo.findOneBy({ chatflowId: flow.id })
         // The chatflow row lock, or the SQLite per-flow queue, makes this read the one to compare.
         // Checked before a canvas equal to Live can clear the draft.
-        await throwIfDraftChanged(state, context)
+        await throwIfDraftChanged(state, saveContext)
+        if (flow.type === 'HARNESS') {
+            assertQueryLabGraphTransition(state?.draftFlowData ?? chat.flowData ?? flow.flowData, canvas, {
+                allowUnverifiedInherit: true
+            })
+            await assertQueryLabCredentialVersions(canvas, flow.workspaceId)
+        }
         if (draftWriteHooks.afterStateRead) await draftWriteHooks.afterStateRead()
-        const clearing = sameCanvas(canvas, flow.flowData)
+        const clearing = sameCanvas(canvas, chat.flowData ?? flow.flowData)
         const draftPatch = clearing
             ? { ...NO_DRAFT }
             : {

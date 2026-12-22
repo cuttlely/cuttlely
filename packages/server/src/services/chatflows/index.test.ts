@@ -1659,7 +1659,10 @@ describe('harnesses a saved canvas names', () => {
             edges: []
         })
         const liveFlowData = makePlainFlowData()
-        const saved = makeChatflow({ type: EnumChatflowType.HARNESS, name: 'create-draft', flowData: liveFlowData })
+        const saved = {
+            ...makeChatflow({ type: EnumChatflowType.HARNESS, name: 'create-draft', flowData: liveFlowData }),
+            updatedDate: new Date('2026-12-22T04:00:00.000Z')
+        }
         mockRepo.save.mockResolvedValue(saved)
         const enabled = jest.spyOn(flowDraftsService, 'isDraftsEnabled').mockReturnValue(true)
         const saveDraft = jest.spyOn(flowDraftsService, 'saveDraft').mockResolvedValue({} as any)
@@ -1678,7 +1681,9 @@ describe('harnesses a saved canvas names', () => {
                 userId: 'user-1',
                 orgId: 'org-1',
                 subscriptionId: 'sub-1',
-                caller: { via: 'session' }
+                caller: { via: 'session' },
+                expectedDraftHash: null,
+                expectedLiveUpdatedDate: '2026-12-22T04:00:00.000Z'
             })
         } finally {
             saveDraft.mockRestore()

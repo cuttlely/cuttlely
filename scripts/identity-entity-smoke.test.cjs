@@ -468,6 +468,7 @@ describe('identity postgres schema', () => {
                     'AccessKeys1801300000000',
                     'AddImportVerify1801400000000',
                     'HarnessRequestWindows1801500000000',
+                    'QueryLabLease1801500000001',
                     'AddDashDatasetVersion1801600000000',
                     'AddServerTrafficHour1801700000000',
                     'AddDashUpload1801800000000',

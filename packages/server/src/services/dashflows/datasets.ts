@@ -16,7 +16,7 @@ async function repository() {
 
 // Only persisted inputs from a published, explicitly granted node may supply the connection and SQL guard.
 function bindings(record: any) {
-    const result = new Map<string, { binding: any; relations: string[]; guardHash: string }>()
+    const result = new Map<string, { binding: any; relations: string[]; guardHash: string; denyAll: boolean }>()
     for (const specialist of record?.specialists || []) {
         for (const binding of [...(specialist.modules || []), ...(specialist.mcpServers || [])]) {
             const inputs = binding.inputs || {}
@@ -24,7 +24,7 @@ function bindings(record: any) {
                 continue
             const guard = nodeGuard().nodeGuardSettings(inputs)
             if (
-                !guard.relations.length ||
+                (!guard.denyAll && !guard.relations.length) ||
                 Object.keys(binding.upstream || {}).length ||
                 (binding.nodeData?.credential && binding.nodeData.credential !== binding.credential)
             )
@@ -32,7 +32,7 @@ function bindings(record: any) {
             const guardHash = createHash('sha256')
                 .update(JSON.stringify([binding.credential, guard]))
                 .digest('hex')
-            result.set(binding.nodeId, { binding, relations: guard.relations, guardHash })
+            result.set(binding.nodeId, { binding, relations: guard.relations, guardHash, denyAll: guard.denyAll === true })
         }
     }
     return result
@@ -92,6 +92,7 @@ export async function datasetEditor(record: any, workspaceId: string) {
 export async function datasetSchema(record: any, workspaceId: string, nodeId: string, relation: string) {
     scope(record, workspaceId)
     const source = bindings(record).get(nodeId)
+    if (source?.denyAll) throw new AppError(422, 'No relations are selected for this specialist.')
     if (!source || !source.relations.includes(relation)) throw new AppError(403, 'Choose a table from an approved connection.')
     return describeDatasetRelation(
         workspaceId,
@@ -139,6 +140,7 @@ export async function testDataset(record: any, workspaceId: string, user: Reques
     assertExactKeys(body, new Set(['title', 'nodeId', 'sql', 'params', 'sampleValues', 'datasetId', 'baseVersion', 'metadata']))
     if (Array.isArray(body.params) && body.params.some((p: any) => p?.secure)) throw new AppError(422, 'Use non-secret dataset parameters.')
     const target = bindings(record).get(body.nodeId)
+    if (target?.denyAll) throw new AppError(422, 'No relations are selected for this specialist.')
     if (!target) throw new AppError(403, 'Choose an approved dataset connection.')
     const title = typeof body.title === 'string' && body.title.trim()
     if (!title || title.length > 160) throw new AppError(400, 'Enter a dataset title of up to 160 characters.')

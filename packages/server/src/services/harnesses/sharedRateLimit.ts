@@ -6,7 +6,9 @@ import type { DataSource } from 'typeorm'
  * The primary key orders older windows first, including callers who never return.
  * Expired rows are collected in small batches without waiting for other cleaners.
  */
-export async function claimHarnessRequest(data: DataSource, kind: 'read' | 'start' | 'schedule', caller: string, limit: number) {
+export type SharedRateKind = 'read' | 'start' | 'schedule' | 'ql_conf' | 'ql_cat' | 'ql_ref' | 'ql_model' | 'ql_sync'
+
+export async function claimHarnessRequest(data: DataSource, kind: SharedRateKind, caller: string, limit: number) {
     if (data.options.type !== 'postgres') throw new Error('Shared harness request limits require PostgreSQL.')
     const digest = createHash('sha256').update(caller).digest()
     const [row] = await data.query(

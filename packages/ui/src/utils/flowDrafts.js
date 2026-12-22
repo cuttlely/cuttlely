@@ -250,6 +250,9 @@ export const publishBody = (stale, replaceLiveChanges, draft = {}) => {
         const hash = draft.expectedDraftHash
         if (typeof hash === 'string' || hash === null) body.expectedDraftHash = hash
     }
+    if (typeof draft?.expectedLiveUpdatedDate === 'string' && draft.expectedLiveUpdatedDate) {
+        body.expectedLiveUpdatedDate = draft.expectedLiveUpdatedDate
+    }
     if (draft && draft.overwriteDraftChanges === true) body.overwriteDraftChanges = true
     return body
 }

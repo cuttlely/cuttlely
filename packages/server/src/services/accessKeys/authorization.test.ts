@@ -503,6 +503,18 @@ it('rejects unclassified APIs, workspace lists and scoped-key management; regist
         ).status
     ).toBe(403)
 })
+it('refuses Query Lab access keys before route admission', async () => {
+    mockKeys.set('fixture-token', key({ scopes: ['api:read', 'api:write'] }))
+    const incoming = Object.assign(req(), {
+        method: 'POST',
+        path: `/query-lab/${FLOW}/catalog`,
+        originalUrl: `/api/v1/query-lab/${FLOW}/catalog`
+    })
+    const error = await new Promise<any>((resolve) => accessKeyRouteGuard(incoming, {} as express.Response, resolve))
+    expect(error.statusCode).toBe(403)
+    expect(error.message).toBe('Sign in to use Query Lab.')
+    expect(mockConsume).not.toHaveBeenCalled()
+})
 it('scoped list refusals retain 403 and explain the signed-in or resource-specific recovery path', async () => {
     mockKeys.set('fixture-token', key({ scopes: ['predict'] }))
     const incoming = Object.assign(req(), { method: 'GET', path: '/chatflows', originalUrl: '/api/v1/chatflows' })
