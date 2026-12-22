@@ -8,6 +8,7 @@ import {
     selectedRelationsFor,
     stageQueryLabBinding,
     stageQueryLabBindings,
+    mergeStagedRelationRefs,
     stageSuggestedRelations,
     toggleRelation,
     unavailableSelections
@@ -355,4 +356,20 @@ it('stages suggested relations into local selection without removing existing ch
     const staged = stageSuggestedRelations(initial, ['public.orders', 'public.existing', ''])
     expect([...initial]).toEqual(['public.existing'])
     expect([...staged]).toEqual(['public.existing', 'public.orders'])
+})
+
+test('mergeStagedRelationRefs preserves off-page staged relations across successive suggestion responses until fingerprint changes', () => {
+    const relA = { name: '"public"."archive_orders"', schema: 'public', relation: 'archive_orders', kind: 'table' }
+    const relB = { name: '"public"."archive_invoices"', schema: 'public', relation: 'archive_invoices', kind: 'table' }
+
+    let stagedRefs = { fingerprint: null, byName: {} }
+    stagedRefs = mergeStagedRelationRefs(stagedRefs, 'fp-1', [{ relation: relA }], [relA.name])
+    stagedRefs = mergeStagedRelationRefs(stagedRefs, 'fp-1', [{ relation: relB }], [relB.name])
+
+    expect(stagedRefs.byName[relA.name]).toEqual(relA)
+    expect(stagedRefs.byName[relB.name]).toEqual(relB)
+
+    const afterRefresh = mergeStagedRelationRefs(stagedRefs, 'fp-2', [{ relation: relB }], [relB.name])
+    expect(afterRefresh.byName[relA.name]).toBeUndefined()
+    expect(afterRefresh.byName[relB.name]).toEqual(relB)
 })

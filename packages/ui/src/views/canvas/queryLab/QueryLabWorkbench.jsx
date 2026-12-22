@@ -23,6 +23,7 @@ import {
     resolvePreviewCatalogs,
     selectedRelationsFor,
     stageQueryLabBindings,
+    mergeStagedRelationRefs,
     stageSuggestedRelations,
     toggleRelation,
     unavailableSelections
@@ -51,6 +52,7 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
     const [catalogsByNode, setCatalogsByNode] = useState({})
     const [question, setQuestion] = useState('')
     const [suggestions, setSuggestions] = useState(null)
+    const [stagedSuggestedRefs, setStagedSuggestedRefs] = useState({ fingerprint: null, byName: {} })
     const [suggestCooldownSeconds, setSuggestCooldownSeconds] = useState(0)
     const suggestAbortRef = useRef(null)
     const mountedRef = useRef(true)
@@ -109,6 +111,7 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
         setPreview(null)
         setStaged(null)
         setSuggestions(null)
+        setStagedSuggestedRefs({ fingerprint: null, byName: {} })
         setError('')
         setAdditionalOwnerIds(new Set())
         setSelected(selectedRelationsFor(specialist, connection))
@@ -123,6 +126,11 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
         suggestAbortRef.current = null
         setBusy((current) => (current === 'suggest' ? '' : current))
         setSuggestions(null)
+        setStagedSuggestedRefs((current) =>
+            current.fingerprint === (catalog?.catalogFingerprint || null)
+                ? current
+                : { fingerprint: catalog?.catalogFingerprint || null, byName: {} }
+        )
     }, [catalog?.catalogId, catalog?.catalogFingerprint, settings?.revision, editorRevision])
 
     const graphBase = () => ({
@@ -180,11 +188,16 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
         const values = new Map(relations.map((relation) => [relation.name, relation]))
         const binding = specialist?.data?.queryLab?.bindings?.find((item) => item?.postgresNodeId === nodeId)
         for (const relation of binding?.relations || []) if (!values.has(relation.name)) values.set(relation.name, relation)
+        if (stagedSuggestedRefs?.fingerprint && stagedSuggestedRefs.fingerprint === catalog?.catalogFingerprint) {
+            for (const relation of Object.values(stagedSuggestedRefs.byName || {})) {
+                if (relation?.name && !values.has(relation.name)) values.set(relation.name, relation)
+            }
+        }
         for (const item of suggestions?.suggestions || []) {
             if (item?.relation?.name && !values.has(item.relation.name)) values.set(item.relation.name, item.relation)
         }
         return values
-    }, [relations, specialist, nodeId, suggestions])
+    }, [relations, specialist, nodeId, suggestions, stagedSuggestedRefs, catalog?.catalogFingerprint])
 
     const visible = relations.filter(
         (relation) => kinds.has(relation.kind) && (!filter.trim() || relation.name.toLowerCase().includes(filter.trim().toLowerCase()))
@@ -299,6 +312,9 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
             setSuggestions(null)
             return
         }
+        setStagedSuggestedRefs((current) =>
+            mergeStagedRelationRefs(current, catalog?.catalogFingerprint || null, suggestions?.suggestions || [], relationNames)
+        )
         setSelected((current) => stageSuggestedRelations(current, relationNames))
         setPreview(null)
         setStaged(null)

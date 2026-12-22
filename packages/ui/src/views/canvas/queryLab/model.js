@@ -298,3 +298,18 @@ export const resolvePreviewCatalogs = async ({ graph, currentByNode = {}, fetchC
         catalogs: needed.map((id) => ({ nodeId: id, catalogId: nextByNode[id].catalogId }))
     }
 }
+
+export function mergeStagedRelationRefs(current, catalogFingerprint, suggestionItems, relationNames) {
+    const base =
+        current && current.fingerprint === catalogFingerprint && current.byName && typeof current.byName === 'object'
+            ? { ...current.byName }
+            : {}
+    const wanted = new Set(Array.isArray(relationNames) ? relationNames : [])
+    for (const item of Array.isArray(suggestionItems) ? suggestionItems : []) {
+        const rel = item?.relation
+        if (rel?.name && wanted.has(rel.name)) {
+            base[rel.name] = rel
+        }
+    }
+    return { fingerprint: catalogFingerprint || null, byName: base }
+}
