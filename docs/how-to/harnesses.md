@@ -496,3 +496,7 @@ In Cuttlely 2.0.0 and later, Chromata runs inside the application and workers. E
 ## Bulk-testing pinned queries from Harness configuration
 
 From any harness canvas, open **Settings → Test pinned queries** or **Settings → Configuration → Pinned queries** to test every PostgreSQL MCP node's pinned queries in one run. The runner deduplicates identical queries across specialists, discovers sample values read-only when possible, applies verified stamps to your live canvas nodes as they complete, and reminds you to save the harness once finished.
+
+## Related
+
+-   [Query Lab (Beta)](./query-lab.md) — opt-in Harness Studio workbench for mapping PostgreSQL tables, views, and materialized views to specialists.

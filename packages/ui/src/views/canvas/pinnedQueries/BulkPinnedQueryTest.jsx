@@ -13,9 +13,37 @@ const POLL_RETRY_MAX_MS = 10000
 // Persists running bulk job metadata across dialog close/reopen and page reloads so progress & snapshots recover.
 const activeJobsByFlow = new Map()
 const STORAGE_PREFIX = 'cuttlely:bulk-pin-job:'
+const bulkJobListeners = new Set()
+
+function notifyBulkJobListeners(flowId) {
+    for (const listener of bulkJobListeners) {
+        try {
+            listener(flowId, activeJobsByFlow.has(flowId))
+        } catch {
+            // Ignore listener errors.
+        }
+    }
+}
+
+export function hasActiveBulkJob(flowId) {
+    return Boolean(flowId && loadTrackedJob(flowId))
+}
+
+export function subscribeActiveBulkJob(flowId, listener) {
+    if (!flowId || typeof listener !== 'function') return () => {}
+    const wrapped = (changedFlowId, running) => {
+        if (changedFlowId === flowId) listener(running)
+    }
+    bulkJobListeners.add(wrapped)
+    listener(hasActiveBulkJob(flowId))
+    return () => {
+        bulkJobListeners.delete(wrapped)
+    }
+}
 
 function saveTrackedJob(flowId, tracked) {
     activeJobsByFlow.set(flowId, tracked)
+    notifyBulkJobListeners(flowId)
     try {
         if (typeof window !== 'undefined' && window.sessionStorage) {
             window.sessionStorage.setItem(
@@ -60,6 +88,7 @@ function loadTrackedJob(flowId) {
 
 function clearTrackedJob(flowId) {
     activeJobsByFlow.delete(flowId)
+    notifyBulkJobListeners(flowId)
     try {
         if (typeof window !== 'undefined' && window.sessionStorage) {
             window.sessionStorage.removeItem(STORAGE_PREFIX + flowId)

@@ -1933,6 +1933,8 @@ packages/ui/src/views/canvas/canvasSavePermission.test.js
 packages/ui/src/views/canvas/cardActions.test.js
 packages/ui/src/views/canvas/index.css
 packages/ui/src/views/canvas/index.jsx
+packages/ui/src/views/canvas/index.jsx
+packages/ui/src/views/canvas/index.jsx
 packages/ui/src/views/canvas/pinnedQueries/BulkPinnedQueryTest.jsx
 packages/ui/src/views/canvas/pinnedQueries/PinnedQueriesBlock.jsx
 packages/ui/src/views/canvas/pinnedQueries/PinnedQueriesBlock.test.js

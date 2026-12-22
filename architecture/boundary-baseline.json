@@ -3295,6 +3295,11 @@
             "reason": "Publish reconciliation reads the current Live flow after an ambiguous write."
         },
         {
+            "from": "packages/ui/src/views/canvas/queryLab/model.test.js",
+            "to": "packages/ui/src/utils/genericHelper.js",
+            "reason": "Query Lab model test verifies sanitized export helper strips Query Lab settings"
+        },
+        {
             "from": "packages/ui/src/views/canvas/savedFlowLoad.test.js",
             "to": "packages/ui/src/hooks/useApi.jsx",
             "reason": "saved-flow load test drives useApi currentOnly with the canvas load guard"

@@ -40,7 +40,9 @@ const CanvasNode = ({ data }) => {
     const theme = useTheme()
     const canvas = useSelector((state) => state.canvas)
     const customization = useSelector((state) => state.customization)
-    const { panelNodeId, compact } = useContext(CanvasPanelContext)
+    const { panelNodeId, compact, pendingDetachNodeIds = [] } = useContext(CanvasPanelContext)
+    const queryLabScopeLocked =
+        data?.name === 'postgreSQLMCP' && (data?.queryLabManaged?.version === 1 || pendingDetachNodeIds.includes(data.id))
     const edges = useEdges()
     const inPanel = panelNodeId === data.id
 
@@ -61,7 +63,8 @@ const CanvasNode = ({ data }) => {
             data,
             inputParams: data.inputParams.filter((inputParam) => !inputParam.hidden).filter((param) => param.additionalParams),
             confirmButtonName: 'Save',
-            cancelButtonName: 'Cancel'
+            cancelButtonName: 'Cancel',
+            ...(queryLabScopeLocked ? { lockedInputNames: ['analystRelations', 'analystDenyAll'] } : {})
         }
         setDialogProps(dialogProps)
         setShowDialog(true)
@@ -198,6 +201,10 @@ const CanvasNode = ({ data }) => {
                                                     key={index}
                                                     inputParam={inputParam}
                                                     data={data}
+                                                    disabled={
+                                                        queryLabScopeLocked &&
+                                                        (inputParam.name === 'analystRelations' || inputParam.name === 'analystDenyAll')
+                                                    }
                                                     onHideNodeInfoDialog={(status) => {
                                                         if (status) {
                                                             setIsForceCloseNodeInfo(true)

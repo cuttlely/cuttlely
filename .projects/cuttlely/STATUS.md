@@ -4,7 +4,7 @@ Query Lab (Experimental Beta) now wires the bounded LLM table-suggestion service
 
 ## Query Lab backend foundation
 
-Query Lab (Experimental Beta) now has opt-in harness settings under Advanced, registered chat-model and credential selection, signed-in authoring routes, bounded read-only PostgreSQL metadata, a manual catalog and specialist-mapping workbench, specialist scope planning, empty-scope runtime protection and portable inherited mapping intent. Turning it off does not require the saved model credential, clearing model settings is separate, managed draft saves compare both Draft and Live state, and adopting an unchanged manual scope preserves tested saved-query pins. The suggestion service and the expanded Studio experience remain later stages; release, deployment and live acceptance are separate.
+Query Lab (Experimental Beta) now has opt-in harness settings under Advanced, registered chat-model and credential selection, signed-in authoring routes, bounded read-only PostgreSQL metadata, a manual catalog and specialist-mapping workbench, specialist scope planning, empty-scope runtime protection and portable inherited mapping intent. Turning it off does not require the saved model credential, clearing model settings is separate, managed draft saves compare both Draft and Live state, and adopting an unchanged manual scope preserves tested saved-query pins. The suggestion service and expanded Studio workbench experience are now wired; release, deployment and live acceptance remain separate.
 
 ## Dashflow Saved Queries palette polish
 

@@ -204,3 +204,7 @@ To verify pinned queries across every PostgreSQL MCP node in a harness without o
 3. Select **Test pinned queries** to start. Progress updates live and you can close the dialog without cancelling the run; reopening the section reattaches to the active job.
 4. Passed pins are applied to the live canvas nodes incrementally as results arrive (pins edited or removed while testing are skipped so unsaved edits are never overwritten). Save the harness to persist the verified stamps.
 5. Pins that require manual or secure sample inputs or that fail execution are listed with an **Open pin** button that jumps directly to the node and pin editor.
+
+## Related
+
+-   [Query Lab (Beta)](./query-lab.md) — manage per-specialist PostgreSQL table and view scopes in Harness Studio before testing pinned queries.

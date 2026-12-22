@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useCallback, useContext } from 'react'
+import { useEffect, useMemo, useRef, useState, useCallback, useContext, lazy, Suspense } from 'react'
 import ReactFlow, { addEdge, Controls, Background, ReactFlowProvider, useNodesState, useEdgesState } from 'reactflow'
 import 'reactflow/dist/style.css'
 
@@ -24,7 +24,11 @@ import ButtonEdge from './ButtonEdge'
 import StickyNote from './StickyNote'
 import TidyLayoutButton from './TidyLayoutButton'
 import CanvasHeader from './CanvasHeader'
+import { detachManagedPostgresNode, parseQueryLabSettings, queryLabVisible } from './queryLab/model'
 import { requestOpenPin } from './pinnedQueries/openPinBus'
+import { subscribeActiveBulkJob } from './pinnedQueries/BulkPinnedQueryTest'
+
+const QueryLabWorkbench = lazy(() => import('./queryLab/QueryLabWorkbench'))
 import CanvasLoadGuard, { canvasLoadBlocked, canvasLoadRetryRequest, createdFlowRouteAction, flowLoadAction } from './CanvasLoadGuard'
 import AddNodes from './AddNodes'
 import NodeSidePanel from './NodeSidePanel'
@@ -46,8 +50,7 @@ import { rebindImportedFlow } from '@/utils/credentialRebind'
 import BuildLandingDialog from '@/ui-component/dialog/BuildLandingDialog'
 import etlApi from '@/api/etl'
 import flowDraftsApi from '@/api/flowDrafts'
-import { queryLabSettings, queryLabVisible, reconcileLiveUpdatedDate } from '@/utils/queryLab'
-import QueryLabWorkbench from './queryLab/QueryLabWorkbench'
+import { reconcileLiveUpdatedDate } from '@/utils/queryLab'
 
 // Hooks
 import useApi from '@/hooks/useApi'
@@ -164,8 +167,35 @@ const Canvas = () => {
     canvasRef.current = canvas
     const [canvasDataStore, setCanvasDataStore] = useState(canvas)
     const [chatflow, setChatflow] = useState(null)
-    const [queryLabMode, setQueryLabMode] = useState('canvas')
-    const queryLabOn = queryLabVisible(chatflow?.type, queryLabSettings(chatflow?.chatbotConfig))
+    const queryLabSettings = useMemo(() => parseQueryLabSettings(chatflow?.chatbotConfig), [chatflow?.chatbotConfig])
+    const isQueryLabVisible = useMemo(
+        () => queryLabVisible(isHarnessCanvas ? 'HARNESS' : chatflow?.type, queryLabSettings),
+        [isHarnessCanvas, chatflow?.type, queryLabSettings]
+    )
+    const [studioMode, setStudioMode] = useState('canvas')
+    const [queryLabFocusNodeId, setQueryLabFocusNodeId] = useState(null)
+    const [queryLabFocusRequest, setQueryLabFocusRequest] = useState(0)
+    const [pendingDetachNodeIds, setPendingDetachNodeIds] = useState([])
+    const wasCanvasDirtyRef = useRef(false)
+    useEffect(() => {
+        const dirtyNow = Boolean(canvasDataStore.isDirty)
+        if (wasCanvasDirtyRef.current && !dirtyNow) setPendingDetachNodeIds((current) => (current.length ? [] : current))
+        wasCanvasDirtyRef.current = dirtyNow
+    }, [canvasDataStore.isDirty])
+    const [pinJobRunning, setPinJobRunning] = useState(false)
+    useEffect(() => {
+        if (!isQueryLabVisible && studioMode !== 'canvas') {
+            setStudioMode('canvas')
+        }
+    }, [isQueryLabVisible, studioMode])
+    useEffect(() => {
+        const activeFlowId = chatflow?.id || chatflowId
+        if (!activeFlowId) {
+            setPinJobRunning(false)
+            return undefined
+        }
+        return subscribeActiveBulkJob(activeFlowId, setPinJobRunning)
+    }, [chatflow?.id, chatflowId])
     const [draftStatus, setDraftStatusState] = useState(null)
     const [draftStatusLoad, setDraftStatusLoad] = useState({ flowId: null, known: false, loading: false, error: null })
     const [draftStatusRetry, setDraftStatusRetry] = useState(0)
@@ -216,10 +246,6 @@ const Canvas = () => {
     useNotifier()
     const enqueueSnackbar = (...args) => dispatch(enqueueSnackbarAction(...args))
     const closeSnackbar = (...args) => dispatch(closeSnackbarAction(...args))
-
-    useEffect(() => {
-        if (!queryLabOn) setQueryLabMode('canvas')
-    }, [queryLabOn])
 
     // ==============================|| ReactFlow ||============================== //
 
@@ -1595,8 +1621,8 @@ const Canvas = () => {
         if (newId && panelOpenRef.current) setPanelNodeId(newId)
     }, [])
     const panelContext = useMemo(
-        () => ({ panelNodeId: openPanelNodeId, compact: sidePanelOn, onDuplicated }),
-        [openPanelNodeId, sidePanelOn, onDuplicated]
+        () => ({ panelNodeId: openPanelNodeId, compact: sidePanelOn, onDuplicated, pendingDetachNodeIds }),
+        [openPanelNodeId, sidePanelOn, onDuplicated, pendingDetachNodeIds]
     )
     // A deleted card must not leave its id open. The next card of that type reuses the id.
     useEffect(() => {
@@ -1662,6 +1688,9 @@ const Canvas = () => {
                                 isAgentCanvas={isAgentCanvas}
                                 onOpenPin={handleOpenPin}
                                 isHarnessCanvas={isHarnessCanvas}
+                                studioMode={studioMode}
+                                onStudioModeChange={setStudioMode}
+                                queryLabVisible={isQueryLabVisible}
                                 isEtlCanvas={isEtlCanvas}
                                 draftStatus={draftStatus}
                                 onDraftStatus={setDraftStatus}
@@ -1698,51 +1727,44 @@ const Canvas = () => {
                     <Box sx={{ pt: { xs: '120px', md: '70px' }, height: 'calc(100dvh - var(--studio-header-height, 0px))', width: '100%' }}>
                         <ReactFlowProvider>
                             <CanvasPanelContext.Provider value={panelContext}>
-                                <div className='reactflow-parent-wrapper'>
-                                    <div className='reactflow-wrapper' ref={reactFlowWrapper} style={{ position: 'relative' }}>
-                                        {queryLabOn && (
-                                            <Box
-                                                sx={{
-                                                    position: 'absolute',
-                                                    top: 16,
-                                                    left: '50%',
-                                                    transform: 'translateX(-50%)',
-                                                    zIndex: 8,
-                                                    display: 'flex',
-                                                    gap: 1
-                                                }}
-                                            >
-                                                <Button
-                                                    size='small'
-                                                    variant={queryLabMode === 'canvas' ? 'contained' : 'outlined'}
-                                                    onClick={() => setQueryLabMode('canvas')}
-                                                >
-                                                    Canvas
-                                                </Button>
-                                                <Button
-                                                    size='small'
-                                                    variant={queryLabMode === 'lab' ? 'contained' : 'outlined'}
-                                                    onClick={() => setQueryLabMode('lab')}
-                                                >
-                                                    Query Lab (Beta)
-                                                </Button>
-                                            </Box>
-                                        )}
-                                        {queryLabOn && queryLabMode === 'lab' && chatflow && (
+                                {isQueryLabVisible && (
+                                    <Suspense fallback={<Box sx={{ p: 3 }}>Loading Query Lab…</Box>}>
+                                        <Box
+                                            sx={{ display: studioMode === 'queryLab' ? 'contents' : 'none' }}
+                                            aria-hidden={studioMode !== 'queryLab'}
+                                        >
                                             <QueryLabWorkbench
+                                                chatflow={chatflow}
+                                                queryLabSettings={queryLabSettings}
                                                 nodes={nodes}
                                                 edges={edges}
-                                                chatflow={chatflow}
-                                                settings={queryLabSettings(chatflow.chatbotConfig)}
                                                 draftStatus={draftStatus}
+                                                isDirty={Boolean(canvasDataStore.isDirty)}
+                                                saveBusy={draftSave.busy}
+                                                pinJobRunning={pinJobRunning}
                                                 editorRevision={canvas.editRev}
-                                                onApply={(graph) => {
-                                                    setNodes(graph.nodes || [])
-                                                    setEdges(graph.edges || [])
+                                                initialFocusNodeId={queryLabFocusNodeId}
+                                                focusRequestId={queryLabFocusRequest}
+                                                visible={studioMode === 'queryLab'}
+                                                onApplyGraphUpdate={({ nodes: nextNodes, edges: nextEdges }) => {
+                                                    setNodes(nextNodes)
+                                                    setEdges(nextEdges)
                                                     setDirty()
                                                 }}
+                                                onSaveHarness={() => handleSaveFlow(chatflow?.name || 'untitled-harness')}
+                                                onConnectCredential={(pgNodeId) => {
+                                                    setStudioMode('canvas')
+                                                    setPanelNodeId(pgNodeId)
+                                                }}
                                             />
-                                        )}
+                                        </Box>
+                                    </Suspense>
+                                )}
+                                <div
+                                    className='reactflow-parent-wrapper'
+                                    style={isQueryLabVisible && studioMode === 'queryLab' ? { display: 'none' } : undefined}
+                                >
+                                    <div className='reactflow-wrapper' ref={reactFlowWrapper} style={{ position: 'relative' }}>
                                         <ReactFlow
                                             nodes={nodes}
                                             edges={edges}
@@ -1927,6 +1949,19 @@ const Canvas = () => {
                                                 if (created?.id) onDuplicated(created)
                                             }}
                                             onDelete={() => deleteNode(openPanelNode.id)}
+                                            onEditInQueryLab={(pgNodeId) => {
+                                                setQueryLabFocusNodeId(pgNodeId)
+                                                setQueryLabFocusRequest((current) => current + 1)
+                                                setStudioMode('queryLab')
+                                                setPanelNodeId(null)
+                                            }}
+                                            onDetachManagedScope={(pgNodeId) => {
+                                                setNodes((current) => detachManagedPostgresNode(current, pgNodeId))
+                                                setPendingDetachNodeIds((current) =>
+                                                    current.includes(pgNodeId) ? current : [...current, pgNodeId]
+                                                )
+                                                setDirty()
+                                            }}
                                         />
                                     )}
                                 </div>

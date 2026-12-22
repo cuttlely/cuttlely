@@ -388,3 +388,7 @@ For manual design, choose **Scatter plot** and bind two numeric axes, or **Pipel
 -   **Non-overlapping placement:** Clicking `+` on Saved queries tiles places each new card using its actual card dimensions in the next open slot without overlapping existing cards.
 -   **Same-title tiles:** When multiple saved queries share the same title, each tile displays a differentiator tag (specialist name, a distinguishing column, or a short hash) so you can tell them apart without hovering.
 -   **Switching from Stacked bars to Bar chart:** Additive measures (`COUNT`, `SUM`, or integer counts) automatically sum duplicate category labels into one bar per label; non-additive measures (`AVG`, `MEDIAN`, `MIN`, `MAX`) are not summed and show a hint to use Stacked bars when series values differ.
+
+## Related
+
+-   [Query Lab (Beta)](./query-lab.md) — map per-specialist PostgreSQL tables, views, and materialized views in Harness Studio before testing and publishing sources for Dashflows.

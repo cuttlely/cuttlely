@@ -6,5 +6,7 @@ export const CanvasPanelContext = createContext({
     panelNodeId: null,
     compact: false,
     // Called with the new card id after Duplicate. The canvas moves the open panel onto that copy.
-    onDuplicated: () => {}
+    onDuplicated: () => {},
+    // PostgreSQL nodes detached from a Query Lab scope whose detachment is not saved yet.
+    pendingDetachNodeIds: []
 })

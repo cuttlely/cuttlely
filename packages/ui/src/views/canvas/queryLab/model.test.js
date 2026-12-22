@@ -1,375 +1,264 @@
-import { reconcileLiveUpdatedDate } from '@/utils/queryLab'
+jest.mock('@/store/constant', () => ({ uiBaseURL: 'http://localhost', baseURL: 'http://localhost' }))
+import queryLabApi from '@/api/queryLab'
+import { generateExportFlowData } from '@/utils/genericHelper'
 import {
-    commitQueryLabPlan,
-    effectiveAnalystConnectionCount,
-    inheritCatalogNodeIds,
-    removeUnavailableSelections,
-    resolvePreviewCatalogs,
-    selectedRelationsFor,
-    stageQueryLabBinding,
-    stageQueryLabBindings,
-    mergeStagedRelationRefs,
-    stageSuggestedRelations,
-    toggleRelation,
-    unavailableSelections
+    applyLocalScopePlan,
+    buildLocalScopePlan,
+    buildQueryLabConfigPayload,
+    detachManagedPostgresNode,
+    findUnavailableSelections,
+    listHarnessSpecialists,
+    mergeSuggestionProposals,
+    queryLabVisible,
+    serializeNodeGuardSettings,
+    structurallyCompleteLlm
 } from './model'
 
-const graph = {
-    nodes: [
-        {
-            id: 'pg-1',
-            data: {
-                id: 'pg-1',
-                name: 'postgreSQLMCP',
-                credential: 'credential-1',
-                inputs: { mcpActions: ['query'], analystRelations: ['public.old'] }
-            }
+const makePgNode = (id, { credential = 'cred-pg-1', relations = [], denyAll = false, pins = [] } = {}) => ({
+    id,
+    position: { x: 100, y: 100 },
+    data: {
+        id,
+        name: 'postgreSQLMCP',
+        label: `PostgreSQL ${id}`,
+        credential,
+        inputParams: [{ name: 'analystRelations', type: 'json' }],
+        inputs: {
+            analystRelations: relations,
+            ...(denyAll ? { analystDenyAll: true } : {}),
+            ...(pins.length ? { pinnedQueries: pins } : {}),
+            analystMaxRows: 500
+        }
+    }
+})
+
+const makeSpecialistNode = (id, specialistName, bindings = []) => ({
+    id,
+    position: { x: 400, y: 100 },
+    data: {
+        id,
+        name: 'harnessSpecialist',
+        label: specialistName,
+        inputParams: [{ name: 'specialistName', type: 'string' }],
+        inputs: {
+            specialistName,
+            routingSummary: `Handles ${specialistName}`
         },
-        { id: 'specialist-1', data: { id: 'specialist-1', name: 'harnessSpecialist', inputs: { specialistName: 'Metrics' } } }
-    ],
-    edges: [{ id: 'edge-1', source: 'pg-1', target: 'specialist-1' }]
-}
+        ...(bindings.length ? { queryLab: { version: 1, bindings } } : {})
+    }
+})
 
-describe('Query Lab manual mapping workbench model', () => {
-    it('stages a catalog checkbox, previews it, and applies the reviewed graph through the dirty callback', () => {
-        const selected = toggleRelation(selectedRelationsFor(graph.nodes[1], graph.nodes[0]), 'public.metrics', true)
-        selected.delete('public.old')
-        const staged = stageQueryLabBinding({
-            ...graph,
-            specialistId: 'specialist-1',
-            nodeId: 'pg-1',
-            relations: [{ name: 'public.metrics', schema: 'public', relation: 'metrics', kind: 'table' }],
-            catalogFingerprint: 'catalog-1'
+describe('Query Lab model — strict two-part gate & config payload', () => {
+    const completeLlm = {
+        provider: 'chatOpenAI',
+        model: 'gpt-4o-mini',
+        credentialId: 'cred-llm-1',
+        temperature: 0
+    }
+
+    test('queryLabVisible enforces HARNESS + version=1 + enabled=true + complete llm', () => {
+        expect(queryLabVisible('HARNESS', null)).toBe(false)
+        expect(queryLabVisible('HARNESS', { version: 1, enabled: false, llm: completeLlm, revision: 1 })).toBe(false)
+        expect(queryLabVisible('HARNESS', { version: 1, enabled: true, llm: { ...completeLlm, model: '' }, revision: 1 })).toBe(false)
+        expect(queryLabVisible('HARNESS', { version: 1, enabled: true, llm: { ...completeLlm, temperature: 3 }, revision: 1 })).toBe(false)
+        expect(queryLabVisible('CHATFLOW', { version: 1, enabled: true, llm: completeLlm, revision: 1 })).toBe(false)
+        expect(queryLabVisible('HARNESS', { version: 1, enabled: true, llm: completeLlm, revision: 1 })).toBe(true)
+    })
+
+    test('structurallyCompleteLlm validates bounds and finite temperature', () => {
+        expect(structurallyCompleteLlm(completeLlm)).toBe(true)
+        expect(structurallyCompleteLlm({ ...completeLlm, temperature: 2 })).toBe(true)
+        expect(structurallyCompleteLlm({ ...completeLlm, temperature: -0.1 })).toBe(false)
+        expect(structurallyCompleteLlm({ ...completeLlm, temperature: Number.NaN })).toBe(false)
+    })
+
+    test('buildQueryLabConfigPayload strips unknown properties and queryLabApi rejects forbidden secret keys', () => {
+        const payload = buildQueryLabConfigPayload({
+            action: 'set',
+            enabled: true,
+            llm: { ...completeLlm, apiKey: 'sk-should-not-leak' },
+            expectedConfigRevision: 1,
+            expectedChatflowUpdatedDate: '2026-12-22T00:00:00.000Z'
         })
-        const binding = staged.nodes[1].data.queryLab.bindings[0]
-        expect(binding).toMatchObject({ mode: 'inherit', postgresNodeId: 'pg-1' })
-        expect(binding.relations.map((relation) => relation.name)).toEqual([...selected])
+        expect(payload.llm).toEqual(completeLlm)
+        expect(payload.llm.apiKey).toBeUndefined()
 
-        const markDirty = jest.fn()
-        const applied = commitQueryLabPlan(
-            staged,
-            {
-                blockers: [],
-                splits: [],
-                changes: [
-                    {
-                        nodeId: 'pg-1',
-                        sourceNodeId: 'pg-1',
-                        before: { relations: ['public.old'], denyAll: false },
-                        after: { relations: ['public.metrics'], denyAll: false },
-                        ownerBindings: [{ specialistNodeId: 'specialist-1', bindingId: binding.id }],
-                        invalidatePinIds: [],
-                        credentialUpdatedDate: '2026-12-22T00:00:00.000Z',
-                        materializedFingerprint: 'managed-1'
-                    }
-                ]
-            },
-            markDirty
+        expect(() => queryLabApi.saveConfig('cf-1', { action: 'set', enabled: true, apiKey: 'sk-test' })).toThrow(
+            /Forbidden Query Lab configuration property/
         )
+        expect(() => queryLabApi.testConfig('cf-1', { llm: { ...completeLlm, password: 'secret' } })).toThrow(
+            /Forbidden Query Lab configuration property/
+        )
+    })
+})
 
-        expect(markDirty).toHaveBeenCalledTimes(1)
-        expect(applied.nodes[0].data.inputs.analystRelations).toEqual(['public.metrics'])
-        expect(applied.nodes[0].data.queryLabManaged).toMatchObject({
-            version: 1,
-            credentialUpdatedDate: '2026-12-22T00:00:00.000Z',
-            materializedFingerprint: 'managed-1'
+describe('Query Lab model — scope planning, SHARED_NODE_HAS_PINS, and fingerprint preservation', () => {
+    const relA = {
+        name: '"analytics"."mv_monthly_summary"',
+        schema: 'analytics',
+        relation: 'mv_monthly_summary',
+        kind: 'materialized_view'
+    }
+    const relB = { name: '"analytics"."v_risk_events"', schema: 'analytics', relation: 'v_risk_events', kind: 'view' }
+
+    test('dedicated node materializes analystRelations and omits analystDenyAll when false (legacy Dashflows fingerprint)', () => {
+        const pg = makePgNode('pg_1')
+        const sp = makeSpecialistNode('sp_1', 'ZZ-TEST-summary-metrics')
+        const edges = [{ id: 'e1', source: 'pg_1', target: 'sp_1' }]
+        const draft = {
+            sp_1: [{ id: 'b1', postgresNodeId: 'pg_1', mode: 'inherit', relations: [relA], provenance: [] }]
+        }
+
+        const plan = buildLocalScopePlan([pg, sp], edges, draft)
+        expect(plan.blockers).toEqual([])
+        expect(plan.splits).toEqual([])
+        expect(plan.changes).toHaveLength(1)
+
+        const applied = applyLocalScopePlan([pg, sp], edges, plan, draft)
+        const updatedPg = applied.nodes.find((n) => n.id === 'pg_1')
+        expect(updatedPg.data.inputs.analystRelations).toEqual([relA.name])
+        // Locked Amendment 2: analystDenyAll must be omitted when false/absent
+        expect(Object.prototype.hasOwnProperty.call(updatedPg.data.inputs, 'analystDenyAll')).toBe(false)
+        const serialized = serializeNodeGuardSettings(updatedPg.data.inputs)
+        expect(Object.prototype.hasOwnProperty.call(serialized, 'analystDenyAll')).toBe(false)
+        expect(serialized.analystRelations).toEqual([relA.name])
+    })
+
+    test('empty managed selection writes analystDenyAll=true instead of unrestricted empty access', () => {
+        const pg = makePgNode('pg_1', { relations: [relA.name] })
+        const sp = makeSpecialistNode('sp_1', 'ZZ-TEST-summary-metrics')
+        const edges = [{ id: 'e1', source: 'pg_1', target: 'sp_1' }]
+        const draft = {
+            sp_1: [{ id: 'b1', postgresNodeId: 'pg_1', mode: 'inherit', relations: [], provenance: [] }]
+        }
+
+        const plan = buildLocalScopePlan([pg, sp], edges, draft)
+        const applied = applyLocalScopePlan([pg, sp], edges, plan, draft)
+        const updatedPg = applied.nodes.find((n) => n.id === 'pg_1')
+        expect(updatedPg.data.inputs.analystRelations).toEqual([])
+        expect(updatedPg.data.inputs.analystDenyAll).toBe(true)
+        expect(serializeNodeGuardSettings(updatedPg.data.inputs).analystDenyAll).toBe(true)
+    })
+
+    test('Locked Amendment 1: refuses auto-split with 409 SHARED_NODE_HAS_PINS when shared node has pinnedQueries', () => {
+        const pg = makePgNode('pg_shared', { pins: [{ id: 'pin-1', name: 'monthly_total', sql: 'SELECT 1' }] })
+        const sp1 = makeSpecialistNode('sp_1', 'ZZ-TEST-summary-metrics')
+        const sp2 = makeSpecialistNode('sp_2', 'ZZ-TEST-detail-risk')
+        const edges = [
+            { id: 'e1', source: 'pg_shared', target: 'sp_1' },
+            { id: 'e2', source: 'pg_shared', target: 'sp_2' }
+        ]
+        const draft = {
+            sp_1: [{ id: 'b1', postgresNodeId: 'pg_shared', mode: 'inherit', relations: [relA], provenance: [] }],
+            sp_2: [{ id: 'b2', postgresNodeId: 'pg_shared', mode: 'inherit', relations: [relB], provenance: [] }]
+        }
+
+        const plan = buildLocalScopePlan([pg, sp1, sp2], edges, draft)
+        expect(plan.blockers).toEqual(
+            expect.arrayContaining([expect.objectContaining({ code: 'SHARED_NODE_HAS_PINS', status: 409, nodeId: 'pg_shared' })])
+        )
+        expect(plan.splits).toEqual([])
+        expect(() => applyLocalScopePlan([pg, sp1, sp2], edges, plan, draft)).toThrow(/blocked/)
+    })
+
+    test('pin-free shared node produces reviewed Split by scope preserving non-secret inputs and unmanaged consumers', () => {
+        const pg = makePgNode('pg_shared', { relations: ['"public"."legacy_table"'] })
+        const sp1 = makeSpecialistNode('sp_1', 'ZZ-TEST-summary-metrics')
+        const sp2 = makeSpecialistNode('sp_2', 'ZZ-TEST-detail-risk') // unmanaged consumer
+        const edges = [
+            { id: 'e1', source: 'pg_shared', target: 'sp_1' },
+            { id: 'e2', source: 'pg_shared', target: 'sp_2' }
+        ]
+        const draft = {
+            sp_1: [{ id: 'b1', postgresNodeId: 'pg_shared', mode: 'inherit', relations: [relA], provenance: [] }]
+        }
+
+        const plan = buildLocalScopePlan([pg, sp1, sp2], edges, draft)
+        expect(plan.blockers).toEqual([])
+        expect(plan.splits).toHaveLength(1)
+        expect(plan.splits[0]).toMatchObject({
+            sourceNodeId: 'pg_shared',
+            consumerSpecialistNodeIds: ['sp_1'],
+            reason: 'unmanaged-consumer'
         })
-    })
-})
 
-it('lists every inherit postgres node for preview catalogs', () => {
-    const two = {
-        nodes: [
-            { id: 'pg-1', data: { name: 'postgreSQLMCP', credential: 'c1', inputs: { mcpActions: ['query'] } } },
-            { id: 'pg-2', data: { name: 'postgreSQLMCP', credential: 'c2', inputs: { mcpActions: ['query'] } } },
+        const applied = applyLocalScopePlan([pg, sp1, sp2], edges, plan, draft)
+        const cloned = applied.nodes.find((n) => n.id === plan.splits[0].newNodeId)
+        expect(cloned).toBeDefined()
+        expect(cloned.data.inputs.analystMaxRows).toBe(500)
+        expect(cloned.data.inputs.analystRelations).toEqual([relA.name])
+        // Unmanaged consumer edge stays on original pg_shared
+        expect(applied.edges.find((e) => e.target === 'sp_2').source).toBe('pg_shared')
+        expect(applied.edges.find((e) => e.target === 'sp_1').source).toBe(cloned.id)
+    })
+
+    test('multiple PostgreSQL nodes wired to one specialist emits 422 QL_MULTIPLE_POSTGRES_CONNECTIONS', () => {
+        const pg1 = makePgNode('pg_1')
+        const pg2 = makePgNode('pg_2')
+        const sp = makeSpecialistNode('sp_1', 'ZZ-TEST-summary-metrics')
+        const edges = [
+            { id: 'e1', source: 'pg_1', target: 'sp_1' },
+            { id: 'e2', source: 'pg_2', target: 'sp_1' }
+        ]
+
+        const specialists = listHarnessSpecialists([pg1, pg2, sp], edges)
+        expect(specialists[0].status).toBe('multiple-connections')
+
+        const untouchedPlan = buildLocalScopePlan([pg1, pg2, sp], edges, {})
+        expect(untouchedPlan.blockers).toEqual([])
+
+        const managedPlan = buildLocalScopePlan([pg1, pg2, sp], edges, {
+            sp_1: [{ id: 'b1', postgresNodeId: 'pg_1', mode: 'inherit', relations: [] }]
+        })
+        expect(managedPlan.blockers).toEqual(
+            expect.arrayContaining([expect.objectContaining({ code: 'QL_MULTIPLE_POSTGRES_CONNECTIONS', status: 422, nodeId: 'sp_1' })])
+        )
+    })
+
+    test('detachManagedPostgresNode, findUnavailableSelections, mergeSuggestionProposals, and sanitized export', () => {
+        const pg = makePgNode('pg_1', { relations: [relA.name] })
+        pg.data.queryLabManaged = { version: 1, ownerBindings: [{ specialistNodeId: 'sp_1', bindingId: 'b1' }] }
+        const sp = makeSpecialistNode('sp_1', 'ZZ-TEST-summary-metrics', [
             {
-                id: 'specialist-1',
-                data: {
-                    name: 'harnessSpecialist',
-                    queryLab: {
-                        version: 1,
-                        bindings: [
-                            { id: 'b1', postgresNodeId: 'pg-1', mode: 'inherit', relations: [{ name: 'public.a' }], provenance: [] },
-                            { id: 'b2', postgresNodeId: 'pg-2', mode: 'inherit', relations: [{ name: 'public.b' }], provenance: [] }
-                        ]
-                    }
-                }
+                id: 'b1',
+                postgresNodeId: 'pg_1',
+                mode: 'inherit',
+                relations: [relA],
+                provenance: [{ name: relA.name, source: 'assistant', suggestionId: 'sug-123', catalogFingerprint: 'fp-1' }]
             }
-        ],
-        edges: [
-            { id: 'e1', source: 'pg-1', target: 'specialist-1' },
-            { id: 'e2', source: 'pg-2', target: 'specialist-1' }
-        ]
-    }
-    expect(inheritCatalogNodeIds(two).sort()).toEqual(['pg-1', 'pg-2'])
-})
+        ])
 
-it('refreshes once per shared credential after catalog expiry and reuses the fresh catalogId across nodes', async () => {
-    const sharedGraph = {
-        nodes: [
-            { id: 'pg-1', data: { name: 'postgreSQLMCP', credential: 'cred-shared', inputs: { mcpActions: ['query'] } } },
-            { id: 'pg-2', data: { name: 'postgreSQLMCP', credential: 'cred-shared', inputs: { mcpActions: ['query'] } } },
-            { id: 'pg-3', data: { name: 'postgreSQLMCP', credential: 'cred-other', inputs: { mcpActions: ['query'] } } },
-            {
-                id: 'specialist-1',
-                data: {
-                    name: 'harnessSpecialist',
-                    queryLab: {
-                        version: 1,
-                        bindings: [
-                            { id: 'b1', postgresNodeId: 'pg-1', mode: 'inherit', relations: [{ name: 'public.a' }], provenance: [] },
-                            { id: 'b2', postgresNodeId: 'pg-2', mode: 'inherit', relations: [{ name: 'public.b' }], provenance: [] },
-                            { id: 'b3', postgresNodeId: 'pg-3', mode: 'inherit', relations: [{ name: 'public.c' }], provenance: [] }
-                        ]
-                    }
-                }
-            }
-        ],
-        edges: [
-            { id: 'e1', source: 'pg-1', target: 'specialist-1' },
-            { id: 'e2', source: 'pg-2', target: 'specialist-1' },
-            { id: 'e3', source: 'pg-3', target: 'specialist-1' }
-        ]
-    }
-    const now = 1_000_000
-    const fetchCatalog = jest.fn(async ({ credentialId }) => ({
-        catalogId: `fresh-${credentialId}`,
-        catalogFingerprint: `fp-${credentialId}`,
-        expiresAt: now + 60_000
-    }))
+        // Export strips provenance/suggestionId/catalogFingerprint while keeping non-secret relation intent
+        const exported = generateExportFlowData({ nodes: [structuredClone(sp)], edges: [] })
+        expect(exported.nodes[0].data.queryLab.bindings[0].relations).toEqual([relA])
+        expect(exported.nodes[0].data.queryLab.bindings[0].provenance).toEqual([])
 
-    const { catalogs } = await resolvePreviewCatalogs({
-        graph: sharedGraph,
-        now,
-        currentByNode: {
-            'pg-1': { catalogId: 'old-1', catalogFingerprint: 'fp', expiresAt: now - 10 },
-            'pg-2': { catalogId: 'old-2', catalogFingerprint: 'fp', expiresAt: now - 10 }
-        },
-        fetchCatalog
+        // Detach to manual clears queryLabManaged and switches binding to manual without altering analystRelations
+        const detached = detachManagedPostgresNode([pg, sp], 'pg_1')
+        expect(detached.find((n) => n.id === 'pg_1').data.queryLabManaged).toBeUndefined()
+        expect(detached.find((n) => n.id === 'pg_1').data.inputs.analystRelations).toEqual([relA.name])
+        expect(detached.find((n) => n.id === 'sp_1').data.queryLab.bindings[0].mode).toBe('manual')
+
+        // Unavailable selections stay visible rather than being pruned
+        expect(findUnavailableSelections([relA, relB], [relA])).toEqual([relB])
+
+        // Additive merge preserves manual selection; replace mode swaps cleanly
+        const added = mergeSuggestionProposals({
+            currentRelations: [relA],
+            proposedRelations: [relB],
+            mode: 'add',
+            suggestionId: 'sug-1',
+            catalogFingerprint: 'fp-1'
+        })
+        expect(added.relations.map((r) => r.name)).toEqual([relA.name, relB.name])
+
+        const replaced = mergeSuggestionProposals({
+            currentRelations: [relA],
+            proposedRelations: [relB],
+            mode: 'replace',
+            suggestionId: 'sug-1',
+            catalogFingerprint: 'fp-1'
+        })
+        expect(replaced.relations.map((r) => r.name)).toEqual([relB.name])
     })
-
-    expect(fetchCatalog).toHaveBeenCalledTimes(2)
-    expect(fetchCatalog).toHaveBeenNthCalledWith(1, { nodeId: 'pg-1', credentialId: 'cred-shared', refresh: true })
-    expect(fetchCatalog).toHaveBeenNthCalledWith(2, { nodeId: 'pg-3', credentialId: 'cred-other', refresh: false })
-    expect(catalogs).toEqual([
-        { nodeId: 'pg-1', catalogId: 'fresh-cred-shared' },
-        { nodeId: 'pg-2', catalogId: 'fresh-cred-shared' },
-        { nodeId: 'pg-3', catalogId: 'fresh-cred-other' }
-    ])
-})
-
-it('reuses a fresh sibling catalog for the same credential without triggering a refresh that evicts it', async () => {
-    const sharedGraph = {
-        nodes: [
-            { id: 'pg-1', data: { name: 'postgreSQLMCP', credential: 'cred-shared', inputs: { mcpActions: ['query'] } } },
-            { id: 'pg-2', data: { name: 'postgreSQLMCP', credential: 'cred-shared', inputs: { mcpActions: ['query'] } } },
-            {
-                id: 'specialist-1',
-                data: {
-                    name: 'harnessSpecialist',
-                    queryLab: {
-                        version: 1,
-                        bindings: [
-                            { id: 'b1', postgresNodeId: 'pg-1', mode: 'inherit', relations: [{ name: 'public.a' }], provenance: [] },
-                            { id: 'b2', postgresNodeId: 'pg-2', mode: 'inherit', relations: [{ name: 'public.b' }], provenance: [] }
-                        ]
-                    }
-                }
-            }
-        ],
-        edges: [
-            { id: 'e1', source: 'pg-1', target: 'specialist-1' },
-            { id: 'e2', source: 'pg-2', target: 'specialist-1' }
-        ]
-    }
-    const now = 1_000_000
-    const fetchCatalog = jest.fn()
-
-    const { catalogs } = await resolvePreviewCatalogs({
-        graph: sharedGraph,
-        now,
-        currentByNode: {
-            'pg-1': { catalogId: 'still-fresh', catalogFingerprint: 'fp', expiresAt: now + 60_000 }
-        },
-        fetchCatalog
-    })
-
-    expect(fetchCatalog).not.toHaveBeenCalled()
-    expect(catalogs).toEqual([
-        { nodeId: 'pg-1', catalogId: 'still-fresh' },
-        { nodeId: 'pg-2', catalogId: 'still-fresh' }
-    ])
-})
-
-it('clears obsolete queryLabManaged from a preserved original node after splitting for a manual consumer', () => {
-    const staged = {
-        nodes: [
-            {
-                id: 'pg-1',
-                data: {
-                    id: 'pg-1',
-                    name: 'postgreSQLMCP',
-                    credential: 'credential-1',
-                    inputs: { mcpActions: ['query'], analystRelations: ['public.metrics'] },
-                    queryLabManaged: {
-                        version: 1,
-                        ownerBindings: [{ specialistNodeId: 'specialist-1', bindingId: 'b1' }],
-                        sourceNodeId: 'pg-1',
-                        materializedFingerprint: 'old-fp',
-                        credentialUpdatedDate: '2026-12-22T00:00:00.000Z'
-                    }
-                }
-            },
-            {
-                id: 'specialist-1',
-                data: {
-                    id: 'specialist-1',
-                    name: 'harnessSpecialist',
-                    queryLab: {
-                        version: 1,
-                        bindings: [
-                            { id: 'b1', postgresNodeId: 'pg-1', mode: 'inherit', relations: [{ name: 'public.metrics' }], provenance: [] }
-                        ]
-                    }
-                }
-            },
-            { id: 'manual-1', data: { id: 'manual-1', name: 'toolAgent', inputs: {} } }
-        ],
-        edges: [
-            { id: 'e1', source: 'pg-1', target: 'specialist-1' },
-            { id: 'e2', source: 'pg-1', target: 'manual-1' }
-        ]
-    }
-    const markDirty = jest.fn()
-    const applied = commitQueryLabPlan(
-        staged,
-        {
-            blockers: [],
-            splits: [
-                {
-                    sourceNodeId: 'pg-1',
-                    newNodeId: 'pg-1_ql_clone',
-                    consumerSpecialistNodeIds: ['specialist-1'],
-                    reason: 'unmanaged-consumer'
-                }
-            ],
-            changes: [
-                {
-                    nodeId: 'pg-1_ql_clone',
-                    sourceNodeId: 'pg-1',
-                    before: { relations: ['public.metrics'], denyAll: false },
-                    after: { relations: ['public.metrics'], denyAll: false },
-                    ownerBindings: [{ specialistNodeId: 'specialist-1', bindingId: 'b1' }],
-                    invalidatePinIds: [],
-                    credentialUpdatedDate: '2026-12-22T00:00:00.000Z',
-                    materializedFingerprint: 'new-fp'
-                }
-            ]
-        },
-        markDirty
-    )
-    const preserved = applied.nodes.find((node) => node.id === 'pg-1')
-    const cloneNode = applied.nodes.find((node) => node.id === 'pg-1_ql_clone')
-    expect(preserved.data.queryLabManaged).toBeUndefined()
-    expect(preserved.data.inputs.analystRelations).toEqual(['public.metrics'])
-    expect(cloneNode.data.queryLabManaged.materializedFingerprint).toBe('new-fp')
-})
-
-it('counts only effective analyst connections so a pin-only second PostgreSQL node does not block mapping', () => {
-    const mixed = {
-        nodes: [
-            { id: 'pg-analyst', data: { id: 'pg-analyst', name: 'postgreSQLMCP', inputs: { mcpActions: ['query'] } } },
-            { id: 'pg-pins', data: { id: 'pg-pins', name: 'postgreSQLMCP', inputs: { mcpActions: ['run_saved_query'] } } },
-            { id: 'specialist-1', data: { id: 'specialist-1', name: 'harnessSpecialist', inputs: {} } }
-        ],
-        edges: [
-            { id: 'e1', source: 'pg-analyst', target: 'specialist-1' },
-            { id: 'e2', source: 'pg-pins', target: 'specialist-1' }
-        ]
-    }
-    expect(effectiveAnalystConnectionCount(mixed.nodes, mixed.edges, 'specialist-1')).toBe(1)
-
-    const twoAnalysts = {
-        ...mixed,
-        nodes: [
-            mixed.nodes[0],
-            { id: 'pg-pins', data: { id: 'pg-pins', name: 'postgreSQLMCP', inputs: { mcpActions: ['describe'] } } },
-            mixed.nodes[2]
-        ]
-    }
-    expect(effectiveAnalystConnectionCount(twoAnalysts.nodes, twoAnalysts.edges, 'specialist-1')).toBe(2)
-})
-
-it('stages multiple shared specialists together so a pinned shared node can adopt one identical scope without splitting', () => {
-    const sharedPinned = {
-        nodes: [
-            {
-                id: 'pg-1',
-                data: {
-                    id: 'pg-1',
-                    name: 'postgreSQLMCP',
-                    credential: 'cred-1',
-                    inputs: { mcpActions: ['query'], pinnedQueries: [{ id: 'pin-1', sql: 'select 1' }] }
-                }
-            },
-            { id: 'specialist-1', data: { id: 'specialist-1', name: 'harnessSpecialist', inputs: {} } },
-            { id: 'specialist-2', data: { id: 'specialist-2', name: 'harnessSpecialist', inputs: {} } }
-        ],
-        edges: [
-            { id: 'e1', source: 'pg-1', target: 'specialist-1' },
-            { id: 'e2', source: 'pg-1', target: 'specialist-2' }
-        ]
-    }
-    const staged = stageQueryLabBindings({
-        ...sharedPinned,
-        specialistIds: ['specialist-1', 'specialist-2'],
-        nodeId: 'pg-1',
-        relations: [{ name: 'public.metrics', schema: 'public', relation: 'metrics', kind: 'table' }],
-        catalogFingerprint: 'fp-1'
-    })
-    expect(staged.nodes[1].data.queryLab.bindings[0]).toMatchObject({ mode: 'inherit', postgresNodeId: 'pg-1' })
-    expect(staged.nodes[2].data.queryLab.bindings[0]).toMatchObject({ mode: 'inherit', postgresNodeId: 'pg-1' })
-})
-
-it('reconciles Canvas Live updatedDate when Query Lab settings advance chatflowUpdatedDate', () => {
-    expect(reconcileLiveUpdatedDate('2026-12-22T05:00:00.000Z', '2026-12-22T05:01:00.000Z')).toBe('2026-12-22T05:01:00.000Z')
-    expect(reconcileLiveUpdatedDate('2026-12-22T05:01:00.000Z', '2026-12-22T05:00:00.000Z')).toBe('2026-12-22T05:01:00.000Z')
-    expect(reconcileLiveUpdatedDate('', '2026-12-22T05:01:00.000Z')).toBe('2026-12-22T05:01:00.000Z')
-})
-
-it('removes unavailable selections so switching to another PostgreSQL credential can be repaired and previewed', () => {
-    const selected = new Set(['public.old_only', 'public.shared_metrics', 'analytics.missing'])
-    const repaired = removeUnavailableSelections(selected, ['public.old_only', 'analytics.missing'])
-    expect([...repaired]).toEqual(['public.shared_metrics'])
-})
-
-it('does not mark selections as unavailable while more catalog pages remain unloaded', () => {
-    const selected = new Set(['public.on_page_1', 'public.on_page_2'])
-    const page1 = [{ name: 'public.on_page_1' }]
-    expect(unavailableSelections(selected, { nextCursor: 'cursor-2', complete: true }, page1)).toEqual([])
-    expect(unavailableSelections(selected, { nextCursor: null, complete: false }, page1)).toEqual([])
-    expect(unavailableSelections(selected, { nextCursor: null, complete: true }, page1)).toEqual(['public.on_page_2'])
-})
-
-it('stages suggested relations into local selection without removing existing choices or mutating the graph', () => {
-    const initial = new Set(['public.existing'])
-    const staged = stageSuggestedRelations(initial, ['public.orders', 'public.existing', ''])
-    expect([...initial]).toEqual(['public.existing'])
-    expect([...staged]).toEqual(['public.existing', 'public.orders'])
-})
-
-test('mergeStagedRelationRefs preserves off-page staged relations across successive suggestion responses until fingerprint changes', () => {
-    const relA = { name: '"public"."archive_orders"', schema: 'public', relation: 'archive_orders', kind: 'table' }
-    const relB = { name: '"public"."archive_invoices"', schema: 'public', relation: 'archive_invoices', kind: 'table' }
-
-    let stagedRefs = { fingerprint: null, byName: {} }
-    stagedRefs = mergeStagedRelationRefs(stagedRefs, 'fp-1', [{ relation: relA }], [relA.name])
-    stagedRefs = mergeStagedRelationRefs(stagedRefs, 'fp-1', [{ relation: relB }], [relB.name])
-
-    expect(stagedRefs.byName[relA.name]).toEqual(relA)
-    expect(stagedRefs.byName[relB.name]).toEqual(relB)
-
-    const afterRefresh = mergeStagedRelationRefs(stagedRefs, 'fp-2', [{ relation: relB }], [relB.name])
-    expect(afterRefresh.byName[relA.name]).toBeUndefined()
-    expect(afterRefresh.byName[relB.name]).toEqual(relB)
 })
