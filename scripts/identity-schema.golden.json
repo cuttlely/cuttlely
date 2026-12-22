@@ -8080,6 +8080,70 @@
                 }
             ]
         },
+        "query_lab_lease": {
+            "columns": [
+                {
+                    "name": "id",
+                    "type": "uuid",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "workspaceId",
+                    "type": "text",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "actorKey",
+                    "type": "text",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "chatflowId",
+                    "type": "uuid",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "credentialId",
+                    "type": "uuid",
+                    "nullable": true,
+                    "default": null
+                },
+                {
+                    "name": "kind",
+                    "type": "varchar(8)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "expiresAt",
+                    "type": "timestamp with time zone",
+                    "nullable": false,
+                    "default": null
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "query_lab_lease_credential_expiry",
+                    "unique": false,
+                    "columns": ["credentialId", "expiresAt"]
+                },
+                {
+                    "name": "query_lab_lease_pkey",
+                    "unique": true,
+                    "columns": ["id"]
+                },
+                {
+                    "name": "query_lab_lease_workspace_kind_expiry",
+                    "unique": false,
+                    "columns": ["workspaceId", "kind", "expiresAt"]
+                }
+            ]
+        },
         "role": {
             "columns": [
                 {
