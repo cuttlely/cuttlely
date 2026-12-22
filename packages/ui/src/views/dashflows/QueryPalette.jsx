@@ -86,6 +86,8 @@ export default function QueryPalette({
     const previewAbortRef = useRef(null)
     const previewInFlightRef = useRef(false)
     const sentinelRef = useRef(null)
+    const listRef = useRef(null)
+    const [visibleReadyKeys, setVisibleReadyKeys] = useState(() => new Set())
 
     const commitCache = useCallback(
         (targetHarness, nextState) => {
@@ -232,6 +234,42 @@ export default function QueryPalette({
     }, [untestedItems, appliedSearch])
 
     const renderedReady = useMemo(() => readyMatches.slice(0, visibleCount), [readyMatches, visibleCount])
+    const renderedReadySignature = renderedReady.map((q) => q.key).join('\n')
+
+    // Track which rendered ready tiles actually intersect the scrolling list, so previews are
+    // requested only for tiles the user can see. Without IntersectionObserver, only the first
+    // batch of ready tiles is treated as visible.
+    useEffect(() => {
+        const list = listRef.current
+        if (!list) {
+            setVisibleReadyKeys((prev) => (prev.size ? new Set() : prev))
+            return
+        }
+        const tiles = [...list.querySelectorAll('[data-qp-key]')]
+        if (typeof IntersectionObserver !== 'function') {
+            setVisibleReadyKeys(new Set(tiles.slice(0, MAX_PREVIEW_BATCH).map((el) => el.getAttribute('data-qp-key'))))
+            return
+        }
+        const visible = new Set()
+        const observer = new IntersectionObserver(
+            (entries) => {
+                for (const entry of entries) {
+                    const key = entry.target.getAttribute('data-qp-key')
+                    if (!key) continue
+                    if (entry.isIntersecting) visible.add(key)
+                    else visible.delete(key)
+                }
+                setVisibleReadyKeys((prev) => {
+                    if (prev.size === visible.size && [...visible].every((k) => prev.has(k))) return prev
+                    return new Set(visible)
+                })
+            },
+            { root: list, rootMargin: '0px', threshold: 0 }
+        )
+        for (const tile of tiles) observer.observe(tile)
+        return () => observer.disconnect()
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [renderedReadySignature, loading, harness])
 
     // Advance windowed rendering via IntersectionObserver when sentinel enters view.
     useEffect(() => {
@@ -255,7 +293,7 @@ export default function QueryPalette({
         if (loading || rateLimited || previewInFlightRef.current) return
 
         const pendingKeys = renderedReady
-            .filter((q) => q.ready && q.status === 'pending')
+            .filter((q) => q.ready && q.status === 'pending' && visibleReadyKeys.has(q.key))
             .slice(0, MAX_PREVIEW_BATCH)
             .map((q) => q.key)
 
@@ -330,7 +368,7 @@ export default function QueryPalette({
                 }
             }
         })()
-    }, [harness, client, loading, rateLimited, renderedReady, readyCount, untestedCount, commitCache, retryNonce])
+    }, [harness, client, loading, rateLimited, renderedReady, visibleReadyKeys, readyCount, untestedCount, commitCache, retryNonce])
 
     const handleTriggerPlace = (q) => {
         if (disabled || !editing || !q.ready || q.status === 'no_columns' || q.status === 'unavailable') return
@@ -406,7 +444,7 @@ export default function QueryPalette({
         const isTileLoading = activePreviewKeys.has(q.key)
 
         return (
-            <div key={q.key} className={'vs-qp-tile' + (tileDisabled ? ' is-disabled' : '')}>
+            <div key={q.key} data-qp-key={q.ready ? q.key : undefined} className={'vs-qp-tile' + (tileDisabled ? ' is-disabled' : '')}>
                 <div
                     role='button'
                     tabIndex={tileDisabled ? -1 : 0}
@@ -611,7 +649,7 @@ export default function QueryPalette({
             )}
 
             {renderedReady.length > 0 && (
-                <div className='vs-qp-list'>
+                <div className='vs-qp-list' ref={listRef}>
                     {renderedReady.map(renderTile)}
                     {readyMatches.length > visibleCount && (
                         <div ref={sentinelRef} className='vs-qp-more-wrap'>

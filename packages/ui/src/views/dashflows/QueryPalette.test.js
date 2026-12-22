@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 /* eslint-disable react/prop-types */
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import QueryPalette, { clearQueryPaletteClientCache } from './QueryPalette'
 import StudioLibrary from './StudioLibrary'
 
@@ -348,5 +348,93 @@ describe('QueryPalette', () => {
         fireEvent.click(expandBtn)
         expect(onToggleWide).toHaveBeenCalledTimes(1)
         await waitFor(() => expect(client.get).toHaveBeenCalledTimes(1))
+    })
+    it('previews only ready tiles intersecting the scrolling list and fetches off-screen tiles once they scroll into view', async () => {
+        const observers = []
+        class MockIntersectionObserver {
+            constructor(callback, options) {
+                this.callback = callback
+                this.options = options
+                this.targets = []
+                observers.push(this)
+            }
+            observe(el) {
+                this.targets.push(el)
+            }
+            unobserve() {}
+            disconnect() {}
+            emit(keys, isIntersecting) {
+                const entries = this.targets
+                    .filter((el) => keys.includes(el.getAttribute('data-qp-key')))
+                    .map((el) => ({ target: el, isIntersecting }))
+                if (entries.length) this.callback(entries, this)
+            }
+        }
+        const originalIO = window.IntersectionObserver
+        window.IntersectionObserver = MockIntersectionObserver
+        global.IntersectionObserver = MockIntersectionObserver
+        try {
+            const items = Array.from({ length: 12 }, (_, idx) =>
+                makeCatalogItem({
+                    key: `analyst:0:pq_vis_${String(idx).padStart(2, '0')}`,
+                    name: `pq_vis_${String(idx).padStart(2, '0')}`,
+                    title: `Visible metric ${String(idx).padStart(2, '0')}`,
+                    purpose: `Visible metric ${String(idx).padStart(2, '0')}`,
+                    hash: String(idx + 1).padStart(64, 'a')
+                })
+            )
+            const client = {
+                get: jest.fn().mockResolvedValue({
+                    data: { harness: 'vis-harness', total: 12, readyCount: 12, untestedCount: 0, duplicatesRemoved: 0, queries: items }
+                }),
+                post: jest.fn().mockImplementation((_url, body) =>
+                    Promise.resolve({
+                        data: {
+                            harness: 'vis-harness',
+                            total: 12,
+                            nextKeys: [],
+                            queries: body.keys.map((k) => makePreviewItem({ key: k }))
+                        }
+                    })
+                )
+            }
+
+            render(<QueryPalette client={client} harness='vis-harness' harnesses={[{ name: 'vis-harness' }]} onPlace={jest.fn()} />)
+            await screen.findByText('Visible metric 00')
+            await waitFor(() => expect(observers.some((o) => o.targets.length === 12)).toBe(true))
+            const tileObserver = observers.find((o) => o.targets.length === 12)
+            expect(tileObserver.options.rootMargin).toBe('0px')
+            expect(tileObserver.options.root.classList.contains('vs-qp-list')).toBe(true)
+
+            // Nothing is fetched before visibility is known.
+            expect(client.post).not.toHaveBeenCalled()
+
+            const onScreen = items.slice(0, 3).map((i) => i.key)
+            await act(async () => {
+                tileObserver.emit(onScreen, true)
+                tileObserver.emit(
+                    items.slice(3).map((i) => i.key),
+                    false
+                )
+            })
+            await waitFor(() => expect(client.post).toHaveBeenCalledTimes(1))
+            expect(client.post.mock.calls[0][1].keys).toEqual(onScreen)
+
+            // Give any follow-up batch a chance to run; off-screen keys must stay unfetched.
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 50))
+            })
+            expect(client.post).toHaveBeenCalledTimes(1)
+
+            // Scrolling an off-screen tile into view fetches just that tile.
+            await act(async () => {
+                tileObserver.emit([items[5].key], true)
+            })
+            await waitFor(() => expect(client.post).toHaveBeenCalledTimes(2))
+            expect(client.post.mock.calls[1][1].keys).toEqual([items[5].key])
+        } finally {
+            window.IntersectionObserver = originalIO
+            global.IntersectionObserver = originalIO
+        }
     })
 })
