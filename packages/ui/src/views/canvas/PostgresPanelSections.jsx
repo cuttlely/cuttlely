@@ -211,7 +211,12 @@ const PostgresPanelSections = ({ node, readOnly = false, onEditInQueryLab, onDet
                                     inputParam={inputParam}
                                     data={data}
                                     isAdditionalParams={true}
-                                    disabled={readOnly}
+                                    disabled={
+                                        readOnly ||
+                                        Boolean(
+                                            managedScope && (inputParam.name === 'analystRelations' || inputParam.name === 'analystDenyAll')
+                                        )
+                                    }
                                     onCredentialSelect={() => redraw((value) => value + 1)}
                                 />
                                 {fieldHint(inputParam.name) && (
