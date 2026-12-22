@@ -2643,6 +2643,11 @@
             "to": "packages/ui/src/api/client.js"
         },
         {
+            "from": "packages/ui/src/api/queryLab.js",
+            "to": "packages/ui/src/api/client.js",
+            "reason": "Query Lab Studio settings API and visibility helpers belong to the Harness subsystem."
+        },
+        {
             "from": "packages/ui/src/api/serverSettings.js",
             "to": "packages/ui/src/api/client.js"
         },
@@ -2852,6 +2857,11 @@
         {
             "from": "packages/ui/src/ui-component/extended/PublishInstantly.jsx",
             "to": "packages/ui/src/ui-component/switch/Switch.jsx"
+        },
+        {
+            "from": "packages/ui/src/ui-component/extended/QueryLabSettings.jsx",
+            "to": "packages/ui/src/store/actions.js",
+            "reason": "Query Lab Studio settings API and visibility helpers belong to the Harness subsystem."
         },
         {
             "from": "packages/ui/src/ui-component/extended/ShowToolEvents.jsx",

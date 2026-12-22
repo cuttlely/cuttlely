@@ -665,7 +665,10 @@
                 "packages/server/src/database/entities/DashDatasetVersion.ts",
                 "packages/server/src/database/migrations/AddDashUpload.ts",
                 "packages/server/src/database/migrations/AddDashDatasetVersion.ts",
-                "packages/ui/src/views/dashflows/**"
+                "packages/ui/src/views/dashflows/**",
+                "packages/ui/src/api/queryLab.js",
+                "packages/ui/src/ui-component/extended/QueryLabSettings.jsx",
+                "packages/ui/src/utils/queryLab.js"
             ],
             "entryPoints": [
                 "packages/components/nodes/harness/Harness/Harness.ts",
@@ -713,7 +716,10 @@
                 "packages/server/src/database/entities/DashUpload.ts",
                 "packages/server/src/database/entities/DashDatasetVersion.ts",
                 "packages/server/src/database/migrations/AddDashUpload.ts",
-                "packages/server/src/database/migrations/AddDashDatasetVersion.ts"
+                "packages/server/src/database/migrations/AddDashDatasetVersion.ts",
+                "packages/ui/src/api/queryLab.js",
+                "packages/ui/src/ui-component/extended/QueryLabSettings.jsx",
+                "packages/ui/src/utils/queryLab.js"
             ]
         },
         {
