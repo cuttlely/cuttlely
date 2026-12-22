@@ -5,6 +5,7 @@ import { QueryLabError, QueryLabLlm, QueryLabSettingsV1 } from './types'
 import { assertExactRequest, parseSettings, validateConfigRequest, validateLlm } from './validation'
 import { contextFor } from '../harnesses'
 import { chatModelInvokeWithOptions } from '../builder/model'
+import { ALLOWED_CHAT_MODEL_PROVIDERS } from './modelAdapter'
 import { modelConfig } from '../dashflows/designerModel'
 
 function iso(value: Date | string): string {
@@ -22,6 +23,9 @@ function parseConfig(value: unknown): Record<string, unknown> {
 }
 
 async function checkedQueryLabModel(llm: QueryLabLlm, workspaceId: string): Promise<any> {
+    if (!ALLOWED_CHAT_MODEL_PROVIDERS.has(llm.provider)) {
+        throw new QueryLabError(422, 'QL_MODEL_UNSUPPORTED', 'This chat model provider is not supported for Query Lab.')
+    }
     try {
         const { checkedModel } = await import('../dashflows/proposal')
         return await checkedModel({ nodeName: llm.provider, modelName: llm.model, credential: llm.credentialId }, workspaceId)
@@ -106,7 +110,7 @@ export async function validateQueryLabModel(chatflowId: string, workspaceId: str
                 { role: 'system', content: 'Respond with one JSON object and no other text.' },
                 { role: 'user', content: 'Return exactly {"ok":true}.' }
             ],
-            { timeoutMs: 10_000, maxOutputTokens: 32 }
+            { timeoutMs: 10_000, maxOutputTokens: 32, disableRetries: true, requireBoundedCapability: true }
         )
         if (result.text.length > 100 || JSON.parse(result.text)?.ok !== true) throw new Error('invalid response')
         return { ok: true }

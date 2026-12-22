@@ -142,7 +142,7 @@ describe('Query Lab modelAdapter & builder/model wrapper', () => {
     })
 
     test('rejects adapters without verified output-token bounds (chatTogetherAI, chatCohere, chatFireworks)', async () => {
-        for (const provider of ['chatTogetherAI', 'chatCohere', 'chatFireworks']) {
+        for (const provider of ['chatTogetherAI', 'chatCohere', 'chatFireworks', 'chatMistralAI']) {
             await expect(
                 validateQueryLabLlm({ provider, model: 'test-model', credentialId: 'cred-1', temperature: 0 }, 'ws-1', {
                     getWorkspaceContext: async () => ({
@@ -168,7 +168,6 @@ describe('Query Lab modelAdapter & builder/model wrapper', () => {
         expect(BOUNDED_CHAT_MODEL_CAPABILITIES.chatAnthropic.maxOutputInputKey).toBe('maxTokensToSample')
         expect(BOUNDED_CHAT_MODEL_CAPABILITIES.awsChatBedrock.maxOutputInputKey).toBe('max_tokens_to_sample')
         expect(BOUNDED_CHAT_MODEL_CAPABILITIES.chatGoogleGenerativeAI.maxOutputInputKey).toBe('maxOutputTokens')
-        expect(BOUNDED_CHAT_MODEL_CAPABILITIES.chatMistralAI.maxOutputInputKey).toBe('maxOutputTokens')
         expect(BOUNDED_CHAT_MODEL_CAPABILITIES.chatOpenAI.maxOutputInputKey).toBe('maxTokens')
     })
 

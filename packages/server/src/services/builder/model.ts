@@ -22,8 +22,9 @@ export interface BoundedChatModelCapability {
 /**
  * Verified registered Chat Model adapters whose node init() enforces an output-token cap
  * and whose LangChain/provider clients support single-attempt retry suppression.
- * Adapters whose init() ignores output-token inputs (e.g. chatTogetherAI, chatCohere,
- * chatFireworks) are intentionally excluded until their adapters enforce bounds.
+ * Adapters whose init() ignores output-token inputs (chatTogetherAI, chatCohere, chatFireworks)
+ * or whose LangChain adapter does not forward AbortSignal to its SDK transport (chatMistralAI)
+ * are intentionally excluded until their adapters enforce both bounds and cancellation.
  */
 export const BOUNDED_CHAT_MODEL_CAPABILITIES: Readonly<Record<string, BoundedChatModelCapability>> = Object.freeze({
     chatOpenAI: { maxOutputInputKey: 'maxTokens' },
@@ -35,7 +36,6 @@ export const BOUNDED_CHAT_MODEL_CAPABILITIES: Readonly<Record<string, BoundedCha
     chatGroq: { maxOutputInputKey: 'maxTokens' },
     chatAnthropic: { maxOutputInputKey: 'maxTokensToSample' },
     chatGoogleGenerativeAI: { maxOutputInputKey: 'maxOutputTokens' },
-    chatMistralAI: { maxOutputInputKey: 'maxOutputTokens' },
     awsChatBedrock: { maxOutputInputKey: 'max_tokens_to_sample' }
 })
 

@@ -37,7 +37,7 @@ jest.mock('../dashflows/proposal', () => ({
 jest.mock('../harnesses', () => ({
     contextFor: jest.fn(async () => ({ componentNodes: { chatModel: { category: 'Chat Models' } }, flowOptions: {} }))
 }))
-jest.mock('../builder/model', () => ({ chatModelInvokeWithOptions: invokeModel }))
+jest.mock('../builder/model', () => ({ ...jest.requireActual('../builder/model'), chatModelInvokeWithOptions: invokeModel }))
 
 import { disableTransferredQueryLab, preserveStoredQueryLab, updateQueryLabConfig, validateQueryLabModel } from './config'
 import { parseSettings, queryLabVisible } from './validation'
@@ -61,7 +61,7 @@ describe('Query Lab configuration', () => {
     })
 
     it('disables without clearing the saved model reference', async () => {
-        const llm = { provider: 'chatModel', model: 'small-model', credentialId: 'credential-1', temperature: 0 }
+        const llm = { provider: 'chatOpenAI', model: 'small-model', credentialId: 'credential-1', temperature: 0 }
         row.chatbotConfig = JSON.stringify({ queryLab: { version: 1, enabled: true, revision: 2, llm } })
         const result = await updateQueryLabConfig(row.id, row.workspaceId, {
             action: 'disable',
@@ -130,7 +130,7 @@ describe('Query Lab configuration', () => {
                     version: 1,
                     enabled: true,
                     revision: 8,
-                    llm: { provider: 'chatModel', model: 'small-model', credentialId: 'credential-private', temperature: 0 }
+                    llm: { provider: 'chatOpenAI', model: 'small-model', credentialId: 'credential-private', temperature: 0 }
                 }
             })
         )
@@ -139,7 +139,7 @@ describe('Query Lab configuration', () => {
     })
 
     it('performs a bounded model call and reports success', async () => {
-        const llm = { provider: 'chatModel', model: 'small-model', credentialId: 'credential-1', temperature: 0 }
+        const llm = { provider: 'chatOpenAI', model: 'small-model', credentialId: 'credential-1', temperature: 0 }
         await expect(
             validateQueryLabModel(row.id, row.workspaceId, {
                 llm,
@@ -152,7 +152,29 @@ describe('Query Lab configuration', () => {
             expect.any(Object),
             expect.any(Object),
             expect.any(Array),
-            { timeoutMs: 10_000, maxOutputTokens: 32 }
+            { timeoutMs: 10_000, maxOutputTokens: 32, disableRetries: true, requireBoundedCapability: true }
         )
+    })
+
+    it('rejects excluded providers in both config save and model test', async () => {
+        for (const provider of ['chatTogetherAI', 'chatCohere', 'chatFireworks', 'chatMistralAI']) {
+            await expect(
+                updateQueryLabConfig(row.id, row.workspaceId, {
+                    action: 'set',
+                    enabled: true,
+                    llm: { provider, model: 'test-model', credentialId: 'cred-1', temperature: 0 },
+                    expectedConfigRevision: null,
+                    expectedChatflowUpdatedDate: row.updatedDate.toISOString()
+                })
+            ).rejects.toMatchObject({ statusCode: 422, code: 'QL_MODEL_UNSUPPORTED' })
+
+            await expect(
+                validateQueryLabModel(row.id, row.workspaceId, {
+                    llm: { provider, model: 'test-model', credentialId: 'cred-1', temperature: 0 },
+                    expectedConfigRevision: null,
+                    expectedChatflowUpdatedDate: row.updatedDate.toISOString()
+                })
+            ).rejects.toMatchObject({ statusCode: 422, code: 'QL_MODEL_UNSUPPORTED' })
+        }
     })
 })

@@ -52,6 +52,7 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
     const [question, setQuestion] = useState('')
     const [suggestions, setSuggestions] = useState(null)
     const suggestAbortRef = useRef(null)
+    const mountedRef = useRef(true)
     const [additionalOwnerIds, setAdditionalOwnerIds] = useState(new Set())
     const sharedSpecialists = useMemo(
         () => inventory.pairs.filter((pair) => pair.connection.id === nodeId).map((pair) => pair.specialist),
@@ -82,6 +83,15 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
     }, [inventory.connections, inventory.pairs, specialistId, nodeId])
 
     useEffect(() => {
+        mountedRef.current = true
+        return () => {
+            mountedRef.current = false
+            suggestAbortRef.current?.abort()
+            suggestAbortRef.current = null
+        }
+    }, [])
+
+    useEffect(() => {
         suggestAbortRef.current?.abort()
         suggestAbortRef.current = null
         setCatalog(null)
@@ -92,7 +102,17 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
         setError('')
         setAdditionalOwnerIds(new Set())
         setSelected(selectedRelationsFor(specialist, connection))
+        return () => {
+            suggestAbortRef.current?.abort()
+            suggestAbortRef.current = null
+        }
     }, [specialist, connection])
+
+    useEffect(() => {
+        suggestAbortRef.current?.abort()
+        suggestAbortRef.current = null
+        setSuggestions(null)
+    }, [catalog?.catalogId, catalog?.catalogFingerprint, settings?.revision, editorRevision])
 
     const graphBase = () => ({
         expectedDraftHash: draftStatus?.draft?.hash ?? null,
@@ -108,6 +128,11 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
         if (!connection?.data?.credential) {
             setError('Choose a PostgreSQL node with a saved credential.')
             return
+        }
+        if (!cursor) {
+            suggestAbortRef.current?.abort()
+            suggestAbortRef.current = null
+            setSuggestions(null)
         }
         setBusy(cursor ? 'more' : 'catalog')
         setError('')
@@ -203,6 +228,12 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
         setBusy('suggest')
         setError('')
         try {
+            const scope = {
+                catalogId: catalog.catalogId,
+                catalogFingerprint: catalog.catalogFingerprint,
+                configRevision: settings.revision,
+                editorRevision: Number.isInteger(editorRevision) ? editorRevision : 0
+            }
             const response = await queryLabApi.suggest(
                 chatflow.id,
                 {
@@ -217,13 +248,17 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
                 },
                 { signal: controller.signal }
             )
-            setSuggestions(response.data)
+            if (!mountedRef.current || suggestAbortRef.current !== controller || controller.signal.aborted) return
+            setSuggestions({ ...response.data, _scope: scope })
         } catch (failure) {
+            if (!mountedRef.current || suggestAbortRef.current !== controller) return
             if (controller.signal.aborted || failure?.code === 'ERR_CANCELED' || failure?.name === 'CanceledError') return
             setError(failure?.response?.data?.message || failure?.message || 'Suggestions could not be generated.')
         } finally {
-            if (suggestAbortRef.current === controller) suggestAbortRef.current = null
-            setBusy('')
+            if (suggestAbortRef.current === controller) {
+                suggestAbortRef.current = null
+                if (mountedRef.current) setBusy('')
+            }
         }
     }
 
@@ -234,6 +269,18 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
     }
 
     const stageSuggestions = (relationNames) => {
+        const scope = suggestions?._scope
+        const currentEditorRev = Number.isInteger(editorRevision) ? editorRevision : 0
+        if (
+            !scope ||
+            scope.catalogId !== catalog?.catalogId ||
+            scope.catalogFingerprint !== catalog?.catalogFingerprint ||
+            scope.configRevision !== settings?.revision ||
+            scope.editorRevision !== currentEditorRev
+        ) {
+            setSuggestions(null)
+            return
+        }
         setSelected((current) => stageSuggestedRelations(current, relationNames))
         setPreview(null)
         setStaged(null)

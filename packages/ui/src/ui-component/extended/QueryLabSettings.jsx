@@ -9,6 +9,19 @@ import { SET_CHATFLOW } from '@/store/actions'
 import { credentialNamesOf } from '@/utils/yourKey'
 import { queryLabSettings } from '@/utils/queryLab'
 
+const SUPPORTED_QUERY_LAB_PROVIDERS = new Set([
+    'chatOpenAI',
+    'azureChatOpenAI',
+    'chatOpenAICustom',
+    'chatXAI',
+    'chatDeepseek',
+    'chatPerplexity',
+    'chatGroq',
+    'chatAnthropic',
+    'chatGoogleGenerativeAI',
+    'awsChatBedrock'
+])
+
 const modelField = (provider) =>
     (Array.isArray(provider?.inputs) ? provider.inputs : provider?.inputParams || []).find((input) => input?.name === 'modelName')
 
@@ -51,7 +64,11 @@ export default function QueryLabSettings({ dialogProps }) {
                 if (!current) return
                 setProviders(
                     (Array.isArray(data) ? data : []).filter(
-                        (item) => modelField(item) && credentialNamesOf(item).length && !/deprecat/i.test(String(item?.badge || ''))
+                        (item) =>
+                            SUPPORTED_QUERY_LAB_PROVIDERS.has(item?.name) &&
+                            modelField(item) &&
+                            credentialNamesOf(item).length &&
+                            !/deprecat/i.test(String(item?.badge || ''))
                     )
                 )
             })
