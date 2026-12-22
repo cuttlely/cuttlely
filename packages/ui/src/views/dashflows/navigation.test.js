@@ -222,6 +222,9 @@ it('leaves a directly opened canvas, returns to Dashflows, and then returns to G
     expect(screen.getByRole('button', { name: 'Edit canvas' })).toBeTruthy()
 
     fireEvent.click(screen.getByRole('link', { name: 'Back to Dashflows' }))
+    await screen.findByRole('heading', { name: 'My dashboards' })
+    expect(screen.queryByRole('heading', { name: 'Untitled dashboard' })).toBeNull()
+    fireEvent.click(screen.getByRole('link', { name: '+ New dashboard' }))
     await screen.findByRole('heading', { name: 'Untitled dashboard' })
     fireEvent.click(screen.getByRole('link', { name: 'Back to GRASP' }))
     expect(await screen.findByRole('heading', { name: 'GRASP workspace' })).toBeTruthy()
@@ -245,7 +248,8 @@ it('keeps unsaved edits in the dashboard view and asks before leaving them behin
     expect(confirm).toHaveBeenCalledWith('Discard unsaved dashboard changes?')
     expect(screen.getByRole('heading', { name: 'Unfinished dashboard' })).toBeTruthy()
     fireEvent.click(back)
-    expect(await screen.findByRole('heading', { name: 'Untitled dashboard' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'My dashboards' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Untitled dashboard' })).toBeNull()
 })
 
 it.each([

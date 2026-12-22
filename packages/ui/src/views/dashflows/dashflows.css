@@ -1561,6 +1561,15 @@
 .df-palette > button > svg {
     color: var(--df-accent, #a4d7c2);
 }
+.df-library-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin: 0 0 24px;
+}
+.df-library-actions a {
+    color: #b3a1ff;
+}
 .df-publications {
     list-style: none;
     display: grid;
