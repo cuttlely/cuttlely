@@ -167,6 +167,56 @@ describe('Bulk pinned-query model helpers', () => {
         expect(updatedPins.find((p) => p.id === 'p2').sql).toBe('SELECT 2 -- edited')
         expect(updatedPins.find((p) => p.id === 'p2').testedStamp).toBeUndefined()
     })
+
+    it('applies a fresh Re-test all result to an unchanged pin once, then ignores repeat deliveries', () => {
+        const tested = {
+            id: 'p1',
+            name: 'pq_a',
+            purpose: 'A',
+            description: 'A. Returns x.',
+            sql: 'SELECT 1 AS x',
+            params: [],
+            version: 1,
+            testedStamp: 'same-stamp',
+            testedAt: '2026-12-21T10:00:00.000Z',
+            testedBy: 'user-1',
+            testedColumns: [{ name: 'x', type: 'int4' }],
+            needsRetest: false
+        }
+        const nodes = [makePgNode('pg-1', [tested])]
+        const snapshotMap = new Map([['pg-1:p1', { sql: 'SELECT 1 AS x', params: '[]', version: 1 }]])
+        // Re-test all on an unchanged pin: same stamp, new verification time and a regenerated description.
+        const fresh = {
+            nodeId: 'pg-1',
+            pinId: 'p1',
+            pinName: 'pq_a',
+            purpose: 'A',
+            outcome: 'passed',
+            entry: {
+                ...tested,
+                description: 'A. Returns x (int4).',
+                testedAt: '2026-12-22T06:00:00.000Z',
+                testedBy: 'user-2'
+            }
+        }
+
+        const applied = applyBulkResultsToNodes(nodes, [fresh], snapshotMap)
+        expect(applied.appliedCount).toBe(1)
+        const pins = JSON.parse(applied.nextNodes[0].data.inputs.pinnedQueries)
+        expect(pins[0].testedAt).toBe('2026-12-22T06:00:00.000Z')
+        expect(pins[0].testedBy).toBe('user-2')
+        expect(pins[0].description).toBe('A. Returns x (int4).')
+
+        // A later poll or reload reconciliation delivers the same result again: nothing changes.
+        const again = applyBulkResultsToNodes(applied.nextNodes, [fresh], snapshotMap)
+        expect(again.appliedCount).toBe(0)
+        expect(again.nextNodes[0]).toBe(applied.nextNodes[0])
+
+        // A repeat delivery never overwrites a description the user edited after the result was applied.
+        const edited = [makePgNode('pg-1', [{ ...pins[0], description: 'My own words' }])]
+        const afterEdit = applyBulkResultsToNodes(edited, [fresh], snapshotMap)
+        expect(JSON.parse(afterEdit.nextNodes[0].data.inputs.pinnedQueries)[0].description).toBe('My own words')
+    })
 })
 
 describe('settingsForCanvas', () => {

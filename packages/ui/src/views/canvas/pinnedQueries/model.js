@@ -580,9 +580,15 @@ export function applyBulkResultsToNodes(nodes, results, snapshotMap) {
                 skippedRemoved.push({ nodeId, pinId: r.pinId, pinName: r.pinName, purpose: r.purpose })
                 continue
             }
+            // The stamp covers the statement, guards and columns, so an unchanged pin gets the same stamp on every
+            // re-test. Only a result this pin already carries (same stamp and same verification time and user) is a
+            // repeat delivery, such as a later poll or reload reconciliation. A fresh Re-test all result has a new
+            // testedAt and is applied.
+            const sameVerification = existing.testedAt === r.entry.testedAt && existing.testedBy === r.entry.testedBy
             if (
                 r.entry.testedStamp &&
                 existing.testedStamp === r.entry.testedStamp &&
+                sameVerification &&
                 !existing.needsRetest &&
                 !existing.columnsChanged &&
                 !existing.importedVerification

@@ -1,4 +1,6 @@
 import crypto from 'crypto'
+import { spawnSync } from 'child_process'
+import path from 'path'
 import express from 'express'
 import request from 'supertest'
 
@@ -544,4 +546,28 @@ describe('Bulk pinned-query testing (routes, plan, dedupe, job, stamping)', () =
         expect(cancelSnap.completedPins).toBe(2)
         expect(cancelSnap.counts.cancelled).toBe(2)
     })
+
+    it('cancel and timeout reach the real PostgreSQL runner through options.signal', () => {
+        // Jest cannot import the ESM harness runner, so the scenario runs in a child Node process that loads the
+        // real runner (see bulk.real-runner.child.mjs).
+        const child = path.join(__dirname, 'bulk.real-runner.child.mjs')
+        const result = spawnSync(process.execPath, [child], { encoding: 'utf8', env: process.env, timeout: 60000 })
+        if (result.status !== 0) {
+            throw new Error(`real-runner child exited ${result.status}
+stdout:
+${result.stdout}
+stderr:
+${result.stderr}`)
+        }
+        const out = JSON.parse(result.stdout.trim().split('\n').pop() as string)
+        expect(out.accepted).toBeGreaterThanOrEqual(1)
+        expect(out.cancelStatus).toBe('cancelled')
+        expect(out.cancelCount).toBe(1)
+        // Without the signal reaching the runner, the call would wait for the 15s statement budget.
+        expect(out.cancelMs).toBeLessThan(5000)
+        expect(out.timeoutStatus).toBe('completed')
+        expect(out.timeoutFailed).toBe(1)
+        expect(out.timeoutError).toMatch(/timed out/i)
+        expect(out.timeoutMs).toBeLessThan(5000)
+    }, 70000)
 })
