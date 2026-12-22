@@ -9,7 +9,7 @@ export const demoLibrary = {
         file: '/media/query-lab/beta-and-catalog.mp4',
         poster: '/media/query-lab/beta-and-catalog.webp',
         captions: '/media/query-lab/beta-and-catalog.vtt',
-        duration: '0:47',
+        duration: '0:49',
         summary:
             'Turn on Query Lab (Beta) in Harness Configuration, inspect live tables, views, and materialized views from catalog metadata, and toggle Beta off without losing saved scopes.',
         guide: '/docs/how-to/query-lab/#configuring-query-lab-beta'
@@ -38,7 +38,7 @@ export const demoLibrary = {
         file: '/media/query-lab/dashflows-from-scope.mp4',
         poster: '/media/query-lab/dashflows-from-scope.webp',
         captions: '/media/query-lab/dashflows-from-scope.vtt',
-        duration: '0:33',
+        duration: '0:32',
         summary: 'Reuse published Query Lab analyst relations in Grasp SQL datasets and Dashflows with zero duplicate configuration.',
         guide: '/docs/how-to/query-lab/#using-mapped-scopes-with-pinned-queries-and-dashflows'
     },
