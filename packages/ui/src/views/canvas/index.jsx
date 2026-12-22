@@ -1738,6 +1738,7 @@ const Canvas = () => {
                                                 editorRevision={canvas.editRev}
                                                 initialFocusNodeId={queryLabFocusNodeId}
                                                 focusRequestId={queryLabFocusRequest}
+                                                visible={studioMode === 'queryLab'}
                                                 onApplyGraphUpdate={({ nodes: nextNodes, edges: nextEdges }) => {
                                                     setNodes(nextNodes)
                                                     setEdges(nextEdges)

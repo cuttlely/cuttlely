@@ -23,6 +23,7 @@ const QueryLabWorkbench = ({
     editorRevision = 0,
     initialFocusNodeId = null,
     focusRequestId = 0,
+    visible = true,
     onApplyGraphUpdate,
     onSaveHarness,
     onConnectCredential
@@ -41,6 +42,7 @@ const QueryLabWorkbench = ({
         editorRevision,
         initialFocusNodeId,
         focusRequestId,
+        visible,
         isDirty,
         saveBusy
     })
@@ -52,8 +54,8 @@ const QueryLabWorkbench = ({
     }
 
     const handleSave = async () => {
+        // Only queue the save; the dirty-to-clean acknowledgement clears the unsaved-mapping warning.
         await onSaveHarness?.()
-        ql.markSaved()
     }
 
     const interactionBlocked =
@@ -267,6 +269,7 @@ QueryLabWorkbench.propTypes = {
     editorRevision: PropTypes.number,
     initialFocusNodeId: PropTypes.string,
     focusRequestId: PropTypes.number,
+    visible: PropTypes.bool,
     onApplyGraphUpdate: PropTypes.func,
     onSaveHarness: PropTypes.func,
     onConnectCredential: PropTypes.func

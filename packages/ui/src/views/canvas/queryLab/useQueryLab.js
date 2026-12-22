@@ -46,6 +46,7 @@ export default function useQueryLab({
     editorRevision: externalEditorRevision = 0,
     initialFocusNodeId = null,
     focusRequestId = 0,
+    visible = true,
     isDirty = false,
     saveBusy = false
 }) {
@@ -309,6 +310,18 @@ export default function useQueryLab({
             loadCatalog({ nodeId: activePostgresNode.nodeId, refresh: false })
         }
     }, [activePostgresNode?.nodeId, activePostgresNode?.credentialId, activeCatalog, catalogLoading, catalogError, loadCatalog])
+
+    // The workbench stays mounted while hidden in Canvas, so refresh catalogs that expired meanwhile when it becomes visible.
+    const wasVisibleRef = useRef(visible)
+    useEffect(() => {
+        const becameVisible = visible && !wasVisibleRef.current
+        wasVisibleRef.current = visible
+        if (!becameVisible || !activePostgresNode?.credentialId || !activeCatalog || catalogLoading) return
+        const expiresAt = activeCatalog.expiresAt ? new Date(activeCatalog.expiresAt).getTime() : null
+        if (expiresAt !== null && Number.isFinite(expiresAt) && expiresAt <= Date.now()) {
+            loadCatalog({ nodeId: activePostgresNode.nodeId, refresh: true })
+        }
+    }, [visible, activePostgresNode?.nodeId, activePostgresNode?.credentialId, activeCatalog, catalogLoading, loadCatalog])
 
     const detailCacheKey = useCallback(
         (relationName) => `${catalogKey}:${activeCatalog?.catalogFingerprint || ''}::${relationName}`,
