@@ -20,7 +20,13 @@ const SUPPORTED_QUERY_LAB_PROVIDERS = new Set([
     'chatGoogleGenerativeAI'
 ])
 
-const FIXED_TEMPERATURE_MODEL_RE = /^(o1|o3|o4|gpt-5|gpt-6)/i
+const FIXED_TEMPERATURE_PATTERNS = [
+    /^(o1|o3|o4|gpt-5|gpt-6)/i,
+    /opus-4-[7-9](?:\b|-)/i,
+    /(?:opus|sonnet|haiku)-(?:[5-9]|[1-9]\d)(?!\d)/i,
+    /(?:fable|mythos)-\d/i
+]
+const isFixedTemperatureModel = (value) => FIXED_TEMPERATURE_PATTERNS.some((pattern) => pattern.test(String(value || '').trim()))
 
 const modelField = (provider) =>
     (Array.isArray(provider?.inputs) ? provider.inputs : provider?.inputParams || []).find((input) => input?.name === 'modelName')
@@ -102,7 +108,7 @@ export default function QueryLabSettings({ dialogProps }) {
     }, [provider, input, credentialId])
 
     const llm = { provider: providerName, model: model.trim(), credentialId, temperature: Number(temperature) }
-    const fixedTemperatureModel = FIXED_TEMPERATURE_MODEL_RE.test(llm.model)
+    const fixedTemperatureModel = isFixedTemperatureModel(llm.model)
     const temperatureValid = !fixedTemperatureModel || llm.temperature === 0
     const valid = Boolean(
         flow?.id &&

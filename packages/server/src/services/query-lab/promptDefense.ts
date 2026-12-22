@@ -70,12 +70,12 @@ export function stripControlChars(value: string): string {
 function extractSearchTerms(text: string): Set<string> {
     const terms = new Set<string>()
     const normalized = stripControlChars(text).toLowerCase()
-    const matches = normalized.match(/[a-z0-9_]{2,64}/g) || []
+    const matches = normalized.match(/[\p{L}\p{N}_]{2,64}/gu) || []
     for (const token of matches) {
         terms.add(token)
         if (token.includes('_')) {
             for (const part of token.split('_')) {
-                if (part.length >= 2) terms.add(part)
+                if (Array.from(part).length >= 2) terms.add(part)
             }
         }
     }
@@ -84,10 +84,10 @@ function extractSearchTerms(text: string): Set<string> {
 
 function splitIdentifierParts(ident: string): string[] {
     return ident
-        .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+        .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1_$2')
         .toLowerCase()
-        .split(/[^a-z0-9]+/)
-        .filter((p) => p.length >= 2)
+        .split(/[^\p{L}\p{N}]+/u)
+        .filter((p) => Array.from(p).length >= 2)
 }
 
 function scoreRelation(rel: CatalogRelationWithColumns, terms: Set<string>, selectedNames: ReadonlySet<string>): number {

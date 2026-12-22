@@ -197,4 +197,16 @@ describe('Query Lab configuration', () => {
             })
         ).rejects.toMatchObject({ statusCode: 422, code: 'QL_MODEL_UNSUPPORTED' })
     })
+
+    it('rejects non-zero temperature for Claude Opus 4.7+ models without sampling params', async () => {
+        await expect(
+            updateQueryLabConfig(row.id, row.workspaceId, {
+                action: 'set',
+                enabled: true,
+                llm: { provider: 'chatAnthropic', model: 'claude-opus-4-7', credentialId: 'cred-1', temperature: 1 },
+                expectedConfigRevision: null,
+                expectedChatflowUpdatedDate: row.updatedDate.toISOString()
+            })
+        ).rejects.toMatchObject({ statusCode: 422, code: 'QL_MODEL_UNSUPPORTED' })
+    })
 })

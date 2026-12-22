@@ -5,7 +5,7 @@ import { QueryLabError, QueryLabLlm, QueryLabSettingsV1 } from './types'
 import { assertExactRequest, parseSettings, validateConfigRequest, validateLlm } from './validation'
 import { contextFor } from '../harnesses'
 import { chatModelInvokeWithOptions } from '../builder/model'
-import { ALLOWED_CHAT_MODEL_PROVIDERS, assertModelTemperatureCompatible, FIXED_TEMPERATURE_MODEL_RE } from './modelAdapter'
+import { ALLOWED_CHAT_MODEL_PROVIDERS, assertModelTemperatureCompatible, isFixedTemperatureModel } from './modelAdapter'
 import { modelConfig } from '../dashflows/designerModel'
 
 function iso(value: Date | string): string {
@@ -103,7 +103,7 @@ export async function validateQueryLabModel(chatflowId: string, workspaceId: str
             {
                 name: configured.nodeName,
                 credential: configured.credential,
-                inputs: FIXED_TEMPERATURE_MODEL_RE.test(llm.model.trim())
+                inputs: isFixedTemperatureModel(llm.model)
                     ? { ...configured.inputs }
                     : { ...configured.inputs, temperature: llm.temperature }
             },

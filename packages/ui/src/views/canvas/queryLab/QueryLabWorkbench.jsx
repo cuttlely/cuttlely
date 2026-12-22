@@ -51,6 +51,7 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
     const [catalogsByNode, setCatalogsByNode] = useState({})
     const [question, setQuestion] = useState('')
     const [suggestions, setSuggestions] = useState(null)
+    const [suggestCooldownSeconds, setSuggestCooldownSeconds] = useState(0)
     const suggestAbortRef = useRef(null)
     const mountedRef = useRef(true)
     const [additionalOwnerIds, setAdditionalOwnerIds] = useState(new Set())
@@ -90,6 +91,14 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
             suggestAbortRef.current = null
         }
     }, [])
+
+    useEffect(() => {
+        if (suggestCooldownSeconds <= 0) return undefined
+        const timer = setInterval(() => {
+            setSuggestCooldownSeconds((current) => (current <= 1 ? 0 : current - 1))
+        }, 1000)
+        return () => clearInterval(timer)
+    }, [suggestCooldownSeconds > 0])
 
     useEffect(() => {
         suggestAbortRef.current?.abort()
@@ -219,7 +228,7 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
     }
 
     const requestSuggestions = async (purpose) => {
-        if (!catalog?.catalogId || !specialist || !connection?.data?.credential || busy) return
+        if (!catalog?.catalogId || !specialist || !connection?.data?.credential || busy || suggestCooldownSeconds > 0) return
         if (purpose === 'question' && !question.trim()) {
             setError('Enter a question before asking for question-based suggestions.')
             return
@@ -255,7 +264,14 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
         } catch (failure) {
             if (!mountedRef.current || suggestAbortRef.current !== controller) return
             if (controller.signal.aborted || failure?.code === 'ERR_CANCELED' || failure?.name === 'CanceledError') return
-            setError(failure?.response?.data?.message || failure?.message || 'Suggestions could not be generated.')
+            const rawRetryAfter = failure?.response?.headers?.['retry-after'] ?? failure?.response?.data?.retryAfterSeconds
+            const retryAfterSeconds = Number.parseInt(String(rawRetryAfter ?? ''), 10)
+            if (failure?.response?.status === 429 && Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) {
+                setSuggestCooldownSeconds(retryAfterSeconds)
+                setError(`Rate limit reached. Try again in ${retryAfterSeconds}s.`)
+            } else {
+                setError(failure?.response?.data?.message || failure?.message || 'Suggestions could not be generated.')
+            }
         } finally {
             if (suggestAbortRef.current === controller) {
                 suggestAbortRef.current = null
@@ -573,7 +589,7 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
                                     <Button
                                         size='small'
                                         variant='outlined'
-                                        disabled={!catalog || !wired || Boolean(busy)}
+                                        disabled={!catalog || !wired || Boolean(busy) || suggestCooldownSeconds > 0}
                                         onClick={() => requestSuggestions('role')}
                                     >
                                         Suggest for role
@@ -581,7 +597,7 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
                                     <Button
                                         size='small'
                                         variant='outlined'
-                                        disabled={!catalog || !wired || !question.trim() || Boolean(busy)}
+                                        disabled={!catalog || !wired || !question.trim() || Boolean(busy) || suggestCooldownSeconds > 0}
                                         onClick={() => requestSuggestions('question')}
                                     >
                                         Suggest for question
@@ -593,6 +609,11 @@ export default function QueryLabWorkbench({ nodes, edges, chatflow, settings, dr
                                     )}
                                 </Stack>
                                 {busy === 'suggest' && <CircularProgress size={20} />}
+                                {suggestCooldownSeconds > 0 && (
+                                    <Typography variant='caption' color='warning.main'>
+                                        Rate limit active — retry available in {suggestCooldownSeconds}s.
+                                    </Typography>
+                                )}
                                 {suggestions && (
                                     <Stack gap={1}>
                                         <Typography variant='caption' color='text.secondary'>

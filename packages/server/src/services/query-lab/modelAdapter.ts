@@ -40,8 +40,25 @@ export function resolveModelContextTokens(provider: string, model: string): numb
  */
 export const FIXED_TEMPERATURE_MODEL_RE = /^(o1|o3|o4|gpt-5|gpt-6)/i
 
+const ANTHROPIC_NO_SAMPLING_PATTERNS: readonly RegExp[] = [
+    /opus-4-[7-9](?:\b|-)/i,
+    /(?:opus|sonnet|haiku)-(?:[5-9]|[1-9]\d)(?!\d)/i,
+    /(?:fable|mythos)-\d/i
+]
+
+/**
+ * Returns true for models that do not accept arbitrary sampling temperatures
+ * (OpenAI reasoning/fixed-temp models and Anthropic models matching supportsSamplingParams === false).
+ */
+export function isFixedTemperatureModel(model: string): boolean {
+    const trimmed = (model || '').trim()
+    if (!trimmed) return false
+    if (FIXED_TEMPERATURE_MODEL_RE.test(trimmed)) return true
+    return ANTHROPIC_NO_SAMPLING_PATTERNS.some((pattern) => pattern.test(trimmed))
+}
+
 export function assertModelTemperatureCompatible(model: string, temperature: number, requestId?: string): void {
-    if (FIXED_TEMPERATURE_MODEL_RE.test((model || '').trim()) && temperature !== 0) {
+    if (isFixedTemperatureModel(model) && temperature !== 0) {
         throw new QueryLabError(422, 'QL_MODEL_UNSUPPORTED', 'The selected model uses a fixed temperature; set temperature to 0.', {
             requestId
         })
@@ -143,7 +160,7 @@ export async function validateQueryLabLlm(
         })
     }
 
-    const fixedTemp = FIXED_TEMPERATURE_MODEL_RE.test(llm.model)
+    const fixedTemp = isFixedTemperatureModel(llm.model)
     assertModelTemperatureCompatible(llm.model, llm.temperature, requestId)
 
     try {

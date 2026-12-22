@@ -377,4 +377,44 @@ describe('Query Lab promptDefense', () => {
             expect.objectContaining({ statusCode: 422, code: 'QL_MODEL_OUTPUT_INVALID' })
         )
     })
+
+    test('ranks exact Unicode relation matches first even when catalog exceeds prompt subset', () => {
+        const filler = Array.from({ length: 60 }, (_, idx) => ({
+            name: `"public"."tbl_${String(idx).padStart(3, '0')}"`,
+            schema: 'public',
+            relation: `tbl_${String(idx).padStart(3, '0')}`,
+            kind: 'table' as const,
+            isPartition: false,
+            comment: 'x'.repeat(200),
+            commentTruncated: false,
+            estimatedRows: 100,
+            estimateSource: 'pg_class.reltuples' as const,
+            columnCount: 2,
+            columns: [
+                { name: 'id', ordinal: 1, type: 'bigint', nullable: false, comment: null, commentTruncated: false },
+                { name: 'payload', ordinal: 2, type: 'text', nullable: true, comment: null, commentTruncated: false }
+            ]
+        }))
+        const unicodeRel = {
+            name: '"public"."顧客"',
+            schema: 'public',
+            relation: '顧客',
+            kind: 'table' as const,
+            isPartition: false,
+            comment: 'Customer master',
+            commentTruncated: false,
+            estimatedRows: 50,
+            estimateSource: 'pg_class.reltuples' as const,
+            columnCount: 1,
+            columns: [{ name: '顧客_id', ordinal: 1, type: 'bigint', nullable: false, comment: null, commentTruncated: false }]
+        }
+        const built = buildSuggestionPrompt({
+            purpose: 'question',
+            question: '顧客',
+            relations: [...filler, unicodeRel],
+            modelContextTokens: 8_192
+        })
+        expect(built.catalogCoverage.omitted).toBeGreaterThan(0)
+        expect(built.candidateMap.has('"public"."顧客"')).toBe(true)
+    })
 })
