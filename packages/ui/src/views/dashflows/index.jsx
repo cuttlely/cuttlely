@@ -2311,7 +2311,14 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                 x: assisted?.placement?.x ?? ((pageCards.length + i) % 2) * 400,
                                 y: assisted?.placement?.y ?? Math.floor((pageCards.length + i) / 2) * 370
                             }))
-                            if (assisted?.single) Object.assign(cards[0], cardPosition(pageCards))
+                            if (assisted?.single) {
+                                const single = cards[0]
+                                const singleSize =
+                                    single.width || single.kind !== 'table'
+                                        ? { width: single.width, height: single.height }
+                                        : { width: 752, height: 420 }
+                                Object.assign(single, cardPosition(pageCards, singleSize))
+                            }
                             const patch = {
                                 cards: [...definition.cards, ...(launch ? arrange(cards, current) : cards)],
                                 ...(!assisted?.single && !assisted?.breakdown && !assisted?.placement && proposal.theme
