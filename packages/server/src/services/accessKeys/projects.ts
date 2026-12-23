@@ -254,7 +254,8 @@ export async function recheckProject(
     req: Request,
     manager: EntityManager,
     operation: ProjectOperation,
-    target: ProjectTarget
+    target: ProjectTarget,
+    contractDraft?: string | null
 ): Promise<string> {
     const context = accessContext(req)
     const admission = context?.routeAdmission
@@ -272,6 +273,14 @@ export async function recheckProject(
     try {
         const current = await currentCredential(req, manager, context.key)
         await authority(manager, current.key, operation, target, req)
+        if (operation === 'project:contract:read' || operation === 'project:contract:write') {
+            // Admission covers Live. The locked Studio draft can reference additional
+            // private Harnesses, each requiring its own grant in the same workspace.
+            if ('definition' in target || contractDraft === undefined) throw new AccessKeyPolicyError('Check the contract canvas.')
+            if (contractDraft !== null) {
+                await dependencies({ ...target, flowData: contractDraft }, current.key.id, transactionSource(manager), manager)
+            }
+        }
         if (!credentialActive(current.credential)) throw new AccessKeyAuthenticationError()
         return current.key.id
     } catch (error) {

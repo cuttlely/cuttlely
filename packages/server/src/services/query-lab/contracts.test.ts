@@ -49,6 +49,7 @@ import { resetQueryLabCatalogForTests, seedQueryLabCatalogSnapshotForTest } from
 import type { ContractDocumentV1 } from './contractValidation'
 import {
     readProjectContract,
+    validateProjectContractDraft,
     saveProjectContractDraft,
     evaluateContractPin,
     verifiedPinLineage,
@@ -193,6 +194,53 @@ const approveBody = async (saved: { contentIdentity: string }, revision: number,
 })
 
 describe('semantic contract storage', () => {
+    it('validates CLI diff and save against the locked draft instead of rereading the Live graph', async () => {
+        await seed()
+        const flags = await updateQueryLabFeatures(
+            chatflowId,
+            workspaceId,
+            {
+                expectedStateRevision: 0,
+                contractEnabled: true,
+                expectedResultsEnabled: false,
+                lineageEnabled: false,
+                advisoryChecksEnabled: false
+            },
+            actor
+        )
+        const flow = await db.getRepository(ChatFlow).findOneByOrFail({ id: chatflowId, workspaceId })
+        const canvas = { flow, draftFlowData: flowData.replaceAll('sp_1', 'sp_2'), draftHash: '2'.repeat(64) }
+        setContractEvidenceLookupForTest(undefined)
+        const revision = jest.spyOn(catalog, 'lookupQueryLabCredentialRevision').mockResolvedValue('v1')
+        const changed = JSON.parse(JSON.stringify(document()).replaceAll('sp_1', 'sp_2'))
+        const validate = (candidate: unknown) => validateProjectContractDraft(db.manager, canvas, workspaceId, candidate)
+        const apply = (candidate: unknown) =>
+            saveProjectContractDraft(db.manager, canvas, workspaceId, candidate, 0, flags.revision, ownerId)
+        for (const invalid of [
+            document(),
+            { ...changed, ownerId: 'unknown' },
+            { ...changed, metrics: [{ ...changed.metrics[0], expression: 'SUM(orders.missing)' }] },
+            {
+                ...changed,
+                expectations: [
+                    { id: 'sample', pinId: 'missing', metricId: 'net-revenue', specialistId: 'sp_2', sampleValues: {}, rows: [] }
+                ]
+            }
+        ]) {
+            await expect(validate(invalid)).rejects.toMatchObject({ statusCode: 422 })
+            await expect(apply(invalid)).rejects.toMatchObject({ statusCode: 422 })
+        }
+        await validate(changed)
+        expect(revision).toHaveBeenCalledWith('cred-pg', workspaceId, db.manager)
+        await expect(validateProjectContractDraft(db.manager, canvas, otherWorkspace, changed)).rejects.toMatchObject({ statusCode: 404 })
+        await expect(
+            saveProjectContractDraft(db.manager, canvas, otherWorkspace, changed, 0, flags.revision, ownerId)
+        ).rejects.toMatchObject({ statusCode: 404 })
+        expect(await db.getRepository(QueryLabContract).count()).toBe(0)
+        await expect(apply(changed)).resolves.toMatchObject({ draftRevision: 1 })
+        expect((await readProjectContract(db.manager, canvas, workspaceId)).draft?.metrics[0].specialistIds).toEqual(['sp_2'])
+    })
+
     it('checks only current approved cases and attributes a receipt to the exact workspace, pin and specialist', async () => {
         await seed()
         const enabled = await updateQueryLabFeatures(
@@ -253,16 +301,18 @@ describe('semantic contract storage', () => {
         for (const override of [{ pinVersion: 2 }, { credentialId: 'other' }, { specialistName: 'other' }, { sql: 'SELECT 1' }])
             expect(await verifiedPinLineage(workspaceId, chatflowId, { ...source, ...override })).toBeNull()
         expect(await verifiedPinLineage(otherWorkspace, chatflowId, source)).toBeNull()
-        const state = await readProjectContract(db.manager, chatflowId, workspaceId)
+        const flow = await db.getRepository(ChatFlow).findOneByOrFail({ id: chatflowId, workspaceId })
+        const canvas = { flow, draftFlowData: null, draftHash: null }
+        const state = await readProjectContract(db.manager, canvas, workspaceId)
         expect(state.draft?.expectations).toEqual(content.expectations)
         await expect(
-            saveProjectContractDraft(db.manager, chatflowId, workspaceId, document(), state.draftRevision, state.stateRevision, ownerId)
+            saveProjectContractDraft(db.manager, canvas, workspaceId, document(), state.draftRevision, state.stateRevision, ownerId)
         ).resolves.toEqual({ draftRevision: 2 })
         await expect(
-            saveProjectContractDraft(db.manager, chatflowId, workspaceId, document(), state.draftRevision, state.stateRevision, ownerId)
+            saveProjectContractDraft(db.manager, canvas, workspaceId, document(), state.draftRevision, state.stateRevision, ownerId)
         ).rejects.toMatchObject({ statusCode: 409 })
         expect((await getQueryLabContract(chatflowId, workspaceId)).approved?.expectations).toEqual(content.expectations)
-        await expect(readProjectContract(db.manager, chatflowId, otherWorkspace)).rejects.toMatchObject({ statusCode: 404 })
+        await expect(readProjectContract(db.manager, canvas, otherWorkspace)).rejects.toMatchObject({ statusCode: 404 })
         await deactivateQueryLabContract(chatflowId, workspaceId, { expectedStateRevision: state.stateRevision }, actor)
         expect(await verifiedPinLineage(workspaceId, chatflowId, source)).toBeNull()
         await expect(execute()).rejects.toMatchObject({ statusCode: 409 })

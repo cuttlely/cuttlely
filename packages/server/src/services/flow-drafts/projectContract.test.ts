@@ -6,6 +6,7 @@ import { projectContract } from './projectContract'
 const mockManager = { queryRunner: { isTransactionActive: true }, connection: { options: { type: 'postgres' } } }
 const mockRead = jest.fn()
 const mockSave = jest.fn()
+const mockValidate = jest.fn()
 const mockAuth = jest.fn()
 const mockSnapshot = jest.fn()
 const mockTarget = jest.fn()
@@ -14,6 +15,7 @@ jest.mock('../accessKeys/authorization', () => ({ accessContext: (req: any) => r
 jest.mock('../accessKeys/projects', () => ({ recheckProject: (...args: any[]) => mockAuth(...args) }))
 jest.mock('../query-lab/contracts', () => ({
     readProjectContract: (...args: any[]) => mockRead(...args),
+    validateProjectContractDraft: (...args: any[]) => mockValidate(...args),
     saveProjectContractDraft: (...args: any[]) => mockSave(...args)
 }))
 jest.mock('./index', () => ({
@@ -57,6 +59,7 @@ const state = {
     })
 }
 const draft = { schemaVersion: 1, ownerId: 'owner', terms: [], metrics: [], joins: [] }
+const canvas = { flow, draftFlowData: state.draftFlowData, draftHash: '2'.repeat(64) }
 const snapshot = { draft, draftRevision: 4, stateRevision: 2 }
 const request = (body: unknown = {}, accessPolicy = {}) =>
     ({ params: { id: 'target', kind: 'harness' }, context: { key: { workspaceId: workspace, accessPolicy } }, body } as unknown as Request)
@@ -78,7 +81,8 @@ it('uses the saved canvas draft for a sanitized scope snapshot and never leaks t
     const file = await projectContract(request(), 'contract-export')
     expect(mockSnapshot).toHaveBeenCalledWith(workspace, 'target', mockManager)
     expect(mockTarget).toHaveBeenCalledWith(flow, state, 'HARNESS')
-    expect(mockAuth).toHaveBeenCalledWith(expect.anything(), mockManager, 'project:contract:read', flow)
+    expect(mockAuth).toHaveBeenCalledWith(expect.anything(), mockManager, 'project:contract:read', flow, state.draftFlowData)
+    expect(mockRead).toHaveBeenCalledWith(mockManager, canvas, workspace)
     expect(file).toMatchObject({
         version: 1,
         kind: 'HARNESS',
@@ -97,10 +101,11 @@ it('compares without writing, then saves the reviewed draft under the same trans
     const diff = await projectContract(request({ definition }), 'contract-diff')
     expect(diff).toMatchObject({ changed: ['ownerId'], readOnly: true, baseDigest: digest })
     expect(diff).not.toHaveProperty('contract')
+    expect(mockValidate).toHaveBeenCalledWith(mockManager, canvas, workspace, definition.contract)
     expect(mockSave).not.toHaveBeenCalled()
     expect(await apply(definition, digest)).toMatchObject({ draftRevision: 5, liveChanged: false, baseDigest: digest })
-    expect(mockAuth).toHaveBeenLastCalledWith(expect.anything(), mockManager, 'project:contract:write', flow)
-    expect(mockSave).toHaveBeenCalledWith(mockManager, 'target', workspace, definition.contract, 4, 2, 'principal')
+    expect(mockAuth).toHaveBeenLastCalledWith(expect.anything(), mockManager, 'project:contract:write', flow, state.draftFlowData)
+    expect(mockSave).toHaveBeenCalledWith(mockManager, canvas, workspace, definition.contract, 4, 2, 'principal')
 })
 it('refuses retargeting, stale revisions, changed mappings, approval fields and unreviewed or unchanged saves', async () => {
     const file = await edited()
@@ -144,5 +149,12 @@ it('refuses to export or save credentials embedded in contract example text', as
     mockRead.mockResolvedValueOnce({ ...snapshot, draft: contract })
     await expect(projectContract(request(), 'contract-export')).rejects.toMatchObject({ statusCode: 422 })
     await expect(apply({ ...file, contract })).rejects.toMatchObject({ statusCode: 422 })
+    expect(mockSave).not.toHaveBeenCalled()
+})
+
+it('refuses to issue a diff receipt if the real contract validator rejects the candidate', async () => {
+    const definition = await edited()
+    mockValidate.mockRejectedValueOnce(new Error('unresolved specialist'))
+    await expect(projectContract(request({ definition }), 'contract-diff')).rejects.toThrow('unresolved specialist')
     expect(mockSave).not.toHaveBeenCalled()
 })

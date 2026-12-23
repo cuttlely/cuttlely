@@ -1,3 +1,4 @@
+import type { EntityManager } from 'typeorm'
 import { postgresCatalog } from './catalogAdapter'
 import { savedPins } from './savedPins'
 import { createHash, randomUUID } from 'node:crypto'
@@ -181,11 +182,11 @@ function readCursor(value: unknown): { catalogId: string; offset: number } | nul
     }
 }
 
-async function authorizedCredential(credentialId: string, workspaceId: string): Promise<Credential> {
-    await credentialsService.assertCredentialInWorkspace(credentialId, workspaceId).catch(() => {
+async function authorizedCredential(credentialId: string, workspaceId: string, manager?: EntityManager): Promise<Credential> {
+    await credentialsService.assertCredentialInWorkspace(credentialId, workspaceId, manager).catch(() => {
         throw new QueryLabError(404, 'QL_NOT_FOUND', 'The PostgreSQL credential is unavailable.')
     })
-    const credential = await getRunningExpressApp().AppDataSource.getRepository(Credential).findOneBy({ id: credentialId })
+    const credential = await (manager ?? getRunningExpressApp().AppDataSource).getRepository(Credential).findOneBy({ id: credentialId })
     if (!credential || credential.credentialName !== postgresCatalog.credentialName) {
         throw new QueryLabError(404, 'QL_NOT_FOUND', 'The PostgreSQL credential is unavailable.')
     }
@@ -611,9 +612,13 @@ export function resetQueryLabCatalogForTests(): void {
     totalBytes = 0
 }
 
-export async function lookupQueryLabCredentialRevision(credentialId: string, workspaceId: string): Promise<string> {
+export async function lookupQueryLabCredentialRevision(
+    credentialId: string,
+    workspaceId: string,
+    manager?: EntityManager
+): Promise<string> {
     try {
-        const credential = await authorizedCredential(credentialId, workspaceId)
+        const credential = await authorizedCredential(credentialId, workspaceId, manager)
         return new Date(credential.updatedDate).toISOString()
     } catch (error) {
         if (error instanceof QueryLabError && error.statusCode === 404) return ''

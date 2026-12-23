@@ -1,3 +1,4 @@
+import type { EntityManager } from 'typeorm'
 import { StatusCodes } from 'http-status-codes'
 import { omit } from 'lodash'
 import { validate as isValidUUID } from 'uuid'
@@ -213,18 +214,22 @@ const updateCredential = async (credentialId: string, requestBody: any, workspac
  * Throws 400 when workspaceId is missing (prevents unscoped lookup), 404 when the
  * credential does not belong to the workspace or is not shared with it.
  */
-const assertCredentialInWorkspace = async (credentialId: string, workspaceId: string | undefined): Promise<void> => {
+const assertCredentialInWorkspace = async (
+    credentialId: string,
+    workspaceId: string | undefined,
+    manager?: EntityManager
+): Promise<void> => {
     if (!workspaceId) {
         throw new AppError(StatusCodes.BAD_REQUEST, `Workspace ID is required`)
     }
-    const appServer = getRunningExpressApp()
-    const owned = await appServer.AppDataSource.getRepository(Credential).findOneBy({
+    const store = manager ?? getRunningExpressApp().AppDataSource
+    const owned = await store.getRepository(Credential).findOneBy({
         id: credentialId,
         workspaceId: workspaceId
     })
     if (owned) return
 
-    const shared = await appServer.AppDataSource.getRepository(WorkspaceShared).count({
+    const shared = await store.getRepository(WorkspaceShared).count({
         where: {
             workspaceId: workspaceId,
             sharedItemId: credentialId,

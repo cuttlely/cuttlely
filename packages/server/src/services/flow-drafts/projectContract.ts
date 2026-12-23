@@ -5,7 +5,7 @@ import { CLI_SESSION_SERVICE } from '../accessKeys/credentials'
 import { AppError } from '../accessKeys/errors'
 import { recheckProject } from '../accessKeys/projects'
 import { parseContractDocument } from '../query-lab/contractValidation'
-import { readProjectContract, saveProjectContractDraft } from '../query-lab/contracts'
+import { readProjectContract, saveProjectContractDraft, validateProjectContractDraft } from '../query-lab/contracts'
 import { canvasHash, portableSnapshot, withChatflowLock } from './index'
 import { assertProjectTarget, projectRevisions } from './projectFlow'
 
@@ -95,13 +95,21 @@ export async function projectContract(req: Request, action: Action) {
             )
                 throw conflict()
             const { flow, state } = await portableSnapshot(workspace, id, manager)
-            const principal = await recheckProject(req, manager, apply ? 'project:contract:write' : 'project:contract:read', flow)
+            const draftFlowData = state?.draftFlowData ?? null
+            const principal = await recheckProject(
+                req,
+                manager,
+                apply ? 'project:contract:write' : 'project:contract:read',
+                flow,
+                draftFlowData
+            )
             assertProjectTarget(flow, state, 'HARNESS')
             if (flow.cliUnpublished) throw conflict()
             const { live, draft } = projectRevisions(flow, state)
-            const { stateRevision, draftRevision, draft: current } = await readProjectContract(manager, id, workspace)
+            const canvas = { flow, draftFlowData, draftHash: draft }
+            const { stateRevision, draftRevision, draft: current } = await readProjectContract(manager, canvas, workspace)
             const target = { kind: 'HARNESS', id, liveRevision: live, draftHash: draft, stateRevision, draftRevision }
-            const snapshot = { version: 1, ...target, specialistScopes: specialistScopes(state?.draftFlowData ?? flow.flowData) }
+            const snapshot = { version: 1, ...target, specialistScopes: specialistScopes(draftFlowData ?? flow.flowData) }
             if (action === 'contract-export') {
                 checkContent(snapshot.specialistScopes)
                 checkContent(current)
@@ -117,9 +125,12 @@ export async function projectContract(req: Request, action: Action) {
             checkContent(document)
             const baseDigest = canvasHash(JSON.stringify(definition))
             const changed = sections.filter((section) => !isDeepStrictEqual(current?.[section], document[section]))
-            if (!apply) return { ...target, baseDigest, changed, readOnly: true }
+            if (!apply) {
+                await validateProjectContractDraft(manager, canvas, workspace, document)
+                return { ...target, baseDigest, changed, readOnly: true }
+            }
             if (req.body.expectDigest !== baseDigest || !changed.length) throw conflict()
-            const saved = await saveProjectContractDraft(manager, id, workspace, document, draftRevision, stateRevision, principal)
+            const saved = await saveProjectContractDraft(manager, canvas, workspace, document, draftRevision, stateRevision, principal)
             return { ...target, baseDigest, draftRevision: saved.draftRevision, liveChanged: false }
         },
         true

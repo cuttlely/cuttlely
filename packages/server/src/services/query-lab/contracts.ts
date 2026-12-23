@@ -236,13 +236,15 @@ function evidenceIsStale(storedRaw: string, current: SourceEvidence): boolean {
     return false
 }
 
-async function currentSourceEvidence(graph: GraphSnapshot): Promise<SourceEvidence> {
+async function currentSourceEvidence(graph: GraphSnapshot, manager?: EntityManager): Promise<SourceEvidence> {
     if (evidenceLookupOverride) return evidenceLookupOverride(graph)
     const { lastCatalogFingerprint, lookupLiveQueryLabCatalogIdentity, lookupQueryLabCredentialRevision } = await import('./catalog')
     const evidence: SourceEvidence = {}
     for (const alias of graph.connectionAliases) {
         const credentialId = graph.sourceBindings[alias] || ''
-        const credentialUpdatedDate = credentialId ? await lookupQueryLabCredentialRevision(credentialId, graph.flow.workspaceId) : ''
+        const credentialUpdatedDate = credentialId
+            ? await lookupQueryLabCredentialRevision(credentialId, graph.flow.workspaceId, manager)
+            : ''
         const catalog = credentialUpdatedDate
             ? lookupLiveQueryLabCatalogIdentity(graph.flow.workspaceId, credentialId, credentialUpdatedDate)
             : null
@@ -309,7 +311,7 @@ async function validateDocument(
     for (const test of parsed.document.expectations || []) resolveCase(graph.flowData, test, parsed.document.metrics)
     const sqlIssues = await validateSqlFragments(parsed.document)
     const owners = await ownerIdsFor(manager, graph.flow.workspaceId)
-    const catalog = await catalogLookupFor(graph, options.evidence ?? (await currentSourceEvidence(graph)))
+    const catalog = await catalogLookupFor(graph, options.evidence ?? (await currentSourceEvidence(graph, manager)))
     const refs = validateContractReferences(
         parsed.document,
         { specialistIds: graph.specialistIds, connectionAliases: graph.connectionAliases, ownerIds: owners },
@@ -576,11 +578,31 @@ async function writeDraft(
     }
 }
 
-export async function readProjectContract(manager: EntityManager, chatflowId: string, workspaceId: string) {
-    const graph = await loadHarness(manager, chatflowId, workspaceId)
-    const state = readState(await loadState(manager, workspaceId, chatflowId))
+// Supplied by portableSnapshot under the project transaction. Never reload a
+// different draft through the shared Studio connection after grant checks.
+type ProjectCanvas = { flow: ChatFlow; draftFlowData: string | null; draftHash: string | null }
+
+async function projectContext(manager: EntityManager, canvas: ProjectCanvas, workspaceId: string) {
+    const { flow, draftFlowData, draftHash } = canvas
+    if (!workspaceId || flow.workspaceId !== workspaceId || flow.type !== 'HARNESS') {
+        throw new QueryLabError(404, 'QL_NOT_FOUND', 'Harness not found.')
+    }
+    const flowData = draftFlowData ?? flow.flowData
+    const graph = {
+        flow,
+        flowData,
+        settings: parseSettings(flow.chatbotConfig),
+        graphRevision: `${iso(flow.updatedDate)}:${draftHash ?? 'live'}`,
+        ...parseGraph(flowData)
+    }
+    const state = readState(await loadState(manager, workspaceId, flow.id))
     requireContractsOn(graph, state)
-    const row = await loadContract(manager, workspaceId, chatflowId)
+    return { graph, state }
+}
+
+export async function readProjectContract(manager: EntityManager, canvas: ProjectCanvas, workspaceId: string) {
+    const { state } = await projectContext(manager, canvas, workspaceId)
+    const row = await loadContract(manager, workspaceId, canvas.flow.id)
     return {
         draft: row ? parseStoredDocument(row.draftContent, '') : null,
         draftRevision: row?.revision || 0,
@@ -588,21 +610,24 @@ export async function readProjectContract(manager: EntityManager, chatflowId: st
     }
 }
 
+export async function validateProjectContractDraft(manager: EntityManager, canvas: ProjectCanvas, workspaceId: string, content: unknown) {
+    const { graph } = await projectContext(manager, canvas, workspaceId)
+    await validateDocument(content, graph, manager, { requireResolved: false })
+}
+
 export async function saveProjectContractDraft(
     manager: EntityManager,
-    chatflowId: string,
+    canvas: ProjectCanvas,
     workspaceId: string,
     content: unknown,
     expectedContractRevision: number,
     expectedStateRevision: number,
     actorId: string
 ) {
-    const graph = await loadHarness(manager, chatflowId, workspaceId)
-    const state = readState(await loadState(manager, workspaceId, chatflowId))
-    requireContractsOn(graph, state)
+    const { graph, state } = await projectContext(manager, canvas, workspaceId)
     if (!actorId || state.revision !== expectedStateRevision)
         throw new QueryLabError(409, 'QL_CONTRACT_CHANGED', 'Re-export the current contract before applying changes.')
-    const saved = await writeDraft(manager, graph, chatflowId, workspaceId, { content, expectedContractRevision }, actorId)
+    const saved = await writeDraft(manager, graph, canvas.flow.id, workspaceId, { content, expectedContractRevision }, actorId)
     return { draftRevision: saved.draftRevision }
 }
 
