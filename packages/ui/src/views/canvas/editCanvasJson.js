@@ -53,43 +53,85 @@ function walkValue(value, depth, errors) {
     }
 }
 
-function collectListedHandleIds(node, lists) {
+function collectSourceHandleIds(node) {
     const ids = new Set()
-    const data = node?.data
-    if (!isPlainObject(data)) return ids
-    for (const list of lists) {
-        if (!Array.isArray(list)) continue
-        for (const item of list) {
-            if (item?.id) ids.add(item.id)
-            if (Array.isArray(item?.options)) {
-                for (const option of item.options) {
-                    if (option?.id) ids.add(option.id)
-                }
-            }
+    const outputs = node.data?.outputAnchors
+    if (Array.isArray(outputs))
+        for (const anchor of outputs) {
+            if (anchor?.id) ids.add(anchor.id)
+            if (Array.isArray(anchor?.options)) for (const option of anchor.options) if (option?.id) ids.add(option.id)
         }
-    }
     return ids
-}
-
-function collectHandleIds(node) {
-    const data = node?.data
-    if (!isPlainObject(data)) return new Set()
-    return collectListedHandleIds(node, [data.inputParams, data.inputAnchors, data.outputAnchors])
-}
-
-function collectSourceHandleIds(node, kind) {
-    if (kind !== 'agentflow') return collectHandleIds(node)
-    const data = node?.data
-    if (!isPlainObject(data)) return new Set()
-    return collectListedHandleIds(node, [data.outputAnchors])
 }
 
 function collectTargetHandleIds(node, kind) {
-    if (kind !== 'agentflow') return collectHandleIds(node)
+    if (kind === 'agentflow') return new Set(node.data?.hideInput ? [] : [node.id])
     const ids = new Set()
-    if (typeof node?.id === 'string' && node.id.trim()) ids.add(node.id)
-    if (typeof node?.data?.id === 'string' && node.data.id.trim()) ids.add(node.data.id)
+    const { inputAnchors, inputParams } = node.data || {}
+    if (Array.isArray(inputAnchors)) for (const anchor of inputAnchors) if (anchor?.id) ids.add(anchor.id)
+    if (Array.isArray(inputParams))
+        for (const param of inputParams) {
+            if (param?.id && param.acceptVariable && !param.additionalParams) ids.add(param.id)
+        }
     return ids
+}
+
+// Text rendered by card, settings and edge components cannot be an arbitrary JSON subtree.
+function validateDisplayFields(value, path, errors) {
+    for (const field of ['id', 'name', 'label', 'type', 'description', 'placeholder', 'color', 'icon', 'edgeLabel']) {
+        if ((field === 'name' || field === 'label') && path.startsWith('outputAnchors[') && finiteNumber(value[field])) continue
+        if (value[field] != null && typeof value[field] !== 'string') errors.push(`${path}.${field} must be a string.`)
+    }
+}
+
+const toolFields = {
+    agentTools: ['agentSelectedTool'],
+    llmTools: ['llmSelectedTool'],
+    agentKnowledgeVSEmbeddings: ['vectorStore', 'embeddingModel']
+}
+function validateInputs(inputs, params, path, errors, agent = false) {
+    const declared = new Map()
+    if (Array.isArray(params)) for (const param of params) if (typeof param?.name === 'string') declared.set(param.name, param)
+    // Cards read these by name even if the pasted document omits their parameter definitions.
+    for (const [name, value] of Object.entries(inputs)) {
+        if (value == null || value === '') continue
+        const field = path + '.' + name
+        const param = declared.get(name)
+        const tools = agent && Object.hasOwn(toolFields, name) && toolFields[name]
+        if (tools || param?.type === 'array') {
+            if (!Array.isArray(value)) {
+                errors.push(`${field} must be an array of objects.`)
+                continue
+            }
+            value.forEach((row, index) => {
+                const at = field + '[' + index + ']'
+                if (!isPlainObject(row)) {
+                    errors.push(`${at} must be an object.`)
+                    return
+                }
+                if (tools)
+                    for (const key of tools)
+                        if (row[key] != null && typeof row[key] !== 'string') errors.push(`${at}.${key} must be a string.`)
+                validateInputs(row, param?.array, at, errors)
+            })
+        } else if (agent && ['agentModelConfig', 'llmModelConfig', 'conditionAgentModelConfig'].includes(name)) {
+            if (!isPlainObject(value)) errors.push(`${field} must be an object.`)
+            else
+                for (const key of ['customModel', 'modelName', 'model'])
+                    if (value[key] != null && typeof value[key] !== 'string') errors.push(`${field}.${key} must be a string.`)
+        } else if (
+            agent &&
+            ['agentModel', 'llmModel', 'conditionAgentModel', 'selectedTool', 'toolAgentflowSelectedTool', 'startInputType'].includes(name)
+        ) {
+            if (typeof value !== 'string') errors.push(`${field} must be a string.`)
+        } else if (
+            ['string', 'code', 'number', 'boolean', 'password', 'options', 'asyncOptions'].includes(param?.type) &&
+            typeof value === 'object' &&
+            !param.list
+        ) {
+            errors.push(`${field} must be a scalar value.`)
+        }
+    }
 }
 
 function validateObjectList(node, path, value, errors, recurse, required, requireInputShape) {
@@ -107,6 +149,7 @@ function validateObjectList(node, path, value, errors, recurse, required, requir
             errors.push(`Node ${node.id || path} ${itemPath} must be an object.`)
             return
         }
+        validateDisplayFields(item, itemPath, errors)
         if (requireInputShape) validateInputShape(node, itemPath, item, errors)
         if (recurse) validateParamNestedLists(node, itemPath, item, errors, requireInputShape)
     })
@@ -148,6 +191,7 @@ function validateAnchorList(node, field, errors, required, requireInputShape) {
             errors.push(`Node ${node.id || field} ${itemPath} must be an object.`)
             return
         }
+        validateDisplayFields(item, itemPath, errors)
         if (requireInputShape) validateInputShape(node, itemPath, item, errors)
         validateParamNestedLists(node, itemPath, item, errors, requireInputShape)
     })
@@ -187,6 +231,9 @@ function validateNodeRenderFields(node, index, kind, errors) {
     if (!isPlainObject(node.data.inputs)) {
         errors.push(`Node ${label} needs a data.inputs object.`)
     }
+    validateDisplayFields(node.data, `Node ${label} data`, errors)
+    if (isPlainObject(node.data.inputs))
+        validateInputs(node.data.inputs, node.data.inputParams, `Node ${label} data.inputs`, errors, kind === 'agentflow')
     if (node.data.outputs !== undefined && !isPlainObject(node.data.outputs)) {
         errors.push(`Node ${label} data.outputs must be an object.`)
     }
@@ -254,6 +301,10 @@ export function parseAndValidateEditedCanvas(text, { kind } = {}) {
     if (!Array.isArray(parsed.edges)) errors.push('edges must be an array.')
     if (errors.length) return { ok: false, errors, flow: null }
 
+    // Reject malformed ids before including them in any diagnostic string.
+    if ([...parsed.nodes, ...parsed.edges].some((item) => isPlainObject(item) && item.id != null && typeof item.id !== 'string')) {
+        return { ok: false, errors: ['Each node and edge needs a string id.'], flow: null }
+    }
     const nodeIds = new Set()
     const nodesById = new Map()
 
@@ -299,6 +350,10 @@ export function parseAndValidateEditedCanvas(text, { kind } = {}) {
             errors.push(`edges[${index}] must be an object.`)
             return
         }
+        if ([edge.source, edge.target, edge.sourceHandle, edge.targetHandle].some((value) => value != null && typeof value === 'object')) {
+            errors.push(`Edge ${index} needs string endpoints and handles.`)
+            return
+        }
         if (typeof edge.id !== 'string' || !edge.id.trim()) {
             errors.push(`edges[${index}] needs a string id.`)
         } else if (edgeIds.has(edge.id)) {
@@ -331,21 +386,25 @@ export function parseAndValidateEditedCanvas(text, { kind } = {}) {
         if (edge.style !== undefined && !isPlainObject(edge.style)) {
             errors.push(`Edge ${edge.id || index} style must be an object.`)
         }
+        if (isPlainObject(edge.data)) validateDisplayFields(edge.data, `Edge ${edge.id || index} data`, errors)
         const sourceNode = nodesById.get(edge.source)
         const targetNode = nodesById.get(edge.target)
-        if (edge.sourceHandle && sourceNode) {
-            const handles = collectSourceHandleIds(sourceNode, kind)
-            if (handles.size && !handles.has(edge.sourceHandle)) {
+        if (typeof edge.sourceHandle === 'string' && edge.sourceHandle && sourceNode) {
+            const handles = collectSourceHandleIds(sourceNode)
+            // Compact templates acquire their anchors when Studio hydrates the card.
+            const compact = !sourceNode.data?.outputAnchors?.length && edge.sourceHandle.startsWith(edge.source + '-output-')
+            if (!compact && !handles.has(edge.sourceHandle)) {
                 errors.push(`Edge ${edge.id || index} source handle ${edge.sourceHandle} is not on node ${edge.source}.`)
             }
         }
-        if (edge.targetHandle && targetNode) {
+        if (typeof edge.targetHandle === 'string' && edge.targetHandle && targetNode) {
             const handles = collectTargetHandleIds(targetNode, kind)
-            if (kind === 'agentflow') {
-                if (!handles.has(edge.targetHandle)) {
-                    errors.push(`Edge ${edge.id || index} target handle ${edge.targetHandle} is not on node ${edge.target}.`)
-                }
-            } else if (handles.size && !handles.has(edge.targetHandle)) {
+            const compact =
+                kind !== 'agentflow' &&
+                !targetNode.data?.inputAnchors?.length &&
+                !targetNode.data?.inputParams?.length &&
+                edge.targetHandle.startsWith(edge.target + '-input-')
+            if (!compact && !handles.has(edge.targetHandle)) {
                 errors.push(`Edge ${edge.id || index} target handle ${edge.targetHandle} is not on node ${edge.target}.`)
             }
         }

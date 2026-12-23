@@ -492,3 +492,44 @@ describe('edit canvas JSON helpers', () => {
         expect(pasteEventTargetsEditJsonDialog({ target: null })).toBe(false)
     })
 })
+
+describe('renderer-safe Apply', () => {
+    test.each([
+        { agentTools: [null] },
+        { agentTools: '[]' },
+        { llmTools: [{ llmSelectedTool: {} }] },
+        { agentKnowledgeVSEmbeddings: [false] },
+        { agentModel: 'test', agentModelConfig: { customModel: 123 } },
+        { agentModelConfig: { modelName: {} } }
+    ])('rejects malformed tool and model values %j', (inputs) => {
+        const card = node('agent_0', { type: 'agentFlow', name: 'agentAgentflow', inputs })
+        const result = parseAndValidateEditedCanvas(canvas([card]), { kind: 'agentflow' })
+        expect(result.errors.join(' ')).toMatch(/inputs/)
+        expect(result.flow).toBeNull()
+    })
+    test.each(['chatflow', 'agent', 'etl', 'harness'])('checks both sides of %s handles even when one side is empty', (kind) => {
+        const src = node('source', { inputParams: [{ id: 'param', name: 'credential', type: 'string' }], outputAnchors: [{ id: 'out' }] })
+        const dst = node('target', { inputAnchors: [{ id: 'in', name: 'model', type: 'model' }], outputAnchors: [{ id: 'other' }] })
+        const check = (sourceHandle, targetHandle) =>
+            parseAndValidateEditedCanvas(
+                canvas([src, dst], [{ id: 'edge', source: 'source', target: 'target', sourceHandle, targetHandle }]),
+                { kind }
+            ).ok
+        expect(check('out', 'in')).toBe(true)
+        expect(check('param', 'in')).toBe(false)
+        expect(check('out', 'other')).toBe(false)
+        src.data.outputAnchors = []
+        expect(check('param', 'in')).toBe(false)
+    })
+    test('refuses unsafe display data, nested array rows, and malformed IDs without throwing', () => {
+        const bad = node('x', {
+            inputParams: [{ name: 'steps', type: 'array', array: [{ name: 'name', type: 'string' }] }],
+            inputs: { steps: [null] }
+        })
+        expect(parseAndValidateEditedCanvas(canvas([bad]), { kind: 'chatflow' }).ok).toBe(false)
+        const unsafe = node('x')
+        unsafe.data.inputParams = [{ type: 'string', name: 'foo', label: {} }]
+        expect(parseAndValidateEditedCanvas(canvas([unsafe]), { kind: 'chatflow' }).ok).toBe(false)
+        expect(parseAndValidateEditedCanvas(canvas([node({ toString: 1 })]), { kind: 'chatflow' }).ok).toBe(false)
+    })
+})
