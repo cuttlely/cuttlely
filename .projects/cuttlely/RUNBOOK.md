@@ -112,6 +112,8 @@ For a local report from a clean verified commit, run `SOURCE_SHA=$(git rev-parse
 
 For focused canvas-save work, run the queue, draft-state, API, and dirty-revision tests from `packages/ui` with no more than three workers, then lint the changed UI files. The local browser scenarios are in the separate run workspace and require a running test server; do not treat an unrun script as execution evidence.
 
+For canvas **Edit JSON**, run `pnpm --filter @cuttlely/ui test --runInBand src/views/canvas/editCanvasJson.test.js src/views/canvas/EditCanvasJsonDialog.test.js src/views/canvas/editCanvasJson.entry.test.js src/views/canvas/CanvasHeader.test.js`. Apply must mark the canvas dirty and must not call Save.
+
 ```bash
 nice -n 19 npx jest -w 3 src/utils/saveQueue.test.js src/hooks/useSaveQueue.test.js src/utils/flowDrafts.test.js src/utils/buildWithAI.test.js src/hooks/useDraftSave.test.js src/api/flowDrafts.test.js src/store/reducers/canvasReducer.test.js src/utils/canvasSave.test.js
 nice -n 19 npx eslint <changed-ui-files>
