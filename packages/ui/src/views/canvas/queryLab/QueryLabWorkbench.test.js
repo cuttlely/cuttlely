@@ -310,6 +310,144 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
         expect(onChange).toHaveBeenCalledWith('queryLab')
     })
 
+    test.each([
+        ['snowflakeQueryLab', 'Snowflake', 'ANALYTICS', 'ORDERS'],
+        ['salesforceQueryLab', 'Salesforce', 'sfdc', 'Account']
+    ])('%s shows scoped catalog choices and applies a reviewed mapping', async (tool, label, schema, relation) => {
+        const { nodes, edges } = makeNodesAndEdges()
+        const name = `${schema}.${relation}`
+        const connection = nodes[0].data
+        connection.name = tool
+        delete connection.label
+        connection.credential = 'remote-credential'
+        connection.inputs = { mcpActions: ['query'], analystRelations: ['unreviewed'] }
+        queryLabApi.fetchCatalog.mockResolvedValue({
+            data: {
+                ...sampleCatalog,
+                schemas: [{ name: schema, relationCount: 1 }],
+                relations: [{ ...sampleCatalog.relations[0], name, schema, relation }]
+            }
+        })
+        const onApplyGraphUpdate = jest.fn()
+        act(() => {
+            root.render(
+                createElement(
+                    ThemeProvider,
+                    { theme },
+                    createElement(QueryLabWorkbench, {
+                        chatflow: { id: 'cf-1', name: 'ZZ-TEST-harness', updatedDate: '2026-12-22T01:00:00Z' },
+                        queryLabSettings: { version: 1, enabled: true, revision: 1 },
+                        nodes,
+                        edges,
+                        onApplyGraphUpdate
+                    })
+                )
+            )
+        })
+        await flush()
+        expect(byTestId(container, 'ql-connection-pg_1').textContent).toContain(label)
+        expect(byTestId(container, 'ql-unrestricted-manual-notice')).toBeNull()
+        expect(byTestId(container, 'ql-scope-required')).not.toBeNull()
+        expect(queryLabApi.fetchCatalog.mock.calls[0][1]).toMatchObject({ nodeId: 'pg_1', credentialId: 'remote-credential' })
+        act(() => {
+            byTestId(container, `ql-relation-checkbox-${name}`).querySelector('input').click()
+        })
+        act(() => {
+            byTestId(container, 'ql-preview-sync').click()
+        })
+        await flush()
+        await flush()
+        expect(onApplyGraphUpdate).not.toHaveBeenCalled()
+        act(() => {
+            byTestId(container, 'ql-apply-mapping-changes').click()
+        })
+        expect(onApplyGraphUpdate).toHaveBeenCalledTimes(1)
+        const updated = onApplyGraphUpdate.mock.calls[0][0].nodes
+        expect(updated[0].data).toMatchObject({
+            name: tool,
+            credential: 'remote-credential',
+            queryLabManaged: { version: 1, materializedFingerprint: 'srv-fp-1', credentialUpdatedDate: '2026-12-22T01:00:00.000Z' },
+            inputs: { analystRelations: [name], mcpActions: ['query'] }
+        })
+        expect(updated[1].data.queryLab.bindings[0]).toMatchObject({
+            mode: 'inherit',
+            postgresNodeId: 'pg_1',
+            relations: [{ name, schema, relation }]
+        })
+    })
+
+    test.each([
+        ['salesforceQueryLab', 'soql', 'sfdc', 'Opportunity'],
+        ['snowflakeQueryLab', 'snowflake', 'SALES', 'ORDERS']
+    ])(
+        'uses the selected specialist and %s relation after saving a draft without changing Live',
+        async (tool, dialect, schema, relation) => {
+            const { nodes, edges } = makeNodesAndEdges({ shared: true })
+            const name = schema + '.' + relation
+            nodes.push({ id: 'remote', data: { name: tool, credential: 'remote-credential', inputs: { mcpActions: ['query'] } } })
+            edges[1].source = 'remote'
+            queryLabApi.fetchCatalog.mockImplementation(async (_id, body) => ({
+                data:
+                    body.nodeId !== 'remote'
+                        ? sampleCatalog
+                        : {
+                              ...sampleCatalog,
+                              catalogId: 'remote-catalog',
+                              schemas: [{ name: schema, relationCount: 1 }],
+                              relations: [{ ...sampleCatalog.relations[0], name, schema, relation }]
+                          }
+            }))
+            const features = { data: { revision: 1, contractsEffective: true, contractEnabled: true } }
+            queryLabApi.getFeatures.mockResolvedValueOnce(features).mockResolvedValueOnce(features)
+            queryLabApi.getContract
+                .mockResolvedValueOnce({ data: { draftRevision: 1, connectionDialects: { pg_1: 'postgres' } } })
+                .mockResolvedValueOnce({ data: { draftRevision: 2, connectionDialects: { pg_1: 'postgres', remote: dialect } } })
+            const renderWorkbench = async (hash) => {
+                await act(async () =>
+                    root.render(
+                        createElement(
+                            ThemeProvider,
+                            { theme },
+                            createElement(QueryLabWorkbench, {
+                                chatflow: { id: 'cf-1', updatedDate: '2026-12-22T01:00:00Z' },
+                                queryLabSettings: { version: 1, enabled: true, revision: 1 },
+                                draftStatus: { draft: { hash } },
+                                nodes,
+                                edges
+                            })
+                        )
+                    )
+                )
+                await flush()
+            }
+            await renderWorkbench('before')
+            await act(async () => byTestId(container, 'ql-specialist-sp_2').click())
+            await flush()
+            await act(async () =>
+                byTestId(container, 'ql-relation-checkbox-' + name)
+                    .querySelector('input')
+                    .click()
+            )
+            await renderWorkbench('after')
+            expect(queryLabApi.getContract).toHaveBeenCalledTimes(2)
+            await act(async () =>
+                Array.from(container.querySelectorAll('button'))
+                    .find((el) => el.textContent === 'Add metric')
+                    .click()
+            )
+            queryLabApi.validateContract.mockResolvedValue({ data: {} })
+            await act(async () => byTestId(container, 'ql-contract-validate').click())
+            expect(queryLabApi.validateContract.mock.calls[0][1].content.metrics).toMatchObject([
+                {
+                    connectionAlias: 'remote',
+                    dialect,
+                    specialistIds: ['sp_2'],
+                    relations: [{ catalog: null, schema, name: relation }]
+                }
+            ])
+        }
+    )
+
     test('loads catalog, inspects materialized view columns, runs assistant suggestions, applies, and saves harness', async () => {
         const { nodes, edges } = makeNodesAndEdges()
         const onApplyGraphUpdate = jest.fn()

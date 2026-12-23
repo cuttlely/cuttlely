@@ -380,12 +380,13 @@ type HarnessNestedFlowContext = {
 }
 
 function queryLabCredentialVersion(dataSource: DataSource, workspaceId?: string) {
-    return async (credentialId: string): Promise<string> => {
+    return async (credentialId: string, expectedName?: string): Promise<string> => {
         if (!workspaceId || typeof credentialId !== 'string' || !credentialId) return ''
         await credentialsService.assertCredentialInWorkspace(credentialId, workspaceId).catch(() => {
             throw new AppError(StatusCodes.CONFLICT, 'The managed PostgreSQL credential changed. Review and apply its scope again.')
         })
         const credential = await dataSource.getRepository(Credential).findOneBy({ id: credentialId })
+        if (expectedName && credential?.credentialName !== expectedName) return ''
         return credential?.updatedDate instanceof Date ? credential.updatedDate.toISOString() : ''
     }
 }

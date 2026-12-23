@@ -26,6 +26,7 @@ function parseManualRelation(name, catalogRelations = []) {
 }
 
 function manualRelationsFromPostgresNode(pgNode, catalog) {
+    if (pgNode?.requiresManagedScope) return []
     const names = Array.isArray(pgNode?.analystRelations) ? pgNode.analystRelations : []
     if (names.length === 0) return []
     const catalogRelations = Array.isArray(catalog?.relations) ? catalog.relations : []
@@ -120,7 +121,7 @@ export default function useQueryLab({
         [nodes, edges, draftBindings, externalEditorRevision]
     )
 
-    // "Edit in Query Lab" selects the specialist that owns the requested PostgreSQL node (wiring or binding).
+    // "Edit in Query Lab" selects the specialist that owns the requested connection (wiring or binding).
     const focusOwnerSpecialistId = useMemo(() => {
         if (!initialFocusNodeId || !postgresNodes.some((n) => n.nodeId === initialFocusNodeId)) return null
         const owner = specialists.find(

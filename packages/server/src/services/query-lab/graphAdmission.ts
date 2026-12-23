@@ -51,14 +51,14 @@ export async function assertQueryLabCredentialVersions(flowData: string, workspa
             throw new QueryLabError(
                 409,
                 'QL_CREDENTIAL_CHANGED',
-                'The managed PostgreSQL credential changed. Review and apply its scope again.'
+                'The managed source credential changed. Review and apply its scope again.'
             )
         }
         await credentialsService.assertCredentialInWorkspace(credentialId, workspaceId).catch(() => {
             throw new QueryLabError(
                 409,
                 'QL_CREDENTIAL_CHANGED',
-                'The managed PostgreSQL credential changed. Review and apply its scope again.'
+                'The managed source credential changed. Review and apply its scope again.'
             )
         })
         const credential = await getRunningExpressApp().AppDataSource.getRepository(Credential).findOneBy({ id: credentialId })
@@ -67,7 +67,7 @@ export async function assertQueryLabCredentialVersions(flowData: string, workspa
             throw new QueryLabError(
                 409,
                 'QL_CREDENTIAL_CHANGED',
-                'The managed PostgreSQL credential changed. Review and apply its scope again.'
+                'The managed source credential changed. Review and apply its scope again.'
             )
         }
     }

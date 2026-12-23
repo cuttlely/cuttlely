@@ -279,3 +279,172 @@ test('splitting an already-managed node that gained a manual consumer clears obs
     assert.deepEqual(preserved.data.inputs.analystRelations, ['public.metrics'])
     assert.equal(scope.assertQueryLabScopeNormalForm(applied), true)
 })
+
+for (const [nodeName, relation] of [
+    ['snowflakeQueryLab', 'ANALYTICS.ORDERS'],
+    ['salesforceQueryLab', 'sfdc.Account']
+]) {
+    const remoteGraph = () => {
+        const remote = {
+            id: 'remote',
+            data: {
+                name: nodeName,
+                category: 'Tools',
+                credential: 'fixture-credential',
+                inputs: { mcpActions: ['query'] }
+            }
+        }
+        return {
+            nodes: [
+                remote,
+                specialist('analyst', remote.id, [{ name: relation }]),
+                { id: 'chief', data: { name: 'harnessChief', inputs: {} } },
+                { id: 'model', data: { name: 'fixtureModel', category: 'Chat Models', inputs: {} } }
+            ],
+            edges: [edge(remote.id, 'analyst'), edge('model', 'chief')]
+        }
+    }
+
+    test(`${nodeName} counts as one connection and preserves separate specialist scopes`, () => {
+        const graph = remoteGraph()
+        const mixed = structuredClone(graph)
+        mixed.nodes.push(postgres('pg'))
+        mixed.edges.push(edge('pg', 'analyst'))
+        assert.throws(() => scope.assertQueryLabConnectionCardinality(mixed), { code: 'QL_MULTIPLE_POSTGRES_CONNECTIONS' })
+        graph.nodes.push(specialist('second', 'remote', []))
+        graph.edges.push(edge('remote', 'second'))
+        const plan = scope.planQueryLabScopes(graph, 'revision')
+        assert.equal(plan.splits.length, 1)
+        const applied = scope.applyQueryLabScopePlan(graph, plan)
+        assert.deepEqual(applied.nodes[0].data.inputs.analystRelations, [relation])
+        assert.equal(applied.nodes.at(-1).data.name, nodeName)
+        assert.equal(applied.nodes.at(-1).data.inputs.analystDenyAll, true)
+        assert.equal('pinnedQueries' in applied.nodes[0].data.inputs, false)
+    })
+
+    test(`${nodeName} only initializes with a wired, nonempty, current, managed scope`, async () => {
+        const { rosterFromFlow } = await import('./sync-from-flow.mjs')
+        const { prepareModule } = await import('./bridge.mjs')
+        const version = '2026-12-22T12:00:00.000Z'
+        const graph = remoteGraph()
+        const plan = scope.planQueryLabScopes(graph, 'revision')
+        plan.changes[0].credentialUpdatedDate = version
+        const applied = scope.applyQueryLabScopePlan(graph, plan)
+        const roster = (flowData) => rosterFromFlow({ name: 'remote-scope-fixture', flowData }, { inheritSavedFields: false })
+        const binding = roster(applied).specialists[0].modules[0]
+        let loads = 0
+        const options = {
+            nodeCache: new Map(),
+            flowOptions: { appDataSource: {}, queryLabCredentialVersion: async () => version },
+            loadNode: async () => {
+                loads++
+                return class FixtureNode {
+                    async init(data) {
+                        assert.equal(data.queryLabScope.version, 1)
+                        assert.equal(data.queryLabScope.credentialUpdatedDate, version)
+                        assert.deepEqual(data.inputs.analystRelations, [relation])
+                        return []
+                    }
+                }
+            }
+        }
+        await prepareModule(binding, '', options)
+        for (const override of [
+            { queryLabScope: undefined },
+            { inputs: { analystRelations: [] } },
+            { inputs: { analystRelations: [relation], analystDenyAll: true } },
+            { inputs: { analystRelations: [relation, 'other'] } },
+            { upstream: { analystRelations: {} } },
+            { nodeData: { credential: 'override' } }
+        ]) {
+            await assert.rejects(prepareModule({ ...binding, ...override }, '', options), { code: 'QL_SYNC_REQUIRED' })
+        }
+        options.flowOptions.queryLabCredentialVersion = async () => 'rotated'
+        await assert.rejects(prepareModule(binding, '', options), { code: 'QL_CREDENTIAL_CHANGED' })
+        assert.equal(loads, 1)
+
+        const inline = remoteGraph()
+        inline.nodes.shift()
+        inline.edges.shift()
+        delete inline.nodes[0].data.queryLab
+        inline.nodes[0].data.inputs.mcpServers = JSON.stringify([binding])
+        assert.throws(() => roster(inline), { code: 'QL_SYNC_REQUIRED' })
+    })
+
+    test(`${nodeName} offers and executes a structured read through the Tools gateway without an SQL grant`, async () => {
+        const { rosterFromFlow } = await import('./sync-from-flow.mjs')
+        const { callOfferedTool, offeredPinnedTools, forgetNativeToolRoutes } = await import('./gateway.mjs')
+        const { runsSql, enforcesTables } = await import('./sql-tools.mjs')
+        const { supportsNativeCanvasBinding } = await import('../../scripts/native-canvas-bindings.mjs')
+        const graph = remoteGraph()
+        const plan = scope.planQueryLabScopes(graph, 'revision')
+        const version = '2026-12-22T12:00:00.000Z'
+        plan.changes[0].credentialUpdatedDate = version
+        const record = rosterFromFlow(
+            {
+                name: 'remote-projection-fixture',
+                flowData: scope.applyQueryLabScopePlan(graph, plan)
+            },
+            { inheritSavedFields: false }
+        )
+        const binding = record.specialists[0].modules[0]
+        assert.equal(supportsNativeCanvasBinding(binding), true)
+        assert.equal(enforcesTables(binding), false)
+        const args = { relation, fields: ['Id'], limit: 1 }
+        const schema = {
+            type: 'object',
+            properties: {
+                relation: { type: 'string', enum: [relation] },
+                fields: { type: 'array', items: { type: 'string' } },
+                limit: { type: 'integer' }
+            },
+            required: ['relation'],
+            additionalProperties: false
+        }
+        const moduleOptions = {
+            flowOptions: {
+                appDataSource: {},
+                queryLabCredentialVersion: async (credential, expected) => {
+                    assert.equal(credential, 'fixture-credential')
+                    assert.equal(expected, nodeName === 'snowflakeQueryLab' ? 'SnowflakeQueryLab' : 'SalesforceQueryLab')
+                    return version
+                }
+            },
+            loadNode: async () =>
+                class Projection {
+                    async init() {
+                        return {
+                            name: nodeName === 'snowflakeQueryLab' ? 'read_snowflake' : 'read_salesforce',
+                            description: 'Read a scoped relation.',
+                            schema,
+                            invoke: async (input) => {
+                                assert.deepEqual(input, args)
+                                return 'fixture-result'
+                            }
+                        }
+                    }
+                }
+        }
+        const profileName = 'remote-projection-' + nodeName
+        try {
+            const specs = await offeredPinnedTools(record, 'analyst', moduleOptions, profileName)
+            assert.equal(specs.length, 1)
+            assert.deepEqual(specs[0].inputSchema, schema)
+            assert.equal(runsSql(specs[0]), false)
+            const result = await callOfferedTool({
+                record,
+                specialistName: 'analyst',
+                profileName,
+                toolName: specs[0].name,
+                args,
+                scope: 'fixture',
+                moduleOptions
+            })
+            assert.equal(result, 'fixture-result')
+            schema.properties.sql = { type: 'string' }
+            await assert.rejects(offeredPinnedTools(record, 'analyst', moduleOptions, profileName), { code: 'bad_binding' })
+        } finally {
+            forgetNativeToolRoutes(profileName)
+        }
+    })
+}

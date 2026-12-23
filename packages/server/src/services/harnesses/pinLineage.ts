@@ -18,6 +18,7 @@ async function reader(req: Request, workspace: string, name: string) {
     if (record?.workspaceId !== workspace || !record.chatflowId || record.name !== name || record.orphaned || record.tryId) return
     const mod = await loadHarness('./dashflows.mjs')
     const { verifiedPinLineage } = await import('../query-lab/contracts')
+    let verifier: Promise<(pin: Record<string, unknown>, inputs: Record<string, unknown>, cred: string) => boolean> | undefined
     const requests = new Map<string, Promise<any>>()
     const match = async (receipt: Receipt, key?: string) => {
         const specialists = record.specialists.filter((s: any) => s.name === receipt.specialist)
@@ -51,6 +52,8 @@ async function reader(req: Request, workspace: string, name: string) {
             pin.importedVerification === 'untrusted'
         )
             return
+        verifier ??= import('../pinned-queries').then(({ pinnedSourceVerifier }) => pinnedSourceVerifier(workspace))
+        if (!(await verifier)(pin, binding.inputs, binding.credential)) return
         const approved = await verifiedPinLineage(
             workspace,
             record.chatflowId,

@@ -3,8 +3,7 @@
 const crypto = require('node:crypto')
 
 const MULTIPLE_CODE = 'QL_MULTIPLE_POSTGRES_CONNECTIONS'
-const MULTIPLE_MESSAGE =
-    'Query Lab supports one PostgreSQL analyst connection per specialist. Use separate specialists for separate databases.'
+const MULTIPLE_MESSAGE = 'Query Lab supports one analyst connection per specialist. Use separate specialists for separate connections.'
 const PINS_CODE = 'SHARED_NODE_HAS_PINS'
 const PINS_MESSAGE = 'Split by scope is unavailable while the shared PostgreSQL node has saved queries. Review those queries first.'
 
@@ -98,8 +97,17 @@ function inlineBindings(value) {
     }
 }
 
-function isPostgres(node) {
-    return node?.data?.name === 'postgreSQLMCP'
+function isRemoteQueryLabTool(name) {
+    return name === 'snowflakeQueryLab' || name === 'salesforceQueryLab'
+}
+
+function isQueryLabConnection(node) {
+    return node?.data?.name === 'postgreSQLMCP' || isRemoteQueryLabTool(node?.data?.name)
+}
+
+function offersAnalyst(name, inputs) {
+    if (isRemoteQueryLabTool(name)) return true
+    return name === 'postgreSQLMCP' && (inputs?.mcpActions === undefined || actionsOfferAnalyst(inputs.mcpActions))
 }
 
 function bindingsOf(specialist) {
@@ -117,7 +125,7 @@ function graphIndex(canvas) {
         const target = byId.get(edge.target)
         if (!upstream.has(edge.target)) upstream.set(edge.target, [])
         upstream.get(edge.target).push(edge.source)
-        if (!isPostgres(source)) continue
+        if (!isQueryLabConnection(source)) continue
         if (!consumers.has(source.id)) consumers.set(source.id, [])
         consumers.get(source.id).push({ specialist: target?.data?.name === 'harnessSpecialist' ? target : null, edge })
     }
@@ -147,7 +155,7 @@ function parseMaybeJsonList(value) {
 function inlineAnalystConnectionCount(value, seen = new Set()) {
     if (!value || typeof value !== 'object' || seen.has(value)) return 0
     seen.add(value)
-    if (value.nodeName === 'postgreSQLMCP' && actionsOfferAnalyst(value?.inputs?.mcpActions)) return 1
+    if (offersAnalyst(value.nodeName, value.inputs)) return 1
     let total = 0
     for (const [key, child] of Object.entries(value)) {
         if ((key === 'modules' || key === 'mcpServers') && typeof child === 'string') {
@@ -161,19 +169,19 @@ function inlineAnalystConnectionCount(value, seen = new Set()) {
 
 function analystConnectionCount(specialist, index) {
     const visited = new Set()
-    const postgres = new Set()
+    const connections = new Set()
     let inline = 0
     const visit = (nodeId) => {
         if (visited.has(nodeId)) return
         visited.add(nodeId)
         const node = index.byId.get(nodeId)
         if (!node) return
-        if (isPostgres(node) && actionsOfferAnalyst(node.data?.inputs?.mcpActions)) postgres.add(node.id)
+        if (offersAnalyst(node.data?.name, node.data?.inputs)) connections.add(node.id)
         inline += inlineAnalystConnectionCount(node.data?.inputs || {})
         for (const sourceId of index.upstream.get(nodeId) || []) visit(sourceId)
     }
     visit(specialist.id)
-    return postgres.size + inline
+    return connections.size + inline
 }
 
 function managedSpecialistIds(canvas) {
@@ -342,6 +350,28 @@ function managedFingerprint(node, change) {
     })
 }
 
+// Use the same materialized scope reviewed in the catalog preview. This detects drift,
+// while graph ownership and the server's workspace credential check enforce access.
+function hasManagedRemoteScope(binding) {
+    const scope = binding?.queryLabScope
+    const relations = binding?.inputs?.analystRelations
+    if (
+        scope?.version !== 1 ||
+        !Array.isArray(relations) ||
+        !relations.length ||
+        relations.some((name) => typeof name !== 'string' || !name.trim()) ||
+        binding.inputs.analystDenyAll === true ||
+        binding.nodeData ||
+        Object.keys(binding.upstream || {}).length
+    )
+        return false
+    const fingerprint = managedFingerprint(
+        { data: { credential: binding.credential } },
+        { credentialUpdatedDate: scope.credentialUpdatedDate, after: { relations, denyAll: false } }
+    )
+    return scope.materializedFingerprint === fingerprint
+}
+
 function invalidatePins(value, ids) {
     const parsed = parseList(value)
     if (!ids.length || !parsed.length) return value
@@ -379,7 +409,7 @@ function applyQueryLabScopePlan(canvas, reviewedPlan) {
     for (const split of reviewedPlan.splits || []) {
         if (byId.has(split.newNodeId)) continue
         const source = byId.get(split.sourceNodeId)
-        if (!source) throw new QueryLabScopeError('QL_GRAPH_CHANGED', 'A PostgreSQL node from this preview is no longer present.', 409)
+        if (!source) throw new QueryLabScopeError('QL_GRAPH_CHANGED', 'A connection from this preview is no longer present.', 409)
         const copied = clone(source)
         copied.id = split.newNodeId
         copied.data = {
@@ -406,11 +436,13 @@ function applyQueryLabScopePlan(canvas, reviewedPlan) {
     }
     for (const change of reviewedPlan.changes || []) {
         const node = byId.get(change.nodeId)
-        if (!node) throw new QueryLabScopeError('QL_GRAPH_CHANGED', 'A PostgreSQL node from this preview is no longer present.', 409)
+        if (!node) throw new QueryLabScopeError('QL_GRAPH_CHANGED', 'A connection from this preview is no longer present.', 409)
         node.data.inputs = { ...(node.data.inputs || {}), analystRelations: [...change.after.relations] }
         if (change.after.denyAll) node.data.inputs.analystDenyAll = true
         else delete node.data.inputs.analystDenyAll
-        node.data.inputs.pinnedQueries = invalidatePins(node.data.inputs.pinnedQueries, change.invalidatePinIds || [])
+        if (change.invalidatePinIds?.length) {
+            node.data.inputs.pinnedQueries = invalidatePins(node.data.inputs.pinnedQueries, change.invalidatePinIds)
+        }
         const source = byId.get(change.sourceNodeId) || node
         node.data.queryLabManaged = {
             version: 1,
@@ -440,28 +472,28 @@ function assertQueryLabScopeNormalForm(canvas, options = {}) {
         for (const binding of bindingsOf(specialist)) {
             if (binding?.mode !== 'inherit') continue
             const node = index.byId.get(binding.postgresNodeId)
-            const wired = (index.consumers.get(binding.postgresNodeId) || []).some((item) => item.specialist.id === specialist.id)
-            if (!isPostgres(node) || !wired) {
-                throw new QueryLabScopeError('QL_SYNC_REQUIRED', 'A managed PostgreSQL scope is not wired to its specialist.', 409)
+            const wired = (index.consumers.get(binding.postgresNodeId) || []).some((item) => item.specialist?.id === specialist.id)
+            if (!isQueryLabConnection(node) || !wired) {
+                throw new QueryLabScopeError('QL_SYNC_REQUIRED', 'A managed Query Lab scope is not wired to its specialist.', 409)
             }
             const expected = canonicalNames(binding)
             const actual = uniqueNames(node.data?.inputs?.analystRelations).sort()
             const denyAll = node.data?.inputs?.analystDenyAll === true
             if (stableStringify(expected) !== stableStringify(actual) || denyAll !== (expected.length === 0)) {
-                throw new QueryLabScopeError('QL_SYNC_REQUIRED', 'A managed PostgreSQL scope needs to be applied again.', 409)
+                throw new QueryLabScopeError('QL_SYNC_REQUIRED', 'A managed Query Lab scope needs to be applied again.', 409)
             }
             const managed = node.data?.queryLabManaged
             if (!managed || managed.version !== 1) {
                 // Portable inherit intent without ownership is allowed in drafts; Apply rebuilds ownership before Live.
                 if (allowUnverifiedInherit) continue
-                throw new QueryLabScopeError('QL_SYNC_REQUIRED', 'A managed PostgreSQL scope has incomplete ownership metadata.', 409)
+                throw new QueryLabScopeError('QL_SYNC_REQUIRED', 'A managed Query Lab scope has incomplete ownership metadata.', 409)
             }
             const owners = managed.ownerBindings
             if (
                 !Array.isArray(owners) ||
                 !owners.some((owner) => owner.specialistNodeId === specialist.id && owner.bindingId === binding.id)
             ) {
-                throw new QueryLabScopeError('QL_SYNC_REQUIRED', 'A managed PostgreSQL scope has incomplete ownership metadata.', 409)
+                throw new QueryLabScopeError('QL_SYNC_REQUIRED', 'A managed Query Lab scope has incomplete ownership metadata.', 409)
             }
         }
     }
@@ -471,16 +503,16 @@ function assertQueryLabScopeNormalForm(canvas, options = {}) {
         const tuples = []
         for (const item of consumers) {
             if (!item.specialist)
-                throw new QueryLabScopeError('QL_SYNC_REQUIRED', 'A managed PostgreSQL node has an unreviewed consumer.', 409)
+                throw new QueryLabScopeError('QL_SYNC_REQUIRED', 'A managed Query Lab connection has an unreviewed consumer.', 409)
             const inherited = bindingsOf(item.specialist).filter(
                 (binding) => binding.mode === 'inherit' && binding.postgresNodeId === nodeId
             )
             if (inherited.length !== 1)
-                throw new QueryLabScopeError('QL_SYNC_REQUIRED', 'A managed PostgreSQL node has an unreviewed consumer.', 409)
+                throw new QueryLabScopeError('QL_SYNC_REQUIRED', 'A managed Query Lab connection has an unreviewed consumer.', 409)
             tuples.push(stableStringify(scopeTuple(node, inherited[0])))
         }
         if (new Set(tuples).size > 1)
-            throw new QueryLabScopeError('QL_SYNC_REQUIRED', 'A shared PostgreSQL node has different specialist scopes.', 409)
+            throw new QueryLabScopeError('QL_SYNC_REQUIRED', 'A shared Query Lab connection has different specialist scopes.', 409)
     }
     return true
 }
@@ -504,7 +536,7 @@ function assertQueryLabTransition(previousCanvas, nextCanvas, options = {}) {
             const nextNode = nextIndex.byId.get(binding.postgresNodeId)
             const explicitlyDetached =
                 nextBinding?.mode === 'manual' &&
-                isPostgres(nextNode) &&
+                isQueryLabConnection(nextNode) &&
                 stableStringify(uniqueNames(previousNode?.data?.inputs?.analystRelations).sort()) ===
                     stableStringify(uniqueNames(nextNode?.data?.inputs?.analystRelations).sort()) &&
                 (previousNode?.data?.inputs?.analystDenyAll === true) === (nextNode?.data?.inputs?.analystDenyAll === true)
@@ -522,6 +554,8 @@ function assertQueryLabTransition(previousCanvas, nextCanvas, options = {}) {
 }
 
 module.exports = {
+    isRemoteQueryLabTool,
+    hasManagedRemoteScope,
     MULTIPLE_CODE,
     MULTIPLE_MESSAGE,
     PINS_CODE,

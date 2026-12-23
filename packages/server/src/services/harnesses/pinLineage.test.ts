@@ -8,6 +8,8 @@ const runtime = host('../../../../harness/dashflows.mjs')
 const permission = jest.fn()
 const lookup = jest.fn()
 const approve = jest.fn()
+const verify = jest.fn()
+jest.mock('../pinned-queries', () => ({ pinnedSourceVerifier: async () => verify }))
 jest.mock('../../identity/rbac', () => ({ resolveTeamAccess: (...args: unknown[]) => permission(...args) }))
 jest.mock('../query-lab/contracts', () => ({ verifiedPinLineage: (...args: unknown[]) => approve(...args) }))
 jest.mock('.', () => ({
@@ -49,6 +51,7 @@ const editor = { owner: false, permissions: ['chatflows:view', 'chatflows:update
 
 beforeEach(() => {
     jest.resetAllMocks()
+    verify.mockReturnValue(true)
     permission.mockResolvedValue(editor)
     lookup.mockResolvedValue(roster)
     approve.mockResolvedValue({ ...lineage, sources: ['public.orders'], credential: 'secret', sql: pin.sql })
@@ -114,4 +117,12 @@ it('omits stale, ambiguous, incomplete and unapproved mappings without losing th
     expect(await privateAnswerEvidence(req, ws, captures)).toEqual({})
     approve.mockRejectedValue(new Error('sensitive error'))
     expect(await privateDashboardEvidence(req, ws, row)).toEqual(row)
+})
+
+it('omits lineage when the current stamp key no longer verifies the source', async () => {
+    verify.mockReturnValue(false)
+    const result = await privateDashboardEvidence(req, ws, row)
+    expect(verify).toHaveBeenCalledWith(pin, binding.inputs, binding.credential)
+    expect(approve).not.toHaveBeenCalled()
+    expect(result.snapshot.cards[0].source).toEqual(source)
 })

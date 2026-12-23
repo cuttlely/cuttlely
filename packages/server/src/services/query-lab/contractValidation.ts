@@ -1,4 +1,4 @@
-import { postgresCatalog } from './catalogAdapter'
+import { catalogAdapters } from './catalogAdapter'
 import { parseExpectations, type ExpectedResult } from './expectedResults'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
@@ -25,7 +25,7 @@ function hasJoinColumn(columns: string[], key: string): boolean {
     if (key.startsWith('"')) return columns.includes(key.slice(1, -1))
     return columns.includes(key) || visibleHasColumn(columns, key)
 }
-const DIALECTS = new Set<string>([postgresCatalog.dialect])
+const DIALECTS = new Set<string>(catalogAdapters.map((a) => a.dialect))
 const JOIN_TYPES = new Set(['inner', 'left', 'right', 'full'])
 const CARDINALITY = new Set(['one-to-one', 'one-to-many', 'many-to-one', 'many-to-many'])
 const SQL_NON_COLUMNS = new Set([
@@ -440,8 +440,7 @@ export function parseContractDocument(value: unknown): { document: ContractDocum
             issues
         )
         const dialect = typeof item.dialect === 'string' ? item.dialect : ''
-        if (!DIALECTS.has(dialect))
-            issues.push({ path: `${path}.dialect`, code: 'invalid', message: 'Only the postgres dialect is supported.' })
+        if (!DIALECTS.has(dialect)) issues.push({ path: `${path}.dialect`, code: 'invalid', message: 'Use postgres, snowflake or soql.' })
         const relations = Array.isArray(item.relations)
             ? item.relations.map((relation, relationIndex) => relationRef(relation, `${path}.relations[${relationIndex}]`, issues))
             : (issues.push({ path: `${path}.relations`, code: 'required', message: 'Metric relations are required.' }), [])
@@ -932,6 +931,21 @@ export async function validateSqlFragments(document: ContractDocumentV1): Promis
         }
     }
     document.metrics.forEach((metric, index) => {
+        if (metric.dialect !== 'postgres') {
+            // A conservative aggregate subset for documented remote metrics. No expression is sent to the provider.
+            if (
+                metric.filters.length ||
+                metric.relations.length !== 1 ||
+                !/^(?:[A-Za-z_][A-Za-z0-9_]*|(?:SUM|MIN|MAX|AVG|COUNT)\([A-Za-z_][A-Za-z0-9_]*\))$/i.test(metric.expression)
+            ) {
+                issues.push({
+                    path: `metrics[${index}].expression`,
+                    code: 'sql',
+                    message: 'Use one object, no filters and a field name or a simple SUM, COUNT, AVG, MIN or MAX of one field.'
+                })
+            }
+            return
+        }
         if (metric.expression) tryFragment(`SELECT (${metric.expression}) AS v LIMIT 1`, `metrics[${index}].expression`)
         metric.filters.forEach((filter, filterIndex) => {
             if (filter) tryFragment(`SELECT 1 AS v WHERE (${filter}) LIMIT 1`, `metrics[${index}].filters[${filterIndex}]`)
@@ -1011,6 +1025,10 @@ export function validateContractReferences(
         }
         const checkGrainKey = (key: string, path: string) => {
             if (!key) return
+            if (metric.dialect !== 'postgres') {
+                checkColumn(path, key)
+                return
+            }
             const tokens = tokenizeSql(key)
             if (
                 !tokens.length ||
@@ -1032,6 +1050,10 @@ export function validateContractReferences(
             for (const ref of extractSqlColumnRefs(sql)) {
                 checkColumn(path, ref.column, ref.relation, ref.schema, ref.overqualified)
             }
+        }
+        if (metric.dialect !== 'postgres') {
+            checkColumn(`metrics[${index}].expression`, metric.expression.replace(/^[A-Za-z]+\(([^()]+)\)$/, '$1'))
+            return
         }
         checkSqlColumns(metric.expression, `metrics[${index}].expression`)
         metric.filters.forEach((filter, filterIndex) => checkSqlColumns(filter, `metrics[${index}].filters[${filterIndex}]`))

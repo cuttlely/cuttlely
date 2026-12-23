@@ -36,8 +36,7 @@ describe('Query Lab graph admission', () => {
             expect.objectContaining({
                 statusCode: 422,
                 code: 'QL_MULTIPLE_POSTGRES_CONNECTIONS',
-                message:
-                    'Query Lab supports one PostgreSQL analyst connection per specialist. Use separate specialists for separate databases.'
+                message: 'Query Lab supports one analyst connection per specialist. Use separate specialists for separate connections.'
             })
         )
         expect(JSON.stringify(next)).toBe(before)

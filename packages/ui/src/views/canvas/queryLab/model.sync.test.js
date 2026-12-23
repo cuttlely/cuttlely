@@ -3,6 +3,8 @@ import {
     commitQueryLabPlan,
     effectiveAnalystConnectionCount,
     inheritCatalogNodeIds,
+    queryLabInventory,
+    listHarnessSpecialists,
     removeUnavailableSelections,
     resolvePreviewCatalogs,
     selectedRelationsFor,
@@ -75,6 +77,33 @@ describe('Query Lab manual mapping workbench model', () => {
             materializedFingerprint: 'managed-1'
         })
     })
+})
+
+it.each([
+    ['snowflakeQueryLab', 'REPORTING', 'ORDERS'],
+    ['salesforceQueryLab', 'sfdc', 'Account']
+])('maps %s through the shared connection inventory and blocks a second analyst connection', (tool, schema, relation) => {
+    const remote = { id: 'remote', data: { name: tool, inputs: { analystRelations: ['unreviewed'] } } }
+    const specialist = graph.nodes[1]
+    const wire = { id: 'remote-wire', source: remote.id, target: specialist.id }
+    const nodes = [remote, specialist]
+    const edges = [wire]
+    const inventory = queryLabInventory(nodes, edges)
+    expect(inventory.connections).toEqual([remote])
+    expect(inventory.pairs).toEqual([{ connection: remote, specialist, edge: wire }])
+    expect([...selectedRelationsFor(specialist, remote)]).toEqual([])
+    const name = `${schema}.${relation}`
+    const staged = stageQueryLabBinding({
+        nodes,
+        edges,
+        specialistId: specialist.id,
+        nodeId: remote.id,
+        relations: [{ name, schema, relation, kind: 'table' }],
+        catalogFingerprint: 'catalog-1'
+    })
+    expect([...selectedRelationsFor(staged.nodes[1], remote)]).toEqual([name])
+    const mixed = listHarnessSpecialists([...staged.nodes, graph.nodes[0]], [...edges, ...graph.edges])
+    expect(mixed[0].status).toBe('multiple-connections')
 })
 
 it('lists every inherit postgres node for preview catalogs', () => {

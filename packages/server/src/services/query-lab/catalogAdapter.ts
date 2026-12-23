@@ -47,3 +47,17 @@ export const postgresCatalog = {
         return runtime.readQueryLabCatalog(url, { schemas })
     }
 } as const satisfies CatalogAdapter<string>
+
+export const catalogAdapters = [
+    postgresCatalog,
+    { dialect: 'snowflake', nodeName: 'snowflakeQueryLab', credentialName: 'SnowflakeQueryLab' },
+    { dialect: 'soql', nodeName: 'salesforceQueryLab', credentialName: 'SalesforceQueryLab' }
+] as const
+export function adapterForNode(name: unknown) {
+    return catalogAdapters.find((a) => a.nodeName === name)
+}
+export function adapterForCredential(name: unknown) {
+    const adapter = catalogAdapters.find((a) => a.credentialName === name)
+    if (!adapter) throw new QueryLabError(404, 'QL_NOT_FOUND', 'The Query Lab credential is unavailable.')
+    return adapter
+}

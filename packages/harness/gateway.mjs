@@ -19,6 +19,7 @@ import {
 } from './verified-query-output.mjs'
 import { isAnalystQueryTool } from './context.mjs'
 import { SQL_TOOL_REFUSED, enforcesTables, runsSql } from './sql-tools.mjs'
+import queryLabScope from './query-lab-scope.cjs'
 import { analystTracePreviewsEnabled } from './trace.mjs'
 import {
     PINNED_MISSING_ERROR,
@@ -1083,7 +1084,13 @@ async function toolSpecs(record, specialistName, ctx, profileName) {
     const nodeNamed = new Set()
     for (const binding of specialist.modules || []) {
         nodeNamed.add(names.get(binding))
-        tools.push(toolSpec(binding, 'Connected node', names.get(binding)))
+        if (queryLabScope.isRemoteQueryLabTool(binding.nodeName)) {
+            // Match the native module's structured projection schema, keeping the gateway's unique route name.
+            const prepared = await prepareModule(binding, '', ctx)
+            const [projection] = readyToolSpecs(prepared)
+            if (!projection || runsSql(projection)) throw new HarnessError('bad_binding', 'A scoped read tool is required.')
+            tools.push({ ...projection, name: names.get(binding) })
+        } else tools.push(toolSpec(binding, 'Connected node', names.get(binding)))
         routes.set(names.get(binding), routeOf(binding))
     }
     for (const binding of specialist.mcpServers || []) {

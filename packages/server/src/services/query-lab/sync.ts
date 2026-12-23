@@ -51,7 +51,7 @@ export async function previewQueryLabSync(
         throw new QueryLabError(409, scope.PINS_CODE, scope.PINS_MESSAGE)
     }
     if (plan.changes.length && request.catalogs.length === 0) {
-        throw new QueryLabError(409, 'QL_SYNC_REQUIRED', 'Load the PostgreSQL catalog before applying this scope.')
+        throw new QueryLabError(409, 'QL_SYNC_REQUIRED', 'Load the source catalog before applying this scope.')
     }
     const verifiedRelations = await validateQueryLabCatalogSelections(workspaceId, request.catalogs as any, canvas, plan.changes, context)
     return {

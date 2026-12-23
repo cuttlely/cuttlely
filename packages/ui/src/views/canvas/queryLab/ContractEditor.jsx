@@ -114,7 +114,18 @@ const ContractEditor = forwardRef(function ContractEditor(props, ref) {
 })
 
 const HarnessContractEditor = forwardRef(function HarnessContractEditor(
-    { chatflowId, chatflowUpdatedDate, specialists = [], connections = [], currentUserId = '', visible = true, onDirtyChange },
+    {
+        chatflowId,
+        chatflowUpdatedDate,
+        draftHash = '',
+        activeSpecialistId = '',
+        activeConnectionId = '',
+        connectionDialects = {},
+        relationHint,
+        currentUserId = '',
+        visible = true,
+        onDirtyChange
+    },
     ref
 ) {
     const [features, setFeatures] = useState(null)
@@ -227,15 +238,24 @@ const HarnessContractEditor = forwardRef(function HarnessContractEditor(
         setFeatures(null)
         load({ signal: controller.signal })
         return () => controller.abort()
-    }, [chatflowId, load, visible, updatedDate])
+    }, [chatflowId, load, visible, updatedDate, draftHash])
 
     useEffect(() => {
         onDirtyChange?.(dirty)
     }, [dirty, onDirtyChange])
     useEffect(() => () => onDirtyChange?.(false), [onDirtyChange])
 
-    const specialistHint = specialists[0]?.nodeId || specialists[0]?.id || specialists[0] || ''
-    const connectionHint = connections[0] || ''
+    const dialectFor = (alias) => connectionDialects[alias] || contract?.connectionDialects?.[alias] || 'postgres'
+    const newRelation = (alias, hint) => {
+        const dialect = dialectFor(alias)
+        const schema = dialect === 'soql' ? 'sfdc' : dialect === 'postgres' ? 'public' : ''
+        return { catalog: null, schema: hint?.schema || schema, name: hint?.relation || '' }
+    }
+    const newMetric = () => ({
+        ...emptyMetric(activeConnectionId, activeSpecialistId),
+        dialect: dialectFor(activeConnectionId),
+        relations: [newRelation(activeConnectionId, relationHint)]
+    })
 
     const updateDraft = (patch) => setDraft((current) => ({ ...current, ...patch }))
 
@@ -868,15 +888,28 @@ const HarnessContractEditor = forwardRef(function HarnessContractEditor(
                                             updateDraft({ metrics })
                                         }}
                                     />
+                                    {metric.dialect && metric.dialect !== 'postgres' && (
+                                        <Typography variant='body2'>
+                                            Use one relation and exact catalog field names. Use a field or a simple aggregate such as
+                                            SUM(Amount). Remote tools only read selected fields. The metric documents the calculation.
+                                        </Typography>
+                                    )}
                                     <TextField label='Dialect' size='small' value={metric.dialect || 'postgres'} disabled />
                                     <TextField
                                         label='Connection alias'
                                         size='small'
                                         value={metric.connectionAlias || ''}
+                                        inputProps={{ 'data-testid': `ql-contract-metric-connection-${index}` }}
                                         disabled={!editable}
                                         onChange={(event) => {
                                             const metrics = cloneContract(draft).metrics
-                                            metrics[index].connectionAlias = event.target.value
+                                            const current = metrics[index]
+                                            const priorDefault = newRelation(current.connectionAlias)
+                                            if (current.relations?.length === 1 && contractsEqual(current.relations[0], priorDefault)) {
+                                                current.relations = [newRelation(event.target.value)]
+                                            }
+                                            current.connectionAlias = event.target.value
+                                            current.dialect = dialectFor(event.target.value)
                                             updateDraft({ metrics })
                                         }}
                                     />
@@ -938,7 +971,7 @@ const HarnessContractEditor = forwardRef(function HarnessContractEditor(
                                                 const metrics = cloneContract(draft).metrics
                                                 metrics[index].relations = [
                                                     ...(metrics[index].relations || []),
-                                                    { catalog: null, schema: 'public', name: '' }
+                                                    newRelation(metric.connectionAlias)
                                                 ]
                                                 updateDraft({ metrics })
                                             }}
@@ -1216,7 +1249,7 @@ const HarnessContractEditor = forwardRef(function HarnessContractEditor(
                                             updateDraft({
                                                 terms: [
                                                     ...draft.terms,
-                                                    { ...emptyTerm(), specialistIds: specialistHint ? [specialistHint] : [] }
+                                                    { ...emptyTerm(), specialistIds: activeSpecialistId ? [activeSpecialistId] : [] }
                                                 ]
                                             })
                                         }
@@ -1226,14 +1259,18 @@ const HarnessContractEditor = forwardRef(function HarnessContractEditor(
                                     <Button
                                         size='small'
                                         onClick={() =>
-                                            updateDraft({ metrics: [...draft.metrics, emptyMetric(connectionHint, specialistHint)] })
+                                            updateDraft({
+                                                metrics: [...draft.metrics, newMetric()]
+                                            })
                                         }
                                     >
                                         Add metric
                                     </Button>
                                     <Button
                                         size='small'
-                                        onClick={() => updateDraft({ joins: [...draft.joins, emptyJoin(connectionHint, specialistHint)] })}
+                                        onClick={() =>
+                                            updateDraft({ joins: [...draft.joins, emptyJoin(activeConnectionId, activeSpecialistId)] })
+                                        }
                                     >
                                         Add join
                                     </Button>
@@ -1416,8 +1453,11 @@ const HarnessContractEditor = forwardRef(function HarnessContractEditor(
 ContractEditor.propTypes = {
     chatflowId: PropTypes.string,
     chatflowUpdatedDate: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]),
-    specialists: PropTypes.array,
-    connections: PropTypes.array,
+    draftHash: PropTypes.string,
+    activeSpecialistId: PropTypes.string,
+    activeConnectionId: PropTypes.string,
+    connectionDialects: PropTypes.object,
+    relationHint: PropTypes.object,
     currentUserId: PropTypes.string,
     visible: PropTypes.bool,
     onDirtyChange: PropTypes.func

@@ -230,6 +230,13 @@ describe('semantic contract storage', () => {
             await expect(validate(invalid)).rejects.toMatchObject({ statusCode: 422 })
             await expect(apply(invalid)).rejects.toMatchObject({ statusCode: 422 })
         }
+        const disconnected = { ...canvas, draftFlowData: JSON.stringify({ ...JSON.parse(canvas.draftFlowData), edges: [] }) }
+        await expect(validateProjectContractDraft(db.manager, disconnected, workspaceId, changed)).rejects.toMatchObject({
+            statusCode: 422
+        })
+        const wrongDialect = JSON.parse(JSON.stringify(changed))
+        wrongDialect.metrics[0].dialect = 'soql'
+        await expect(validate(wrongDialect)).rejects.toMatchObject({ statusCode: 422 })
         await validate(changed)
         expect(revision).toHaveBeenCalledWith('cred-pg', workspaceId, db.manager)
         await expect(validateProjectContractDraft(db.manager, canvas, otherWorkspace, changed)).rejects.toMatchObject({ statusCode: 404 })

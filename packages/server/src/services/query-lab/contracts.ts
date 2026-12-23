@@ -1,3 +1,4 @@
+import { adapterForNode } from './catalogAdapter'
 import { resolveCase, compareRows } from './expectedResults'
 import { savedPins } from './savedPins'
 import { matchingMetric, reviewSavedPins } from './advisory'
@@ -108,7 +109,7 @@ function parseGraph(flowData: string): {
             const name = node?.data?.name
             if (!id) continue
             if (name === 'harnessSpecialist') specialistIds.add(id)
-            if (name === 'postgreSQLMCP') {
+            if (adapterForNode(name)) {
                 connectionAliases.add(id)
                 const credential = typeof node?.data?.credential === 'string' ? node.data.credential : ''
                 sourceBindings[id] = credential
@@ -309,6 +310,20 @@ async function validateDocument(
 ): Promise<{ document: ContractDocumentV1; identity: string; unresolved: Array<{ path: string; code: string }> }> {
     const parsed = parseContractDocument(documentValue)
     for (const test of parsed.document.expectations || []) resolveCase(graph.flowData, test, parsed.document.metrics)
+    const edges = JSON.parse(graph.flowData).edges || []
+    const attached = new Set(edges.map((edge: any) => JSON.stringify([edge?.source, edge?.target])))
+    for (const item of [...parsed.document.metrics, ...parsed.document.joins]) {
+        if (item.specialistIds.some((id) => !attached.has(JSON.stringify([item.connectionAlias, id])))) {
+            throw new QueryLabError(422, 'QL_CONTRACT_INVALID', 'Choose a specialist connected to the source of each metric and join.')
+        }
+    }
+    const bindings = dialectsFor(graph)
+    for (const metric of parsed.document.metrics) {
+        if (bindings[metric.connectionAlias] !== metric.dialect)
+            throw new QueryLabError(422, 'QL_CONTRACT_INVALID', 'The metric dialect must match the selected connection.')
+    }
+    if (parsed.document.joins.some((join) => bindings[join.connectionAlias] === 'soql'))
+        throw new QueryLabError(422, 'QL_CONTRACT_INVALID', 'Salesforce supports one object per metric. Remove the join.')
     const sqlIssues = await validateSqlFragments(parsed.document)
     const owners = await ownerIdsFor(manager, graph.flow.workspaceId)
     const catalog = await catalogLookupFor(graph, options.evidence ?? (await currentSourceEvidence(graph, manager)))
@@ -381,6 +396,12 @@ export async function resetQueryLabFeatureActivation(chatflowId: string, workspa
     return withChatflowLock(chatflowId, run)
 }
 
+function dialectsFor(graph: GraphSnapshot): Record<string, string> {
+    const nodes = JSON.parse(graph.flowData).nodes || []
+    return Object.fromEntries(
+        nodes.filter((node: any) => adapterForNode(node?.data?.name)).map((node: any) => [node.id, adapterForNode(node.data.name)?.dialect])
+    )
+}
 export async function getQueryLabContract(chatflowId: string, workspaceId: string, includeSources = false) {
     const manager = dataSource().manager
     const graph = await loadHarness(manager, chatflowId, workspaceId)
@@ -453,6 +474,7 @@ export async function getQueryLabContract(chatflowId: string, workspaceId: strin
             catalogFingerprint: source.catalogFingerprint
         })),
         specialists: [...graph.specialistIds],
+        connectionDialects: dialectsFor(graph),
         connections: [...graph.connectionAliases]
     }
 }
@@ -683,6 +705,7 @@ export async function proposeQueryLabContract(chatflowId: string, workspaceId: s
                         prompt: value.prompt.trim(),
                         ownerId: actor.userId,
                         specialists: [...graphPreview.specialistIds],
+                        connectionDialects: dialectsFor(graphPreview),
                         connections: [...graphPreview.connectionAliases]
                     })
                 }

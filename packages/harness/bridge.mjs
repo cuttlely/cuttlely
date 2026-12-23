@@ -4,6 +4,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { HarnessError } from './errors.mjs'
+import queryLabScope from './query-lab-scope.cjs'
 import { repoRoot } from './paths.mjs'
 import { getHarness } from './store.mjs'
 import { isPinnedToolName, pinnedOnlyRefusal, pinnedToolHint, pinnedToolRefusal } from './pinned-names.mjs'
@@ -97,7 +98,8 @@ export async function resolveInputs(binding, ctx, cache, input) {
 }
 
 function startNode(binding, ctx, cache, input) {
-    const id = binding?.nodeId
+    // Remote tools require a fresh credential version and scope check for each preparation.
+    const id = queryLabScope.isRemoteQueryLabTool(binding?.nodeName) ? null : binding?.nodeId
     if (id && cache.has(id)) return cache.get(id)
     const work = buildNode(binding, ctx, cache, input)
     if (id) cache.set(id, work)
@@ -124,7 +126,11 @@ async function buildNode(binding, ctx, cache, input) {
     const flowOptions = ctx.flowOptions || {}
     assertServerContext(flowOptions)
     assertNotCallerChatflow(binding, flowOptions)
-    if (binding.nodeName === 'postgreSQLMCP' && binding.queryLabScope?.version === 1) {
+    const remote = queryLabScope.isRemoteQueryLabTool(binding.nodeName)
+    if (remote && !queryLabScope.hasManagedRemoteScope(binding)) {
+        throw new HarnessError('QL_SYNC_REQUIRED', 'Select relations in Query Lab and apply the scope before running this connection.')
+    }
+    if (remote || (binding.nodeName === 'postgreSQLMCP' && binding.queryLabScope?.version === 1)) {
         const recorded = binding.queryLabScope.credentialUpdatedDate
         if (
             !binding.credential ||
@@ -132,11 +138,16 @@ async function buildNode(binding, ctx, cache, input) {
             !recorded ||
             typeof flowOptions.queryLabCredentialVersion !== 'function'
         ) {
-            throw new HarnessError('QL_CREDENTIAL_CHANGED', 'The managed PostgreSQL credential changed. Review and apply its scope again.')
+            throw new HarnessError('QL_CREDENTIAL_CHANGED', 'The managed Query Lab credential changed. Review and apply its scope again.')
         }
-        const current = await flowOptions.queryLabCredentialVersion(binding.credential)
+        const current = remote
+            ? await flowOptions.queryLabCredentialVersion(
+                  binding.credential,
+                  binding.nodeName === 'snowflakeQueryLab' ? 'SnowflakeQueryLab' : 'SalesforceQueryLab'
+              )
+            : await flowOptions.queryLabCredentialVersion(binding.credential)
         if (!current || current !== recorded) {
-            throw new HarnessError('QL_CREDENTIAL_CHANGED', 'The managed PostgreSQL credential changed. Review and apply its scope again.')
+            throw new HarnessError('QL_CREDENTIAL_CHANGED', 'The managed Query Lab credential changed. Review and apply its scope again.')
         }
     }
     const instance = await freshNodeInstance(binding.nodeName, ctx)
@@ -686,8 +697,9 @@ export function specialistByName(harness, name) {
 }
 
 export function specialistToolInput(binding, args) {
-    // Flowise MCP tools advertise their own argument fields. Connected nodes take text through the bridge.
-    if (isFlowiseMcpBinding(binding) && args && typeof args === 'object' && !Array.isArray(args)) return args
+    // Structured tools advertise their own argument fields. Other connected nodes take text.
+    const structured = isFlowiseMcpBinding(binding) || queryLabScope.isRemoteQueryLabTool(binding?.nodeName)
+    if (structured && args && typeof args === 'object' && !Array.isArray(args)) return args
     if (typeof args?.input === 'string') return args.input
     if (typeof args?.query === 'string') return args.query
     return JSON.stringify(args || {})

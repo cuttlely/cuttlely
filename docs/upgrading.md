@@ -10,6 +10,10 @@ On the starting page after an in-place restart, liveness can already answer 200 
 
 [Query Lab](./how-to/query-lab.md) leaves Beta. Your harnesses keep their existing settings and relation scopes. Server startup adds storage for versioned contracts. Enable semantic contracts separately on each harness and have a person review and approve the definitions. A pinned query test still establishes that the query ran.
 
+Use matching 2.7 server, components and CLI builds. The contract, saved-query review, expected results and source evidence have separate opt-ins. Exported cases are visible to authorized editors, so use synthetic examples. Existing CLI keys gain no contract permissions. Set up dedicated [contract review grants](./how-to/developer-cli.md#review-a-query-lab-contract-in-git) only where needed.
+
+Snowflake and Salesforce tools require new credentials, explicit relation mappings and a supported native runtime. Existing PostgreSQL tools need no migration. For each new tool, refresh the catalog, apply the selection and smoke-test a permitted and an excluded relation before publishing.
+
 ## Upgrading to 2.6.0
 
 Upgrade the server. Query Lab (Beta) stays off until you enable it on a harness. Existing harnesses, pinned queries and Dashflows keep working as before. PostgreSQL application databases apply a migration that adds the `query_lab_lease` table for shared Query Lab admission. SQLite installs do not use that table. No new permissions are required to keep current behavior.

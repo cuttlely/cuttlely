@@ -279,14 +279,14 @@ const RelationBrowser = ({
                 <Stack direction='row' spacing={1} alignItems='center' justifyContent='center' sx={{ p: 4 }}>
                     <CircularProgress size={20} />
                     <Typography variant='body2' color='text.secondary'>
-                        Inspecting read-only PostgreSQL catalog…
+                        Inspecting read-only catalog…
                     </Typography>
                 </Stack>
             ) : flatRows.length === 0 ? (
                 <Box sx={{ p: 3 }}>
                     <Typography variant='body2' color='text.secondary'>
                         {relations.length === 0
-                            ? 'No readable relations loaded yet. Select a configured PostgreSQL connection and click Refresh.'
+                            ? 'No readable relations loaded yet. Select a configured connection and click Refresh.'
                             : 'No relations match the current schema, kind, or search filters.'}
                     </Typography>
                     {catalog?.nextCursor && onLoadMore && (

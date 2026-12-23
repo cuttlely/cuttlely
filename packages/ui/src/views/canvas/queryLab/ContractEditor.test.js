@@ -65,8 +65,8 @@ describe('Contract editor lifecycle', () => {
                     createElement(ContractEditor, {
                         chatflowId: 'flow-1',
                         chatflowUpdatedDate: '2026-12-23T00:00:00.000Z',
-                        specialists: [{ id: 'sp_1' }],
-                        connections: ['pg_1'],
+                        activeSpecialistId: 'sp_1',
+                        activeConnectionId: 'pg_1',
                         currentUserId: 'owner-1',
                         visible,
                         ...props
@@ -403,6 +403,23 @@ describe('Contract editor lifecycle', () => {
         expect(container.textContent).toContain('Incomplete rows')
         expect(container.textContent).not.toContain('old error')
         expect(container.textContent).not.toContain('All 7 rows match')
+    })
+
+    it('preserves unsaved definitions across harness draft saves and uses local dialects for new aliases', async () => {
+        await enableEditor()
+        await dirtyExpression()
+        await render(true, { draftHash: 'after-mapping', connectionDialects: { sf_2: 'soql' } })
+        expect(queryLabApi.getContract).toHaveBeenCalledTimes(1)
+        expect(byTestId(container, 'ql-contract-metric-expression-0').value).toBe('SUM(orders.amount) + 1')
+        await clickButton('Add metric')
+        await setInput(byTestId(container, 'ql-contract-metric-connection-1'), 'sf_2')
+        queryLabApi.validateContract.mockResolvedValue({ data: {} })
+        await act(async () => byTestId(container, 'ql-contract-validate').click())
+        expect(queryLabApi.validateContract.mock.calls[0][1].content.metrics[1]).toMatchObject({
+            connectionAlias: 'sf_2',
+            dialect: 'soql',
+            relations: [{ schema: 'sfdc', name: '' }]
+        })
     })
 
     it('reloads the matching draft contents and revision when toggling advisory checks after a concurrent save', async () => {

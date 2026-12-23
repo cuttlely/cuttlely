@@ -3,6 +3,7 @@ import { Alert, Box, Button, Chip, Divider, List, ListItemButton, ListItemText, 
 import { ONE_CONNECTION_NOTICE } from './model'
 
 const STATUS_META = {
+    'scope-required': { label: 'Scope required', color: 'warning' },
     manual: { label: 'Manual', color: 'default' },
     inherited: { label: 'Inherited', color: 'success' },
     'pending-sync': { label: 'Pending sync', color: 'warning' },
@@ -50,7 +51,7 @@ const ConnectionRail = ({
             <Box>
                 <Stack direction='row' alignItems='center' justifyContent='space-between' sx={{ mb: 0.75 }}>
                     <Typography variant='overline' sx={{ fontWeight: 700 }}>
-                        PostgreSQL connections
+                        Query Lab connections
                     </Typography>
                     {selectedPostgresNodeId && (
                         <Button
@@ -68,7 +69,7 @@ const ConnectionRail = ({
 
                 {postgresNodes.length === 0 ? (
                     <Typography variant='body2' color='text.secondary'>
-                        Add a PostgreSQL (MCP) node on the Canvas and wire it to a specialist.
+                        Add a PostgreSQL, Snowflake or Salesforce connection on the Canvas and wire it to a specialist.
                     </Typography>
                 ) : (
                     <List dense disablePadding>
@@ -208,6 +209,11 @@ const ConnectionRail = ({
                     </List>
                 )}
 
+                {activeSpecialist?.status === 'scope-required' && (
+                    <Alert severity='info' variant='outlined' sx={{ mt: 1 }} data-testid='ql-scope-required'>
+                        Select at least one relation, preview the changes and apply the scope before running queries.
+                    </Alert>
+                )}
                 {activeSpecialist?.status === 'multiple-connections' && (
                     <Alert severity='error' variant='outlined' sx={{ mt: 1 }} data-testid='ql-multiple-connections-alert'>
                         <strong>QL_MULTIPLE_POSTGRES_CONNECTIONS:</strong> {ONE_CONNECTION_NOTICE}

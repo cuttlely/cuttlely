@@ -1,6 +1,6 @@
 # Query Lab
 
-Query Lab is an opt-in mode inside Harness Studio, beside **Canvas**. It helps harness builders inspect a live PostgreSQL catalog, choose tables, partitioned tables, views, and materialized views for each specialist, and request bounded model suggestions before applying changes to the harness graph.
+Query Lab is an opt-in mode inside Harness Studio, beside **Canvas**. It helps harness builders inspect PostgreSQL, Snowflake and Salesforce catalogs, choose tables, partitioned tables, views, and materialized views for each specialist, and request bounded model suggestions before applying changes to the harness graph.
 
 ## Video tutorials and usage guides
 
@@ -68,13 +68,68 @@ The comparison recognizes simple schema-qualified SELECTs with the declared dime
 
 This check reads saved definitions only. It never runs SQL, examines rows, blocks a query or replaces testing. A structural match cannot establish correct totals, grain, null handling or business meaning.
 
+### Check the rows a saved query returns
+
+Use a repeatable, synthetic fixture in a separate test database. An expected result becomes part of the versioned contract and can be read by reviewers and exported. Keep customer data and secrets out of both the inputs and expected rows.
+
+1. Save and test a PostgreSQL pinned query. Choose an explicit row limit higher than the fixture size. For example, a fixture with three orders worth 11, 12 and 12 should return one row from `SELECT SUM(net) AS net FROM fixture.orders LIMIT 10`.
+2. Enable **Check expected results**. In draft mode, open **Edit expected results**. Replace the IDs below with the metric, specialist node and pin IDs from this harness. Use the pin ID, not the query name. Supply only declared, nonsecure parameters. Queries requiring secure inputs cannot be evaluated here.
+
+```json
+[
+    {
+        "id": "total-three-orders",
+        "metricId": "net-revenue",
+        "specialistId": "harnessSpecialist_0",
+        "pinId": "pin-1",
+        "sampleValues": {},
+        "rows": [{ "net": "35" }]
+    }
+]
+```
+
+3. Select **Apply to draft**, save the draft, validate and review it. Refresh source metadata if requested. A person must approve the revision before a case can run.
+4. Select **Run total-three-orders** for that revision. This action executes the existing tested statement read-only. It requires access to the harness configuration and credential. The response contains comparison counts and status. It does not return the database rows.
+
+Row order and object key order are ignored. Duplicates, types and missing fields matter. In the example, PostgreSQL returns the sum as a decimal string. The number `35` would differ from `"35"`. Use `"rows": []` to expect no records. A contract can include up to 50 cases with up to 100 expected rows each.
+
+**Different** means rows were missing or extra. **Inconclusive** means the result may have been capped, incomplete or unsupported. If a warning says only the fixture matched, check the SQL against the approved metric and join definition separately. A matching example cannot establish that every input produces the right answer.
+
+### Trace a metric to its sources
+
+Turn on **Show approved metric sources** before approving a revision. The contract records the supporting relations. Where PostgreSQL exposes complete dependencies, a view can expand to its base tables. Otherwise the view remains the source. Base relation names require credential visibility.
+
+For an exact, verified PostgreSQL pin, inspect the source of a card on a private Dashflow. Eligible signed-in named Harness responses also carry `answerLineage` in JSON or the event stream. The reference links the pin to the current approved revision and metric. It does not certify every sentence in an answer. Public links, API-key responses, replays and external-worker runs receive no added answer evidence. Stored snapshots and published dashboard files are unchanged.
+
+Missing evidence can mean the source, credential, query, test stamp or revision changed, a catalog observation expired, or the SQL could not be matched. Refresh the catalog and recheck the pin and approval. A source change during a run requires a fresh comparison.
+
+### Review changes from the terminal
+
+Use the [CLI contract review workflow](./developer-cli.md#review-a-query-lab-contract-in-git) to export a private harness draft, diff its metric definitions and synthetic cases, and apply the reviewed file. The file includes saved scope mappings for review. Change mappings in Studio first. CLI apply saves a draft and leaves approval and publishing to a person.
+
+## Connect Snowflake or Salesforce
+
+Use a separate specialist for each source. Add a **Snowflake · Query Lab** or **Salesforce · Query Lab** tool and attach its workspace credential. Use a read-only role or integration user with access only to the data that specialist may read.
+
+| Source     | Credential settings                                                                                                                                  | Example selection  |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| Snowflake  | Account identifier such as `org-account`, database, warehouse, optional role and an OAuth access token                                               | `SALES.ORDERS`     |
+| Salesforce | My Domain prefix such as `company` for `company.my.salesforce.com`, up to 20 approved object API names separated by commas and an OAuth access token | `sfdc.Opportunity` |
+
+1. Keep **Read selected fields** selected. Open Query Lab, refresh the catalog and select the relations for the connected specialist.
+2. Preview and apply the mapping, then save the harness. An empty mapping grants no reads. After rotating an access token, refresh and reapply the selection.
+3. Ask the specialist which fields are available on the selected relation, then request a few specific fields. The tool can describe one relation or request up to 50 fields and 100 rows. Capped samples cannot establish business totals. A provider returning a partial page or an unfinished statement produces a retrieval error.
+4. For an optional metric, choose the corresponding connection alias. Use the exact field name from the catalog or a single aggregate such as `SUM(Amount)`. Remote definitions support one relation and no filters. Salesforce joins are unavailable. The specialist receives a structured field selection. It cannot submit arbitrary SQL or SOQL.
+
+The current connectors use the [Snowflake SQL API](https://docs.snowflake.com/en/developer-guide/sql-api/reference) and [Salesforce REST API](https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/resources_query.htm). They use fixed provider hosts and operator-supplied tokens. Pinned-query checks, execution lineage and Dashflow SQL datasets remain PostgreSQL features.
+
 ## Inspecting a live catalog
 
 Switch to **Query Lab** in the Harness Studio header:
 
--   **Connections and specialists rail:** lists the harness's `PostgreSQL (MCP)` nodes and `Harness Specialist` nodes (for example, `sales-summary` and `customer-ops`). Use **Refresh** to reload catalog metadata from the database. Query Lab supports one managed PostgreSQL analyst connection per specialist. If a specialist is wired to multiple PostgreSQL nodes, Query Lab shows a `QL_MULTIPLE_POSTGRES_CONNECTIONS` blocker until the extra connection is moved to a separate specialist.
+-   **Connections and specialists rail:** lists the harness's supported source nodes and `Harness Specialist` nodes (for example, `sales-summary` and `customer-ops`). Use **Refresh** to reload catalog metadata from the database. Query Lab supports one managed analyst connection per specialist. If a specialist is wired to multiple analyst connections, Query Lab shows a `QL_MULTIPLE_POSTGRES_CONNECTIONS` blocker until the extra connection is moved to a separate specialist.
 -   **Relation browser:** filter by schema, keyword search (matching schema, relation name, or comment), and kind chips (**Table**, **Materialized View**, **View**), or toggle **Selected only**. Partitioned tables (such as `public.order_events`) are supported and appear under **Table**.
--   **Read-only column inspector:** selecting any row opens the inspector showing column names, types, nullability, comments, primary/unique/foreign keys, and approximate row estimates (`pg_class.reltuples`). Query Lab reads catalog metadata only and never runs row sampling, `COUNT(*)`, materialized-view refreshes, or user SQL.
+-   **Read-only column inspector:** selecting any row opens the inspector showing column names, types, nullability, comments, primary/unique/foreign keys, and approximate row estimates (`pg_class.reltuples`). Catalog inspection reads metadata only and never runs row sampling, `COUNT(*)`, materialized-view refreshes, or user SQL.
 
 ## Mapping relations per specialist
 

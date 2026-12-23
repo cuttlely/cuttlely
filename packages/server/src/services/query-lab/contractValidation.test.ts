@@ -378,3 +378,31 @@ describe('semantic contract source boundaries', () => {
         expect(check()).toEqual({ issues: [], unresolved: [] })
     })
 })
+
+it.each(['soql', 'snowflake'])(
+    'accepts a single exact field aggregate in %s, rejects free-form fragments and missing fields',
+    async (dialect) => {
+        const form = sample()
+        const metric = form.metrics[0]
+        metric.dialect = dialect
+        metric.grain.entityKeys = ['Id']
+        metric.grain.dimensions = []
+        metric.expression = 'SUM(NetAmount)'
+        metric.filters = []
+        metric.allowedJoinIds = []
+        form.joins = []
+        const doc = parseContractDocument(form).document
+        const validate = () =>
+            validateContractReferences(
+                doc,
+                { specialistIds: new Set(['sp_1']), connectionAliases: new Set(['pg_1']), ownerIds: new Set([ownerId]) },
+                { columnsFor: () => ['Id', 'NetAmount'] }
+            )
+        expect(validate().issues).toEqual([])
+        expect(await validateSqlFragments(doc)).toEqual([])
+        doc.metrics[0].expression = 'SUM(netamount)'
+        expect(validate().issues.some((x) => x.code === 'unknown_column')).toBe(true)
+        doc.metrics[0].expression = 'SUM(x) FROM unreviewed'
+        expect(await validateSqlFragments(doc)).toHaveLength(1)
+    }
+)

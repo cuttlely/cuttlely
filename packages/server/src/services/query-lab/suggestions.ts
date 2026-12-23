@@ -1,3 +1,4 @@
+import { adapterForNode } from './catalogAdapter'
 import crypto from 'crypto'
 import {
     CatalogSnapshot,
@@ -209,8 +210,8 @@ function inspectAuthorizedGraph(input: {
     const edges = Array.isArray(graph?.edges) ? graph.edges : []
 
     const pgNode = nodes.find((n) => n?.id === input.nodeId)
-    if (!pgNode || pgNode?.data?.name !== 'postgreSQLMCP') {
-        throw new QueryLabError(404, 'QL_NOT_FOUND', 'PostgreSQL node not found on this harness.', {
+    if (!pgNode || !adapterForNode(pgNode?.data?.name)) {
+        throw new QueryLabError(404, 'QL_NOT_FOUND', 'Query Lab node not found on this harness.', {
             requestId: input.requestId
         })
     }
@@ -235,7 +236,7 @@ function inspectAuthorizedGraph(input: {
             (e?.source === input.specialistNodeId && e?.target === input.nodeId)
     )
     if (!connected) {
-        throw new QueryLabError(409, 'QL_GRAPH_CHANGED', 'The specialist is not connected to the specified PostgreSQL node.', {
+        throw new QueryLabError(409, 'QL_GRAPH_CHANGED', 'The specialist is not connected to the specified Query Lab node.', {
             requestId: input.requestId
         })
     }

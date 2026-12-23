@@ -12,6 +12,8 @@ import ContractEditor from './ContractEditor'
 import useQueryLab from './useQueryLab'
 import { applyLocalScopePlan } from './model'
 
+const connectionDialects = { postgreSQLMCP: 'postgres', snowflakeQueryLab: 'snowflake', salesforceQueryLab: 'soql' }
+
 const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
     {
         chatflow,
@@ -133,6 +135,14 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
         ql.activeSpecialist?.status === 'missing-connection' ||
         !ql.activeSpecialist ||
         !ql.activePostgresNode
+
+    // A specialist change can render once before the catalog follows the new wire.
+    const activeConnectionId =
+        !interactionBlocked && ql.activePostgresNode.nodeId === ql.activeSpecialist.primaryPostgresNodeId
+            ? ql.activePostgresNode.nodeId
+            : ''
+    const selected = activeConnectionId ? ql.selectedRelations : []
+    const relationHint = selected.length === 1 ? selected[0] : selected.find((relation) => relation.name === ql.inspectedRelationName)
 
     return (
         <Box
@@ -315,8 +325,15 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                 ref={contractEditorRef}
                 chatflowId={chatflow?.id}
                 chatflowUpdatedDate={chatflow?.updatedDate || ''}
-                specialists={ql.specialists}
-                connections={(ql.postgresNodes || []).map((node) => node.nodeId)}
+                draftHash={draftStatus?.draft?.hash || ''}
+                activeSpecialistId={ql.activeSpecialist?.nodeId}
+                activeConnectionId={activeConnectionId}
+                connectionDialects={Object.fromEntries(
+                    nodes
+                        .filter((node) => Object.hasOwn(connectionDialects, node.data?.name))
+                        .map((node) => [node.id, connectionDialects[node.data.name]])
+                )}
+                relationHint={relationHint}
                 currentUserId={currentUserId}
                 visible={visible}
                 onDirtyChange={setContractDirty}
