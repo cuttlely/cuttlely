@@ -106,6 +106,13 @@ it('isolates explicit contract access from canvas, release and wildcard grants',
     const write = 'project:contract:write'
     const reader = parsePolicy({ scopes: [read] })
     const writer = parsePolicy({ scopes: [read, write] })
+    const narrow = 'project:contract:narrow'
+    expect(authoringConflict(parsePolicy({ scopes: [read, narrow] }), grant)).toBeTruthy()
+    const restricted = parsePolicy({ scopes: [read, write, narrow] })
+    expect(authoringConflict(restricted, grant)).toBeUndefined()
+    expect(missingPolicyPermissions(restricted, ['chatflows:view', 'chatflows:update', 'chatflows:config'], grant)).toContain(
+        narrow + ' needs credentials:view'
+    )
     const permissions = ['chatflows:view', 'chatflows:update']
     expect(missingPolicyPermissions(reader, permissions, grant)).toEqual([])
     expect(missingPolicyPermissions(writer, permissions, grant)).toContain(write + ' needs chatflows:config')

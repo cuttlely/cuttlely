@@ -5,7 +5,7 @@ import { load } from './index.js'
 import { validateSecrets } from './safety.js'
 
 const sections = ['ownerId', 'terms', 'metrics', 'joins', 'expectations']
-const validChanges = (list) => Array.isArray(list) && list.every((section) => sections.includes(section))
+const validChanges = (list) => Array.isArray(list) && list.every((section) => section === 'specialistScopes' || sections.includes(section))
 const hash = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
 const scope = (item) =>
     typeof item?.specialistId === 'string' &&
@@ -60,6 +60,7 @@ export async function remoteContract(action, identity, flags, request) {
     checkFile(definition)
     const digest = baseDigest(definition)
     const apply = action === 'contract-apply'
+    let narrowing = false
     if (apply) {
         const receipt = await load(flags.receipt)
         const data = receipt?.data
@@ -79,13 +80,16 @@ export async function remoteContract(action, identity, flags, request) {
             !data.changed.length
         )
             throw new CliError('invalid_receipt', 'Review contract-diff for this exact server, Harness and file before saving.')
+        narrowing = data.changed.includes('specialistScopes')
     }
     const data = apply
         ? await request('contract/draft', { definition, expectDigest: digest }, 'PUT')
         : await request('contract/diff', { definition })
     if (
-        data.liveRevision !== definition.liveRevision ||
-        data.draftHash !== definition.draftHash ||
+        (narrowing
+            ? !hash(data.liveRevision) || data.liveRevision === definition.liveRevision
+            : data.liveRevision !== definition.liveRevision) ||
+        (narrowing ? !hash(data.draftHash) || data.draftHash === definition.draftHash : data.draftHash !== definition.draftHash) ||
         data.baseDigest !== digest ||
         data.stateRevision !== definition.stateRevision ||
         data.draftRevision !== definition.draftRevision + Number(apply) ||

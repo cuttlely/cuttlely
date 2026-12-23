@@ -366,6 +366,12 @@ describe('project transaction rechecks', () => {
             await expect(check()).rejects.toMatchObject({ statusCode: 403 })
             rows.Reference = { principalId: key.id, resourceType: 'HARNESS_REF', resourceId: 'harness' }
             await expect(check()).resolves.toBe(key.id)
+            const narrow = () => recheckProject(req, manager, operation, flow, JSON.stringify({ references: ['sales'] }), true)
+            await expect(narrow()).rejects.toMatchObject({ statusCode: 403 })
+            key.accessPolicy = parsePolicy({ scopes: ['project:contract:read', 'project:contract:write', 'project:contract:narrow'] })
+            key.permissions.push('credentials:view')
+            membership.permissions = JSON.stringify(key.permissions)
+            await expect(narrow()).resolves.toBe(key.id)
             Object.assign(rows.ChatFlow, { workspaceId: 'elsewhere' })
             await expect(check()).rejects.toMatchObject({ statusCode: 403 })
         }

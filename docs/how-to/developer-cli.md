@@ -164,6 +164,8 @@ Use matching 2.7 builds with scoped key enforcement on and a private Harness wit
 | Export and compare   | `project:contract:read`                                   | `chatflows:view`, `chatflows:update`                     |
 | Save a private draft | Both `project:contract:read` and `project:contract:write` | `chatflows:view`, `chatflows:update`, `chatflows:config` |
 
+To remove relations, the writer also needs `project:contract:narrow` and `credentials:view`.
+
 Have a secret manager supply `CUTTLELY_API_KEY`. Set `CUTTLELY_URL` and `TARGET_ID` to the approved origin and Harness UUID. Start in a private directory.
 
 ```bash
@@ -173,9 +175,9 @@ cuttlely project contract-export "${target[@]}" --out contract.json
 cp contract.json candidate.json
 ```
 
-Edit only `contract` in the candidate. A missing draft exports as `null`. To start one, use a version 1 contract with an authorized `ownerId`, `schemaVersion` set to 1 and arrays for `terms`, `metrics` and `joins`. Optional `expectations` hold synthetic cases. Review metric expressions, filters, identifiers and examples before committing any file to a private repository. The export omits credentials, saved query text, execution records and approval metadata.
+Edit `contract` in the candidate. Keep all target and revision fields unchanged. A missing draft exports as `null`. To start one, use a version 1 contract with an authorized `ownerId`, `schemaVersion` set to 1 and arrays for `terms`, `metrics` and `joins`. Optional `expectations` hold synthetic cases. Review metric expressions, filters, identifiers and examples before committing any file to a private repository. The export omits credentials, saved query text, execution records and approval metadata.
 
-The read-only `specialistScopes` list records saved Query Lab mapping intent from the current draft canvas, falling back to Live. It does not grant database access. If mappings must change, use Query Lab Preview and Apply in Studio, save the harness and export again.
+The `specialistScopes` list shows saved mappings from the current draft canvas, falling back to Live. With the separate narrowing grant, you may remove entries from an inherited binding’s `relations` in an existing managed draft. Keep at least one relation and preserve order. For example, change `["sales.orders", "sales.events"]` to `["sales.orders"]`. This invalidates affected query stamps and the previous publish check. Retest in Studio. Use Studio’s catalog preview for additions, manual scopes and connection splits.
 
 ```bash
 git diff --no-index -- contract.json candidate.json
@@ -189,7 +191,7 @@ cuttlely project contract-apply "${target[@]}" --file candidate.json --receipt r
 cuttlely project contract-export "${target[@]}" --out saved.json
 ```
 
-Compare the saved contract with the candidate. On stale revisions, an edited file or an uncertain response, export and review again before retrying. Apply saves only the semantic contract draft. These commands do not run SQL, evaluate results, change scope, approve or publish. Approval requires a signed-in person in Studio.
+Compare the saved contract with the candidate. On stale revisions, an edited file or an uncertain response, export and review again before retrying. Apply saves the contract draft and any authorized removals together. A scope edit returns a new canvas draft hash and revision token because the draft generation changed. Live content stays unchanged. Remove dependent metric and join references in the same file. These commands cannot run SQL, evaluate results, expand scope, approve or publish. Approval requires a signed-in person in Studio.
 
 ## Check and deploy an existing project
 

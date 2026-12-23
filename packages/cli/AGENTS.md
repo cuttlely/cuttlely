@@ -192,11 +192,11 @@ Verify the publication against `project state` with read authority. Report what 
 On 2.7, confirm the private Harness ID and server. Use a dedicated scoped key with `project:contract:read` for export and comparison. Draft writes also need `project:contract:write` and explicit authorization. Standard canvas grants and browser sign-in do not grant contract access. Have the owner enable Query Lab and semantic contracts in Studio.
 
 1. Use `cuttlely project contract-export ID --kind HARNESS --server ORIGIN --out contract.json` in a private directory. Keep the original for comparison. Treat metric definitions, relation names and example values as private. Never commit secrets, real query results or access keys.
-2. Copy to `candidate.json`. Edit only `contract`. Leave the target, revision fields and `specialistScopes` unchanged. Handle scope changes in Studio through Preview and Apply, save the harness, then export again.
+2. Copy to `candidate.json`. Edit `contract`. Leave the target and revision fields unchanged. Only with explicit authorization and `project:contract:narrow` may you remove relations from managed draft `specialistScopes`. Preserve order and keep at least one. Retest affected pins in Studio.
 3. Review the local diff and run `cuttlely project contract-diff ID --kind HARNESS --server ORIGIN --file candidate.json --output json > review.json`. Check the changed sections. Keep the receipt private.
 4. For an approved draft change, run `cuttlely project contract-apply ID --kind HARNESS --server ORIGIN --file candidate.json --receipt review.json`. Export again to verify the saved content, including after an uncertain response. An edited file or changed revision requires fresh review.
 
-These commands cannot run a query, change scope, approve a contract or publish. A person reviews and approves in Studio.
+These commands cannot run a query, expand scope, approve a contract or publish. A person reviews and approves in Studio.
 
 ## Edit a private Agentflow in Git
 

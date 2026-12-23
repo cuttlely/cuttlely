@@ -20,6 +20,7 @@ export const OPERATIONS = {
     'project:check': ['chatflows:view', 'chatflows:update', 'datasets:view', 'evaluators:view'],
     'project:publish': ['chatflows:view', 'chatflows:update'],
     'project:contract:read': ['chatflows:view', 'chatflows:update'],
+    'project:contract:narrow': ['chatflows:view', 'chatflows:update', 'chatflows:config', 'credentials:view'],
     'project:contract:write': ['chatflows:view', 'chatflows:update', 'chatflows:config'],
     'project:trace': ['chatflows:view', 'chatflows:update'],
     'flow:create': ['agentflows:create', 'agentflows:update', 'agentflows:view', 'datasets:view', 'evaluators:view'],
@@ -232,6 +233,7 @@ export function authoringConflict(policy: AccessPolicy, resources?: ResourceGran
         if (policy.scopes.some((scope) => scope.startsWith('project:contract:'))) {
             if (
                 !policy.scopes.includes('project:contract:read') ||
+                (policy.scopes.includes('project:contract:narrow') && !policy.scopes.includes('project:contract:write')) ||
                 policy.scopes.some((scope) => !scope.startsWith('project:contract:')) ||
                 resources?.some((r) => r.resourceType !== 'HARNESS' && r.resourceType !== 'HARNESS_REF')
             )

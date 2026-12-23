@@ -6,7 +6,8 @@ import { AppError } from '../accessKeys/errors'
 import { recheckProject } from '../accessKeys/projects'
 import { parseContractDocument } from '../query-lab/contractValidation'
 import { readProjectContract, saveProjectContractDraft, validateProjectContractDraft } from '../query-lab/contracts'
-import { canvasHash, portableSnapshot, withChatflowLock } from './index'
+import { FlowVersionState } from '../../database/entities/FlowVersionState'
+import { canvasHash, draftWrite, portableSnapshot, withChatflowLock } from './index'
 import { assertProjectTarget, projectRevisions } from './projectFlow'
 
 type Action = 'contract-export' | 'contract-diff' | 'contract-apply'
@@ -118,20 +119,98 @@ export async function projectContract(req: Request, action: Action) {
             const definition = req.body.definition
             if (!definition || typeof definition !== 'object' || Array.isArray(definition)) throw invalid()
             const { contract, ...reviewed } = definition
-            if (!isDeepStrictEqual(reviewed.specialistScopes, snapshot.specialistScopes)) throw conflict('contract_scope_changed')
-            if (!isDeepStrictEqual(reviewed, snapshot)) throw conflict()
+            if (!isDeepStrictEqual({ ...reviewed, specialistScopes: snapshot.specialistScopes }, snapshot)) throw conflict()
+            const narrowing = !isDeepStrictEqual(reviewed.specialistScopes, snapshot.specialistScopes)
+            if (narrowing) {
+                if (
+                    !draftFlowData ||
+                    !state ||
+                    !Array.isArray(reviewed.specialistScopes) ||
+                    reviewed.specialistScopes.length !== snapshot.specialistScopes.length
+                )
+                    throw conflict('contract_scope_changed')
+                const granted = await recheckProject(
+                    req,
+                    manager,
+                    apply ? 'project:contract:write' : 'project:contract:read',
+                    flow,
+                    draftFlowData,
+                    true
+                )
+                if (granted !== principal) throw conflict()
+                const { narrowManagedDraft } = await import('../query-lab/sync')
+                canvas.draftFlowData = await narrowManagedDraft(draftFlowData, reviewed.specialistScopes, manager, workspace)
+                if (!isDeepStrictEqual(specialistScopes(canvas.draftFlowData!), reviewed.specialistScopes))
+                    throw conflict('contract_scope_changed')
+                canvas.draftHash = canvasHash(canvas.draftFlowData!)
+            }
             const { document, issues } = parseContractDocument(contract)
             if (issues.length) throw invalid()
+            if (narrowing) {
+                const proposed = specialistScopes(canvas.draftFlowData!)
+                for (const [i, mapping] of proposed.entries()) {
+                    if (isDeepStrictEqual(mapping, snapshot.specialistScopes[i])) continue
+                    const retained = new Set(mapping.relations)
+                    for (const item of [...document.metrics, ...document.joins]) {
+                        if (item.connectionAlias !== mapping.connectionAlias || !item.specialistIds.includes(mapping.specialistId)) continue
+                        const sources = 'relations' in item ? item.relations : [item.left, item.right]
+                        if (sources.some((r) => !retained.has(r.schema + '.' + r.name)))
+                            throw new AppError(
+                                422,
+                                'Update metrics and joins that reference a removed relation before narrowing the draft.'
+                            )
+                    }
+                }
+            }
             checkContent(document)
             const baseDigest = canvasHash(JSON.stringify(definition))
-            const changed = sections.filter((section) => !isDeepStrictEqual(current?.[section], document[section]))
+            const changed: string[] = sections.filter((section) => !isDeepStrictEqual(current?.[section], document[section]))
+            if (narrowing) changed.push('specialistScopes')
             if (!apply) {
                 await validateProjectContractDraft(manager, canvas, workspace, document)
                 return { ...target, baseDigest, changed, readOnly: true }
             }
             if (req.body.expectDigest !== baseDigest || !changed.length) throw conflict()
+            if (narrowing && state) {
+                if (state.draftGeneration == null) throw conflict()
+                // Never turn a pre-existing Studio draft into a CLI-publishable project.
+                const repo = manager.getRepository(FlowVersionState)
+                const result = await repo.update(
+                    {
+                        id: state.id,
+                        chatflowId: id,
+                        workspaceId: workspace,
+                        draftGeneration: state.draftGeneration,
+                        publishInstantly: false
+                    },
+                    draftWrite({
+                        draftFlowData: canvas.draftFlowData,
+                        draftUpdatedBy: null,
+                        draftUpdatedDate: new Date(),
+                        cliDraftPrincipalId: null,
+                        publishGateResult: null
+                    })
+                )
+                if (result.affected !== 1) throw conflict()
+                const next = await portableSnapshot(workspace, id, manager)
+                assertProjectTarget(next.flow, next.state, 'HARNESS')
+                if (
+                    next.flow.liveIncarnation !== flow.liveIncarnation ||
+                    next.flow.liveGeneration !== flow.liveGeneration ||
+                    next.flow.flowData !== flow.flowData ||
+                    !next.state ||
+                    next.state.draftGeneration !== state.draftGeneration + 1 ||
+                    next.state.draftFlowData !== canvas.draftFlowData ||
+                    next.state.cliDraftPrincipalId !== null ||
+                    next.state.publishGateResult !== null
+                )
+                    throw conflict()
+                const revisions = projectRevisions(next.flow, next.state)
+                if (revisions.draft !== canvas.draftHash || revisions.live === live) throw conflict()
+                target.liveRevision = revisions.live
+            }
             const saved = await saveProjectContractDraft(manager, canvas, workspace, document, draftRevision, stateRevision, principal)
-            return { ...target, baseDigest, draftRevision: saved.draftRevision, liveChanged: false }
+            return { ...target, draftHash: canvas.draftHash, baseDigest, draftRevision: saved.draftRevision, liveChanged: false }
         },
         true
     )

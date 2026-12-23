@@ -772,3 +772,28 @@ test('contract export refuses non-Harness targets and unrecognized scope or secr
     assert.equal((await chat.run(...args)).error.code, 'invalid_project')
     assert.equal(chat.calls.length, 0)
 })
+
+test('contract diff and apply bind a reviewed scope reduction to a new canvas draft hash', async (t) => {
+    const { path, write, target, responses, run } = await fixture(t)
+    const definition = {
+        ...target,
+        version: 1,
+        stateRevision: 2,
+        draftRevision: 3,
+        specialistScopes: [{ specialistId: 'sales', connectionAlias: 'pg', mode: 'inherit', relations: ['sales.orders'] }],
+        contract: { schemaVersion: 1, ownerId: 'owner', terms: [], metrics: [], joins: [] }
+    }
+    await write('contract', { server, ...definition })
+    const stamp = { baseDigest: baseDigest(definition), stateRevision: 2, draftRevision: 3 }
+    responses.push({ ...stamp, changed: ['specialistScopes'], readOnly: true })
+    const diff = await run('contract-diff', '--file', path('contract'))
+    assert.deepEqual(diff.data.changed, ['specialistScopes'])
+    await write('review', diff)
+    const apply = () => run('contract-apply', '--file', path('contract'), '--receipt', path('review'))
+    responses.push({ ...stamp, liveChanged: false, draftRevision: 4 })
+    assert.equal((await apply()).error.code, 'invalid_response')
+    responses.push({ ...stamp, liveChanged: false, draftRevision: 4, draftHash: 'a'.repeat(64) })
+    assert.equal((await apply()).error.code, 'invalid_response')
+    responses.push({ ...stamp, liveChanged: false, draftRevision: 4, liveRevision: 'b'.repeat(64), draftHash: 'a'.repeat(64) })
+    assert.equal((await apply()).data.draftHash, 'a'.repeat(64))
+})

@@ -42,6 +42,7 @@ describe.each(['session', 'api_key'])('%s caller', (via) => {
             caller,
             expectedChatflowId: undefined,
             sessionUserId,
+            ...(via === 'session' ? { onAnswerPins: expect.any(Function) } : {}),
             signal: undefined
         })
         expect((startRun.mock.calls[0] as any[])[2]).not.toHaveProperty('record')

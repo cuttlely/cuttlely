@@ -140,7 +140,15 @@ const createRun = async (req: Request, res: Response, next: NextFunction) => {
     const onAnswerPins = (receipt: AnswerPins) => {
         captures = receipt
     }
-    const runOptions = { source, workspaceId, caller, expectedChatflowId, signal, sessionUserId: req.user?.id, onAnswerPins }
+    const runOptions = {
+        source,
+        workspaceId,
+        caller,
+        expectedChatflowId,
+        signal,
+        sessionUserId: req.user?.id,
+        ...(caller.via === 'session' && req.user?.id ? { onAnswerPins } : {})
+    }
     if (!isStreamingRequest(req)) {
         try {
             const outcome = await harnessesService.startRun(req.params.name, req.body || {}, runOptions)

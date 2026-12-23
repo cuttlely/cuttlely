@@ -255,7 +255,8 @@ export async function recheckProject(
     manager: EntityManager,
     operation: ProjectOperation,
     target: ProjectTarget,
-    contractDraft?: string | null
+    contractDraft?: string | null,
+    narrow = false
 ): Promise<string> {
     const context = accessContext(req)
     const admission = context?.routeAdmission
@@ -273,6 +274,10 @@ export async function recheckProject(
     try {
         const current = await currentCredential(req, manager, context.key)
         await authority(manager, current.key, operation, target, req)
+        if (narrow) {
+            if (operation !== 'project:contract:write' && operation !== 'project:contract:read') throw new AccessKeyAuthenticationError()
+            await authority(manager, current.key, 'project:contract:narrow', target, req)
+        }
         if (operation === 'project:contract:read' || operation === 'project:contract:write') {
             // Admission covers Live. The locked Studio draft can reference additional
             // private Harnesses, each requiring its own grant in the same workspace.

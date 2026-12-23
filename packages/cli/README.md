@@ -190,7 +190,7 @@ Keep each step’s complete `--output json` receipt private and use it as input 
 
 ## Review a private Harness contract
 
-With matching 2.7 builds, use [the contract workflow](./AGENTS.md#review-a-private-harness-contract) to export a private semantic contract, compare an edited JSON file and save the reviewed draft. Use a dedicated key with `project:contract:read`, an exact Harness grant and both `chatflows:view` and `chatflows:update`. Saving also requires `project:contract:write` and `chatflows:config`. The file records the saved specialist mappings for review. Scope changes and contract approval stay in Studio.
+With matching 2.7 builds, use [the contract workflow](./AGENTS.md#review-a-private-harness-contract) to export a private semantic contract, compare an edited JSON file and save the reviewed draft. Use a dedicated key with `project:contract:read`, an exact Harness grant and both `chatflows:view` and `chatflows:update`. Saving also requires `project:contract:write` and `chatflows:config`. The file records the saved specialist mappings for review. Writers with `project:contract:narrow` and `credentials:view` may remove relations from a managed draft. Expanding scope and approving contracts require Studio.
 
 ## Edit a local Agentflow and compare it with Studio
 

@@ -3,7 +3,12 @@ import type { Request } from 'express'
 import { CLI_SESSION_SERVICE } from '../accessKeys/credentials'
 import { projectContract } from './projectContract'
 
-const mockManager = { queryRunner: { isTransactionActive: true }, connection: { options: { type: 'postgres' } } }
+const mockUpdate = jest.fn()
+const mockManager = {
+    getRepository: () => ({ update: mockUpdate }),
+    queryRunner: { isTransactionActive: true },
+    connection: { options: { type: 'postgres' } }
+}
 const mockRead = jest.fn()
 const mockSave = jest.fn()
 const mockValidate = jest.fn()
@@ -18,17 +23,23 @@ jest.mock('../query-lab/contracts', () => ({
     validateProjectContractDraft: (...args: any[]) => mockValidate(...args),
     saveProjectContractDraft: (...args: any[]) => mockSave(...args)
 }))
+const mockNarrow = jest.fn()
+jest.mock('../query-lab/sync', () => ({ narrowManagedDraft: (...args: any[]) => mockNarrow(...args) }))
 jest.mock('./index', () => ({
     withChatflowLock: (id: string, run: any, isolated: boolean) => {
         expect(isolated).toBe(true)
         expect(id).toBe('target')
         return run(mockManager)
     },
+    draftWrite: (data: unknown) => data,
     portableSnapshot: (...args: any[]) => mockSnapshot(...args),
     canvasHash: (raw: string) => hash(raw)
 }))
 jest.mock('./projectFlow', () => ({
-    projectRevisions: () => ({ live: '1'.repeat(64), draft: '2'.repeat(64) }),
+    projectRevisions: (_: unknown, state: any) =>
+        state?.draftGeneration === 8
+            ? { live: '3'.repeat(64), draft: hash(state.draftFlowData) }
+            : { live: '1'.repeat(64), draft: '2'.repeat(64) },
     assertProjectTarget: (...args: any[]) => mockTarget(...args)
 }))
 
@@ -157,4 +168,55 @@ it('refuses to issue a diff receipt if the real contract validator rejects the c
     mockValidate.mockRejectedValueOnce(new Error('unresolved specialist'))
     await expect(projectContract(request({ definition }), 'contract-diff')).rejects.toThrow('unresolved specialist')
     expect(mockSave).not.toHaveBeenCalled()
+})
+
+it('saves reviewed scope removals and a draft atomically only under the additional grant and current draft generation', async () => {
+    const graph = JSON.parse(state.draftFlowData)
+    graph.nodes[0].data.queryLab.bindings[0].relations.push({ name: 'sales.events' })
+    const original = JSON.stringify(graph)
+    mockSnapshot.mockResolvedValue({ flow, state: { ...state, id: 'state', draftGeneration: 7, draftFlowData: original } })
+    const file = (await projectContract(request(), 'contract-export')) as any
+    file.specialistScopes[0].relations.pop()
+    mockNarrow.mockResolvedValue(state.draftFlowData)
+    const diff = await projectContract(request({ definition: file }), 'contract-diff')
+    expect(diff).toMatchObject({ changed: ['specialistScopes'], readOnly: true })
+    expect(mockUpdate).not.toHaveBeenCalled()
+    const metric = {
+        id: 'events',
+        label: 'Events',
+        definition: 'Event count',
+        specialistIds: ['seller'],
+        connectionAlias: 'pg',
+        dialect: 'postgres',
+        relations: [{ catalog: null, schema: 'sales', name: 'events' }],
+        expression: 'COUNT(id)',
+        filters: [],
+        grain: { entityKeys: ['id'], dimensions: [], timeZone: 'UTC' },
+        unit: 'events',
+        nullPolicy: 'no nulls',
+        allowedJoinIds: []
+    }
+    await expect(apply({ ...file, contract: { ...draft, metrics: [metric] } })).rejects.toThrow('Update metrics and joins')
+    expect(mockUpdate).not.toHaveBeenCalled()
+    mockUpdate.mockResolvedValueOnce({ affected: 0 })
+    await expect(apply(file)).rejects.toMatchObject({ statusCode: 409 })
+    expect(mockSave).not.toHaveBeenCalled()
+    mockUpdate.mockResolvedValueOnce({ affected: 1 })
+    mockSnapshot
+        .mockResolvedValueOnce({ flow, state: { ...state, id: 'state', draftGeneration: 7, draftFlowData: original } })
+        .mockResolvedValueOnce({
+            flow,
+            state: { ...state, id: 'state', draftGeneration: 8, cliDraftPrincipalId: null, publishGateResult: null }
+        })
+    await expect(apply(file)).resolves.toMatchObject({
+        liveRevision: '3'.repeat(64),
+        draftHash: hash(state.draftFlowData),
+        liveChanged: false
+    })
+    expect(mockAuth).toHaveBeenLastCalledWith(expect.anything(), mockManager, 'project:contract:write', flow, original, true)
+    expect(mockUpdate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ workspaceId: workspace, draftGeneration: 7, publishInstantly: false }),
+        expect.objectContaining({ draftFlowData: state.draftFlowData, publishGateResult: null, cliDraftPrincipalId: null })
+    )
+    expect(mockSave).toHaveBeenCalledTimes(1)
 })

@@ -107,7 +107,7 @@ Missing evidence can mean the source, credential, query, test stamp or revision 
 
 ### Review changes from the terminal
 
-Use the [CLI contract review workflow](./developer-cli.md#review-a-query-lab-contract-in-git) to export a private harness draft, diff its metric definitions and synthetic cases, and apply the reviewed file. The file includes saved scope mappings for review. Change mappings in Studio first. CLI apply saves a draft and leaves approval and publishing to a person.
+Use the [CLI contract review workflow](./developer-cli.md#review-a-query-lab-contract-in-git) to export a private harness draft, diff its metric definitions and synthetic cases, and apply the reviewed file. The file includes saved scope mappings for review. A separately authorized writer can remove relations from a managed draft. Use Studio for new access, scope splits and retesting. CLI apply saves a draft and leaves approval and publishing to a person.
 
 ## Connect Snowflake or Salesforce
 
