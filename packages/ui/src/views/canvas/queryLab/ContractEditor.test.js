@@ -22,7 +22,7 @@ jest.mock('@/api/queryLab', () => ({
     })
 }))
 
-import { createElement } from 'react'
+import { createElement, createRef } from 'react'
 import { act } from 'react-dom/test-utils'
 import { createRoot } from 'react-dom/client'
 import { ThemeProvider, createTheme } from '@mui/material/styles'
@@ -56,7 +56,7 @@ describe('Contract editor lifecycle', () => {
         container.remove()
     })
 
-    const render = async (visible = true) => {
+    const render = async (visible = true, props = {}) => {
         await act(async () => {
             root.render(
                 createElement(
@@ -68,7 +68,8 @@ describe('Contract editor lifecycle', () => {
                         specialists: [{ id: 'sp_1' }],
                         connections: ['pg_1'],
                         currentUserId: 'owner-1',
-                        visible
+                        visible,
+                        ...props
                     })
                 )
             )
@@ -273,6 +274,136 @@ describe('Contract editor lifecycle', () => {
             input.dispatchEvent(new Event('change', { bubbles: true }))
         })
     }
+
+    const withExpectedResults = async () => {
+        await enableEditor()
+        const { data } = await queryLabApi.getContract()
+        const expectations = [
+            { id: 'net', metricId: 'metric-1', pinId: 'pin-1', specialistId: 'sp_1', sampleValues: {}, rows: [{ net: '10' }] }
+        ]
+        const approved = { ...data.draft, expectations }
+        queryLabApi.getFeatures.mockResolvedValue({
+            data: { revision: 1, contractEnabled: true, contractsEffective: true, expectedResultsEnabled: true }
+        })
+        queryLabApi.getContract.mockResolvedValue({ data: { ...data, approved, approval: { stale: false } } })
+        await render(false)
+        return { data, expectations }
+    }
+
+    const clickButton = async (label) =>
+        act(async () =>
+            Array.from(document.body.querySelectorAll('button'))
+                .find((button) => button.textContent.startsWith(label))
+                .click()
+        )
+
+    it('blocks edits during a refresh and ignores late contract reads after reopening', async () => {
+        await enableEditor()
+        const current = await queryLabApi.getContract()
+        let finish
+        queryLabApi.getContract.mockImplementationOnce(
+            () =>
+                new Promise((resolve) => {
+                    finish = resolve
+                })
+        )
+        await render(false)
+        await render(true)
+        expect(byTestId(container, 'ql-contract-metric-expression-0')).toBeNull()
+        expect(byTestId(container, 'ql-contract-enable').disabled).toBe(true)
+        await render(false)
+        queryLabApi.getContract.mockResolvedValue({ data: { ...current.data, draftRevision: 2 } })
+        await render(true)
+        const input = byTestId(container, 'ql-contract-metric-expression-0')
+        await setInput(input, 'SUM(orders.total)')
+        await act(async () => finish(current))
+        expect(byTestId(container, 'ql-contract-metric-expression-0').value).toBe('SUM(orders.total)')
+        queryLabApi.saveContractDraft.mockResolvedValue({ data: { draftRevision: 3 } })
+        await act(async () => byTestId(container, 'ql-contract-save').click())
+        expect(queryLabApi.saveContractDraft).toHaveBeenCalledWith('flow-1', expect.objectContaining({ expectedContractRevision: 2 }))
+    })
+
+    it('does not mix settings and approval from different state revisions', async () => {
+        await withExpectedResults()
+        queryLabApi.getFeatures.mockResolvedValue({
+            data: { revision: 2, contractEnabled: true, contractsEffective: true, expectedResultsEnabled: true }
+        })
+        await render()
+        expect(container.textContent).toContain('settings changed')
+        expect(container.textContent).not.toContain('Run net')
+    })
+
+    it('protects raw fixture edits on exit and includes valid cases in the saved draft', async () => {
+        const { data, expectations } = await withExpectedResults()
+        const ref = createRef()
+        const onDirtyChange = jest.fn()
+        await render(true, { ref, onDirtyChange })
+        await clickButton('Edit expected results')
+        const input = document.querySelector('[role="dialog"] textarea')
+        await setInput(input, '[')
+        expect(onDirtyChange).toHaveBeenLastCalledWith(true)
+        expect(ref.current.isDirty()).toBe(true)
+        await expect(ref.current.saveDraft()).rejects.toThrow('Use an array')
+        expect(queryLabApi.saveContractDraft).not.toHaveBeenCalled()
+        await setInput(input, JSON.stringify(expectations))
+        queryLabApi.saveContractDraft.mockResolvedValue({ data: { draftRevision: 2 } })
+        queryLabApi.getContract.mockResolvedValue({ data: { ...data, draftRevision: 2, draft: { ...data.draft, expectations } } })
+        await act(async () => {
+            await ref.current.saveDraft()
+        })
+        expect(queryLabApi.saveContractDraft).toHaveBeenCalledWith(
+            'flow-1',
+            expect.objectContaining({
+                expectedContractRevision: 1,
+                content: { ...data.draft, expectations }
+            })
+        )
+        expect(onDirtyChange).toHaveBeenLastCalledWith(false)
+        expect(ref.current.isDirty()).toBe(false)
+    })
+
+    it('keeps edited expectations separate from approved checks and clears pending JSON on discard', async () => {
+        const { expectations } = await withExpectedResults()
+        const ref = createRef()
+        await render(true, { ref })
+        await clickButton('Edit expected results')
+        await setInput(document.querySelector('[role="dialog"] textarea'), JSON.stringify(expectations))
+        await clickButton('Apply to draft')
+        expect(container.textContent).toContain('Edit expected results (1)')
+        const runButton = Array.from(container.querySelectorAll('button')).find((el) => el.textContent.includes('Run net'))
+        expect(runButton.disabled).toBe(true)
+        await clickButton('Edit expected results')
+        await setInput(document.querySelector('[role="dialog"] textarea'), '[')
+        await act(async () => ref.current.discardDraft())
+        expect(ref.current.isDirty()).toBe(false)
+        expect(container.textContent).toContain('Edit expected results (0)')
+        expect(runButton.disabled).toBe(false)
+        expect(queryLabApi.saveContractDraft).not.toHaveBeenCalled()
+    })
+
+    it.each(['success', 'error'])('ignores a late comparison %s after a newer run', async (outcome) => {
+        await withExpectedResults()
+        await render()
+        let finish
+        queryLabApi.evaluate.mockImplementationOnce(
+            () =>
+                new Promise((resolve, reject) => {
+                    finish = () =>
+                        outcome === 'error'
+                            ? reject(new Error('old error'))
+                            : resolve({ data: { revision: 1, outcome: 'match', metricReviewed: true, actualCount: 7 } })
+                })
+        )
+        await clickButton('Run net')
+        await render(false)
+        await render(true)
+        queryLabApi.evaluate.mockResolvedValue({ data: { revision: 1, outcome: 'inconclusive', reason: 'Incomplete rows' } })
+        await clickButton('Run net')
+        await act(async () => finish())
+        expect(container.textContent).toContain('Incomplete rows')
+        expect(container.textContent).not.toContain('old error')
+        expect(container.textContent).not.toContain('All 7 rows match')
+    })
 
     it('reloads the matching draft contents and revision when toggling advisory checks after a concurrent save', async () => {
         await enableEditor()
@@ -514,6 +645,8 @@ describe('Contract editor lifecycle', () => {
         await flush()
         expect(queryLabApi.saveFeatures).toHaveBeenCalled()
         queryLabApi.saveFeatures.mockResolvedValue({ data: { revision: 3, contractEnabled: true, contractsEffective: true } })
+        const current = await queryLabApi.getContract()
+        queryLabApi.getContract.mockResolvedValue({ data: { ...current.data, stateRevision: 3 } })
         queryLabApi.getFeatures.mockResolvedValue({ data: { revision: 3, contractEnabled: true, contractsEffective: true } })
         await act(async () => {
             byTestId(container, 'ql-contract-enable').click()

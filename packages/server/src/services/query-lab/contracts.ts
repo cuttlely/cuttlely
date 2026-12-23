@@ -381,7 +381,7 @@ export async function resetQueryLabFeatureActivation(chatflowId: string, workspa
     return withChatflowLock(chatflowId, run)
 }
 
-export async function getQueryLabContract(chatflowId: string, workspaceId: string) {
+export async function getQueryLabContract(chatflowId: string, workspaceId: string, includeSources = false) {
     const manager = dataSource().manager
     const graph = await loadHarness(manager, chatflowId, workspaceId)
     const state = readState(await loadState(manager, workspaceId, chatflowId))
@@ -441,7 +441,9 @@ export async function getQueryLabContract(chatflowId: string, workspaceId: strin
             approvedAt: row.approvedAt,
             ownerId: row.ownerId
         })),
-        ...(state.lineageEnabled && active && approved && !stale ? { lineage: metricSources(approved, active.sourceBindings) } : {}),
+        ...(includeSources && state.lineageEnabled && active && approved && !stale
+            ? { lineage: metricSources(approved, active.sourceBindings) }
+            : {}),
         diff: diffContracts(approved, draft),
         graphRevision: graph.graphRevision,
         sourceIdentity: sourceIdentity(currentEvidence),

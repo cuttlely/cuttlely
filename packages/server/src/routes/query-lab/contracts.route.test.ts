@@ -50,12 +50,16 @@ jest.mock('../../services/chatflows', () => ({
     }
 }))
 jest.mock('../../identity/rbac', () => ({
-    hasAnyPermission: async () => true
+    hasAnyPermission: async (req: any, permission: string) => permission !== 'credentials:view' || !!req.user.hasCredentials
 }))
 jest.mock('../../services/pinned-queries/sql', () => ({
     updatePermissionFor: () => 'chatflows:update'
 }))
 jest.mock('../../services/query-lab/contracts', () => ({
+    getQueryLabContract: jest.fn(async (_id, _workspace, includeSources) => ({
+        revision: 1,
+        ...(includeSources ? { lineage: ['underlying-table'] } : {})
+    })),
     getQueryLabFeatures: jest.fn(async () => ({ contractsEffective: false, revision: 0 })),
     approveQueryLabContract: jest.fn(async () => ({ revision: 1 }))
 }))
@@ -95,6 +99,15 @@ async function invoke(handler: Function, req: any) {
 }
 
 describe('Query Lab contract controller permissions', () => {
+    it.each([false, true])('gates base relations with credentials:view (%s)', async (hasCredentials) => {
+        const { res, error } = await invoke(queryLabController.readContract, {
+            user: { id: 'owner', activeWorkspaceId: 'ws-1', hasCredentials },
+            params: { chatflowId: 'flow-1' }
+        })
+        expect(error).toBeUndefined()
+        expect(res.body.revision).toBe(1)
+        expect(res.body.lineage).toEqual(hasCredentials ? ['underlying-table'] : undefined)
+    })
     it('refuses API keys, missing workspace matches, and keeps approval person-only', async () => {
         const person = await invoke(features, {
             user: { id: 'owner', activeWorkspaceId: 'ws-1' },

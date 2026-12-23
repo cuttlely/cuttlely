@@ -293,6 +293,10 @@ describe('semantic contract storage', () => {
             pinName: 'pq_net',
             sql: JSON.parse(flowData).nodes[0].data.inputs.pinnedQueries[0].sql
         }
+        expect((await getQueryLabContract(chatflowId, workspaceId)).lineage).toBeUndefined()
+        expect((await getQueryLabContract(chatflowId, workspaceId, true)).lineage).toMatchObject([
+            { id: 'net-revenue', sources: ['zz_test.orders'] }
+        ])
         await expect(verifiedPinLineage(workspaceId, chatflowId, source)).resolves.toMatchObject({
             revision: 1,
             metricId: 'net-revenue',

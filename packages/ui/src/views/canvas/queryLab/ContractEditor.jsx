@@ -83,7 +83,37 @@ ListTextField.propTypes = {
     onCommit: PropTypes.func
 }
 
-const ContractEditor = forwardRef(function ContractEditor(
+function parseFixtures(text) {
+    const message = 'Use an array of test cases with an ID, metric, specialist, pin, sample values and rows.'
+    let expectations
+    try {
+        expectations = JSON.parse(text)
+    } catch {
+        throw new Error(message)
+    }
+    if (
+        !Array.isArray(expectations) ||
+        expectations.some(
+            (item) =>
+                !item ||
+                typeof item.id !== 'string' ||
+                typeof item.pinId !== 'string' ||
+                typeof item.specialistId !== 'string' ||
+                typeof item.metricId !== 'string' ||
+                !Array.isArray(item.rows) ||
+                !item.sampleValues
+        )
+    )
+        throw new Error(message)
+    return expectations
+}
+
+// Keep drafts, pending actions and dialog state scoped to one harness.
+const ContractEditor = forwardRef(function ContractEditor(props, ref) {
+    return <HarnessContractEditor key={props.chatflowId} {...props} ref={ref} />
+})
+
+const HarnessContractEditor = forwardRef(function HarnessContractEditor(
     { chatflowId, chatflowUpdatedDate, specialists = [], connections = [], currentUserId = '', visible = true, onDirtyChange },
     ref
 ) {
@@ -97,15 +127,22 @@ const ContractEditor = forwardRef(function ContractEditor(
     const [comparison, setComparison] = useState(null)
     const compareRequest = useRef(0)
     const [notice, setNotice] = useState('')
-    const [busy, setBusy] = useState(false)
+    const [working, setBusy] = useState(false)
+    const [comparing, setComparing] = useState(false)
+    const [loading, setLoading] = useState(false)
+    const loadRequest = useRef(0)
+    const busy = working || comparing || loading
     const [reviewOpen, setReviewOpen] = useState(false)
     const [closeOpen, setCloseOpen] = useState(false)
     const [replaceOpen, setReplaceOpen] = useState(false)
     const [replaceAction, setReplaceAction] = useState(null)
     const [prompt, setPrompt] = useState('')
-    const dirty = !contractsEqual(draft, savedDraft) || Object.keys(rawLists).length > 0
+    const [fixtureText, setFixtureText] = useState('')
+    const [fixtureOpen, setFixtureOpen] = useState(false)
+    const [fixtureError, setFixtureError] = useState('')
+    const fixtureDirty = fixtureOpen && fixtureText !== JSON.stringify(draft.expectations || [], null, 2)
+    const dirty = fixtureDirty || !contractsEqual(draft, savedDraft) || Object.keys(rawLists).length > 0
     const dirtyRef = useRef(false)
-    const loadedIdRef = useRef('')
     const draftRef = useRef(draft)
     const rawListsRef = useRef(rawLists)
     dirtyRef.current = dirty
@@ -144,44 +181,53 @@ const ContractEditor = forwardRef(function ContractEditor(
     }, [applyRawLists])
 
     const load = useCallback(
-        async ({ replaceDraft = false } = {}) => {
-            if (!chatflowId) return
+        async ({ replaceDraft = false, signal } = {}) => {
+            const request = ++loadRequest.current
+            const current = () => request === loadRequest.current && !signal?.aborted
+            setLoading(true)
             setComparison(null)
+            setComparing(false)
             compareRequest.current++
             setError(null)
             try {
-                const featureRes = await queryLabApi.getFeatures(chatflowId)
-                setFeatures(featureRes.data)
-                if (featureRes.data?.contractsEffective) {
-                    const contractRes = await queryLabApi.getContract(chatflowId)
-                    setContract(contractRes.data)
-                    const keepLocal = !replaceDraft && dirtyRef.current
-                    if (!keepLocal) {
-                        const next = cloneContract(contractRes.data?.draft || EMPTY_CONTRACT(currentUserId))
-                        setDraft(next)
-                        setSavedDraft(cloneContract(next))
-                        setRawLists({})
-                    }
-                } else {
-                    setContract(null)
+                const settings = (await queryLabApi.getFeatures(chatflowId)).data
+                if (!current()) return
+                const data = settings?.contractsEffective ? (await queryLabApi.getContract(chatflowId)).data : null
+                // Never pair a refreshed revision with locally edited content.
+                if (!current() || (!replaceDraft && dirtyRef.current)) return
+                if (data?.stateRevision != null && data.stateRevision !== settings.revision) {
+                    setError({ message: 'The contract settings changed. Reopen Query Lab to reload.' })
+                    return
                 }
+                setFeatures(settings)
+                setContract(data)
+                const next = cloneContract(data?.draft || EMPTY_CONTRACT(currentUserId))
+                setDraft(next)
+                setSavedDraft(cloneContract(next))
+                setRawLists({})
+                setFixtureOpen(false)
             } catch (err) {
-                setError(normalizeQueryLabError(err))
+                if (current()) setError(normalizeQueryLabError(err))
+            } finally {
+                if (request === loadRequest.current) setLoading(false)
             }
         },
         [chatflowId, currentUserId]
     )
 
     useEffect(() => {
-        if (!visible || !chatflowId) {
-            compareRequest.current++
-            setComparison(null)
-            return
-        }
-        if (loadedIdRef.current === chatflowId && dirtyRef.current) return
-        loadedIdRef.current = chatflowId
-        load({ replaceDraft: !dirtyRef.current })
-    }, [chatflowId, load, visible])
+        compareRequest.current++
+        setComparison(null)
+        setComparing(false)
+        if (!visible || !chatflowId || dirtyRef.current) return
+        const controller = new AbortController()
+        setNotice('')
+        setReviewOpen(false)
+        setContract(null)
+        setFeatures(null)
+        load({ signal: controller.signal })
+        return () => controller.abort()
+    }, [chatflowId, load, visible, updatedDate])
 
     useEffect(() => {
         onDirtyChange?.(dirty)
@@ -255,9 +301,6 @@ const ContractEditor = forwardRef(function ContractEditor(
         })
     }
 
-    const [fixtureText, setFixtureText] = useState('')
-    const [fixtureOpen, setFixtureOpen] = useState(false)
-    const [fixtureError, setFixtureError] = useState('')
     const editFixtures = () => {
         setFixtureText(JSON.stringify(draft.expectations || [], null, 2))
         setFixtureError('')
@@ -265,40 +308,34 @@ const ContractEditor = forwardRef(function ContractEditor(
     }
     const acceptFixtures = () => {
         try {
-            const expectations = JSON.parse(fixtureText)
-            if (
-                !Array.isArray(expectations) ||
-                expectations.some(
-                    (item) =>
-                        !item ||
-                        typeof item.id !== 'string' ||
-                        typeof item.pinId !== 'string' ||
-                        typeof item.specialistId !== 'string' ||
-                        typeof item.metricId !== 'string' ||
-                        !Array.isArray(item.rows) ||
-                        !item.sampleValues
-                )
-            )
-                throw new Error()
-            updateDraft({ expectations })
+            updateDraft({ expectations: parseFixtures(fixtureText) })
             setFixtureOpen(false)
-        } catch {
-            setFixtureError('Use an array of test cases with an ID, metric, specialist, pin, sample values and rows.')
+        } catch (err) {
+            setFixtureError(err.message)
         }
     }
-    const evaluateCase = (id) =>
-        run(async () => {
-            const request = ++compareRequest.current
-            setComparison(null)
+    const evaluateCase = async (id) => {
+        const request = ++compareRequest.current
+        setComparing(true)
+        setComparison(null)
+        setNotice('')
+        setError(null)
+        try {
             const { data } = await queryLabApi.evaluate(chatflowId, id, contract.activeRevision)
+            if (request !== compareRequest.current) return
             const summary =
                 data.outcome === 'match'
                     ? `All ${data.actualCount} rows match.`
                     : data.outcome === 'different'
                     ? `${data.missing} missing and ${data.extra} extra rows.`
                     : data.reason
-            if (request === compareRequest.current) setComparison({ ...data, summary, id })
-        })
+            setComparison({ ...data, summary, id })
+        } catch (err) {
+            if (request === compareRequest.current) setError(normalizeQueryLabError(err))
+        } finally {
+            if (request === compareRequest.current) setComparing(false)
+        }
+    }
 
     const validate = () =>
         run(async () => {
@@ -413,6 +450,7 @@ const ContractEditor = forwardRef(function ContractEditor(
             isDirty: () => dirtyRef.current,
             saveDraft: async () => {
                 const content = applyRawLists(draftRef.current, rawListsRef.current)
+                if (fixtureDirty) content.expectations = parseFixtures(fixtureText)
                 const result = await queryLabApi.saveContractDraft(chatflowId, {
                     content,
                     expectedContractRevision: contract?.draftRevision || 0,
@@ -423,11 +461,12 @@ const ContractEditor = forwardRef(function ContractEditor(
                 return result
             },
             discardDraft: () => {
+                setFixtureOpen(false)
                 setDraft(cloneContract(savedDraft))
                 setRawLists({})
             }
         }),
-        [applyRawLists, chatflowId, contract, features, load, savedDraft, updatedDate]
+        [applyRawLists, chatflowId, contract, features, fixtureDirty, fixtureText, load, savedDraft, updatedDate]
     )
 
     const approvedView = contract?.approved
@@ -500,7 +539,9 @@ const ContractEditor = forwardRef(function ContractEditor(
                     </Alert>
                 )}
             </Box>
-            {!features?.contractsEffective ? (
+            {loading && !features ? (
+                <Typography sx={{ px: 2, pb: 2 }}>Loading contract…</Typography>
+            ) : !features?.contractsEffective ? (
                 <Typography variant='body2' color='text.secondary' sx={{ px: 2, pb: 2 }}>
                     Contracts stay off until Query Lab is enabled and this harness opts in. Existing analyst rules, scopes, pins and saves
                     stay unchanged.
@@ -565,7 +606,12 @@ const ContractEditor = forwardRef(function ContractEditor(
                                         </Button>
                                     ))
                                 )}
-                                <Dialog open={fixtureOpen} onClose={() => setFixtureOpen(false)} fullWidth maxWidth='md'>
+                                <Dialog
+                                    open={fixtureOpen}
+                                    onClose={fixtureDirty ? undefined : () => setFixtureOpen(false)}
+                                    fullWidth
+                                    maxWidth='md'
+                                >
                                     <DialogTitle>Expected results for this draft</DialogTitle>
                                     <DialogContent>
                                         <Typography>
@@ -601,7 +647,7 @@ const ContractEditor = forwardRef(function ContractEditor(
                                         />
                                     </DialogContent>
                                     <DialogActions>
-                                        <Button onClick={() => setFixtureOpen(false)}>Cancel</Button>
+                                        <Button onClick={() => setFixtureOpen(false)}>{fixtureDirty ? 'Discard changes' : 'Cancel'}</Button>
                                         <Button onClick={acceptFixtures}>Apply to draft</Button>
                                     </DialogActions>
                                 </Dialog>
@@ -1376,5 +1422,7 @@ ContractEditor.propTypes = {
     visible: PropTypes.bool,
     onDirtyChange: PropTypes.func
 }
+
+HarnessContractEditor.propTypes = ContractEditor.propTypes
 
 export default ContractEditor

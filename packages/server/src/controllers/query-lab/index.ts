@@ -195,7 +195,8 @@ const saveFeatures = async (req: Request, res: Response, next: NextFunction) => 
 const readContract = async (req: Request, res: Response, next: NextFunction) => {
     try {
         await harness(req)
-        res.json(await getQueryLabContract(req.params.chatflowId, workspace(req)))
+        const includeSources = await hasAnyPermission(req, 'credentials:view')
+        res.json(await getQueryLabContract(req.params.chatflowId, workspace(req), includeSources))
     } catch (error) {
         next(error)
     }
