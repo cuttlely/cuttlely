@@ -26,6 +26,8 @@ import TidyLayoutButton from './TidyLayoutButton'
 import CanvasHeader from './CanvasHeader'
 import { detachManagedPostgresNode, parseQueryLabSettings, queryLabVisible } from './queryLab/model'
 import UnsavedSelectionDialog from './queryLab/UnsavedSelectionDialog'
+import QueryLabEditJsonDialog from './QueryLabEditJsonDialog'
+import { pasteEventTargetsEditJsonDialog, serializeEditableCanvas } from './editCanvasJson'
 import { requestOpenPin } from './pinnedQueries/openPinBus'
 import { subscribeActiveBulkJob } from './pinnedQueries/BulkPinnedQueryTest'
 
@@ -189,6 +191,10 @@ const Canvas = () => {
     const [unsavedSelectionPrompt, setUnsavedSelectionPrompt] = useState(null)
     const [unsavedSelectionBusy, setUnsavedSelectionBusy] = useState(false)
     const [unsavedSelectionError, setUnsavedSelectionError] = useState(null)
+    const [editJsonQueryLabPrompt, setEditJsonQueryLabPrompt] = useState(null)
+    const [editJsonQueryLabBusy, setEditJsonQueryLabBusy] = useState(false)
+    const [editJsonQueryLabError, setEditJsonQueryLabError] = useState(null)
+    const [editJsonDirty, setEditJsonDirty] = useState(false)
     const interceptQueryLabExit = useCallback((blocker) => {
         if (!queryLabSelectionDirtyRef.current && !queryLabContractDirtyRef.current) return false
         setUnsavedSelectionError(null)
@@ -1170,6 +1176,65 @@ const Canvas = () => {
         draftSave.record(draftStatusRef.current, text)
     }
 
+    const getEditableCanvasJson = () => serializeEditableCanvas(reactFlowInstance)
+
+    const onApplyEditedCanvas = (flow, meta) => {
+        if (meta?.unchanged) return
+        const normalized = normalizeCanvasFlow(cloneDeep(flow), canvasSpecs())
+        setNodes(normalized.nodes || [])
+        setEdges(normalized.edges || [])
+        if (normalized.viewport && typeof reactFlowInstance?.setViewport === 'function') {
+            reactFlowInstance.setViewport(normalized.viewport)
+        }
+        setPanelNodeId(null)
+        setDirty()
+    }
+
+    const reviewQueryLabBeforeEditJson = () => {
+        if (!queryLabSelectionDirtyRef.current) return Promise.resolve(true)
+        setEditJsonQueryLabError(null)
+        return new Promise((resolve) => {
+            setEditJsonQueryLabPrompt({ resolve })
+        })
+    }
+
+    const closeEditJsonQueryLabPrompt = (allowed) => {
+        const pending = editJsonQueryLabPrompt
+        setEditJsonQueryLabPrompt(null)
+        setEditJsonQueryLabError(null)
+        pending?.resolve(Boolean(allowed))
+    }
+
+    const discardQueryLabThenEditJson = () => {
+        queryLabRef.current?.discardSelectionEdits()
+        queryLabSelectionDirtyRef.current = false
+        setQueryLabSelectionDirty(false)
+        closeEditJsonQueryLabPrompt(true)
+    }
+
+    const applyQueryLabThenEditJson = async () => {
+        const handle = queryLabRef.current
+        if (!handle) {
+            closeEditJsonQueryLabPrompt(false)
+            return
+        }
+        setEditJsonQueryLabBusy(true)
+        setEditJsonQueryLabError(null)
+        try {
+            const result = await handle.applyPendingSelectionEdits()
+            if (!result?.ok) {
+                setEditJsonQueryLabError(result?.message || 'The selection edits could not be applied. Review them in Query Lab.')
+                return
+            }
+            queryLabSelectionDirtyRef.current = false
+            setQueryLabSelectionDirty(false)
+            await new Promise((resolve) => setTimeout(resolve, 0))
+            closeEditJsonQueryLabPrompt(true)
+        } finally {
+            setEditJsonQueryLabBusy(false)
+        }
+    }
+
     // ==============================|| Build with AI ||============================== //
 
     // A built harness or pipeline is always a new one: it is saved under a free name with its starter questions,
@@ -1548,6 +1613,7 @@ const Canvas = () => {
     useEffect(() => {
         function handlePaste(e) {
             if (canvasBlocked) return
+            if (pasteEventTargetsEditJsonDialog(e)) return
             const pasteData = e.clipboardData.getData('text')
             //TODO: prevent paste event when input focused, temporary fix: catch chatflow syntax
             if (pasteData.includes('{"nodes":[') && pasteData.includes('],"edges":[')) {
@@ -1622,10 +1688,10 @@ const Canvas = () => {
 
     usePrompt(
         'You have unsaved changes! Do you want to navigate away?',
-        canvasDataStore.isDirty || queryLabSelectionDirty || queryLabContractDirty,
+        canvasDataStore.isDirty || queryLabSelectionDirty || queryLabContractDirty || editJsonDirty,
         {
             intercept: interceptQueryLabExit,
-            guardUnload: queryLabSelectionDirty || queryLabContractDirty
+            guardUnload: queryLabSelectionDirty || queryLabContractDirty || editJsonDirty
         }
     )
 
@@ -1816,6 +1882,11 @@ const Canvas = () => {
                                     if (next?.updatedDate) setLasUpdatedDateTime(next.updatedDate)
                                 }}
                                 onApplyCanvas={applyCanvasText}
+                                getEditableCanvasJson={getEditableCanvasJson}
+                                onApplyEditedCanvas={onApplyEditedCanvas}
+                                onBeforeEditJson={reviewQueryLabBeforeEditJson}
+                                canvasRevision={canvas.editRev || 0}
+                                onEditJsonDirtyChange={setEditJsonDirty}
                                 onFlowCreated={(created) => {
                                     adoptImportedIdentity({
                                         created,
@@ -2098,6 +2169,14 @@ const Canvas = () => {
                         onSave={saveUnsavedSelectionAndLeave}
                         onDiscard={discardUnsavedSelectionAndLeave}
                         onCancel={closeUnsavedSelectionPrompt}
+                    />
+                    <QueryLabEditJsonDialog
+                        open={Boolean(editJsonQueryLabPrompt)}
+                        busy={editJsonQueryLabBusy}
+                        error={editJsonQueryLabError}
+                        onApply={applyQueryLabThenEditJson}
+                        onDiscard={discardQueryLabThenEditJson}
+                        onCancel={() => closeEditJsonQueryLabPrompt(false)}
                     />
                     <ConfirmDialog />
                     <DraftConflictDialog

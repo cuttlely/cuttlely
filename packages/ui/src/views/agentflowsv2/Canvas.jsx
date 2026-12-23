@@ -88,6 +88,7 @@ import { canvasFlowText, canvasTextToApply, draftStatusOpenDecision, planCanvasS
 import { canvasAddress } from '@/utils/canvasKind'
 import { adoptImportedIdentity, draftStatusWhenImportUnknown, preserveImportHold } from '@/utils/importVerify'
 import { canvasSaveDocument, liveSavePreflightForRoute } from '@/utils/canvasSave'
+import { pasteEventTargetsEditJsonDialog, serializeEditableCanvas } from '@/views/canvas/editCanvasJson'
 import {
     canvasIsEmpty,
     missingCredentialsText,
@@ -1028,6 +1029,20 @@ const AgentflowCanvas = () => {
         draftSave.record(draftStatusRef.current, text)
     }
 
+    const getEditableCanvasJson = () => serializeEditableCanvas(reactFlowInstance, { workflow: true })
+
+    const onApplyEditedCanvas = (flow, meta) => {
+        if (meta?.unchanged) return
+        if (!flow || !Array.isArray(flow.nodes) || !Array.isArray(flow.edges)) return
+        setNodes(flow.nodes)
+        setEdges(flow.edges)
+        if (flow.viewport && typeof reactFlowInstance?.setViewport === 'function') {
+            reactFlowInstance.setViewport(flow.viewport)
+        }
+        closeCardEditors()
+        setDirty()
+    }
+
     // Get specific chatflow successful
     useEffect(() => {
         const flowLoad = flowLoadAction(chatflowId, requestedFlowIdRef.current, getSpecificChatflowApi.data, getSpecificChatflowApi.error)
@@ -1224,6 +1239,7 @@ const AgentflowCanvas = () => {
     useEffect(() => {
         function handlePaste(e) {
             if (canvasBlocked) return
+            if (pasteEventTargetsEditJsonDialog(e)) return
             const pasteData = e.clipboardData.getData('text')
             //TODO: prevent paste event when input focused, temporary fix: catch chatflow syntax
             if (pasteData.includes('{"nodes":[') && pasteData.includes('],"edges":[')) {
@@ -1263,7 +1279,10 @@ const AgentflowCanvas = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [templateFlowData])
 
-    usePrompt('You have unsaved changes! Do you want to navigate away?', canvasDataStore.isDirty)
+    const [editJsonDirty, setEditJsonDirty] = useState(false)
+    usePrompt('You have unsaved changes! Do you want to navigate away?', canvasDataStore.isDirty || editJsonDirty, {
+        guardUnload: editJsonDirty
+    })
 
     const [chatPopupOpen, setChatPopupOpen] = useState(false)
 
@@ -1391,6 +1410,10 @@ const AgentflowCanvas = () => {
                                 onDraftStatus={setDraftStatus}
                                 onChatflowUpdated={(next) => dispatch({ type: SET_CHATFLOW, chatflow: next })}
                                 onApplyCanvas={applyCanvasText}
+                                getEditableCanvasJson={getEditableCanvasJson}
+                                onApplyEditedCanvas={onApplyEditedCanvas}
+                                canvasRevision={canvas.editRev || 0}
+                                onEditJsonDirtyChange={setEditJsonDirty}
                                 onFlowCreated={(created) => {
                                     adoptImportedIdentity({
                                         created,

@@ -354,6 +354,13 @@ Prior-answer export inputs: `packages/harness/answer-inputs.mjs` builds a bounde
 
 Where things live. Merged work is in `git log` and the closed pull requests (`gh pr list -R cuttlely/cuttlely --state merged`); open work is in the [issues](https://github.com/cuttlely/cuttlely/issues). This file does not copy either list.
 
+## Edit canvas JSON
+
+-   [Edit canvas JSON](../../docs/how-to/edit-canvas-json.md) is the shared editor guide. [Canvas cards](../../docs/how-to/canvas.md#edit-canvas-json), [Harnesses](../../docs/how-to/harnesses.md#edit-the-harness-json) and [the developer CLI](../../docs/how-to/developer-cli.md) distinguish popup **Apply to canvas** from the canvas Save.
+-   `packages/ui/src/views/canvas/editCanvasJson.js` serializes the live save document and validates syntax, structure, size, depth, finite node positions, object entries in `inputParams`, `inputAnchors` and `outputAnchors`, nested `options`, `tabs`, `array` and `datagrid` lists, the list containers each parameter or anchor type needs, `data.inputs`, `data.id`, node type, edge ids and handles, and the other fields the canvas renderers index after Apply. Agentflow v2 target handles are the target node id. `pasteEventTargetsEditJsonDialog` keeps popup paste off the canvas window handlers. `EditCanvasJsonDialog.jsx` is the popup. `QueryLabEditJsonDialog.jsx` reviews unapplied Query Lab selections before the popup opens.
+-   `packages/ui/src/views/canvas/CanvasHeader.jsx` shows **Edit JSON** when the editor passes `getEditableCanvasJson` and `onApplyEditedCanvas`. It records the canvas revision after the Query Lab review. `packages/ui/src/views/canvas/index.jsx` and `packages/ui/src/views/agentflowsv2/Canvas.jsx` apply the edited graph locally, mark the canvas dirty, ignore paste that starts in the popup, and include popup dirtiness in `usePrompt`.
+-   Focused tests: `editCanvasJson.test.js`, `EditCanvasJsonDialog.test.js`, `editCanvasJson.entry.test.js` and the Edit JSON cases in `CanvasHeader.test.js`. Marketplace previews keep `MarketplaceCanvasHeader.jsx`. Dashflow JSON editing stays in `packages/ui/src/views/dashflows/DashboardJson.jsx`.
+
 ## Query Lab and bulk pinned-query tests
 
 -   [Query Lab (Beta)](../../docs/how-to/query-lab.md) is the Harness Studio guide. The four walkthrough videos, posters and English captions are under `website/public/media/query-lab/`. [#838](https://github.com/cuttlely/cuttlely/pull/838) embeds those videos in the guide.

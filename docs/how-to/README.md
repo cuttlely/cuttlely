@@ -270,6 +270,7 @@ Use **Server Settings → Database → Upgrade storage** to move supported runti
 -   [Import the GRASP sales dashboard](./grasp-sales-demo.md). Load Sales overview with six SQL-backed panels and synthetic training data.
 
 -   [Canvas cards](./canvas.md). Chatflows, agentflows and the cards on the canvas, compact or classic.
+-   [Edit canvas JSON](./edit-canvas-json.md). Edit the live canvas JSON in a popup, apply it locally, then Save.
 -   [ETL](./etl.md). Pipelines that load, clean, split, embed and store your data for search.
 -   [Optional node packs](./node-packs.md). Load more nodes and credentials from a directory or a package.
 -   [Share and embed a chat](./share-and-embed.md). A public link for a chatflow, or a chat on your website.
