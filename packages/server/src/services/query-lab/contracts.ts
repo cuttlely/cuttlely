@@ -227,7 +227,6 @@ function evidenceIsStale(storedRaw: string, current: SourceEvidence): boolean {
         }
         if (prev.credentialUpdatedDate && !next.credentialUpdatedDate) return true
         if (next.catalogFingerprint && prev.catalogFingerprint && next.catalogFingerprint !== prev.catalogFingerprint) return true
-        if (next.catalogId && prev.catalogId && next.catalogId !== prev.catalogId) return true
     }
     return false
 }

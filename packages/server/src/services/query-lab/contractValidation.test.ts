@@ -148,6 +148,44 @@ describe('semantic contract schema', () => {
         expect(unknownFilter.issues.some((issue) => issue.path === 'metrics[0].filters[0]' && issue.code === 'unknown_column')).toBe(true)
     })
 
+    it('accepts PostgreSQL casts, extract fields and uppercase unquoted columns', () => {
+        expect(extractSqlColumnRefs('SUM(orders.amount::numeric)')).toEqual([{ relation: 'orders', column: 'amount' }])
+        expect(extractSqlColumnRefs('CAST(orders.amount AS numeric)')).toEqual([{ relation: 'orders', column: 'amount' }])
+        expect(extractSqlColumnRefs('EXTRACT(YEAR FROM orders.created_at)')).toEqual([{ relation: 'orders', column: 'created_at' }])
+        expect(extractSqlColumnRefs('SUM(ORDERS.AMOUNT)')).toEqual([{ relation: 'orders', column: 'amount' }])
+        const catalog = {
+            columnsFor: (_alias: string, relation: { name: string }) =>
+                relation.name === 'customers'
+                    ? ['id']
+                    : ['id', 'customer_id', 'amount', 'refund_amount', 'status', 'order_day', 'created_at']
+        }
+        const context = { specialistIds: new Set(['sp_1']), connectionAliases: new Set(['pg_1']), ownerIds: new Set([ownerId]) }
+        for (const expression of [
+            'SUM(orders.amount::numeric)',
+            'CAST(orders.amount AS numeric)',
+            'EXTRACT(YEAR FROM orders.created_at)',
+            'SUM(ORDERS.AMOUNT)'
+        ]) {
+            const document = parseContractDocument(sample()).document
+            document.metrics[0].expression = expression
+            const result = validateContractReferences(document, context, catalog)
+            expect(result.issues.filter((issue) => issue.path === 'metrics[0].expression')).toEqual([])
+        }
+    })
+
+    it('rejects grain keys whose relation qualifier is not a declared catalog relation', () => {
+        const document = parseContractDocument(sample()).document
+        document.metrics[0].grain.entityKeys = ['ghost.id']
+        document.metrics[0].grain.dimensions = ['ghost.order_day']
+        const result = validateContractReferences(
+            document,
+            { specialistIds: new Set(['sp_1']), connectionAliases: new Set(['pg_1']), ownerIds: new Set([ownerId]) },
+            { columnsFor: () => ['id', 'customer_id', 'amount', 'refund_amount', 'status', 'order_day'] }
+        )
+        expect(result.issues.some((issue) => issue.path === 'metrics[0].grain.entityKeys[0]' && issue.code === 'unknown_column')).toBe(true)
+        expect(result.issues.some((issue) => issue.path === 'metrics[0].grain.dimensions[0]' && issue.code === 'unknown_column')).toBe(true)
+    })
+
     it('includes source-binding changes in the review diff', () => {
         const before = parseContractDocument(sample()).document
         const after = parseContractDocument(sample()).document

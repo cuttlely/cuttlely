@@ -531,4 +531,50 @@ describe('semantic contract storage', () => {
         const flow = await db.getRepository(ChatFlow).findOneByOrFail({ id: chatflowId })
         expect(flow.flowData).toContain('analystRules')
     })
+
+    it('keeps an approval current when a catalog refresh leaves the fingerprint unchanged', async () => {
+        await seed(true)
+        const enabled = await updateQueryLabFeatures(
+            chatflowId,
+            workspaceId,
+            {
+                expectedStateRevision: 0,
+                contractEnabled: true,
+                advisoryChecksEnabled: false,
+                expectedResultsEnabled: false,
+                lineageEnabled: false
+            },
+            actor
+        )
+        const saved = await saveQueryLabContractDraft(
+            chatflowId,
+            workspaceId,
+            {
+                content: document(),
+                expectedContractRevision: 0,
+                expectedStateRevision: enabled.revision,
+                expectedChatflowUpdatedDate: updatedDate.toISOString()
+            },
+            actor
+        )
+        await approveQueryLabContract(chatflowId, workspaceId, approveBody(saved, enabled.revision), actor)
+        setContractEvidenceLookupForTest(() => ({
+            pg_1: {
+                credentialId: 'cred-pg',
+                credentialUpdatedDate: '2026-12-23T00:00:00.000Z',
+                catalogId: 'cat-refreshed',
+                catalogFingerprint: 'fp-1'
+            }
+        }))
+        expect((await getQueryLabContract(chatflowId, workspaceId)).approval?.stale).toBe(false)
+        setContractEvidenceLookupForTest(() => ({
+            pg_1: {
+                credentialId: 'cred-pg',
+                credentialUpdatedDate: '2026-12-23T00:00:00.000Z',
+                catalogId: 'cat-changed',
+                catalogFingerprint: 'fp-changed'
+            }
+        }))
+        expect((await getQueryLabContract(chatflowId, workspaceId)).approval?.stale).toBe(true)
+    })
 })

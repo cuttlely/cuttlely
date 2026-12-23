@@ -98,6 +98,7 @@ const ContractEditor = forwardRef(function ContractEditor(
     const [busy, setBusy] = useState(false)
     const [reviewOpen, setReviewOpen] = useState(false)
     const [closeOpen, setCloseOpen] = useState(false)
+    const [deactivateOpen, setDeactivateOpen] = useState(false)
     const [prompt, setPrompt] = useState('')
     const dirty = !contractsEqual(draft, savedDraft) || Object.keys(rawLists).length > 0
     const dirtyRef = useRef(false)
@@ -139,26 +140,31 @@ const ContractEditor = forwardRef(function ContractEditor(
         return next
     }, [applyRawLists])
 
-    const load = useCallback(async () => {
-        if (!chatflowId) return
-        setError(null)
-        try {
-            const featureRes = await queryLabApi.getFeatures(chatflowId)
-            setFeatures(featureRes.data)
-            if (featureRes.data?.contractsEffective) {
-                const contractRes = await queryLabApi.getContract(chatflowId)
-                setContract(contractRes.data)
-                const next = cloneContract(contractRes.data?.draft || EMPTY_CONTRACT(currentUserId))
-                setDraft(next)
-                setSavedDraft(cloneContract(next))
-                setRawLists({})
-            } else {
-                setContract(null)
+    const load = useCallback(
+        async ({ preserveDraft = false } = {}) => {
+            if (!chatflowId) return
+            setError(null)
+            try {
+                const featureRes = await queryLabApi.getFeatures(chatflowId)
+                setFeatures(featureRes.data)
+                if (featureRes.data?.contractsEffective) {
+                    const contractRes = await queryLabApi.getContract(chatflowId)
+                    setContract(contractRes.data)
+                    if (!preserveDraft || !dirtyRef.current) {
+                        const next = cloneContract(contractRes.data?.draft || EMPTY_CONTRACT(currentUserId))
+                        setDraft(next)
+                        setSavedDraft(cloneContract(next))
+                        setRawLists({})
+                    }
+                } else {
+                    setContract(null)
+                }
+            } catch (err) {
+                setError(normalizeQueryLabError(err))
             }
-        } catch (err) {
-            setError(normalizeQueryLabError(err))
-        }
-    }, [chatflowId, currentUserId])
+        },
+        [chatflowId, currentUserId]
+    )
 
     useEffect(() => {
         if (!visible || !chatflowId) return
@@ -251,11 +257,17 @@ const ContractEditor = forwardRef(function ContractEditor(
             await load()
         })
 
-    const deactivate = () =>
-        run(async () => {
+    const deactivate = () => {
+        if (dirtyRef.current) {
+            setDeactivateOpen(true)
+            return
+        }
+        return run(async () => {
             await queryLabApi.deactivateContract(chatflowId, { expectedStateRevision: features?.revision || 0 })
-            await load()
+            setNotice('Contract deactivated.')
+            await load({ preserveDraft: true })
         })
+    }
 
     const discard = () => {
         setDraft(cloneContract(savedDraft))
@@ -934,7 +946,12 @@ const ContractEditor = forwardRef(function ContractEditor(
                         <Button size='small' onClick={() => setReviewOpen(true)} disabled={busy || dirty} data-testid='ql-contract-approve'>
                             Approve
                         </Button>
-                        <Button size='small' onClick={deactivate} disabled={busy || !contract?.activeRevision}>
+                        <Button
+                            size='small'
+                            onClick={deactivate}
+                            disabled={busy || !contract?.activeRevision}
+                            data-testid='ql-contract-deactivate'
+                        >
                             Deactivate
                         </Button>
                         <Button
@@ -957,6 +974,46 @@ const ContractEditor = forwardRef(function ContractEditor(
                 onApprove={approve}
                 onCancel={() => setReviewOpen(false)}
             />
+            <Dialog open={deactivateOpen} onClose={() => setDeactivateOpen(false)} aria-labelledby='ql-contract-deactivate-title'>
+                <DialogTitle id='ql-contract-deactivate-title'>Unsaved contract draft</DialogTitle>
+                <DialogContent>
+                    <Typography variant='body2'>Save the draft, discard the edits, or keep editing before deactivating.</Typography>
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setDeactivateOpen(false)} data-testid='ql-contract-deactivate-cancel'>
+                        Cancel
+                    </Button>
+                    <Button
+                        onClick={async () => {
+                            discard()
+                            setDeactivateOpen(false)
+                            await run(async () => {
+                                await queryLabApi.deactivateContract(chatflowId, { expectedStateRevision: features?.revision || 0 })
+                                setNotice('Contract deactivated.')
+                                await load()
+                            })
+                        }}
+                        data-testid='ql-contract-deactivate-discard'
+                    >
+                        Discard
+                    </Button>
+                    <Button
+                        onClick={async () => {
+                            await saveDraft()
+                            if (dirtyRef.current) return
+                            setDeactivateOpen(false)
+                            await run(async () => {
+                                await queryLabApi.deactivateContract(chatflowId, { expectedStateRevision: features?.revision || 0 })
+                                setNotice('Contract deactivated.')
+                                await load()
+                            })
+                        }}
+                        data-testid='ql-contract-deactivate-save'
+                    >
+                        Save draft
+                    </Button>
+                </DialogActions>
+            </Dialog>
             <Dialog open={closeOpen} onClose={() => setCloseOpen(false)} aria-labelledby='ql-contract-close-title'>
                 <DialogTitle id='ql-contract-close-title'>Unsaved contract draft</DialogTitle>
                 <DialogContent>

@@ -186,7 +186,8 @@ describe('Contract editor lifecycle', () => {
                 draftContentIdentity: 'a'.repeat(64),
                 draftProposed: false,
                 diff,
-                graphRevision: 'g1'
+                graphRevision: 'g1',
+                activeRevision: 1
             }
         })
         await render()
@@ -274,5 +275,30 @@ describe('Contract editor lifecycle', () => {
         expect(document.body.textContent).toMatch(/After: EUR/)
         expect(document.body.textContent).toMatch(/Added terms term-2/)
         expect(document.body.textContent).toMatch(/Removed joins join-old/)
+    })
+
+    it('asks before deactivate discards unsaved contract edits', async () => {
+        await enableEditor()
+        const expression = byTestId(container, 'ql-contract-metric-expression-0')
+        await setInput(expression, 'SUM(orders.amount) + 1')
+        expect(byTestId(container, 'ql-contract-deactivate').disabled).toBe(false)
+        await act(async () => {
+            byTestId(container, 'ql-contract-deactivate').click()
+        })
+        expect(document.body.textContent).toMatch(/Save the draft, discard the edits, or keep editing before deactivating/)
+        expect(queryLabApi.deactivateContract).not.toHaveBeenCalled()
+        await act(async () => {
+            byTestId(document.body, 'ql-contract-deactivate-cancel').click()
+        })
+        expect(byTestId(container, 'ql-contract-metric-expression-0').value).toBe('SUM(orders.amount) + 1')
+        queryLabApi.deactivateContract.mockResolvedValue({ data: { ok: true } })
+        await act(async () => {
+            byTestId(container, 'ql-contract-deactivate').click()
+        })
+        await act(async () => {
+            byTestId(document.body, 'ql-contract-deactivate-discard').click()
+        })
+        await flush()
+        expect(queryLabApi.deactivateContract).toHaveBeenCalled()
     })
 })
