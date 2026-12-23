@@ -130,3 +130,23 @@ h1#_top {
     border-color: var(--cuttlely-fill-hover);
     color: var(--cuttlely-fill-label);
 }
+
+/* Embedded tutorial videos inside documentation pages */
+.cl-doc-video {
+    margin: 1.5rem 0;
+}
+.cl-doc-video video {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    border-radius: 0.75rem;
+    border: 1px solid var(--sl-color-hairline-shade, #2d325a);
+    background: #090a2e;
+    box-shadow: 0 1rem 2.2rem -1.2rem rgba(9, 10, 46, 0.45);
+}
+.cl-doc-video figcaption {
+    margin-top: 0.55rem;
+    font-size: 0.875rem;
+    color: var(--sl-color-gray-3);
+}

@@ -6,10 +6,10 @@ Query Lab (Beta) is an opt-in mode inside Harness Studio, beside **Canvas**. It 
 
 All walkthrough videos below use a fictional sample-shop PostgreSQL database (`customers`, `products`, `orders`, `order_items`, partitioned `order_events`, `v_order_summary`, and `mv_daily_revenue`).
 
--   **Enable Beta and inspect a live catalog (tutorial):** [Watch the narrated walkthrough](../../website/public/media/query-lab/beta-and-catalog.mp4) or [read the English captions](../../website/public/media/query-lab/beta-and-catalog.vtt). The video uses sample data.
--   **Map relations and split specialist scopes (tutorial):** [Watch the narrated walkthrough](../../website/public/media/query-lab/mapping-and-scope.mp4) or [read the English captions](../../website/public/media/query-lab/mapping-and-scope.vtt). The video uses sample data.
--   **Bounded suggestions and scoped Q&A (usage guide):** [Watch the narrated walkthrough](../../website/public/media/query-lab/suggestions-and-qa.mp4) or [read the English captions](../../website/public/media/query-lab/suggestions-and-qa.vtt). The video uses sample data.
--   **Turn published scopes into Dashflows (usage guide):** [Watch the narrated walkthrough](../../website/public/media/query-lab/dashflows-from-scope.mp4) or [read the English captions](../../website/public/media/query-lab/dashflows-from-scope.vtt). The video uses sample data.
+-   **Enable Beta and inspect a live catalog (53 s):** [Jump to the embedded walkthrough](#configuring-query-lab-beta).
+-   **Map relations and split specialist scopes (47 s):** [Jump to the embedded walkthrough](#mapping-relations-per-specialist).
+-   **Bounded suggestions and scoped Q&A (48 s):** [Jump to the embedded walkthrough](#requesting-bounded-model-suggestions).
+-   **Turn published scopes into Dashflows (36 s):** [Jump to the embedded walkthrough](#using-mapped-scopes-with-pinned-queries-and-dashflows).
 
 ## Opt-in requirements
 
@@ -22,7 +22,13 @@ Until both conditions are met, the **Canvas | Query Lab** switch does not appear
 
 ## Configuring Query Lab (Beta)
 
-[Watch the Enable Beta and inspect a live catalog walkthrough](../../website/public/media/query-lab/beta-and-catalog.mp4) or [read the English captions](../../website/public/media/query-lab/beta-and-catalog.vtt). The video uses sample data.
+<figure class="cl-doc-video">
+  <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/query-lab/beta-and-catalog.webp?v=e9e563af" aria-label="Query Lab: Beta &amp; Catalog walkthrough">
+    <source src="/media/query-lab/beta-and-catalog.mp4?v=a875d491" type="video/mp4" />
+    <track kind="captions" src="/media/query-lab/beta-and-catalog.vtt?v=fa02a758" srclang="en" label="English" />
+  </video>
+  <figcaption>Query Lab: Beta &amp; Catalog walkthrough (53 s, sample data) · <a href="https://cuttlely.com/media/query-lab/beta-and-catalog.mp4?v=a875d491">Open video</a> · <a href="https://cuttlely.com/media/query-lab/beta-and-catalog.vtt?v=fa02a758">English captions</a></figcaption>
+</figure>
 
 1. Save your harness so it has an identifier.
 2. Open **Settings → Configuration** to open **Harness Configuration**, then choose **Advanced → Query Lab**.
@@ -45,7 +51,13 @@ Switch to **Query Lab** in the Harness Studio header:
 
 ## Mapping relations per specialist
 
-[Watch the Map relations and split specialist scopes walkthrough](../../website/public/media/query-lab/mapping-and-scope.mp4) or [read the English captions](../../website/public/media/query-lab/mapping-and-scope.vtt). The video uses sample data.
+<figure class="cl-doc-video">
+  <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/query-lab/mapping-and-scope.webp?v=8b8c2a2e" aria-label="Query Lab: Mapping &amp; Scope walkthrough">
+    <source src="/media/query-lab/mapping-and-scope.mp4?v=4fe96857" type="video/mp4" />
+    <track kind="captions" src="/media/query-lab/mapping-and-scope.vtt?v=b2b04012" srclang="en" label="English" />
+  </video>
+  <figcaption>Query Lab: Mapping &amp; Scope walkthrough (47 s, sample data) · <a href="https://cuttlely.com/media/query-lab/mapping-and-scope.mp4?v=4fe96857">Open video</a> · <a href="https://cuttlely.com/media/query-lab/mapping-and-scope.vtt?v=b2b04012">English captions</a></figcaption>
+</figure>
 
 1. Select a specialist in the left rail (for example, `sales-summary`).
 2. Check the relations that specialist should be allowed to query (for example, `public.mv_daily_revenue` and `public.v_order_summary`), or use **Select filtered**, **Clear filtered**, or **Clear all (deny all)**.
@@ -66,7 +78,13 @@ Before any graph change takes effect, select **Preview sync** and review **Sync 
 
 ## Requesting bounded model suggestions
 
-[Watch the Bounded suggestions and scoped Q&A walkthrough](../../website/public/media/query-lab/suggestions-and-qa.mp4) or [read the English captions](../../website/public/media/query-lab/suggestions-and-qa.vtt). The video uses sample data.
+<figure class="cl-doc-video">
+  <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/query-lab/suggestions-and-qa.webp?v=20d3caeb" aria-label="Query Lab: Suggestions &amp; Q&amp;A walkthrough">
+    <source src="/media/query-lab/suggestions-and-qa.mp4?v=ecb22eda" type="video/mp4" />
+    <track kind="captions" src="/media/query-lab/suggestions-and-qa.vtt?v=d77aa5f9" srclang="en" label="English" />
+  </video>
+  <figcaption>Query Lab: Suggestions &amp; Q&amp;A walkthrough (48 s, sample data) · <a href="https://cuttlely.com/media/query-lab/suggestions-and-qa.mp4?v=ecb22eda">Open video</a> · <a href="https://cuttlely.com/media/query-lab/suggestions-and-qa.vtt?v=d77aa5f9">English captions</a></figcaption>
+</figure>
 
 1. In the **Suggestion assistant** panel (or drawer on narrow viewports), enter a business question and choose **Suggest for question**, or choose **Suggest for this specialist's role**.
 2. Query Lab sends only catalog metadata (schema names, relation names, column names, types, and comments)—never row data or credentials. Select **Cancel** to stop an in-flight suggestion request while it is still loading.
@@ -84,7 +102,13 @@ After saving your mapped scopes, test them directly in Harness Studio chat befor
 
 ## Using mapped scopes with pinned queries and Dashflows
 
-[Watch the Published scopes in Dashflows walkthrough](../../website/public/media/query-lab/dashflows-from-scope.mp4) or [read the English captions](../../website/public/media/query-lab/dashflows-from-scope.vtt). The video uses sample data.
+<figure class="cl-doc-video">
+  <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/query-lab/dashflows-from-scope.webp?v=44fd44bf" aria-label="Query Lab: Grasp Dashflows walkthrough">
+    <source src="/media/query-lab/dashflows-from-scope.mp4?v=a3fd4bbd" type="video/mp4" />
+    <track kind="captions" src="/media/query-lab/dashflows-from-scope.vtt?v=bffe54d8" srclang="en" label="English" />
+  </video>
+  <figcaption>Query Lab: Grasp Dashflows walkthrough (36 s, sample data) · <a href="https://cuttlely.com/media/query-lab/dashflows-from-scope.mp4?v=a3fd4bbd">Open video</a> · <a href="https://cuttlely.com/media/query-lab/dashflows-from-scope.vtt?v=bffe54d8">English captions</a></figcaption>
+</figure>
 
 Saved Query Lab scopes materialize as ordinary `analystRelations` inputs on `PostgreSQL (MCP)` nodes. Once saved and published, specialists inherit those scopes at runtime, pinned queries validate against the effective source scope, and Grasp **SQL datasets** / **Saved Queries** and **Dashflows** visualize published harness results through the standard workflow:
 
