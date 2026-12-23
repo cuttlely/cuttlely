@@ -116,6 +116,8 @@ const saveFeatures = (chatflowId, body, { signal } = {}) => {
     return client.put(`/query-lab/${encodeURIComponent(chatflowId)}/features`, body, signal ? { signal } : undefined)
 }
 
+const evaluate = (chatflowId, id, revision) => client.post(`/pinned-queries/${encodeURIComponent(chatflowId)}/evaluate`, { id, revision })
+
 const getContract = (chatflowId, { signal } = {}) =>
     client.get(`/query-lab/${encodeURIComponent(chatflowId)}/contract`, signal ? { signal } : undefined)
 
@@ -154,6 +156,7 @@ export default {
     getFeatures,
     saveFeatures,
     getContract,
+    evaluate,
     validateContract,
     saveContractDraft,
     proposeContract,

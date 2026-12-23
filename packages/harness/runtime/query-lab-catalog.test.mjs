@@ -15,6 +15,10 @@ function clientFor(relations, options = {}) {
         },
         async query(sql, binds) {
             calls.push([sql, binds])
+            if (String(sql).includes('FROM pg_catalog.pg_rewrite')) {
+                if (options.denied) throw new Error('not visible')
+                return { rows: options.edges || [] }
+            }
             if (options.fail && String(sql).includes('FROM pg_catalog.pg_class c\n')) throw new Error('catalog unavailable')
             if (sql === 'SHOW transaction_read_only')
                 return { rows: [{ transaction_read_only: options.readOnly === false ? 'off' : 'on' }] }
@@ -158,4 +162,16 @@ test('the application database is refused before opening a connection', async ()
         /application database/
     )
     assert.deepEqual(client.calls, [])
+})
+
+test('lineage expands only complete, readable catalog paths and falls back when metadata is unavailable', async () => {
+    const edges = [
+        { source_oid: '13', target_oid: '12' },
+        { source_oid: '12', target_oid: '10' }
+    ]
+    const fetch = async (options) => readQueryLabCatalog('postgres://example.invalid/db', { clientFactory: () => clientFor(rows, options) })
+    const name = rows[3].canonical_name
+    assert.deepEqual((await fetch({ edges })).details.get(name).baseRelations, [rows[0].canonical_name])
+    assert.equal((await fetch({ edges: [...edges, { source_oid: '13', target_oid: null }] })).details.get(name).baseRelations, undefined)
+    assert.equal((await fetch({ denied: true })).details.get(name).baseRelations, undefined)
 })

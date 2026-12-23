@@ -5,6 +5,7 @@ jest.mock('@/store/constant', () => ({ uiBaseURL: 'http://localhost', baseURL: '
 jest.mock('@/api/queryLab', () => ({
     __esModule: true,
     default: {
+        evaluate: jest.fn(),
         getFeatures: jest.fn(),
         saveFeatures: jest.fn(),
         getContract: jest.fn(),
@@ -114,6 +115,32 @@ describe('Contract editor lifecycle', () => {
         await render(true)
         expect(byTestId(container, 'ql-advisory-report').textContent).toContain('Refresh the catalog')
         expect(container.textContent).not.toContain('pq_orders')
+    })
+
+    it('runs by approved case ID only and shows an evidence summary', async () => {
+        queryLabApi.getFeatures.mockResolvedValue({
+            data: { revision: 2, contractEnabled: true, contractsEffective: true, expectedResultsEnabled: true, lineageEnabled: true }
+        })
+        const draft = { schemaVersion: 1, ownerId: 'owner', terms: [], metrics: [], joins: [] }
+        queryLabApi.getContract.mockResolvedValue({
+            data: {
+                draft,
+                approved: { ...draft, expectations: [{ id: 'net' }] },
+                approval: { stale: false },
+                activeRevision: 3,
+                lineage: [{ id: 'net', label: 'Net sales', sources: ['demo.orders'] }]
+            }
+        })
+        queryLabApi.evaluate.mockResolvedValue({ data: { revision: 3, outcome: 'different', extra: 1, missing: 2 } })
+        await render()
+        expect(container.textContent).toContain('demo.orders')
+        await act(async () =>
+            Array.from(container.querySelectorAll('button'))
+                .find((el) => el.textContent.includes('Run net'))
+                .click()
+        )
+        expect(queryLabApi.evaluate).toHaveBeenCalledWith('flow-1', 'net', 3)
+        expect(container.textContent).toContain('2 missing and 1 extra')
     })
 
     it('keeps contracts off until enabled and preserves draft lifecycle actions', async () => {

@@ -710,6 +710,7 @@
                 "packages/server/src/services/harnesses/bootGate.ts",
                 "packages/server/src/services/harnesses/index.ts",
                 "packages/server/src/services/harnesses/schedules.ts",
+                "packages/server/src/services/query-lab/index.ts",
                 "packages/server/src/services/query-lab/config.ts",
                 "packages/server/src/services/query-lab/contracts.ts",
                 "packages/server/src/services/query-lab/graphAdmission.ts",

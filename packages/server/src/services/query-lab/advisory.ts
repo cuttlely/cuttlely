@@ -48,6 +48,26 @@ function signature(sql: string): string | undefined {
     // A display alias does not change the selected expression.
     const from = tokens.indexOf('from')
     if (from > 3 && tokens[from - 2] === 'as' && /^[a-z_][a-z0-9_$]*$/.test(tokens[from - 1])) tokens.splice(from - 2, 2)
+    // PostgreSQL pins require a literal outer LIMIT. Only a single aggregate
+    // projection with no grouping, window or offset has at most one output row.
+    if (
+        tokens[tokens.length - 2] === 'limit' &&
+        /^[1-9][0-9]*$/.test(tokens[tokens.length - 1] || '') &&
+        tokens[0] === 'select' &&
+        ['sum', 'avg', 'min', 'max', 'count'].includes(tokens[1]) &&
+        tokens[2] === '(' &&
+        tokens[tokens.indexOf('from') - 1] === ')' &&
+        !tokens.some((t) => ['over', 'group', 'offset', 'union', 'having', 'window'].includes(t))
+    ) {
+        let depth = 0
+        let single = true
+        for (const t of tokens.slice(2, tokens.indexOf('from') - 1)) {
+            if (t === '(') depth++
+            if (t === ')') depth--
+            if (depth <= 0) single = false
+        }
+        if (single && depth === 1) tokens.splice(-2)
+    }
     return JSON.stringify(tokens)
 }
 
@@ -164,4 +184,23 @@ function comparePins(flowData: string, contract: ContractDocumentV1): AdvisoryRe
         }
     }
     return { findings, limited: false }
+}
+
+export function matchingMetric(sql: string, contract: ContractDocumentV1, connection: string, specialist: string) {
+    if (typeof sql !== 'string' || sql.length > MAX_SQL) return null
+    const key = signature(sql.trim().replace(/;$/, ''))
+    if (!key) return null
+    let found: ContractMetric | null = null
+    let budget = 2_000_000
+    for (const metric of contract.metrics) {
+        if (metric.connectionAlias !== connection || !metric.specialistIds.includes(specialist)) continue
+        for (const shape of shapes(metric, contract, specialist)) {
+            budget -= shape.length
+            if (budget < 0) return null
+            if (signature(shape) !== key) continue
+            if (found && found.id !== metric.id) return null
+            found = metric
+        }
+    }
+    return found
 }

@@ -1,4 +1,6 @@
-import { reviewSavedPins } from './advisory'
+import { resolveCase, compareRows } from './expectedResults'
+import { savedPins } from './savedPins'
+import { matchingMetric, reviewSavedPins } from './advisory'
 import { createHash, randomUUID } from 'node:crypto'
 import type { EntityManager } from 'typeorm'
 import { ChatFlow } from '../../database/entities/ChatFlow'
@@ -60,6 +62,7 @@ export type SourceEvidenceBinding = {
     credentialUpdatedDate: string
     catalogId: string | null
     catalogFingerprint: string | null
+    metrics?: { id: string; sources: string[] }[]
 }
 
 export type SourceEvidence = Record<string, SourceEvidenceBinding>
@@ -303,6 +306,7 @@ async function validateDocument(
     options: { requireResolved: boolean; evidence?: SourceEvidence }
 ): Promise<{ document: ContractDocumentV1; identity: string; unresolved: Array<{ path: string; code: string }> }> {
     const parsed = parseContractDocument(documentValue)
+    for (const test of parsed.document.expectations || []) resolveCase(graph.flowData, test, parsed.document.metrics)
     const sqlIssues = await validateSqlFragments(parsed.document)
     const owners = await ownerIdsFor(manager, graph.flow.workspaceId)
     const catalog = await catalogLookupFor(graph, options.evidence ?? (await currentSourceEvidence(graph)))
@@ -435,6 +439,7 @@ export async function getQueryLabContract(chatflowId: string, workspaceId: strin
             approvedAt: row.approvedAt,
             ownerId: row.ownerId
         })),
+        ...(state.lineageEnabled && active && approved && !stale ? { lineage: metricSources(approved, active.sourceBindings) } : {}),
         diff: diffContracts(approved, draft),
         graphRevision: graph.graphRevision,
         sourceIdentity: sourceIdentity(currentEvidence),
@@ -528,31 +533,77 @@ async function persistDraft(
     proposed: boolean
 ) {
     return withChatflowLock(chatflowId, async (manager) => {
-        const { graph, existing } = await checkDraftBase(manager, chatflowId, workspaceId, request)
-        const validated = await validateDocument(request.content, graph, manager, { requireResolved: false })
-        const repo = manager.getRepository(QueryLabContract)
-        const row =
-            existing ||
-            repo.create({
-                id: randomUUID(),
-                workspaceId,
-                chatflowId,
-                revision: 0
-            })
-        row.revision = (existing?.revision || 0) + 1
-        row.draftContent = JSON.stringify(validated.document)
-        row.draftContentIdentity = validated.identity
-        row.draftUpdatedBy = actor.userId
-        row.draftUpdatedAt = new Date().toISOString()
-        row.draftProposed = proposed
-        await repo.save(row)
-        return {
-            contractId: row.id,
-            draftRevision: row.revision,
-            contentIdentity: row.draftContentIdentity,
-            unresolved: validated.unresolved
-        }
+        const { graph } = await checkDraftBase(manager, chatflowId, workspaceId, request)
+        return writeDraft(manager, graph, chatflowId, workspaceId, request, actor.userId, proposed)
     })
+}
+
+async function writeDraft(
+    manager: EntityManager,
+    graph: GraphSnapshot,
+    chatflowId: string,
+    workspaceId: string,
+    request: { content: unknown; expectedContractRevision: number },
+    actorId: string,
+    proposed = false
+) {
+    const validated = await validateDocument(request.content, graph, manager, { requireResolved: false })
+    const repo = manager.getRepository(QueryLabContract)
+    const existing = await loadContract(manager, workspaceId, chatflowId)
+    if ((existing?.revision || 0) !== request.expectedContractRevision) {
+        throw new QueryLabError(409, 'QL_CONTRACT_CHANGED', 'The contract draft changed in another editor. Reload it and try again.')
+    }
+    const row =
+        existing ||
+        repo.create({
+            id: randomUUID(),
+            workspaceId,
+            chatflowId,
+            revision: 0
+        })
+    row.revision = (existing?.revision || 0) + 1
+    row.draftContent = JSON.stringify(validated.document)
+    row.draftContentIdentity = validated.identity
+    row.draftUpdatedBy = actorId
+    row.draftUpdatedAt = new Date().toISOString()
+    row.draftProposed = proposed
+    await repo.save(row)
+    return {
+        contractId: row.id,
+        draftRevision: row.revision,
+        contentIdentity: row.draftContentIdentity,
+        unresolved: validated.unresolved
+    }
+}
+
+export async function readProjectContract(manager: EntityManager, chatflowId: string, workspaceId: string) {
+    const graph = await loadHarness(manager, chatflowId, workspaceId)
+    const state = readState(await loadState(manager, workspaceId, chatflowId))
+    requireContractsOn(graph, state)
+    const row = await loadContract(manager, workspaceId, chatflowId)
+    return {
+        draft: row ? parseStoredDocument(row.draftContent, '') : null,
+        draftRevision: row?.revision || 0,
+        stateRevision: state.revision
+    }
+}
+
+export async function saveProjectContractDraft(
+    manager: EntityManager,
+    chatflowId: string,
+    workspaceId: string,
+    content: unknown,
+    expectedContractRevision: number,
+    expectedStateRevision: number,
+    actorId: string
+) {
+    const graph = await loadHarness(manager, chatflowId, workspaceId)
+    const state = readState(await loadState(manager, workspaceId, chatflowId))
+    requireContractsOn(graph, state)
+    if (!actorId || state.revision !== expectedStateRevision)
+        throw new QueryLabError(409, 'QL_CONTRACT_CHANGED', 'Re-export the current contract before applying changes.')
+    const saved = await writeDraft(manager, graph, chatflowId, workspaceId, { content, expectedContractRevision }, actorId)
+    return { draftRevision: saved.draftRevision }
 }
 
 export async function proposeQueryLabContract(chatflowId: string, workspaceId: string, body: unknown, actor: ContractActor) {
@@ -612,11 +663,16 @@ export async function proposeQueryLabContract(chatflowId: string, workspaceId: s
             { timeoutMs: 20_000, maxOutputTokens: 2000, disableRetries: true, requireBoundedCapability: true }
         )
         proposed = JSON.parse(result.text)
+        if (proposed && typeof proposed === 'object' && 'expectations' in proposed) throw new Error('Only a person supplies test fixtures.')
     } catch (error: any) {
         if (error?.name === 'TimeoutError') throw new QueryLabError(408, 'QL_MODEL_TIMEOUT', 'The model proposal timed out.')
         throw new QueryLabError(422, 'QL_MODEL_UNAVAILABLE', 'The model did not return a usable contract proposal.')
     }
+    const existingDraft = await loadContract(dataSource().manager, workspaceId, chatflowId)
+    const fixtures = existingDraft && parseStoredDocument(existingDraft.draftContent, '').expectations
+    if (fixtures?.length && proposed && typeof proposed === 'object') proposed = { ...proposed, expectations: fixtures }
     const saved = await persistDraft(chatflowId, workspaceId, { ...request, content: proposed }, actor, true)
+
     return { ...saved, proposed: true, approved: false }
 }
 
@@ -693,6 +749,20 @@ export async function approveQueryLabContract(chatflowId: string, workspaceId: s
         const validated = await validateDocument(JSON.parse(contract.draftContent), graph, manager, { requireResolved: true, evidence })
         if (validated.identity !== contract.draftContentIdentity) {
             throw new QueryLabError(409, 'QL_CONTRACT_CHANGED', 'The reviewed contract content changed. Reload it and try again.')
+        }
+        if (state.lineageEnabled) {
+            const { catalogSources } = await import('./catalog')
+            for (const metric of validated.document.metrics) {
+                const binding = evidence[metric.connectionAlias]
+                if (!binding?.catalogId) continue
+                const sources = metric.relations.flatMap((r) => {
+                    const bases = catalogSources(workspaceId, binding.credentialId, binding.catalogId!, r.schema, r.name)
+                    return bases.length ? bases : [r.schema + '.' + r.name]
+                })
+                ;(binding.metrics ??= []).push({ id: metric.id, sources: [...new Set(sources)] })
+            }
+            if (Buffer.byteLength(JSON.stringify(evidence)) > 512 * 1024)
+                throw new QueryLabError(422, 'QL_CONTRACT_INVALID', 'Narrow the contract sources to store lineage.')
         }
         const revisionRepo = manager.getRepository(QueryLabContractRevision)
         const latest = await revisionRepo.find({
@@ -809,3 +879,130 @@ export async function copyUnapprovedQueryLabContract(
 }
 
 export type { ContractGraphContext }
+
+export async function evaluateContractPin(
+    chatflowId: string,
+    workspaceId: string,
+    body: any,
+    actor: ContractActor,
+    run: (
+        target: { flow: ChatFlow; node: any; workspaceId: string },
+        entry: Record<string, unknown>,
+        args: Record<string, unknown>
+    ) => Promise<Record<string, unknown>>
+) {
+    assertInteractive(actor)
+    if (
+        actor.workspaceId !== workspaceId ||
+        !body ||
+        typeof body.id !== 'string' ||
+        !Number.isInteger(body.revision) ||
+        Object.keys(body).some((key) => !['revision', 'id'].includes(key))
+    )
+        throw new QueryLabError(400, 'QL_BAD_REQUEST', 'Select an approved expected result.')
+    async function current() {
+        const graph = await loadHarness(dataSource().manager, chatflowId, workspaceId)
+        const features = await getQueryLabFeatures(chatflowId, workspaceId)
+        if (!features.expectedResultsEnabled || !features.contractsEffective)
+            throw new QueryLabError(403, 'QL_DISABLED', 'Enable expected results on this harness.')
+        const contract = await getQueryLabContract(chatflowId, workspaceId)
+        const test = contract.approved?.expectations?.find((item) => item.id === body.id)
+        if (
+            !test ||
+            !contract.approved ||
+            !contract.approval ||
+            contract.approval.stale ||
+            contract.activeRevision !== body.revision ||
+            contract.graphRevision !== graph.graphRevision ||
+            contract.stateRevision !== features.revision
+        )
+            throw new QueryLabError(409, 'QL_CONTRACT_CHANGED', 'Review the current approval, refresh the catalog and try again.')
+        const { node, entry, metric } = resolveCase(graph.flowData, test, contract.approved.metrics)
+        return { graph, test, node, entry, metric, identity: contract.approval.contentIdentity, revision: features.revision }
+    }
+    const before = await current()
+    const result = await run({ flow: before.graph.flow, node: before.node, workspaceId }, before.entry, before.test.sampleValues)
+    const after = await current()
+    if (after.identity !== before.identity || after.revision !== before.revision || after.graph.flowData !== before.graph.flowData)
+        throw new QueryLabError(409, 'QL_CONTRACT_CHANGED', 'The harness changed during evaluation. Review and retry.')
+    return { id: before.test.id, revision: body.revision, metric: before.metric.label, ...compareRows(before.test.rows, result) }
+}
+
+function metricSources(document: ContractDocumentV1, bindings: string) {
+    const evidence = parseStoredEvidence(bindings)
+    return document.metrics.map((metric) => {
+        const source = evidence[metric.connectionAlias]
+        const saved = typeof source === 'object' && source?.metrics?.find((m) => m.id === metric.id)
+        return { id: metric.id, label: metric.label, sources: saved ? saved.sources : metric.relations.map((r) => r.schema + '.' + r.name) }
+    })
+}
+
+async function lineageContext(workspaceId: string, chatflowId: string) {
+    const manager = dataSource().manager
+    const state = readState(await loadState(manager, workspaceId, chatflowId))
+    if (!state.contractEnabled || !state.lineageEnabled || !state.activeContractId || !state.activeRevision) return null
+    const graph = await loadHarness(manager, chatflowId, workspaceId)
+    const active = await manager
+        .getRepository(QueryLabContractRevision)
+        .findOneBy({ workspaceId, chatflowId, contractId: state.activeContractId, revision: state.activeRevision })
+    if (
+        !active ||
+        active.graphRevision !== graph.graphRevision ||
+        evidenceIsStale(active.sourceBindings, await currentSourceEvidence(graph))
+    )
+        return null
+    return { active, document: parseStoredDocument(active.content, ''), graph: JSON.parse(graph.flowData) }
+}
+
+export async function verifiedPinLineage(
+    workspaceId: string,
+    chatflowId: string,
+    source: {
+        specialistName: string
+        connectionAlias: string
+        credentialId: string
+        pinId: string
+        pinName: string
+        pinVersion: number | string
+        sql: string
+    },
+    requests?: Map<string, Promise<Awaited<ReturnType<typeof lineageContext>>>>
+) {
+    try {
+        const key = JSON.stringify([workspaceId, chatflowId])
+        const request = requests?.get(key) || lineageContext(workspaceId, chatflowId)
+        requests?.set(key, request)
+        const context = await request
+        if (!context || !source.credentialId || !source.pinId || !source.specialistName) return null
+        const { graph, document, active } = context
+        const specialists = graph.nodes.filter(
+            (n: any) =>
+                n.data?.name === 'harnessSpecialist' && (n.data.inputs?.specialistName || n.data.inputs?.name) === source.specialistName
+        )
+        const nodes = graph.nodes.filter((n: any) => n.id === source.connectionAlias && n.data?.name === 'postgreSQLMCP')
+        if (
+            nodes.length !== 1 ||
+            specialists.length !== 1 ||
+            nodes[0].data.credential !== source.credentialId ||
+            !graph.edges?.some((e: any) => e.source === source.connectionAlias && e.target === specialists[0].id)
+        )
+            return null
+        const pins = savedPins(nodes[0].data.inputs?.pinnedQueries)?.filter((p: any) => p?.id === source.pinId) as any[]
+        if (
+            pins?.length !== 1 ||
+            pins[0].sql !== source.sql ||
+            pins[0].name !== source.pinName ||
+            String(pins[0].version) !== String(source.pinVersion) ||
+            pins[0].needsRetest ||
+            pins[0].columnsChanged ||
+            pins[0].importedVerification === 'untrusted'
+        )
+            return null
+        const metric = matchingMetric(source.sql, document, source.connectionAlias, specialists[0].id)
+        if (!metric) return null
+        const sources = metricSources(document, active.sourceBindings).find((m) => m.id === metric.id)?.sources
+        return { contractId: active.contractId, revision: active.revision, metricId: metric.id, metricLabel: metric.label, sources }
+    } catch {
+        return null
+    }
+}

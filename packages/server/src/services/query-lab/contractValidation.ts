@@ -1,3 +1,5 @@
+import { postgresCatalog } from './catalogAdapter'
+import { parseExpectations, type ExpectedResult } from './expectedResults'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -23,7 +25,7 @@ function hasJoinColumn(columns: string[], key: string): boolean {
     if (key.startsWith('"')) return columns.includes(key.slice(1, -1))
     return columns.includes(key) || visibleHasColumn(columns, key)
 }
-const DIALECTS = new Set(['postgres'])
+const DIALECTS = new Set<string>([postgresCatalog.dialect])
 const JOIN_TYPES = new Set(['inner', 'left', 'right', 'full'])
 const CARDINALITY = new Set(['one-to-one', 'one-to-many', 'many-to-one', 'many-to-many'])
 const SQL_NON_COLUMNS = new Set([
@@ -179,6 +181,7 @@ export type ContractDocumentV1 = {
     terms: ContractTerm[]
     metrics: ContractMetric[]
     joins: ContractJoin[]
+    expectations?: ExpectedResult[]
 }
 
 export type ContractIssue = { path: string; code: string; message: string }
@@ -351,7 +354,7 @@ export function parseContractDocument(value: unknown): { document: ContractDocum
     if (nestingDepth(value) > CONTRACT_LIMITS.maxNesting) {
         fail(422, 'QL_CONTRACT_INVALID', 'The contract document exceeds the nesting limit.', [{ path: '', code: 'too_deep' }])
     }
-    exactKeys(value, ['schemaVersion', 'ownerId', 'terms', 'metrics', 'joins'], '', issues)
+    exactKeys(value, ['schemaVersion', 'ownerId', 'terms', 'metrics', 'joins', 'expectations'], '', issues)
     if (value.schemaVersion !== CONTRACT_SCHEMA_VERSION) {
         fail(422, 'QL_CONTRACT_INVALID', 'Unknown contract schema versions are rejected without changing the current document.', [
             { path: 'schemaVersion', code: 'unknown_version' }
@@ -597,7 +600,14 @@ export function parseContractDocument(value: unknown): { document: ContractDocum
     })
 
     return {
-        document: { schemaVersion: 1, ownerId, terms, metrics, joins },
+        document: {
+            schemaVersion: 1,
+            ownerId,
+            terms,
+            metrics,
+            joins,
+            ...(value.expectations === undefined ? {} : { expectations: parseExpectations(value.expectations, metrics) })
+        },
         issues
     }
 }
@@ -1087,6 +1097,8 @@ export function diffContracts(before: ContractDocumentV1 | null, after: Contract
     const right = after || emptyContract('')
     if (left.ownerId !== right.ownerId)
         changes.push({ kind: 'document', id: '', field: 'ownerId', before: left.ownerId, after: right.ownerId })
+    if (JSON.stringify(left.expectations || []) !== JSON.stringify(right.expectations || []))
+        changes.push({ kind: 'document', id: '', field: 'expectations', before: left.expectations || [], after: right.expectations || [] })
     const compareItems = (kind: 'terms' | 'metrics' | 'joins', fields: string[]) => {
         const prev = new Map((left[kind] as Array<Record<string, unknown>>).map((item) => [String(item.id), item]))
         const next = new Map((right[kind] as Array<Record<string, unknown>>).map((item) => [String(item.id), item]))

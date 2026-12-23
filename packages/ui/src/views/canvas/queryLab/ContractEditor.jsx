@@ -215,14 +215,15 @@ const ContractEditor = forwardRef(function ContractEditor(
         return saved
     }
 
-    const enableAdvisory = (enabled) =>
+    const enableFeature = (name, enabled) =>
         run(async () => {
             await queryLabApi.saveFeatures(chatflowId, {
                 expectedStateRevision: features.revision,
                 contractEnabled: true,
-                advisoryChecksEnabled: enabled,
+                advisoryChecksEnabled: features.advisoryChecksEnabled === true,
                 expectedResultsEnabled: features.expectedResultsEnabled === true,
-                lineageEnabled: features.lineageEnabled === true
+                lineageEnabled: features.lineageEnabled === true,
+                [name]: enabled
             })
             // The toggle requires a clean editor. Reload the content and its revision together.
             await load({ replaceDraft: true })
@@ -245,6 +246,49 @@ const ContractEditor = forwardRef(function ContractEditor(
             await load({ replaceDraft: true })
         })
     }
+
+    const [fixtureText, setFixtureText] = useState('')
+    const [fixtureOpen, setFixtureOpen] = useState(false)
+    const [fixtureError, setFixtureError] = useState('')
+    const editFixtures = () => {
+        setFixtureText(JSON.stringify(draft.expectations || [], null, 2))
+        setFixtureError('')
+        setFixtureOpen(true)
+    }
+    const acceptFixtures = () => {
+        try {
+            const expectations = JSON.parse(fixtureText)
+            if (
+                !Array.isArray(expectations) ||
+                expectations.some(
+                    (item) =>
+                        !item ||
+                        typeof item.id !== 'string' ||
+                        typeof item.pinId !== 'string' ||
+                        typeof item.specialistId !== 'string' ||
+                        typeof item.metricId !== 'string' ||
+                        !Array.isArray(item.rows) ||
+                        !item.sampleValues
+                )
+            )
+                throw new Error()
+            updateDraft({ expectations })
+            setFixtureOpen(false)
+        } catch {
+            setFixtureError('Use an array of test cases with an ID, metric, specialist, pin, sample values and rows.')
+        }
+    }
+    const evaluateCase = (id) =>
+        run(async () => {
+            const { data } = await queryLabApi.evaluate(chatflowId, id, contract.activeRevision)
+            const summary =
+                data.outcome === 'match'
+                    ? `All ${data.actualCount} rows match.`
+                    : data.outcome === 'different'
+                    ? `${data.missing} missing and ${data.extra} extra rows.`
+                    : data.reason
+            setNotice(`${id} · revision ${data.revision} · ${summary}`)
+        })
 
     const validate = () =>
         run(async () => {
@@ -445,7 +489,7 @@ const ContractEditor = forwardRef(function ContractEditor(
                                 <Switch
                                     checked={features.advisoryChecksEnabled === true}
                                     inputProps={{ 'data-testid': 'ql-advisory-enable' }}
-                                    onChange={(event) => enableAdvisory(event.target.checked)}
+                                    onChange={(event) => enableFeature('advisoryChecksEnabled', event.target.checked)}
                                     disabled={busy || dirty}
                                 />
                             }
@@ -456,6 +500,95 @@ const ContractEditor = forwardRef(function ContractEditor(
                                 Save or discard your draft before changing this setting.
                             </Typography>
                         )}
+                        <FormControlLabel
+                            control={
+                                <Switch
+                                    checked={features.expectedResultsEnabled === true}
+                                    disabled={busy || dirty}
+                                    inputProps={{ 'data-testid': 'ql-expected-enable' }}
+                                    onChange={(e) => enableFeature('expectedResultsEnabled', e.target.checked)}
+                                />
+                            }
+                            label='Check expected results'
+                        />
+                        <FormControlLabel
+                            control={
+                                <Switch
+                                    checked={features.lineageEnabled === true}
+                                    disabled={busy || dirty}
+                                    inputProps={{ 'data-testid': 'ql-lineage-enable' }}
+                                    onChange={(e) => enableFeature('lineageEnabled', e.target.checked)}
+                                />
+                            }
+                            label='Show approved metric sources'
+                        />
+                        {features.expectedResultsEnabled && (
+                            <Box sx={{ mb: 1.5 }}>
+                                <Button disabled={busy || view !== 'draft'} onClick={editFixtures}>
+                                    Edit expected results ({draft?.expectations?.length || 0})
+                                </Button>
+                                <Typography variant='body2'>
+                                    Run a saved query read-only against its approved test values. Row order does not matter.
+                                </Typography>
+                                {!approvedView?.expectations?.length || contract.approval?.stale ? (
+                                    <Typography variant='caption'>
+                                        Approve a current revision with expected results to run checks.
+                                    </Typography>
+                                ) : (
+                                    approvedView.expectations.map((test) => (
+                                        <Button key={test.id} disabled={busy || dirty} onClick={() => evaluateCase(test.id)}>
+                                            Run {test.id} · revision {contract.activeRevision}
+                                        </Button>
+                                    ))
+                                )}
+                                <Dialog open={fixtureOpen} onClose={() => setFixtureOpen(false)} fullWidth maxWidth='md'>
+                                    <DialogTitle>Expected results for this draft</DialogTitle>
+                                    <DialogContent>
+                                        <Typography>
+                                            Use synthetic values only. These cases are stored with the contract and visible to its
+                                            reviewers. Use [] for an empty list.
+                                        </Typography>
+                                        <Typography component='pre' sx={{ whiteSpace: 'pre-wrap', my: 1, fontSize: 13 }}>
+                                            {JSON.stringify(
+                                                [
+                                                    {
+                                                        id: 'net-example',
+                                                        metricId: draft?.metrics?.[0]?.id || 'revenue',
+                                                        specialistId: draft?.metrics?.[0]?.specialistIds?.[0] || 'sales',
+                                                        pinId: 'saved-pin-id',
+                                                        sampleValues: { year: 2026 },
+                                                        rows: [{ net: '123.45' }]
+                                                    }
+                                                ],
+                                                null,
+                                                2
+                                            )}
+                                        </Typography>
+                                        <TextField
+                                            fullWidth
+                                            multiline
+                                            minRows={5}
+                                            maxRows={14}
+                                            label='Test cases (JSON)'
+                                            value={fixtureText}
+                                            onChange={(e) => setFixtureText(e.target.value)}
+                                            error={!!fixtureError}
+                                            helperText={fixtureError}
+                                        />
+                                    </DialogContent>
+                                    <DialogActions>
+                                        <Button onClick={() => setFixtureOpen(false)}>Cancel</Button>
+                                        <Button onClick={acceptFixtures}>Apply to draft</Button>
+                                    </DialogActions>
+                                </Dialog>
+                            </Box>
+                        )}
+                        {features.lineageEnabled &&
+                            contract?.lineage?.map((item) => (
+                                <Typography key={item.id} variant='body2'>
+                                    {item.label} · {item.sources.join(', ')}
+                                </Typography>
+                            ))}
                         {features.advisoryChecksEnabled && (
                             <Box sx={{ mb: 1.5, overflowWrap: 'anywhere' }} data-testid='ql-advisory-report'>
                                 {!report ? (

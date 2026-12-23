@@ -48,6 +48,10 @@ import * as catalog from './catalog'
 import { resetQueryLabCatalogForTests, seedQueryLabCatalogSnapshotForTest } from './catalog'
 import type { ContractDocumentV1 } from './contractValidation'
 import {
+    readProjectContract,
+    saveProjectContractDraft,
+    evaluateContractPin,
+    verifiedPinLineage,
     approveQueryLabContract,
     copyUnapprovedQueryLabContract,
     deactivateQueryLabContract,
@@ -76,7 +80,14 @@ const flowData = JSON.stringify({
                 credential: 'cred-pg',
                 inputs: {
                     analystRules: 'keep-me',
-                    pinnedQueries: [{ name: 'pq_net', sql: 'SELECT SUM(orders.amount-orders.refund_amount) AS net FROM zz_test.orders;' }]
+                    pinnedQueries: [
+                        {
+                            id: 'pin-1',
+                            version: 1,
+                            name: 'pq_net',
+                            sql: 'SELECT SUM(orders.amount-orders.refund_amount) AS net FROM zz_test.orders LIMIT 100;'
+                        }
+                    ]
                 }
             }
         },
@@ -180,6 +191,81 @@ const approveBody = async (saved: { contentIdentity: string }, revision: number,
 })
 
 describe('semantic contract storage', () => {
+    it('checks only current approved cases and attributes a receipt to the exact workspace, pin and specialist', async () => {
+        await seed()
+        const enabled = await updateQueryLabFeatures(
+            chatflowId,
+            workspaceId,
+            {
+                expectedStateRevision: 0,
+                contractEnabled: true,
+                expectedResultsEnabled: true,
+                lineageEnabled: true,
+                advisoryChecksEnabled: false
+            },
+            actor
+        )
+        const content = document()
+        content.expectations = [
+            { id: 'net', pinId: 'pin-1', metricId: 'net-revenue', specialistId: 'sp_1', sampleValues: {}, rows: [{ net: '1' }] }
+        ]
+        const saved = await saveQueryLabContractDraft(
+            chatflowId,
+            workspaceId,
+            {
+                content,
+                expectedContractRevision: 0,
+                expectedStateRevision: enabled.revision,
+                expectedChatflowUpdatedDate: updatedDate.toISOString()
+            },
+            actor
+        )
+        const request = { id: 'net', revision: 1 }
+        const run = jest.fn(async () => ({ rows: [{ net: '1' }], truncated: false, possiblyTruncated: false, rowCount: 1 }))
+        const execute = () => evaluateContractPin(chatflowId, workspaceId, request, actor, run)
+        await expect(execute()).rejects.toMatchObject({ statusCode: 409 })
+        await approveQueryLabContract(chatflowId, workspaceId, await approveBody(saved, enabled.revision), actor)
+        await expect(evaluateContractPin(chatflowId, workspaceId, { ...request, sql: 'select 1' }, actor, run)).rejects.toMatchObject({
+            statusCode: 400
+        })
+        await expect(evaluateContractPin(chatflowId, workspaceId, request, { ...actor, interactive: false }, run)).rejects.toMatchObject({
+            statusCode: 403
+        })
+        expect(run).not.toHaveBeenCalled()
+        await expect(execute()).resolves.toMatchObject({ id: 'net', outcome: 'match', actualCount: 1, revision: 1 })
+        expect(run).toHaveBeenCalledWith(expect.objectContaining({ workspaceId }), expect.objectContaining({ id: 'pin-1' }), {})
+        const source = {
+            specialistName: 'ZZ-TEST-analyst',
+            connectionAlias: 'pg_1',
+            credentialId: 'cred-pg',
+            pinId: 'pin-1',
+            pinVersion: 1,
+            pinName: 'pq_net',
+            sql: JSON.parse(flowData).nodes[0].data.inputs.pinnedQueries[0].sql
+        }
+        await expect(verifiedPinLineage(workspaceId, chatflowId, source)).resolves.toMatchObject({
+            revision: 1,
+            metricId: 'net-revenue',
+            sources: ['zz_test.orders']
+        })
+        for (const override of [{ pinVersion: 2 }, { credentialId: 'other' }, { specialistName: 'other' }, { sql: 'SELECT 1' }])
+            expect(await verifiedPinLineage(workspaceId, chatflowId, { ...source, ...override })).toBeNull()
+        expect(await verifiedPinLineage(otherWorkspace, chatflowId, source)).toBeNull()
+        const state = await readProjectContract(db.manager, chatflowId, workspaceId)
+        expect(state.draft?.expectations).toEqual(content.expectations)
+        await expect(
+            saveProjectContractDraft(db.manager, chatflowId, workspaceId, document(), state.draftRevision, state.stateRevision, ownerId)
+        ).resolves.toEqual({ draftRevision: 2 })
+        await expect(
+            saveProjectContractDraft(db.manager, chatflowId, workspaceId, document(), state.draftRevision, state.stateRevision, ownerId)
+        ).rejects.toMatchObject({ statusCode: 409 })
+        expect((await getQueryLabContract(chatflowId, workspaceId)).approved?.expectations).toEqual(content.expectations)
+        await expect(readProjectContract(db.manager, chatflowId, otherWorkspace)).rejects.toMatchObject({ statusCode: 404 })
+        await deactivateQueryLabContract(chatflowId, workspaceId, { expectedStateRevision: state.stateRevision }, actor)
+        expect(await verifiedPinLineage(workspaceId, chatflowId, source)).toBeNull()
+        await expect(execute()).rejects.toMatchObject({ statusCode: 409 })
+    })
+
     it('keeps existing harnesses without an active contract and treats missing flags as off', async () => {
         await seed(true)
         const features = await getQueryLabFeatures(chatflowId, workspaceId)

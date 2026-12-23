@@ -1,8 +1,6 @@
+import { postgresCatalog } from './catalogAdapter'
 import { savedPins } from './savedPins'
 import { createHash, randomUUID } from 'node:crypto'
-import fs from 'node:fs'
-import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { Credential } from '../../database/entities/Credential'
 import { ChatFlow } from '../../database/entities/ChatFlow'
 import { databaseEntities } from '../../utils'
@@ -46,7 +44,6 @@ const MAX_SNAPSHOT_BYTES = 4 * 1024 * 1024
 const snapshots = new Map<string, CatalogSnapshot>()
 const byKey = new Map<string, string>()
 let totalBytes = 0
-const importEsm = new Function('specifier', 'return import(specifier)') as <T>(specifier: string) => Promise<T>
 
 function stableStringify(value: any): string {
     if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
@@ -58,21 +55,6 @@ function stableStringify(value: any): string {
             .join(',')}}`
     }
     return JSON.stringify(value == null ? null : value)
-}
-
-function harnessRuntimeFile(name: string): string {
-    let dir = __dirname
-    for (let i = 0; i < 9; i += 1) {
-        for (const candidate of [path.join(dir, 'packages/harness/runtime', name), path.join(dir, 'harness/runtime', name)]) {
-            if (fs.existsSync(candidate)) return candidate
-        }
-        dir = path.dirname(dir)
-    }
-    throw new Error('Query Lab catalog runtime is unavailable.')
-}
-
-function catalogRuntimeFile(): string {
-    return harnessRuntimeFile('query-lab-catalog.mjs')
 }
 
 function fingerprintOf(relations: any[], details: Map<string, any>): string {
@@ -92,7 +74,8 @@ function fingerprintOf(relations: any[], details: Map<string, any>): string {
             })),
             primaryKey: detail?.primaryKey || [],
             uniqueKeys: detail?.uniqueKeys || [],
-            foreignKeys: detail?.foreignKeys || []
+            foreignKeys: detail?.foreignKeys || [],
+            baseRelations: detail?.baseRelations
         }
     })
     return createHash('sha256').update(JSON.stringify(identity)).digest('hex')
@@ -189,7 +172,7 @@ async function authorizedCredential(credentialId: string, workspaceId: string): 
         throw new QueryLabError(404, 'QL_NOT_FOUND', 'The PostgreSQL credential is unavailable.')
     })
     const credential = await getRunningExpressApp().AppDataSource.getRepository(Credential).findOneBy({ id: credentialId })
-    if (!credential || credential.credentialName !== 'PostgresUrl') {
+    if (!credential || credential.credentialName !== postgresCatalog.credentialName) {
         throw new QueryLabError(404, 'QL_NOT_FOUND', 'The PostgreSQL credential is unavailable.')
     }
     return credential
@@ -199,17 +182,7 @@ async function credentialUrl(credentialId: string, workspaceId: string): Promise
     const { getCredentialData } = await import('@cuttlely/components')
     const app = getRunningExpressApp()
     const data = await getCredentialData(credentialId, { appDataSource: app.AppDataSource, databaseEntities, workspaceId })
-    if (typeof data?.postgresUrl !== 'string' || !data.postgresUrl.trim()) {
-        throw new QueryLabError(404, 'QL_NOT_FOUND', 'The PostgreSQL credential is unavailable.')
-    }
-    try {
-        const runtime = await importEsm<any>(pathToFileURL(harnessRuntimeFile('analyst-postgres.mjs')).href)
-        const decision = runtime.resolveAnalystConnection({ credentialUrl: data.postgresUrl, analystUrl: '', env: process.env })
-        if (decision.kind !== 'url' || !decision.postgresUrl) throw new Error('unavailable')
-        return decision.postgresUrl
-    } catch {
-        throw new QueryLabError(422, 'QL_APPLICATION_DATABASE', 'Query Lab requires a separate read-only PostgreSQL credential.')
-    }
+    return postgresCatalog.resolve(data)
 }
 
 async function authorizedFlow(chatflowId: string, workspaceId: string, configRevision: unknown) {
@@ -262,7 +235,7 @@ async function graphFor(flow: ChatFlow, canvas?: unknown): Promise<any> {
 
 function assertNode(graph: any, nodeId: unknown, credentialId: unknown): void {
     const node = graph.nodes.find((item: any) => item?.id === nodeId)
-    if (!node || node.data?.name !== 'postgreSQLMCP' || node.data?.credential !== credentialId) {
+    if (!node || node.data?.name !== postgresCatalog.nodeName || node.data?.credential !== credentialId) {
         throw new QueryLabError(404, 'QL_NOT_FOUND', 'The PostgreSQL connection is unavailable on this harness.')
     }
 }
@@ -352,8 +325,7 @@ async function introspectAuthorizedConnection(params: {
                 credentialCap: 1
             },
             async () => {
-                const runtime = await importEsm<any>(pathToFileURL(catalogRuntimeFile()).href)
-                return runtime.readQueryLabCatalog(url, { schemas: params.schemas })
+                return postgresCatalog.read(url, params.schemas)
             }
         )
     } catch (error) {
@@ -646,6 +618,16 @@ export function lookupLiveQueryLabCatalogIdentity(workspaceId: string, credentia
         if (!latest || snapshot.fetchedAt >= latest.fetchedAt) latest = snapshot
     }
     return latest ? { catalogId: latest.catalogId, fingerprint: latest.fingerprint } : null
+}
+
+export function catalogSources(workspaceId: string, credentialId: string, catalogId: string, schema: string, name: string): string[] {
+    const snapshot = snapshots.get(catalogId)
+    if (!snapshot || snapshot.workspaceId !== workspaceId || snapshot.credentialId !== credentialId || snapshot.expiresAt <= Date.now())
+        return []
+    const relation = snapshot.relations.find((item) => item.schema === schema && item.relation === name)
+    if (!relation) return []
+    const bases = snapshot.details.get(relation.name)?.baseRelations
+    return Array.isArray(bases) && bases.length ? bases : [relation.name]
 }
 
 export function lookupQueryLabCatalogColumns(

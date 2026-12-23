@@ -1,4 +1,4 @@
-import { reviewSavedPins } from './advisory'
+import { reviewSavedPins, matchingMetric } from './advisory'
 import type { ContractDocumentV1 } from './contractValidation'
 
 const orders = { catalog: null, schema: 'sales', name: 'orders' }
@@ -133,4 +133,18 @@ it('does not add grouping to an already grouped predicate or an OR inside a lite
     contract.metrics[0].filters = filters
     const sql = query.replace("orders.stage = 'Won'", filters.join(' AND '))
     expect(inspect(sql, contract).findings[0].metric).toBe('Revenue')
+})
+
+it('recognizes real aggregate pins with a required positive literal LIMIT but does not erase meaningful limits', () => {
+    const aggregate = structuredClone(doc)
+    const metric = aggregate.metrics[0]
+    metric.relations = [orders]
+    metric.grain.dimensions = []
+    metric.filters = []
+    const query = 'SELECT SUM(orders.acv) AS net FROM sales.orders'
+    expect(matchingMetric(query + ' LIMIT 100;', aggregate, 'db', 'rep')?.id).toBe(metric.id)
+    for (const suffix of [' LIMIT 0', ' LIMIT 1 OFFSET 1', ' LIMIT :n'])
+        expect(matchingMetric(query + suffix, aggregate, 'db', 'rep')).toBeNull()
+    metric.expression = 'orders.acv'
+    expect(matchingMetric('SELECT orders.acv FROM sales.orders LIMIT 2', aggregate, 'db', 'rep')).toBeNull()
 })
