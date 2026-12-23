@@ -1,6 +1,6 @@
 ## Edit JSON on shared canvas editors
 
-Review follow-up rejects cyclic or excessively deep parent chains, unsupported sticky colors and unavailable plugs. Compact harness templates and the CLI Start handle remain supported. The focused canvas run passed 114 tests after these changes.
+Review follow-up rejects cyclic or excessively deep parent chains, unsupported sticky colors and unavailable plugs. Compact harness templates and the CLI Start handle remain supported. The focused canvas run passed 116 tests after these changes. Keyboard Save stays inside the active editing or review dialog until it closes.
 
 Edit JSON checks tool rows, model display fields, parameter values and edge labels before applying a graph. Connections use source and target handles separately. Compact templates can omit anchor lists and use their directional handle IDs.
 
