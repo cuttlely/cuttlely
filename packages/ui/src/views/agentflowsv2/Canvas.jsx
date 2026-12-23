@@ -88,7 +88,7 @@ import { canvasFlowText, canvasTextToApply, draftStatusOpenDecision, planCanvasS
 import { canvasAddress } from '@/utils/canvasKind'
 import { adoptImportedIdentity, draftStatusWhenImportUnknown, preserveImportHold } from '@/utils/importVerify'
 import { canvasSaveDocument, liveSavePreflightForRoute } from '@/utils/canvasSave'
-import { serializeEditableCanvas } from '@/views/canvas/editCanvasJson'
+import { pasteEventTargetsEditJsonDialog, serializeEditableCanvas } from '@/views/canvas/editCanvasJson'
 import {
     canvasIsEmpty,
     missingCredentialsText,
@@ -1239,6 +1239,7 @@ const AgentflowCanvas = () => {
     useEffect(() => {
         function handlePaste(e) {
             if (canvasBlocked) return
+            if (pasteEventTargetsEditJsonDialog(e)) return
             const pasteData = e.clipboardData.getData('text')
             //TODO: prevent paste event when input focused, temporary fix: catch chatflow syntax
             if (pasteData.includes('{"nodes":[') && pasteData.includes('],"edges":[')) {
@@ -1278,7 +1279,10 @@ const AgentflowCanvas = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [templateFlowData])
 
-    usePrompt('You have unsaved changes! Do you want to navigate away?', canvasDataStore.isDirty)
+    const [editJsonDirty, setEditJsonDirty] = useState(false)
+    usePrompt('You have unsaved changes! Do you want to navigate away?', canvasDataStore.isDirty || editJsonDirty, {
+        guardUnload: editJsonDirty
+    })
 
     const [chatPopupOpen, setChatPopupOpen] = useState(false)
 
@@ -1409,6 +1413,7 @@ const AgentflowCanvas = () => {
                                 getEditableCanvasJson={getEditableCanvasJson}
                                 onApplyEditedCanvas={onApplyEditedCanvas}
                                 canvasRevision={canvas.editRev || 0}
+                                onEditJsonDirtyChange={setEditJsonDirty}
                                 onFlowCreated={(created) => {
                                     adoptImportedIdentity({
                                         created,

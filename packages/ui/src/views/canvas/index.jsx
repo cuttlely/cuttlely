@@ -27,7 +27,7 @@ import CanvasHeader from './CanvasHeader'
 import { detachManagedPostgresNode, parseQueryLabSettings, queryLabVisible } from './queryLab/model'
 import UnsavedSelectionDialog from './queryLab/UnsavedSelectionDialog'
 import QueryLabEditJsonDialog from './QueryLabEditJsonDialog'
-import { serializeEditableCanvas } from './editCanvasJson'
+import { pasteEventTargetsEditJsonDialog, serializeEditableCanvas } from './editCanvasJson'
 import { requestOpenPin } from './pinnedQueries/openPinBus'
 import { subscribeActiveBulkJob } from './pinnedQueries/BulkPinnedQueryTest'
 
@@ -189,6 +189,7 @@ const Canvas = () => {
     const [editJsonQueryLabPrompt, setEditJsonQueryLabPrompt] = useState(null)
     const [editJsonQueryLabBusy, setEditJsonQueryLabBusy] = useState(false)
     const [editJsonQueryLabError, setEditJsonQueryLabError] = useState(null)
+    const [editJsonDirty, setEditJsonDirty] = useState(false)
     const interceptQueryLabExit = useCallback((blocker) => {
         if (!queryLabSelectionDirtyRef.current) return false
         setUnsavedSelectionError(null)
@@ -1607,6 +1608,7 @@ const Canvas = () => {
     useEffect(() => {
         function handlePaste(e) {
             if (canvasBlocked) return
+            if (pasteEventTargetsEditJsonDialog(e)) return
             const pasteData = e.clipboardData.getData('text')
             //TODO: prevent paste event when input focused, temporary fix: catch chatflow syntax
             if (pasteData.includes('{"nodes":[') && pasteData.includes('],"edges":[')) {
@@ -1679,10 +1681,14 @@ const Canvas = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [templateFlowData])
 
-    usePrompt('You have unsaved changes! Do you want to navigate away?', canvasDataStore.isDirty || queryLabSelectionDirty, {
-        intercept: interceptQueryLabExit,
-        guardUnload: queryLabSelectionDirty
-    })
+    usePrompt(
+        'You have unsaved changes! Do you want to navigate away?',
+        canvasDataStore.isDirty || queryLabSelectionDirty || editJsonDirty,
+        {
+            intercept: interceptQueryLabExit,
+            guardUnload: queryLabSelectionDirty || editJsonDirty
+        }
+    )
 
     const closeUnsavedSelectionPrompt = () => {
         const blocker = unsavedSelectionPrompt
@@ -1858,6 +1864,7 @@ const Canvas = () => {
                                 onApplyEditedCanvas={onApplyEditedCanvas}
                                 onBeforeEditJson={reviewQueryLabBeforeEditJson}
                                 canvasRevision={canvas.editRev || 0}
+                                onEditJsonDirtyChange={setEditJsonDirty}
                                 onFlowCreated={(created) => {
                                     adoptImportedIdentity({
                                         created,

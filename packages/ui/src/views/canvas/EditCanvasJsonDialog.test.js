@@ -18,6 +18,7 @@ import { createElement } from 'react'
 import { act } from 'react-dom/test-utils'
 import { createRoot } from 'react-dom/client'
 import EditCanvasJsonDialog from './EditCanvasJsonDialog'
+import { pasteEventTargetsEditJsonDialog } from './editCanvasJson'
 
 const valid = JSON.stringify(
     {
@@ -173,6 +174,57 @@ describe('EditCanvasJsonDialog', () => {
         expect(document.body.querySelector('[data-testid="edit-canvas-json-apply"]').disabled).toBe(true)
         await click('edit-canvas-json-apply')
         expect(onApply).not.toHaveBeenCalled()
+    })
+
+    test('detects paste events that start inside the Edit JSON dialog', async () => {
+        await render()
+        const field = document.body.querySelector('[data-testid="edit-json-text"]')
+        expect(pasteEventTargetsEditJsonDialog({ target: field })).toBe(true)
+        expect(pasteEventTargetsEditJsonDialog({ target: document.body })).toBe(false)
+    })
+
+    test('paste inside the popup does not reach a window paste listener', async () => {
+        const onWindowPaste = jest.fn()
+        window.addEventListener('paste', onWindowPaste)
+        await render()
+        const field = document.body.querySelector('[data-testid="edit-json-text"]')
+        await act(async () => {
+            field.dispatchEvent(new Event('paste', { bubbles: true }))
+        })
+        expect(onWindowPaste).not.toHaveBeenCalled()
+        window.removeEventListener('paste', onWindowPaste)
+    })
+
+    test('reports unapplied JSON edits for the unsaved-changes guard', async () => {
+        const onDirtyChange = jest.fn()
+        await render({ onDirtyChange })
+        expect(onDirtyChange).toHaveBeenCalledWith(false)
+        await typeJson(valid.replace('chatOpenAI', 'chatOllama'))
+        expect(onDirtyChange).toHaveBeenCalledWith(true)
+        await click('edit-canvas-json-cancel')
+        await click('edit-canvas-json-discard')
+        expect(onDirtyChange).toHaveBeenCalledWith(false)
+    })
+
+    test('malformed outputAnchors stay in the editor', async () => {
+        const onApply = jest.fn()
+        await render({ onApply })
+        await typeJson(
+            JSON.stringify({
+                nodes: [
+                    {
+                        id: 'n1',
+                        type: 'customNode',
+                        position: { x: 1, y: 2 },
+                        data: { id: 'n1', name: 'chatOpenAI', outputAnchors: [null] }
+                    }
+                ],
+                edges: []
+            })
+        )
+        await click('edit-canvas-json-apply')
+        expect(onApply).not.toHaveBeenCalled()
+        expect(document.body.querySelector('[data-testid="edit-canvas-json-errors"]').textContent).toMatch(/outputAnchors/)
     })
 
     test('Escape on unchanged JSON closes without applying', async () => {

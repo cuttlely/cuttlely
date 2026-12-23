@@ -18,6 +18,8 @@ The node JSON editor on a card setting is a different control. **Edit JSON** edi
 -   **Cancel**, **Back**, the close button, Escape and the backdrop leave the popup. If the JSON did not change, the canvas stays as it was.
 -   If you changed the JSON, closing asks **Apply edits**, **Discard edits** or **Keep editing**. **Apply edits** validates and updates the canvas only. The prompt says the canvas will still need Save.
 -   Invalid JSON stays in the editor with the errors. Fix it, or discard the edits.
+-   Pasting canvas JSON into the popup edits the popup only. The canvas behind it does not change until Apply.
+-   Browser Back, reload, or leaving the page with unapplied popup edits asks before those edits are dropped.
 
 Use the normal canvas **Save** (Save Chatflow, Save Harness, Save Pipeline or Save Agents) to persist. Publish, import and export keep their existing behaviour.
 
@@ -34,8 +36,9 @@ Apply refuses:
 -   missing `nodes` or `edges` arrays
 -   duplicate node ids
 -   edges whose source or target is not a node on this canvas
--   handles that do not match the card when the card lists its handles
--   positions or viewport values that are not finite numbers
+-   handles that do not match the card. Chatflow, agent, harness and ETL cards use listed parameter and anchor ids. Agentflow v2 source handles use output anchor ids, and target handles use the target node id
+-   missing, null or non-finite node positions, or viewport values that are not finite numbers
+-   `null` or non-object entries in `inputParams`, `inputAnchors` or `outputAnchors`
 -   keys named `__proto__`, `prototype` or `constructor`
 -   JSON larger than 25 MB or nested deeper than 100 levels
 

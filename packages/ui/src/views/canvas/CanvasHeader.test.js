@@ -373,4 +373,43 @@ describe('Canvas header Edit JSON', () => {
         expect(handleSaveFlow).not.toHaveBeenCalled()
         act(() => view.root.unmount())
     })
+
+    test('captures the canvas revision after the Query Lab review finishes', async () => {
+        let finishReview
+        const onBeforeEditJson = jest.fn(
+            () =>
+                new Promise((resolve) => {
+                    finishReview = resolve
+                })
+        )
+        const view = await open('HARNESS', { onBeforeEditJson, canvasRevision: 3 })
+        await act(async () =>
+            document.body.querySelector('[data-testid="edit-canvas-json-button"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))
+        )
+        expect(onBeforeEditJson).toHaveBeenCalled()
+        await act(async () => {
+            view.root.render(
+                createElement(
+                    ThemeProvider,
+                    { theme },
+                    createElement(CanvasHeader, {
+                        chatflow: { id: 'flow-1', name: 'ZZ-TEST canvas', type: 'HARNESS', flowData: graph('Saved', 'saved.csv') },
+                        isHarnessCanvas: true,
+                        handleSaveFlow: jest.fn(),
+                        handleDeleteFlow: () => {},
+                        handleLoadFlow: () => {},
+                        getEditableCanvasJson: view.getEditableCanvasJson,
+                        onApplyEditedCanvas: view.onApplyEditedCanvas,
+                        canvasRevision: 4,
+                        onBeforeEditJson
+                    })
+                )
+            )
+        })
+        await act(async () => finishReview(true))
+        expect(document.body.querySelector('[data-testid="edit-canvas-json-dialog"]')).toBeTruthy()
+        expect(document.body.querySelector('[data-testid="edit-canvas-json-stale"]')).toBeNull()
+        expect(document.body.querySelector('[data-testid="edit-canvas-json-apply"]').disabled).toBe(false)
+        act(() => view.root.unmount())
+    })
 })

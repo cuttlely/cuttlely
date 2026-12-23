@@ -178,6 +178,7 @@ const CanvasHeader = ({
     onApplyEditedCanvas,
     onBeforeEditJson,
     canvasRevision = 0,
+    onEditJsonDirtyChange,
     onFlowCreated = () => undefined,
     onDirty = () => undefined,
     draftExpected = () => ({}),
@@ -224,6 +225,8 @@ const CanvasHeader = ({
     const [editJsonOpen, setEditJsonOpen] = useState(false)
     const [editJsonText, setEditJsonText] = useState('')
     const [editJsonRevision, setEditJsonRevision] = useState(0)
+    const canvasRevisionRef = useRef(canvasRevision)
+    canvasRevisionRef.current = canvasRevision
     const editJsonButtonRef = useRef()
     const enqueueSnackbar = (...args) => dispatch(enqueueSnackbarAction(...args))
     const closeSnackbar = (...args) => dispatch(closeSnackbarAction(...args))
@@ -252,7 +255,7 @@ const CanvasHeader = ({
         }
         const next = readEditableCanvasJson()
         setEditJsonText(next)
-        setEditJsonRevision(canvasRevision)
+        setEditJsonRevision(canvasRevisionRef.current)
         setEditJsonOpen(true)
     }
 
@@ -1249,8 +1252,9 @@ const CanvasHeader = ({
                     onReopen={() => {
                         const next = readEditableCanvasJson()
                         setEditJsonText(next)
-                        setEditJsonRevision(canvasRevision)
+                        setEditJsonRevision(canvasRevisionRef.current)
                     }}
+                    onDirtyChange={onEditJsonDirtyChange}
                 />
             )}
         </>
@@ -1280,6 +1284,7 @@ CanvasHeader.propTypes = {
     onApplyEditedCanvas: PropTypes.func,
     onBeforeEditJson: PropTypes.func,
     canvasRevision: PropTypes.number,
+    onEditJsonDirtyChange: PropTypes.func,
     onFlowCreated: PropTypes.func,
     onDirty: PropTypes.func,
     draftExpected: PropTypes.func,

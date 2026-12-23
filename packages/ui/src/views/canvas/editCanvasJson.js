@@ -53,11 +53,11 @@ function walkValue(value, depth, errors) {
     }
 }
 
-function collectHandleIds(node) {
+function collectListedHandleIds(node, lists) {
     const ids = new Set()
     const data = node?.data
     if (!isPlainObject(data)) return ids
-    for (const list of [data.inputParams, data.inputAnchors, data.outputAnchors]) {
+    for (const list of lists) {
         if (!Array.isArray(list)) continue
         for (const item of list) {
             if (item?.id) ids.add(item.id)
@@ -69,6 +69,47 @@ function collectHandleIds(node) {
         }
     }
     return ids
+}
+
+function collectHandleIds(node) {
+    const data = node?.data
+    if (!isPlainObject(data)) return new Set()
+    return collectListedHandleIds(node, [data.inputParams, data.inputAnchors, data.outputAnchors])
+}
+
+function collectSourceHandleIds(node, kind) {
+    if (kind !== 'agentflow') return collectHandleIds(node)
+    const data = node?.data
+    if (!isPlainObject(data)) return new Set()
+    return collectListedHandleIds(node, [data.outputAnchors])
+}
+
+function collectTargetHandleIds(node, kind) {
+    if (kind !== 'agentflow') return collectHandleIds(node)
+    const ids = new Set()
+    if (typeof node?.id === 'string' && node.id.trim()) ids.add(node.id)
+    if (typeof node?.data?.id === 'string' && node.data.id.trim()) ids.add(node.data.id)
+    return ids
+}
+
+function validateAnchorList(node, field, errors) {
+    const list = node?.data?.[field]
+    if (list == null) return
+    if (!Array.isArray(list)) {
+        errors.push(`Node ${node.id || field} ${field} must be an array.`)
+        return
+    }
+    list.forEach((item, index) => {
+        if (!isPlainObject(item)) {
+            errors.push(`Node ${node.id || field} ${field}[${index}] must be an object.`)
+        }
+    })
+}
+
+export function pasteEventTargetsEditJsonDialog(event) {
+    const target = event?.target
+    if (!target || typeof target.closest !== 'function') return false
+    return Boolean(target.closest('[data-testid="edit-canvas-json-dialog"], [data-testid="edit-canvas-json-leave"]'))
 }
 
 function allowedNodeTypes(kind) {
@@ -122,8 +163,12 @@ export function parseAndValidateEditedCanvas(text, { kind } = {}) {
             errors.push(`Node ${node.id || index} needs a data object.`)
         } else if (!isStickyNode(node) && (typeof node.data.name !== 'string' || !node.data.name.trim())) {
             errors.push(`Node ${node.id || index} needs data.name.`)
+        } else {
+            validateAnchorList(node, 'inputParams', errors)
+            validateAnchorList(node, 'inputAnchors', errors)
+            validateAnchorList(node, 'outputAnchors', errors)
         }
-        if (node.position != null && (!isPlainObject(node.position) || !finiteNumber(node.position.x) || !finiteNumber(node.position.y))) {
+        if (!isPlainObject(node.position) || !finiteNumber(node.position.x) || !finiteNumber(node.position.y)) {
             errors.push(`Node ${node.id || index} needs a finite position.`)
         }
         if (node.positionAbsolute != null) {
@@ -159,14 +204,18 @@ export function parseAndValidateEditedCanvas(text, { kind } = {}) {
         const sourceNode = nodesById.get(edge.source)
         const targetNode = nodesById.get(edge.target)
         if (edge.sourceHandle && sourceNode) {
-            const handles = collectHandleIds(sourceNode)
+            const handles = collectSourceHandleIds(sourceNode, kind)
             if (handles.size && !handles.has(edge.sourceHandle)) {
                 errors.push(`Edge ${edge.id || index} source handle ${edge.sourceHandle} is not on node ${edge.source}.`)
             }
         }
         if (edge.targetHandle && targetNode) {
-            const handles = collectHandleIds(targetNode)
-            if (handles.size && !handles.has(edge.targetHandle)) {
+            const handles = collectTargetHandleIds(targetNode, kind)
+            if (kind === 'agentflow') {
+                if (!handles.has(edge.targetHandle)) {
+                    errors.push(`Edge ${edge.id || index} target handle ${edge.targetHandle} is not on node ${edge.target}.`)
+                }
+            } else if (handles.size && !handles.has(edge.targetHandle)) {
                 errors.push(`Edge ${edge.id || index} target handle ${edge.targetHandle} is not on node ${edge.target}.`)
             }
         }

@@ -19,6 +19,12 @@ describe('Edit JSON editor entry points', () => {
         expect(classic).toContain('onBeforeEditJson={reviewQueryLabBeforeEditJson}')
         expect(workflow).toContain('isAgentflowV2={true}')
         expect(workflow).toContain('{ workflow: true }')
+        expect(classic).toContain('pasteEventTargetsEditJsonDialog')
+        expect(workflow).toContain('pasteEventTargetsEditJsonDialog')
+        expect(classic).toContain('editJsonDirty')
+        expect(workflow).toContain('editJsonDirty')
+        expect(classic).toContain('onEditJsonDirtyChange={setEditJsonDirty}')
+        expect(workflow).toContain('onEditJsonDirtyChange={setEditJsonDirty}')
     })
 
     test('local apply marks dirty and does not reuse saved-canvas applyCanvasText', () => {

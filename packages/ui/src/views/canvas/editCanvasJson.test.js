@@ -1,8 +1,11 @@
+import fs from 'fs'
+import path from 'path'
 import {
     canvasDocumentsEqual,
     canvasKindFromFlags,
     EDIT_CANVAS_JSON_MAX_BYTES,
     parseAndValidateEditedCanvas,
+    pasteEventTargetsEditJsonDialog,
     serializeEditableCanvas,
     utf8ByteLength
 } from './editCanvasJson'
@@ -144,5 +147,70 @@ describe('edit canvas JSON helpers', () => {
     test('treats equivalent documents as unchanged', () => {
         expect(canvasDocumentsEqual('{"nodes":[],"edges":[]}', { nodes: [], edges: [] })).toBe(true)
         expect(canvasDocumentsEqual('{"nodes":[],"edges":[]}', '{"nodes":[{"id":"a"}],"edges":[]}')).toBe(false)
+    })
+
+    test('accepts a connected agentflow v2 graph whose target handle is the target node id', () => {
+        const start = {
+            id: 'startAgentflow_0',
+            type: 'agentFlow',
+            position: { x: 8, y: 0 },
+            data: {
+                id: 'startAgentflow_0',
+                name: 'startAgentflow',
+                outputAnchors: [{ id: 'startAgentflow_0-output-startAgentflow', label: 'Start', name: 'startAgentflow' }]
+            }
+        }
+        const reply = {
+            id: 'directReplyAgentflow_0',
+            type: 'agentFlow',
+            position: { x: 300, y: 0 },
+            data: {
+                id: 'directReplyAgentflow_0',
+                name: 'directReplyAgentflow',
+                outputAnchors: [{ id: 'directReplyAgentflow_0-output-directReplyAgentflow' }]
+            }
+        }
+        const text = canvas(
+            [start, reply],
+            [
+                {
+                    id: 'e-start-reply',
+                    source: 'startAgentflow_0',
+                    target: 'directReplyAgentflow_0',
+                    sourceHandle: 'startAgentflow_0-output-startAgentflow',
+                    targetHandle: 'directReplyAgentflow_0'
+                }
+            ]
+        )
+        expect(parseAndValidateEditedCanvas(text, { kind: 'agentflow' }).ok).toBe(true)
+        const bundled = fs.readFileSync(path.join(__dirname, '../../../../cli/lib/templates/agentflow.json'), 'utf8')
+        expect(parseAndValidateEditedCanvas(bundled, { kind: 'agentflow' }).ok).toBe(true)
+        const marketplace = fs.readFileSync(path.join(__dirname, '../../../../server/marketplaces/agentflowsv2/Agentic RAG.json'), 'utf8')
+        expect(parseAndValidateEditedCanvas(marketplace, { kind: 'agentflow' }).ok).toBe(true)
+    })
+
+    test('rejects a null outputAnchors entry and a missing or null node position', () => {
+        const malformed = node('n1')
+        malformed.data.outputAnchors = [null]
+        const anchors = parseAndValidateEditedCanvas(canvas([malformed]), { kind: 'chatflow' })
+        expect(anchors.ok).toBe(false)
+        expect(anchors.errors.some((line) => line.includes('outputAnchors[0]'))).toBe(true)
+
+        const missing = node('n2')
+        delete missing.position
+        expect(
+            parseAndValidateEditedCanvas(canvas([missing]), { kind: 'harness' }).errors.some((line) => line.includes('finite position'))
+        ).toBe(true)
+
+        const empty = node('n3')
+        empty.position = null
+        expect(parseAndValidateEditedCanvas(canvas([empty]), { kind: 'etl' }).errors.some((line) => line.includes('finite position'))).toBe(
+            true
+        )
+    })
+
+    test('ignores paste events that have no dialog target', () => {
+        expect(pasteEventTargetsEditJsonDialog({})).toBe(false)
+        expect(pasteEventTargetsEditJsonDialog({ target: null })).toBe(false)
     })
 })

@@ -17,7 +17,8 @@ const EditCanvasJsonDialog = ({
     isDarkMode = false,
     onApply,
     onClose,
-    onReopen
+    onReopen,
+    onDirtyChange
 }) => {
     const titleId = useId()
     const editorRef = useRef(null)
@@ -38,6 +39,16 @@ const EditCanvasJsonDialog = ({
 
     const stale = open && currentRevision !== openedRevision
     const dirty = editedCanvasTextChanged(openedText, text)
+
+    useEffect(() => {
+        onDirtyChange?.(Boolean(open && dirty))
+    }, [open, dirty, onDirtyChange])
+
+    useEffect(() => () => onDirtyChange?.(false), [onDirtyChange])
+
+    const keepPasteInDialog = (event) => {
+        event.stopPropagation()
+    }
 
     const validate = (value) => parseAndValidateEditedCanvas(value, { kind })
 
@@ -79,6 +90,7 @@ const EditCanvasJsonDialog = ({
                 maxWidth='md'
                 aria-labelledby={titleId}
                 data-testid='edit-canvas-json-dialog'
+                onPaste={keepPasteInDialog}
             >
                 <DialogTitle id={titleId} sx={{ pr: 6 }}>
                     <Stack direction='row' alignItems='center' spacing={1}>
@@ -120,6 +132,7 @@ const EditCanvasJsonDialog = ({
                         tabIndex={-1}
                         sx={{ minHeight: { xs: 280, sm: 420 }, overflow: 'auto' }}
                         data-testid='edit-canvas-json-editor'
+                        onPaste={keepPasteInDialog}
                     >
                         <CodeEditor
                             value={text}
@@ -199,7 +212,8 @@ EditCanvasJsonDialog.propTypes = {
     isDarkMode: PropTypes.bool,
     onApply: PropTypes.func,
     onClose: PropTypes.func,
-    onReopen: PropTypes.func
+    onReopen: PropTypes.func,
+    onDirtyChange: PropTypes.func
 }
 
 export default EditCanvasJsonDialog
