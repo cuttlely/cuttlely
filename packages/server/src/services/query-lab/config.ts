@@ -22,7 +22,7 @@ function parseConfig(value: unknown): Record<string, unknown> {
     }
 }
 
-async function checkedQueryLabModel(llm: QueryLabLlm, workspaceId: string): Promise<any> {
+export async function checkedQueryLabModel(llm: QueryLabLlm, workspaceId: string): Promise<any> {
     if (!ALLOWED_CHAT_MODEL_PROVIDERS.has(llm.provider)) {
         throw new QueryLabError(422, 'QL_MODEL_UNSUPPORTED', 'This chat model provider is not supported for Query Lab.')
     }
@@ -79,6 +79,10 @@ export async function updateQueryLabConfig(chatflowId: string, workspaceId: stri
         }
         flow.chatbotConfig = JSON.stringify(config)
         const saved = await repo.save(flow)
+        if (request.action === 'clear' || request.action === 'disable' || (request.action === 'set' && request.enabled === false)) {
+            const { resetQueryLabFeatureActivation } = await import('./contracts')
+            await resetQueryLabFeatureActivation(chatflowId, workspaceId, manager)
+        }
         return { settings, chatflowUpdatedDate: iso(saved.updatedDate) }
     })
 }

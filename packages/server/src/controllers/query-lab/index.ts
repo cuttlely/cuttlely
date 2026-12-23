@@ -13,6 +13,24 @@ import { updatePermissionFor } from '../../services/pinned-queries/sql'
 import { QueryLabError } from '../../services/query-lab/types'
 import { acquireQueryLabLease } from '../../services/query-lab/rateLimit'
 import { getRunningExpressApp } from '../../utils/getRunningExpressApp'
+import {
+    approveQueryLabContract,
+    deactivateQueryLabContract,
+    getQueryLabContract,
+    getQueryLabFeatures,
+    proposeQueryLabContract,
+    saveQueryLabContractDraft,
+    updateQueryLabFeatures,
+    validateQueryLabContractDraft
+} from '../../services/query-lab/contracts'
+
+function actor(req: Request) {
+    return {
+        userId: String(req.user?.id || ''),
+        workspaceId: workspace(req),
+        interactive: Boolean(req.user?.id) && !req.user?.apiKeyId
+    }
+}
 
 function workspace(req: Request): string {
     if (!req.user?.id || req.user?.apiKeyId) throw new AppError(403, 'Sign in to use Query Lab.')
@@ -143,4 +161,134 @@ const previewSync = async (req: Request, res: Response, next: NextFunction) => {
     }
 }
 
-export default { saveConfig, testConfig, catalog, relation, previewSync }
+const features = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        await harness(req)
+        res.json(await getQueryLabFeatures(req.params.chatflowId, workspace(req)))
+    } catch (error) {
+        next(error)
+    }
+}
+
+const saveFeatures = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        await harness(req)
+        const result = await updateQueryLabFeatures(req.params.chatflowId, workspace(req), req.body, actor(req))
+        await noteHarnessAudit(
+            req,
+            'query_lab_change',
+            'Query Lab feature settings changed',
+            queryLabAuditDetail({
+                chatflowId: req.params.chatflowId,
+                action: 'features',
+                revision: result.revision,
+                enabled: result.contractEnabled === true
+            }),
+            workspace(req)
+        )
+        res.json(result)
+    } catch (error) {
+        next(error)
+    }
+}
+
+const readContract = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        await harness(req)
+        res.json(await getQueryLabContract(req.params.chatflowId, workspace(req)))
+    } catch (error) {
+        next(error)
+    }
+}
+
+const validateContract = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        await harness(req)
+        res.json(await validateQueryLabContractDraft(req.params.chatflowId, workspace(req), req.body || {}))
+    } catch (error) {
+        next(error)
+    }
+}
+
+const saveContractDraft = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        await harness(req)
+        res.json(await saveQueryLabContractDraft(req.params.chatflowId, workspace(req), req.body, actor(req)))
+    } catch (error) {
+        next(error)
+    }
+}
+
+const proposeContract = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        await harness(req)
+        const workspaceId = workspace(req)
+        const lease = await acquireQueryLabLease(getRunningExpressApp().AppDataSource, {
+            workspaceId,
+            actorKey: harnessRateKey(req),
+            chatflowId: req.params.chatflowId,
+            kind: 'model',
+            workspaceCap: 4,
+            processCap: 4,
+            actorHarnessCap: 1
+        })
+        try {
+            res.json(await proposeQueryLabContract(req.params.chatflowId, workspaceId, req.body, actor(req)))
+        } finally {
+            await lease.release()
+        }
+    } catch (error) {
+        next(error)
+    }
+}
+
+const approveContract = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        await harness(req)
+        const current = actor(req)
+        if (!current.interactive) throw new QueryLabError(403, 'QL_FORBIDDEN', 'Only a signed-in person can approve a semantic contract.')
+        const result = await approveQueryLabContract(req.params.chatflowId, current.workspaceId, req.body, current)
+        await noteHarnessAudit(
+            req,
+            'query_lab_change',
+            'Semantic contract approved',
+            queryLabAuditDetail({
+                chatflowId: req.params.chatflowId,
+                action: 'approve',
+                revision: result.revision
+            }),
+            current.workspaceId
+        )
+        res.json(result)
+    } catch (error) {
+        next(error)
+    }
+}
+
+const deactivateContract = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        await harness(req)
+        const current = actor(req)
+        if (!current.interactive)
+            throw new QueryLabError(403, 'QL_FORBIDDEN', 'Only a signed-in person can deactivate a semantic contract.')
+        res.json(await deactivateQueryLabContract(req.params.chatflowId, current.workspaceId, req.body, current))
+    } catch (error) {
+        next(error)
+    }
+}
+
+export default {
+    saveConfig,
+    testConfig,
+    catalog,
+    relation,
+    previewSync,
+    features,
+    saveFeatures,
+    readContract,
+    validateContract,
+    saveContractDraft,
+    proposeContract,
+    approveContract,
+    deactivateContract
+}

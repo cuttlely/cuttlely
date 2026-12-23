@@ -1,0 +1,111 @@
+import {
+    CONTRACT_LIMITS,
+    contentIdentity,
+    parseContractDocument,
+    validateContractReferences,
+    validateSqlFragments
+} from './contractValidation'
+
+const ownerId = '11111111-1111-4111-8111-111111111111'
+
+const sample = () => ({
+    schemaVersion: 1,
+    ownerId,
+    terms: [
+        {
+            id: 'completed-order',
+            label: 'Completed order',
+            definition: 'An order whose status is completed; cancelled orders are excluded.',
+            specialistIds: ['sp_1'],
+            metricIds: ['net-revenue']
+        }
+    ],
+    metrics: [
+        {
+            id: 'net-revenue',
+            label: 'Net revenue',
+            definition:
+                'Completed order amounts after refunds, excluding tax. Additive across days; not additive across overlapping grains.',
+            specialistIds: ['sp_1'],
+            dialect: 'postgres',
+            connectionAlias: 'pg_1',
+            relations: [{ catalog: null, schema: 'zz_test', name: 'orders' }],
+            expression: 'SUM(orders.amount - orders.refund_amount)',
+            filters: ["orders.status = 'completed'"],
+            grain: { entityKeys: ['orders.id'], dimensions: ['orders.order_day'], timeZone: 'UTC' },
+            unit: 'USD',
+            nullPolicy: 'Refund values must be non-null; otherwise report unavailable.',
+            allowedJoinIds: ['orders-customer']
+        }
+    ],
+    joins: [
+        {
+            id: 'orders-customer',
+            connectionAlias: 'pg_1',
+            left: { catalog: null, schema: 'zz_test', name: 'orders' },
+            right: { catalog: null, schema: 'zz_test', name: 'customers' },
+            keys: [{ left: 'customer_id', right: 'id' }],
+            joinTypes: ['inner', 'left'],
+            cardinality: 'many-to-one',
+            specialistIds: ['sp_1']
+        }
+    ]
+})
+
+describe('semantic contract schema', () => {
+    it('accepts the v1 shape and rejects unknown versions, wildcards and approval fields', () => {
+        const parsed = parseContractDocument(sample())
+        expect(parsed.issues).toEqual([])
+        expect(contentIdentity(parsed.document)).toHaveLength(64)
+        expect(() => parseContractDocument({ ...sample(), schemaVersion: 2 })).toThrow(/Unknown contract schema/)
+        const wildcard = sample()
+        wildcard.terms[0].specialistIds = ['*']
+        expect(parseContractDocument(wildcard).issues.some((issue) => issue.path.includes('specialistIds'))).toBe(true)
+        expect(parseContractDocument({ ...sample(), approverId: ownerId }).issues.some((issue) => issue.code === 'unsupported')).toBe(true)
+    })
+
+    it('enforces size limits and required grain, filters and join keys', () => {
+        const missingGrain = sample()
+        missingGrain.metrics[0].grain.entityKeys = []
+        expect(parseContractDocument(missingGrain).issues.some((issue) => issue.path.includes('entityKeys'))).toBe(true)
+        const missingKeys = sample()
+        missingKeys.joins[0].keys = []
+        expect(parseContractDocument(missingKeys).issues.some((issue) => issue.path.includes('keys'))).toBe(true)
+        const huge = sample()
+        huge.terms = Array.from({ length: CONTRACT_LIMITS.maxTerms + 1 }, (_, index) => ({
+            id: `term-${index}`,
+            label: 'Term',
+            definition: 'Definition',
+            specialistIds: ['sp_1'],
+            metricIds: ['net-revenue']
+        }))
+        expect(parseContractDocument(huge).issues.some((issue) => issue.path === 'terms')).toBe(true)
+    })
+
+    it('parses metric expressions as read-only fragments and refuses writes', async () => {
+        const ok = parseContractDocument(sample()).document
+        expect(await validateSqlFragments(ok)).toEqual([])
+        const bad = parseContractDocument(sample()).document
+        bad.metrics[0].expression = 'SUM(amount); DROP TABLE orders'
+        expect((await validateSqlFragments(bad)).length).toBeGreaterThan(0)
+    })
+
+    it('flags unknown specialists, owners and unverified catalog columns', () => {
+        const document = parseContractDocument(sample()).document
+        const missing = validateContractReferences(
+            document,
+            { specialistIds: new Set(['other']), connectionAliases: new Set(['pg_1']), ownerIds: new Set() },
+            null
+        )
+        expect(missing.issues.some((issue) => issue.code === 'unknown_specialist')).toBe(true)
+        expect(missing.issues.some((issue) => issue.code === 'unknown_owner')).toBe(true)
+        expect(missing.unresolved.length).toBeGreaterThan(0)
+        const verified = validateContractReferences(
+            document,
+            { specialistIds: new Set(['sp_1']), connectionAliases: new Set(['pg_1']), ownerIds: new Set([ownerId]) },
+            { columnsFor: () => ['id', 'customer_id', 'amount'] }
+        )
+        expect(verified.issues).toEqual([])
+        expect(verified.unresolved).toEqual([])
+    })
+})

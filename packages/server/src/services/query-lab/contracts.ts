@@ -1,0 +1,667 @@
+import { randomUUID } from 'node:crypto'
+import type { EntityManager } from 'typeorm'
+import { ChatFlow } from '../../database/entities/ChatFlow'
+import { QueryLabContract } from '../../database/entities/QueryLabContract'
+import { QueryLabContractRevision } from '../../database/entities/QueryLabContractRevision'
+import { QueryLabState } from '../../database/entities/QueryLabState'
+import { WorkspaceUser } from '../../database/entities/identity/WorkspaceUser'
+import { getRunningExpressApp } from '../../utils/getRunningExpressApp'
+import { withChatflowLock } from '../flow-drafts'
+import flowDraftsService from '../flow-drafts'
+import { parseSettings, queryLabVisible } from './validation'
+import { QueryLabError, QueryLabSettingsV1 } from './types'
+import {
+    DEFAULT_FEATURE_STATE,
+    FEATURE_FLAG_KEYS,
+    contractsEffective,
+    featureStateFromRow,
+    publicFeatureState,
+    validateFeatureUpdate,
+    type QueryLabFeatureState
+} from './features'
+import {
+    assertNoIssues,
+    contentIdentity,
+    diffContracts,
+    emptyContract,
+    parseContractDocument,
+    validateContractReferences,
+    validateSqlFragments,
+    type CatalogColumnLookup,
+    type ContractDocumentV1,
+    type ContractGraphContext
+} from './contractValidation'
+
+import { chatModelInvokeWithOptions } from '../builder/model'
+import { contextFor } from '../harnesses'
+import { modelConfig } from '../dashflows/designerModel'
+import { checkedQueryLabModel } from './config'
+
+export type ContractActor = {
+    userId: string
+    workspaceId: string
+    interactive: boolean
+}
+
+type GraphSnapshot = {
+    flow: ChatFlow
+    settings: QueryLabSettingsV1 | null
+    flowData: string
+    graphRevision: string
+    specialistIds: Set<string>
+    connectionAliases: Set<string>
+    sourceBindings: Record<string, string>
+}
+
+function iso(value: Date | string | undefined): string {
+    return value ? new Date(value).toISOString() : ''
+}
+
+function dataSource() {
+    return getRunningExpressApp().AppDataSource
+}
+
+function asBool(value: unknown): boolean {
+    return value === true || value === 1 || value === '1'
+}
+
+function readState(row: QueryLabState | null): QueryLabFeatureState {
+    if (!row) return { ...DEFAULT_FEATURE_STATE }
+    return featureStateFromRow({
+        revision: row.revision,
+        contractEnabled: asBool(row.contractEnabled),
+        advisoryChecksEnabled: asBool(row.advisoryChecksEnabled),
+        expectedResultsEnabled: asBool(row.expectedResultsEnabled),
+        lineageEnabled: asBool(row.lineageEnabled),
+        activeContractId: row.activeContractId,
+        activeRevision: row.activeRevision
+    })
+}
+
+function parseGraph(flowData: string): {
+    specialistIds: Set<string>
+    connectionAliases: Set<string>
+    sourceBindings: Record<string, string>
+} {
+    const specialistIds = new Set<string>()
+    const connectionAliases = new Set<string>()
+    const sourceBindings: Record<string, string> = {}
+    try {
+        const parsed = JSON.parse(flowData || '{}')
+        const nodes = Array.isArray(parsed?.nodes) ? parsed.nodes : []
+        for (const node of nodes) {
+            const id = typeof node?.id === 'string' ? node.id : ''
+            const name = node?.data?.name
+            if (!id) continue
+            if (name === 'harnessSpecialist') specialistIds.add(id)
+            if (name === 'postgreSQLMCP') {
+                connectionAliases.add(id)
+                const credential = typeof node?.data?.credential === 'string' ? node.data.credential : ''
+                sourceBindings[id] = credential
+            }
+        }
+    } catch {
+        throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The harness canvas is invalid.')
+    }
+    return { specialistIds, connectionAliases, sourceBindings }
+}
+
+async function loadHarness(manager: EntityManager, chatflowId: string, workspaceId: string): Promise<GraphSnapshot> {
+    const flow = await manager.getRepository(ChatFlow).findOneBy({ id: chatflowId, workspaceId })
+    if (!flow || flow.type !== 'HARNESS') throw new QueryLabError(404, 'QL_NOT_FOUND', 'Harness not found.')
+    const settings = parseSettings(flow.chatbotConfig)
+    if (!queryLabVisible(flow.type, settings)) {
+        throw new QueryLabError(404, 'QL_DISABLED', 'Query Lab is not enabled for this harness.')
+    }
+    const status = await flowDraftsService.getDraftStatus(flow)
+    const flowData = await flowDraftsService.flowDataForTestChat(flow)
+    const graph = parseGraph(flowData)
+    return {
+        flow,
+        settings,
+        flowData,
+        graphRevision: `${iso(flow.updatedDate)}:${status.draft?.hash || 'live'}`,
+        ...graph
+    }
+}
+
+let ownerLookupOverride: Set<string> | null | undefined
+
+export function setContractOwnerLookupForTest(ids: Iterable<string> | null | undefined): void {
+    ownerLookupOverride = ids === undefined ? undefined : ids === null ? null : new Set(ids)
+}
+
+async function ownerIdsFor(manager: EntityManager, workspaceId: string): Promise<Set<string>> {
+    if (ownerLookupOverride) return ownerLookupOverride
+    const rows = await manager.getRepository(WorkspaceUser).find({ where: { workspaceId } })
+    return new Set(rows.map((row) => row.userId).filter(Boolean))
+}
+
+async function loadState(manager: EntityManager, workspaceId: string, chatflowId: string): Promise<QueryLabState | null> {
+    return manager.getRepository(QueryLabState).findOneBy({ workspaceId, chatflowId })
+}
+
+async function loadContract(manager: EntityManager, workspaceId: string, chatflowId: string): Promise<QueryLabContract | null> {
+    return manager.getRepository(QueryLabContract).findOneBy({ workspaceId, chatflowId })
+}
+
+function parseStoredDocument(raw: string | null | undefined, ownerFallback: string): ContractDocumentV1 {
+    if (!raw) return emptyContract(ownerFallback)
+    try {
+        return parseContractDocument(JSON.parse(raw)).document
+    } catch (error) {
+        if (error instanceof QueryLabError) throw error
+        throw new QueryLabError(409, 'QL_CONTRACT_CHANGED', 'The stored contract could not be read. Reload it and try again.')
+    }
+}
+
+function requireContractsOn(graph: GraphSnapshot, state: QueryLabFeatureState): void {
+    if (!contractsEffective(graph.flow.type, graph.settings, state)) {
+        throw new QueryLabError(404, 'QL_DISABLED', 'Semantic contracts are not enabled for this harness.')
+    }
+}
+
+function assertInteractive(actor: ContractActor): void {
+    if (!actor.interactive || !actor.userId) {
+        throw new QueryLabError(403, 'QL_FORBIDDEN', 'Only a signed-in person can approve a semantic contract.')
+    }
+}
+
+function rejectApprovalFields(body: unknown): void {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return
+    for (const key of Object.keys(body as Record<string, unknown>)) {
+        if (['approved', 'approval', 'approverId', 'approvedAt', 'approvedRevision', 'contentIdentity', 'contractId'].includes(key)) {
+            throw new QueryLabError(400, 'QL_BAD_REQUEST', 'Approval metadata is assigned by the server.', {
+                fields: [{ path: key, code: 'unsupported' }]
+            })
+        }
+    }
+}
+
+let catalogLookupOverride: CatalogColumnLookup | null | undefined
+
+export function setContractCatalogLookupForTest(lookup: CatalogColumnLookup | null | undefined): void {
+    catalogLookupOverride = lookup
+}
+
+async function catalogLookupFor(): Promise<CatalogColumnLookup | null> {
+    if (catalogLookupOverride !== undefined) return catalogLookupOverride
+    // Catalog column checks run when a snapshot is already available to the caller.
+    // Missing metadata stays unresolved so a person can still edit the draft.
+    return null
+}
+
+async function validateDocument(
+    documentValue: unknown,
+    graph: GraphSnapshot,
+    manager: EntityManager,
+    options: { requireResolved: boolean }
+): Promise<{ document: ContractDocumentV1; identity: string; unresolved: Array<{ path: string; code: string }> }> {
+    const parsed = parseContractDocument(documentValue)
+    const sqlIssues = await validateSqlFragments(parsed.document)
+    const owners = await ownerIdsFor(manager, graph.flow.workspaceId)
+    const catalog = await catalogLookupFor()
+    const refs = validateContractReferences(
+        parsed.document,
+        { specialistIds: graph.specialistIds, connectionAliases: graph.connectionAliases, ownerIds: owners },
+        catalog
+    )
+    const issues = [...parsed.issues, ...sqlIssues, ...refs.issues]
+    assertNoIssues(issues)
+    if (options.requireResolved && refs.unresolved.length) {
+        throw new QueryLabError(422, 'QL_CONTRACT_INVALID', 'Resolve every catalog reference before approval.', {
+            fields: refs.unresolved.map((issue) => ({ path: issue.path, code: issue.code }))
+        })
+    }
+    if (options.requireResolved && !(await catalogLookupFor())) {
+        throw new QueryLabError(422, 'QL_CONTRACT_INVALID', 'Refresh the Query Lab catalog and resolve every reference before approval.')
+    }
+    return {
+        document: parsed.document,
+        identity: contentIdentity(parsed.document),
+        unresolved: refs.unresolved.map((issue) => ({ path: issue.path, code: issue.code }))
+    }
+}
+
+export async function getQueryLabFeatures(chatflowId: string, workspaceId: string) {
+    const manager = dataSource().manager
+    const graph = await loadHarness(manager, chatflowId, workspaceId)
+    const state = readState(await loadState(manager, workspaceId, chatflowId))
+    return publicFeatureState(graph.flow.type, graph.settings, state)
+}
+
+export async function updateQueryLabFeatures(chatflowId: string, workspaceId: string, body: unknown, actor: ContractActor) {
+    assertInteractive(actor)
+    const request = validateFeatureUpdate(body)
+    return withChatflowLock(chatflowId, async (manager) => {
+        const graph = await loadHarness(manager, chatflowId, workspaceId)
+        const repo = manager.getRepository(QueryLabState)
+        const existing = await loadState(manager, workspaceId, chatflowId)
+        const current = readState(existing)
+        if (current.revision !== request.expectedStateRevision) {
+            throw new QueryLabError(409, 'QL_CONTRACT_CHANGED', 'Query Lab feature settings changed. Reload them and try again.')
+        }
+        const next: QueryLabState = existing || repo.create({ id: randomUUID(), workspaceId, chatflowId })
+        next.revision = current.revision + 1
+        for (const key of FEATURE_FLAG_KEYS) next[key] = request.flags[key]
+        next.activeContractId = existing?.activeContractId ?? null
+        next.activeRevision = existing?.activeRevision ?? null
+        if (!request.flags.contractEnabled) {
+            next.advisoryChecksEnabled = false
+        }
+        await repo.save(next)
+        return publicFeatureState(graph.flow.type, graph.settings, readState(next))
+    })
+}
+
+export async function resetQueryLabFeatureActivation(chatflowId: string, workspaceId: string, manager?: EntityManager): Promise<void> {
+    const run = async (em: EntityManager) => {
+        const repo = em.getRepository(QueryLabState)
+        const existing = await repo.findOneBy({ workspaceId, chatflowId })
+        if (!existing) return
+        existing.revision = (existing.revision || 0) + 1
+        existing.contractEnabled = false
+        existing.advisoryChecksEnabled = false
+        existing.expectedResultsEnabled = false
+        existing.lineageEnabled = false
+        await repo.save(existing)
+    }
+    if (manager) return run(manager)
+    return withChatflowLock(chatflowId, run)
+}
+
+export async function getQueryLabContract(chatflowId: string, workspaceId: string) {
+    const manager = dataSource().manager
+    const graph = await loadHarness(manager, chatflowId, workspaceId)
+    const state = readState(await loadState(manager, workspaceId, chatflowId))
+    requireContractsOn(graph, state)
+    const contract = await loadContract(manager, workspaceId, chatflowId)
+    const revisions = contract
+        ? await manager.getRepository(QueryLabContractRevision).find({
+              where: { workspaceId, chatflowId, contractId: contract.id },
+              order: { revision: 'DESC' },
+              take: 20
+          })
+        : []
+    const active =
+        state.activeContractId && state.activeRevision
+            ? revisions.find((row) => row.contractId === state.activeContractId && row.revision === state.activeRevision) ||
+              (await manager.getRepository(QueryLabContractRevision).findOneBy({
+                  workspaceId,
+                  chatflowId,
+                  contractId: state.activeContractId,
+                  revision: state.activeRevision
+              }))
+            : null
+    const draft = contract ? parseStoredDocument(contract.draftContent, '') : null
+    const approved = active ? parseStoredDocument(active.content, '') : null
+    const stale =
+        Boolean(active) &&
+        (active!.graphRevision !== graph.graphRevision || active!.sourceBindings !== JSON.stringify(graph.sourceBindings))
+    return {
+        stateRevision: state.revision,
+        contractId: contract?.id || null,
+        draftRevision: contract?.revision || 0,
+        draft,
+        draftContentIdentity: contract?.draftContentIdentity || null,
+        draftProposed: contract ? asBool(contract.draftProposed) : false,
+        activeContractId: state.activeContractId,
+        activeRevision: state.activeRevision,
+        approved,
+        approval: active
+            ? {
+                  schemaVersion: active.schemaVersion,
+                  revision: active.revision,
+                  approverId: active.approverId,
+                  approvedAt: active.approvedAt,
+                  contentIdentity: active.contentIdentity,
+                  ownerId: active.ownerId,
+                  graphRevision: active.graphRevision,
+                  stale
+              }
+            : null,
+        revisions: revisions.map((row) => ({
+            revision: row.revision,
+            contentIdentity: row.contentIdentity,
+            approverId: row.approverId,
+            approvedAt: row.approvedAt,
+            ownerId: row.ownerId
+        })),
+        diff: diffContracts(approved, draft),
+        graphRevision: graph.graphRevision,
+        specialists: [...graph.specialistIds],
+        connections: [...graph.connectionAliases]
+    }
+}
+
+function exactDraftRequest(body: unknown): {
+    content: unknown
+    expectedContractRevision: number
+    expectedStateRevision: number
+    expectedChatflowUpdatedDate: string
+} {
+    rejectApprovalFields(body)
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The contract draft request is invalid.')
+    }
+    const value = body as Record<string, unknown>
+    const allowed = new Set(['content', 'expectedContractRevision', 'expectedStateRevision', 'expectedChatflowUpdatedDate'])
+    for (const key of Object.keys(value)) {
+        if (!allowed.has(key)) {
+            throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The Query Lab request contains an unsupported field.', {
+                fields: [{ path: key, code: 'unsupported' }]
+            })
+        }
+    }
+    if (!Number.isInteger(value.expectedContractRevision) || Number(value.expectedContractRevision) < 0) {
+        throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The contract revision token is invalid.')
+    }
+    if (!Number.isInteger(value.expectedStateRevision) || Number(value.expectedStateRevision) < 0) {
+        throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The Query Lab feature token is invalid.')
+    }
+    if (typeof value.expectedChatflowUpdatedDate !== 'string' || !value.expectedChatflowUpdatedDate) {
+        throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The Query Lab flow token is required.')
+    }
+    return {
+        content: value.content,
+        expectedContractRevision: Number(value.expectedContractRevision),
+        expectedStateRevision: Number(value.expectedStateRevision),
+        expectedChatflowUpdatedDate: value.expectedChatflowUpdatedDate
+    }
+}
+
+export async function validateQueryLabContractDraft(chatflowId: string, workspaceId: string, body: unknown) {
+    const manager = dataSource().manager
+    const graph = await loadHarness(manager, chatflowId, workspaceId)
+    const state = readState(await loadState(manager, workspaceId, chatflowId))
+    requireContractsOn(graph, state)
+    const content = body && typeof body === 'object' && !Array.isArray(body) ? (body as any).content : body
+    const validated = await validateDocument(content, graph, manager, { requireResolved: false })
+    return { ok: true, contentIdentity: validated.identity, unresolved: validated.unresolved }
+}
+
+export async function saveQueryLabContractDraft(chatflowId: string, workspaceId: string, body: unknown, actor: ContractActor) {
+    const request = exactDraftRequest(body)
+    return withChatflowLock(chatflowId, async (manager) => {
+        const graph = await loadHarness(manager, chatflowId, workspaceId)
+        if (iso(graph.flow.updatedDate) !== iso(request.expectedChatflowUpdatedDate)) {
+            throw new QueryLabError(409, 'QL_GRAPH_CHANGED', 'The harness changed after this editor snapshot. Refresh and try again.')
+        }
+        const state = readState(await loadState(manager, workspaceId, chatflowId))
+        requireContractsOn(graph, state)
+        if (state.revision !== request.expectedStateRevision) {
+            throw new QueryLabError(409, 'QL_CONTRACT_CHANGED', 'Query Lab feature settings changed. Reload them and try again.')
+        }
+        const validated = await validateDocument(request.content, graph, manager, { requireResolved: false })
+        const repo = manager.getRepository(QueryLabContract)
+        const existing = await loadContract(manager, workspaceId, chatflowId)
+        if ((existing?.revision || 0) !== request.expectedContractRevision) {
+            throw new QueryLabError(409, 'QL_CONTRACT_CHANGED', 'The contract draft changed in another editor. Reload it and try again.')
+        }
+        const row =
+            existing ||
+            repo.create({
+                id: randomUUID(),
+                workspaceId,
+                chatflowId,
+                revision: 0
+            })
+        row.revision = (existing?.revision || 0) + 1
+        row.draftContent = JSON.stringify(validated.document)
+        row.draftContentIdentity = validated.identity
+        row.draftUpdatedBy = actor.userId
+        row.draftUpdatedAt = new Date().toISOString()
+        row.draftProposed = false
+        await repo.save(row)
+        return {
+            contractId: row.id,
+            draftRevision: row.revision,
+            contentIdentity: row.draftContentIdentity,
+            unresolved: validated.unresolved
+        }
+    })
+}
+
+export async function proposeQueryLabContract(chatflowId: string, workspaceId: string, body: unknown, actor: ContractActor) {
+    rejectApprovalFields(body)
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The contract proposal request is invalid.')
+    }
+    const value = body as Record<string, unknown>
+    const allowed = new Set(['prompt', 'expectedContractRevision', 'expectedStateRevision', 'expectedChatflowUpdatedDate'])
+    for (const key of Object.keys(value)) {
+        if (!allowed.has(key)) {
+            throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The Query Lab request contains an unsupported field.', {
+                fields: [{ path: key, code: 'unsupported' }]
+            })
+        }
+    }
+    if (typeof value.prompt !== 'string' || !value.prompt.trim() || Buffer.byteLength(value.prompt, 'utf8') > 4000) {
+        throw new QueryLabError(400, 'QL_BAD_REQUEST', 'A bounded proposal prompt is required.')
+    }
+    const graphPreview = await loadHarness(dataSource().manager, chatflowId, workspaceId)
+    const settings = graphPreview.settings
+    if (!settings?.llm) throw new QueryLabError(422, 'QL_CONFIG_INCOMPLETE', 'Complete the Query Lab model settings.')
+    const model = await checkedQueryLabModel(settings.llm, workspaceId)
+    const configured = modelConfig(model)
+    const { componentNodes, flowOptions } = await contextFor({ workspaceId })
+    let proposed: unknown
+    try {
+        const result = await chatModelInvokeWithOptions(
+            {
+                name: configured.nodeName,
+                credential: configured.credential,
+                inputs: { ...configured.inputs, temperature: settings.llm.temperature }
+            },
+            componentNodes,
+            flowOptions,
+            [
+                {
+                    role: 'system',
+                    content:
+                        'Return one JSON object for a Query Lab semantic contract. Use schemaVersion 1. Do not include approval fields, credentials, or SQL writes.'
+                },
+                {
+                    role: 'user',
+                    content: JSON.stringify({
+                        prompt: value.prompt.trim(),
+                        ownerId: actor.userId,
+                        specialists: [...graphPreview.specialistIds],
+                        connections: [...graphPreview.connectionAliases]
+                    })
+                }
+            ],
+            { timeoutMs: 20_000, maxOutputTokens: 2000, disableRetries: true, requireBoundedCapability: true }
+        )
+        proposed = JSON.parse(result.text)
+    } catch (error: any) {
+        if (error?.name === 'TimeoutError') throw new QueryLabError(408, 'QL_MODEL_TIMEOUT', 'The model proposal timed out.')
+        throw new QueryLabError(422, 'QL_MODEL_UNAVAILABLE', 'The model did not return a usable contract proposal.')
+    }
+    const saved = await saveQueryLabContractDraft(
+        chatflowId,
+        workspaceId,
+        {
+            content: proposed,
+            expectedContractRevision: value.expectedContractRevision,
+            expectedStateRevision: value.expectedStateRevision,
+            expectedChatflowUpdatedDate: value.expectedChatflowUpdatedDate
+        },
+        actor
+    )
+    await withChatflowLock(chatflowId, async (manager) => {
+        const row = await loadContract(manager, workspaceId, chatflowId)
+        if (row) {
+            row.draftProposed = true
+            await manager.getRepository(QueryLabContract).save(row)
+        }
+    })
+    return { ...saved, proposed: true, approved: false }
+}
+
+export async function approveQueryLabContract(chatflowId: string, workspaceId: string, body: unknown, actor: ContractActor) {
+    assertInteractive(actor)
+    rejectApprovalFields(body)
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The contract approval request is invalid.')
+    }
+    const value = body as Record<string, unknown>
+    const allowed = new Set([
+        'expectedDraftRevision',
+        'expectedContentIdentity',
+        'expectedStateRevision',
+        'expectedChatflowUpdatedDate',
+        'expectedGraphRevision'
+    ])
+    for (const key of Object.keys(value)) {
+        if (!allowed.has(key)) {
+            throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The Query Lab request contains an unsupported field.', {
+                fields: [{ path: key, code: 'unsupported' }]
+            })
+        }
+    }
+    if (!Number.isInteger(value.expectedDraftRevision) || Number(value.expectedDraftRevision) < 1) {
+        throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The draft revision token is invalid.')
+    }
+    if (typeof value.expectedContentIdentity !== 'string' || !/^[a-f0-9]{64}$/.test(value.expectedContentIdentity)) {
+        throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The reviewed content identity is required.')
+    }
+    return withChatflowLock(chatflowId, async (manager) => {
+        const graph = await loadHarness(manager, chatflowId, workspaceId)
+        if (iso(graph.flow.updatedDate) !== iso(String(value.expectedChatflowUpdatedDate || ''))) {
+            throw new QueryLabError(409, 'QL_GRAPH_CHANGED', 'The harness changed after this editor snapshot. Refresh and try again.')
+        }
+        if (typeof value.expectedGraphRevision === 'string' && value.expectedGraphRevision !== graph.graphRevision) {
+            throw new QueryLabError(409, 'QL_GRAPH_CHANGED', 'The harness graph changed after this review. Refresh and try again.')
+        }
+        const stateRow = await loadState(manager, workspaceId, chatflowId)
+        const state = readState(stateRow)
+        requireContractsOn(graph, state)
+        if (state.revision !== value.expectedStateRevision) {
+            throw new QueryLabError(409, 'QL_CONTRACT_CHANGED', 'Query Lab feature settings changed. Reload them and try again.')
+        }
+        const contract = await loadContract(manager, workspaceId, chatflowId)
+        if (!contract || contract.revision !== value.expectedDraftRevision) {
+            throw new QueryLabError(409, 'QL_CONTRACT_CHANGED', 'The contract draft changed in another editor. Reload it and try again.')
+        }
+        if (contract.draftContentIdentity !== value.expectedContentIdentity) {
+            throw new QueryLabError(409, 'QL_CONTRACT_CHANGED', 'The reviewed contract content changed. Reload it and try again.')
+        }
+        const validated = await validateDocument(JSON.parse(contract.draftContent), graph, manager, { requireResolved: true })
+        if (validated.identity !== contract.draftContentIdentity) {
+            throw new QueryLabError(409, 'QL_CONTRACT_CHANGED', 'The reviewed contract content changed. Reload it and try again.')
+        }
+        const revisionRepo = manager.getRepository(QueryLabContractRevision)
+        const latest = await revisionRepo.find({
+            where: { contractId: contract.id },
+            order: { revision: 'DESC' },
+            take: 1
+        })
+        const nextRevision = (latest[0]?.revision || 0) + 1
+        const approvedAt = new Date().toISOString()
+        await revisionRepo.insert({
+            id: randomUUID(),
+            workspaceId,
+            chatflowId,
+            contractId: contract.id,
+            revision: nextRevision,
+            schemaVersion: 1,
+            content: contract.draftContent,
+            contentIdentity: contract.draftContentIdentity,
+            ownerId: validated.document.ownerId,
+            approverId: actor.userId,
+            approvedAt,
+            sourceBindings: JSON.stringify(graph.sourceBindings),
+            graphRevision: graph.graphRevision
+        })
+        const stateRepo = manager.getRepository(QueryLabState)
+        const nextState = stateRow || stateRepo.create({ id: randomUUID(), workspaceId, chatflowId, revision: state.revision })
+        nextState.activeContractId = contract.id
+        nextState.activeRevision = nextRevision
+        await stateRepo.save(nextState)
+        contract.draftProposed = false
+        await manager.getRepository(QueryLabContract).save(contract)
+        return {
+            contractId: contract.id,
+            revision: nextRevision,
+            contentIdentity: contract.draftContentIdentity,
+            approverId: actor.userId,
+            approvedAt
+        }
+    })
+}
+
+export async function deactivateQueryLabContract(chatflowId: string, workspaceId: string, body: unknown, actor: ContractActor) {
+    assertInteractive(actor)
+    rejectApprovalFields(body)
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The contract deactivation request is invalid.')
+    }
+    const value = body as Record<string, unknown>
+    if (!Number.isInteger(value.expectedStateRevision) || Number(value.expectedStateRevision) < 0) {
+        throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The Query Lab feature token is invalid.')
+    }
+    return withChatflowLock(chatflowId, async (manager) => {
+        const graph = await loadHarness(manager, chatflowId, workspaceId)
+        const stateRow = await loadState(manager, workspaceId, chatflowId)
+        const state = readState(stateRow)
+        requireContractsOn(graph, state)
+        if (state.revision !== value.expectedStateRevision) {
+            throw new QueryLabError(409, 'QL_CONTRACT_CHANGED', 'Query Lab feature settings changed. Reload them and try again.')
+        }
+        if (stateRow) {
+            stateRow.activeContractId = null
+            stateRow.activeRevision = null
+            stateRow.revision = state.revision + 1
+            await manager.getRepository(QueryLabState).save(stateRow)
+        }
+        return { activeContractId: null, activeRevision: null, revision: stateRow?.revision || state.revision }
+    })
+}
+
+export async function deleteQueryLabContractsForHarness(chatflowId: string, workspaceId: string, manager: EntityManager): Promise<void> {
+    await manager.getRepository(QueryLabContractRevision).delete({ workspaceId, chatflowId })
+    await manager.getRepository(QueryLabContract).delete({ workspaceId, chatflowId })
+    await manager.getRepository(QueryLabState).delete({ workspaceId, chatflowId })
+}
+
+export async function copyUnapprovedQueryLabContract(
+    sourceChatflowId: string,
+    targetChatflowId: string,
+    workspaceId: string
+): Promise<void> {
+    const manager = dataSource().manager
+    const source = await loadContract(manager, workspaceId, sourceChatflowId)
+    if (!source) return
+    const repo = manager.getRepository(QueryLabContract)
+    await repo.save(
+        repo.create({
+            id: randomUUID(),
+            workspaceId,
+            chatflowId: targetChatflowId,
+            revision: 1,
+            draftContent: source.draftContent,
+            draftContentIdentity: source.draftContentIdentity,
+            draftUpdatedBy: null,
+            draftUpdatedAt: new Date().toISOString(),
+            draftProposed: false
+        })
+    )
+    const stateRepo = manager.getRepository(QueryLabState)
+    await stateRepo.save(
+        stateRepo.create({
+            id: randomUUID(),
+            workspaceId,
+            chatflowId: targetChatflowId,
+            revision: 1,
+            contractEnabled: false,
+            advisoryChecksEnabled: false,
+            expectedResultsEnabled: false,
+            lineageEnabled: false,
+            activeContractId: null,
+            activeRevision: null
+        })
+    )
+}
+
+export type { ContractGraphContext }

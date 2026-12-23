@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+-   Query Lab (Beta) can store an optional per-harness semantic contract with draft, person approval, immutable approved revisions, ownership, specialist item permissions and optimistic concurrency. Contracts stay off unless Query Lab is enabled and the harness opts in. A model may propose a draft; only a signed-in person can approve. `analystRules`, existing scopes, pins and saves stay unchanged when contracts are off.
+
 ### Fixed
 
 -   Bulk **Test pinned queries** accepts a harness with a few hundred pins, including about 205 pins across 21 specialists. A request over the 25 MB size limit is refused as too large, and a run over 2,000 pins still reports the query-count limit.

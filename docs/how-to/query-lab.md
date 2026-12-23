@@ -41,6 +41,21 @@ Until both conditions are met, the **Canvas | Query Lab** switch does not appear
 
 Turning **Enable Query Lab (Beta)** off hides the workbench immediately while keeping your saved model configuration and specialist relation scopes intact. Turning **Enable Query Lab (Beta)** back on and then selecting **Save and enable** restores the **Canvas | Query Lab** switch without remapping your specialists. Selecting **Clear saved model settings** removes the Query Lab configuration block from the harness without deleting shared credentials or altering saved relation scopes.
 
+## Semantic contracts (optional)
+
+A semantic contract is a small, versioned document for one harness. It records business terms, approved metrics with grain, allowed joins with keys, an owner, and the specialists permitted to use each item. `analystRules` is not the contract.
+
+Contracts stay off unless **Query Lab (Beta)** is enabled **and** you turn on **Enable semantic contracts** in the Query Lab workbench. An absent setting behaves as off. Existing harnesses have no active contract. Turning Query Lab off or clearing its saved model settings switches contract activation off; stored drafts remain, and you must opt in again to use them.
+
+1. Open **Query Lab** and turn on **Enable semantic contracts**.
+2. Edit the draft: terms, metrics (expression, filters, grain, unit, null policy) and joins (keys, types, cardinality). Every item needs an explicit specialist ID list. Wildcards and display names are not accepted.
+3. Select **Validate**, then **Save draft**. A saved draft is not live.
+4. **Propose** asks the configured Query Lab model for a draft. The proposal is labeled unapproved and never activates itself.
+5. Review the human-readable diff, owner, definitions, grain, keys and item access, then select **Approve**. Only a signed-in person with harness configuration access can approve. API keys, CLI automation and model output cannot approve.
+6. Editing an approved contract creates a new draft. The previous approved revision stays active until a person approves the new draft. **Deactivate** clears the active pointer and keeps history.
+
+The owner maintains definitions and item access. Changing the owner requires a new reviewed revision. Catalog references that cannot be verified stay editable and must be resolved before approval. Approval does not grant database access and does not change specialist relation scopes.
+
 ## Inspecting a live catalog
 
 Switch to **Query Lab** in the Harness Studio header:

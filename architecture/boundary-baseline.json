@@ -2009,6 +2009,21 @@
             "reason": "Query Lab authoring services load workspace chatflows, credentials, draft helpers and shared request utilities that live outside the Harness subsystem; keep these recorded edges rather than duplicating those modules."
         },
         {
+            "from": "packages/server/src/services/query-lab/contracts.test.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "Query Lab contract storage reads harness rows, workspace owners and the running application database through the existing server seams."
+        },
+        {
+            "from": "packages/server/src/services/query-lab/contracts.ts",
+            "to": "packages/server/src/database/entities/ChatFlow.ts",
+            "reason": "Query Lab contract storage reads harness rows, workspace owners and the running application database through the existing server seams."
+        },
+        {
+            "from": "packages/server/src/services/query-lab/contracts.ts",
+            "to": "packages/server/src/utils/getRunningExpressApp.ts",
+            "reason": "Query Lab contract storage reads harness rows, workspace owners and the running application database through the existing server seams."
+        },
+        {
             "from": "packages/server/src/services/query-lab/graphAdmission.ts",
             "to": "packages/server/src/database/entities/Credential.ts",
             "reason": "Query Lab managed credential-version checks load workspace Credential metadata through harness and graph-admission entry points."
@@ -3944,9 +3959,44 @@
             "reason": "the inherited stats route parses feedbackType with the shared filter"
         },
         {
+            "from": "packages/server/src/database/entities/index.ts",
+            "to": "packages/server/src/database/entities/QueryLabContract.ts",
+            "reason": "Query Lab contract storage reads harness rows, workspace owners and the running application database through the existing server seams."
+        },
+        {
+            "from": "packages/server/src/database/entities/index.ts",
+            "to": "packages/server/src/database/entities/QueryLabContractRevision.ts",
+            "reason": "Query Lab contract storage reads harness rows, workspace owners and the running application database through the existing server seams."
+        },
+        {
+            "from": "packages/server/src/database/entities/index.ts",
+            "to": "packages/server/src/database/entities/QueryLabState.ts",
+            "reason": "Query Lab contract storage reads harness rows, workspace owners and the running application database through the existing server seams."
+        },
+        {
+            "from": "packages/server/src/database/migrations/mariadb/index.ts",
+            "to": "packages/server/src/database/migrations/AddQueryLabContracts.ts",
+            "reason": "Query Lab contract storage reads harness rows, workspace owners and the running application database through the existing server seams."
+        },
+        {
+            "from": "packages/server/src/database/migrations/mysql/index.ts",
+            "to": "packages/server/src/database/migrations/AddQueryLabContracts.ts",
+            "reason": "Query Lab contract storage reads harness rows, workspace owners and the running application database through the existing server seams."
+        },
+        {
+            "from": "packages/server/src/database/migrations/postgres/index.ts",
+            "to": "packages/server/src/database/migrations/AddQueryLabContracts.ts",
+            "reason": "Query Lab contract storage reads harness rows, workspace owners and the running application database through the existing server seams."
+        },
+        {
             "from": "packages/server/src/database/migrations/postgres/index.ts",
             "to": "packages/server/src/database/migrations/postgres/1801500000001-QueryLabLease.ts",
             "reason": "Query Lab authoring services load workspace chatflows, credentials, draft helpers and shared request utilities that live outside the Harness subsystem; keep these recorded edges rather than duplicating those modules."
+        },
+        {
+            "from": "packages/server/src/database/migrations/sqlite/index.ts",
+            "to": "packages/server/src/database/migrations/AddQueryLabContracts.ts",
+            "reason": "Query Lab contract storage reads harness rows, workspace owners and the running application database through the existing server seams."
         },
         {
             "from": "packages/server/src/routes/index.ts",

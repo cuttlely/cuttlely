@@ -1,0 +1,50 @@
+import PropTypes from 'prop-types'
+import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material'
+
+export default function ContractReviewDialog({ open, ownerId, diff = [], stale = false, busy = false, onApprove, onCancel }) {
+    return (
+        <Dialog open={open} onClose={busy ? undefined : onCancel} aria-labelledby='ql-contract-review-title' fullWidth maxWidth='sm'>
+            <DialogTitle id='ql-contract-review-title'>Approve semantic contract</DialogTitle>
+            <DialogContent>
+                <Stack spacing={1.5} sx={{ pt: 1 }}>
+                    <Typography variant='body2'>
+                        Approval records an immutable revision. A model proposal stays unapproved until you confirm this review.
+                    </Typography>
+                    <Typography variant='body2'>Owner: {ownerId || 'Unresolved'}</Typography>
+                    {stale && (
+                        <Typography variant='body2' color='warning.main'>
+                            The current approval is stale because the harness graph or source binding changed.
+                        </Typography>
+                    )}
+                    {diff.length === 0 ? (
+                        <Typography variant='body2'>The draft matches the active approved revision.</Typography>
+                    ) : (
+                        diff.map((change, index) => (
+                            <Typography key={`${change.kind}-${change.id}-${change.field}-${index}`} variant='body2'>
+                                {change.kind} {change.id || 'document'} · {change.field}
+                            </Typography>
+                        ))
+                    )}
+                </Stack>
+            </DialogContent>
+            <DialogActions>
+                <Button onClick={onCancel} disabled={busy}>
+                    Cancel
+                </Button>
+                <Button onClick={onApprove} variant='contained' disabled={busy} data-testid='ql-contract-approve-confirm'>
+                    Approve
+                </Button>
+            </DialogActions>
+        </Dialog>
+    )
+}
+
+ContractReviewDialog.propTypes = {
+    open: PropTypes.bool,
+    ownerId: PropTypes.string,
+    diff: PropTypes.array,
+    stale: PropTypes.bool,
+    busy: PropTypes.bool,
+    onApprove: PropTypes.func,
+    onCancel: PropTypes.func
+}

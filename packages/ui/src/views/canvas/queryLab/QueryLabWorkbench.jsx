@@ -8,6 +8,7 @@ import RelationBrowser from './RelationBrowser'
 import RelationInspector from './RelationInspector'
 import SuggestionAssistant from './SuggestionAssistant'
 import SyncPreview from './SyncPreview'
+import ContractEditor from './ContractEditor'
 import useQueryLab from './useQueryLab'
 import { QUERY_LAB_BETA_LABEL, applyLocalScopePlan } from './model'
 
@@ -299,6 +300,14 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
             </Box>
 
             {/* Bottom Sync Preview */}
+            <ContractEditor
+                chatflowId={chatflow?.id}
+                chatflowUpdatedDate={chatflow?.updatedDate || ''}
+                specialists={ql.specialists}
+                connections={(ql.postgresNodes || []).map((node) => node.nodeId)}
+                visible={visible}
+            />
+
             <SyncPreview
                 plan={ql.effectivePlan}
                 syncPreviewMeta={ql.syncPreviewMeta}

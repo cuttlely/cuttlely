@@ -1,0 +1,344 @@
+jest.mock('typeorm', () => jest.requireActual('typeorm/index.js'))
+
+const managerRef: { current: any } = { current: null }
+
+jest.mock('../../utils/getRunningExpressApp', () => ({
+    getRunningExpressApp: () => ({
+        AppDataSource: {
+            get manager() {
+                return managerRef.current
+            }
+        }
+    })
+}))
+
+jest.mock('../flow-drafts', () => ({
+    __esModule: true,
+    withChatflowLock: async (_id: string, fn: (manager: any) => Promise<unknown>) => fn(managerRef.current),
+    default: {
+        getDraftStatus: async () => ({ draft: null }),
+        flowDataForTestChat: async (flow: any) => flow.flowData
+    }
+}))
+
+jest.mock('./config', () => ({
+    checkedQueryLabModel: jest.fn(async () => ({ nodeName: 'chatOpenAI', modelName: 'small-model', credential: 'cred-llm' }))
+}))
+jest.mock('../dashflows/designerModel', () => ({
+    modelConfig: () => ({ nodeName: 'chatOpenAI', credential: 'cred-llm', inputs: {} })
+}))
+jest.mock('../harnesses', () => ({
+    contextFor: jest.fn(async () => ({ componentNodes: { chatOpenAI: { category: 'Chat Models' } }, flowOptions: {} }))
+}))
+const invokeModel = jest.fn()
+jest.mock('../builder/model', () => ({
+    chatModelInvokeWithOptions: (...args: unknown[]) => invokeModel(...args)
+}))
+
+import { randomUUID } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DataSource } from 'typeorm'
+import { ChatFlow } from '../../database/entities/ChatFlow'
+import { QueryLabContract } from '../../database/entities/QueryLabContract'
+import { QueryLabContractRevision } from '../../database/entities/QueryLabContractRevision'
+import { QueryLabState } from '../../database/entities/QueryLabState'
+import {
+    approveQueryLabContract,
+    copyUnapprovedQueryLabContract,
+    deactivateQueryLabContract,
+    getQueryLabContract,
+    getQueryLabFeatures,
+    proposeQueryLabContract,
+    saveQueryLabContractDraft,
+    setContractCatalogLookupForTest,
+    setContractOwnerLookupForTest,
+    updateQueryLabFeatures
+} from './contracts'
+
+const workspaceId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+const otherWorkspace = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+const ownerId = '11111111-1111-4111-8111-111111111111'
+const chatflowId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+const llm = { provider: 'chatOpenAI', model: 'small-model', credentialId: 'cred-llm', temperature: 0 }
+
+const flowData = JSON.stringify({
+    nodes: [
+        { id: 'pg_1', data: { name: 'postgreSQLMCP', credential: 'cred-pg', inputs: { analystRules: 'keep-me' } } },
+        { id: 'sp_1', data: { name: 'harnessSpecialist', inputs: { specialistName: 'ZZ-TEST-analyst' } } }
+    ],
+    edges: [{ source: 'pg_1', target: 'sp_1' }]
+})
+
+const document = () => ({
+    schemaVersion: 1,
+    ownerId,
+    terms: [
+        {
+            id: 'completed-order',
+            label: 'Completed order',
+            definition: 'Completed orders only.',
+            specialistIds: ['sp_1']
+        }
+    ],
+    metrics: [
+        {
+            id: 'net-revenue',
+            label: 'Net revenue',
+            definition: 'Completed amounts after refunds. Additive by day.',
+            specialistIds: ['sp_1'],
+            dialect: 'postgres',
+            connectionAlias: 'pg_1',
+            relations: [{ catalog: null, schema: 'zz_test', name: 'orders' }],
+            expression: 'SUM(orders.amount - orders.refund_amount)',
+            filters: [],
+            grain: { entityKeys: ['orders.id'], dimensions: [], timeZone: 'UTC' },
+            unit: 'USD',
+            nullPolicy: 'Unavailable when refunds are null.',
+            allowedJoinIds: []
+        }
+    ],
+    joins: []
+})
+
+let directory: string
+let db: DataSource
+let updatedDate: Date
+
+async function seed(enabled = true) {
+    updatedDate = new Date('2026-12-23T00:00:00.000Z')
+    await db.getRepository(ChatFlow).insert({
+        id: chatflowId,
+        name: 'ZZ-TEST-261-Harness',
+        workspaceId,
+        type: 'HARNESS',
+        flowData,
+        chatbotConfig: JSON.stringify({
+            theme: 'light',
+            queryLab: enabled ? { version: 1, enabled: true, revision: 1, llm } : { version: 1, enabled: false, revision: 1, llm }
+        }),
+        updatedDate
+    } as any)
+}
+
+beforeEach(async () => {
+    directory = await mkdtemp(join(tmpdir(), 'ql-contract-'))
+    db = await new DataSource({
+        type: 'sqlite',
+        database: join(directory, 'test.db'),
+        entities: [ChatFlow, QueryLabState, QueryLabContract, QueryLabContractRevision],
+        synchronize: true
+    }).initialize()
+    managerRef.current = db.manager
+    setContractOwnerLookupForTest([ownerId])
+    setContractCatalogLookupForTest({ columnsFor: () => ['id', 'amount', 'refund_amount', 'status'] })
+    invokeModel.mockReset()
+})
+
+afterEach(async () => {
+    setContractCatalogLookupForTest(undefined)
+    setContractOwnerLookupForTest(undefined)
+    if (db?.isInitialized) await db.destroy()
+    await rm(directory, { recursive: true, force: true })
+})
+
+const actor = { userId: ownerId, workspaceId, interactive: true }
+
+describe('semantic contract storage', () => {
+    it('keeps existing harnesses without an active contract and treats missing flags as off', async () => {
+        await seed(true)
+        const features = await getQueryLabFeatures(chatflowId, workspaceId)
+        expect(features.contractEnabled).toBe(false)
+        expect(features.contractsEffective).toBe(false)
+        await expect(getQueryLabContract(chatflowId, workspaceId)).rejects.toMatchObject({ statusCode: 404, code: 'QL_DISABLED' })
+        const flow = await db.getRepository(ChatFlow).findOneByOrFail({ id: chatflowId })
+        expect(flow.flowData).toContain('analystRules')
+        expect(await db.getRepository(QueryLabState).count()).toBe(0)
+    })
+
+    it('refuses contract routes when Query Lab is off', async () => {
+        await seed(false)
+        await expect(getQueryLabFeatures(chatflowId, workspaceId)).rejects.toMatchObject({ statusCode: 404, code: 'QL_DISABLED' })
+    })
+
+    it('saves a draft, refuses a stale revision, and requires a person to approve', async () => {
+        await seed(true)
+        const enabled = await updateQueryLabFeatures(
+            chatflowId,
+            workspaceId,
+            {
+                expectedStateRevision: 0,
+                contractEnabled: true,
+                advisoryChecksEnabled: false,
+                expectedResultsEnabled: false,
+                lineageEnabled: false
+            },
+            actor
+        )
+        expect(enabled.contractsEffective).toBe(true)
+        const saved = await saveQueryLabContractDraft(
+            chatflowId,
+            workspaceId,
+            {
+                content: document(),
+                expectedContractRevision: 0,
+                expectedStateRevision: enabled.revision,
+                expectedChatflowUpdatedDate: updatedDate.toISOString()
+            },
+            actor
+        )
+        expect(saved.draftRevision).toBe(1)
+        await expect(
+            saveQueryLabContractDraft(
+                chatflowId,
+                workspaceId,
+                {
+                    content: document(),
+                    expectedContractRevision: 0,
+                    expectedStateRevision: enabled.revision,
+                    expectedChatflowUpdatedDate: updatedDate.toISOString()
+                },
+                actor
+            )
+        ).rejects.toMatchObject({ statusCode: 409, code: 'QL_CONTRACT_CHANGED' })
+
+        await expect(
+            approveQueryLabContract(
+                chatflowId,
+                workspaceId,
+                {
+                    expectedDraftRevision: 1,
+                    expectedContentIdentity: saved.contentIdentity,
+                    expectedStateRevision: enabled.revision,
+                    expectedChatflowUpdatedDate: updatedDate.toISOString()
+                },
+                { ...actor, interactive: false }
+            )
+        ).rejects.toMatchObject({ statusCode: 403, code: 'QL_FORBIDDEN' })
+
+        const approved = await approveQueryLabContract(
+            chatflowId,
+            workspaceId,
+            {
+                expectedDraftRevision: 1,
+                expectedContentIdentity: saved.contentIdentity,
+                expectedStateRevision: enabled.revision,
+                expectedChatflowUpdatedDate: updatedDate.toISOString()
+            },
+            actor
+        )
+        expect(approved.revision).toBe(1)
+        const current = await getQueryLabContract(chatflowId, workspaceId)
+        expect(current.activeRevision).toBe(1)
+        expect(current.approval?.approverId).toBe(ownerId)
+
+        const edited = document()
+        edited.metrics[0].unit = 'EUR'
+        const next = await saveQueryLabContractDraft(
+            chatflowId,
+            workspaceId,
+            {
+                content: edited,
+                expectedContractRevision: 1,
+                expectedStateRevision: enabled.revision,
+                expectedChatflowUpdatedDate: updatedDate.toISOString()
+            },
+            actor
+        )
+        const afterEdit = await getQueryLabContract(chatflowId, workspaceId)
+        expect(afterEdit.activeRevision).toBe(1)
+        expect(afterEdit.draft?.metrics[0].unit).toBe('EUR')
+        expect(next.contentIdentity).not.toBe(saved.contentIdentity)
+    })
+
+    it('stores a model proposal as an unapproved draft', async () => {
+        await seed(true)
+        const enabled = await updateQueryLabFeatures(
+            chatflowId,
+            workspaceId,
+            {
+                expectedStateRevision: 0,
+                contractEnabled: true,
+                advisoryChecksEnabled: false,
+                expectedResultsEnabled: false,
+                lineageEnabled: false
+            },
+            actor
+        )
+        invokeModel.mockResolvedValue({ text: JSON.stringify(document()) })
+        const proposed = await proposeQueryLabContract(
+            chatflowId,
+            workspaceId,
+            {
+                prompt: 'Propose a completed-order metric',
+                expectedContractRevision: 0,
+                expectedStateRevision: enabled.revision,
+                expectedChatflowUpdatedDate: updatedDate.toISOString()
+            },
+            actor
+        )
+        expect(proposed.proposed).toBe(true)
+        expect(proposed.approved).toBe(false)
+        const current = await getQueryLabContract(chatflowId, workspaceId)
+        expect(current.draftProposed).toBe(true)
+        expect(current.activeRevision).toBeNull()
+    })
+
+    it('hides another workspace and copies only an unapproved draft', async () => {
+        await seed(true)
+        await expect(getQueryLabFeatures(chatflowId, otherWorkspace)).rejects.toMatchObject({ statusCode: 404 })
+        const enabled = await updateQueryLabFeatures(
+            chatflowId,
+            workspaceId,
+            {
+                expectedStateRevision: 0,
+                contractEnabled: true,
+                advisoryChecksEnabled: false,
+                expectedResultsEnabled: false,
+                lineageEnabled: false
+            },
+            actor
+        )
+        const saved = await saveQueryLabContractDraft(
+            chatflowId,
+            workspaceId,
+            {
+                content: document(),
+                expectedContractRevision: 0,
+                expectedStateRevision: enabled.revision,
+                expectedChatflowUpdatedDate: updatedDate.toISOString()
+            },
+            actor
+        )
+        await approveQueryLabContract(
+            chatflowId,
+            workspaceId,
+            {
+                expectedDraftRevision: 1,
+                expectedContentIdentity: saved.contentIdentity,
+                expectedStateRevision: enabled.revision,
+                expectedChatflowUpdatedDate: updatedDate.toISOString()
+            },
+            actor
+        )
+        const copyId = randomUUID()
+        await db.getRepository(ChatFlow).insert({
+            id: copyId,
+            name: 'ZZ-TEST-261-Copy',
+            workspaceId,
+            type: 'HARNESS',
+            flowData,
+            chatbotConfig: JSON.stringify({ queryLab: { version: 1, enabled: false, revision: 1 } }),
+            updatedDate
+        } as any)
+        await copyUnapprovedQueryLabContract(chatflowId, copyId, workspaceId)
+        const copyState = await db.getRepository(QueryLabState).findOneByOrFail({ chatflowId: copyId })
+        expect(Boolean(copyState.contractEnabled)).toBe(false)
+        expect(copyState.activeContractId).toBeNull()
+        expect(await db.getRepository(QueryLabContractRevision).countBy({ chatflowId: copyId })).toBe(0)
+        await deactivateQueryLabContract(chatflowId, workspaceId, { expectedStateRevision: enabled.revision }, actor)
+        const after = await getQueryLabContract(chatflowId, workspaceId)
+        expect(after.activeRevision).toBeNull()
+    })
+})

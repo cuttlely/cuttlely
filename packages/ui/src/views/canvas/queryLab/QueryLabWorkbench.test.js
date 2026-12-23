@@ -11,7 +11,15 @@ jest.mock('@/api/queryLab', () => ({
         requestSuggestions: jest.fn(),
         previewSync: jest.fn(),
         saveConfig: jest.fn(),
-        testConfig: jest.fn()
+        testConfig: jest.fn(),
+        getFeatures: jest.fn(async () => ({ data: { revision: 0, contractEnabled: false, contractsEffective: false } })),
+        saveFeatures: jest.fn(),
+        getContract: jest.fn(),
+        validateContract: jest.fn(),
+        saveContractDraft: jest.fn(),
+        proposeContract: jest.fn(),
+        approveContract: jest.fn(),
+        deactivateContract: jest.fn()
     },
     normalizeQueryLabError: (e) => ({
         status: e?.response?.status ?? null,
