@@ -1,6 +1,6 @@
 {
     "name": "cuttlely",
-    "version": "2.6.0",
+    "version": "2.7.0",
     "description": "Build and validate Cuttlely Harnesses, Chatflows and Dashflows as JSON, work with Studio projects or launch a local server.",
     "type": "module",
     "bin": {

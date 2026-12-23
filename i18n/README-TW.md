@@ -43,9 +43,9 @@ Node 20+ 和 Docker
 
 **2.0.4 修正了已交付驗證報告、選用解讀缺乏證據時的執行狀態。** 此版本也更新了相依套件和 Gmail MIME 編碼。[變更記錄](../CHANGELOG.md)。
 
-**即將發布** · **2.7.0 的 Query Lab 支援核准指標和驗證查詢結果。** [用三筆訂單核對營收](../docs/how-to/query-lab.md#test-a-revenue-total)，並在私人儀表板中追溯資料來源。
+**2.7.0 的 Query Lab 支援核准指標和驗證查詢結果。** [用三筆訂單核對營收](../docs/how-to/query-lab.md#test-a-revenue-total)，並在私人儀表板中追溯資料來源。
 
-最新穩定版是 **2.6.0**。請鎖定映像檔 `2.6.0`，或安裝 `cuttlely@2.6.0`。[2.6.0 發行說明](https://github.com/cuttlely/cuttlely/releases/tag/v2.6.0) · [變更記錄](../CHANGELOG.md)。
+最新穩定版是 **2.7.0**。請鎖定映像檔 `2.7.0`，或安裝 `cuttlely@2.7.0`。[2.7.0 發行說明](https://github.com/cuttlely/cuttlely/releases/tag/v2.7.0) · [變更記錄](../CHANGELOG.md)。
 
 **1.7.0 是安全例外版本。若你是從更早的版本升級，必須採取行動。** 請先備份資料庫、加密金鑰和設定，並在部署前閱讀[操作員的指定與復原](../docs/how-to/instance-operator.md)，以免被鎖在瀏覽器管理之外。完整檢查清單（包括以主機日誌一次性代碼提出的申請、`CUTTLELY_INSTANCE_OPERATOR`，以及存取金鑰強制執行預設維持關閉）見[升級注意事項](../docs/upgrading.md)（「1.7.0 security-exception upgrade」節）和[變更記錄](../CHANGELOG.md)。初始設定代碼只會建立第一個帳號，而且只有在主機已開啟本機登入時才有效（Docker 和 `npx cuttlely start` 預設會開啟）。它不能用來設定服務，也不會指定執行個體操作員。[登入](../docs/how-to/sign-in.md) · [快速上手（Your first 10 minutes）](../README.md#your-first-10-minutes)。
 
