@@ -29,7 +29,7 @@ import {
 const BULK_BODY_KEYS = new Set(['mode', 'nodes'])
 const BULK_NODE_KEYS = new Set(['nodeId', 'credential', 'inputs'])
 const MAX_PINS_PER_REQUEST = 2000
-const MAX_BODY_BYTES = 2 * 1024 * 1024
+const MAX_BODY_BYTES = 25 * 1024 * 1024
 const PER_QUERY_TIMEOUT_CAP_MS = 20_000
 const JOB_WALL_CLOCK_CAP_MS = 30 * 60 * 1000
 const JOB_RETENTION_MS = 30 * 60 * 1000
@@ -349,7 +349,7 @@ function parseBulkBody(
     }
     const byteSize = Buffer.byteLength(JSON.stringify(body), 'utf8')
     if (byteSize > MAX_BODY_BYTES) {
-        throw new PinnedRequestError(413, 'Request is too large. Test at most 2,000 pinned queries at a time.')
+        throw new PinnedRequestError(413, 'Request is too large. The bulk pinned-query request must be at most 25 MB.')
     }
     assertExactKeys(body, BULK_BODY_KEYS, CALLER_URL_MESSAGE)
     const raw = body as { mode?: unknown; nodes?: unknown }

@@ -62,7 +62,8 @@ function makeNode(id: string, pins: any[], extraInputs: Record<string, unknown> 
 
 function buildApp(user: any) {
     const app = express()
-    app.use(express.json())
+    // Match the production default JSON parser (50mb) so bulk size-guard tests reach parseBulkBody.
+    app.use(express.json({ limit: '50mb' }))
     app.use((req, _res, next) => {
         if (user) (req as any).user = user
         ;(req as any).cuttlelyIdentity = Boolean(user)
@@ -570,4 +571,98 @@ ${result.stderr}`)
         expect(out.timeoutError).toMatch(/timed out/i)
         expect(out.timeoutMs).toBeLessThan(5000)
     }, 70000)
+
+    it('accepts a bulk test payload over 2 MiB with about 205 pins across 21 specialists', async () => {
+        const TWO_MIB = 2 * 1024 * 1024
+        const TWENTY_FIVE_MIB = 25 * 1024 * 1024
+        const specialistCount = 21
+        const pinCount = 205
+        const pinsPerNode = Array.from({ length: specialistCount }, (_, i) =>
+            i < pinCount % specialistCount ? Math.ceil(pinCount / specialistCount) : Math.floor(pinCount / specialistCount)
+        )
+        // 205 / 21 = 9 remainder 16, so the first 16 nodes get 10 pins and the rest get 9.
+        expect(pinsPerNode.reduce((sum, n) => sum + n, 0)).toBe(pinCount)
+
+        const pad = 'x'.repeat(12000)
+        flowNodesData = pinsPerNode.map((count, nodeIndex) =>
+            makeNode(
+                `pg-${nodeIndex + 1}`,
+                Array.from({ length: count }, (_, pinIndex) =>
+                    makePin({
+                        id: `p-${nodeIndex + 1}-${pinIndex + 1}`,
+                        name: `pq_s${nodeIndex + 1}_${pinIndex + 1}`,
+                        purpose: `Synthetic specialist ${nodeIndex + 1} pin ${pinIndex + 1}`,
+                        sql: `SELECT ${pinIndex + 1} AS val FROM orders LIMIT 10 -- ${pad}`
+                    })
+                )
+            )
+        )
+        const nodesPayload = flowNodesData.map((n) => ({
+            nodeId: n.id,
+            credential: n.data.credential,
+            inputs: n.data.inputs
+        }))
+        const body = { mode: 'untested', nodes: nodesPayload }
+        const byteSize = Buffer.byteLength(JSON.stringify(body), 'utf8')
+        expect(byteSize).toBeGreaterThan(TWO_MIB)
+        expect(byteSize).toBeLessThan(TWENTY_FIVE_MIB)
+        expect(pinCount).toBeLessThan(2000)
+
+        const startRes = await request(buildApp(signedInUser())).post(`/api/v1/pinned-queries/${FLOW}/test-all`).send(body)
+        expect(startRes.status).toBe(200)
+        expect(startRes.body.jobId).toBeTruthy()
+        expect(startRes.body.message || '').not.toMatch(/2,000 pinned queries/i)
+        _clearBulkJobsForTest()
+    }, 30000)
+
+    it('rejects a bulk test payload over 25 MB with a size-limit error, not the query-count error', async () => {
+        const TWENTY_FIVE_MIB = 25 * 1024 * 1024
+        flowNodesData = [makeNode('pg-1', [makePin({ id: 'p-oversize', name: 'pq_oversize', purpose: 'Oversize payload' })])]
+        const body = {
+            mode: 'untested',
+            nodes: [
+                {
+                    nodeId: 'pg-1',
+                    credential: 'cred-1',
+                    inputs: {
+                        ...flowNodesData[0].data.inputs,
+                        analystRelations: 'x'.repeat(TWENTY_FIVE_MIB + 1024)
+                    }
+                }
+            ]
+        }
+        const byteSize = Buffer.byteLength(JSON.stringify(body), 'utf8')
+        expect(byteSize).toBeGreaterThan(TWENTY_FIVE_MIB)
+        expect(body.nodes).toHaveLength(1)
+
+        const res = await request(buildApp(signedInUser())).post(`/api/v1/pinned-queries/${FLOW}/test-all`).send(body)
+        expect(res.status).toBe(413)
+        expect(res.body.message).toMatch(/too large/i)
+        expect(res.body.message).toMatch(/25 MB/i)
+        expect(res.body.message).not.toMatch(/2,000/)
+        expect(res.body.message).not.toMatch(/pinned queries at a time/i)
+    }, 30000)
+
+    it('still rejects more than 2,000 pinned queries with the count-limit error', async () => {
+        const pins = Array.from({ length: 2001 }, (_, i) =>
+            makePin({
+                id: `count-${i + 1}`,
+                name: `pq_count_${i + 1}`,
+                purpose: `Count pin ${i + 1}`,
+                sql: `SELECT ${i + 1} AS val LIMIT 1`
+            })
+        )
+        flowNodesData = [makeNode('pg-1', pins)]
+        const body = {
+            mode: 'all',
+            nodes: [{ nodeId: 'pg-1', credential: 'cred-1', inputs: flowNodesData[0].data.inputs }]
+        }
+        expect(Buffer.byteLength(JSON.stringify(body), 'utf8')).toBeLessThan(25 * 1024 * 1024)
+
+        const res = await request(buildApp(signedInUser())).post(`/api/v1/pinned-queries/${FLOW}/test-all`).send(body)
+        expect(res.status).toBe(422)
+        expect(res.body.message).toMatch(/Too many pinned queries in one run \(maximum 2000\)/)
+        expect(res.body.message).not.toMatch(/too large/i)
+        expect(res.body.message).not.toMatch(/25 MB/i)
+    }, 30000)
 })
