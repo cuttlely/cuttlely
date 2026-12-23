@@ -4,7 +4,7 @@ const crypto = require('node:crypto')
 
 const MULTIPLE_CODE = 'QL_MULTIPLE_POSTGRES_CONNECTIONS'
 const MULTIPLE_MESSAGE =
-    'Query Lab Beta supports one PostgreSQL analyst connection per specialist. Use separate specialists for separate databases.'
+    'Query Lab supports one PostgreSQL analyst connection per specialist. Use separate specialists for separate databases.'
 const PINS_CODE = 'SHARED_NODE_HAS_PINS'
 const PINS_MESSAGE = 'Split by scope is unavailable while the shared PostgreSQL node has saved queries. Review those queries first.'
 

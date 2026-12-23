@@ -289,7 +289,7 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
         container.remove()
     })
 
-    test('QueryLabModeSwitch renders nothing when visible=false and shows Beta tab when visible=true', () => {
+    test('QueryLabModeSwitch renders nothing when visible=false and shows the Query Lab tab when visible=true', () => {
         act(() => {
             root.render(createElement(ThemeProvider, { theme }, createElement(QueryLabModeSwitch, { visible: false, mode: 'canvas' })))
         })
@@ -303,7 +303,7 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
         })
         const qlTab = container.querySelector('[data-testid="mode-tab-query-lab"]')
         expect(qlTab).not.toBeNull()
-        expect(qlTab.textContent).toContain('Beta')
+        expect(qlTab.textContent).toBe('Query Lab')
         act(() => {
             qlTab.click()
         })
@@ -339,7 +339,7 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
         })
         await flush()
 
-        expect(container.querySelector('[data-testid="ql-workbench-beta-badge"]').textContent).toBe('Beta')
+        expect(container.textContent).not.toContain('Beta')
         expect(container.textContent).toContain('ZZ-TEST-summary-metrics')
         expect(container.textContent).toContain('"analytics"."mv_monthly_summary"')
         expect(container.textContent).toContain('Materialized View')

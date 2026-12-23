@@ -371,7 +371,6 @@ const ContractEditor = forwardRef(function ContractEditor(
                     <Typography variant='subtitle1' sx={{ fontWeight: 700 }}>
                         Semantic contract
                     </Typography>
-                    <Chip size='small' label='Beta' variant='outlined' />
                     {contract?.draftProposed && (
                         <Chip size='small' color='warning' label='Unapproved proposal' data-testid='ql-contract-proposed' />
                     )}

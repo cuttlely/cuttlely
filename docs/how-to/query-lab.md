@@ -1,12 +1,12 @@
-# Query Lab (Beta)
+# Query Lab
 
-Query Lab (Beta) is an opt-in mode inside Harness Studio, beside **Canvas**. It helps harness builders inspect a live PostgreSQL catalog, choose tables, partitioned tables, views, and materialized views for each specialist, and request bounded model suggestions before applying changes to the harness graph.
+Query Lab is an opt-in mode inside Harness Studio, beside **Canvas**. It helps harness builders inspect a live PostgreSQL catalog, choose tables, partitioned tables, views, and materialized views for each specialist, and request bounded model suggestions before applying changes to the harness graph.
 
 ## Video tutorials and usage guides
 
-All walkthrough videos below use a fictional sample-shop PostgreSQL database (`customers`, `products`, `orders`, `order_items`, partitioned `order_events`, `v_order_summary`, and `mv_daily_revenue`).
+The videos were recorded on 2.6. In 2.7 the same controls appear without the Beta badge. All walkthrough videos below use a fictional sample-shop PostgreSQL database (`customers`, `products`, `orders`, `order_items`, partitioned `order_events`, `v_order_summary`, and `mv_daily_revenue`).
 
--   **Enable Beta and inspect a live catalog (53 s):** [Jump to the embedded walkthrough](#configuring-query-lab-beta).
+-   **Enable Query Lab and inspect a live catalog (53 s):** [Jump to the embedded walkthrough](#configuring-query-lab).
 -   **Map relations and split specialist scopes (47 s):** [Jump to the embedded walkthrough](#mapping-relations-per-specialist).
 -   **Bounded suggestions and scoped Q&A (48 s):** [Jump to the embedded walkthrough](#requesting-bounded-model-suggestions).
 -   **Turn published scopes into Dashflows (36 s):** [Jump to the embedded walkthrough](#using-mapped-scopes-with-pinned-queries-and-dashflows).
@@ -15,37 +15,39 @@ All walkthrough videos below use a fictional sample-shop PostgreSQL database (`c
 
 Query Lab is off by default for every harness and requires both:
 
-1. **Enable Query Lab (Beta)** turned on in **Settings → Configuration** (dialog title **Harness Configuration**) under **Advanced → Query Lab** (heading **Query Lab** with a separate **Beta** chip), and
+1. **Enable Query Lab** turned on in **Settings → Configuration** (dialog title **Harness Configuration**) under **Advanced → Query Lab**, and
 2. A complete saved assistant model configuration (installed Chat Model provider, model name, compatible workspace credential, and temperature between `0` and `2`).
 
 Until both conditions are met, the **Canvas | Query Lab** switch does not appear, no catalog requests run, and existing harnesses keep their manual `analystRelations`, pinned queries, and runtime behavior unchanged.
 
-## Configuring Query Lab (Beta)
+<a id="configuring-query-lab-beta"></a>
+
+## Configuring Query Lab
 
 <figure class="cl-doc-video">
-  <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/query-lab/beta-and-catalog.webp?v=e9e563af" aria-label="Query Lab: Beta &amp; Catalog walkthrough">
+  <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/query-lab/beta-and-catalog.webp?v=e9e563af" aria-label="Query Lab setup and catalog walkthrough">
     <source src="/media/query-lab/beta-and-catalog.mp4?v=a875d491" type="video/mp4" />
     <track kind="captions" src="/media/query-lab/beta-and-catalog.vtt?v=fa02a758" srclang="en" label="English" />
   </video>
-  <figcaption>Query Lab: Beta &amp; Catalog walkthrough (53 s, sample data) · <a href="https://cuttlely.com/media/query-lab/beta-and-catalog.mp4?v=a875d491">Open video</a> · <a href="https://cuttlely.com/media/query-lab/beta-and-catalog.vtt?v=fa02a758">English captions</a></figcaption>
+  <figcaption>Query Lab setup and catalog walkthrough (53 s, sample data) · <a href="https://cuttlely.com/media/query-lab/beta-and-catalog.mp4?v=a875d491">Open video</a> · <a href="https://cuttlely.com/media/query-lab/beta-and-catalog.vtt?v=fa02a758">English captions</a></figcaption>
 </figure>
 
 1. Save your harness so it has an identifier.
 2. Open **Settings → Configuration** to open **Harness Configuration**, then choose **Advanced → Query Lab**.
-3. Turn on **Enable Query Lab (Beta)**.
+3. Turn on **Enable Query Lab**.
 4. Select an installed Chat Model provider, enter the model name, pick a compatible saved workspace credential (or select **Create credential**), and set temperature (default `0`).
 5. Optionally select **Test model**, then select **Save and enable**.
 6. Close **Harness Configuration** with the **X** in the dialog title, **Escape**, or clicking outside the dialog.
 
-### Turning Beta off and back on
+### Turning Query Lab off and back on
 
-Turning **Enable Query Lab (Beta)** off hides the workbench immediately while keeping your saved model configuration and specialist relation scopes intact. Turning **Enable Query Lab (Beta)** back on and then selecting **Save and enable** restores the **Canvas | Query Lab** switch without remapping your specialists. Selecting **Clear saved model settings** removes the Query Lab configuration block from the harness without deleting shared credentials or altering saved relation scopes.
+Turning **Enable Query Lab** off hides the workbench immediately while keeping your saved model configuration and specialist relation scopes intact. Turning **Enable Query Lab** back on and then selecting **Save and enable** restores the **Canvas | Query Lab** switch without remapping your specialists. Selecting **Clear saved model settings** removes the Query Lab configuration block from the harness without deleting shared credentials or altering saved relation scopes.
 
 ## Semantic contracts (optional)
 
 A semantic contract is a small, versioned document for one harness. It records business terms, approved metrics with grain, allowed joins with keys, an owner, and the specialists permitted to use each item. `analystRules` is not the contract.
 
-Contracts stay off unless **Query Lab (Beta)** is enabled **and** you turn on **Enable semantic contracts** in the Query Lab workbench. An absent setting behaves as off. Existing harnesses have no active contract. Turning Query Lab off or clearing its saved model settings switches contract activation off; stored drafts remain, and you must opt in again to use them.
+Contracts stay off unless **Query Lab** is enabled **and** you turn on **Enable semantic contracts** in the Query Lab workbench. An absent setting behaves as off. Existing harnesses have no active contract. Turning Query Lab off or clearing its saved model settings switches contract activation off; stored drafts remain, and you must opt in again to use them.
 
 1. Open **Query Lab** and turn on **Enable semantic contracts**.
 2. Edit the draft: terms, metrics (expression, filters, grain, unit, null policy) and joins (keys, types, cardinality). Every item needs an explicit specialist ID list. Wildcards and display names are not accepted.
@@ -60,7 +62,7 @@ The owner maintains definitions and item access. Changing the owner requires a n
 
 Switch to **Query Lab** in the Harness Studio header:
 
--   **Connections and specialists rail:** lists the harness's `PostgreSQL (MCP)` nodes and `Harness Specialist` nodes (for example, `sales-summary` and `customer-ops`). Use **Refresh** to reload catalog metadata from the database. Query Lab Beta supports one managed PostgreSQL analyst connection per specialist. If a specialist is wired to multiple PostgreSQL nodes, Query Lab shows a `QL_MULTIPLE_POSTGRES_CONNECTIONS` blocker until the extra connection is moved to a separate specialist.
+-   **Connections and specialists rail:** lists the harness's `PostgreSQL (MCP)` nodes and `Harness Specialist` nodes (for example, `sales-summary` and `customer-ops`). Use **Refresh** to reload catalog metadata from the database. Query Lab supports one managed PostgreSQL analyst connection per specialist. If a specialist is wired to multiple PostgreSQL nodes, Query Lab shows a `QL_MULTIPLE_POSTGRES_CONNECTIONS` blocker until the extra connection is moved to a separate specialist.
 -   **Relation browser:** filter by schema, keyword search (matching schema, relation name, or comment), and kind chips (**Table**, **Materialized View**, **View**), or toggle **Selected only**. Partitioned tables (such as `public.order_events`) are supported and appear under **Table**.
 -   **Read-only column inspector:** selecting any row opens the inspector showing column names, types, nullability, comments, primary/unique/foreign keys, and approximate row estimates (`pg_class.reltuples`). Query Lab reads catalog metadata only and never runs row sampling, `COUNT(*)`, materialized-view refreshes, or user SQL.
 
@@ -147,13 +149,13 @@ Verified exit and cancel paths:
 
 ## Troubleshooting
 
-| Code / Condition                          | Cause                                                                                                                     | How to resolve                                                                                                                          |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `QL_MULTIPLE_POSTGRES_CONNECTIONS`        | A specialist is attached to more than one `PostgreSQL (MCP)` node.                                                        | Move the extra PostgreSQL connection to a separate specialist. Query Lab Beta manages one PostgreSQL analyst connection per specialist. |
-| `409 SHARED_NODE_HAS_PINS`                | Two specialists share a `PostgreSQL (MCP)` node that already has saved pinned queries, so automatic splitting is blocked. | Separate the PostgreSQL connections on the canvas or migrate/remove the shared pinned queries first, then re-run **Preview sync**.      |
-| `QL_CATALOG_STALE`                        | The cached catalog snapshot expired or the database schema changed since the last fetch.                                  | Select **Refresh** in the Connections rail to reload catalog metadata, then retry your action or suggestion.                            |
-| `QL_CREDENTIAL_CHANGED`                   | The PostgreSQL or model workspace credential was updated or rejected after scopes were last reviewed.                     | Review the credential in **Harness Configuration** or on the `PostgreSQL (MCP)` node, refresh the catalog, and re-apply the scope.      |
-| `QL_READ_ONLY_REQUIRED`                   | The PostgreSQL connection failed read-only enforcement checks.                                                            | Connect using a read-only PostgreSQL role with `SELECT` privileges only.                                                                |
-| `QL_CATALOG_TOO_LARGE`                    | The target database exposes more relations than the catalog inspection cap.                                               | Restrict the PostgreSQL role's schema grants to the reporting schemas needed by the harness.                                            |
-| `QL_MODEL_UNAVAILABLE` / `QL_RATE_LIMIT`  | The configured suggestion model provider returned an error or rate-limited the request.                                   | Wait for the cooldown if rate-limited, verify the model and credential with **Test model**, and retry.                                  |
-| `"The result may be capped."` (Dashflows) | A pinned SQL dataset returned as many rows as its `LIMIT`.                                                                | Increase the query's `LIMIT` above the returned row count or aggregate rows before returning them.                                      |
+| Code / Condition                          | Cause                                                                                                                     | How to resolve                                                                                                                     |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `QL_MULTIPLE_POSTGRES_CONNECTIONS`        | A specialist is attached to more than one `PostgreSQL (MCP)` node.                                                        | Move the extra PostgreSQL connection to a separate specialist. Query Lab manages one PostgreSQL analyst connection per specialist. |
+| `409 SHARED_NODE_HAS_PINS`                | Two specialists share a `PostgreSQL (MCP)` node that already has saved pinned queries, so automatic splitting is blocked. | Separate the PostgreSQL connections on the canvas or migrate/remove the shared pinned queries first, then re-run **Preview sync**. |
+| `QL_CATALOG_STALE`                        | The cached catalog snapshot expired or the database schema changed since the last fetch.                                  | Select **Refresh** in the Connections rail to reload catalog metadata, then retry your action or suggestion.                       |
+| `QL_CREDENTIAL_CHANGED`                   | The PostgreSQL or model workspace credential was updated or rejected after scopes were last reviewed.                     | Review the credential in **Harness Configuration** or on the `PostgreSQL (MCP)` node, refresh the catalog, and re-apply the scope. |
+| `QL_READ_ONLY_REQUIRED`                   | The PostgreSQL connection failed read-only enforcement checks.                                                            | Connect using a read-only PostgreSQL role with `SELECT` privileges only.                                                           |
+| `QL_CATALOG_TOO_LARGE`                    | The target database exposes more relations than the catalog inspection cap.                                               | Restrict the PostgreSQL role's schema grants to the reporting schemas needed by the harness.                                       |
+| `QL_MODEL_UNAVAILABLE` / `QL_RATE_LIMIT`  | The configured suggestion model provider returned an error or rate-limited the request.                                   | Wait for the cooldown if rate-limited, verify the model and credential with **Test model**, and retry.                             |
+| `"The result may be capped."` (Dashflows) | A pinned SQL dataset returned as many rows as its `LIMIT`.                                                                | Increase the query's `LIMIT` above the returned row count or aggregate rows before returning them.                                 |

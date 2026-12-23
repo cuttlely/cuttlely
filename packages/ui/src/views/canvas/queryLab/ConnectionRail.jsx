@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types'
 import { Alert, Box, Button, Chip, Divider, List, ListItemButton, ListItemText, Stack, Typography } from '@mui/material'
-import { ONE_CONNECTION_BETA_NOTICE } from './model'
+import { ONE_CONNECTION_NOTICE } from './model'
 
 const STATUS_META = {
     manual: { label: 'Manual', color: 'default' },
@@ -137,7 +137,7 @@ const ConnectionRail = ({
                         sx={{ display: 'block', mt: 0.5 }}
                         data-testid='ql-one-connection-note'
                     >
-                        {ONE_CONNECTION_BETA_NOTICE}
+                        {ONE_CONNECTION_NOTICE}
                     </Typography>
                 )}
             </Box>
@@ -210,7 +210,7 @@ const ConnectionRail = ({
 
                 {activeSpecialist?.status === 'multiple-connections' && (
                     <Alert severity='error' variant='outlined' sx={{ mt: 1 }} data-testid='ql-multiple-connections-alert'>
-                        <strong>QL_MULTIPLE_POSTGRES_CONNECTIONS:</strong> {ONE_CONNECTION_BETA_NOTICE}
+                        <strong>QL_MULTIPLE_POSTGRES_CONNECTIONS:</strong> {ONE_CONNECTION_NOTICE}
                     </Alert>
                 )}
             </Box>

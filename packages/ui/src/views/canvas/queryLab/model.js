@@ -1,11 +1,10 @@
-// Pure frontend model, gating, scope-plan preview, and fingerprint-safe helpers for Query Lab (Beta).
+// Pure frontend model, gating, scope-plan preview, and fingerprint-safe helpers for Query Lab.
 // No React, DOM, network, or secret dependencies.
 
-export const QUERY_LAB_BETA_LABEL = 'Beta'
 export const MAX_QUESTION_CHARS = 2000
 export const MAX_DESCRIPTION_CHARS = 500
-export const ONE_CONNECTION_BETA_NOTICE =
-    'Query Lab Beta supports one PostgreSQL analyst connection per specialist. Use separate specialists for separate databases.'
+export const ONE_CONNECTION_NOTICE =
+    'Query Lab supports one PostgreSQL analyst connection per specialist. Use separate specialists for separate databases.'
 
 export const RELATION_KIND_LABELS = Object.freeze({
     table: 'Table',
@@ -352,7 +351,7 @@ export function buildLocalScopePlan(nodes = [], edges = [], draftBindingsBySpeci
                 code: 'QL_MULTIPLE_POSTGRES_CONNECTIONS',
                 status: 422,
                 nodeId: sp.id,
-                message: ONE_CONNECTION_BETA_NOTICE
+                message: ONE_CONNECTION_NOTICE
             })
             continue
         }

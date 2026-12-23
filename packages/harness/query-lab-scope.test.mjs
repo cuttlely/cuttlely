@@ -244,7 +244,7 @@ test('the harness compile gate reports the same connection-cardinality code', as
     })
 })
 
-test('serialized JSON-string modules and mcpServers count toward the Beta single-connection limit', () => {
+test('serialized JSON-string modules and mcpServers count toward the single-connection limit', () => {
     for (const field of ['modules', 'mcpServers']) {
         const managed = specialist('ZZ-TEST-summary-metrics', 'pg-1', [{ name: 'public.metrics' }], {
             inputs: { [field]: JSON.stringify([{ nodeName: 'postgreSQLMCP', inputs: { mcpActions: ['query'] } }]) }

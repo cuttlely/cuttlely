@@ -10,7 +10,7 @@ import SuggestionAssistant from './SuggestionAssistant'
 import SyncPreview from './SyncPreview'
 import ContractEditor from './ContractEditor'
 import useQueryLab from './useQueryLab'
-import { QUERY_LAB_BETA_LABEL, applyLocalScopePlan } from './model'
+import { applyLocalScopePlan } from './model'
 
 const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
     {
@@ -165,14 +165,6 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                         <Typography variant='h6' sx={{ fontWeight: 700, fontSize: '1rem' }}>
                             Query Lab
                         </Typography>
-                        <Chip
-                            label={QUERY_LAB_BETA_LABEL}
-                            size='small'
-                            variant='outlined'
-                            color='primary'
-                            data-testid='ql-workbench-beta-badge'
-                            sx={{ height: 20, fontWeight: 700 }}
-                        />
                         {chatflow?.name && (
                             <Typography variant='body2' color='text.secondary'>
                                 {chatflow.name}

@@ -1,6 +1,5 @@
 import PropTypes from 'prop-types'
-import { Box, Chip, ToggleButton, ToggleButtonGroup } from '@mui/material'
-import { QUERY_LAB_BETA_LABEL } from './model'
+import { Box, ToggleButton, ToggleButtonGroup } from '@mui/material'
 
 const QueryLabModeSwitch = ({ visible, mode, onChange, disabled = false }) => {
     if (!visible) return null
@@ -33,15 +32,8 @@ const QueryLabModeSwitch = ({ visible, mode, onChange, disabled = false }) => {
                 <ToggleButton value='canvas' aria-label='Canvas mode' data-testid='mode-tab-canvas'>
                     Canvas
                 </ToggleButton>
-                <ToggleButton value='queryLab' aria-label='Query Lab Beta mode' data-testid='mode-tab-query-lab'>
+                <ToggleButton value='queryLab' aria-label='Query Lab mode' data-testid='mode-tab-query-lab'>
                     <span>Query Lab</span>
-                    <Chip
-                        label={QUERY_LAB_BETA_LABEL}
-                        size='small'
-                        variant='outlined'
-                        color='primary'
-                        sx={{ ml: 0.75, height: 18, fontSize: '0.68rem', fontWeight: 700, pointerEvents: 'none' }}
-                    />
                 </ToggleButton>
             </ToggleButtonGroup>
         </Box>

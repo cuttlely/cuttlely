@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types'
 import { useEffect, useMemo, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { Alert, Autocomplete, Box, Button, Chip, CircularProgress, MenuItem, Stack, Switch, TextField, Typography } from '@mui/material'
+import { Alert, Autocomplete, Box, Button, CircularProgress, MenuItem, Stack, Switch, TextField, Typography } from '@mui/material'
 import queryLabApi from '@/api/queryLab'
 import nodesApi from '@/api/nodes'
 import CredentialInputHandler from '@/views/canvas/CredentialInputHandler'
@@ -191,17 +191,16 @@ export default function QueryLabSettings({ dialogProps }) {
         <Stack gap={2} sx={{ maxWidth: 680 }}>
             <Stack direction='row' gap={1} alignItems='center'>
                 <Typography variant='h4'>Query Lab</Typography>
-                <Chip label='Beta' size='small' color='primary' variant='outlined' />
             </Stack>
             <Stack direction='row' gap={1.5} alignItems='center'>
                 <Switch
                     disabled={Boolean(pending || busy)}
                     checked={enabled}
                     onChange={toggle}
-                    inputProps={{ 'aria-label': 'Enable Query Lab Beta' }}
+                    inputProps={{ 'aria-label': 'Enable Query Lab' }}
                 />
                 <Box>
-                    <Typography variant='subtitle2'>Enable Query Lab (Beta)</Typography>
+                    <Typography variant='subtitle2'>Enable Query Lab</Typography>
                     <Typography variant='body2' color='text.secondary'>
                         Choose relations for each specialist with live schema inspection and optional model-assisted suggestions.
                     </Typography>

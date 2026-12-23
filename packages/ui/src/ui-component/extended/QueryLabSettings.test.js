@@ -84,7 +84,7 @@ describe('QueryLabSettings Advanced panel', () => {
         container.remove()
     })
 
-    it('renders Beta badge, disables save for unsaved harness, and enforces fixed temperature for reasoning models', async () => {
+    it('omits preview labels, disables save for unsaved harness, and enforces fixed temperature for reasoning models', async () => {
         mockState = {
             canvas: {
                 chatflow: { id: '', type: 'HARNESS', chatbotConfig: '{}' }
@@ -96,9 +96,9 @@ describe('QueryLabSettings Advanced panel', () => {
         await flush()
 
         expect(container.textContent).toContain('Query Lab')
-        expect(container.textContent).toContain('Beta')
+        expect(container.textContent).not.toContain('Beta')
 
-        const toggle = container.querySelector('input[aria-label="Enable Query Lab Beta"]')
+        const toggle = container.querySelector('input[aria-label="Enable Query Lab"]')
         expect(toggle).not.toBeNull()
         act(() => {
             toggle.click()
@@ -126,7 +126,7 @@ describe('QueryLabSettings Advanced panel', () => {
                 createElement(ThemeProvider, { theme }, createElement(QueryLabSettings, { dialogProps: { queryLabPendingEdits: true } }))
             )
         })
-        const toggle = container.querySelector('input[aria-label="Enable Query Lab Beta"]')
+        const toggle = container.querySelector('input[aria-label="Enable Query Lab"]')
         await act(async () => {
             toggle.click()
         })
@@ -181,7 +181,7 @@ describe('QueryLabSettings Advanced panel', () => {
         expect(container.textContent).toContain('Model test passed.')
 
         // Toggle off -> immediate disable saveAction
-        const toggle = container.querySelector('input[aria-label="Enable Query Lab Beta"]')
+        const toggle = container.querySelector('input[aria-label="Enable Query Lab"]')
         act(() => {
             toggle.click()
         })

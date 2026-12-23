@@ -34,7 +34,7 @@ const SyncPreview = ({
             ? {
                   code: 'QL_MULTIPLE_POSTGRES_CONNECTIONS',
                   message:
-                      'Query Lab Beta supports one PostgreSQL analyst connection per specialist. Use separate specialists for separate databases.'
+                      'Query Lab supports one PostgreSQL analyst connection per specialist. Use separate specialists for separate databases.'
               }
             : null)
     const otherBlockers = blockers.filter((b) => b.code !== 'SHARED_NODE_HAS_PINS' && b.code !== 'QL_MULTIPLE_POSTGRES_CONNECTIONS')

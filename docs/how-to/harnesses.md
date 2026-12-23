@@ -499,4 +499,4 @@ From any harness canvas, open **Settings → Test pinned queries** or **Settings
 
 ## Related
 
--   [Query Lab (Beta)](./query-lab.md) — opt-in Harness Studio workbench for mapping PostgreSQL tables, views, and materialized views to specialists. Optional [semantic contracts](./query-lab.md#semantic-contracts-optional) stay off until Query Lab is enabled and the harness opts in. A person approves each revision; `analystRules` remains a separate specialist instruction field.
+-   [Query Lab](./query-lab.md) — opt-in Harness Studio workbench for mapping PostgreSQL tables, views, and materialized views to specialists. Optional [semantic contracts](./query-lab.md#semantic-contracts-optional) stay off until Query Lab is enabled and the harness opts in. A person approves each revision; `analystRules` remains a separate specialist instruction field.

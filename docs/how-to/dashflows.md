@@ -391,4 +391,4 @@ For manual design, choose **Scatter plot** and bind two numeric axes, or **Pipel
 
 ## Related
 
--   [Query Lab (Beta)](./query-lab.md) — map per-specialist PostgreSQL tables, views, and materialized views in Harness Studio before testing and publishing sources for Dashflows.
+-   [Query Lab](./query-lab.md) — map per-specialist PostgreSQL tables, views, and materialized views in Harness Studio before testing and publishing sources for Dashflows.
