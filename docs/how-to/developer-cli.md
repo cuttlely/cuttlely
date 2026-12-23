@@ -60,6 +60,8 @@ Use `project add` for new nodes and `project connect` for existing ones. A Studi
 
 To reuse a Dashflow’s layout without source bindings, run `cuttlely project layout examples/dashflow.json --out layout.json` and choose **Import layout** in Studio. For a bound design or complete definition, open **Edit dashboard JSON** in Studio, load the file and select **Check JSON**. Review the result before **Apply to draft**. Saving and publishing are separate actions.
 
+Studio chatflow, agent, harness and pipeline canvases also have **Edit JSON** in the header. That popup edits the live canvas document. **Apply to canvas** updates the cards and marks the canvas unsaved. It does not save, publish or replace a CLI project file. Persist with the canvas Save button. See [Edit canvas JSON](./edit-canvas-json.md). Dashflow **Edit dashboard JSON** stays the dashboard JSON action.
+
 ### Start from an existing Chatflow or Harness
 
 `project pull` is read-only. Set `FLOW_ID` to the saved canvas UUID and `CUTTLELY_URL` to the HTTPS origin. Supply `CUTTLELY_API_KEY` through a secret manager. Use a scoped key with `api:read`, `chatflows:view` and a grant on the exact canvas in that workspace. The server must enforce scoped keys. Add `--draft` for an existing draft. Without it the command reads Live.

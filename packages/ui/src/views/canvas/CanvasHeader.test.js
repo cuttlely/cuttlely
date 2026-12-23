@@ -1,6 +1,7 @@
 /**
  * @jest-environment <rootDir>/src/__mocks__/jsdomCanvasEnvironment.js
  */
+/* eslint-disable react/prop-types */
 jest.mock('@/store/constant', () => ({ uiBaseURL: 'http://localhost', baseURL: 'http://localhost' }))
 jest.mock('@/hooks/useApi', () => () => ({ data: null, error: null, loading: false, request: jest.fn() }))
 jest.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ hasPermission: () => true }) }))
@@ -54,6 +55,17 @@ jest.mock('@/views/vectorstore/UpsertHistoryDialog', () => () => null)
 jest.mock('@/ui-component/dialog/ChatflowConfigurationDialog', () => () => null)
 jest.mock('@/views/canvas/VersionHistoryDrawer', () => () => null)
 jest.mock('@/views/canvas/PublishDialog', () => () => null)
+jest.mock('@/ui-component/editor/CodeEditor', () => {
+    const { createElement } = require('react')
+    return {
+        CodeEditor: ({ value, onValueChange }) =>
+            createElement('textarea', {
+                'data-testid': 'edit-json-text',
+                value,
+                onChange: (event) => onValueChange(event.target.value)
+            })
+    }
+})
 
 import { createElement } from 'react'
 import { act } from 'react-dom/test-utils'
@@ -277,5 +289,88 @@ describe('Canvas header import', () => {
         await act(async () => apply.dispatchEvent(new MouseEvent('click', { bubbles: true })))
         expect(onApplyCanvas).toHaveBeenCalledWith('{"nodes":[{"id":"imported"}],"edges":[]}')
         act(() => root.unmount())
+    })
+})
+
+describe('Canvas header Edit JSON', () => {
+    afterEach(() => {
+        document.body.innerHTML = ''
+    })
+
+    const live = JSON.stringify({
+        nodes: [
+            {
+                id: 'src',
+                type: 'customNode',
+                position: { x: 12, y: 24 },
+                data: { id: 'src', name: 'csvFile', label: 'Live card', inputs: { paths: 'unsaved.csv' } }
+            }
+        ],
+        edges: [],
+        viewport: { x: 0, y: 0, zoom: 1 }
+    })
+
+    const open = async (type, extra = {}) => {
+        const onApplyEditedCanvas = jest.fn()
+        const getEditableCanvasJson = jest.fn(() => live)
+        const container = document.createElement('div')
+        document.body.appendChild(container)
+        const root = createRoot(container)
+        await act(async () => {
+            root.render(
+                createElement(
+                    ThemeProvider,
+                    { theme },
+                    createElement(CanvasHeader, {
+                        chatflow: { id: 'flow-1', name: 'ZZ-TEST canvas', type, flowData: graph('Saved', 'saved.csv') },
+                        isAgentCanvas: type === 'AGENTFLOW',
+                        isAgentflowV2: type === 'AGENTFLOW',
+                        isHarnessCanvas: type === 'HARNESS',
+                        isEtlCanvas: type === 'ETL',
+                        handleSaveFlow: jest.fn(),
+                        handleDeleteFlow: () => {},
+                        handleLoadFlow: () => {},
+                        getEditableCanvasJson,
+                        onApplyEditedCanvas,
+                        canvasRevision: 3,
+                        ...extra
+                    })
+                )
+            )
+        })
+        return { root, onApplyEditedCanvas, getEditableCanvasJson }
+    }
+
+    test.each(['CHATFLOW', 'AGENTFLOW', 'HARNESS', 'ETL'])('a %s editor shows Edit JSON and opens the live canvas', async (type) => {
+        const view = await open(type)
+        const button = document.body.querySelector('[data-testid="edit-canvas-json-button"]')
+        expect(button).toBeTruthy()
+        await act(async () => button.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+        expect(view.getEditableCanvasJson).toHaveBeenCalled()
+        expect(document.body.querySelector('[data-testid="edit-canvas-json-dialog"]')).toBeTruthy()
+        expect(document.body.querySelector('[data-testid="edit-json-text"]').value).toBe(live)
+        act(() => view.root.unmount())
+    })
+
+    test('Apply to canvas uses the local edited-canvas callback and does not save', async () => {
+        const handleSaveFlow = jest.fn()
+        const view = await open('CHATFLOW', { handleSaveFlow })
+        await act(async () =>
+            document.body.querySelector('[data-testid="edit-canvas-json-button"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))
+        )
+        const field = document.body.querySelector('[data-testid="edit-json-text"]')
+        const next = live.replace('Live card', 'Edited card')
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set
+        await act(async () => {
+            setter.call(field, next)
+            field.dispatchEvent(new Event('input', { bubbles: true }))
+            field.dispatchEvent(new Event('change', { bubbles: true }))
+        })
+        await act(async () =>
+            document.body.querySelector('[data-testid="edit-canvas-json-apply"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))
+        )
+        expect(view.onApplyEditedCanvas).toHaveBeenCalled()
+        expect(handleSaveFlow).not.toHaveBeenCalled()
+        act(() => view.root.unmount())
     })
 })

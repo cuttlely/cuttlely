@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+-   **Edit JSON** on editable chatflow, agent, harness and ETL canvases opens the current canvas JSON in a popup. Apply updates the local canvas and marks it unsaved. The normal canvas Save still persists. Invalid JSON stays in the editor with the errors. Marketplace previews stay read-only.
+
 ### Fixed
 
 -   Bulk **Test pinned queries** accepts a harness with a few hundred pins, including about 205 pins across 21 specialists. A request over the 25 MB size limit is refused as too large, and a run over 2,000 pins still reports the query-count limit.

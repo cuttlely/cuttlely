@@ -152,6 +152,10 @@ Tidy layout rearranges the canvas; Save to keep it. It moves cards only. Connect
 
 To go back, select **Undo** in the message or press Ctrl+Z (Cmd+Z on a Mac) on the canvas, outside a text field or dialog. Undo is one step: it puts every card back where it was before the last tidy. Settings you changed after the tidy stay. The message stays until you select Undo or close it. Closing it keeps Ctrl+Z. Undo is no longer offered after you move, add, or remove a card, or save. The canvas stays marked as not saved after Undo.
 
+## Edit the harness JSON
+
+**Edit JSON**, next to Save on the harness canvas, opens the current canvas JSON in a popup, including unsaved card moves and settings. **Apply to canvas** checks the JSON and updates the cards. It does not save. Use **Save Harness** to persist. Closing after an edit asks to apply or discard. See [Edit canvas JSON](./edit-canvas-json.md).
+
 ## Save the harness
 
 1. Select the save icon at the top right (**Save Harness**).
@@ -500,3 +504,4 @@ From any harness canvas, open **Settings → Test pinned queries** or **Settings
 ## Related
 
 -   [Query Lab (Beta)](./query-lab.md) — opt-in Harness Studio workbench for mapping PostgreSQL tables, views, and materialized views to specialists.
+-   [Edit canvas JSON](./edit-canvas-json.md) — open the live harness JSON, apply it locally, then Save.

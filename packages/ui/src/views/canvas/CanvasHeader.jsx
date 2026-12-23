@@ -19,7 +19,8 @@ import {
     IconX,
     IconCode,
     IconAlertTriangleFilled,
-    IconHistory
+    IconHistory,
+    IconJson
 } from '@tabler/icons-react'
 
 // project imports
@@ -41,6 +42,8 @@ import VersionHistoryDrawer from '@/views/canvas/VersionHistoryDrawer'
 import CanvasWorkspaceMenu from '@/views/workspace-ui/CanvasWorkspaceMenu'
 import PublishDialog from '@/views/canvas/PublishDialog'
 import QueryLabModeSwitch from './queryLab/QueryLabModeSwitch'
+import EditCanvasJsonDialog from './EditCanvasJsonDialog'
+import { canvasKindFromFlags, serializeEditableCanvas } from './editCanvasJson'
 
 // API
 import chatflowsApi from '@/api/chatflows'
@@ -171,6 +174,10 @@ const CanvasHeader = ({
     onDraftUnavailable = () => undefined,
     onChatflowUpdated = () => undefined,
     onApplyCanvas = () => undefined,
+    getEditableCanvasJson,
+    onApplyEditedCanvas,
+    onBeforeEditJson,
+    canvasRevision = 0,
     onFlowCreated = () => undefined,
     onDirty = () => undefined,
     draftExpected = () => ({}),
@@ -214,6 +221,10 @@ const CanvasHeader = ({
     const [exportAsTemplateDialogProps, setExportAsTemplateDialogProps] = useState({})
     const [migrationOpen, setMigrationOpen] = useState(false)
     const [importVerifyOpen, setImportVerifyOpen] = useState(false)
+    const [editJsonOpen, setEditJsonOpen] = useState(false)
+    const [editJsonText, setEditJsonText] = useState('')
+    const [editJsonRevision, setEditJsonRevision] = useState(0)
+    const editJsonButtonRef = useRef()
     const enqueueSnackbar = (...args) => dispatch(enqueueSnackbarAction(...args))
     const closeSnackbar = (...args) => dispatch(closeSnackbarAction(...args))
 
@@ -225,6 +236,30 @@ const CanvasHeader = ({
     })
 
     const title = isEtlCanvas ? 'Pipeline' : isHarnessCanvas ? 'Harness' : isAgentCanvas ? 'Agents' : 'Chatflow'
+    const canvasKind = canvasKindFromFlags({ isAgentflowV2, isAgentCanvas, isHarnessCanvas, isEtlCanvas })
+    const canEditJson = typeof getEditableCanvasJson === 'function' && typeof onApplyEditedCanvas === 'function'
+
+    const readEditableCanvasJson = () => {
+        if (typeof getEditableCanvasJson === 'function') return getEditableCanvasJson()
+        return serializeEditableCanvas(null)
+    }
+
+    const openEditJson = async () => {
+        if (!canEditJson) return
+        if (typeof onBeforeEditJson === 'function') {
+            const allowed = await onBeforeEditJson()
+            if (!allowed) return
+        }
+        const next = readEditableCanvasJson()
+        setEditJsonText(next)
+        setEditJsonRevision(canvasRevision)
+        setEditJsonOpen(true)
+    }
+
+    const closeEditJson = () => {
+        setEditJsonOpen(false)
+        editJsonButtonRef.current?.focus?.()
+    }
 
     const getScheduleStatusApi = useApi(chatflowsApi.getScheduleStatus)
     const toggleScheduleEnabledApi = useApi(chatflowsApi.toggleScheduleEnabled, { currentOnly: true, localUnavailable: true })
@@ -960,6 +995,36 @@ const CanvasHeader = ({
                             </Button>
                         </Available>
                     )}
+                    {canEditJson && (
+                        <Available permission={saveButtonPermission}>
+                            <ButtonBase
+                                ref={editJsonButtonRef}
+                                title='Edit JSON'
+                                aria-label='Edit JSON'
+                                data-testid='edit-canvas-json-button'
+                                sx={{ borderRadius: '50%', mr: 2 }}
+                                onClick={openEditJson}
+                            >
+                                <Avatar
+                                    variant='rounded'
+                                    sx={{
+                                        ...theme.typography.commonAvatar,
+                                        ...theme.typography.mediumAvatar,
+                                        transition: 'all .2s ease-in-out',
+                                        background: theme.palette.canvasHeader.saveLight,
+                                        color: theme.palette.canvasHeader.saveDark,
+                                        '&:hover': {
+                                            background: theme.palette.canvasHeader.saveDark,
+                                            color: theme.palette.canvasHeader.saveLight
+                                        }
+                                    }}
+                                    color='inherit'
+                                >
+                                    <IconJson stroke={1.5} size='1.3rem' />
+                                </Avatar>
+                            </ButtonBase>
+                        </Available>
+                    )}
                     <Available permission={saveButtonPermission}>
                         <ButtonBase title={`Save ${title}`} sx={{ borderRadius: '50%', mr: 2 }}>
                             <Avatar
@@ -1170,6 +1235,24 @@ const CanvasHeader = ({
                 onCancel={() => setChatflowConfigurationDialogOpen(false)}
                 isAgentCanvas={isAgentCanvas}
             />
+            {canEditJson && (
+                <EditCanvasJsonDialog
+                    open={editJsonOpen}
+                    kind={canvasKind}
+                    initialText={editJsonText}
+                    canvasRevision={editJsonRevision}
+                    currentRevision={canvasRevision}
+                    currentCanvasText={editJsonOpen ? readEditableCanvasJson() : editJsonText}
+                    isDarkMode={isDark}
+                    onApply={(flow, meta) => onApplyEditedCanvas(flow, meta)}
+                    onClose={closeEditJson}
+                    onReopen={() => {
+                        const next = readEditableCanvasJson()
+                        setEditJsonText(next)
+                        setEditJsonRevision(canvasRevision)
+                    }}
+                />
+            )}
         </>
     )
 }
@@ -1193,6 +1276,10 @@ CanvasHeader.propTypes = {
     onDraftUnavailable: PropTypes.func,
     onChatflowUpdated: PropTypes.func,
     onApplyCanvas: PropTypes.func,
+    getEditableCanvasJson: PropTypes.func,
+    onApplyEditedCanvas: PropTypes.func,
+    onBeforeEditJson: PropTypes.func,
+    canvasRevision: PropTypes.number,
     onFlowCreated: PropTypes.func,
     onDirty: PropTypes.func,
     draftExpected: PropTypes.func,
