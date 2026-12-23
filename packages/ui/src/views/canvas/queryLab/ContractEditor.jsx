@@ -94,6 +94,8 @@ const ContractEditor = forwardRef(function ContractEditor(
     const [rawLists, setRawLists] = useState({})
     const [view, setView] = useState('draft')
     const [error, setError] = useState(null)
+    const [comparison, setComparison] = useState(null)
+    const compareRequest = useRef(0)
     const [notice, setNotice] = useState('')
     const [busy, setBusy] = useState(false)
     const [reviewOpen, setReviewOpen] = useState(false)
@@ -144,6 +146,8 @@ const ContractEditor = forwardRef(function ContractEditor(
     const load = useCallback(
         async ({ replaceDraft = false } = {}) => {
             if (!chatflowId) return
+            setComparison(null)
+            compareRequest.current++
             setError(null)
             try {
                 const featureRes = await queryLabApi.getFeatures(chatflowId)
@@ -169,7 +173,11 @@ const ContractEditor = forwardRef(function ContractEditor(
     )
 
     useEffect(() => {
-        if (!visible || !chatflowId) return
+        if (!visible || !chatflowId) {
+            compareRequest.current++
+            setComparison(null)
+            return
+        }
         if (loadedIdRef.current === chatflowId && dirtyRef.current) return
         loadedIdRef.current = chatflowId
         load({ replaceDraft: !dirtyRef.current })
@@ -280,6 +288,8 @@ const ContractEditor = forwardRef(function ContractEditor(
     }
     const evaluateCase = (id) =>
         run(async () => {
+            const request = ++compareRequest.current
+            setComparison(null)
             const { data } = await queryLabApi.evaluate(chatflowId, id, contract.activeRevision)
             const summary =
                 data.outcome === 'match'
@@ -287,7 +297,7 @@ const ContractEditor = forwardRef(function ContractEditor(
                     : data.outcome === 'different'
                     ? `${data.missing} missing and ${data.extra} extra rows.`
                     : data.reason
-            setNotice(`${id} · revision ${data.revision} · ${summary}`)
+            if (request === compareRequest.current) setComparison({ ...data, summary, id })
         })
 
     const validate = () =>
@@ -470,6 +480,20 @@ const ContractEditor = forwardRef(function ContractEditor(
                         {error.message}
                     </Alert>
                 )}
+                {comparison &&
+                    !dirty &&
+                    !contract?.approval?.stale &&
+                    comparison.revision === contract?.activeRevision &&
+                    features?.expectedResultsEnabled && (
+                        <Alert
+                            severity={comparison.outcome === 'match' && comparison.metricReviewed ? 'success' : 'warning'}
+                            sx={{ mb: 1 }}
+                        >
+                            {comparison.id} · revision {comparison.revision} · {comparison.summary}
+                            {!comparison.metricReviewed &&
+                                ' Only the fixture output was compared. Review the SQL against the metric definition.'}
+                        </Alert>
+                    )}
                 {notice && (
                     <Alert severity='info' sx={{ mb: 1 }}>
                         {notice}

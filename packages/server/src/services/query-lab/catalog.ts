@@ -42,6 +42,20 @@ const MAX_SNAPSHOTS = 100
 const MAX_TOTAL_BYTES = 16 * 1024 * 1024
 const MAX_SNAPSHOT_BYTES = 4 * 1024 * 1024
 const snapshots = new Map<string, CatalogSnapshot>()
+// Keep only the last observed fingerprint when the short-lived column cache expires.
+// It can detect drift but cannot authorize a new approval or provide catalog details.
+const observed = new Map<string, { fingerprint: string; expires: number }>()
+const observationKey = (workspace: string, credential: string, revision: string) => JSON.stringify([workspace, credential, revision])
+function remember(snapshot: CatalogSnapshot) {
+    const key = observationKey(snapshot.workspaceId, snapshot.credentialId, snapshot.credentialUpdatedDate)
+    observed.delete(key)
+    observed.set(key, { fingerprint: snapshot.fingerprint, expires: Date.now() + 3600000 })
+    if (observed.size > MAX_SNAPSHOTS) observed.delete(observed.keys().next().value as string)
+}
+export function lastCatalogFingerprint(workspace: string, credential: string, revision: string) {
+    const entry = observed.get(observationKey(workspace, credential, revision))
+    return entry && entry.expires > Date.now() ? entry.fingerprint : null
+}
 const byKey = new Map<string, string>()
 let totalBytes = 0
 
@@ -297,6 +311,7 @@ async function loadSnapshot(
     }
     if (currentId) removeSnapshot(currentId)
     snapshots.set(snapshot.catalogId, snapshot)
+    remember(snapshot)
     byKey.set(key, snapshot.catalogId)
     totalBytes += size
     sweep()
@@ -411,6 +426,7 @@ async function resolveSnapshotByCatalogId(params: {
     const existingId = byKey.get(key)
     if (existingId && existingId !== params.catalogId) removeSnapshot(existingId)
     snapshots.set(reconstructed.catalogId, reconstructed)
+    remember(reconstructed)
     byKey.set(key, reconstructed.catalogId)
     totalBytes += size
     sweep()
@@ -590,6 +606,7 @@ export function shouldInvalidatePinsForCredential(priorCredentialVersion: unknow
 
 export function resetQueryLabCatalogForTests(): void {
     snapshots.clear()
+    observed.clear()
     byKey.clear()
     totalBytes = 0
 }
@@ -684,6 +701,7 @@ export function seedQueryLabCatalogSnapshotForTest(input: {
         details
     }
     snapshots.set(catalogId, snapshot)
+    remember(snapshot)
     byKey.set(snapshot.key, catalogId)
 }
 

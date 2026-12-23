@@ -81,6 +81,20 @@ export function resolveCase(flowData: string, test: ExpectedResult, metrics: Con
             'QL_CONTRACT_INVALID',
             'Choose a saved PostgreSQL query connected to the approved specialist and metric.'
         )
+    const params = pins[0].params ?? []
+    if (
+        !Array.isArray(params) ||
+        params.some(
+            (param) => param?.secure && (param.required !== false || Object.prototype.hasOwnProperty.call(test.sampleValues, param.name))
+        ) ||
+        Object.keys(test.sampleValues).some((name) => !params.some((p) => p?.name === name && !p.secure))
+    ) {
+        throw new QueryLabError(
+            422,
+            'QL_CONTRACT_INVALID',
+            'Use only declared, non-secure sample parameters. Required secure parameters cannot be evaluated.'
+        )
+    }
     return { node, entry: pins[0], metric }
 }
 

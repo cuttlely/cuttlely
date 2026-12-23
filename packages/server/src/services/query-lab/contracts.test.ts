@@ -85,7 +85,9 @@ const flowData = JSON.stringify({
                             id: 'pin-1',
                             version: 1,
                             name: 'pq_net',
-                            sql: 'SELECT SUM(orders.amount-orders.refund_amount) AS net FROM zz_test.orders LIMIT 100;'
+                            purpose: 'Net sales',
+                            params: [],
+                            sql: 'SELECT SUM(orders.amount-orders.refund_amount) AS net FROM zz_test.orders LIMIT 100'
                         }
                     ]
                 }
@@ -232,7 +234,7 @@ describe('semantic contract storage', () => {
             statusCode: 403
         })
         expect(run).not.toHaveBeenCalled()
-        await expect(execute()).resolves.toMatchObject({ id: 'net', outcome: 'match', actualCount: 1, revision: 1 })
+        await expect(execute()).resolves.toMatchObject({ id: 'net', outcome: 'match', metricReviewed: true, actualCount: 1, revision: 1 })
         expect(run).toHaveBeenCalledWith(expect.objectContaining({ workspaceId }), expect.objectContaining({ id: 'pin-1' }), {})
         const source = {
             specialistName: 'ZZ-TEST-analyst',

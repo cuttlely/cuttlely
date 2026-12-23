@@ -231,14 +231,14 @@ function evidenceIsStale(storedRaw: string, current: SourceEvidence): boolean {
             return true
         }
         if (prev.credentialUpdatedDate && !next.credentialUpdatedDate) return true
-        if (next.catalogFingerprint && prev.catalogFingerprint && next.catalogFingerprint !== prev.catalogFingerprint) return true
+        if (!prev.catalogFingerprint || next.catalogFingerprint !== prev.catalogFingerprint) return true
     }
     return false
 }
 
 async function currentSourceEvidence(graph: GraphSnapshot): Promise<SourceEvidence> {
     if (evidenceLookupOverride) return evidenceLookupOverride(graph)
-    const { lookupLiveQueryLabCatalogIdentity, lookupQueryLabCredentialRevision } = await import('./catalog')
+    const { lastCatalogFingerprint, lookupLiveQueryLabCatalogIdentity, lookupQueryLabCredentialRevision } = await import('./catalog')
     const evidence: SourceEvidence = {}
     for (const alias of graph.connectionAliases) {
         const credentialId = graph.sourceBindings[alias] || ''
@@ -250,7 +250,7 @@ async function currentSourceEvidence(graph: GraphSnapshot): Promise<SourceEviden
             credentialId,
             credentialUpdatedDate,
             catalogId: catalog?.catalogId ?? null,
-            catalogFingerprint: catalog?.fingerprint ?? null
+            catalogFingerprint: catalog?.fingerprint ?? lastCatalogFingerprint(graph.flow.workspaceId, credentialId, credentialUpdatedDate)
         }
     }
     return evidence
@@ -918,14 +918,34 @@ export async function evaluateContractPin(
         )
             throw new QueryLabError(409, 'QL_CONTRACT_CHANGED', 'Review the current approval, refresh the catalog and try again.')
         const { node, entry, metric } = resolveCase(graph.flowData, test, contract.approved.metrics)
-        return { graph, test, node, entry, metric, identity: contract.approval.contentIdentity, revision: features.revision }
+        return {
+            graph,
+            test,
+            node,
+            entry,
+            metric,
+            document: contract.approved,
+            identity: contract.approval.contentIdentity,
+            revision: features.revision
+        }
     }
     const before = await current()
     const result = await run({ flow: before.graph.flow, node: before.node, workspaceId }, before.entry, before.test.sampleValues)
     const after = await current()
     if (after.identity !== before.identity || after.revision !== before.revision || after.graph.flowData !== before.graph.flowData)
         throw new QueryLabError(409, 'QL_CONTRACT_CHANGED', 'The harness changed during evaluation. Review and retry.')
-    return { id: before.test.id, revision: body.revision, metric: before.metric.label, ...compareRows(before.test.rows, result) }
+    const shape = matchingMetric(
+        String(before.entry.sql || ''),
+        { ...before.document },
+        before.metric.connectionAlias,
+        before.test.specialistId
+    )
+    return {
+        id: before.test.id,
+        revision: body.revision,
+        metricReviewed: shape?.id === before.metric.id,
+        ...compareRows(before.test.rows, result)
+    }
 }
 
 function metricSources(document: ContractDocumentV1, bindings: string) {

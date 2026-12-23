@@ -480,6 +480,19 @@ describe('pinned query test route', () => {
         expect(calls.query[0].options.readOnlySql).toBe(true)
     })
 
+    it('retains a possible truncation reported by the pinned runner with a trailing comment', async () => {
+        installDeps({ queryAnalystUrl: async () => ({ rows: [{ region: 'east' }], total: 1, truncated: false, possiblyTruncated: true }) })
+        const res = await request(app())
+            .post(`/api/v1/pinned-queries/${FLOW}/test`)
+            .send({
+                nodeId: 'pg_0',
+                entry: entry({ sql: 'SELECT region FROM demo_sales WHERE region = :region LIMIT 1 /* sample */' }),
+                sampleValues: { region: SAMPLE }
+            })
+        expect(res.status).toBe(200)
+        expect(res.body.possiblyTruncated).toBe(true)
+    })
+
     it('tests an unsaved edit with the draft connection and guards', async () => {
         const body = entry({ rowCap: 20 })
         const res = await request(app())
@@ -823,5 +836,54 @@ describe('pinned query test route', () => {
         expect(calls.query).toHaveLength(0)
         expect(calls.stamps).toBe(0)
         expect(calls.audits).toHaveLength(0)
+    })
+})
+
+it('verifies the original imported pin and never returns database cast values or successful stamps on failure', async () => {
+    await jest.isolateModulesAsync(async () => {
+        const run = jest.fn()
+        const verify = jest.fn()
+        jest.doMock('../../services/pinned-queries', () => ({
+            PinnedRequestError: jest.requireActual('../../services/pinned-queries/sql').PinnedRequestError,
+            pinnedSourceVerifier: async () => verify,
+            testDatasetPin: (target: any, body: any) => run(target, body)
+        }))
+        jest.doMock('../../services/pinned-queries/bulk', () => ({}))
+        const testCase = {
+            id: 'p',
+            name: 'pq_total',
+            version: 1,
+            sql: 'SELECT sum(amount) FROM orders LIMIT 10',
+            purpose: 'Sales',
+            params: [],
+            verifiedHere: true,
+            importedVerification: 'verified',
+            testedStamp: 'fixture'
+        }
+        jest.doMock('../../services/query-lab/contracts', () => ({
+            evaluateContractPin: async (_flow: string, _ws: string, _body: unknown, _actor: unknown, execute: any) =>
+                execute({ node: { data: { inputs: {}, credential: 'pg' } } }, testCase, {})
+        }))
+        const { default: controller } = await import('./index')
+        const { normalizeEntry } = await import('../../services/pinned-queries/sql')
+
+        const req = { user: { id: 'u', activeWorkspaceId: 'w' }, params: { chatflowId: 'h' }, body: {} } as any
+        const res = { set: jest.fn(), json: jest.fn() } as any
+        const next = jest.fn()
+        verify.mockReturnValue(true)
+        run.mockImplementation((_target, body) => {
+            normalizeEntry(body.entry)
+            throw new Error('sentinel cast failure')
+        })
+        await controller.evaluate(req, res, next)
+        expect(res.set).toHaveBeenCalledWith('Cache-Control', 'no-store')
+        expect(verify).toHaveBeenCalledWith(testCase, {}, 'pg')
+        expect(normalizeEntry(run.mock.calls[0][1].entry).sql).toBe(testCase.sql)
+        expect(next.mock.calls[0][0].message).toContain('could not be evaluated')
+        expect(next.mock.calls[0][0].message).not.toContain('sentinel')
+        expect(res.json).not.toHaveBeenCalled()
+        verify.mockReturnValue(false)
+        await controller.evaluate(req, res, next)
+        expect(run).toHaveBeenCalledTimes(1)
     })
 })

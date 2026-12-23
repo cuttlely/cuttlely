@@ -1,3 +1,4 @@
+import { seedQueryLabCatalogSnapshotForTest, lastCatalogFingerprint, resetQueryLabCatalogForTests } from './catalog'
 import { decodeCatalogId, encodeCatalogId, shouldInvalidatePinsForCredential, validateQueryLabCatalogSelections } from './catalog'
 
 describe('Query Lab catalog adoption', () => {
@@ -52,4 +53,15 @@ describe('Query Lab reconstructable catalogId descriptor', () => {
             validateQueryLabCatalogSelections('ws-1', [{ nodeId: 'pg-1', catalogId: expiredHandle }], canvas, changes)
         ).rejects.toMatchObject({ statusCode: 409, code: 'QL_CATALOG_STALE' })
     })
+})
+
+it('retains only scoped drift evidence after the short-lived catalog details expire', () => {
+    const snapshot = { workspaceId: 'w', credentialId: 'c', credentialUpdatedDate: 'v', relations: [], ttlMs: -100 }
+    seedQueryLabCatalogSnapshotForTest({ ...snapshot, fingerprint: 'first' })
+    seedQueryLabCatalogSnapshotForTest({ ...snapshot, fingerprint: 'changed' })
+    expect(lastCatalogFingerprint('w', 'c', 'v')).toBe('changed')
+    expect(lastCatalogFingerprint('other', 'c', 'v')).toBeNull()
+    expect(lastCatalogFingerprint('w', 'c', 'other')).toBeNull()
+    resetQueryLabCatalogForTests()
+    expect(lastCatalogFingerprint('w', 'c', 'v')).toBeNull()
 })

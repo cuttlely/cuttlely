@@ -1,4 +1,4 @@
-import { compareRows, parseExpectations } from './expectedResults'
+import { compareRows, parseExpectations, resolveCase } from './expectedResults'
 import type { ContractMetric } from './contractValidation'
 
 const run = {
@@ -61,4 +61,26 @@ it('bounds expectations, rejects credentials, unknown fields and unassigned spec
     ]) {
         expect(() => parseExpectations([{ ...test, ...override }], metrics)).toThrow()
     }
+})
+
+it('refuses required secure inputs and supplied optional secrets before fixture storage', () => {
+    const graph = (required: boolean) =>
+        JSON.stringify({
+            nodes: [
+                { id: 's', data: { name: 'harnessSpecialist' } },
+                {
+                    id: 'db',
+                    data: {
+                        name: 'postgreSQLMCP',
+                        inputs: { pinnedQueries: [{ id: 'p', params: [{ name: 'tenant', secure: true, required }] }] }
+                    }
+                }
+            ],
+            edges: [{ source: 'db', target: 's' }]
+        })
+    const metrics = [{ id: 'm', connectionAlias: 'db', specialistIds: ['s'] }] as ContractMetric[]
+    const test = { id: 'check', pinId: 'p', specialistId: 's', metricId: 'm', rows: [], sampleValues: {} }
+    expect(() => resolveCase(graph(true), test, metrics)).toThrow()
+    expect(() => resolveCase(graph(false), { ...test, sampleValues: { tenant: 'fixture' } }, metrics)).toThrow()
+    expect(resolveCase(graph(false), test, metrics).entry.id).toBe('p')
 })
