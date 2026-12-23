@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+-   Bulk **Test pinned queries** accepts a harness with a few hundred pins, including about 205 pins across 21 specialists. A request over the 25 MB size limit is refused as too large, and a run over 2,000 pins still reports the query-count limit.
+
 ## [2.6.0] - 2026-12-22
 
 ### Added
