@@ -2,11 +2,11 @@
 
 This file records every notable change to Cuttlely. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Cuttlely uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). [Releases and support](./docs/releases.md) explains what counts as a breaking change and which versions get fixes.
 
-## [Unreleased]
+## [2.7.0] - Unreleased
 
 ### Added
 
--   Query Lab leaves Beta and remains off by default. It can store an optional per-harness semantic contract with draft, person approval, immutable approved revisions, ownership, specialist item permissions and optimistic concurrency. Contracts stay off unless Query Lab is enabled and the harness opts in. A model may propose a draft; only a signed-in person can approve. `analystRules`, existing scopes, pins and saves stay unchanged when contracts are off. The editor scrolls inside the workbench, keeps list punctuation while typing, can remove draft items, shows before and after review values, and asks to save, discard or cancel unsaved contract edits when leaving, proposing, switching contracts off or on, or deactivating. Approval refuses metric expressions and filters that name catalog columns that cannot be verified, including grain keys that qualify an undeclared relation. PostgreSQL casts, including multiword types, typed date and interval literals, extract fields and uppercase unquoted columns are accepted. Quoted column names keep their case. A later credential or catalog fingerprint change marks the approval stale; refreshing an unchanged catalog does not.
+-   Query Lab leaves Beta and stays off by default. Give a metric an owner, define its calculation and grain, choose allowed joins and assign specialists. A model can propose a contract. Only a signed-in person can approve it. Each approved revision is preserved, and changes to source credentials or the catalog can mark it stale.
 -   Harness owners can optionally compare saved PostgreSQL queries with an approved metric and join definition for each specialist. Authorized editors can also see advisory warnings for successful PostgreSQL reads in local draft chat.
 -   Query Lab can run approved synthetic cases against tested PostgreSQL pins. It compares unordered rows with duplicate counts and distinguishes incomplete results from mismatches. Private dashboard source details and eligible signed-in Harness responses can show the approved metric revision and source evidence.
 -   CLI contract export, diff and apply support private draft review with dedicated grants. An optional additional grant allows removing relations from an existing managed draft. Approval and publication stay separate.

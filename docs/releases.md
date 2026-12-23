@@ -1,5 +1,7 @@
 # Releases and support
 
+Version **2.7.0** brings human-approved metrics, saved PostgreSQL result checks and source evidence to [Query Lab](./how-to/query-lab.md). It adds scoped Snowflake and Salesforce reads, CLI contract review and **Edit JSON** on supported canvases. [Upgrade checks](./upgrading.md#upgrading-to-270).
+
 Version **2.6.0** adds Query Lab (Beta), bulk **Test pinned queries**, and Dashflow Back landing on **My dashboards**. [Query Lab (Beta)](./how-to/query-lab.md) · [Upgrade checks](./upgrading.md#upgrading-to-260).
 
 Version **2.5.7** adds the Saved queries palette, resizable Components rail, and edit-in-place inspector in [Dashflows](./how-to/dashflows.md). [Upgrade checks](./upgrading.md#upgrading-to-257).

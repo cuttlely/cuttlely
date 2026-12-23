@@ -2,6 +2,40 @@
 
 Query Lab is an opt-in mode inside Harness Studio, beside **Canvas**. It helps harness builders inspect PostgreSQL, Snowflake and Salesforce catalogs, choose tables, partitioned tables, views, and materialized views for each specialist, and request bounded model suggestions before applying changes to the harness graph.
 
+## Test a revenue total
+
+Three orders came in for $11, $12 and $12. A dashboard shows $23. Both $12 orders are real. How can you catch the mistake before sharing the dashboard?
+
+| Order | Net amount | Running total |
+| ----- | ---------: | ------------: |
+| 01    |        $11 |           $11 |
+| 02    |        $12 |           $23 |
+| 03    |        $12 |       **$35** |
+
+**Try it without a database.** On the [homepage example](https://cuttlely.com/#query-lab), switch from **Unique amounts** to **Every order**. Watch which order comes back. The example uses fixed sample values.
+
+**Reproduce it in Studio.** Use a disposable PostgreSQL database with a separate read-only credential. Have the database owner create this sample view in a fresh test database and give the reader access to the schema and view. Run setup in the database administration tool. Query Lab cannot create a view.
+
+```sql
+CREATE SCHEMA fixture;
+CREATE VIEW fixture.orders (order_id, net) AS
+VALUES (1, 11::numeric), (2, 12::numeric), (3, 12::numeric);
+```
+
+1. [Enable Query Lab](#configuring-query-lab), refresh the catalog and map only `fixture.orders` to a test specialist. Preview, apply and save the mapping.
+2. Enable **semantic contracts**. Create a metric named **Net revenue** with ID `net-revenue`. Choose the connected specialist and the PostgreSQL source. Use `SUM(net)`, one row per `order_id`, USD, no filters and no joins. Specify that null amounts are excluded. Choose an owner.
+3. Save and test the [pinned query](./pinned-queries.md) below. It returns 23 because `DISTINCT` removes a repeated amount. It still passes an execution test.
+
+```sql
+SELECT SUM(DISTINCT net) AS net FROM fixture.orders LIMIT 10
+```
+
+4. [Add the expected result](#check-the-rows-a-saved-query-returns) using the example below and the real node and pin IDs. Enable **Show approved metric sources**. Have a person review and approve the contract, then run the case. Look for **Different**.
+5. Change the saved statement to `SELECT SUM(net) AS net FROM fixture.orders LIMIT 10`. Retest the pin, save the harness and review any changed approval evidence before rerunning the same case. The expected result is the decimal string `"35"`.
+6. [Inspect the evidence](#trace-a-metric-to-its-sources) for the corrected pin. The view uses literal values, so the source ends at `fixture.orders`. On real tables, also check refunds, missing amounts and date boundaries before trusting the metric for reporting.
+
+Keep the example in a test harness. Use synthetic rows in contracts because approved revisions retain the examples.
+
 ## Video tutorials and usage guides
 
 The videos were recorded on 2.6. In 2.7 the same controls appear without the Beta badge. All walkthrough videos below use a fictional sample-shop PostgreSQL database (`customers`, `products`, `orders`, `order_items`, partitioned `order_events`, `v_order_summary`, and `mv_daily_revenue`).

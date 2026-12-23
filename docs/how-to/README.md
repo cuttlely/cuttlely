@@ -2,6 +2,10 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
+## Upcoming · New in 2.7.0
+
+[Find the missing $12 in three orders](./query-lab.md#test-a-revenue-total). Define revenue once, compare a saved query with an expected result and follow a dashboard total back to its source. Learn how to [connect Snowflake or Salesforce](./query-lab.md#connect-snowflake-or-salesforce) and [review a contract in Git](./developer-cli.md#review-a-query-lab-contract-in-git).
+
 ## New in 2.6.0
 
 Opt in to [Query Lab](./query-lab.md) in Harness Studio, [test every pinned query in one run](./pinned-queries.md#testing-all-pinned-queries-in-a-harness), and use **Back to Dashflows** to return to [My dashboards](./dashflows.md).

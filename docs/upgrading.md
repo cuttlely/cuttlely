@@ -6,7 +6,7 @@ Read the release's entry in the [changelog](../CHANGELOG.md) first. Anything you
 
 On the starting page after an in-place restart, liveness can already answer 200 while sign-in and `/api` still answer 503. Wait for startup to finish before signing in or calling the API.
 
-## Preparing for 2.7.0
+## Upgrading to 2.7.0
 
 [Query Lab](./how-to/query-lab.md) leaves Beta. Your harnesses keep their existing settings and relation scopes. Server startup adds storage for versioned contracts. Enable semantic contracts separately on each harness and have a person review and approve the definitions. A pinned query test still establishes that the query ran.
 

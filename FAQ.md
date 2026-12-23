@@ -26,6 +26,14 @@ Use tested sources for charts, tables and key metrics. Create a dashboard with a
 
 Query Lab is an opt-in Harness Studio mode, off by default. Turn on **Enable Query Lab** under **Harness Configuration → Advanced → Query Lab**, save a complete assistant model configuration, then switch from **Canvas** to **Query Lab**. You can inspect a live PostgreSQL catalog, map tables, views and materialized views to each specialist, and request bounded model suggestions. Suggestions stage locally; **Preview sync**, **Apply mapping changes** and **Save harness** persist them. Existing harnesses keep their current table scopes until you enable Query Lab. [Query Lab](./docs/how-to/query-lab.md).
 
+## How do I know the query counted the right orders?
+
+A successful test proves a saved statement ran. Query Lab 2.7 lets a reviewer define what counts, assign an owner and compare results with an approved example. Two different orders worth $12 each should contribute $24. Summing distinct amounts counts only $12. [Reproduce the difference](./docs/how-to/query-lab.md#test-a-revenue-total), then inspect the metric revision and available sources on a private Dashflow.
+
+## Does every connector support result checks?
+
+PostgreSQL supports saved-query comparisons and execution evidence. Snowflake and Salesforce offer catalog discovery and bounded reads of selected fields. [Review the connection requirements](./docs/how-to/query-lab.md#connect-snowflake-or-salesforce).
+
 ## Can Cuttlely survive losing its application disk?
 
 If bundled skills block the PostgreSQL storage upgrade in 1.7.15, keep the original disk and refresh the inventory after installing 1.7.16. The updated inventory identifies unchanged bundled files. [Storage upgrade steps](./docs/upgrading.md#upgrading-to-1716).

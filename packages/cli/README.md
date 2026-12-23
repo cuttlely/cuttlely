@@ -11,6 +11,10 @@ cuttlely --version
 
 Prefer to try it without a global install? Use the [starter ZIP and pinned commands](https://cuttlely.com/docs/how-to/cli-primer/).
 
+## Review Query Lab metrics
+
+With a 2.7 server and CLI, export the definitions behind a private harness, compare your edits and save a draft with the reviewed receipt. A person approves the revision in Studio. [Walk through a revenue check](https://cuttlely.com/docs/how-to/query-lab/#test-a-revenue-total) or [review a contract in Git](https://cuttlely.com/docs/how-to/developer-cli/#review-a-query-lab-contract-in-git).
+
 ## Start with an example
 
 [Download the CLI primer ZIP](https://cuttlely.com/downloads/cuttlely-cli-primer-2.5.0.zip) to try three editable projects and a one-field practice patch. Or generate the examples and schemas that match this installed CLI.

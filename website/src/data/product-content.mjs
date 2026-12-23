@@ -11,7 +11,7 @@ export const demoLibrary = {
         captions: '/media/query-lab/beta-and-catalog.vtt',
         duration: '0:49',
         summary:
-            'Turn on Query Lab in Harness Configuration, inspect live tables, views, and materialized views from catalog metadata, and toggle Beta off without losing saved scopes.',
+            'Turn on Query Lab in Harness Configuration, inspect live tables, views, and materialized views from catalog metadata, and turn Query Lab off without losing saved scopes.',
         guide: '/docs/how-to/query-lab/#configuring-query-lab'
     },
     'query-lab-mapping-scope': {
@@ -229,9 +229,9 @@ export const productContent = {
             guide('Build on the canvas', 'canvas', 'Configure model cards, side panels, workflows and templates.'),
             guide('Build an agent team', 'harnesses', 'Connect a chief and specialists, try the team and publish it.'),
             guide(
-                'Map Query Lab scopes',
+                'Define a metric in Query Lab',
                 'query-lab',
-                'Opt in to Query Lab, inspect a live PostgreSQL catalog and map relations to specialists.'
+                'Map sources to specialists, approve a revenue definition and test it against known orders.'
             ),
             guide('Prepare searchable knowledge', 'etl', 'Load, split, embed and refresh your own data.'),
             guide('Manage drafts and versions', 'versioning', 'Restore, compare and promote application versions.'),
@@ -440,7 +440,11 @@ export const productContent = {
             guide('Connect and configure an analyst', 'analyst', 'Choose storage, relations, rules and query limits.'),
             guide('Explore answer tables', 'answer-tables', 'Sort values in application and embedded chat tables.'),
             guide('Define recurring business queries', 'pinned-queries', 'Save parameterized SQL and test it on the actual connection.'),
-            guide('Map Query Lab scopes', 'query-lab', 'Reuse published Query Lab analyst relations in SQL datasets and Dashflows.'),
+            guide(
+                'Define a metric in Query Lab',
+                'query-lab',
+                'Reuse published Query Lab analyst relations in SQL datasets and Dashflows.'
+            ),
             guide(
                 'Try the Dashflows tutorials',
                 'dashflows-tutorials',
