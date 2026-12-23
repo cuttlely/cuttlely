@@ -4,6 +4,7 @@ import {
     canvasDocumentsEqual,
     canvasKindFromFlags,
     EDIT_CANVAS_JSON_MAX_BYTES,
+    EDIT_CANVAS_JSON_MAX_DEPTH,
     parseAndValidateEditedCanvas,
     pasteEventTargetsEditJsonDialog,
     serializeEditableCanvas,
@@ -494,6 +495,75 @@ describe('edit canvas JSON helpers', () => {
 })
 
 describe('renderer-safe Apply', () => {
+    test('refuses self-parenting and indirect parent cycles but allows siblings and forward references', () => {
+        const check = (parents) =>
+            parseAndValidateEditedCanvas(
+                canvas(Object.entries(parents).map(([id, parentNode]) => ({ ...node(id, { type: 'iteration' }), parentNode }))),
+                { kind: 'agentflow' }
+            )
+        expect(check({ a: 'a' }).errors.join(' ')).toMatch(/parentNode cycle/)
+        expect(check({ a: 'b', b: 'c', c: 'b' }).flow).toBeNull()
+        expect(check({ a: 'b', b: 'c', c: null, d: 'b' }).ok).toBe(true)
+    })
+
+    test('bounds parent nesting even when the nodes are already in parent-first order', () => {
+        const chain = Array.from({ length: EDIT_CANVAS_JSON_MAX_DEPTH + 1 }, (_, i) => ({
+            ...node(String(i), { type: 'iteration' }),
+            parentNode: i ? String(i - 1) : undefined
+        }))
+        expect(parseAndValidateEditedCanvas(canvas(chain.slice(0, -1)), { kind: 'agentflow' }).ok).toBe(true)
+        expect(parseAndValidateEditedCanvas(canvas(chain), { kind: 'agentflow' }).errors.join(' ')).toMatch(/parentNode nesting/)
+        expect(parseAndValidateEditedCanvas(canvas(chain.reverse()), { kind: 'agentflow' }).flow).toBeNull()
+    })
+
+    test.each(['chatflow', 'agentflow'])('checks sticky note colors against the %s renderer', (kind) => {
+        const sticky = node('note', { type: 'stickyNote', inputParams: [{ name: 'note', type: 'string' }] })
+        sticky.data.color = 'red'
+        expect(parseAndValidateEditedCanvas(canvas([sticky]), { kind }).errors.join(' ')).toMatch(/color/)
+        sticky.data.color = '#f00'
+        expect(parseAndValidateEditedCanvas(canvas([sticky]), { kind }).ok).toBe(true)
+    })
+
+    test('only accepts the canonical Start handle on the CLI template with empty output anchors', () => {
+        const flow = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../../cli/lib/templates/agentflow.json'), 'utf8'))
+        flow.edges[0].sourceHandle = 'startAgentflow_0-output-ghost'
+        expect(parseAndValidateEditedCanvas(JSON.stringify(flow), { kind: 'agentflow' }).flow).toBeNull()
+    })
+
+    test('distinguishes omitted compact anchors from explicit empty lists and hidden plugs', () => {
+        const src = node('src')
+        const dst = node('dst')
+        const edge = { id: 'link', source: 'src', target: 'dst', sourceHandle: 'src-output-out', targetHandle: 'dst-input-in' }
+        const check = () => parseAndValidateEditedCanvas(canvas([src, dst], [edge]), { kind: 'harness' })
+        expect(check().errors).toHaveLength(2)
+        delete src.data.outputAnchors
+        delete dst.data.inputAnchors
+        delete dst.data.inputParams
+        expect(check().ok).toBe(true)
+        dst.data.inputParams = [{ name: 'in', type: 'string', id: edge.targetHandle, acceptVariable: true, hidden: true }]
+        dst.data.inputAnchors = []
+        expect(check().flow).toBeNull()
+        dst.data.inputParams[0].hidden = false
+        expect(check().ok).toBe(true)
+    })
+
+    test('an output dropdown only exposes the selected option and dedicated anchors', () => {
+        const options = [
+            { name: 'one', id: 'first' },
+            { name: 'two', id: 'second' },
+            { name: 'three', id: 'third', isAnchor: true }
+        ]
+        const src = node('s', { outputAnchors: [{ type: 'options', name: 'output', options }] })
+        src.data.outputs = { output: 'one' }
+        const check = (sourceHandle) =>
+            parseAndValidateEditedCanvas(canvas([src, node('d')], [{ id: 'e', source: 's', target: 'd', sourceHandle }]), {
+                kind: 'chatflow'
+            }).ok
+        expect(check('first')).toBe(true)
+        expect(check('second')).toBe(false)
+        expect(check('third')).toBe(true)
+    })
+
     test.each([
         { agentTools: [null] },
         { agentTools: '[]' },

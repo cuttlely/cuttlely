@@ -1,3 +1,4 @@
+import { lighten } from '@mui/material/styles'
 import { canvasSaveDocument } from '@/utils/canvasSave'
 
 // Local Edit JSON limits. The normal canvas Save parser cap still applies after Apply.
@@ -53,25 +54,45 @@ function walkValue(value, depth, errors) {
     }
 }
 
-function collectSourceHandleIds(node) {
+function collectSourceHandleIds(node, kind) {
     const ids = new Set()
+    if (node.type === 'stickyNote') return ids
     const outputs = node.data?.outputAnchors
-    if (Array.isArray(outputs))
-        for (const anchor of outputs) {
+    if (!Array.isArray(outputs)) return ids
+    // The CLI Start template has one canonical connection but an empty anchor list.
+    if (kind === 'agentflow' && !outputs.length && node.data.name === 'startAgentflow') {
+        ids.add(node.id + '-output-startAgentflow')
+    }
+    for (const anchor of outputs) {
+        if (kind === 'agentflow' || (anchor?.type !== 'options' && !anchor?.options)) {
             if (anchor?.id) ids.add(anchor.id)
-            if (Array.isArray(anchor?.options)) for (const option of anchor.options) if (option?.id) ids.add(option.id)
+            continue
         }
+        // Match NodeOutputHandler: dedicated plugs and the current dropdown value are rendered.
+        if (anchor?.type !== 'options' || !Array.isArray(anchor.options)) continue
+        const selected = typeof anchor.name === 'string' ? node.data.outputs?.[anchor.name] : undefined
+        const dropdown = anchor.options.some((option) => option && !option.hidden && !option.isAnchor)
+        for (const option of anchor.options) {
+            if (!option?.id) continue
+            if (node.data.name === 'ifElseFunction') {
+                if (option.name === 'returnTrue' || option.name === 'returnFalse') ids.add(option.id)
+            } else if ((option.isAnchor && !option.hidden) || (dropdown && option.name === selected)) {
+                ids.add(option.id)
+            }
+        }
+    }
     return ids
 }
 
 function collectTargetHandleIds(node, kind) {
+    if (node.type === 'stickyNote') return new Set()
     if (kind === 'agentflow') return new Set(node.data?.hideInput ? [] : [node.id])
     const ids = new Set()
     const { inputAnchors, inputParams } = node.data || {}
     if (Array.isArray(inputAnchors)) for (const anchor of inputAnchors) if (anchor?.id) ids.add(anchor.id)
     if (Array.isArray(inputParams))
         for (const param of inputParams) {
-            if (param?.id && param.acceptVariable && !param.additionalParams) ids.add(param.id)
+            if (param?.id && param.acceptVariable && !param.additionalParams && !param.hidden && param.display !== false) ids.add(param.id)
         }
     return ids
 }
@@ -251,6 +272,14 @@ function validateNodeRenderFields(node, index, kind, errors) {
     validateAnchorList(node, 'outputAnchors', errors, requireLists && !sticky, false)
 
     if (sticky) {
+        if (typeof node.data.color === 'string' && node.data.color) {
+            try {
+                // Both sticky note renderers use MUI color arithmetic, which rejects CSS names.
+                lighten(node.data.color, 0.2)
+            } catch {
+                errors.push(`Node ${label} needs a supported sticky note color, such as #FFE770.`)
+            }
+        }
         const first = Array.isArray(node.data.inputParams) ? node.data.inputParams[0] : null
         if (!isPlainObject(first) || typeof first.name !== 'string' || !first.name.trim()) {
             errors.push(`Node ${label} sticky note needs an inputParams entry.`)
@@ -262,6 +291,34 @@ function validateNodeRenderFields(node, index, kind, errors) {
         node.data.outputAnchors.some((anchor) => isPlainObject(anchor) && anchor.type === 'options')
     if (needsOutputs && !isPlainObject(node.data.outputs)) {
         errors.push(`Node ${label} needs a data.outputs object.`)
+    }
+}
+
+// React Flow walks parents recursively to compute positions. Check each chain once without recursion.
+function validateParents(nodesById, errors) {
+    const depths = new Map()
+    for (const id of nodesById.keys()) {
+        if (depths.has(id)) continue
+        const path = new Set()
+        let current = id
+        while (nodesById.has(current) && !depths.has(current)) {
+            if (path.has(current)) {
+                errors.push(`Node ${current} is in a parentNode cycle.`)
+                return
+            }
+            path.add(current)
+            const parent = nodesById.get(current).parentNode
+            if (typeof parent === 'string' && parent.trim() && !nodesById.has(parent)) {
+                errors.push(`Node ${current} parentNode ${parent} is not a node on this canvas.`)
+            }
+            current = parent
+        }
+        let depth = path.size + (depths.get(current) || 0)
+        if (depth > EDIT_CANVAS_JSON_MAX_DEPTH) {
+            errors.push(`Node ${id} exceeds ${EDIT_CANVAS_JSON_MAX_DEPTH} levels of parentNode nesting.`)
+            return
+        }
+        for (const child of path) depths.set(child, depth--)
     }
 }
 
@@ -337,12 +394,7 @@ export function parseAndValidateEditedCanvas(text, { kind } = {}) {
         }
     })
 
-    parsed.nodes.forEach((node, index) => {
-        if (!isPlainObject(node) || node.parentNode == null) return
-        if (typeof node.parentNode === 'string' && node.parentNode.trim() && !nodeIds.has(node.parentNode)) {
-            errors.push(`Node ${node.id || index} parentNode ${node.parentNode} is not a node on this canvas.`)
-        }
-    })
+    validateParents(nodesById, errors)
 
     const edgeIds = new Set()
     parsed.edges.forEach((edge, index) => {
@@ -390,9 +442,13 @@ export function parseAndValidateEditedCanvas(text, { kind } = {}) {
         const sourceNode = nodesById.get(edge.source)
         const targetNode = nodesById.get(edge.target)
         if (typeof edge.sourceHandle === 'string' && edge.sourceHandle && sourceNode) {
-            const handles = collectSourceHandleIds(sourceNode)
-            // Compact templates acquire their anchors when Studio hydrates the card.
-            const compact = !sourceNode.data?.outputAnchors?.length && edge.sourceHandle.startsWith(edge.source + '-output-')
+            const handles = collectSourceHandleIds(sourceNode, kind)
+            // Only omitted lists are hydrated. Explicit empty lists stay empty.
+            const compact =
+                kind !== 'agentflow' &&
+                sourceNode.type === 'customNode' &&
+                sourceNode.data?.outputAnchors === undefined &&
+                edge.sourceHandle.startsWith(edge.source + '-output-')
             if (!compact && !handles.has(edge.sourceHandle)) {
                 errors.push(`Edge ${edge.id || index} source handle ${edge.sourceHandle} is not on node ${edge.source}.`)
             }
@@ -401,8 +457,9 @@ export function parseAndValidateEditedCanvas(text, { kind } = {}) {
             const handles = collectTargetHandleIds(targetNode, kind)
             const compact =
                 kind !== 'agentflow' &&
-                !targetNode.data?.inputAnchors?.length &&
-                !targetNode.data?.inputParams?.length &&
+                targetNode.type === 'customNode' &&
+                targetNode.data?.inputAnchors === undefined &&
+                targetNode.data?.inputParams === undefined &&
                 edge.targetHandle.startsWith(edge.target + '-input-')
             if (!compact && !handles.has(edge.targetHandle)) {
                 errors.push(`Edge ${edge.id || index} target handle ${edge.targetHandle} is not on node ${edge.target}.`)
