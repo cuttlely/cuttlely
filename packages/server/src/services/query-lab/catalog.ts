@@ -631,6 +631,67 @@ export function resetQueryLabCatalogForTests(): void {
     totalBytes = 0
 }
 
+export function hasLiveQueryLabCatalog(workspaceId: string, credentialId: string): boolean {
+    sweep()
+    const now = Date.now()
+    for (const snapshot of snapshots.values()) {
+        if (snapshot.workspaceId === workspaceId && snapshot.credentialId === credentialId && snapshot.expiresAt > now) return true
+    }
+    return false
+}
+
+export function lookupQueryLabCatalogColumns(workspaceId: string, credentialId: string, schema: string, name: string): string[] | null {
+    sweep()
+    const now = Date.now()
+    for (const snapshot of snapshots.values()) {
+        if (snapshot.workspaceId !== workspaceId || snapshot.credentialId !== credentialId || snapshot.expiresAt <= now) continue
+        const relation = snapshot.relations.find((item) => String(item.schema || '') === schema && String(item.relation || '') === name)
+        if (!relation) continue
+        const columns = snapshot.details.get(relation.name)?.columns || []
+        return columns.map((column: any) => String(column?.name || '')).filter(Boolean)
+    }
+    return null
+}
+
+export function seedQueryLabCatalogSnapshotForTest(input: {
+    workspaceId: string
+    credentialId: string
+    relations: Array<{ schema: string; relation: string; columns: string[] }>
+    ttlMs?: number
+}): void {
+    const fetchedAt = Date.now()
+    const expiresAt = fetchedAt + (input.ttlMs ?? TTL_MS)
+    const relations = input.relations.map((item) => ({
+        name: `${item.schema}.${item.relation}`,
+        schema: item.schema,
+        relation: item.relation,
+        kind: 'table'
+    }))
+    const details = new Map(
+        relations.map((relation, index) => [
+            relation.name,
+            { relation, columns: input.relations[index].columns.map((name) => ({ name })), primaryKey: [], uniqueKeys: [], foreignKeys: [] }
+        ])
+    )
+    const catalogId = `test-${input.workspaceId}-${input.credentialId}-${fetchedAt}`
+    const snapshot: CatalogSnapshot = {
+        catalogId,
+        key: JSON.stringify([input.workspaceId, input.credentialId, 'test', []]),
+        workspaceId: input.workspaceId,
+        credentialId: input.credentialId,
+        credentialUpdatedDate: 'test',
+        schemas: [],
+        fingerprint: 'test',
+        fetchedAt,
+        expiresAt,
+        size: 1,
+        relations,
+        details
+    }
+    snapshots.set(catalogId, snapshot)
+    byKey.set(snapshot.key, catalogId)
+}
+
 export async function loadQueryLabCatalogSnapshotForSuggestions(input: {
     chatflowId: string
     workspaceId: string

@@ -184,11 +184,21 @@ export function setContractCatalogLookupForTest(lookup: CatalogColumnLookup | nu
     catalogLookupOverride = lookup
 }
 
-async function catalogLookupFor(): Promise<CatalogColumnLookup | null> {
+async function catalogLookupFor(graph: GraphSnapshot): Promise<CatalogColumnLookup | null> {
     if (catalogLookupOverride !== undefined) return catalogLookupOverride
-    // Catalog column checks run when a snapshot is already available to the caller.
-    // Missing metadata stays unresolved so a person can still edit the draft.
-    return null
+    const { hasLiveQueryLabCatalog, lookupQueryLabCatalogColumns } = await import('./catalog')
+    const live = [...graph.connectionAliases].some((alias) => {
+        const credentialId = graph.sourceBindings[alias]
+        return Boolean(credentialId) && hasLiveQueryLabCatalog(graph.flow.workspaceId, credentialId)
+    })
+    if (!live) return null
+    return {
+        columnsFor(alias, relation) {
+            const credentialId = graph.sourceBindings[alias]
+            if (!credentialId) return null
+            return lookupQueryLabCatalogColumns(graph.flow.workspaceId, credentialId, relation.schema, relation.name)
+        }
+    }
 }
 
 async function validateDocument(
@@ -200,7 +210,7 @@ async function validateDocument(
     const parsed = parseContractDocument(documentValue)
     const sqlIssues = await validateSqlFragments(parsed.document)
     const owners = await ownerIdsFor(manager, graph.flow.workspaceId)
-    const catalog = await catalogLookupFor()
+    const catalog = await catalogLookupFor(graph)
     const refs = validateContractReferences(
         parsed.document,
         { specialistIds: graph.specialistIds, connectionAliases: graph.connectionAliases, ownerIds: owners },
@@ -213,7 +223,7 @@ async function validateDocument(
             fields: refs.unresolved.map((issue) => ({ path: issue.path, code: issue.code }))
         })
     }
-    if (options.requireResolved && !(await catalogLookupFor())) {
+    if (options.requireResolved && !(await catalogLookupFor(graph))) {
         throw new QueryLabError(422, 'QL_CONTRACT_INVALID', 'Refresh the Query Lab catalog and resolve every reference before approval.')
     }
     return {

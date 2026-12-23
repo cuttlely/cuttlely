@@ -44,6 +44,7 @@ import { ChatFlow } from '../../database/entities/ChatFlow'
 import { QueryLabContract } from '../../database/entities/QueryLabContract'
 import { QueryLabContractRevision } from '../../database/entities/QueryLabContractRevision'
 import { QueryLabState } from '../../database/entities/QueryLabState'
+import { resetQueryLabCatalogForTests, seedQueryLabCatalogSnapshotForTest } from './catalog'
 import {
     approveQueryLabContract,
     copyUnapprovedQueryLabContract,
@@ -340,5 +341,65 @@ describe('semantic contract storage', () => {
         await deactivateQueryLabContract(chatflowId, workspaceId, { expectedStateRevision: enabled.revision }, actor)
         const after = await getQueryLabContract(chatflowId, workspaceId)
         expect(after.activeRevision).toBeNull()
+    })
+
+    it('keeps a draft editable without catalog metadata and requires a live snapshot before approval', async () => {
+        await seed(true)
+        setContractCatalogLookupForTest(undefined)
+        resetQueryLabCatalogForTests()
+        const enabled = await updateQueryLabFeatures(
+            chatflowId,
+            workspaceId,
+            {
+                expectedStateRevision: 0,
+                contractEnabled: true,
+                advisoryChecksEnabled: false,
+                expectedResultsEnabled: false,
+                lineageEnabled: false
+            },
+            actor
+        )
+        const saved = await saveQueryLabContractDraft(
+            chatflowId,
+            workspaceId,
+            {
+                content: document(),
+                expectedContractRevision: 0,
+                expectedStateRevision: enabled.revision,
+                expectedChatflowUpdatedDate: updatedDate.toISOString()
+            },
+            actor
+        )
+        await expect(
+            approveQueryLabContract(
+                chatflowId,
+                workspaceId,
+                {
+                    expectedDraftRevision: 1,
+                    expectedContentIdentity: saved.contentIdentity,
+                    expectedStateRevision: enabled.revision,
+                    expectedChatflowUpdatedDate: updatedDate.toISOString()
+                },
+                actor
+            )
+        ).rejects.toMatchObject({ statusCode: 422, code: 'QL_CONTRACT_INVALID' })
+        seedQueryLabCatalogSnapshotForTest({
+            workspaceId,
+            credentialId: 'cred-pg',
+            relations: [{ schema: 'zz_test', relation: 'orders', columns: ['id', 'amount', 'refund_amount', 'status'] }]
+        })
+        const approved = await approveQueryLabContract(
+            chatflowId,
+            workspaceId,
+            {
+                expectedDraftRevision: 1,
+                expectedContentIdentity: saved.contentIdentity,
+                expectedStateRevision: enabled.revision,
+                expectedChatflowUpdatedDate: updatedDate.toISOString()
+            },
+            actor
+        )
+        expect(approved.revision).toBe(1)
+        resetQueryLabCatalogForTests()
     })
 })
