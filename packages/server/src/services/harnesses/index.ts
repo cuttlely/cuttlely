@@ -1,3 +1,4 @@
+import type { AnswerPins } from './pinLineage'
 import { assertPublishedFlow } from '../../utils/unpublishedFlow'
 import { randomUUID } from 'crypto'
 import { isDeepStrictEqual } from 'util'
@@ -1604,6 +1605,7 @@ const startRun = async (
         source?: string
         signal?: AbortSignal
         onEvent?: (event: { type: string }) => void
+        onAnswerPins?: (receipt: AnswerPins) => void
         // Set only for the canvas and Try it. The external runs route leaves this unset and reads the saved harness.
         record?: Record<string, unknown>
         workspaceId?: string | null
@@ -1694,6 +1696,7 @@ const startRun = async (
             recheckCanvasAccess: opts.recheckCanvasAccess,
             runId: opts.runId,
             apiKeyId: apiKeyId || undefined,
+            onAnswerPins: opts.caller.via === 'session' && !opts.record && !opts.replay ? opts.onAnswerPins : undefined,
             onRecorded: (row: Record<string, unknown>) => {
                 recorded = row
             }

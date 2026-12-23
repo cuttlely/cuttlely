@@ -19,6 +19,7 @@ import {
 } from '../../services/dashflows'
 import { dashFlowsEnabled } from '../../services/dashflows/enabled'
 import harnessesService from '../../services/harnesses'
+import { privateDashboardEvidence } from '../../services/harnesses/pinLineage'
 import { AppError } from '../../errors/appError'
 import { publishedCardCsv } from '../../services/dashflows/export'
 import { previewHarnessQueries } from '../../services/dashflows/queryPreviews'
@@ -349,7 +350,8 @@ router.get(
     review,
     action(async (req, res, ws) => {
         res.setHeader('Cache-Control', 'no-store')
-        return res.json(await (await runtime()).dashStore().get(req.params.id, ws))
+        const draft = await (await runtime()).dashStore().get(req.params.id, ws)
+        return res.json(await privateDashboardEvidence(req, ws, draft))
     })
 )
 router.get(

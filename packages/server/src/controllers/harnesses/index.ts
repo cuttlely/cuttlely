@@ -4,6 +4,7 @@ import { getErrorMessage } from '../../errors/utils'
 import { requireWorkspaceIdFromReq } from '../../identity/workspaceScope'
 import { completeAccessKeyAdmission } from '../../services/accessKeys/authorization'
 import harnessesService from '../../services/harnesses'
+import { privateAnswerEvidence, type AnswerPins } from '../../services/harnesses/pinLineage'
 import {
     callerApiKeyId,
     callerKeyHarnesses,
@@ -135,12 +136,17 @@ const createRun = async (req: Request, res: Response, next: NextFunction) => {
         return
     }
     const signal = watchClientDisconnect(res)
-    const runOptions = { source, workspaceId, caller, expectedChatflowId, signal, sessionUserId: req.user?.id }
+    let captures: AnswerPins | undefined
+    const onAnswerPins = (receipt: AnswerPins) => {
+        captures = receipt
+    }
+    const runOptions = { source, workspaceId, caller, expectedChatflowId, signal, sessionUserId: req.user?.id, onAnswerPins }
     if (!isStreamingRequest(req)) {
         try {
             const outcome = await harnessesService.startRun(req.params.name, req.body || {}, runOptions)
+            const evidence = await privateAnswerEvidence(req, workspaceId, captures)
             assertVerifiedHarnessDelivery(outcome.payload, undefined, signal)
-            return res.json({ chatId: outcome.chatId, run: outcome.run, ...outcome.payload })
+            return res.json({ chatId: outcome.chatId, run: outcome.run, ...outcome.payload, ...evidence })
         } catch (error) {
             next(error)
         }
@@ -164,10 +170,11 @@ const createRun = async (req: Request, res: Response, next: NextFunction) => {
         })
         // Images a specialist made: the events named them, the chat shows them.
         const images = chatImages((outcome.payload as { artifacts?: unknown } | undefined)?.artifacts)
+        const evidence = await privateAnswerEvidence(req, workspaceId, captures)
         assertVerifiedHarnessDelivery(outcome.payload, images.length, signal)
         for (const event of deferred) writeSse(res, `harness.${event.type}`, event)
         if (images.length) writeSse(res, 'artifacts', images)
-        writeSse(res, 'harness.recorded', { run: outcome.run, chatId: outcome.chatId })
+        writeSse(res, 'harness.recorded', { run: outcome.run, chatId: outcome.chatId, ...evidence })
         res.end()
     } catch (error) {
         const recorded = (error as { harnessRun?: unknown }).harnessRun || null

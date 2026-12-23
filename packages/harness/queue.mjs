@@ -668,6 +668,7 @@ async function executeClaimedJob(job, selected) {
             signal: controller.signal,
             // Tracer callbacks exist only in the process that queued the job. A worker elsewhere runs untraced.
             callbacks: local?.callbacks,
+            onAnswerPins: local?.onAnswerPins,
             onEvent: (event) => {
                 if (keepJobEvent(event)) appendEvent(job.id, event)
                 // In this process the waiter's own callback still gets them live, without a saved copy.
