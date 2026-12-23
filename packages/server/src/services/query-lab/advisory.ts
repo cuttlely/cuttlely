@@ -1,0 +1,138 @@
+import { nodeGuard } from '../pinned-queries'
+import type { ContractDocumentV1, ContractMetric, RelationRef } from './contractValidation'
+
+// Compare a deliberately small family of SELECT shapes. Never use a match for admission,
+// execution, stamping or result verification. Unrecognized SQL always goes to human review.
+type Finding = { specialist: string; connection: string; pin: string; metric?: string; reason?: string }
+export type AdvisoryReport = { findings: Finding[]; limited: boolean }
+const MAX_SQL = 16384
+const MAX_FINDINGS = 250
+
+function signature(sql: string): string | undefined {
+    if (!sql || sql.length > MAX_SQL) return
+    const tokens: string[] = []
+    const lexer = /\s+|"(?:[^"]|"")*"|'(?:[^'\\]|'')*'|[a-z_][a-z0-9_$]*|\d+(?:\.\d+)?(?:e[+-]?\d+)?|::|<>|!=|>=|<=|[-+*/(),.=<>]/iy
+    for (let i = 0; i < sql.length; ) {
+        lexer.lastIndex = i
+        const token = lexer.exec(sql)?.[0]
+        if (!token || sql.startsWith('--', i) || sql.startsWith('/*', i)) return
+        i += token.length
+        if (!token.trim()) continue
+        if (token.startsWith('"')) {
+            const id = token.slice(1, -1)
+            tokens.push(/^[a-z_][a-z0-9_$]*$/.test(id) ? id : token)
+        } else tokens.push(token.startsWith("'") ? token : token.toLowerCase())
+    }
+    // A display alias does not change the selected expression.
+    const from = tokens.indexOf('from')
+    if (from > 3 && tokens[from - 2] === 'as' && /^[a-z_][a-z0-9_$]*$/.test(tokens[from - 1])) tokens.splice(from - 2, 2)
+    return JSON.stringify(tokens)
+}
+
+function identifier(name: string) {
+    return '"' + name.replace(/"/g, '""') + '"'
+}
+
+function source(ref: RelationRef) {
+    return identifier(ref.schema) + '.' + identifier(ref.name)
+}
+
+function* shapes(metric: ContractMetric, contract: ContractDocumentV1, specialist: string): Generator<string> {
+    const [left, right] = metric.relations
+    if (!left || metric.relations.length > 2) return
+    const dimensions = metric.grain.dimensions
+    const projection = [...dimensions, metric.expression].join(', ')
+    const filters = metric.filters.length ? ' WHERE ' + metric.filters.join(' AND ') : ''
+    const group = dimensions.length ? ' GROUP BY ' + dimensions.join(', ') : ''
+    const select = 'SELECT ' + projection + ' FROM ' + source(left)
+    if (!right) {
+        yield select + filters + group
+        return
+    }
+    const same = (a: RelationRef, b: RelationRef) => source(a) === source(b) && a.catalog === b.catalog
+    const allowed = new Set(metric.allowedJoinIds)
+    for (const join of contract.joins) {
+        if (
+            !allowed.has(join.id) ||
+            !join.specialistIds.includes(specialist) ||
+            join.connectionAlias !== metric.connectionAlias ||
+            !same(left, join.left) ||
+            !same(right, join.right) ||
+            !join.keys.length
+        )
+            continue
+        const keys = join.keys
+            .map(
+                (pair) =>
+                    identifier(left.name) + '.' + identifier(pair.left) + ' = ' + identifier(right.name) + '.' + identifier(pair.right)
+            )
+            .join(' AND ')
+        for (const kind of new Set(join.joinTypes)) {
+            const suffix = ' JOIN ' + source(right) + ' ON ' + keys + filters + group
+            yield select + ' ' + kind + suffix
+            if (kind === 'inner') yield select + suffix
+        }
+    }
+}
+
+export function reviewSavedPins(flowData: string, contract: ContractDocumentV1): AdvisoryReport {
+    try {
+        return comparePins(flowData, contract)
+    } catch {
+        // An unavailable pin reader or malformed legacy payload must not prevent contract editing.
+        return { findings: [], limited: true }
+    }
+}
+
+function comparePins(flowData: string, contract: ContractDocumentV1): AdvisoryReport {
+    const findings: Finding[] = []
+    const graph = JSON.parse(flowData)
+    const nodes = Array.isArray(graph?.nodes) ? graph.nodes : []
+    const specialists = new Set(nodes.filter((n: any) => n?.data?.name === 'harnessSpecialist').map((n: any) => n.id))
+    const consumers = new Map<string, Set<string>>()
+    for (const edge of Array.isArray(graph?.edges) ? graph.edges : []) {
+        if (!specialists.has(edge?.target)) continue
+        const ids = consumers.get(edge.source) || new Set<string>()
+        ids.add(edge.target)
+        consumers.set(edge.source, ids)
+    }
+    let budget = 2_000_000
+    for (const node of nodes) {
+        if (node?.data?.name !== 'postgreSQLMCP' || !node.data.inputs?.pinnedQueries) continue
+        const connection = node.id
+        const { entries, invalid } = nodeGuard().readPinnedEntries(node.data.inputs.pinnedQueries)
+        if (invalid) return { findings, limited: true }
+        if (!entries.length) continue
+        for (const specialist of consumers.get(connection) || ['']) {
+            const approved = new Map<string, ContractMetric | null>()
+            for (const metric of contract.metrics) {
+                if (metric.connectionAlias !== connection || !metric.specialistIds.includes(specialist)) continue
+                for (const sql of shapes(metric, contract, specialist)) {
+                    budget -= sql.length
+                    if (budget < 0) return { findings, limited: true }
+                    const key = signature(sql)
+                    if (!key) continue
+                    const existing = approved.get(key)
+                    approved.set(key, existing === undefined || existing?.id === metric.id ? metric : null)
+                }
+            }
+            for (const entry of entries) {
+                if (findings.length >= MAX_FINDINGS) return { findings, limited: true }
+                const pin = typeof entry.name === 'string' ? entry.name.slice(0, 150) : 'Unnamed query'
+                const raw = typeof entry.sql === 'string' ? entry.sql : ''
+                const key = raw.length <= MAX_SQL && signature(raw.trim().replace(/;$/, ''))
+                const metric = key ? approved.get(key) : undefined
+                const reason =
+                    metric === null
+                        ? 'Multiple approved metrics share this SQL. Review their grain, unit and null policy.'
+                        : !specialist
+                        ? 'No connected specialist.'
+                        : !approved.size
+                        ? 'No comparable metric for this specialist and connection.'
+                        : 'Check the expression, filters, grouping, sources and join keys. Complex SQL needs manual review.'
+                findings.push({ connection, specialist, pin, ...(metric ? { metric: metric.label } : { reason }) })
+            }
+        }
+    }
+    return { findings, limited: false }
+}

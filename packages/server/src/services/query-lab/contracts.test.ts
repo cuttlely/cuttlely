@@ -68,7 +68,17 @@ const llm = { provider: 'chatOpenAI', model: 'small-model', credentialId: 'cred-
 
 const flowData = JSON.stringify({
     nodes: [
-        { id: 'pg_1', data: { name: 'postgreSQLMCP', credential: 'cred-pg', inputs: { analystRules: 'keep-me' } } },
+        {
+            id: 'pg_1',
+            data: {
+                name: 'postgreSQLMCP',
+                credential: 'cred-pg',
+                inputs: {
+                    analystRules: 'keep-me',
+                    pinnedQueries: [{ name: 'pq_net', sql: 'SELECT SUM(orders.amount-orders.refund_amount) AS net FROM zz_test.orders;' }]
+                }
+            }
+        },
         { id: 'sp_1', data: { name: 'harnessSpecialist', inputs: { specialistName: 'ZZ-TEST-analyst' } } }
     ],
     edges: [{ source: 'pg_1', target: 'sp_1' }]
@@ -489,12 +499,13 @@ describe('semantic contract storage', () => {
             {
                 expectedStateRevision: 0,
                 contractEnabled: true,
-                advisoryChecksEnabled: false,
+                advisoryChecksEnabled: true,
                 expectedResultsEnabled: false,
                 lineageEnabled: false
             },
             actor
         )
+        expect((await getQueryLabContract(chatflowId, workspaceId)).advisory).toBeUndefined()
         const saved = await saveQueryLabContractDraft(
             chatflowId,
             workspaceId,
@@ -509,6 +520,9 @@ describe('semantic contract storage', () => {
         await approveQueryLabContract(chatflowId, workspaceId, approveBody(saved, enabled.revision), actor)
         expect((await getQueryLabContract(chatflowId, workspaceId)).approval?.stale).toBe(false)
 
+        expect((await getQueryLabContract(chatflowId, workspaceId)).advisory?.findings).toEqual([
+            { connection: 'pg_1', specialist: 'sp_1', pin: 'pq_net', metric: 'Net revenue' }
+        ])
         setContractEvidenceLookupForTest(() => ({
             pg_1: {
                 credentialId: 'cred-pg',
@@ -518,6 +532,7 @@ describe('semantic contract storage', () => {
             }
         }))
         expect((await getQueryLabContract(chatflowId, workspaceId)).approval?.stale).toBe(true)
+        expect((await getQueryLabContract(chatflowId, workspaceId)).advisory).toBeUndefined()
 
         setContractEvidenceLookupForTest(() => ({
             pg_1: {

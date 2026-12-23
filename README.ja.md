@@ -70,7 +70,7 @@ Node 20+ と Docker
 
 [10 分で始める](https://cuttlely.com/quickstart/) · [GitHub でスターを付ける](https://github.com/cuttlely/cuttlely) · [フローをお持ちですか？持ち込めます](https://cuttlely.com/flowise/)
 
-**2.6.0 では Query Lab（Beta）と一括の固定クエリテストを追加しました。** Harness Studio で Query Lab（Beta）を有効にすると、ライブの PostgreSQL カタログを確認し、テーブルとビューを各スペシャリストに割り当て、適用と保存の前に範囲を限定したモデル提案を依頼できます。未テストの固定クエリを一度にテストし、Dashflows の整理された保存済みクエリパレットを使えます。[Query Lab (Beta)](./docs/how-to/query-lab.md) · [固定クエリ](./docs/how-to/pinned-queries.md) · [Dashflows](./docs/how-to/dashflows.md)を参照してください。
+**2.6.0 では Query Lab と一括の固定クエリテストを追加しました。** Harness Studio で Query Lab を有効にすると、ライブの PostgreSQL カタログを確認し、テーブルとビューを各スペシャリストに割り当て、適用と保存の前に範囲を限定したモデル提案を依頼できます。未テストの固定クエリを一度にテストし、Dashflows の整理された保存済みクエリパレットを使えます。[Query Lab](./docs/how-to/query-lab.md) · [固定クエリ](./docs/how-to/pinned-queries.md) · [Dashflows](./docs/how-to/dashflows.md)を参照してください。
 
 **2.5.7 では Dashflows に保存済みクエリパレットとインプレース編集インスペクターを追加しました。** テスト済みのハーネスクエリをミニプレビュー、全カタログ即時検索、実行可能クエリ優先表示、サイズ変更・展開可能なコンポーネントレールで閲覧し、Visual Studio 上でドラッグまたはクリックしてカードを配置・調整できます。[Dashflows](./docs/how-to/dashflows.md)を参照してください。
 

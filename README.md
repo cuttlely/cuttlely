@@ -70,7 +70,7 @@ Node 20+ and Docker
 
 [Get started in 10 minutes](https://cuttlely.com/quickstart/) · [Star on GitHub](https://github.com/cuttlely/cuttlely) · [Already have flows? Bring them over](https://cuttlely.com/flowise/)
 
-**2.6.0 adds Query Lab (Beta) and bulk Test pinned queries.** In Harness Studio, opt in to Query Lab (Beta) to inspect a live PostgreSQL catalog, map tables and views to each specialist, and request bounded model suggestions before you apply and save. Test every untested pinned query in one run, then use the cleaned Saved queries palette in Dashflows. [Query Lab (Beta)](./docs/how-to/query-lab.md) · [Pinned queries](./docs/how-to/pinned-queries.md) · [Dashflows](./docs/how-to/dashflows.md).
+**2.6.0 adds Query Lab and bulk Test pinned queries.** In Harness Studio, opt in to Query Lab to inspect a live PostgreSQL catalog, map tables and views to each specialist, and request bounded model suggestions before you apply and save. Test every untested pinned query in one run, then use the cleaned Saved queries palette in Dashflows. [Query Lab](./docs/how-to/query-lab.md) · [Pinned queries](./docs/how-to/pinned-queries.md) · [Dashflows](./docs/how-to/dashflows.md).
 
 **2.5.7 adds the Saved queries palette and edit-in-place inspector in Dashflows.** Browse tested harness queries with scaled mini-previews, instant full-catalog search, ready-first ordering, and a resizable, expandable Components rail, then drag or click to place and customize pre-bound cards directly in Visual Studio. [Dashflows](./docs/how-to/dashflows.md).
 

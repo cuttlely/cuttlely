@@ -58,6 +58,16 @@ Contracts stay off unless **Query Lab** is enabled **and** you turn on **Enable 
 
 The owner maintains definitions and item access. Changing the owner requires a new reviewed revision. Catalog references that cannot be verified stay editable and must be resolved before approval. Editing a saved PostgreSQL credential, or reviewing a catalog whose fingerprint changed, marks the current approval stale. Refreshing an unchanged catalog does not. Leaving the harness with an unsaved contract draft asks to **Save draft**, **Discard** or **Cancel**. Approval does not grant database access and does not change specialist relation scopes.
 
+### Compare saved queries with an approved revision
+
+Save the harness, open **Query Lab → Semantic contract**, and turn on **Compare saved queries with the approved revision**. Expand the review count. Each entry identifies the saved PostgreSQL query, the connected specialist and the connection. Review warnings first. The same query can match for one specialist and need review for another.
+
+For example, suppose the approved metric uses `SUM(orders.acv)` from `sales.orders` with the filter `orders.stage = 'Won'`. A saved query that sums every stage needs review. Check the filter, then update the query or have the owner review a new definition. Reopen Query Lab after saving. If approval is stale, refresh the catalog and review the changed sources before approving again.
+
+The comparison recognizes simple schema-qualified SELECTs with the declared dimensions, metric expression, filters and grouping, and at most one permitted join in the declared order. It compares the join type and key pairs. Equivalent rewrites, aliases on tables, comments, parameters, more complex SQL and ambiguous definitions can require manual review. A report covers up to 250 query and specialist pairs, with a separate limit on comparison work. An incomplete report is labeled.
+
+This check reads saved definitions only. It never runs SQL, examines rows, blocks a query or replaces testing. A structural match cannot establish correct totals, grain, null handling or business meaning.
+
 ## Inspecting a live catalog
 
 Switch to **Query Lab** in the Harness Studio header:

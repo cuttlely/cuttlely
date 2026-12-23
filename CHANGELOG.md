@@ -7,6 +7,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 ### Added
 
 -   Query Lab leaves Beta and remains off by default. It can store an optional per-harness semantic contract with draft, person approval, immutable approved revisions, ownership, specialist item permissions and optimistic concurrency. Contracts stay off unless Query Lab is enabled and the harness opts in. A model may propose a draft; only a signed-in person can approve. `analystRules`, existing scopes, pins and saves stay unchanged when contracts are off. The editor scrolls inside the workbench, keeps list punctuation while typing, can remove draft items, shows before and after review values, and asks to save, discard or cancel unsaved contract edits when leaving, proposing, switching contracts off or on, or deactivating. Approval refuses metric expressions and filters that name catalog columns that cannot be verified, including grain keys that qualify an undeclared relation. PostgreSQL casts, including multiword types, typed date and interval literals, extract fields and uppercase unquoted columns are accepted. Quoted column names keep their case. A later credential or catalog fingerprint change marks the approval stale; refreshing an unchanged catalog does not.
+-   Harness owners can optionally compare saved PostgreSQL queries with an approved metric and join definition for each specialist. Warnings are advisory and no SQL runs.
 
 ### Fixed
 

@@ -1,3 +1,4 @@
+import { reviewSavedPins } from './advisory'
 import { randomUUID } from 'node:crypto'
 import type { EntityManager } from 'typeorm'
 import { ChatFlow } from '../../database/entities/ChatFlow'
@@ -14,6 +15,7 @@ import {
     DEFAULT_FEATURE_STATE,
     FEATURE_FLAG_KEYS,
     contractsEffective,
+    advisoryChecksEffective,
     featureStateFromRow,
     publicFeatureState,
     validateFeatureUpdate,
@@ -387,6 +389,9 @@ export async function getQueryLabContract(chatflowId: string, workspaceId: strin
     const stale =
         Boolean(active) && (active!.graphRevision !== graph.graphRevision || evidenceIsStale(active!.sourceBindings, currentEvidence))
     return {
+        ...(approved && !stale && advisoryChecksEffective(graph.flow.type, graph.settings, state)
+            ? { advisory: reviewSavedPins(graph.flowData, approved) }
+            : {}),
         stateRevision: state.revision,
         contractId: contract?.id || null,
         draftRevision: contract?.revision || 0,

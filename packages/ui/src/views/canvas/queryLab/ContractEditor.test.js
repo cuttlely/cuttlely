@@ -75,6 +75,47 @@ describe('Contract editor lifecycle', () => {
         await flush()
     }
 
+    it('checks only approved pins on request and hides comparisons on stale approvals', async () => {
+        const settings = { revision: 4, contractEnabled: true, contractsEffective: true, lineageEnabled: true }
+        const draft = { schemaVersion: 1, ownerId: 'person', terms: [], metrics: [], joins: [] }
+        const data = {
+            draft,
+            approved: draft,
+            activeRevision: 3,
+            approval: { stale: false },
+            advisory: {
+                findings: [
+                    { pin: 'pq_orders', connection: 'db', specialist: 'seller', metric: 'Revenue' },
+                    { pin: 'pq_unknown', connection: 'db', specialist: 'seller', reason: 'Check join keys.' }
+                ],
+                limited: true
+            }
+        }
+        queryLabApi.getFeatures.mockResolvedValue({ data: settings })
+        queryLabApi.getContract.mockResolvedValue({ data })
+        await render()
+        expect(byTestId(container, 'ql-advisory-report')).toBeFalsy()
+        queryLabApi.getFeatures.mockResolvedValue({ data: { ...settings, advisoryChecksEnabled: true } })
+        await act(async () => byTestId(container, 'ql-advisory-enable').click())
+        expect(queryLabApi.saveFeatures).toHaveBeenCalledWith('flow-1', {
+            expectedStateRevision: 4,
+            contractEnabled: true,
+            advisoryChecksEnabled: true,
+            expectedResultsEnabled: false,
+            lineageEnabled: true
+        })
+        const report = byTestId(container, 'ql-advisory-report')
+        expect(report.textContent).toContain('1 needs review')
+        expect(report.textContent).toContain('Review incomplete')
+        expect(report.textContent).toContain('pq_unknown')
+        expect(report.textContent).toContain('Revenue')
+        await render(false)
+        queryLabApi.getContract.mockResolvedValue({ data: { ...data, approval: { stale: true } } })
+        await render(true)
+        expect(byTestId(container, 'ql-advisory-report').textContent).toContain('Refresh the catalog')
+        expect(container.textContent).not.toContain('pq_orders')
+    })
+
     it('keeps contracts off until enabled and preserves draft lifecycle actions', async () => {
         queryLabApi.getFeatures.mockResolvedValue({ data: { revision: 0, contractEnabled: false, contractsEffective: false } })
         await render()

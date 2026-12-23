@@ -215,6 +215,18 @@ const ContractEditor = forwardRef(function ContractEditor(
         return saved
     }
 
+    const enableAdvisory = (enabled) =>
+        run(async () => {
+            await queryLabApi.saveFeatures(chatflowId, {
+                expectedStateRevision: features.revision,
+                contractEnabled: true,
+                advisoryChecksEnabled: enabled,
+                expectedResultsEnabled: features.expectedResultsEnabled === true,
+                lineageEnabled: features.lineageEnabled === true
+            })
+            await load({ preserveDraft: true })
+        })
+
     const enableContracts = (enabled) => {
         if (dirtyRef.current) {
             setReplaceAction({ type: 'enable', enabled })
@@ -345,6 +357,8 @@ const ContractEditor = forwardRef(function ContractEditor(
     )
 
     const approvedView = contract?.approved
+    const report = features?.advisoryChecksEnabled && !contract?.approval?.stale && approvedView ? contract?.advisory : null
+    const reviews = report?.findings.filter((item) => item.reason) || []
     const shown = view === 'approved' ? approvedView || EMPTY_CONTRACT() : draft
     const editable = view === 'draft' && !busy
 
@@ -406,6 +420,66 @@ const ContractEditor = forwardRef(function ContractEditor(
             ) : (
                 <>
                     <Box data-testid='ql-contract-scroll' sx={{ px: 2, overflowY: 'auto', flex: 1, minHeight: 0 }}>
+                        <FormControlLabel
+                            control={
+                                <Switch
+                                    checked={features.advisoryChecksEnabled === true}
+                                    inputProps={{ 'data-testid': 'ql-advisory-enable' }}
+                                    onChange={(event) => enableAdvisory(event.target.checked)}
+                                    disabled={busy || dirty}
+                                />
+                            }
+                            label='Compare saved queries with the approved revision'
+                        />
+                        {dirty && (
+                            <Typography variant='caption' display='block'>
+                                Save or discard your draft before changing this setting.
+                            </Typography>
+                        )}
+                        {features.advisoryChecksEnabled && (
+                            <Box sx={{ mb: 1.5, overflowWrap: 'anywhere' }} data-testid='ql-advisory-report'>
+                                {!report ? (
+                                    <Alert severity='info'>
+                                        {contract?.approval?.stale
+                                            ? 'Refresh the catalog and review the changed sources before approving again.'
+                                            : 'Approve a revision to compare saved PostgreSQL queries.'}
+                                    </Alert>
+                                ) : (
+                                    <>
+                                        <Typography variant='body2' color='text.secondary'>
+                                            Compares saved SQL with revision {contract.activeRevision}. A match covers the query structure
+                                            only. No SQL runs and no queries are blocked.
+                                        </Typography>
+                                        {report.limited && (
+                                            <Alert severity='warning'>Review incomplete. Some saved queries could not be compared.</Alert>
+                                        )}
+                                        {report.findings.length ? (
+                                            <details>
+                                                <summary style={{ cursor: 'pointer' }}>
+                                                    {reviews.length} {reviews.length === 1 ? 'needs' : 'need'} review ·{' '}
+                                                    {report.findings.length} checked
+                                                </summary>
+                                                <Stack spacing={1} sx={{ maxHeight: 260, overflow: 'auto', mt: 1 }}>
+                                                    {[...reviews, ...report.findings.filter((item) => !item.reason)].map(
+                                                        (finding, index) => (
+                                                            <Alert key={index} severity={finding.reason ? 'warning' : 'info'}>
+                                                                <strong>{finding.pin}</strong> · {finding.specialist || 'Unassigned'} ·{' '}
+                                                                {finding.connection}
+                                                                <div>{finding.reason || 'SQL structure matches ' + finding.metric}</div>
+                                                            </Alert>
+                                                        )
+                                                    )}
+                                                </Stack>
+                                            </details>
+                                        ) : (
+                                            !report.limited && (
+                                                <Typography variant='body2'>No saved PostgreSQL queries to compare.</Typography>
+                                            )
+                                        )}
+                                    </>
+                                )}
+                            </Box>
+                        )}
                         <Tabs
                             value={view}
                             onChange={(_e, next) => {
