@@ -39,6 +39,7 @@ Apply refuses:
 -   handles that do not match the card. Chatflow, agent, harness and ETL cards use listed parameter and anchor ids. Agentflow v2 source handles use output anchor ids, and target handles use the target node id
 -   missing, null or non-finite node positions, or viewport values that are not finite numbers
 -   `null` or non-object entries in `inputParams`, `inputAnchors` or `outputAnchors`, including nested `options`, `tabs`, `array` or `datagrid` lists those cards read while rendering
+-   a missing or `null` `options`, `tabs`, `array` or `datagrid` list when the parameter or anchor type needs that list
 -   keys named `__proto__`, `prototype` or `constructor`
 -   JSON larger than 25 MB or nested deeper than 100 levels
 

@@ -262,6 +262,102 @@ describe('edit canvas JSON helpers', () => {
         expect(nestedErrors.some((line) => line.includes('inputParams[2].datagrid[0]'))).toBe(true)
     })
 
+    test('rejects a null or missing list that a parameter or anchor type needs', () => {
+        const samplePath = path.join(__dirname, '../../../../server/marketplaces/chatflows/Conversation Chain.json')
+        const sample = JSON.parse(fs.readFileSync(samplePath, 'utf8'))
+        expect(parseAndValidateEditedCanvas(JSON.stringify(sample), { kind: 'chatflow' }).ok).toBe(true)
+
+        const openai = sample.nodes.find((entry) => entry.id === 'chatOpenAI_0')
+        const imageResolution = openai.data.inputParams.find((param) => param.name === 'imageResolution')
+        imageResolution.options = null
+        const nullOptionsText = JSON.stringify(sample)
+        const nullOptions = parseAndValidateEditedCanvas(nullOptionsText, { kind: 'chatflow' })
+        expect(nullOptions.ok).toBe(false)
+        expect(nullOptions.flow).toBeNull()
+        expect(nullOptions.errors.some((line) => line.includes('inputParams[11].options'))).toBe(true)
+
+        const normalizedNull = normalizeCanvasFlow(JSON.parse(nullOptionsText), new Map())
+        expect(normalizedNull.nodes.find((entry) => entry.id === 'chatOpenAI_0').data.inputParams[11].options).toBeNull()
+
+        const canvasNodes = [{ id: 'keep' }]
+        if (nullOptions.ok) canvasNodes.splice(0, canvasNodes.length, ...normalizedNull.nodes)
+        expect(canvasNodes).toEqual([{ id: 'keep' }])
+
+        const missingSample = JSON.parse(fs.readFileSync(samplePath, 'utf8'))
+        const missingParam = missingSample.nodes
+            .find((entry) => entry.id === 'chatOpenAI_0')
+            .data.inputParams.find((param) => param.name === 'imageResolution')
+        delete missingParam.options
+        const missingOptions = parseAndValidateEditedCanvas(JSON.stringify(missingSample), { kind: 'chatflow' })
+        expect(missingOptions.ok).toBe(false)
+        expect(missingOptions.errors.some((line) => line.includes('inputParams[11].options'))).toBe(true)
+
+        const cases = [
+            [{ inputParams: [{ id: 'p-multi', name: 'tools', type: 'multiOptions', options: null }] }, 'inputParams[0].options'],
+            [{ inputParams: [{ id: 'p-tabs', name: 'mode', type: 'tabs' }] }, 'inputParams[0].tabs'],
+            [{ inputParams: [{ id: 'p-array', name: 'rows', type: 'array', array: null }] }, 'inputParams[0].array'],
+            [{ inputParams: [{ id: 'p-grid', name: 'table', type: 'datagrid' }] }, 'inputParams[0].datagrid'],
+            [
+                {
+                    inputParams: [
+                        {
+                            id: 'p-nested-tab',
+                            name: 'mode',
+                            type: 'tabs',
+                            tabs: [{ id: 'p-nested-tab-opt', name: 'choice', type: 'options', options: null }]
+                        }
+                    ]
+                },
+                'inputParams[0].tabs[0].options'
+            ],
+            [
+                {
+                    inputParams: [
+                        {
+                            id: 'p-nested-array',
+                            name: 'rows',
+                            type: 'array',
+                            array: [{ id: 'p-nested-array-opt', name: 'choice', type: 'multiOptions' }]
+                        }
+                    ]
+                },
+                'inputParams[0].array[0].options'
+            ],
+            [{ outputAnchors: [{ id: 'out-opt', type: 'options', options: null }] }, 'outputAnchors[0].options'],
+            [{ inputAnchors: [{ id: 'in-opt', type: 'options' }] }, 'inputAnchors[0].options']
+        ]
+        cases.forEach(([extra, fragment], index) => {
+            const rejected = parseAndValidateEditedCanvas(canvas([node(`need-${index}`, extra)]), { kind: 'chatflow' })
+            expect(rejected.ok).toBe(false)
+            expect(rejected.errors.some((line) => line.includes(fragment))).toBe(true)
+        })
+    })
+
+    test('accepts the unchanged bundled chatflow, classic agent, agentflow v2 and harness fixtures', () => {
+        const groups = [
+            ['chatflow', path.join(__dirname, '../../../../server/marketplaces/chatflows')],
+            ['agent', path.join(__dirname, '../../../../server/marketplaces/agentflows')],
+            ['agentflow', path.join(__dirname, '../../../../server/marketplaces/agentflowsv2')]
+        ]
+        const fixtures = []
+        groups.forEach(([kind, dir]) => {
+            fs.readdirSync(dir)
+                .filter((name) => name.endsWith('.json'))
+                .forEach((name) => fixtures.push({ kind, file: path.join(dir, name) }))
+        })
+        fs.readdirSync(path.join(__dirname, '../../../../../samples/harnesses'))
+            .filter((name) => name.endsWith('.canvas.json'))
+            .forEach((name) => fixtures.push({ kind: 'harness', file: path.join(__dirname, '../../../../../samples/harnesses', name) }))
+        fixtures.push({ kind: 'agentflow', file: path.join(__dirname, '../../../../cli/lib/templates/agentflow.json') })
+        expect(fixtures).toHaveLength(53)
+        fixtures.forEach(({ kind, file }) => {
+            const parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
+            const text = typeof parsed.flowData === 'string' ? parsed.flowData : JSON.stringify(parsed)
+            const result = parseAndValidateEditedCanvas(text, { kind })
+            expect({ file, ok: result.ok, errors: result.errors }).toEqual({ file, ok: true, errors: [] })
+        })
+    })
+
     test('ignores paste events that have no dialog target', () => {
         expect(pasteEventTargetsEditJsonDialog({})).toBe(false)
         expect(pasteEventTargetsEditJsonDialog({ target: null })).toBe(false)

@@ -252,6 +252,38 @@ describe('EditCanvasJsonDialog', () => {
         expect(document.body.querySelector('[data-testid="edit-canvas-json-errors"]').textContent).toMatch(/options\[0\]/)
     })
 
+    test('null options on an options parameter stay in the editor and do not apply', async () => {
+        const onApply = jest.fn()
+        await render({ onApply })
+        await typeJson(
+            JSON.stringify({
+                nodes: [
+                    {
+                        id: 'chatOpenAI_0',
+                        type: 'customNode',
+                        position: { x: 1, y: 2 },
+                        data: {
+                            id: 'chatOpenAI_0',
+                            name: 'chatOpenAI',
+                            inputParams: [
+                                {
+                                    id: 'chatOpenAI_0-input-imageResolution-options',
+                                    name: 'imageResolution',
+                                    type: 'options',
+                                    options: null
+                                }
+                            ]
+                        }
+                    }
+                ],
+                edges: []
+            })
+        )
+        await click('edit-canvas-json-apply')
+        expect(onApply).not.toHaveBeenCalled()
+        expect(document.body.querySelector('[data-testid="edit-canvas-json-errors"]').textContent).toMatch(/options must be an array/)
+    })
+
     test('Escape on unchanged JSON closes without applying', async () => {
         const onApply = jest.fn()
         const onClose = jest.fn()

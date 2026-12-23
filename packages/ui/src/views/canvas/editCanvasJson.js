@@ -92,8 +92,11 @@ function collectTargetHandleIds(node, kind) {
     return ids
 }
 
-function validateObjectList(node, path, value, errors, recurse) {
-    if (value == null) return
+function validateObjectList(node, path, value, errors, recurse, required) {
+    if (value == null) {
+        if (required) errors.push(`Node ${node.id || path} ${path} must be an array.`)
+        return
+    }
     if (!Array.isArray(value)) {
         errors.push(`Node ${node.id || path} ${path} must be an array.`)
         return
@@ -110,10 +113,11 @@ function validateObjectList(node, path, value, errors, recurse) {
 
 function validateParamNestedLists(node, path, item, errors) {
     // NodeOutputHandler reads option.hidden. Dropdown and pickers read option.name or option.label.
-    validateObjectList(node, `${path}.options`, item.options, errors, false)
-    validateObjectList(node, `${path}.tabs`, item.tabs, errors, true)
-    validateObjectList(node, `${path}.array`, item.array, errors, true)
-    validateObjectList(node, `${path}.datagrid`, item.datagrid, errors, false)
+    const type = item?.type
+    validateObjectList(node, `${path}.options`, item.options, errors, false, type === 'options' || type === 'multiOptions')
+    validateObjectList(node, `${path}.tabs`, item.tabs, errors, true, type === 'tabs')
+    validateObjectList(node, `${path}.array`, item.array, errors, true, type === 'array')
+    validateObjectList(node, `${path}.datagrid`, item.datagrid, errors, false, type === 'datagrid')
 }
 
 function validateAnchorList(node, field, errors) {

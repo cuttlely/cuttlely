@@ -6,7 +6,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Added
 
--   **Edit JSON** on editable chatflow, agent, harness and ETL canvases opens the current canvas JSON in a popup. Apply updates the local canvas and marks it unsaved. The normal canvas Save still persists. Invalid JSON stays in the editor with the errors. Marketplace previews stay read-only. Paste in the popup does not change the canvas. Connected agentflow v2 graphs apply with their rendered target handles. Missing node positions, null anchor entries and null nested option entries are refused. Unapplied popup edits are included in the unsaved-changes guard.
+-   **Edit JSON** on editable chatflow, agent, harness and ETL canvases opens the current canvas JSON in a popup. Apply updates the local canvas and marks it unsaved. The normal canvas Save still persists. Invalid JSON stays in the editor with the errors. Marketplace previews stay read-only. Paste in the popup does not change the canvas. Connected agentflow v2 graphs apply with their rendered target handles. Missing node positions, null anchor entries, null nested option entries, and a missing or null list that a parameter or anchor type needs are refused. Unapplied popup edits are included in the unsaved-changes guard.
 
 ### Fixed
 
