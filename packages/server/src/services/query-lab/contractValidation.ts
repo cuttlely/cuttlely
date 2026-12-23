@@ -44,7 +44,6 @@ const SQL_NON_COLUMNS = new Set([
     'between',
     'distinct',
     'cast',
-    'interval',
     'exists',
     'any',
     'all',
@@ -86,13 +85,14 @@ const SQL_NON_COLUMNS = new Set([
     'to',
     'collate',
     'at',
-    'time',
     'zone',
     'current_date',
     'current_time',
     'current_timestamp',
     'localtime',
-    'localtimestamp',
+    'localtimestamp'
+])
+const SQL_DATE_PARTS = new Set([
     'year',
     'month',
     'day',
@@ -113,8 +113,13 @@ const SQL_NON_COLUMNS = new Set([
     'timezone_hour',
     'timezone_minute',
     'microseconds',
-    'milliseconds'
+    'milliseconds',
+    'time'
 ])
+const SQL_INTERVAL_FIELDS = new Set(['year', 'month', 'day', 'hour', 'minute', 'second'])
+const SQL_TYPED_LITERALS = new Set(['date', 'time', 'timestamp', 'interval'])
+const SQL_STRING_PREFIXES = new Set(['e', 'n', 'b', 'x'])
+const SQL_DATE_FUNCTIONS = new Set(['extract', 'date_part', 'date_trunc'])
 const UNSAFE = new Set(['__proto__', 'prototype', 'constructor'])
 const APPROVAL_KEYS = new Set([
     'approved',
@@ -666,34 +671,64 @@ function foldSqlIdent(token: SqlToken): string {
     return token.kind === 'quoted' ? token.value : token.value.toLowerCase()
 }
 
+function identWord(token: SqlToken | undefined): string {
+    return token?.kind === 'ident' ? token.value.toLowerCase() : ''
+}
+
+function isStringToken(token: SqlToken | undefined): boolean {
+    return token?.kind === 'punct' && token.value === "''"
+}
+
+function skipBalanced(tokens: SqlToken[], index: number, open: string, close: string): number {
+    if (tokens[index]?.value !== open) return index
+    let cursor = index
+    let depth = 0
+    while (cursor < tokens.length) {
+        if (tokens[cursor].value === open) depth += 1
+        if (tokens[cursor].value === close) {
+            depth -= 1
+            cursor += 1
+            if (depth === 0) break
+            continue
+        }
+        cursor += 1
+    }
+    return cursor
+}
+
 function skipSqlType(tokens: SqlToken[], index: number): number {
     let cursor = index
-    while (cursor < tokens.length && (tokens[cursor].kind === 'ident' || tokens[cursor].kind === 'quoted')) {
+    if (tokens[cursor]?.kind !== 'ident' && tokens[cursor]?.kind !== 'quoted') return cursor
+    let first = identWord(tokens[cursor])
+    if (
+        (tokens[cursor].kind === 'ident' || tokens[cursor].kind === 'quoted') &&
+        tokens[cursor + 1]?.value === '.' &&
+        (tokens[cursor + 2]?.kind === 'ident' || tokens[cursor + 2]?.kind === 'quoted')
+    ) {
+        first = identWord(tokens[cursor + 2]) || first
+        cursor += 3
+    } else {
         cursor += 1
-        if (tokens[cursor]?.value === '.') {
+        if (first === 'double' && identWord(tokens[cursor]) === 'precision') cursor += 1
+        else if (
+            (first === 'character' || first === 'char' || first === 'bit' || first === 'nchar') &&
+            identWord(tokens[cursor]) === 'varying'
+        ) {
             cursor += 1
-            continue
-        }
-        const word = tokens[cursor - 1].kind === 'ident' ? tokens[cursor - 1].value.toLowerCase() : ''
-        if (word === 'with' || word === 'without' || word === 'time' || word === 'zone' || word === 'precision' || word === 'varying') {
-            continue
-        }
-        break
-    }
-    if (tokens[cursor]?.value === '(') {
-        let depth = 0
-        while (cursor < tokens.length) {
-            if (tokens[cursor].value === '(') depth += 1
-            if (tokens[cursor].value === ')') {
-                depth -= 1
-                cursor += 1
-                if (depth === 0) break
-                continue
-            }
+        } else if (first === 'national' && (identWord(tokens[cursor]) === 'character' || identWord(tokens[cursor]) === 'char')) {
             cursor += 1
+            if (identWord(tokens[cursor]) === 'varying') cursor += 1
         }
     }
-    if (tokens[cursor]?.kind === 'ident' && tokens[cursor].value.toLowerCase() === 'array') cursor += 1
+    cursor = skipBalanced(tokens, cursor, '(', ')')
+    if ((first === 'timestamp' || first === 'time') && (identWord(tokens[cursor]) === 'with' || identWord(tokens[cursor]) === 'without')) {
+        if (identWord(tokens[cursor + 1]) === 'time' && identWord(tokens[cursor + 2]) === 'zone') cursor += 3
+    }
+    if (first === 'interval' && SQL_INTERVAL_FIELDS.has(identWord(tokens[cursor]))) {
+        cursor += 1
+        if (identWord(tokens[cursor]) === 'to' && SQL_INTERVAL_FIELDS.has(identWord(tokens[cursor + 1]))) cursor += 2
+    }
+    if (identWord(tokens[cursor]) === 'array') cursor += 1
     while (tokens[cursor]?.value === '[') {
         cursor += 1
         if (tokens[cursor]?.value === ']') cursor += 1
@@ -701,13 +736,29 @@ function skipSqlType(tokens: SqlToken[], index: number): number {
     return cursor
 }
 
-export function extractSqlColumnRefs(sql: string): Array<{ relation: string; column: string }> {
-    const refs: Array<{ relation: string; column: string }> = []
+function skipTypedLiteral(tokens: SqlToken[], index: number): number {
+    const word = identWord(tokens[index])
+    if (!SQL_TYPED_LITERALS.has(word)) return index
+    let cursor = skipSqlType(tokens, index)
+    if (isStringToken(tokens[cursor])) cursor += 1
+    else return index
+    if (word === 'interval' && SQL_INTERVAL_FIELDS.has(identWord(tokens[cursor]))) {
+        cursor += 1
+        if (identWord(tokens[cursor]) === 'to' && SQL_INTERVAL_FIELDS.has(identWord(tokens[cursor + 1]))) cursor += 2
+    }
+    return cursor
+}
+
+export type SqlColumnRef = { relation: string; column: string; quoted: boolean; relationQuoted: boolean }
+
+export function extractSqlColumnRefs(sql: string): SqlColumnRef[] {
+    const refs: SqlColumnRef[] = []
     const tokens = tokenizeSql(sql)
     let index = 0
     let castDepth = 0
     let extractDepth = 0
-    const parenStack: Array<'cast' | 'extract' | 'other'> = []
+    let dateFnDepth = 0
+    const parenStack: Array<'cast' | 'extract' | 'datefn' | 'other'> = []
     while (index < tokens.length) {
         const token = tokens[index]
         if (token.value === '::') {
@@ -723,6 +774,9 @@ export function extractSqlColumnRefs(sql: string): Array<{ relation: string; col
             } else if (name === 'extract') {
                 parenStack.push('extract')
                 extractDepth += 1
+            } else if (SQL_DATE_FUNCTIONS.has(name) && name !== 'extract') {
+                parenStack.push('datefn')
+                dateFnDepth += 1
             } else {
                 parenStack.push('other')
             }
@@ -733,11 +787,21 @@ export function extractSqlColumnRefs(sql: string): Array<{ relation: string; col
             const kind = parenStack.pop()
             if (kind === 'cast') castDepth = Math.max(0, castDepth - 1)
             if (kind === 'extract') extractDepth = Math.max(0, extractDepth - 1)
+            if (kind === 'datefn') dateFnDepth = Math.max(0, dateFnDepth - 1)
             index += 1
             continue
         }
         if (token.kind !== 'ident' && token.kind !== 'quoted') {
             index += 1
+            continue
+        }
+        if (token.kind === 'ident' && SQL_STRING_PREFIXES.has(token.value.toLowerCase()) && isStringToken(tokens[index + 1])) {
+            index += 2
+            continue
+        }
+        const typedLiteral = skipTypedLiteral(tokens, index)
+        if (typedLiteral > index) {
+            index = typedLiteral
             continue
         }
         const parts = [token]
@@ -749,6 +813,8 @@ export function extractSqlColumnRefs(sql: string): Array<{ relation: string; col
         const next = tokens[cursor]
         const folded = parts.map(foldSqlIdent)
         const column = folded[folded.length - 1] || ''
+        const columnToken = parts[parts.length - 1]
+        const relationToken = parts.length > 1 ? parts[parts.length - 2] : undefined
         const bare = parts.length === 1 && parts[0].kind === 'ident' ? parts[0].value.toLowerCase() : ''
         if (next?.value === '(') {
             index = cursor
@@ -760,13 +826,21 @@ export function extractSqlColumnRefs(sql: string): Array<{ relation: string; col
             else if (tokens[index]?.kind === 'ident' || tokens[index]?.kind === 'quoted') index += 1
             continue
         }
+        if (bare === 'at' && identWord(tokens[cursor]) === 'time' && identWord(tokens[cursor + 1]) === 'zone') {
+            index = cursor + 2
+            continue
+        }
         if (
             extractDepth > 0 &&
             bare &&
-            SQL_NON_COLUMNS.has(bare) &&
+            SQL_DATE_PARTS.has(bare) &&
             tokens[cursor]?.kind === 'ident' &&
             tokens[cursor].value.toLowerCase() === 'from'
         ) {
+            index = cursor
+            continue
+        }
+        if (dateFnDepth > 0 && bare && SQL_DATE_PARTS.has(bare) && tokens[cursor]?.value === ',') {
             index = cursor
             continue
         }
@@ -780,14 +854,17 @@ export function extractSqlColumnRefs(sql: string): Array<{ relation: string; col
         }
         refs.push({
             relation: folded.length > 1 ? folded[folded.length - 2] : '',
-            column
+            column,
+            quoted: columnToken?.kind === 'quoted',
+            relationQuoted: relationToken?.kind === 'quoted'
         })
         index = cursor
     }
     return refs
 }
 
-function lookupVisibleColumns(visibleColumns: Map<string, string[]>, relation: string): string[] | undefined {
+function lookupVisibleColumns(visibleColumns: Map<string, string[]>, relation: string, quoted = false): string[] | undefined {
+    if (quoted) return visibleColumns.get(relation)
     if (visibleColumns.has(relation)) return visibleColumns.get(relation)
     const folded = relation.toLowerCase()
     for (const [name, columns] of visibleColumns) {
@@ -796,16 +873,17 @@ function lookupVisibleColumns(visibleColumns: Map<string, string[]>, relation: s
     return undefined
 }
 
-function visibleHasColumn(columns: string[], column: string): boolean {
-    if (columns.includes(column)) return true
-    const folded = column.toLowerCase()
-    return columns.some((name) => name.toLowerCase() === folded)
+function visibleHasColumn(columns: string[], column: string, quoted = false): boolean {
+    if (quoted) return columns.includes(column)
+    return columns.includes(column.toLowerCase())
 }
 
-function foldGrainPart(part: string): string {
+function foldGrainPart(part: string): { value: string; quoted: boolean } {
     const trimmed = part.trim()
-    if (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) return trimmed.slice(1, -1).replace(/""/g, '"')
-    return trimmed.toLowerCase()
+    if (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) {
+        return { value: trimmed.slice(1, -1).replace(/""/g, '"'), quoted: true }
+    }
+    return { value: trimmed.toLowerCase(), quoted: false }
 }
 
 export async function validateSqlFragments(document: ContractDocumentV1): Promise<ContractIssue[]> {
@@ -885,33 +963,34 @@ export function validateContractReferences(
         const checkGrainKey = (key: string, path: string) => {
             if (!key || visibleColumns.size === 0) return
             const separator = key.lastIndexOf('.')
-            const relationName = separator > 0 ? foldGrainPart(key.slice(0, separator).split('.').pop() || '') : ''
+            const relationName =
+                separator > 0 ? foldGrainPart(key.slice(0, separator).split('.').pop() || '') : { value: '', quoted: false }
             const column = foldGrainPart(separator > 0 ? key.slice(separator + 1) : key)
-            if (relationName) {
-                const columns = lookupVisibleColumns(visibleColumns, relationName)
+            if (relationName.value) {
+                const columns = lookupVisibleColumns(visibleColumns, relationName.value, relationName.quoted)
                 if (!columns) {
                     issues.push({
                         path,
                         code: 'unknown_column',
-                        message: `Relation ${relationName} is not a declared catalog relation.`
+                        message: `Relation ${relationName.value} is not a declared catalog relation.`
                     })
                     return
                 }
-                if (column && !visibleHasColumn(columns, column)) {
+                if (column.value && !visibleHasColumn(columns, column.value, column.quoted)) {
                     issues.push({
                         path,
                         code: 'unknown_column',
-                        message: `Column ${column} is not visible on the catalog relation.`
+                        message: `Column ${column.value} is not visible on the catalog relation.`
                     })
                 }
                 return
             }
-            const matches = [...visibleColumns.values()].some((columns) => visibleHasColumn(columns, column))
+            const matches = [...visibleColumns.values()].some((columns) => visibleHasColumn(columns, column.value, column.quoted))
             if (!matches) {
                 issues.push({
                     path,
                     code: 'unknown_column',
-                    message: `Column ${column} is not visible on the catalog relation.`
+                    message: `Column ${column.value} is not visible on the catalog relation.`
                 })
             }
         }
@@ -921,9 +1000,11 @@ export function validateContractReferences(
             if (!sql) return
             for (const ref of extractSqlColumnRefs(sql)) {
                 if (ref.relation) {
-                    const columns = lookupVisibleColumns(visibleColumns, ref.relation)
+                    const columns = lookupVisibleColumns(visibleColumns, ref.relation, ref.relationQuoted)
                     if (!columns) {
-                        const named = metric.relations.some((relation) => relation.name.toLowerCase() === ref.relation.toLowerCase())
+                        const named = metric.relations.some((relation) =>
+                            ref.relationQuoted ? relation.name === ref.relation : relation.name.toLowerCase() === ref.relation.toLowerCase()
+                        )
                         if (named || visibleColumns.size === 0) {
                             unresolved.push({
                                 path,
@@ -939,7 +1020,7 @@ export function validateContractReferences(
                         }
                         continue
                     }
-                    if (!visibleHasColumn(columns, ref.column)) {
+                    if (!visibleHasColumn(columns, ref.column, ref.quoted)) {
                         issues.push({
                             path,
                             code: 'unknown_column',
@@ -956,7 +1037,7 @@ export function validateContractReferences(
                     })
                     continue
                 }
-                const matches = [...visibleColumns.values()].some((columns) => visibleHasColumn(columns, ref.column))
+                const matches = [...visibleColumns.values()].some((columns) => visibleHasColumn(columns, ref.column, ref.quoted))
                 if (!matches) {
                     issues.push({
                         path,
@@ -997,7 +1078,7 @@ export function validateContractReferences(
             }
             join.keys.forEach((pair, pairIndex) => {
                 const column = pair[side]
-                if (column && !visibleHasColumn(columns, column)) {
+                if (column && !visibleHasColumn(columns, column.toLowerCase())) {
                     issues.push({
                         path: `joins[${index}].keys[${pairIndex}].${side}`,
                         code: 'unknown_column',

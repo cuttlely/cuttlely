@@ -98,7 +98,8 @@ const ContractEditor = forwardRef(function ContractEditor(
     const [busy, setBusy] = useState(false)
     const [reviewOpen, setReviewOpen] = useState(false)
     const [closeOpen, setCloseOpen] = useState(false)
-    const [deactivateOpen, setDeactivateOpen] = useState(false)
+    const [replaceOpen, setReplaceOpen] = useState(false)
+    const [replaceAction, setReplaceAction] = useState(null)
     const [prompt, setPrompt] = useState('')
     const dirty = !contractsEqual(draft, savedDraft) || Object.keys(rawLists).length > 0
     const dirtyRef = useRef(false)
@@ -141,7 +142,7 @@ const ContractEditor = forwardRef(function ContractEditor(
     }, [applyRawLists])
 
     const load = useCallback(
-        async ({ preserveDraft = false } = {}) => {
+        async ({ preserveDraft = false, replaceDraft = false } = {}) => {
             if (!chatflowId) return
             setError(null)
             try {
@@ -150,7 +151,8 @@ const ContractEditor = forwardRef(function ContractEditor(
                 if (featureRes.data?.contractsEffective) {
                     const contractRes = await queryLabApi.getContract(chatflowId)
                     setContract(contractRes.data)
-                    if (!preserveDraft || !dirtyRef.current) {
+                    const keepLocal = !replaceDraft && (preserveDraft || dirtyRef.current)
+                    if (!keepLocal) {
                         const next = cloneContract(contractRes.data?.draft || EMPTY_CONTRACT(currentUserId))
                         setDraft(next)
                         setSavedDraft(cloneContract(next))
@@ -170,7 +172,7 @@ const ContractEditor = forwardRef(function ContractEditor(
         if (!visible || !chatflowId) return
         if (loadedIdRef.current === chatflowId && dirtyRef.current) return
         loadedIdRef.current = chatflowId
-        load()
+        load({ replaceDraft: !dirtyRef.current })
     }, [chatflowId, load, visible])
 
     useEffect(() => {
@@ -196,8 +198,9 @@ const ContractEditor = forwardRef(function ContractEditor(
         }
     }
 
-    const saveDraft = () =>
-        run(async () => {
+    const saveDraft = async () => {
+        let saved = false
+        await run(async () => {
             const content = commitRawLists()
             const result = await queryLabApi.saveContractDraft(chatflowId, {
                 content,
@@ -206,12 +209,20 @@ const ContractEditor = forwardRef(function ContractEditor(
                 expectedChatflowUpdatedDate: updatedDate
             })
             setNotice('Draft saved. Approval is still required.')
-            await load()
+            await load({ replaceDraft: true })
+            saved = true
             return result
         })
+        return saved
+    }
 
-    const enableContracts = (enabled) =>
-        run(async () => {
+    const enableContracts = (enabled) => {
+        if (dirtyRef.current) {
+            setReplaceAction({ type: 'enable', enabled })
+            setReplaceOpen(true)
+            return
+        }
+        return run(async () => {
             await queryLabApi.saveFeatures(chatflowId, {
                 expectedStateRevision: features?.revision || 0,
                 contractEnabled: enabled,
@@ -219,8 +230,9 @@ const ContractEditor = forwardRef(function ContractEditor(
                 expectedResultsEnabled: false,
                 lineageEnabled: false
             })
-            await load()
+            await load({ replaceDraft: true })
         })
+    }
 
     const validate = () =>
         run(async () => {
@@ -231,8 +243,13 @@ const ContractEditor = forwardRef(function ContractEditor(
             )
         })
 
-    const propose = () =>
-        run(async () => {
+    const propose = () => {
+        if (dirtyRef.current) {
+            setReplaceAction({ type: 'propose' })
+            setReplaceOpen(true)
+            return
+        }
+        return run(async () => {
             await queryLabApi.proposeContract(chatflowId, {
                 prompt,
                 expectedContractRevision: contract?.draftRevision || 0,
@@ -240,8 +257,9 @@ const ContractEditor = forwardRef(function ContractEditor(
                 expectedChatflowUpdatedDate: updatedDate
             })
             setNotice('Proposal saved as an unapproved draft.')
-            await load()
+            await load({ replaceDraft: true })
         })
+    }
 
     const approve = () =>
         run(async () => {
@@ -254,19 +272,57 @@ const ContractEditor = forwardRef(function ContractEditor(
             })
             setReviewOpen(false)
             setNotice('Contract approved.')
-            await load()
+            await load({ replaceDraft: true })
         })
 
     const deactivate = () => {
         if (dirtyRef.current) {
-            setDeactivateOpen(true)
+            setReplaceAction({ type: 'deactivate' })
+            setReplaceOpen(true)
             return
         }
         return run(async () => {
             await queryLabApi.deactivateContract(chatflowId, { expectedStateRevision: features?.revision || 0 })
             setNotice('Contract deactivated.')
-            await load({ preserveDraft: true })
+            await load({ preserveDraft: true, replaceDraft: true })
         })
+    }
+
+    const runReplaceAction = async (action) => {
+        if (!action) return
+        if (action.type === 'propose') {
+            await run(async () => {
+                await queryLabApi.proposeContract(chatflowId, {
+                    prompt,
+                    expectedContractRevision: contract?.draftRevision || 0,
+                    expectedStateRevision: features?.revision || 0,
+                    expectedChatflowUpdatedDate: updatedDate
+                })
+                setNotice('Proposal saved as an unapproved draft.')
+                await load({ replaceDraft: true })
+            })
+            return
+        }
+        if (action.type === 'enable') {
+            await run(async () => {
+                await queryLabApi.saveFeatures(chatflowId, {
+                    expectedStateRevision: features?.revision || 0,
+                    contractEnabled: action.enabled,
+                    advisoryChecksEnabled: false,
+                    expectedResultsEnabled: false,
+                    lineageEnabled: false
+                })
+                await load({ replaceDraft: true })
+            })
+            return
+        }
+        if (action.type === 'deactivate') {
+            await run(async () => {
+                await queryLabApi.deactivateContract(chatflowId, { expectedStateRevision: features?.revision || 0 })
+                setNotice('Contract deactivated.')
+                await load({ replaceDraft: true })
+            })
+        }
     }
 
     const discard = () => {
@@ -287,7 +343,7 @@ const ContractEditor = forwardRef(function ContractEditor(
                     expectedStateRevision: features?.revision || 0,
                     expectedChatflowUpdatedDate: updatedDate
                 })
-                await load()
+                await load({ replaceDraft: true })
                 return result
             },
             discardDraft: () => {
@@ -361,7 +417,13 @@ const ContractEditor = forwardRef(function ContractEditor(
             ) : (
                 <>
                     <Box data-testid='ql-contract-scroll' sx={{ px: 2, overflowY: 'auto', flex: 1, minHeight: 0 }}>
-                        <Tabs value={view} onChange={(_e, next) => setView(next)} sx={{ mb: 1 }}>
+                        <Tabs
+                            value={view}
+                            onChange={(_e, next) => {
+                                setView(next)
+                            }}
+                            sx={{ mb: 1 }}
+                        >
                             <Tab value='draft' label='Draft' />
                             <Tab value='approved' label='Approved revision' />
                         </Tabs>
@@ -917,6 +979,7 @@ const ContractEditor = forwardRef(function ContractEditor(
                                 value={prompt}
                                 onChange={(event) => setPrompt(event.target.value)}
                                 disabled={busy}
+                                inputProps={{ 'data-testid': 'ql-contract-prompt' }}
                             />
                         </Stack>
                     </Box>
@@ -974,41 +1037,60 @@ const ContractEditor = forwardRef(function ContractEditor(
                 onApprove={approve}
                 onCancel={() => setReviewOpen(false)}
             />
-            <Dialog open={deactivateOpen} onClose={() => setDeactivateOpen(false)} aria-labelledby='ql-contract-deactivate-title'>
-                <DialogTitle id='ql-contract-deactivate-title'>Unsaved contract draft</DialogTitle>
+            <Dialog
+                open={replaceOpen}
+                onClose={() => {
+                    setReplaceOpen(false)
+                    setReplaceAction(null)
+                }}
+                aria-labelledby='ql-contract-replace-title'
+            >
+                <DialogTitle id='ql-contract-replace-title'>Unsaved contract draft</DialogTitle>
                 <DialogContent>
-                    <Typography variant='body2'>Save the draft, discard the edits, or keep editing before deactivating.</Typography>
+                    <Typography variant='body2'>
+                        {replaceAction?.type === 'deactivate'
+                            ? 'Save the draft, discard the edits, or keep editing before deactivating.'
+                            : replaceAction?.type === 'propose'
+                            ? 'Save the draft, discard the edits, or keep editing before proposing a replacement.'
+                            : replaceAction?.type === 'enable'
+                            ? 'Save the draft, discard the edits, or keep editing before changing semantic contracts.'
+                            : 'Save the draft, discard the edits, or keep editing.'}
+                    </Typography>
                 </DialogContent>
                 <DialogActions>
-                    <Button onClick={() => setDeactivateOpen(false)} data-testid='ql-contract-deactivate-cancel'>
+                    <Button
+                        onClick={() => {
+                            setReplaceOpen(false)
+                            setReplaceAction(null)
+                        }}
+                        data-testid={replaceAction?.type === 'deactivate' ? 'ql-contract-deactivate-cancel' : 'ql-contract-replace-cancel'}
+                    >
                         Cancel
                     </Button>
                     <Button
                         onClick={async () => {
+                            const action = replaceAction
                             discard()
-                            setDeactivateOpen(false)
-                            await run(async () => {
-                                await queryLabApi.deactivateContract(chatflowId, { expectedStateRevision: features?.revision || 0 })
-                                setNotice('Contract deactivated.')
-                                await load()
-                            })
+                            setReplaceOpen(false)
+                            setReplaceAction(null)
+                            await runReplaceAction(action)
                         }}
-                        data-testid='ql-contract-deactivate-discard'
+                        data-testid={
+                            replaceAction?.type === 'deactivate' ? 'ql-contract-deactivate-discard' : 'ql-contract-replace-discard'
+                        }
                     >
                         Discard
                     </Button>
                     <Button
                         onClick={async () => {
-                            await saveDraft()
-                            if (dirtyRef.current) return
-                            setDeactivateOpen(false)
-                            await run(async () => {
-                                await queryLabApi.deactivateContract(chatflowId, { expectedStateRevision: features?.revision || 0 })
-                                setNotice('Contract deactivated.')
-                                await load()
-                            })
+                            const action = replaceAction
+                            const saved = await saveDraft()
+                            if (!saved) return
+                            setReplaceOpen(false)
+                            setReplaceAction(null)
+                            await runReplaceAction(action)
                         }}
-                        data-testid='ql-contract-deactivate-save'
+                        data-testid={replaceAction?.type === 'deactivate' ? 'ql-contract-deactivate-save' : 'ql-contract-replace-save'}
                     >
                         Save draft
                     </Button>

@@ -120,8 +120,12 @@ describe('semantic contract schema', () => {
     })
 
     it('refuses approval references when metric expressions or filters name missing catalog columns', () => {
-        expect(extractSqlColumnRefs('SUM(orders.missing_amount)')).toEqual([{ relation: 'orders', column: 'missing_amount' }])
-        expect(extractSqlColumnRefs("orders.missing_status = 'completed'")).toEqual([{ relation: 'orders', column: 'missing_status' }])
+        expect(extractSqlColumnRefs('SUM(orders.missing_amount)')).toEqual([
+            { relation: 'orders', column: 'missing_amount', quoted: false, relationQuoted: false }
+        ])
+        expect(extractSqlColumnRefs("orders.missing_status = 'completed'")).toEqual([
+            { relation: 'orders', column: 'missing_status', quoted: false, relationQuoted: false }
+        ])
         const missingExpression = parseContractDocument(sample()).document
         missingExpression.metrics[0].expression = 'SUM(orders.missing_amount)'
         const unknownExpression = validateContractReferences(
@@ -149,10 +153,18 @@ describe('semantic contract schema', () => {
     })
 
     it('accepts PostgreSQL casts, extract fields and uppercase unquoted columns', () => {
-        expect(extractSqlColumnRefs('SUM(orders.amount::numeric)')).toEqual([{ relation: 'orders', column: 'amount' }])
-        expect(extractSqlColumnRefs('CAST(orders.amount AS numeric)')).toEqual([{ relation: 'orders', column: 'amount' }])
-        expect(extractSqlColumnRefs('EXTRACT(YEAR FROM orders.created_at)')).toEqual([{ relation: 'orders', column: 'created_at' }])
-        expect(extractSqlColumnRefs('SUM(ORDERS.AMOUNT)')).toEqual([{ relation: 'orders', column: 'amount' }])
+        expect(extractSqlColumnRefs('SUM(orders.amount::numeric)')).toEqual([
+            { relation: 'orders', column: 'amount', quoted: false, relationQuoted: false }
+        ])
+        expect(extractSqlColumnRefs('CAST(orders.amount AS numeric)')).toEqual([
+            { relation: 'orders', column: 'amount', quoted: false, relationQuoted: false }
+        ])
+        expect(extractSqlColumnRefs('EXTRACT(YEAR FROM orders.created_at)')).toEqual([
+            { relation: 'orders', column: 'created_at', quoted: false, relationQuoted: false }
+        ])
+        expect(extractSqlColumnRefs('SUM(ORDERS.AMOUNT)')).toEqual([
+            { relation: 'orders', column: 'amount', quoted: false, relationQuoted: false }
+        ])
         const catalog = {
             columnsFor: (_alias: string, relation: { name: string }) =>
                 relation.name === 'customers'
@@ -171,6 +183,120 @@ describe('semantic contract schema', () => {
             const result = validateContractReferences(document, context, catalog)
             expect(result.issues.filter((issue) => issue.path === 'metrics[0].expression')).toEqual([])
         }
+    })
+
+    it('accepts multiword PostgreSQL types and typed date literals', () => {
+        expect(extractSqlColumnRefs('CAST(orders.amount AS double precision)')).toEqual([
+            { relation: 'orders', column: 'amount', quoted: false, relationQuoted: false }
+        ])
+        expect(extractSqlColumnRefs('SUM(orders.amount::double precision)')).toEqual([
+            { relation: 'orders', column: 'amount', quoted: false, relationQuoted: false }
+        ])
+        expect(extractSqlColumnRefs("orders.created_at >= DATE '2026-01-01'")).toEqual([
+            { relation: 'orders', column: 'created_at', quoted: false, relationQuoted: false }
+        ])
+        expect(extractSqlColumnRefs('CAST(orders.created_at AS timestamp with time zone)')).toEqual([
+            { relation: 'orders', column: 'created_at', quoted: false, relationQuoted: false }
+        ])
+        expect(extractSqlColumnRefs('orders.created_at::timestamp without time zone')).toEqual([
+            { relation: 'orders', column: 'created_at', quoted: false, relationQuoted: false }
+        ])
+        expect(extractSqlColumnRefs('CAST(orders.status AS character varying)')).toEqual([
+            { relation: 'orders', column: 'status', quoted: false, relationQuoted: false }
+        ])
+        expect(extractSqlColumnRefs("orders.order_day >= TIME '12:00:00'")).toEqual([
+            { relation: 'orders', column: 'order_day', quoted: false, relationQuoted: false }
+        ])
+        expect(extractSqlColumnRefs("orders.created_at >= TIMESTAMP '2026-01-01 00:00:00'")).toEqual([
+            { relation: 'orders', column: 'created_at', quoted: false, relationQuoted: false }
+        ])
+        expect(extractSqlColumnRefs("orders.created_at >= TIMESTAMP WITH TIME ZONE '2026-01-01 00:00:00+00'")).toEqual([
+            { relation: 'orders', column: 'created_at', quoted: false, relationQuoted: false }
+        ])
+        expect(extractSqlColumnRefs("orders.created_at + INTERVAL '1 day'")).toEqual([
+            { relation: 'orders', column: 'created_at', quoted: false, relationQuoted: false }
+        ])
+        expect(extractSqlColumnRefs("orders.created_at + INTERVAL '1' DAY")).toEqual([
+            { relation: 'orders', column: 'created_at', quoted: false, relationQuoted: false }
+        ])
+        expect(extractSqlColumnRefs('CAST(orders.amount AS numeric(10,2)[])')).toEqual([
+            { relation: 'orders', column: 'amount', quoted: false, relationQuoted: false }
+        ])
+        const catalog = {
+            columnsFor: (_alias: string, relation: { name: string }) =>
+                relation.name === 'customers'
+                    ? ['id']
+                    : ['id', 'customer_id', 'amount', 'refund_amount', 'status', 'order_day', 'created_at']
+        }
+        const context = { specialistIds: new Set(['sp_1']), connectionAliases: new Set(['pg_1']), ownerIds: new Set([ownerId]) }
+        for (const expression of [
+            'CAST(orders.amount AS double precision)',
+            'SUM(orders.amount::double precision)',
+            'CAST(orders.created_at AS timestamp with time zone)',
+            'CAST(orders.status AS character varying)'
+        ]) {
+            const document = parseContractDocument(sample()).document
+            document.metrics[0].expression = expression
+            const result = validateContractReferences(document, context, catalog)
+            expect(result.issues.filter((issue) => issue.path === 'metrics[0].expression')).toEqual([])
+        }
+        for (const filter of [
+            "orders.created_at >= DATE '2026-01-01'",
+            "orders.order_day >= TIME '12:00:00'",
+            "orders.created_at >= TIMESTAMP '2026-01-01 00:00:00'",
+            "orders.created_at + INTERVAL '1 day' > DATE '2026-01-02'"
+        ]) {
+            const document = parseContractDocument(sample()).document
+            document.metrics[0].filters = [filter]
+            const result = validateContractReferences(document, context, catalog)
+            expect(result.issues.filter((issue) => issue.path === 'metrics[0].filters[0]')).toEqual([])
+        }
+    })
+
+    it('refuses date-part names and quoted columns that are not catalog columns', () => {
+        expect(extractSqlColumnRefs('SUM(year)')).toEqual([{ relation: '', column: 'year', quoted: false, relationQuoted: false }])
+        expect(extractSqlColumnRefs('year = 2026')).toEqual([{ relation: '', column: 'year', quoted: false, relationQuoted: false }])
+        expect(extractSqlColumnRefs('orders."Amount"')).toEqual([
+            { relation: 'orders', column: 'Amount', quoted: true, relationQuoted: false }
+        ])
+        const catalog = {
+            columnsFor: (_alias: string, relation: { name: string }) =>
+                relation.name === 'customers'
+                    ? ['id']
+                    : ['id', 'customer_id', 'amount', 'refund_amount', 'status', 'order_day', 'created_at']
+        }
+        const context = { specialistIds: new Set(['sp_1']), connectionAliases: new Set(['pg_1']), ownerIds: new Set([ownerId]) }
+        const yearExpression = parseContractDocument(sample()).document
+        yearExpression.metrics[0].expression = 'SUM(year)'
+        expect(
+            validateContractReferences(yearExpression, context, catalog).issues.some(
+                (issue) => issue.path === 'metrics[0].expression' && issue.code === 'unknown_column'
+            )
+        ).toBe(true)
+        const yearFilter = parseContractDocument(sample()).document
+        yearFilter.metrics[0].filters = ['year = 2026']
+        expect(
+            validateContractReferences(yearFilter, context, catalog).issues.some(
+                (issue) => issue.path === 'metrics[0].filters[0]' && issue.code === 'unknown_column'
+            )
+        ).toBe(true)
+        const quoted = parseContractDocument(sample()).document
+        quoted.metrics[0].expression = 'SUM(orders."Amount")'
+        expect(
+            validateContractReferences(quoted, context, catalog).issues.some(
+                (issue) => issue.path === 'metrics[0].expression' && issue.code === 'unknown_column'
+            )
+        ).toBe(true)
+        const extractOk = parseContractDocument(sample()).document
+        extractOk.metrics[0].expression = 'EXTRACT(YEAR FROM orders.created_at)'
+        expect(
+            validateContractReferences(extractOk, context, catalog).issues.filter((issue) => issue.path === 'metrics[0].expression')
+        ).toEqual([])
+        const datePartOk = parseContractDocument(sample()).document
+        datePartOk.metrics[0].expression = "DATE_PART('year', orders.created_at)"
+        expect(
+            validateContractReferences(datePartOk, context, catalog).issues.filter((issue) => issue.path === 'metrics[0].expression')
+        ).toEqual([])
     })
 
     it('rejects grain keys whose relation qualifier is not a declared catalog relation', () => {

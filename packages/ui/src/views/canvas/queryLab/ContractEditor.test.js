@@ -301,4 +301,95 @@ describe('Contract editor lifecycle', () => {
         await flush()
         expect(queryLabApi.deactivateContract).toHaveBeenCalled()
     })
+
+    const dirtyExpression = async () => {
+        const expression = byTestId(container, 'ql-contract-metric-expression-0')
+        await setInput(expression, 'SUM(orders.amount) + 1')
+        return expression
+    }
+
+    it('asks before propose replaces unsaved contract edits', async () => {
+        await enableEditor()
+        await dirtyExpression()
+        await setInput(byTestId(container, 'ql-contract-prompt'), 'tighten the metric')
+        await act(async () => {
+            byTestId(container, 'ql-contract-propose').click()
+        })
+        expect(document.body.textContent).toMatch(/Save the draft, discard the edits, or keep editing before proposing a replacement/)
+        expect(queryLabApi.proposeContract).not.toHaveBeenCalled()
+        await act(async () => {
+            byTestId(document.body, 'ql-contract-replace-cancel').click()
+        })
+        expect(byTestId(container, 'ql-contract-metric-expression-0').value).toBe('SUM(orders.amount) + 1')
+        queryLabApi.proposeContract.mockResolvedValue({ data: { ok: true } })
+        await act(async () => {
+            byTestId(container, 'ql-contract-propose').click()
+        })
+        await act(async () => {
+            byTestId(document.body, 'ql-contract-replace-discard').click()
+        })
+        await flush()
+        expect(queryLabApi.proposeContract).toHaveBeenCalled()
+    })
+
+    it('asks before switching contracts off or on replaces unsaved contract edits', async () => {
+        await enableEditor()
+        await dirtyExpression()
+        await act(async () => {
+            byTestId(container, 'ql-contract-enable').click()
+        })
+        expect(document.body.textContent).toMatch(/Save the draft, discard the edits, or keep editing before changing semantic contracts/)
+        expect(queryLabApi.saveFeatures).not.toHaveBeenCalled()
+        await act(async () => {
+            byTestId(document.body, 'ql-contract-replace-cancel').click()
+        })
+        expect(byTestId(container, 'ql-contract-metric-expression-0').value).toBe('SUM(orders.amount) + 1')
+        queryLabApi.saveFeatures.mockResolvedValue({ data: { revision: 2, contractEnabled: false, contractsEffective: false } })
+        queryLabApi.getFeatures.mockResolvedValue({ data: { revision: 2, contractEnabled: false, contractsEffective: false } })
+        await act(async () => {
+            byTestId(container, 'ql-contract-enable').click()
+        })
+        await act(async () => {
+            byTestId(document.body, 'ql-contract-replace-discard').click()
+        })
+        await flush()
+        expect(queryLabApi.saveFeatures).toHaveBeenCalled()
+        queryLabApi.saveFeatures.mockResolvedValue({ data: { revision: 3, contractEnabled: true, contractsEffective: true } })
+        queryLabApi.getFeatures.mockResolvedValue({ data: { revision: 3, contractEnabled: true, contractsEffective: true } })
+        await act(async () => {
+            byTestId(container, 'ql-contract-enable').click()
+        })
+        await flush()
+        expect(byTestId(container, 'ql-contract-metric-expression-0')).toBeTruthy()
+    })
+
+    it('keeps unsaved contract edits across draft and approved mode switches', async () => {
+        await enableEditor()
+        await dirtyExpression()
+        const approved = Array.from(container.querySelectorAll('[role="tab"]')).find((tab) => tab.textContent === 'Approved revision')
+        const draftTab = Array.from(container.querySelectorAll('[role="tab"]')).find((tab) => tab.textContent === 'Draft')
+        expect(approved).toBeTruthy()
+        await act(async () => {
+            approved.click()
+        })
+        await act(async () => {
+            draftTab.click()
+        })
+        expect(byTestId(container, 'ql-contract-metric-expression-0').value).toBe('SUM(orders.amount) + 1')
+    })
+
+    it('asks before cancel discards unsaved contract edits', async () => {
+        await enableEditor()
+        await dirtyExpression()
+        await act(async () => {
+            byTestId(container, 'ql-contract-cancel').click()
+        })
+        expect(document.body.textContent).toMatch(/Save the draft, discard the edits, or keep editing/)
+        await act(async () => {
+            Array.from(document.body.querySelectorAll('button'))
+                .find((button) => button.textContent === 'Cancel' && button.closest('[role="dialog"]'))
+                .click()
+        })
+        expect(byTestId(container, 'ql-contract-metric-expression-0').value).toBe('SUM(orders.amount) + 1')
+    })
 })
