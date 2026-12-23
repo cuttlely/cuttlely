@@ -84,7 +84,7 @@ describe('QueryLabSettings Advanced panel', () => {
         container.remove()
     })
 
-    it('renders Beta badge, disables save for unsaved harness, and enforces fixed temperature for reasoning models', async () => {
+    it('omits preview labels, disables save for unsaved harness, and enforces fixed temperature for reasoning models', async () => {
         mockState = {
             canvas: {
                 chatflow: { id: '', type: 'HARNESS', chatbotConfig: '{}' }
@@ -96,9 +96,9 @@ describe('QueryLabSettings Advanced panel', () => {
         await flush()
 
         expect(container.textContent).toContain('Query Lab')
-        expect(container.textContent).toContain('Beta')
+        expect(container.textContent).not.toContain('Beta')
 
-        const toggle = container.querySelector('input[aria-label="Enable Query Lab Beta"]')
+        const toggle = container.querySelector('input[aria-label="Enable Query Lab"]')
         expect(toggle).not.toBeNull()
         act(() => {
             toggle.click()
@@ -109,6 +109,35 @@ describe('QueryLabSettings Advanced panel', () => {
         const saveBtn = buttons.find((b) => b.textContent.includes('Save and enable'))
         expect(saveBtn).toBeDefined()
         expect(saveBtn.disabled).toBe(true)
+    })
+
+    it('keeps the workbench mounted on disable or clear when edits are pending', async () => {
+        mockState = {
+            canvas: {
+                chatflow: {
+                    id: 'cf-1',
+                    type: 'HARNESS',
+                    chatbotConfig: JSON.stringify({ queryLab: { version: 1, enabled: true, revision: 2 } })
+                }
+            }
+        }
+        await act(async () => {
+            root.render(
+                createElement(ThemeProvider, { theme }, createElement(QueryLabSettings, { dialogProps: { queryLabPendingEdits: true } }))
+            )
+        })
+        const toggle = container.querySelector('input[aria-label="Enable Query Lab"]')
+        await act(async () => {
+            toggle.click()
+        })
+        expect(toggle.checked).toBe(true)
+        await act(async () => {
+            Array.from(container.querySelectorAll('button'))
+                .find((b) => b.textContent.includes('Clear saved model settings'))
+                .click()
+        })
+        expect(queryLabApi.saveConfig).not.toHaveBeenCalled()
+        expect(container.textContent).toMatch(/unsaved/i)
     })
 
     it('runs Test model, disables immediately when toggled Off, and clears saved settings', async () => {
@@ -152,7 +181,7 @@ describe('QueryLabSettings Advanced panel', () => {
         expect(container.textContent).toContain('Model test passed.')
 
         // Toggle off -> immediate disable saveAction
-        const toggle = container.querySelector('input[aria-label="Enable Query Lab Beta"]')
+        const toggle = container.querySelector('input[aria-label="Enable Query Lab"]')
         act(() => {
             toggle.click()
         })

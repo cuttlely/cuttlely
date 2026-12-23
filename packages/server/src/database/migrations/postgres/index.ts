@@ -1,3 +1,4 @@
+import { AddQueryLabContracts1802100000000 } from '../AddQueryLabContracts'
 import { AddCliFlowRequest1802000000000 } from '../AddCliFlowRequest'
 import { AddFlowGenerations1801900000000 } from '../AddFlowGenerations'
 import { AddDashUpload1801800000000 } from '../AddDashUpload'
@@ -188,6 +189,7 @@ export const postgresMigrations = [
     AddDashUpload1801800000000,
     AddFlowGenerations1801900000000,
     AddCliFlowRequest1802000000000,
+    AddQueryLabContracts1802100000000,
     AddServerTrafficHour1801700000000,
     HarnessRequestWindows1801500000000,
     QueryLabLease1801500000001,

@@ -99,3 +99,29 @@ it.each(['chatflow', 'harness', 'dashflow'])('limits project creation to an expl
     expect(authoringConflict(policy, [{ resourceType: kind === 'dashflow' ? 'CHATFLOW' : 'DASHFLOW', resourceId: 'foreign' }])).toBeTruthy()
     if (kind === 'dashflow') expect(authoringConflict(policy, [])).toBeTruthy()
 })
+
+it('isolates explicit contract access from canvas, release and wildcard grants', () => {
+    const grant = parseGrants([{ resourceType: 'HARNESS', resourceId: 'team' }])
+    const read = 'project:contract:read'
+    const write = 'project:contract:write'
+    const reader = parsePolicy({ scopes: [read] })
+    const writer = parsePolicy({ scopes: [read, write] })
+    const narrow = 'project:contract:narrow'
+    expect(authoringConflict(parsePolicy({ scopes: [read, narrow] }), grant)).toBeTruthy()
+    const restricted = parsePolicy({ scopes: [read, write, narrow] })
+    expect(authoringConflict(restricted, grant)).toBeUndefined()
+    expect(missingPolicyPermissions(restricted, ['chatflows:view', 'chatflows:update', 'chatflows:config'], grant)).toContain(
+        narrow + ' needs credentials:view'
+    )
+    const permissions = ['chatflows:view', 'chatflows:update']
+    expect(missingPolicyPermissions(reader, permissions, grant)).toEqual([])
+    expect(missingPolicyPermissions(writer, permissions, grant)).toContain(write + ' needs chatflows:config')
+    expect(missingPolicyPermissions(writer, [...permissions, 'chatflows:config'], grant)).toEqual([])
+    for (const scope of ['project:read', 'project:write', 'project:publish', 'project:check', 'harness:run']) {
+        expect(authoringConflict(parsePolicy({ scopes: [read, scope] }), grant)).toBeTruthy()
+    }
+    expect(authoringConflict(parsePolicy({ scopes: [write] }), grant)).toBeTruthy()
+    expect(authoringConflict(writer, [{ resourceType: 'CHATFLOW', resourceId: 'chat' }])).toBeTruthy()
+    expect(readPolicy({ ...writer, legacy: true }).scopes).toEqual([])
+    expect(readPolicy({ ...writer, allResources: true }).scopes).toEqual([])
+})

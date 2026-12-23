@@ -28,6 +28,54 @@ WHERE c.relkind IN ('r', 'p', 'v', 'm')
 ORDER BY n.nspname COLLATE "C", c.relname COLLATE "C"
 LIMIT 2001`
 
+// Resolve dependencies through PostgreSQL's rewrite metadata. Never expose a hidden
+// relation, its name or the SQL definition. Partial expansion falls back to the view.
+const DEPENDENCIES_SQL = `SELECT DISTINCT r.ev_class::text AS source_oid,
+    CASE WHEN d.refobjid = ANY($1::oid[]) THEN d.refobjid::text END AS target_oid
+FROM pg_catalog.pg_rewrite r
+JOIN pg_catalog.pg_depend d ON d.classid = 'pg_catalog.pg_rewrite'::pg_catalog.regclass
+    AND d.objid = r.oid AND d.refclassid = 'pg_catalog.pg_class'::pg_catalog.regclass
+WHERE r.ev_class = ANY($1::oid[]) AND r.rulename = '_RETURN'
+    AND d.refobjid <> r.ev_class
+ORDER BY 1, 2 LIMIT 10001`
+
+function mapDependencies(edges, byOid, details) {
+    if (edges.length > 10000) return
+    const links = grouped(
+        edges,
+        (r) => String(r.source_oid),
+        (r) => String(r.target_oid)
+    )
+    for (const [id, view] of byOid) {
+        if (!['view', 'materialized_view'].includes(view.kind)) continue
+        const pending = [id],
+            visited = new Set(),
+            leaves = new Set()
+        let complete = true
+        while (pending.length) {
+            const current = pending.pop()
+            if (visited.has(current)) continue
+            visited.add(current)
+            const relation = byOid.get(current)
+            if (!relation || visited.size > 128) {
+                complete = false
+                break
+            }
+            if (relation.kind === 'table') {
+                leaves.add(relation.name)
+                continue
+            }
+            const next = links.get(current)
+            if (!next?.length) {
+                complete = false
+                break
+            }
+            pending.push(...next)
+        }
+        if (complete && leaves.size) details.get(view.name).baseRelations = [...leaves].sort()
+    }
+}
+
 const COLUMNS_SQL = `SELECT a.attrelid::text AS snapshot_oid, a.attname AS column_name,
     a.attnum AS ordinal, pg_catalog.format_type(a.atttypid, a.atttypmod) AS type_name,
     NOT a.attnotnull AS nullable, d.description AS column_comment
@@ -182,7 +230,7 @@ export async function readQueryLabCatalog(postgresUrl, options = {}) {
             ])
         )
         for (const [key, rows] of constraints) {
-            const [oid, type, name] = key.split('\0')
+            const [oid, type] = key.split('\0')
             const relation = byOid.get(oid)
             if (!relation) continue
             const detail = details.get(relation.name)
@@ -198,6 +246,16 @@ export async function readQueryLabCatalog(postgresUrl, options = {}) {
             const [oid, name] = key.split('\0')
             const relation = byOid.get(oid)
             if (relation) details.get(relation.name).uniqueKeys.push({ name, columns: rows.map((row) => row.column_name) })
+        }
+        if (relations.some((r) => r.kind !== 'table')) {
+            await client.query('SAVEPOINT query_lab_lineage')
+            try {
+                const dependencies = await client.query(DEPENDENCIES_SQL, [oids])
+                mapDependencies(dependencies.rows, byOid, details)
+            } catch {
+                await client.query('ROLLBACK TO SAVEPOINT query_lab_lineage')
+            }
+            await client.query('RELEASE SAVEPOINT query_lab_lineage')
         }
         const fingerprint = createHash('sha256')
             .update(
@@ -215,7 +273,8 @@ export async function readQueryLabCatalog(postgresUrl, options = {}) {
                             columns: details.get(row.name).columns.map(({ comment: _c, commentTruncated: _t, ...column }) => column),
                             primaryKey: details.get(row.name).primaryKey,
                             uniqueKeys: details.get(row.name).uniqueKeys,
-                            foreignKeys: details.get(row.name).foreignKeys
+                            foreignKeys: details.get(row.name).foreignKeys,
+                            baseRelations: details.get(row.name).baseRelations
                         })
                     )
                 )

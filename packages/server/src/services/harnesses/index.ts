@@ -1,3 +1,4 @@
+import type { AnswerPins } from './pinLineage'
 import { assertPublishedFlow } from '../../utils/unpublishedFlow'
 import { randomUUID } from 'crypto'
 import { isDeepStrictEqual } from 'util'
@@ -379,12 +380,13 @@ type HarnessNestedFlowContext = {
 }
 
 function queryLabCredentialVersion(dataSource: DataSource, workspaceId?: string) {
-    return async (credentialId: string): Promise<string> => {
+    return async (credentialId: string, expectedName?: string): Promise<string> => {
         if (!workspaceId || typeof credentialId !== 'string' || !credentialId) return ''
         await credentialsService.assertCredentialInWorkspace(credentialId, workspaceId).catch(() => {
             throw new AppError(StatusCodes.CONFLICT, 'The managed PostgreSQL credential changed. Review and apply its scope again.')
         })
         const credential = await dataSource.getRepository(Credential).findOneBy({ id: credentialId })
+        if (expectedName && credential?.credentialName !== expectedName) return ''
         return credential?.updatedDate instanceof Date ? credential.updatedDate.toISOString() : ''
     }
 }
@@ -1604,6 +1606,7 @@ const startRun = async (
         source?: string
         signal?: AbortSignal
         onEvent?: (event: { type: string }) => void
+        onAnswerPins?: (receipt: AnswerPins) => void
         // Set only for the canvas and Try it. The external runs route leaves this unset and reads the saved harness.
         record?: Record<string, unknown>
         workspaceId?: string | null
@@ -1694,6 +1697,7 @@ const startRun = async (
             recheckCanvasAccess: opts.recheckCanvasAccess,
             runId: opts.runId,
             apiKeyId: apiKeyId || undefined,
+            onAnswerPins: opts.caller.via === 'session' && !opts.replay ? opts.onAnswerPins : undefined,
             onRecorded: (row: Record<string, unknown>) => {
                 recorded = row
             }
@@ -2039,6 +2043,8 @@ const startCanvasRun = async (
     body: Record<string, unknown>,
     opts: {
         recheckCanvasAccess?: () => Promise<void>
+        canReviewDraft?: () => Promise<boolean>
+        onDraftEvidence?: (evidence: AnswerPins, roster: any, flowData: string) => void
         canvas?: 'live' | 'draft'
         selection?: { flowData: string; published: boolean }
         source?: string
@@ -2052,7 +2058,7 @@ const startCanvasRun = async (
     }
 ) => {
     assertPublishedFlow(chatflow)
-    const { canvas, selection: admitted, ...runOpts } = opts
+    const { canvas, selection: admitted, onDraftEvidence, canReviewDraft, ...runOpts } = opts
     const selection =
         admitted ??
         (canvas === 'live' ? { flowData: chatflow.flowData, published: true } : await flowDraftsService.canvasForTestChat(chatflow))
@@ -2068,8 +2074,23 @@ const startCanvasRun = async (
         },
         { ...selection, tryOwner, livePrediction: canvas === 'live' }
     )
-    return await startRun(chatflow.name, body, {
+    const interactive = canvas === 'draft' && opts.caller.via === 'session' && onDraftEvidence
+    const prepare = async () => {
+        if (!interactive || !canReviewDraft || !(await canReviewDraft())) return null
+        const { prepareNativeReview } = await import('../query-lab/contracts')
+        return prepareNativeReview(chatflow.workspaceId, chatflow.id, selection.flowData)
+    }
+    const checks = await prepare().catch(() => null)
+    let captured: AnswerPins | undefined
+    const onAnswerPins = Object.assign(
+        (evidence: AnswerPins) => {
+            captured = evidence
+        },
+        checks ? { review: checks.review } : {}
+    )
+    const outcome = await startRun(chatflow.name, body, {
         ...runOpts,
+        ...(interactive ? { onAnswerPins } : {}),
         allowFlow: true,
         workspaceId: chatflow.workspaceId,
         nestedFlowCaller: opts.nestedFlowCaller,
@@ -2077,6 +2098,14 @@ const startCanvasRun = async (
         expectedChatflowId: opts.caller?.via === 'api_key' ? opts.caller.harnessIds?.[chatflow.name] : undefined,
         record: roster
     })
+    if (interactive) {
+        const warnings = await checks?.results().catch(() => [])
+        if (captured || warnings?.length) {
+            const pins = captured || { workspaceId: chatflow.workspaceId, chatflowId: chatflow.id, updatedAt: '', pins: [] }
+            interactive({ ...pins, warnings }, roster, selection.flowData)
+        }
+    }
+    return outcome
 }
 
 // Publish check. Live and the draft use the same fixed try profile as this owner's canvas.

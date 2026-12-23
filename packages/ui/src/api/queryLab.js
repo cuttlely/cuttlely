@@ -108,6 +108,44 @@ const requestSuggestions = (chatflowId, body, { signal } = {}) =>
 const previewSync = (chatflowId, body, { signal } = {}) =>
     client.post(`/query-lab/${encodeURIComponent(chatflowId)}/preview-sync`, body, signal ? { signal } : undefined)
 
+const getFeatures = (chatflowId, { signal } = {}) =>
+    client.get(`/query-lab/${encodeURIComponent(chatflowId)}/features`, signal ? { signal } : undefined)
+
+const saveFeatures = (chatflowId, body, { signal } = {}) => {
+    assertNoForbiddenKeys(body)
+    return client.put(`/query-lab/${encodeURIComponent(chatflowId)}/features`, body, signal ? { signal } : undefined)
+}
+
+const evaluate = (chatflowId, id, revision) => client.post(`/pinned-queries/${encodeURIComponent(chatflowId)}/evaluate`, { id, revision })
+
+const getContract = (chatflowId, { signal } = {}) =>
+    client.get(`/query-lab/${encodeURIComponent(chatflowId)}/contract`, signal ? { signal } : undefined)
+
+const validateContract = (chatflowId, body, { signal } = {}) => {
+    assertNoForbiddenKeys(body)
+    return client.post(`/query-lab/${encodeURIComponent(chatflowId)}/contract/validate`, body, signal ? { signal } : undefined)
+}
+
+const saveContractDraft = (chatflowId, body, { signal } = {}) => {
+    assertNoForbiddenKeys(body)
+    return client.put(`/query-lab/${encodeURIComponent(chatflowId)}/contract/draft`, body, signal ? { signal } : undefined)
+}
+
+const proposeContract = (chatflowId, body, { signal } = {}) => {
+    assertNoForbiddenKeys(body)
+    return client.post(`/query-lab/${encodeURIComponent(chatflowId)}/contract/propose`, body, signal ? { signal } : undefined)
+}
+
+const approveContract = (chatflowId, body, { signal } = {}) => {
+    assertNoForbiddenKeys(body)
+    return client.post(`/query-lab/${encodeURIComponent(chatflowId)}/contract/approve`, body, signal ? { signal } : undefined)
+}
+
+const deactivateContract = (chatflowId, body, { signal } = {}) => {
+    assertNoForbiddenKeys(body)
+    return client.post(`/query-lab/${encodeURIComponent(chatflowId)}/contract/deactivate`, body, signal ? { signal } : undefined)
+}
+
 export default {
     saveConfig,
     testConfig,
@@ -115,5 +153,14 @@ export default {
     fetchRelationDetail,
     requestSuggestions,
     previewSync,
+    getFeatures,
+    saveFeatures,
+    getContract,
+    evaluate,
+    validateContract,
+    saveContractDraft,
+    proposeContract,
+    approveContract,
+    deactivateContract,
     normalizeQueryLabError
 }

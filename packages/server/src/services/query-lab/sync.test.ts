@@ -1,4 +1,6 @@
-import { previewQueryLabSync } from './sync'
+import { createHash } from 'node:crypto'
+import { previewQueryLabSync, narrowManagedDraft } from './sync'
+import * as catalog from './catalog'
 
 function postgres(inputs: Record<string, unknown> = {}) {
     return { id: 'pg-1', data: { id: 'pg-1', name: 'postgreSQLMCP', inputs: { mcpActions: ['query'], ...inputs } } }
@@ -65,4 +67,55 @@ describe('Query Lab sync preview', () => {
             expect.objectContaining({ statusCode: 409, code: 'QL_SYNC_REQUIRED' })
         )
     })
+})
+
+it('only subtracts existing managed relations, keeps their metadata and forces affected pins through retest', async () => {
+    const tool = postgres({
+        analystRelations: ['public.a', 'public.b'],
+        pinnedQueries: [{ id: 'p', sql: 'select 1', testedStamp: 'sample' }]
+    })
+    Object.assign(tool.data, {
+        credential: 'cred',
+        queryLabManaged: {
+            version: 1,
+            credentialUpdatedDate: 'current',
+            materializedFingerprint: createHash('sha256')
+                .update(
+                    JSON.stringify({
+                        analystDenyAll: false,
+                        analystRelations: ['public.a', 'public.b'],
+                        credentialId: 'cred',
+                        credentialUpdatedDate: 'current',
+                        version: 1
+                    })
+                )
+                .digest('hex'),
+            ownerBindings: [{ specialistNodeId: 's', bindingId: 's-binding' }]
+        }
+    })
+    const seller = specialist('s', 'public.a')
+    seller.data.queryLab.bindings[0].relations.push({ name: 'public.b' })
+    const source = JSON.stringify({ nodes: [tool, seller], edges: [{ id: 'e', source: 'pg-1', target: 's' }] })
+    const revision = jest.spyOn(catalog, 'lookupQueryLabCredentialRevision').mockResolvedValue('current')
+    try {
+        const run = (relations: string[]) => narrowManagedDraft(source, [{ relations }], {} as any, 'team')
+        const { nodes } = JSON.parse(await run(['public.b']))
+        expect(nodes[0].data.inputs.analystRelations).toEqual(['public.b'])
+        expect(nodes[0].data.inputs.pinnedQueries[0].needsRetest).toBe(true)
+        expect(nodes[1].data.queryLab.bindings[0].relations).toEqual([{ name: 'public.b' }])
+        for (const selection of [[], ['public.c'], ['public.a', 'public.c'], ['public.b', 'public.b']])
+            await expect(run(selection)).rejects.toMatchObject({ statusCode: 409 })
+        for (const provider of ['snowflakeQueryLab', 'salesforceQueryLab']) {
+            const stale = JSON.parse(source)
+            stale.nodes[0].data.name = provider
+            stale.nodes[0].data.queryLabManaged.materializedFingerprint = 'stale'
+            await expect(narrowManagedDraft(JSON.stringify(stale), [{ relations: ['public.a'] }], {} as any, 'team')).rejects.toMatchObject(
+                { statusCode: 409 }
+            )
+        }
+        revision.mockResolvedValue('other')
+        await expect(run(['public.a'])).rejects.toMatchObject({ statusCode: 409 })
+    } finally {
+        revision.mockRestore()
+    }
 })

@@ -41,6 +41,9 @@ import { ScheduleTriggerLog } from './ScheduleTriggerLog'
 import { FlowVersionState } from './FlowVersionState'
 import { ModelPriceOverride } from './ModelPriceOverride'
 import { TokenUsageDay } from './TokenUsageDay'
+import { QueryLabState } from './QueryLabState'
+import { QueryLabContract } from './QueryLabContract'
+import { QueryLabContractRevision } from './QueryLabContractRevision'
 
 export const entities = {
     ChatFlow,
@@ -85,5 +88,8 @@ export const entities = {
     DashUpload,
     CliFlowRequest,
     TokenUsageDay,
-    ModelPriceOverride
+    ModelPriceOverride,
+    QueryLabState,
+    QueryLabContract,
+    QueryLabContractRevision
 }

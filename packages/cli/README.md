@@ -11,6 +11,10 @@ cuttlely --version
 
 Prefer to try it without a global install? Use the [starter ZIP and pinned commands](https://cuttlely.com/docs/how-to/cli-primer/).
 
+## Review Query Lab metrics
+
+With a 2.7 server and CLI, export the definitions behind a private harness, compare your edits and save a draft with the reviewed receipt. A person approves the revision in Studio. [Walk through a revenue check](https://cuttlely.com/docs/how-to/query-lab/#test-a-revenue-total) or [review a contract in Git](https://cuttlely.com/docs/how-to/developer-cli/#review-a-query-lab-contract-in-git).
+
 ## Start with an example
 
 [Download the CLI primer ZIP](https://cuttlely.com/downloads/cuttlely-cli-primer-2.5.0.zip) to try three editable projects and a one-field practice patch. Or generate the examples and schemas that match this installed CLI.
@@ -187,6 +191,10 @@ These commands require a compatible server, explicit `--kind CHATFLOW|HARNESS|DA
 | `project:publish` | `project deploy ID --receipt checked.json` publishes the verified draft with a separate release principal and explicit approval.                          |
 
 Keep each step’s complete `--output json` receipt private and use it as input for the next step. Check failures return nonzero and can include diagnostic data. Only a completed passing test or check can supply a publication receipt. Review the [target and receipt workflow](./AGENTS.md#work-on-an-existing-project-target) before any remote change.
+
+## Review a private Harness contract
+
+With matching 2.7 builds, use [the contract workflow](./AGENTS.md#review-a-private-harness-contract) to export a private semantic contract, compare an edited JSON file and save the reviewed draft. Use a dedicated key with `project:contract:read`, an exact Harness grant and both `chatflows:view` and `chatflows:update`. Saving also requires `project:contract:write` and `chatflows:config`. The file records the saved specialist mappings for review. Writers with `project:contract:narrow` and `credentials:view` may remove relations from a managed draft. Expanding scope and approving contracts require Studio.
 
 ## Edit a local Agentflow and compare it with Studio
 

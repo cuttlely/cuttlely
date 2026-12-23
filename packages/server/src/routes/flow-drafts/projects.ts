@@ -3,10 +3,25 @@ import { accessContext, completeAccessKeyAdmission } from '../../services/access
 import { AppError } from '../../services/accessKeys/errors'
 import { projectRoute } from '../../services/accessKeys/projects'
 
-type Action = 'catalog' | 'create' | 'state' | 'discovery' | 'plan' | 'draft' | 'checks' | 'check' | 'publish' | 'trace'
+type Action =
+    | 'contract-export'
+    | 'contract-diff'
+    | 'contract-apply'
+    | 'catalog'
+    | 'create'
+    | 'state'
+    | 'discovery'
+    | 'plan'
+    | 'draft'
+    | 'checks'
+    | 'check'
+    | 'publish'
+    | 'trace'
 export const projectsRouter = express.Router({ caseSensitive: true, strict: true })
 
 async function dispatch(req: Request, action: Action) {
+    if (action === 'contract-export' || action === 'contract-diff' || action === 'contract-apply')
+        return (await import('../../services/flow-drafts/projectContract')).projectContract(req, action)
     if (action === 'catalog' || action === 'create')
         return (await import('../../services/flow-drafts/projectCreate')).projectCreate(req, action)
     if (action === 'discovery') return (await import('../../services/flow-drafts/projectDiscovery')).projectDiscovery(req)
@@ -59,6 +74,8 @@ function endpoint(action: Action): express.RequestHandler {
                 error instanceof AppError &&
                 error.code &&
                 [
+                    'contract_scope_changed',
+                    'contract_revision_changed',
                     'project_name_taken',
                     'project_request_conflict',
                     'project_creation_policy',
@@ -87,3 +104,6 @@ projectsRouter.post('/:kind/:id/checks', endpoint('checks'))
 projectsRouter.get('/:kind/:id/checks/:checkId', endpoint('check'))
 projectsRouter.post('/:kind/:id/publish', endpoint('publish'))
 projectsRouter.get('/:kind/:id/trace/:runId', endpoint('trace'))
+projectsRouter.get('/:kind/:id/contract', endpoint('contract-export'))
+projectsRouter.post('/:kind/:id/contract/diff', endpoint('contract-diff'))
+projectsRouter.put('/:kind/:id/contract/draft', endpoint('contract-apply'))

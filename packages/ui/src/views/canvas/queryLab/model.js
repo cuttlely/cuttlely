@@ -1,11 +1,10 @@
-// Pure frontend model, gating, scope-plan preview, and fingerprint-safe helpers for Query Lab (Beta).
+// Pure frontend model, gating, scope-plan preview, and fingerprint-safe helpers for Query Lab.
 // No React, DOM, network, or secret dependencies.
 
-export const QUERY_LAB_BETA_LABEL = 'Beta'
 export const MAX_QUESTION_CHARS = 2000
 export const MAX_DESCRIPTION_CHARS = 500
-export const ONE_CONNECTION_BETA_NOTICE =
-    'Query Lab Beta supports one PostgreSQL analyst connection per specialist. Use separate specialists for separate databases.'
+export const ONE_CONNECTION_NOTICE =
+    'Query Lab supports one analyst connection per specialist. Use separate specialists for separate connections.'
 
 export const RELATION_KIND_LABELS = Object.freeze({
     table: 'Table',
@@ -157,6 +156,21 @@ export function isPostgresMcpNode(node) {
     return node?.data?.name === 'postgreSQLMCP'
 }
 
+function isRemoteQueryLabTool(name) {
+    return name === 'snowflakeQueryLab' || name === 'salesforceQueryLab'
+}
+
+export function isQueryLabConnection(node) {
+    return isPostgresMcpNode(node) || isRemoteQueryLabTool(node?.data?.name)
+}
+
+function connectionLabel(node) {
+    if (node?.data?.label) return node.data.label
+    if (node?.data?.name === 'snowflakeQueryLab') return 'Snowflake'
+    if (node?.data?.name === 'salesforceQueryLab') return 'Salesforce'
+    return 'PostgreSQL (MCP)'
+}
+
 export function isHarnessSpecialistNode(node) {
     return node?.data?.name === 'harnessSpecialist'
 }
@@ -168,13 +182,15 @@ export function getNodeCredentialId(node) {
     return inputCred
 }
 
+// Keep the existing postgresNodeId wire format for all Query Lab connections.
 export function listHarnessPostgresNodes(nodes = []) {
-    return (Array.isArray(nodes) ? nodes : []).filter(isPostgresMcpNode).map((node) => {
+    return (Array.isArray(nodes) ? nodes : []).filter(isQueryLabConnection).map((node) => {
         const inputs = node?.data?.inputs || {}
-        const pinnedQueries = parsePinnedQueries(inputs.pinnedQueries)
+        const pinnedQueries = isPostgresMcpNode(node) ? parsePinnedQueries(inputs.pinnedQueries) : []
         return {
             nodeId: node.id,
-            label: node?.data?.label || 'PostgreSQL (MCP)',
+            label: connectionLabel(node),
+            requiresManagedScope: isRemoteQueryLabTool(node.data.name),
             credentialId: getNodeCredentialId(node),
             analystRelations: parseAnalystRelations(inputs.analystRelations),
             analystDenyAll: inputs.analystDenyAll === true,
@@ -186,7 +202,7 @@ export function listHarnessPostgresNodes(nodes = []) {
 }
 
 export function findWiredPostgresNodeIds(specialistNodeId, nodes = [], edges = []) {
-    const pgIds = new Set((Array.isArray(nodes) ? nodes : []).filter(isPostgresMcpNode).map((n) => n.id))
+    const pgIds = new Set((Array.isArray(nodes) ? nodes : []).filter(isQueryLabConnection).map((n) => n.id))
     const wired = new Set()
     for (const edge of Array.isArray(edges) ? edges : []) {
         if (edge?.target === specialistNodeId && pgIds.has(edge.source)) {
@@ -239,8 +255,7 @@ export function listHarnessSpecialists(nodes = [], edges = [], draftBindingsBySp
     const isAnalystCapablePg = (pgId) => {
         const pgNode = nodeById.get(pgId)
         if (!pgNode) return false
-        const actions = pgNode?.data?.inputs?.mcpActions
-        return actions === undefined ? true : actionsOfferAnalyst(actions)
+        return offersAnalyst(pgNode.data?.name, pgNode.data?.inputs)
     }
 
     for (const sp of specialists) {
@@ -259,7 +274,7 @@ export function listHarnessSpecialists(nodes = [], edges = [], draftBindingsBySp
         // A stored binding never stands in for a removed wire: an unwired specialist is missing its connection.
         const primaryPgId = wiredPostgresIds[0] || null
         const primaryPg = primaryPgId ? pgMap.get(primaryPgId) || null : null
-        const primaryBinding = activeBindings.find((b) => b.postgresNodeId === primaryPgId) || activeBindings[0] || null
+        const primaryBinding = activeBindings.find((b) => b.postgresNodeId === primaryPgId) || null
         const selectedNames = Array.isArray(primaryBinding?.relations) ? primaryBinding.relations.map((r) => r.name) : []
 
         let status = 'manual'
@@ -268,7 +283,7 @@ export function listHarnessSpecialists(nodes = [], edges = [], draftBindingsBySp
         } else if (!primaryPg) {
             status = 'missing-connection'
         } else if (!primaryBinding || primaryBinding.mode === 'manual') {
-            status = 'manual'
+            status = primaryPg.requiresManagedScope ? 'scope-required' : 'manual'
         } else {
             const consumers = consumersByPg.get(primaryPg.nodeId) || []
             const isShared = consumers.length > 1
@@ -277,7 +292,7 @@ export function listHarnessSpecialists(nodes = [], edges = [], draftBindingsBySp
 
             if (isShared && !synced) {
                 status = 'split-required'
-            } else if (!synced) {
+            } else if (!synced || (primaryPg.requiresManagedScope && !primaryPg.queryLabManaged)) {
                 status = 'pending-sync'
             } else if (selectedNames.length === 0) {
                 status = 'no-relations'
@@ -294,9 +309,15 @@ export function listHarnessSpecialists(nodes = [], edges = [], draftBindingsBySp
             primaryPostgresNodeId: primaryPgId,
             primaryBinding,
             bindings: activeBindings,
-            mappedCount: primaryBinding?.mode === 'inherit' ? selectedNames.length : primaryPg?.analystRelations?.length || 0,
+            mappedCount:
+                primaryBinding?.mode === 'inherit'
+                    ? selectedNames.length
+                    : primaryPg?.requiresManagedScope
+                    ? 0
+                    : primaryPg?.analystRelations?.length || 0,
             isUnrestrictedManual: Boolean(
                 primaryPg &&
+                    !primaryPg.requiresManagedScope &&
                     (!primaryBinding || primaryBinding.mode === 'manual') &&
                     primaryPg.analystRelations.length === 0 &&
                     !primaryPg.analystDenyAll
@@ -319,8 +340,7 @@ export function buildLocalScopePlan(nodes = [], edges = [], draftBindingsBySpeci
     const isAnalystCapablePg = (pgId) => {
         const pgNode = nodeById.get(pgId)
         if (!pgNode) return false
-        const actions = pgNode?.data?.inputs?.mcpActions
-        return actions === undefined ? true : actionsOfferAnalyst(actions)
+        return offersAnalyst(pgNode.data?.name, pgNode.data?.inputs)
     }
     const consumersByPg = new Map()
     for (const sp of specialistNodes) {
@@ -344,7 +364,7 @@ export function buildLocalScopePlan(nodes = [], edges = [], draftBindingsBySpeci
                 status: 409,
                 nodeId: sp.id,
                 message:
-                    'This specialist has a Query Lab mapping but no wired PostgreSQL connection. Reconnect it in Canvas or discard the mapping.'
+                    'This specialist has a Query Lab mapping but no wired Query Lab connection. Reconnect it in Canvas or discard the mapping.'
             })
         }
         if (isManagedSpecialist && (mappedNodeIds.size > 1 || effectiveCount > 1)) {
@@ -352,7 +372,7 @@ export function buildLocalScopePlan(nodes = [], edges = [], draftBindingsBySpeci
                 code: 'QL_MULTIPLE_POSTGRES_CONNECTIONS',
                 status: 422,
                 nodeId: sp.id,
-                message: ONE_CONNECTION_BETA_NOTICE
+                message: ONE_CONNECTION_NOTICE
             })
             continue
         }
@@ -505,7 +525,7 @@ export function applyLocalScopePlan(nodes = [], edges = [], plan, draftBindingsB
             data: {
                 ...sourceNode.data,
                 id: split.newNodeId,
-                label: `${sourceNode.data.label || 'PostgreSQL (MCP)'} (Scoped)`,
+                label: `${connectionLabel(sourceNode)} (Scoped)`,
                 inputs: clonedInputs,
                 ...(sourceNode.data?.inputAnchors
                     ? { inputAnchors: rewriteIdentity(sourceNode.data.inputAnchors, split.sourceNodeId, split.newNodeId) }
@@ -602,7 +622,7 @@ export function applyLocalScopePlan(nodes = [], edges = [], plan, draftBindingsB
 // §6.4 Local "Detach to manual" recovery when Query Lab is Off/hidden.
 export function detachManagedPostgresNode(nodes = [], postgresNodeId) {
     return (Array.isArray(nodes) ? nodes : []).map((node) => {
-        if (node.id === postgresNodeId && isPostgresMcpNode(node)) {
+        if (node.id === postgresNodeId && isQueryLabConnection(node)) {
             const nextData = { ...node.data }
             delete nextData.queryLabManaged
             if (nextData.inputs && nextData.inputs.analystDenyAll !== true) {
@@ -725,6 +745,9 @@ const list = (value) => {
 
 const actionsOfferAnalyst = (value) => list(value).some((action) => action === 'query' || action === 'describe')
 
+const offersAnalyst = (name, inputs) =>
+    isRemoteQueryLabTool(name) || (name === 'postgreSQLMCP' && (inputs?.mcpActions === undefined || actionsOfferAnalyst(inputs.mcpActions)))
+
 const parseMaybeJsonList = (value) => {
     if (Array.isArray(value)) return value
     if (typeof value !== 'string' || !value.trim()) return []
@@ -739,7 +762,7 @@ const parseMaybeJsonList = (value) => {
 const inlineAnalystConnectionCount = (value, seen = new Set()) => {
     if (!value || typeof value !== 'object' || seen.has(value)) return 0
     seen.add(value)
-    if (value.nodeName === 'postgreSQLMCP' && actionsOfferAnalyst(value?.inputs?.mcpActions)) return 1
+    if (offersAnalyst(value.nodeName, value.inputs)) return 1
     let total = 0
     for (const [key, child] of Object.entries(value)) {
         if ((key === 'modules' || key === 'mcpServers') && typeof child === 'string') {
@@ -767,7 +790,7 @@ export const effectiveAnalystConnectionCount = (nodes = [], edges = [], speciali
         visited.add(id)
         const node = byId.get(id)
         if (!node) return
-        if (node?.data?.name === 'postgreSQLMCP' && actionsOfferAnalyst(node.data?.inputs?.mcpActions)) {
+        if (offersAnalyst(node.data?.name, node.data?.inputs)) {
             postgres.add(node.id)
         }
         inline += inlineAnalystConnectionCount(node.data?.inputs || {})
@@ -779,18 +802,17 @@ export const effectiveAnalystConnectionCount = (nodes = [], edges = [], speciali
 
 export const queryLabInventory = (nodes = [], edges = []) => {
     const byId = new Map(nodes.map((node) => [node.id, node]))
-    const connections = nodes.filter((node) => node?.data?.name === 'postgreSQLMCP')
+    const connections = nodes.filter(isQueryLabConnection)
     const specialists = nodes.filter((node) => node?.data?.name === 'harnessSpecialist')
     const pairs = edges
         .map((edge) => ({ edge, connection: byId.get(edge.source), specialist: byId.get(edge.target) }))
-        .filter(
-            ({ connection, specialist }) => connection?.data?.name === 'postgreSQLMCP' && specialist?.data?.name === 'harnessSpecialist'
-        )
+        .filter(({ connection, specialist }) => isQueryLabConnection(connection) && specialist?.data?.name === 'harnessSpecialist')
     return { connections, specialists, pairs }
 }
 
 export const selectedRelationsFor = (specialist, node) => {
     const binding = specialist?.data?.queryLab?.bindings?.find((item) => item?.postgresNodeId === node?.id)
+    if (isRemoteQueryLabTool(node?.data?.name) && binding?.mode !== 'inherit') return new Set()
     if (binding) return new Set((binding.relations || []).map((relation) => relation?.name).filter(Boolean))
     return new Set(list(node?.data?.inputs?.analystRelations).filter((name) => typeof name === 'string'))
 }
@@ -827,9 +849,9 @@ const bindingId = (specialistId, nodeId) => `ql_${specialistId}_${nodeId}`.repla
 export const stageQueryLabBinding = ({ nodes, edges, specialistId, nodeId, relations, catalogFingerprint }) => {
     const graph = clone({ nodes, edges })
     const specialist = graph.nodes.find((node) => node.id === specialistId && node?.data?.name === 'harnessSpecialist')
-    const connection = graph.nodes.find((node) => node.id === nodeId && node?.data?.name === 'postgreSQLMCP')
+    const connection = graph.nodes.find((node) => node.id === nodeId && isQueryLabConnection(node))
     const wired = graph.edges.some((edge) => edge.source === nodeId && edge.target === specialistId)
-    if (!specialist || !connection || !wired) throw new Error('Choose a directly connected specialist and PostgreSQL node.')
+    if (!specialist || !connection || !wired) throw new Error('Choose a specialist and its directly wired Query Lab connection.')
     const queryLab = specialist.data.queryLab?.version === 1 ? clone(specialist.data.queryLab) : { version: 1, bindings: [] }
     const existing = queryLab.bindings.find((binding) => binding?.postgresNodeId === nodeId)
     const portable = relations.map(({ name, schema, relation, kind }) => ({ name, schema, relation, kind }))
@@ -848,7 +870,7 @@ export const stageQueryLabBinding = ({ nodes, edges, specialistId, nodeId, relat
 
 export const stageQueryLabBindings = ({ nodes, edges, specialistIds, nodeId, relations, catalogFingerprint }) => {
     const targets = [...new Set((specialistIds || []).filter((id) => typeof id === 'string' && id))]
-    if (!targets.length) throw new Error('Choose a directly connected specialist and PostgreSQL node.')
+    if (!targets.length) throw new Error('Choose a specialist and its directly wired Query Lab connection.')
     let graph = { nodes, edges }
     for (const targetId of targets) {
         graph = stageQueryLabBinding({
@@ -891,7 +913,7 @@ export const applyQueryLabPlan = (stagedGraph, plan) => {
     for (const split of plan?.splits || []) {
         if (byId.has(split.newNodeId)) continue
         const source = byId.get(split.sourceNodeId)
-        if (!source) throw new Error('The previewed PostgreSQL node is no longer available.')
+        if (!source) throw new Error('The previewed connection is no longer available.')
         const copied = clone(source)
         copied.id = split.newNodeId
         copied.data = {
@@ -925,7 +947,7 @@ export const applyQueryLabPlan = (stagedGraph, plan) => {
     }
     for (const change of plan?.changes || []) {
         const node = byId.get(change.nodeId)
-        if (!node) throw new Error('The previewed PostgreSQL node is no longer available.')
+        if (!node) throw new Error('The previewed connection is no longer available.')
         node.data.inputs = { ...(node.data.inputs || {}), analystRelations: [...change.after.relations] }
         if (change.after.denyAll) node.data.inputs.analystDenyAll = true
         else delete node.data.inputs.analystDenyAll
@@ -988,7 +1010,7 @@ export const resolvePreviewCatalogs = async ({ graph, currentByNode = {}, fetchC
     for (const id of needed) {
         const node = nodesById.get(id)
         const credentialId = node?.data?.credential
-        if (!credentialId) throw new Error('Load the PostgreSQL catalog for every mapped connection before previewing.')
+        if (!credentialId) throw new Error('Load the catalog for every mapped connection before previewing.')
         if (freshByCredential.has(credentialId)) {
             nextByNode[id] = freshByCredential.get(credentialId)
             continue

@@ -2,7 +2,16 @@
 
 This file records every notable change to Cuttlely. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Cuttlely uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). [Releases and support](./docs/releases.md) explains what counts as a breaking change and which versions get fixes.
 
-## [Unreleased]
+## [2.7.0] - Unreleased
+
+### Added
+
+-   Query Lab leaves Beta and stays off by default. Give a metric an owner, define its calculation and grain, choose allowed joins and assign specialists. A model can propose a contract. Only a signed-in person can approve it. Each approved revision is preserved, and changes to source credentials or the catalog can mark it stale.
+-   Harness owners can optionally compare saved PostgreSQL queries with an approved metric and join definition for each specialist. Authorized editors can also see advisory warnings for successful PostgreSQL reads in local draft chat.
+-   Query Lab can run approved synthetic cases against tested PostgreSQL pins. It compares unordered rows with duplicate counts and distinguishes incomplete results from mismatches. Private dashboard source details and eligible signed-in Harness responses can show the approved metric revision and source evidence.
+-   CLI contract export, diff and apply support private draft review with dedicated grants. An optional additional grant allows removing relations from an existing managed draft. Approval and publication stay separate.
+-   Snowflake and Salesforce tools support catalog discovery and bounded reads of explicitly selected relations through a native Harness specialist.
+-   **Edit JSON** on editable chatflow, agent, harness and ETL canvases opens the current canvas JSON in a popup. Apply updates the local canvas and marks it unsaved. The normal canvas Save still persists. Invalid JSON stays in the editor with the errors. Marketplace previews stay read-only. Paste in the popup does not change the canvas. Connected agentflow v2 graphs apply with their rendered target handles. Missing node positions, null anchor entries, null nested option entries, a missing or null list that a parameter or anchor type needs, and a missing, null or non-object `data.inputs` are refused. Unapplied popup edits are included in the unsaved-changes guard.
 
 ### Fixed
 

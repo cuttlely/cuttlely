@@ -1,0 +1,67 @@
+---
+import { releaseVersion } from '../../scripts/release-version.mjs'
+const [major, minor] = releaseVersion().split('.').map(Number)
+const upcoming = major === 2 && minor < 7
+---
+<section class="ql-example" id="query-lab" aria-labelledby="ql-title">
+    <div class="ql-story">
+        <p class="ql-label">Query Lab <span> / </span> {upcoming ? 'Coming in 2.7' : 'Harness Studio'}</p>
+        <h2 id="ql-title">Where did the other <em>$12</em> go?</h2>
+        <p>Two customers paid the same amount. A query counted it once. Both versions run, but only one matches the revenue your team approved.</p>
+        <p>In Query Lab, define the metric, test the answer against known orders, then trace the number back to its source.</p>
+        <a href="/docs/how-to/query-lab/#test-a-revenue-total">Try the three-order tutorial <span aria-hidden="true">→</span></a>
+    </div>
+    <div class="ql-receipt">
+        <div class="ql-meta"><b>Net revenue</b><span>Interactive example</span></div>
+        <fieldset>
+            <legend>What should count?</legend>
+            <input type="radio" id="ql-amounts" name="ql-method" checked /><label for="ql-amounts">Unique amounts</label>
+            <input type="radio" id="ql-orders" name="ql-method" /><label for="ql-orders">Every order</label>
+            <div class="ql-rows">
+                {['11','12','12'].map((v,i) => <span><small>Order 0{i+1}</small><b>${v}</b></span>)}
+            </div>
+            <div class="ql-outcome" aria-live="polite">
+                <div class="ql-wrong"><code>SUM(DISTINCT net)</code><strong>$23</strong><span>≠ Expected $35 · One order missed</span></div>
+                <div class="ql-right"><code>SUM(net)</code><strong>$35</strong><span>✓ Matches the expected $35</span></div>
+            </div>
+        </fieldset>
+        <div class="ql-source">PostgreSQL <span aria-hidden="true">→</span> fixture.orders <span aria-hidden="true">→</span> net</div>
+    </div>
+</section>
+<style>
+    .ql-example { display:grid; grid-template-columns: 1fr 1fr; align-items:center; gap:clamp(2rem,6vw,6rem); padding-block:clamp(2rem,5vw,4.5rem); border-bottom:1px solid var(--home-rule); color:var(--sl-color-white) }
+    .ql-label,.ql-source,.ql-meta span {font: 600 .8rem/1.55 var(--home-mono); color:var(--home-blue)}
+    .ql-label {text-transform:uppercase;letter-spacing:.12em}
+    .ql-label span {margin-inline:.45rem}
+    .ql-story h2 {margin:.65rem 0 1.1rem;font:400 clamp(2.65rem,4.8vw,4.7rem)/1 var(--home-serif);letter-spacing:-.035em;text-wrap:balance}
+    .ql-story em {color:var(--home-blue)}
+    .ql-story p:not(.ql-label) {max-width:48ch; margin:.75rem 0;color:var(--sl-color-gray-2);line-height:1.58}
+    .ql-story a {display:inline-block;margin-top:.6rem;color:var(--home-blue);font-weight:650;text-underline-offset:5px}
+    .ql-receipt {min-width:0; background:var(--home-paper);border:1px solid var(--home-rule);border-radius:12px;padding:clamp(1rem,2.4vw,2rem);font-variant-numeric:tabular-nums}
+    .ql-meta,.ql-outcome div {display:flex;align-items:center;flex-wrap:wrap;gap:.2rem .7rem;justify-content:space-between}
+    .ql-meta b {font-size:1.2rem}
+    .ql-meta span,.ql-source {color:var(--sl-color-gray-3);font-weight:400}
+    fieldset {position:relative; border:0;padding:0;margin:1rem 0; min-width:0}
+    legend {font-size:.85rem;margin-bottom:.4rem;padding:0}
+    input {position:absolute;width:1px;height:1px;opacity:0}
+    label {display:inline-flex;justify-content:center;align-items:center;text-align:center;width:50%;min-height:44px;border:1px solid var(--home-rule);cursor:pointer;font-size:clamp(.78rem,1.5vw,.94rem);font-weight:650;vertical-align:middle}
+    input:first-of-type + label {border-radius:6px 0 0 6px}
+    input:last-of-type + label {border-radius:0 6px 6px 0}
+    input:checked + label {color:var(--sl-color-black);background:var(--home-blue);border-color:var(--home-blue)}
+    input:focus-visible + label {outline:2px solid var(--sl-color-white);outline-offset:3px}
+    label:hover {border-color:var(--home-blue)}
+    .ql-rows {display:grid;grid-template-columns:repeat(3,1fr);margin-block:1.35rem;text-align:center}
+    .ql-rows span+span {border-left:1px solid var(--home-rule)}
+    .ql-rows small {color:var(--sl-color-gray-3)}
+    .ql-rows b {display:block;font-size:1.55rem}
+    .ql-outcome {border-top:1px dashed var(--home-rule);padding-top:.65rem}
+    .ql-outcome code {padding:0;background:none;color:inherit;font:500 .92rem/1.5 var(--home-mono)}
+    .ql-outcome strong {font-size:1.75rem}
+    .ql-outcome span {width:100%;font-size:.94rem;font-weight:600}
+    .ql-wrong span {color:light-dark(#9b3d0b,#ffbb8b)}
+    .ql-right span {color:light-dark(#05614e,#70e5bf)}
+    #ql-amounts:checked ~ .ql-rows span:last-child b {text-decoration:line-through;color:var(--sl-color-gray-3)}
+    #ql-amounts:checked ~ .ql-outcome .ql-right,#ql-orders:checked ~ .ql-outcome .ql-wrong {display:none}
+    .ql-source {padding-top:.85rem;border-top:1px solid var(--home-rule);font-size:.76rem}
+    @media(max-width:52rem){ .ql-example {grid-template-columns:minmax(0,1fr);gap:1.3rem} }
+</style>

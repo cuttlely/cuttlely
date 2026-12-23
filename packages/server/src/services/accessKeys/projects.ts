@@ -58,6 +58,11 @@ export function projectRoute(method: string, path: string): { operation: Project
         }
         if ((method === 'GET' && ['discovery', 'state'].includes(action)) || (method === 'POST' && action === 'plan'))
             return { operation: 'project:read', resource }
+        if (kind === 'harness') {
+            if ((method === 'GET' && action === 'contract') || (method === 'POST' && action === 'contract/diff'))
+                return { operation: 'project:contract:read', resource }
+            if (method === 'PUT' && action === 'contract/draft') return { operation: 'project:contract:write', resource }
+        }
         if (method === 'PUT' && action === 'draft') return { operation: 'project:write', resource }
         if ((method === 'POST' && action === 'checks') || (method === 'GET' && statusPath.test(action)))
             return { operation: 'project:check', resource }
@@ -249,7 +254,9 @@ export async function recheckProject(
     req: Request,
     manager: EntityManager,
     operation: ProjectOperation,
-    target: ProjectTarget
+    target: ProjectTarget,
+    contractDraft?: string | null,
+    narrow = false
 ): Promise<string> {
     const context = accessContext(req)
     const admission = context?.routeAdmission
@@ -267,6 +274,18 @@ export async function recheckProject(
     try {
         const current = await currentCredential(req, manager, context.key)
         await authority(manager, current.key, operation, target, req)
+        if (narrow) {
+            if (operation !== 'project:contract:write' && operation !== 'project:contract:read') throw new AccessKeyAuthenticationError()
+            await authority(manager, current.key, 'project:contract:narrow', target, req)
+        }
+        if (operation === 'project:contract:read' || operation === 'project:contract:write') {
+            // Admission covers Live. The locked Studio draft can reference additional
+            // private Harnesses, each requiring its own grant in the same workspace.
+            if ('definition' in target || contractDraft === undefined) throw new AccessKeyPolicyError('Check the contract canvas.')
+            if (contractDraft !== null) {
+                await dependencies({ ...target, flowData: contractDraft }, current.key.id, transactionSource(manager), manager)
+            }
+        }
         if (!credentialActive(current.credential)) throw new AccessKeyAuthenticationError()
         return current.key.id
     } catch (error) {

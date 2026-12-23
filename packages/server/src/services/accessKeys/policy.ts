@@ -19,6 +19,9 @@ export const OPERATIONS = {
     'project:write': ['chatflows:view', 'chatflows:update'],
     'project:check': ['chatflows:view', 'chatflows:update', 'datasets:view', 'evaluators:view'],
     'project:publish': ['chatflows:view', 'chatflows:update'],
+    'project:contract:read': ['chatflows:view', 'chatflows:update'],
+    'project:contract:narrow': ['chatflows:view', 'chatflows:update', 'chatflows:config', 'credentials:view'],
+    'project:contract:write': ['chatflows:view', 'chatflows:update', 'chatflows:config'],
     'project:trace': ['chatflows:view', 'chatflows:update'],
     'flow:create': ['agentflows:create', 'agentflows:update', 'agentflows:view', 'datasets:view', 'evaluators:view'],
     'draft:publish': ['agentflows:update'],
@@ -178,7 +181,7 @@ export function expiry(raw: unknown, defaultDays = 90): Date | null {
 
 /** Runtime scopes preserve the owning flow type's RBAC boundary. */
 export function operationPermissions(operation: Operation, resource?: ResourceGrant): readonly string[] {
-    if (isProjectCreation(operation)) return OPERATIONS[operation]
+    if (isProjectCreation(operation) || operation.startsWith('project:contract:')) return OPERATIONS[operation]
     if (isProjectOperation(operation)) {
         if (resource?.resourceType === 'DASHFLOW')
             return operation === 'project:publish'
@@ -227,6 +230,15 @@ export function authoringConflict(policy: AccessPolicy, resources?: ResourceGran
                     resources.some((r) => r.resourceType === 'AGENTFLOW')))
         )
             return 'Select exact Chatflow, Harness or Dashflow project targets and turn off all resources.'
+        if (policy.scopes.some((scope) => scope.startsWith('project:contract:'))) {
+            if (
+                !policy.scopes.includes('project:contract:read') ||
+                (policy.scopes.includes('project:contract:narrow') && !policy.scopes.includes('project:contract:write')) ||
+                policy.scopes.some((scope) => !scope.startsWith('project:contract:')) ||
+                resources?.some((r) => r.resourceType !== 'HARNESS' && r.resourceType !== 'HARNESS_REF')
+            )
+                return 'Use a dedicated contract reader with optional contract write and exact private Harness grants.'
+        }
         const trace = policy.scopes.includes('project:trace')
         if (trace && resources && !resources.some((r) => r.resourceType === 'HARNESS'))
             return 'Trace access requires a specific Harness grant.'
@@ -283,7 +295,9 @@ export function operationAppliesTo(operation: Operation, grant: ResourceGrant): 
     if (grant.resourceType === 'HARNESS_REF') return false
     if (isProjectCreation(operation)) return grant.resourceType.toLowerCase() === operation.slice('project:create:'.length)
     if (isProjectOperation(operation))
-        return operation === 'project:trace' ? grant.resourceType === 'HARNESS' : grant.resourceType !== 'AGENTFLOW'
+        return operation === 'project:trace' || operation.startsWith('project:contract:')
+            ? grant.resourceType === 'HARNESS'
+            : grant.resourceType !== 'AGENTFLOW'
     if (isDraftOperation(operation) || operation === 'flow:create') return grant.resourceType === 'AGENTFLOW'
     return operation.startsWith('harness:')
         ? grant.resourceType === 'HARNESS'

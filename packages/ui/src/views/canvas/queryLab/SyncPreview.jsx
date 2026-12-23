@@ -1,5 +1,6 @@
 import PropTypes from 'prop-types'
 import { useState } from 'react'
+import { ONE_CONNECTION_NOTICE } from './model'
 import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, Stack, Typography } from '@mui/material'
 
 const SyncPreview = ({
@@ -33,8 +34,7 @@ const SyncPreview = ({
         (activeSpecialistMultipleConnections
             ? {
                   code: 'QL_MULTIPLE_POSTGRES_CONNECTIONS',
-                  message:
-                      'Query Lab Beta supports one PostgreSQL analyst connection per specialist. Use separate specialists for separate databases.'
+                  message: ONE_CONNECTION_NOTICE
               }
             : null)
     const otherBlockers = blockers.filter((b) => b.code !== 'SHARED_NODE_HAS_PINS' && b.code !== 'QL_MULTIPLE_POSTGRES_CONNECTIONS')
@@ -162,7 +162,7 @@ const SyncPreview = ({
 
             {activeSpecialistMissingConnection && (
                 <Alert severity='warning' variant='outlined' sx={{ mb: 1 }} data-testid='ql-missing-connection-blocker-alert'>
-                    This specialist has no wired PostgreSQL connection. Connect it in Canvas before previewing or applying a mapping.
+                    This specialist has no wired Query Lab connection. Connect it in Canvas before previewing or applying a mapping.
                 </Alert>
             )}
 
@@ -201,7 +201,7 @@ const SyncPreview = ({
                         }
                         label={
                             <Typography variant='caption'>
-                                Split by scope — clone pin-free shared PostgreSQL node(s) and rewire only the listed specialist(s)
+                                Split by scope — clone shared connections without pins and rewire only the listed specialist(s)
                             </Typography>
                         }
                     />

@@ -26,6 +26,8 @@ import TidyLayoutButton from './TidyLayoutButton'
 import CanvasHeader from './CanvasHeader'
 import { detachManagedPostgresNode, parseQueryLabSettings, queryLabVisible } from './queryLab/model'
 import UnsavedSelectionDialog from './queryLab/UnsavedSelectionDialog'
+import QueryLabEditJsonDialog from './QueryLabEditJsonDialog'
+import { pasteEventTargetsEditJsonDialog, serializeEditableCanvas } from './editCanvasJson'
 import { requestOpenPin } from './pinnedQueries/openPinBus'
 import { subscribeActiveBulkJob } from './pinnedQueries/BulkPinnedQueryTest'
 
@@ -165,6 +167,7 @@ const Canvas = () => {
     const store = useStore()
     const customization = useSelector((state) => state.customization)
     const canvas = useSelector((state) => state.canvas)
+    const currentUserId = useSelector((state) => state.auth?.user?.id || '')
     const canvasRef = useRef(canvas)
     canvasRef.current = canvas
     const [canvasDataStore, setCanvasDataStore] = useState(canvas)
@@ -181,11 +184,19 @@ const Canvas = () => {
     const queryLabSelectionDirtyRef = useRef(false)
     queryLabSelectionDirtyRef.current = queryLabSelectionDirty
     const handleQueryLabSelectionDirty = useCallback((dirty) => setQueryLabSelectionDirty(Boolean(dirty)), [])
+    const [queryLabContractDirty, setQueryLabContractDirty] = useState(false)
+    const queryLabContractDirtyRef = useRef(false)
+    queryLabContractDirtyRef.current = queryLabContractDirty
+    const handleQueryLabContractDirty = useCallback((dirty) => setQueryLabContractDirty(Boolean(dirty)), [])
     const [unsavedSelectionPrompt, setUnsavedSelectionPrompt] = useState(null)
     const [unsavedSelectionBusy, setUnsavedSelectionBusy] = useState(false)
     const [unsavedSelectionError, setUnsavedSelectionError] = useState(null)
+    const [editJsonQueryLabPrompt, setEditJsonQueryLabPrompt] = useState(null)
+    const [editJsonQueryLabBusy, setEditJsonQueryLabBusy] = useState(false)
+    const [editJsonQueryLabError, setEditJsonQueryLabError] = useState(null)
+    const [editJsonDirty, setEditJsonDirty] = useState(false)
     const interceptQueryLabExit = useCallback((blocker) => {
-        if (!queryLabSelectionDirtyRef.current) return false
+        if (!queryLabSelectionDirtyRef.current && !queryLabContractDirtyRef.current) return false
         setUnsavedSelectionError(null)
         setUnsavedSelectionPrompt(blocker)
         return true
@@ -1165,6 +1176,65 @@ const Canvas = () => {
         draftSave.record(draftStatusRef.current, text)
     }
 
+    const getEditableCanvasJson = () => serializeEditableCanvas(reactFlowInstance)
+
+    const onApplyEditedCanvas = (flow, meta) => {
+        if (meta?.unchanged) return
+        const normalized = normalizeCanvasFlow(cloneDeep(flow), canvasSpecs())
+        setNodes(normalized.nodes || [])
+        setEdges(normalized.edges || [])
+        if (normalized.viewport && typeof reactFlowInstance?.setViewport === 'function') {
+            reactFlowInstance.setViewport(normalized.viewport)
+        }
+        setPanelNodeId(null)
+        setDirty()
+    }
+
+    const reviewQueryLabBeforeEditJson = () => {
+        if (!queryLabSelectionDirtyRef.current) return Promise.resolve(true)
+        setEditJsonQueryLabError(null)
+        return new Promise((resolve) => {
+            setEditJsonQueryLabPrompt({ resolve })
+        })
+    }
+
+    const closeEditJsonQueryLabPrompt = (allowed) => {
+        const pending = editJsonQueryLabPrompt
+        setEditJsonQueryLabPrompt(null)
+        setEditJsonQueryLabError(null)
+        pending?.resolve(Boolean(allowed))
+    }
+
+    const discardQueryLabThenEditJson = () => {
+        queryLabRef.current?.discardSelectionEdits()
+        queryLabSelectionDirtyRef.current = false
+        setQueryLabSelectionDirty(false)
+        closeEditJsonQueryLabPrompt(true)
+    }
+
+    const applyQueryLabThenEditJson = async () => {
+        const handle = queryLabRef.current
+        if (!handle) {
+            closeEditJsonQueryLabPrompt(false)
+            return
+        }
+        setEditJsonQueryLabBusy(true)
+        setEditJsonQueryLabError(null)
+        try {
+            const result = await handle.applyPendingSelectionEdits()
+            if (!result?.ok) {
+                setEditJsonQueryLabError(result?.message || 'The selection edits could not be applied. Review them in Query Lab.')
+                return
+            }
+            queryLabSelectionDirtyRef.current = false
+            setQueryLabSelectionDirty(false)
+            await new Promise((resolve) => setTimeout(resolve, 0))
+            closeEditJsonQueryLabPrompt(true)
+        } finally {
+            setEditJsonQueryLabBusy(false)
+        }
+    }
+
     // ==============================|| Build with AI ||============================== //
 
     // A built harness or pipeline is always a new one: it is saved under a free name with its starter questions,
@@ -1543,6 +1613,7 @@ const Canvas = () => {
     useEffect(() => {
         function handlePaste(e) {
             if (canvasBlocked) return
+            if (pasteEventTargetsEditJsonDialog(e)) return
             const pasteData = e.clipboardData.getData('text')
             //TODO: prevent paste event when input focused, temporary fix: catch chatflow syntax
             if (pasteData.includes('{"nodes":[') && pasteData.includes('],"edges":[')) {
@@ -1615,10 +1686,14 @@ const Canvas = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [templateFlowData])
 
-    usePrompt('You have unsaved changes! Do you want to navigate away?', canvasDataStore.isDirty || queryLabSelectionDirty, {
-        intercept: interceptQueryLabExit,
-        guardUnload: queryLabSelectionDirty
-    })
+    usePrompt(
+        'You have unsaved changes! Do you want to navigate away?',
+        canvasDataStore.isDirty || queryLabSelectionDirty || queryLabContractDirty || editJsonDirty,
+        {
+            intercept: interceptQueryLabExit,
+            guardUnload: queryLabSelectionDirty || queryLabContractDirty || editJsonDirty
+        }
+    )
 
     const closeUnsavedSelectionPrompt = () => {
         const blocker = unsavedSelectionPrompt
@@ -1642,8 +1717,11 @@ const Canvas = () => {
     const discardUnsavedSelectionAndLeave = () => {
         const blocker = unsavedSelectionPrompt
         queryLabRef.current?.discardSelectionEdits()
+        queryLabRef.current?.discardContractDraft()
         queryLabSelectionDirtyRef.current = false
+        queryLabContractDirtyRef.current = false
         setQueryLabSelectionDirty(false)
+        setQueryLabContractDirty(false)
         leaveAfterUnsavedSelectionPrompt(blocker, Boolean(canvasRef.current?.isDirty))
     }
 
@@ -1657,6 +1735,19 @@ const Canvas = () => {
         setUnsavedSelectionBusy(true)
         setUnsavedSelectionError(null)
         try {
+            if (queryLabContractDirtyRef.current) {
+                const contractResult = await handle.saveContractDraft()
+                if (!contractResult?.ok) {
+                    setUnsavedSelectionError(contractResult?.message || 'The contract draft could not be saved.')
+                    return
+                }
+                queryLabContractDirtyRef.current = false
+                setQueryLabContractDirty(false)
+            }
+            if (!queryLabSelectionDirtyRef.current) {
+                await leaveAfterUnsavedSelectionPrompt(blocker, Boolean(canvasRef.current?.isDirty))
+                return
+            }
             const result = await handle.applyPendingSelectionEdits()
             if (!result?.ok) {
                 setUnsavedSelectionError(result?.message || 'The selection edits could not be saved. Review them in Query Lab.')
@@ -1782,6 +1873,7 @@ const Canvas = () => {
                                 studioMode={studioMode}
                                 onStudioModeChange={setStudioMode}
                                 queryLabVisible={isQueryLabVisible}
+                                queryLabPendingEdits={queryLabSelectionDirty || queryLabContractDirty}
                                 isEtlCanvas={isEtlCanvas}
                                 draftStatus={draftStatus}
                                 onDraftStatus={setDraftStatus}
@@ -1790,6 +1882,11 @@ const Canvas = () => {
                                     if (next?.updatedDate) setLasUpdatedDateTime(next.updatedDate)
                                 }}
                                 onApplyCanvas={applyCanvasText}
+                                getEditableCanvasJson={getEditableCanvasJson}
+                                onApplyEditedCanvas={onApplyEditedCanvas}
+                                onBeforeEditJson={reviewQueryLabBeforeEditJson}
+                                canvasRevision={canvas.editRev || 0}
+                                onEditJsonDirtyChange={setEditJsonDirty}
                                 onFlowCreated={(created) => {
                                     adoptImportedIdentity({
                                         created,
@@ -1827,6 +1924,7 @@ const Canvas = () => {
                                             <QueryLabWorkbench
                                                 ref={queryLabRef}
                                                 onPendingSelectionEditsChange={handleQueryLabSelectionDirty}
+                                                onPendingContractEditsChange={handleQueryLabContractDirty}
                                                 chatflow={chatflow}
                                                 queryLabSettings={queryLabSettings}
                                                 nodes={nodes}
@@ -1839,6 +1937,7 @@ const Canvas = () => {
                                                 initialFocusNodeId={queryLabFocusNodeId}
                                                 focusRequestId={queryLabFocusRequest}
                                                 visible={studioMode === 'queryLab'}
+                                                currentUserId={currentUserId}
                                                 onApplyGraphUpdate={({ nodes: nextNodes, edges: nextEdges }) => {
                                                     setNodes(nextNodes)
                                                     setEdges(nextEdges)
@@ -2065,9 +2164,19 @@ const Canvas = () => {
                         open={Boolean(unsavedSelectionPrompt)}
                         busy={unsavedSelectionBusy}
                         error={unsavedSelectionError}
+                        contractDirty={queryLabContractDirty}
+                        selectionDirty={queryLabSelectionDirty}
                         onSave={saveUnsavedSelectionAndLeave}
                         onDiscard={discardUnsavedSelectionAndLeave}
                         onCancel={closeUnsavedSelectionPrompt}
+                    />
+                    <QueryLabEditJsonDialog
+                        open={Boolean(editJsonQueryLabPrompt)}
+                        busy={editJsonQueryLabBusy}
+                        error={editJsonQueryLabError}
+                        onApply={applyQueryLabThenEditJson}
+                        onDiscard={discardQueryLabThenEditJson}
+                        onCancel={() => closeEditJsonQueryLabPrompt(false)}
                     />
                     <ConfirmDialog />
                     <DraftConflictDialog

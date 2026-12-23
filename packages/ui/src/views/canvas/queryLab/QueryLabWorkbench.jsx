@@ -8,8 +8,11 @@ import RelationBrowser from './RelationBrowser'
 import RelationInspector from './RelationInspector'
 import SuggestionAssistant from './SuggestionAssistant'
 import SyncPreview from './SyncPreview'
+import ContractEditor from './ContractEditor'
 import useQueryLab from './useQueryLab'
-import { QUERY_LAB_BETA_LABEL, applyLocalScopePlan } from './model'
+import { applyLocalScopePlan } from './model'
+
+const connectionDialects = { postgreSQLMCP: 'postgres', snowflakeQueryLab: 'snowflake', salesforceQueryLab: 'soql' }
 
 const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
     {
@@ -29,13 +32,17 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
         onApplyGraphUpdate,
         onSaveHarness,
         onConnectCredential,
-        onPendingSelectionEditsChange
+        onPendingSelectionEditsChange,
+        onPendingContractEditsChange,
+        currentUserId = ''
     },
     ref
 ) {
     const theme = useTheme()
     const isNarrow = useMediaQuery(theme.breakpoints.down('lg'))
     const [assistantDrawerOpen, setAssistantDrawerOpen] = useState(false)
+    const contractEditorRef = useRef(null)
+    const [contractDirty, setContractDirty] = useState(false)
 
     const ql = useQueryLab({
         chatflowId: chatflow?.id,
@@ -60,11 +67,22 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
 
     // Lets the canvas page save or discard unapplied selection edits when the user leaves with them pending.
     const latest = useRef({})
-    latest.current = { ql, nodes, edges, onApplyGraphUpdate }
+    latest.current = { ql, nodes, edges, onApplyGraphUpdate, contractEditorRef }
     useImperativeHandle(
         ref,
         () => ({
             discardSelectionEdits: () => latest.current.ql.discardSelectionEdits(),
+            discardContractDraft: () => latest.current.contractEditorRef.current?.discardDraft(),
+            saveContractDraft: async () => {
+                const editor = latest.current.contractEditorRef.current
+                if (!editor?.isDirty()) return { ok: true }
+                try {
+                    await editor.saveDraft()
+                    return { ok: true }
+                } catch (error) {
+                    return { ok: false, message: error?.message || 'The contract draft could not be saved.' }
+                }
+            },
             // Previews the pending selection edits and applies them to the canvas when the plan needs no review.
             // Returns { ok: true } once applied, or { ok: false, message } when the user has to review something first.
             applyPendingSelectionEdits: async () => {
@@ -102,6 +120,10 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
         onPendingSelectionEditsChange?.(pendingSelectionEdits)
     }, [pendingSelectionEdits, onPendingSelectionEditsChange])
     useEffect(() => () => onPendingSelectionEditsChange?.(false), [onPendingSelectionEditsChange])
+    useEffect(() => {
+        onPendingContractEditsChange?.(contractDirty)
+    }, [contractDirty, onPendingContractEditsChange])
+    useEffect(() => () => onPendingContractEditsChange?.(false), [onPendingContractEditsChange])
 
     const handleSave = async () => {
         // Only queue the save; the dirty-to-clean acknowledgement clears the unsaved-mapping warning.
@@ -113,6 +135,14 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
         ql.activeSpecialist?.status === 'missing-connection' ||
         !ql.activeSpecialist ||
         !ql.activePostgresNode
+
+    // A specialist change can render once before the catalog follows the new wire.
+    const activeConnectionId =
+        !interactionBlocked && ql.activePostgresNode.nodeId === ql.activeSpecialist.primaryPostgresNodeId
+            ? ql.activePostgresNode.nodeId
+            : ''
+    const selected = activeConnectionId ? ql.selectedRelations : []
+    const relationHint = selected.length === 1 ? selected[0] : selected.find((relation) => relation.name === ql.inspectedRelationName)
 
     return (
         <Box
@@ -145,14 +175,6 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                         <Typography variant='h6' sx={{ fontWeight: 700, fontSize: '1rem' }}>
                             Query Lab
                         </Typography>
-                        <Chip
-                            label={QUERY_LAB_BETA_LABEL}
-                            size='small'
-                            variant='outlined'
-                            color='primary'
-                            data-testid='ql-workbench-beta-badge'
-                            sx={{ height: 20, fontWeight: 700 }}
-                        />
                         {chatflow?.name && (
                             <Typography variant='body2' color='text.secondary'>
                                 {chatflow.name}
@@ -299,6 +321,24 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
             </Box>
 
             {/* Bottom Sync Preview */}
+            <ContractEditor
+                ref={contractEditorRef}
+                chatflowId={chatflow?.id}
+                chatflowUpdatedDate={chatflow?.updatedDate || ''}
+                draftHash={draftStatus?.draft?.hash || ''}
+                activeSpecialistId={ql.activeSpecialist?.nodeId}
+                activeConnectionId={activeConnectionId}
+                connectionDialects={Object.fromEntries(
+                    nodes
+                        .filter((node) => Object.hasOwn(connectionDialects, node.data?.name))
+                        .map((node) => [node.id, connectionDialects[node.data.name]])
+                )}
+                relationHint={relationHint}
+                currentUserId={currentUserId}
+                visible={visible}
+                onDirtyChange={setContractDirty}
+            />
+
             <SyncPreview
                 plan={ql.effectivePlan}
                 syncPreviewMeta={ql.syncPreviewMeta}
@@ -339,7 +379,9 @@ QueryLabWorkbench.propTypes = {
     onApplyGraphUpdate: PropTypes.func,
     onSaveHarness: PropTypes.func,
     onConnectCredential: PropTypes.func,
-    onPendingSelectionEditsChange: PropTypes.func
+    onPendingSelectionEditsChange: PropTypes.func,
+    onPendingContractEditsChange: PropTypes.func,
+    currentUserId: PropTypes.string
 }
 
 QueryLabWorkbench.displayName = 'QueryLabWorkbench'

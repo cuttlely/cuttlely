@@ -2,9 +2,13 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
+## Upcoming · New in 2.7.0
+
+[Find the missing $12 in three orders](./query-lab.md#test-a-revenue-total). Define revenue once, compare a saved query with an expected result and follow a dashboard total back to its source. Learn how to [connect Snowflake or Salesforce](./query-lab.md#connect-snowflake-or-salesforce) and [review a contract in Git](./developer-cli.md#review-a-query-lab-contract-in-git).
+
 ## New in 2.6.0
 
-Opt in to [Query Lab (Beta)](./query-lab.md) in Harness Studio, [test every pinned query in one run](./pinned-queries.md#testing-all-pinned-queries-in-a-harness), and use **Back to Dashflows** to return to [My dashboards](./dashflows.md).
+Opt in to [Query Lab](./query-lab.md) in Harness Studio, [test every pinned query in one run](./pinned-queries.md#testing-all-pinned-queries-in-a-harness), and use **Back to Dashflows** to return to [My dashboards](./dashflows.md).
 
 ## New in 2.5.7
 
@@ -257,7 +261,7 @@ Use **Server Settings → Database → Upgrade storage** to move supported runti
 -   [Tune and publish an agent team](./tune-agent-team.md). Choose how a team reads data and answers, then check a draft before Publish.
 -   [Analyst mode](./analyst.md). A specialist with its own database that creates tables and answers from them.
 -   [Pinned queries](./pinned-queries.md). Saved, tested SQL with typed parameters on the Postgres (MCP) node.
--   [Query Lab (Beta)](./query-lab.md). Opt-in Harness Studio workbench for mapping PostgreSQL tables, views and materialized views to specialists.
+-   [Query Lab](./query-lab.md). Opt-in Harness Studio workbench for mapping PostgreSQL tables, views and materialized views to specialists.
 -   [Import and verify](./import-verify.md). Import a flow or harness file, retest its saved queries on this server, and publish only after the checks pass.
 -   [Set the evidence budget](./evidence-budget.md). How much protected source detail a specialist gets for analysis, for the server or one specialist.
 -   [Context and tokens](./context-and-tokens.md). How a team keeps each prompt short, and where a run shows the tokens it used.
@@ -270,6 +274,7 @@ Use **Server Settings → Database → Upgrade storage** to move supported runti
 -   [Import the GRASP sales dashboard](./grasp-sales-demo.md). Load Sales overview with six SQL-backed panels and synthetic training data.
 
 -   [Canvas cards](./canvas.md). Chatflows, agentflows and the cards on the canvas, compact or classic.
+-   [Edit canvas JSON](./edit-canvas-json.md). Edit the live canvas JSON in a popup, apply it locally, then Save.
 -   [ETL](./etl.md). Pipelines that load, clean, split, embed and store your data for search.
 -   [Optional node packs](./node-packs.md). Load more nodes and credentials from a directory or a package.
 -   [Share and embed a chat](./share-and-embed.md). A public link for a chatflow, or a chat on your website.

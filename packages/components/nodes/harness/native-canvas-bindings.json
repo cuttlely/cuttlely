@@ -1,4 +1,14 @@
 {
+    "snowflakeQueryLab": {
+        "inputs": ["mcpActions", "analystRelations", "analystDenyAll", "FLOWISE_CREDENTIAL_ID"],
+        "credential": true,
+        "credentialInput": "FLOWISE_CREDENTIAL_ID"
+    },
+    "salesforceQueryLab": {
+        "inputs": ["mcpActions", "analystRelations", "analystDenyAll", "FLOWISE_CREDENTIAL_ID"],
+        "credential": true,
+        "credentialInput": "FLOWISE_CREDENTIAL_ID"
+    },
     "webBrowser": {
         "inputs": ["readSource"],
         "equals": { "readSource": true },

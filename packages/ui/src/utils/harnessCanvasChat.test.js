@@ -41,6 +41,7 @@ describe('harness canvas chat', () => {
             running: false,
             harness: { chatflowId: 'flow' },
             setSubmittedQuestion: jest.fn(),
+            setEvidence: jest.fn(),
             setRunning: (value) => {
                 states.running = value
             },

@@ -207,4 +207,4 @@ To verify pinned queries across every PostgreSQL MCP node in a harness without o
 
 ## Related
 
--   [Query Lab (Beta)](./query-lab.md) — manage per-specialist PostgreSQL table and view scopes in Harness Studio before testing pinned queries.
+-   [Query Lab](./query-lab.md) — manage per-specialist PostgreSQL table and view scopes in Harness Studio before testing pinned queries.

@@ -429,6 +429,7 @@ async function executeHarnessBody(args, discardOwnedTry) {
             record,
             turnFolders,
             recordInterpretationDiagnostic,
+            onAnswerPins: args.onAnswerPins,
             recordCanvas: (value) => {
                 canvas = value
             },
@@ -503,6 +504,7 @@ async function runHarnessTurn({
     trustedOutputPreview,
     turnFolders,
     recordInterpretationDiagnostic,
+    onAnswerPins,
     recordAgentResult,
     recordCanvas
 } = {}) {
@@ -553,6 +555,7 @@ async function runHarnessTurn({
                     trustedOutputPreview,
                     turnFolders,
                     recordInterpretationDiagnostic,
+                    onAnswerPins,
                     recordAgentResult
                 }),
             { workspace: harness.workspaceId }
@@ -852,6 +855,7 @@ async function runTurn(
         trustedOutputPreview,
         turnFolders,
         recordInterpretationDiagnostic,
+        onAnswerPins,
         recordAgentResult
     }
 ) {
@@ -888,6 +892,7 @@ async function runTurn(
             trustedOutputPreview,
             turnFolders,
             recordInterpretationDiagnostic,
+            onAnswerPins,
             recordAgentResult
         })
     } finally {
@@ -936,6 +941,7 @@ async function runTurnBody(
         trustedOutputPreview,
         turnFolders,
         recordInterpretationDiagnostic,
+        onAnswerPins,
         recordAgentResult
     }
 ) {
@@ -1108,6 +1114,7 @@ async function runTurnBody(
         images: promptImages(images),
         turnFolders,
         recordInterpretationDiagnostic,
+        onAnswerPins,
         recordAgentResult,
         // Publish-check replay: do not read or write the harness session.
         replay: replay === true,
@@ -1522,6 +1529,7 @@ async function runAgentChief(context, input) {
             assertTrustedDeliveryActive(context)
             emit(context, 'partial', { phase: 'answer', text, trustedOutput: true })
         }
+        reportAnswerPins(context, deliveryResults, result)
         emit(context, 'final', { ...result, artifacts: result.artifacts.map(({ type, name, specialist }) => ({ type, name, specialist })) })
         // The released stream closes the answer's buffered tail after the final event.
         if (nativePrime && !result.trustedOutput) {
@@ -1908,6 +1916,7 @@ async function runRosterWithUploads(context, input, dir) {
             : {})
     }
     if (context.handoffSkipped === 'trustedOutput') assertTrustedDeliveryActive(context)
+    reportAnswerPins(context, results, payload)
     emit(context, 'final', {
         text,
         ...(context.handoffSkipped === 'trustedOutput' ? { trustedOutput: true } : {}),
@@ -1920,6 +1929,38 @@ async function runRosterWithUploads(context, input, dir) {
         trace
     })
     return payload
+}
+
+// The callback is process-local, outside public events, history, model inputs and the queue payload.
+// Only rendered reports qualify. An extra tool call or a free-form synthesis cannot supply a receipt.
+function reportAnswerPins(context, results, payload) {
+    if (!context.onAnswerPins || context.replay || !payload.trustedOutputComplete || !context.displayedSourceCaptures) return
+    const pins = []
+    for (const result of results) {
+        if (!result.trustedOutput || result.status !== 'completed' || result.ungrounded) continue
+        const specialist = result.name
+        if (results.filter((item) => item.name === specialist).length !== 1) continue
+        const displayed = context.displayedSourceCaptures.get(specialist) || []
+        for (const capture of displayed) {
+            const receipt = capture.pinned
+            if (
+                !capture.callId ||
+                !capture.sourceTurn ||
+                !receipt?.id ||
+                receipt.name !== capture.toolName ||
+                capture.result?.error ||
+                capture.result?.cuttlelyOutcome ||
+                receipt.columnsChanged ||
+                (context.nativePrime && !result[verifiedReportPins]?.includes(receipt.name))
+            )
+                continue
+            pins.push({ specialist, pin: receipt.name, id: receipt.id, hash: receipt.hash, version: receipt.version })
+        }
+    }
+    if (pins.length) {
+        const { workspaceId, chatflowId, updatedAt } = context.roster
+        context.onAnswerPins({ workspaceId, chatflowId, updatedAt, pins })
+    }
 }
 
 export function selectionSources(context, results) {

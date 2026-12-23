@@ -65,6 +65,7 @@ import { VersionKind } from '../flow-versions/store'
 import { updateStorageUsage } from '../../utils/quotaUsage'
 import { stampNodePack, withoutRemovedNodes } from '../../utils/nodePacks'
 import { disableTransferredQueryLab, preserveStoredQueryLab } from '../query-lab/config'
+import { deleteQueryLabContractsForHarness } from '../query-lab/contracts'
 import { assertQueryLabCredentialVersions, assertQueryLabGraphTransition } from '../query-lab/graphAdmission'
 
 export const enum ChatflowErrorMessage {
@@ -178,6 +179,9 @@ const deleteChatflow = async (
                 await manager.getRepository(ChatMessageFeedback).delete({ chatflowid: chatflowId })
                 await manager.getRepository(ChatMessage).delete({ chatflowid: chatflowId })
                 await manager.getRepository(UpsertHistory).delete({ chatflowid: chatflowId })
+                if (chatflow.type === EnumChatflowType.HARNESS) {
+                    await deleteQueryLabContractsForHarness(chatflowId, workspaceId, manager)
+                }
                 const deleted = await manager.getRepository(ChatFlow).delete({ id: chatflowId })
                 // Retire exact flow grants with the resource, including grants left under an earlier
                 // flow type. Recreating an ID must require an explicit new grant. Other workspaces

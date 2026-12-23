@@ -253,6 +253,10 @@ const saveChatflow = async (req: Request, res: Response, next: NextFunction) => 
             }
         )
 
+        if (duplicateSourceId && apiResponse?.id) {
+            const { copyUnapprovedQueryLabContract } = await import('../../services/query-lab/contracts')
+            await copyUnapprovedQueryLabContract(duplicateSourceId, apiResponse.id, workspaceId)
+        }
         const sanitizedResponse = sanitizeChatflowResponse(apiResponse)
         return res.json(
             duplicateSourceId

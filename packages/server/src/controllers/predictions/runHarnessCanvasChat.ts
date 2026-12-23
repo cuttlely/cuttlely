@@ -12,6 +12,7 @@ import { AppError } from '../../errors/appError'
 import { getErrorMessage } from '../../errors/utils'
 import type { IHarnessCaller } from '../../Interface'
 import harnessesService from '../../services/harnesses'
+import type { AnswerPins } from '../../services/harnesses/pinLineage'
 import flowDraftsService from '../../services/flow-drafts'
 import { watchClientDisconnect } from '../../utils/clientAbort'
 import { isStreamingRequest } from '../../utils/streaming'
@@ -75,6 +76,15 @@ export async function runHarnessCanvasChat(
     const streaming = isStreamingRequest(req)
     const source = 'playground'
     const recheckCanvasAccess = options.canvas === 'live' && caller.via === 'api_key' ? options.recheckCanvasAccess : undefined
+    let local: { captures: AnswerPins; record: any; flowData: string } | undefined
+    const onDraftEvidence = (captures: AnswerPins, record: any, flowData: string) => {
+        if (captures.chatflowId === chatflow.id && captures.workspaceId === chatflow.workspaceId && record?.name === chatflow.name)
+            local = { captures, record, flowData }
+    }
+    const evidence = async () => {
+        if (!local || options.canvas !== 'draft' || caller.via !== 'session') return {}
+        return (await import('../../services/harnesses/pinLineage')).privateAnswerEvidence(req, chatflow.workspaceId, local.captures, local)
+    }
     const run = (extra: { signal?: AbortSignal; onEvent?: (event: { type: string }) => void } = {}) =>
         harnessesService.startCanvasRun(chatflow, req.body || {}, {
             source,
@@ -83,15 +93,24 @@ export async function runHarnessCanvasChat(
             canvas: options.canvas,
             recheckCanvasAccess,
             ...(selection && { selection }),
+            ...(options.canvas === 'draft' && caller.via === 'session'
+                ? {
+                      onDraftEvidence,
+                      canReviewDraft: async () =>
+                          (await import('../../services/harnesses/pinLineage')).canReviewDraft(req, chatflow.workspaceId)
+                  }
+                : {}),
             ...extra
         })
     if (!streaming) {
         const outcome = await run(recheckCanvasAccess ? { signal: watchClientDisconnect(res) } : {})
+        const details = await evidence()
         assertVerifiedHarnessDelivery(outcome.payload)
         return res.json({
             chatId: outcome.chatId,
             run: outcome.run,
             ...outcome.payload,
+            ...details,
             ...(options.sessionToken ? { sessionToken: options.sessionToken } : {})
         })
     }
@@ -117,11 +136,13 @@ export async function runHarnessCanvasChat(
             }
         })
         const images = harnessesService.chatImages((outcome.payload as { artifacts?: unknown } | undefined)?.artifacts)
+        const details = await evidence()
         if (signal.aborted) throw new AppError(StatusCodes.BAD_REQUEST, 'Run was cancelled.')
         assertVerifiedHarnessDelivery(outcome.payload, images.length, signal)
         if (images.length) write('artifacts', images)
         for (const event of deferred) write(`harness.${event.type}`, event)
         write('harness.recorded', {
+            ...details,
             run: outcome.run,
             chatId: outcome.chatId,
             ...(options.sessionToken ? { sessionToken: options.sessionToken } : {})

@@ -4,6 +4,7 @@ import { fetchEventSource } from '@microsoft/fetch-event-source'
 
 import { Alert, Box, Button, Chip, Paper, Stack, TextField, Typography } from '@mui/material'
 
+import QueryEvidence from './QueryEvidence'
 import harnessesApi from '@/api/harnesses'
 import useApi from '@/hooks/useApi'
 import ViewHeader from '@/layout/MainLayout/ViewHeader'
@@ -63,6 +64,7 @@ const HarnessHome = () => {
     const runsApi = useApi(harnessesApi.listRuns)
     const [question, setQuestion] = useState('')
     const [submittedQuestion, setSubmittedQuestion] = useState('')
+    const [evidence, setEvidence] = useState(null)
     const [output, setOutput] = useState('')
     const [liveTrace, setLiveTrace] = useState(null)
     const [runError, setRunError] = useState('')
@@ -103,6 +105,7 @@ const HarnessHome = () => {
     const send = async () => {
         const prompt = question.trim()
         if (!prompt || !name || running) return
+        setEvidence(null)
         setSubmittedQuestion(prompt)
         setRunning(true)
         setOutput('')
@@ -145,6 +148,8 @@ const HarnessHome = () => {
                             setOutput(next.text)
                         }
                     } else if (event === 'harness.recorded') {
+                        if (controller === abortRef.current)
+                            setEvidence({ name, answerLineage: data.answerLineage, queryReview: data.queryReview })
                         if (data.chatId) chatIdRef.current = data.chatId
                         if (data.run?.id) setSelectedId(data.run.id)
                     } else if (event === 'error') {
@@ -271,6 +276,7 @@ const HarnessHome = () => {
                                 {runNotice}
                             </Alert>
                         )}
+                        {evidence?.name === name && <QueryEvidence evidence={evidence} />}
                         {runError && <Alert severity='error'>{runError}</Alert>}
                         {(output || running) && (
                             <Box

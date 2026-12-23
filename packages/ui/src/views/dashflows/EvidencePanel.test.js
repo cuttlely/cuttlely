@@ -20,6 +20,22 @@ afterEach(() => {
     container.remove()
     jest.useRealTimers()
 })
+it('identifies a current approved input metric only in private evidence', () => {
+    const lineage = { metricLabel: 'Booked total', metricId: 'booked', revision: 3, contractId: 'contract', sources: ['public.orders'] }
+    const evidence = {
+        card: { title: 'Bookings', kind: 'metric', valueField: 'total' },
+        snapshot: { rows: [{ total: 12 }], source: { params: {}, lineage }, fetchedAt: '2026-11-06T00:00:00Z' }
+    }
+    const show = (publicToken) =>
+        act(() => root.render(createElement(EvidencePanel, { evidence, harness: 'example', publicToken, onClose: jest.fn() })))
+    show()
+    expect(container.textContent).toContain('Booked total')
+    expect(container.textContent).toContain('revision 3')
+    expect(container.textContent).toContain('public.orders')
+    show('public-link')
+    expect(container.textContent).not.toContain('Booked total')
+    expect(container.textContent).not.toContain('public.orders')
+})
 it('shows all 100 cached details with coverage, human labels and exact account drill-down', () => {
     const rows = Array.from({ length: 100 }, (_, i) => ({
         account_id: `001${String(i).padStart(15, '0')}`,

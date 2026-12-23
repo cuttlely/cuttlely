@@ -376,7 +376,7 @@ function savedPins(inputs: Record<string, unknown>): any[] {
     return nodeGuard().readPinnedEntries(inputs.pinnedQueries).entries
 }
 
-function rowsOf(value: unknown): { rows: Record<string, unknown>[]; truncated: boolean; total: number | null } {
+function rowsOf(value: unknown): { rows: Record<string, unknown>[]; truncated: boolean; possiblyTruncated: boolean; total: number | null } {
     let parsed = value
     if (typeof value === 'string') {
         try {
@@ -388,7 +388,7 @@ function rowsOf(value: unknown): { rows: Record<string, unknown>[]; truncated: b
     const record = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {}
     const rows = Array.isArray(record.rows) ? (record.rows as Record<string, unknown>[]) : []
     const total = typeof record.total === 'number' ? record.total : null
-    return { rows, truncated: Boolean(record.truncated), total }
+    return { rows, truncated: Boolean(record.truncated), possiblyTruncated: record.possiblyTruncated === true, total }
 }
 
 function refuseRunner(error: unknown): never {
@@ -683,7 +683,7 @@ async function executePinnedTest(
     })
     const stamp = used.computeStamp(await used.getPinnedQueryKey(), payload)
     const limit = statementLimit(compiled!.runText)
-    const possiblyTruncated = limit != null && shaped.rows.length === limit
+    const possiblyTruncated = shaped.possiblyTruncated || (limit != null && shaped.rows.length === limit)
     const testedAt = new Date().toISOString()
     const testedBy = typeof user?.id === 'string' ? user.id : ''
     const stored: Record<string, unknown> = {

@@ -22,9 +22,17 @@ On a harness dashboard, choose **Add card** or **Edit with AI** and describe the
 
 Use tested sources for charts, tables and key metrics. Create a dashboard with a visual wizard or ask the AI designer for a draft and review its changes. Publish a snapshot for the team and let readers inspect the records behind each figure. [Dashflows tutorials](./docs/how-to/dashflows-tutorials.md).
 
-## What is Query Lab (Beta)?
+## What is Query Lab?
 
-Query Lab (Beta) is an opt-in Harness Studio mode, off by default. Turn on **Enable Query Lab (Beta)** under **Harness Configuration → Advanced → Query Lab**, save a complete assistant model configuration, then switch from **Canvas** to **Query Lab**. You can inspect a live PostgreSQL catalog, map tables, views and materialized views to each specialist, and request bounded model suggestions. Suggestions stage locally; **Preview sync**, **Apply mapping changes** and **Save harness** persist them. Existing harnesses keep their current table scopes until you enable Query Lab. [Query Lab (Beta)](./docs/how-to/query-lab.md).
+Query Lab is an opt-in Harness Studio mode, off by default. Turn on **Enable Query Lab** under **Harness Configuration → Advanced → Query Lab**, save a complete assistant model configuration, then switch from **Canvas** to **Query Lab**. You can inspect a live PostgreSQL catalog, map tables, views and materialized views to each specialist, and request bounded model suggestions. Suggestions stage locally; **Preview sync**, **Apply mapping changes** and **Save harness** persist them. Existing harnesses keep their current table scopes until you enable Query Lab. [Query Lab](./docs/how-to/query-lab.md).
+
+## How do I know the query counted the right orders?
+
+A successful test proves a saved statement ran. Query Lab 2.7 lets a reviewer define what counts, assign an owner and compare results with an approved example. Two different orders worth $12 each should contribute $24. Summing distinct amounts counts only $12. [Reproduce the difference](./docs/how-to/query-lab.md#test-a-revenue-total), then inspect the metric revision and available sources on a private Dashflow.
+
+## Does every connector support result checks?
+
+PostgreSQL supports saved-query comparisons and execution evidence. Snowflake and Salesforce offer catalog discovery and bounded reads of selected fields. [Review the connection requirements](./docs/how-to/query-lab.md#connect-snowflake-or-salesforce).
 
 ## Can Cuttlely survive losing its application disk?
 
@@ -64,7 +72,7 @@ Nothing by default, and no key ships in the repo. If you set your own `POSTHOG_P
 
 ### What's new in 2.6.0?
 
-Query Lab (Beta) is an opt-in Harness Studio mode for mapping PostgreSQL tables, views and materialized views to specialists, with bounded model suggestions. Harnesses can test every pinned query in one run. Dashflow **Back to Dashflows** opens **My dashboards**. [Query Lab (Beta)](./docs/how-to/query-lab.md) · [Changelog](./CHANGELOG.md#260---2026-12-22).
+Query Lab is an opt-in Harness Studio mode for mapping PostgreSQL tables, views and materialized views to specialists, with bounded model suggestions. Harnesses can test every pinned query in one run. Dashflow **Back to Dashflows** opens **My dashboards**. [Query Lab](./docs/how-to/query-lab.md) · [Changelog](./CHANGELOG.md#260---2026-12-22).
 
 ### What's new in 2.1.2?
 

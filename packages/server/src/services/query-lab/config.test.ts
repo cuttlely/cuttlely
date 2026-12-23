@@ -38,6 +38,7 @@ jest.mock('../harnesses', () => ({
     contextFor: jest.fn(async () => ({ componentNodes: { chatModel: { category: 'Chat Models' } }, flowOptions: {} }))
 }))
 jest.mock('../builder/model', () => ({ ...jest.requireActual('../builder/model'), chatModelInvokeWithOptions: invokeModel }))
+jest.mock('./contracts', () => ({ resetQueryLabFeatureActivation: jest.fn(async () => undefined) }))
 
 import { disableTransferredQueryLab, preserveStoredQueryLab, updateQueryLabConfig, validateQueryLabModel } from './config'
 import { parseSettings, queryLabVisible } from './validation'

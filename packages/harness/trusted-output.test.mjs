@@ -455,6 +455,7 @@ test('unresolved account lookup supports clarification and a subsequent resolved
 
 let serial = 0
 async function runFixture({
+    onAnswerPins,
     interpretationPaths,
     additionalResult,
     additionalReport = false,
@@ -827,6 +828,7 @@ async function runFixture({
     let payload
     try {
         payload = await runHarness({
+            onAnswerPins,
             name,
             input,
             chatId,
@@ -847,6 +849,20 @@ async function runFixture({
     }
     return { payload, calls, prompts, events, requests, receipts, name }
 }
+
+test('only privately reports pins that supplied a complete trusted answer', async () => {
+    const observed = []
+    const onAnswerPins = (pins) => observed.push(pins)
+    const { payload, events } = await runFixture({ onAnswerPins })
+    assert.deepEqual(observed[0]?.pins, [
+        { specialist: 'data', pin: entry.name, id: entry.id, hash: contract.hash, version: entry.version }
+    ])
+    assert.equal(Object.hasOwn(payload, 'answerLineage'), false)
+    assert.ok(events.every((event) => !Object.hasOwn(event, 'answerLineage')))
+    await runFixture({ onAnswerPins, replay: true })
+    await runFixture({ onAnswerPins, failWorker: true, noCapture: true })
+    assert.equal(observed.length, 1)
+})
 
 test('actual stamped invocation replaces model artifacts and prose; chief never rewrites native output', async () => {
     const out = await runFixture()

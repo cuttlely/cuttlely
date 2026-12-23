@@ -569,6 +569,15 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                     </dd>
                     <dt>Source version</dt>
                     <dd>{snapshot.source.version}</dd>
+                    {!publicToken && snapshot.source.lineage && (
+                        <>
+                            <dt>Current Query Lab metric for this source</dt>
+                            <dd>
+                                {snapshot.source.lineage.metricLabel} · revision {snapshot.source.lineage.revision}
+                                {snapshot.source.lineage.sources?.length > 0 && <div>{snapshot.source.lineage.sources.join(', ')}</div>}
+                            </dd>
+                        </>
+                    )}
                     <dt>Query fingerprint</dt>
                     <dd className='df-hash'>{snapshot.source.hash}</dd>
                     <dt>Exact parameters</dt>

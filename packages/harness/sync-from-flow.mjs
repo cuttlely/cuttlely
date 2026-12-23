@@ -158,6 +158,18 @@ function parseMaybeJson(value) {
     }
 }
 
+// Only a wired node can receive a managed scope. Inline JSON is user supplied,
+// including any purported queryLabScope or nested upstream bindings.
+function assertNoInlineRemoteTool(binding) {
+    if (!binding || typeof binding !== 'object') return
+    if (queryLabScope.isRemoteQueryLabTool(binding.nodeName)) {
+        throw new HarnessError('QL_SYNC_REQUIRED', 'Wire the connection to a specialist and apply its scope in Query Lab.')
+    }
+    for (const item of Object.values(binding.upstream || {})) {
+        for (const child of Array.isArray(item) ? item : [item]) assertNoInlineRemoteTool(child)
+    }
+}
+
 // An empty Live canvas is how a new incomplete harness waits as draft-only. It is not a roster and
 // must not be written to a harness file. Cards without a Harness Prime or specialist are not a
 // placeholder: they go through the roster checks so Publish is refused and prior Live stays unchanged.
@@ -251,8 +263,14 @@ export function rosterFromFlow({ name, chatflowId, flowData, componentNodes, wor
                 if (source.data?.name === 'customMCP' || source.data?.category === 'Tools (MCP)') mcpServers.push(binding)
                 else modules.push(binding)
             }
-            for (const extra of parseMaybeJson(inputs.mcpServers)) mcpServers.push(extra)
-            for (const extra of parseMaybeJson(inputs.modules)) modules.push(extra)
+            for (const extra of parseMaybeJson(inputs.mcpServers)) {
+                assertNoInlineRemoteTool(extra)
+                mcpServers.push(extra)
+            }
+            for (const extra of parseMaybeJson(inputs.modules)) {
+                assertNoInlineRemoteTool(extra)
+                modules.push(extra)
+            }
             const models = connectedChatModels(specialist.id, graph, `specialist "${specialistName}"`)
             return {
                 name: specialistName,

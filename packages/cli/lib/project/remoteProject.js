@@ -222,6 +222,10 @@ export async function remoteProject(ctx) {
             invalid()
         return data
     }
+    if (action.startsWith('contract-')) {
+        if (kind !== 'HARNESS') throw new CliError('invalid_project', 'Choose a private HARNESS for contracts.')
+        return (await import('./contract.js')).remoteContract(action, identity, flags, request)
+    }
     if (action === 'discover') return { ...identity, ...discovery(await request('discovery')) }
     if (action === 'trace') {
         const runId = flags['run-id']

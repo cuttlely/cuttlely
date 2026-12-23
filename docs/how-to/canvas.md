@@ -153,3 +153,7 @@ CANVAS_CARD_LOOK=classic
 ## A node that is not installed
 
 A flow can name a node from an optional pack. If that pack is not loaded, the card is a placeholder that names the pack, and the rest of the flow still opens. Export keeps that node's data as it was saved. See [Optional node packs](./node-packs.md).
+
+## Edit canvas JSON
+
+**Edit JSON** in the canvas header opens the current chatflow, agent, harness or pipeline JSON, including unsaved edits. **Apply to canvas** updates the cards and marks the canvas unsaved. Save still writes the canvas. See [Edit canvas JSON](./edit-canvas-json.md).

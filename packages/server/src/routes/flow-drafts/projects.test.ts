@@ -138,3 +138,23 @@ it.each(['chatflow', 'harness', 'dashflow'])('binds pre-target routes to the ded
         ['creator', 'create', { kind }]
     ])
 })
+
+jest.mock('../../services/flow-drafts/projectContract', () => ({
+    projectContract: (_req: any, action: string) => mockAdapter('contract', action)
+}))
+it.each([
+    ['get', 'contract', 'read', 'contract-export'],
+    ['post', 'contract/diff', 'read', 'contract-diff'],
+    ['put', 'contract/draft', 'write', 'contract-apply']
+] as const)('requires a dedicated Harness scope for %s %s', async (method, endpoint, scope, action) => {
+    const op = 'project:contract:' + scope
+    await api(op)
+        [method](path(endpoint))
+        .expect(200, { args: ['contract', action] })
+    await api('project:' + scope)
+        [method](path(endpoint))
+        .expect(403)
+    await api(op, 'CHATFLOW')[method](path(endpoint, 'chatflow')).expect(403)
+    await api(op, 'DASHFLOW')[method](path(endpoint, 'dashflow')).expect(403)
+    expect(mockCharge).toHaveBeenCalledTimes(1)
+})

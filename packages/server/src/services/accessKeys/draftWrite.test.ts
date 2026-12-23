@@ -15,7 +15,7 @@ import { recheckDraftCheck, recheckDraftWrite, recheckDraftCreate, recheckDraftP
 
 let mockMode = 'on'
 jest.mock('./authorization', () => ({ accessContext: (req: any) => req.context }))
-jest.mock('../harnesses/apiAccess', () => ({ referencedHarnessNames: () => [] }))
+jest.mock('../harnesses/apiAccess', () => ({ referencedHarnessNames: (source: string) => JSON.parse(source).references || [] }))
 jest.mock('./resources', () => ({
     ...jest.requireActual('./resources'),
     resolveHarnessFlow: async (name: string, workspaceId: string) => ({ id: 'harness', name, workspaceId, type: 'HARNESS' })
@@ -349,6 +349,33 @@ describe('project transaction rechecks', () => {
         membership.permissions = JSON.stringify(key.permissions)
         return { ...state, run: () => recheckProject(req, manager, 'project:write', flow) }
     }
+
+    it.each(['project:contract:read', 'project:contract:write'] as const)(
+        'checks draft-only Harness references for %s',
+        async (operation) => {
+            const { manager, req, key, rows, context, flow, membership } = author()
+            Object.assign(flow, { name: 'main', type: 'HARNESS' })
+            context.routeAdmission.resource.resourceType = 'HARNESS'
+            Object.assign(context.routeAdmission, { operation, harnessIds: { main: flow.id } })
+            Object.assign(rows.ApiKeyResource, { resourceType: 'HARNESS' })
+            key.accessPolicy = parsePolicy({ scopes: ['project:contract:read', 'project:contract:write'] })
+            key.permissions.push('chatflows:config')
+            membership.permissions = JSON.stringify(key.permissions)
+            rows.ChatFlow = { id: 'harness', name: 'sales', workspaceId: 'team', type: 'HARNESS', apiAccessMode: 'private', flowData: '{}' }
+            const check = () => recheckProject(req, manager, operation, flow, JSON.stringify({ references: ['sales'] }))
+            await expect(check()).rejects.toMatchObject({ statusCode: 403 })
+            rows.Reference = { principalId: key.id, resourceType: 'HARNESS_REF', resourceId: 'harness' }
+            await expect(check()).resolves.toBe(key.id)
+            const narrow = () => recheckProject(req, manager, operation, flow, JSON.stringify({ references: ['sales'] }), true)
+            await expect(narrow()).rejects.toMatchObject({ statusCode: 403 })
+            key.accessPolicy = parsePolicy({ scopes: ['project:contract:read', 'project:contract:write', 'project:contract:narrow'] })
+            key.permissions.push('credentials:view')
+            membership.permissions = JSON.stringify(key.permissions)
+            await expect(narrow()).resolves.toBe(key.id)
+            Object.assign(rows.ChatFlow, { workspaceId: 'elsewhere' })
+            await expect(check()).rejects.toMatchObject({ statusCode: 403 })
+        }
+    )
 
     it('locks the contributor grant and current role rows with the target transaction', async () => {
         const { run, locks } = author()

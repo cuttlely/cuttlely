@@ -4,7 +4,7 @@ import { beginAnalystCalls, endAnalystCalls } from '../analyst-capture.mjs'
 import { HarnessError } from '../errors.mjs'
 import { callOfferedTool, forgetNativeToolRoutes, offeredPinnedTools, pinnedCallContext } from '../gateway.mjs'
 import { specialistSessionId } from '../specialist-run.mjs'
-import { analystScopeKey } from './analyst-store.mjs'
+import { analystSqlText, analystScopeKey } from './analyst-store.mjs'
 import guard from './node-guard.cjs'
 import { isPinnedToolName } from './pinned-query.mjs'
 
@@ -222,12 +222,39 @@ export async function openNativeAnalyst({ context, specialist, assertCurrent, fi
                 } catch {
                     return content
                 }
-                return body?.error || ['expected', 'transport'].includes(body?.cuttlelyOutcome) ? { content, error: true } : content
+                if (body?.error || ['expected', 'transport'].includes(body?.cuttlelyOutcome)) return { content, error: true }
+                reviewSuccessfulRead(context, bindings, specialist, name, args, body)
+                return content
             },
             close
         }
     } catch (error) {
         close()
         throw error
+    }
+}
+
+// Check SQL only on the local, authorized path. No text is stored on the context or in receipts.
+export function reviewSuccessfulRead(context, bindings, specialist, name, args, body) {
+    if (
+        name === 'query' &&
+        bindings.length === 1 &&
+        context.onAnswerPins?.review &&
+        Array.isArray(body?.rows) &&
+        !body.cuttlelyOutcome &&
+        !body.error
+    ) {
+        try {
+            const sql = analystSqlText(args)
+            if (sql)
+                context.onAnswerPins.review({
+                    specialist: specialist.name,
+                    nodeId: bindings[0].nodeId,
+                    credentialId: bindings[0].credential,
+                    sql
+                })
+        } catch {
+            // A comparison is advisory and cannot fail a successful query.
+        }
     }
 }
