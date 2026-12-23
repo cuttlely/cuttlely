@@ -53,6 +53,7 @@ import {
     saveProjectContractDraft,
     evaluateContractPin,
     verifiedPinLineage,
+    prepareNativeReview,
     approveQueryLabContract,
     copyUnapprovedQueryLabContract,
     deactivateQueryLabContract,
@@ -258,7 +259,7 @@ describe('semantic contract storage', () => {
                 contractEnabled: true,
                 expectedResultsEnabled: true,
                 lineageEnabled: true,
-                advisoryChecksEnabled: false
+                advisoryChecksEnabled: true
             },
             actor
         )
@@ -304,6 +305,22 @@ describe('semantic contract storage', () => {
         expect((await getQueryLabContract(chatflowId, workspaceId, true)).lineage).toMatchObject([
             { id: 'net-revenue', sources: ['zz_test.orders'] }
         ])
+        const read = {
+            specialist: source.specialistName,
+            nodeId: source.connectionAlias,
+            credentialId: source.credentialId,
+            sql: source.sql
+        }
+        const checks = await prepareNativeReview(workspaceId, chatflowId, flowData)
+        expect(checks).not.toBeNull()
+        checks!.review(read)
+        expect(await checks!.results()).toEqual([])
+        const outside = { ...read, sql: 'SELECT COUNT(*) FROM zz_test.orders' }
+        checks!.review(outside)
+        checks!.review(outside)
+        expect(await checks!.results()).toEqual([{ specialist: read.specialist, revision: 1 }])
+        expect(await prepareNativeReview(workspaceId, chatflowId, 'different canvas')).toBeNull()
+        expect(await verifiedPinLineage(workspaceId, chatflowId, { ...source, selectedFlowData: 'stale graph' })).toBeNull()
         await expect(verifiedPinLineage(workspaceId, chatflowId, source)).resolves.toMatchObject({
             revision: 1,
             metricId: 'net-revenue',
@@ -546,6 +563,12 @@ describe('semantic contract storage', () => {
             },
             actor
         )
+        const messages = invokeModel.mock.calls[0][3]
+        expect(messages[0].content).toContain('allowedJoinIds')
+        expect(JSON.parse(messages[1].content).connections).toEqual([
+            { connectionAlias: 'pg_1', dialect: 'postgres', specialistIds: ['sp_1'] }
+        ])
+        expect(JSON.stringify(messages)).not.toMatch(/cred-pg|SELECT SUM|keep-me|pq_net/)
         expect(proposed.proposed).toBe(true)
         expect(proposed.approved).toBe(false)
         const current = await getQueryLabContract(chatflowId, workspaceId)

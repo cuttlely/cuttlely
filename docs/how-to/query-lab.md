@@ -52,7 +52,7 @@ Contracts stay off unless **Query Lab** is enabled **and** you turn on **Enable 
 1. Open **Query Lab** and turn on **Enable semantic contracts**.
 2. Edit the draft: terms, metrics (expression, filters, grain, unit, null policy) and joins (keys, types, cardinality). Every item needs an explicit specialist ID list. Wildcards and display names are not accepted.
 3. Select **Validate**, then **Save draft**. A saved draft is not live.
-4. **Propose** asks the configured Query Lab model for a draft. The proposal is labeled unapproved and never activates itself. If the draft has unsaved edits, Propose asks to **Save draft**, **Discard** or **Cancel** first.
+4. **Propose** asks the configured Query Lab model for a draft. Include the relation, column names, grain and calculation in the prompt. The model receives the prompt, owner ID, specialist IDs, connected aliases and dialects. A valid proposal replaces the unapproved draft and retains its test cases. Only a person can approve it. If the draft has unsaved edits, Propose asks to **Save draft**, **Discard** or **Cancel** first.
 5. Refresh the Query Lab catalog, review the human-readable diff with before and after values, owner, definitions, grain, keys and item access, then select **Approve**. Only a signed-in person with harness configuration access can approve. API keys, CLI automation and model output cannot approve. Approval checks the reviewed graph revision, credential revisions, catalog identity, and that metric expressions and filters name catalog columns.
 6. Editing an approved contract creates a new draft. The previous approved revision stays active until a person approves the new draft. **Deactivate** clears the active pointer and keeps history. If the draft has unsaved edits, Deactivate, switching **Enable semantic contracts** off or on, and leaving the harness ask to **Save draft**, **Discard** or **Cancel** first.
 
@@ -60,13 +60,15 @@ The owner maintains definitions and item access. Changing the owner requires a n
 
 ### Compare saved queries with an approved revision
 
-Save the harness, open **Query Lab → Semantic contract**, and turn on **Compare saved queries with the approved revision**. Expand the review count. Each entry identifies the saved PostgreSQL query, the connected specialist and the connection. Review warnings first. The same query can match for one specialist and need review for another.
+Save the harness, open **Query Lab → Semantic contract**, and turn on **Compare saved queries and draft chat SQL with the approved revision**. Expand the review count. Each entry identifies the saved PostgreSQL query, the connected specialist and the connection. Review warnings first. The same query can match for one specialist and need review for another.
 
 For example, suppose the approved metric uses `SUM(orders.acv)` from `sales.orders` with the filter `orders.stage = 'Won'`. A saved query that sums every stage needs review. Check the filter, then update the query or have the owner review a new definition. Reopen Query Lab after saving. If approval is stale, refresh the catalog and review the changed sources before approving again.
 
 The comparison recognizes simple schema-qualified SELECTs with the declared dimensions, metric expression, filters and grouping, and at most one permitted join in the declared order. It compares the join type and key pairs. Equivalent rewrites, aliases on tables, comments, parameters, more complex SQL and ambiguous definitions can require manual review. A report covers up to 250 query and specialist pairs, with a separate limit on comparison work. An incomplete report is labeled.
 
-This check reads saved definitions only. It never runs SQL, examines rows, blocks a query or replaces testing. A structural match cannot establish correct totals, grain, null handling or business meaning.
+This comparison reads saved definitions only. It never runs SQL, examines rows, blocks a query or replaces testing.
+
+With this switch on, an authorized editor using native draft chat can also see a review warning beside the answer. Query Lab checks up to 16 successful ad hoc PostgreSQL reads against the approved draft graph. The comparison stays in the process. A warning identifies the specialist and revision. It never includes the statement or results. If a check is unavailable or the scope changes during the answer, no finding is shown. No warning does not prove a match. A structural match cannot establish correct totals, grain, null handling or business meaning.
 
 ### Check the rows a saved query returns
 
@@ -99,7 +101,7 @@ Row order and object key order are ignored. Duplicates, types and missing fields
 
 Turn on **Show approved metric sources** before approving a revision. The contract records the supporting relations. Where PostgreSQL exposes complete dependencies, a view can expand to its base tables. Otherwise the view remains the source. Base relation names require credential visibility.
 
-For an exact, verified PostgreSQL pin, inspect the source of a card on a private Dashflow. Eligible signed-in named Harness responses also carry `answerLineage` in JSON or the event stream. The reference links the pin to the current approved revision and metric. It does not certify every sentence in an answer. Public links, API-key responses, replays and external-worker runs receive no added answer evidence. Stored snapshots and published dashboard files are unchanged.
+For an exact, verified PostgreSQL pin, inspect the source of a card on a private Dashflow. Eligible draft test chats show evidence next to the answer. Signed-in named Harness responses also carry `answerLineage` in JSON or the event stream. The reference links the pin to the current approved revision and metric. It does not certify every sentence in an answer. Public links, API-key responses, replays and external-worker runs receive no added answer evidence. Stored snapshots and published dashboard files are unchanged.
 
 Missing evidence can mean the source, credential, query, test stamp or revision changed, a catalog observation expired, or the SQL could not be matched. Refresh the catalog and recheck the pin and approval. A source change during a run requires a fresh comparison.
 

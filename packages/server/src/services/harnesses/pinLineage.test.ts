@@ -11,7 +11,9 @@ const approve = jest.fn()
 const verify = jest.fn()
 jest.mock('../pinned-queries', () => ({ pinnedSourceVerifier: async () => verify }))
 jest.mock('../../identity/rbac', () => ({ resolveTeamAccess: (...args: unknown[]) => permission(...args) }))
-jest.mock('../query-lab/contracts', () => ({ verifiedPinLineage: (...args: unknown[]) => approve(...args) }))
+jest.mock('../query-lab/contracts', () => ({
+    verifiedPinLineage: (...args: unknown[]) => approve(...args)
+}))
 jest.mock('.', () => ({
     __esModule: true,
     default: { getHarness: (...args: unknown[]) => lookup(...args) },
@@ -125,4 +127,18 @@ it('omits lineage when the current stamp key no longer verifies the source', asy
     expect(verify).toHaveBeenCalledWith(pin, binding.inputs, binding.credential)
     expect(approve).not.toHaveBeenCalled()
     expect(result.snapshot.cards[0].source).toEqual(source)
+})
+
+it('uses the admitted draft and keeps local query text out of the response', async () => {
+    permission.mockResolvedValue({ ...editor, permissions: [...editor.permissions, 'credentials:view'] })
+    const evidence = await privateAnswerEvidence(
+        req,
+        ws,
+        { ...captures, warnings: [{ specialist: 'analyst', revision: 3 }] },
+        { record: { ...roster, tryId: 'try' }, flowData: 'selected' }
+    )
+    expect(lookup).not.toHaveBeenCalled()
+    expect(approve).toHaveBeenCalledWith(ws, 'canvas', expect.objectContaining({ selectedFlowData: 'selected' }), expect.any(Map))
+    expect(evidence).toMatchObject({ queryReview: [{ specialist: 'analyst', revision: 3 }], answerLineage: [{ metricLabel: 'Sales' }] })
+    expect(JSON.stringify(evidence)).not.toContain('private-')
 })

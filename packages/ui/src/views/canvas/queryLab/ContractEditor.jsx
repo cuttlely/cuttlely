@@ -578,7 +578,7 @@ const HarnessContractEditor = forwardRef(function HarnessContractEditor(
                                     disabled={busy || dirty}
                                 />
                             }
-                            label='Compare saved queries with the approved revision'
+                            label='Compare saved queries and draft chat SQL with the approved revision'
                         />
                         {dirty && (
                             <Typography variant='caption' display='block'>
@@ -1298,6 +1298,7 @@ const HarnessContractEditor = forwardRef(function HarnessContractEditor(
                             </Typography>
                             <TextField
                                 label='Proposal prompt'
+                                helperText='Include the exact relation, columns, calculation and grain. Propose replaces the unapproved draft and preserves test cases. Keep customer data and secrets out of the prompt.'
                                 size='small'
                                 value={prompt}
                                 onChange={(event) => setPrompt(event.target.value)}

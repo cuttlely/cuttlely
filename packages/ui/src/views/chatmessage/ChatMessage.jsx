@@ -1,3 +1,4 @@
+import QueryEvidence from '@/views/harnesses/QueryEvidence'
 import { resolveShowToolEvents, isAgentStyleEvent } from '@/utils/toolEvents'
 import { useState, useRef, useEffect, useCallback, Fragment, useContext, memo } from 'react'
 import { useSelector, useDispatch } from 'react-redux'
@@ -1260,6 +1261,17 @@ const ChatMessage = ({ open, chatflowid, isAgentCanvas, isDialog, previews, setP
                 if (typeof eventName === 'string' && eventName.startsWith('harness.') && eventName !== 'harness.recorded') {
                     sawResult = true
                     updateHarnessEvent({ ...data, type: eventName.slice('harness.'.length) })
+                    return
+                }
+                if (eventName === 'harness.recorded' && (data.answerLineage || data.queryReview)) {
+                    setMessages((prev) => {
+                        const last = prev[prev.length - 1]
+                        if (last?.type !== 'apiMessage' || !last.harnessTrace) return prev
+                        return [
+                            ...prev.slice(0, -1),
+                            { ...last, queryEvidence: { answerLineage: data.answerLineage, queryReview: data.queryReview } }
+                        ]
+                    })
                     return
                 }
                 // Images the team made, as data URLs, after the run.
@@ -2803,6 +2815,7 @@ const ChatMessage = ({ open, chatflowid, isAgentCanvas, isDialog, previews, setP
                                                 customization={customization}
                                             />
                                         )}
+                                        {message.queryEvidence && <QueryEvidence evidence={message.queryEvidence} />}
                                         {message.harnessTrace ? (
                                             <HarnessRunTrace
                                                 trace={message.harnessTrace}
