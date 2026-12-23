@@ -55,3 +55,41 @@ export function splitIds(value) {
         .map((item) => item.trim())
         .filter(Boolean)
 }
+
+export function formatIds(ids) {
+    return (ids || []).join(', ')
+}
+
+export function splitLines(value) {
+    return String(value || '')
+        .split('\n')
+        .map((item) => item.trim())
+        .filter(Boolean)
+}
+
+export function formatLines(lines) {
+    return (lines || []).join('\n')
+}
+
+export function splitPairs(value) {
+    return splitIds(value).map((item) => {
+        const [left, right] = item.split(':')
+        return { left: (left || '').trim(), right: (right || '').trim() }
+    })
+}
+
+export function formatPairs(keys) {
+    return (keys || []).map((pair) => `${pair.left || ''}:${pair.right || ''}`).join(', ')
+}
+
+export function formatDiffValue(value) {
+    if (value === null || value === undefined || value === '') return '—'
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return String(value)
+    return JSON.stringify(value)
+}
+
+export function diffChangeKind(change) {
+    if (change?.before == null && change?.after != null) return 'Added'
+    if (change?.before != null && change?.after == null) return 'Removed'
+    return 'Changed'
+}

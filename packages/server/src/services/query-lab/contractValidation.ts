@@ -21,6 +21,79 @@ const COLUMN_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
 const DIALECTS = new Set(['postgres'])
 const JOIN_TYPES = new Set(['inner', 'left', 'right', 'full'])
 const CARDINALITY = new Set(['one-to-one', 'one-to-many', 'many-to-one', 'many-to-many'])
+const SQL_NON_COLUMNS = new Set([
+    'select',
+    'from',
+    'where',
+    'and',
+    'or',
+    'not',
+    'null',
+    'true',
+    'false',
+    'as',
+    'case',
+    'when',
+    'then',
+    'else',
+    'end',
+    'in',
+    'is',
+    'like',
+    'ilike',
+    'between',
+    'distinct',
+    'cast',
+    'interval',
+    'exists',
+    'any',
+    'all',
+    'some',
+    'asc',
+    'desc',
+    'nulls',
+    'first',
+    'last',
+    'over',
+    'partition',
+    'by',
+    'order',
+    'group',
+    'having',
+    'limit',
+    'offset',
+    'union',
+    'except',
+    'intersect',
+    'join',
+    'inner',
+    'left',
+    'right',
+    'full',
+    'outer',
+    'on',
+    'using',
+    'cross',
+    'natural',
+    'with',
+    'recursive',
+    'filter',
+    'within',
+    'array',
+    'row',
+    'escape',
+    'similar',
+    'to',
+    'collate',
+    'at',
+    'time',
+    'zone',
+    'current_date',
+    'current_time',
+    'current_timestamp',
+    'localtime',
+    'localtimestamp'
+])
 const UNSAFE = new Set(['__proto__', 'prototype', 'constructor'])
 const APPROVAL_KEYS = new Set([
     'approved',
@@ -499,6 +572,66 @@ export function parseContractDocument(value: unknown): { document: ContractDocum
     }
 }
 
+export function extractSqlColumnRefs(sql: string): Array<{ relation: string; column: string }> {
+    const refs: Array<{ relation: string; column: string }> = []
+    const text = String(sql || '')
+    let index = 0
+    const readQuoted = (quote: string) => {
+        index += 1
+        let value = ''
+        while (index < text.length) {
+            if (text[index] === quote) {
+                if (text[index + 1] === quote) {
+                    value += quote
+                    index += 2
+                    continue
+                }
+                index += 1
+                break
+            }
+            value += text[index]
+            index += 1
+        }
+        return value
+    }
+    const readIdent = () => {
+        if (text[index] === '"') return readQuoted('"')
+        if (!/[A-Za-z_]/.test(text[index] || '')) return ''
+        const start = index
+        index += 1
+        while (index < text.length && /[A-Za-z0-9_]/.test(text[index])) index += 1
+        return text.slice(start, index)
+    }
+    while (index < text.length) {
+        const ch = text[index]
+        if (ch === "'") {
+            readQuoted("'")
+            continue
+        }
+        if (ch === '"' || /[A-Za-z_]/.test(ch)) {
+            const parts = [readIdent()]
+            while (text[index] === '.') {
+                index += 1
+                const next = readIdent()
+                if (!next) break
+                parts.push(next)
+            }
+            const after = text.slice(index).match(/^\s*\(/)
+            if (after) continue
+            const column = parts[parts.length - 1] || ''
+            if (!column || column === '*') continue
+            if (parts.length === 1 && SQL_NON_COLUMNS.has(column.toLowerCase())) continue
+            refs.push({
+                relation: parts.length > 1 ? parts[parts.length - 2] : '',
+                column
+            })
+            continue
+        }
+        index += 1
+    }
+    return refs
+}
+
 export async function validateSqlFragments(document: ContractDocumentV1): Promise<ContractIssue[]> {
     const issues: ContractIssue[] = []
     const check = await loadReadOnlyCheck()
@@ -600,6 +733,57 @@ export function validateContractReferences(
         }
         metric.grain.entityKeys.forEach((key, keyIndex) => checkGrainKey(key, `metrics[${index}].grain.entityKeys[${keyIndex}]`))
         metric.grain.dimensions.forEach((key, keyIndex) => checkGrainKey(key, `metrics[${index}].grain.dimensions[${keyIndex}]`))
+        const checkSqlColumns = (sql: string, path: string) => {
+            if (!sql) return
+            for (const ref of extractSqlColumnRefs(sql)) {
+                if (ref.relation) {
+                    const columns = visibleColumns.get(ref.relation)
+                    if (!columns) {
+                        const named = metric.relations.some((relation) => relation.name === ref.relation)
+                        if (named || visibleColumns.size === 0) {
+                            unresolved.push({
+                                path,
+                                code: 'unverified',
+                                message: 'Catalog metadata cannot verify this column yet.'
+                            })
+                        } else {
+                            issues.push({
+                                path,
+                                code: 'unknown_column',
+                                message: `Column ${ref.relation}.${ref.column} is not visible on the catalog relation.`
+                            })
+                        }
+                        continue
+                    }
+                    if (!columns.includes(ref.column)) {
+                        issues.push({
+                            path,
+                            code: 'unknown_column',
+                            message: `Column ${ref.column} is not visible on the catalog relation.`
+                        })
+                    }
+                    continue
+                }
+                if (visibleColumns.size === 0) {
+                    unresolved.push({
+                        path,
+                        code: 'unverified',
+                        message: 'Catalog metadata cannot verify this column yet.'
+                    })
+                    continue
+                }
+                const matches = [...visibleColumns.values()].some((columns) => columns.includes(ref.column))
+                if (!matches) {
+                    issues.push({
+                        path,
+                        code: 'unknown_column',
+                        message: `Column ${ref.column} is not visible on the catalog relation.`
+                    })
+                }
+            }
+        }
+        checkSqlColumns(metric.expression, `metrics[${index}].expression`)
+        metric.filters.forEach((filter, filterIndex) => checkSqlColumns(filter, `metrics[${index}].filters[${filterIndex}]`))
     })
     document.joins.forEach((join, index) => {
         checkSpecialists(join.specialistIds, `joins[${index}].specialistIds`)

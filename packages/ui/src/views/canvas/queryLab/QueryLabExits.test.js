@@ -220,4 +220,31 @@ describe('Query Lab narrow suggestion drawer and pending selection edits (issue 
         expect(onApplyGraphUpdate).toHaveBeenCalledTimes(1)
         expect(onPending).toHaveBeenLastCalledWith(false)
     })
+
+    test('reports unsaved contract-only edits through the workbench handle', async () => {
+        const ref = createRef()
+        const onContract = jest.fn()
+        queryLabApi.getFeatures.mockResolvedValue({ data: { revision: 1, contractEnabled: true, contractsEffective: true } })
+        queryLabApi.getContract.mockResolvedValue({
+            data: {
+                draftRevision: 0,
+                draft: { schemaVersion: 1, ownerId: 'owner-1', terms: [], metrics: [], joins: [] },
+                draftContentIdentity: null,
+                draftProposed: false,
+                diff: [],
+                graphRevision: 'g1'
+            }
+        })
+        queryLabApi.saveContractDraft.mockResolvedValue({ data: { draftRevision: 1, contentIdentity: 'b'.repeat(64) } })
+        renderWorkbench({ ref, onPendingContractEditsChange: onContract, currentUserId: 'owner-1' })
+        await flush()
+        const addTerm = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Add term')
+        expect(addTerm).toBeTruthy()
+        act(() => addTerm.click())
+        await flush()
+        expect(onContract).toHaveBeenLastCalledWith(true)
+        act(() => ref.current.discardContractDraft())
+        await flush()
+        expect(onContract).toHaveBeenLastCalledWith(false)
+    })
 })

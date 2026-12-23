@@ -3383,6 +3383,293 @@
                 }
             ]
         },
+        "query_lab_contract": {
+            "columns": [
+                {
+                    "name": "id",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 1
+                },
+                {
+                    "name": "workspaceId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "chatflowId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "revision",
+                    "type": "INT",
+                    "nullable": false,
+                    "default": "0",
+                    "pk": 0
+                },
+                {
+                    "name": "draftContent",
+                    "type": "TEXT",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "draftContentIdentity",
+                    "type": "varchar(64)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "draftUpdatedBy",
+                    "type": "varchar(36)",
+                    "nullable": true,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "draftUpdatedAt",
+                    "type": "varchar(32)",
+                    "nullable": true,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "draftProposed",
+                    "type": "boolean",
+                    "nullable": false,
+                    "default": "0",
+                    "pk": 0
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "sqlite_autoindex_query_lab_contract_1",
+                    "unique": true,
+                    "columns": ["id"],
+                    "origin": "pk"
+                },
+                {
+                    "name": "uq_query_lab_contract_harness",
+                    "unique": true,
+                    "columns": ["workspaceId", "chatflowId"],
+                    "origin": "c"
+                }
+            ]
+        },
+        "query_lab_contract_revision": {
+            "columns": [
+                {
+                    "name": "id",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 1
+                },
+                {
+                    "name": "workspaceId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "chatflowId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "contractId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "revision",
+                    "type": "INT",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "schemaVersion",
+                    "type": "INT",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "content",
+                    "type": "TEXT",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "contentIdentity",
+                    "type": "varchar(64)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "ownerId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "approverId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "approvedAt",
+                    "type": "varchar(32)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "sourceBindings",
+                    "type": "TEXT",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "graphRevision",
+                    "type": "varchar(128)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "idx_query_lab_contract_revision_harness",
+                    "unique": false,
+                    "columns": ["workspaceId", "chatflowId"],
+                    "origin": "c"
+                },
+                {
+                    "name": "sqlite_autoindex_query_lab_contract_revision_1",
+                    "unique": true,
+                    "columns": ["id"],
+                    "origin": "pk"
+                },
+                {
+                    "name": "uq_query_lab_contract_revision",
+                    "unique": true,
+                    "columns": ["contractId", "revision"],
+                    "origin": "c"
+                }
+            ]
+        },
+        "query_lab_state": {
+            "columns": [
+                {
+                    "name": "id",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 1
+                },
+                {
+                    "name": "workspaceId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "chatflowId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "revision",
+                    "type": "INT",
+                    "nullable": false,
+                    "default": "0",
+                    "pk": 0
+                },
+                {
+                    "name": "contractEnabled",
+                    "type": "boolean",
+                    "nullable": false,
+                    "default": "0",
+                    "pk": 0
+                },
+                {
+                    "name": "advisoryChecksEnabled",
+                    "type": "boolean",
+                    "nullable": false,
+                    "default": "0",
+                    "pk": 0
+                },
+                {
+                    "name": "expectedResultsEnabled",
+                    "type": "boolean",
+                    "nullable": false,
+                    "default": "0",
+                    "pk": 0
+                },
+                {
+                    "name": "lineageEnabled",
+                    "type": "boolean",
+                    "nullable": false,
+                    "default": "0",
+                    "pk": 0
+                },
+                {
+                    "name": "activeContractId",
+                    "type": "varchar(36)",
+                    "nullable": true,
+                    "default": null,
+                    "pk": 0
+                },
+                {
+                    "name": "activeRevision",
+                    "type": "INT",
+                    "nullable": true,
+                    "default": null,
+                    "pk": 0
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "sqlite_autoindex_query_lab_state_1",
+                    "unique": true,
+                    "columns": ["id"],
+                    "origin": "pk"
+                },
+                {
+                    "name": "uq_query_lab_state_harness",
+                    "unique": true,
+                    "columns": ["workspaceId", "chatflowId"],
+                    "origin": "c"
+                }
+            ]
+        },
         "role": {
             "columns": [
                 {
@@ -8080,6 +8367,177 @@
                 }
             ]
         },
+        "query_lab_contract": {
+            "columns": [
+                {
+                    "name": "id",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "workspaceId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "chatflowId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "revision",
+                    "type": "integer",
+                    "nullable": false,
+                    "default": "0"
+                },
+                {
+                    "name": "draftContent",
+                    "type": "text",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "draftContentIdentity",
+                    "type": "varchar(64)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "draftUpdatedBy",
+                    "type": "varchar(36)",
+                    "nullable": true,
+                    "default": null
+                },
+                {
+                    "name": "draftUpdatedAt",
+                    "type": "varchar(32)",
+                    "nullable": true,
+                    "default": null
+                },
+                {
+                    "name": "draftProposed",
+                    "type": "boolean",
+                    "nullable": false,
+                    "default": "false"
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "PK_4d732f736b0bc98ee1ba983ff24",
+                    "unique": true,
+                    "columns": ["id"]
+                },
+                {
+                    "name": "uq_query_lab_contract_harness",
+                    "unique": true,
+                    "columns": ["workspaceId", "chatflowId"]
+                }
+            ]
+        },
+        "query_lab_contract_revision": {
+            "columns": [
+                {
+                    "name": "id",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "workspaceId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "chatflowId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "contractId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "revision",
+                    "type": "integer",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "schemaVersion",
+                    "type": "integer",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "content",
+                    "type": "text",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "contentIdentity",
+                    "type": "varchar(64)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "ownerId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "approverId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "approvedAt",
+                    "type": "varchar(32)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "sourceBindings",
+                    "type": "text",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "graphRevision",
+                    "type": "varchar(128)",
+                    "nullable": false,
+                    "default": null
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "idx_query_lab_contract_revision_harness",
+                    "unique": false,
+                    "columns": ["workspaceId", "chatflowId"]
+                },
+                {
+                    "name": "PK_b7fa2182e0449f53450a6edfeec",
+                    "unique": true,
+                    "columns": ["id"]
+                },
+                {
+                    "name": "uq_query_lab_contract_revision",
+                    "unique": true,
+                    "columns": ["contractId", "revision"]
+                }
+            ]
+        },
         "query_lab_lease": {
             "columns": [
                 {
@@ -8141,6 +8599,83 @@
                     "name": "query_lab_lease_workspace_kind_expiry",
                     "unique": false,
                     "columns": ["workspaceId", "kind", "expiresAt"]
+                }
+            ]
+        },
+        "query_lab_state": {
+            "columns": [
+                {
+                    "name": "id",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "workspaceId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "chatflowId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null
+                },
+                {
+                    "name": "revision",
+                    "type": "integer",
+                    "nullable": false,
+                    "default": "0"
+                },
+                {
+                    "name": "contractEnabled",
+                    "type": "boolean",
+                    "nullable": false,
+                    "default": "false"
+                },
+                {
+                    "name": "advisoryChecksEnabled",
+                    "type": "boolean",
+                    "nullable": false,
+                    "default": "false"
+                },
+                {
+                    "name": "expectedResultsEnabled",
+                    "type": "boolean",
+                    "nullable": false,
+                    "default": "false"
+                },
+                {
+                    "name": "lineageEnabled",
+                    "type": "boolean",
+                    "nullable": false,
+                    "default": "false"
+                },
+                {
+                    "name": "activeContractId",
+                    "type": "varchar(36)",
+                    "nullable": true,
+                    "default": null
+                },
+                {
+                    "name": "activeRevision",
+                    "type": "integer",
+                    "nullable": true,
+                    "default": null
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "PK_230a815e2bf4fdbf4f1e5bd8339",
+                    "unique": true,
+                    "columns": ["id"]
+                },
+                {
+                    "name": "uq_query_lab_state_harness",
+                    "unique": true,
+                    "columns": ["workspaceId", "chatflowId"]
                 }
             ]
         },
@@ -13651,6 +14186,318 @@
                     "name": "PRIMARY",
                     "unique": true,
                     "columns": ["organizationId", "userId"]
+                }
+            ]
+        },
+        "query_lab_contract": {
+            "columns": [
+                {
+                    "name": "id",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "workspaceId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "chatflowId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "revision",
+                    "type": "int(11)",
+                    "nullable": false,
+                    "default": "0",
+                    "extra": "",
+                    "collation": null
+                },
+                {
+                    "name": "draftContent",
+                    "type": "longtext",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "draftContentIdentity",
+                    "type": "varchar(64)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "draftUpdatedBy",
+                    "type": "varchar(36)",
+                    "nullable": true,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "draftUpdatedAt",
+                    "type": "varchar(32)",
+                    "nullable": true,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "draftProposed",
+                    "type": "tinyint(1)",
+                    "nullable": false,
+                    "default": "0",
+                    "extra": "",
+                    "collation": null
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "PRIMARY",
+                    "unique": true,
+                    "columns": ["id"]
+                },
+                {
+                    "name": "uq_query_lab_contract_harness",
+                    "unique": true,
+                    "columns": ["workspaceId", "chatflowId"]
+                }
+            ]
+        },
+        "query_lab_contract_revision": {
+            "columns": [
+                {
+                    "name": "id",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "workspaceId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "chatflowId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "contractId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "revision",
+                    "type": "int(11)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": null
+                },
+                {
+                    "name": "schemaVersion",
+                    "type": "int(11)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": null
+                },
+                {
+                    "name": "content",
+                    "type": "longtext",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "contentIdentity",
+                    "type": "varchar(64)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "ownerId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "approverId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "approvedAt",
+                    "type": "varchar(32)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "sourceBindings",
+                    "type": "longtext",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "graphRevision",
+                    "type": "varchar(128)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "idx_query_lab_contract_revision_harness",
+                    "unique": false,
+                    "columns": ["workspaceId", "chatflowId"]
+                },
+                {
+                    "name": "PRIMARY",
+                    "unique": true,
+                    "columns": ["id"]
+                },
+                {
+                    "name": "uq_query_lab_contract_revision",
+                    "unique": true,
+                    "columns": ["contractId", "revision"]
+                }
+            ]
+        },
+        "query_lab_state": {
+            "columns": [
+                {
+                    "name": "id",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "workspaceId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "chatflowId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "revision",
+                    "type": "int(11)",
+                    "nullable": false,
+                    "default": "0",
+                    "extra": "",
+                    "collation": null
+                },
+                {
+                    "name": "contractEnabled",
+                    "type": "tinyint(1)",
+                    "nullable": false,
+                    "default": "0",
+                    "extra": "",
+                    "collation": null
+                },
+                {
+                    "name": "advisoryChecksEnabled",
+                    "type": "tinyint(1)",
+                    "nullable": false,
+                    "default": "0",
+                    "extra": "",
+                    "collation": null
+                },
+                {
+                    "name": "expectedResultsEnabled",
+                    "type": "tinyint(1)",
+                    "nullable": false,
+                    "default": "0",
+                    "extra": "",
+                    "collation": null
+                },
+                {
+                    "name": "lineageEnabled",
+                    "type": "tinyint(1)",
+                    "nullable": false,
+                    "default": "0",
+                    "extra": "",
+                    "collation": null
+                },
+                {
+                    "name": "activeContractId",
+                    "type": "varchar(36)",
+                    "nullable": true,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "activeRevision",
+                    "type": "int(11)",
+                    "nullable": true,
+                    "default": null,
+                    "extra": "",
+                    "collation": null
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "PRIMARY",
+                    "unique": true,
+                    "columns": ["id"]
+                },
+                {
+                    "name": "uq_query_lab_state_harness",
+                    "unique": true,
+                    "columns": ["workspaceId", "chatflowId"]
                 }
             ]
         },
@@ -19746,6 +20593,318 @@
                     "name": "PRIMARY",
                     "unique": true,
                     "columns": ["organizationId", "userId"]
+                }
+            ]
+        },
+        "query_lab_contract": {
+            "columns": [
+                {
+                    "name": "id",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "workspaceId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "chatflowId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "revision",
+                    "type": "int",
+                    "nullable": false,
+                    "default": "0",
+                    "extra": "",
+                    "collation": null
+                },
+                {
+                    "name": "draftContent",
+                    "type": "longtext",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "draftContentIdentity",
+                    "type": "varchar(64)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "draftUpdatedBy",
+                    "type": "varchar(36)",
+                    "nullable": true,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "draftUpdatedAt",
+                    "type": "varchar(32)",
+                    "nullable": true,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "draftProposed",
+                    "type": "tinyint(1)",
+                    "nullable": false,
+                    "default": "0",
+                    "extra": "",
+                    "collation": null
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "PRIMARY",
+                    "unique": true,
+                    "columns": ["id"]
+                },
+                {
+                    "name": "uq_query_lab_contract_harness",
+                    "unique": true,
+                    "columns": ["workspaceId", "chatflowId"]
+                }
+            ]
+        },
+        "query_lab_contract_revision": {
+            "columns": [
+                {
+                    "name": "id",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "workspaceId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "chatflowId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "contractId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "revision",
+                    "type": "int",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": null
+                },
+                {
+                    "name": "schemaVersion",
+                    "type": "int",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": null
+                },
+                {
+                    "name": "content",
+                    "type": "longtext",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "contentIdentity",
+                    "type": "varchar(64)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "ownerId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "approverId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "approvedAt",
+                    "type": "varchar(32)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "sourceBindings",
+                    "type": "longtext",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "graphRevision",
+                    "type": "varchar(128)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "idx_query_lab_contract_revision_harness",
+                    "unique": false,
+                    "columns": ["workspaceId", "chatflowId"]
+                },
+                {
+                    "name": "PRIMARY",
+                    "unique": true,
+                    "columns": ["id"]
+                },
+                {
+                    "name": "uq_query_lab_contract_revision",
+                    "unique": true,
+                    "columns": ["contractId", "revision"]
+                }
+            ]
+        },
+        "query_lab_state": {
+            "columns": [
+                {
+                    "name": "id",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "workspaceId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "chatflowId",
+                    "type": "varchar(36)",
+                    "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "revision",
+                    "type": "int",
+                    "nullable": false,
+                    "default": "0",
+                    "extra": "",
+                    "collation": null
+                },
+                {
+                    "name": "contractEnabled",
+                    "type": "tinyint(1)",
+                    "nullable": false,
+                    "default": "0",
+                    "extra": "",
+                    "collation": null
+                },
+                {
+                    "name": "advisoryChecksEnabled",
+                    "type": "tinyint(1)",
+                    "nullable": false,
+                    "default": "0",
+                    "extra": "",
+                    "collation": null
+                },
+                {
+                    "name": "expectedResultsEnabled",
+                    "type": "tinyint(1)",
+                    "nullable": false,
+                    "default": "0",
+                    "extra": "",
+                    "collation": null
+                },
+                {
+                    "name": "lineageEnabled",
+                    "type": "tinyint(1)",
+                    "nullable": false,
+                    "default": "0",
+                    "extra": "",
+                    "collation": null
+                },
+                {
+                    "name": "activeContractId",
+                    "type": "varchar(36)",
+                    "nullable": true,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "activeRevision",
+                    "type": "int",
+                    "nullable": true,
+                    "default": null,
+                    "extra": "",
+                    "collation": null
+                }
+            ],
+            "foreignKeys": [],
+            "indexes": [
+                {
+                    "name": "PRIMARY",
+                    "unique": true,
+                    "columns": ["id"]
+                },
+                {
+                    "name": "uq_query_lab_state_harness",
+                    "unique": true,
+                    "columns": ["workspaceId", "chatflowId"]
                 }
             ]
         },

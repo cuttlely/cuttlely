@@ -1,5 +1,6 @@
 import PropTypes from 'prop-types'
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material'
+import { diffChangeKind, formatDiffValue } from './contractModel'
 
 export default function ContractReviewDialog({ open, ownerId, diff = [], stale = false, busy = false, onApprove, onCancel }) {
     return (
@@ -13,16 +14,28 @@ export default function ContractReviewDialog({ open, ownerId, diff = [], stale =
                     <Typography variant='body2'>Owner: {ownerId || 'Unresolved'}</Typography>
                     {stale && (
                         <Typography variant='body2' color='warning.main'>
-                            The current approval is stale because the harness graph or source binding changed.
+                            The current approval is stale because the harness graph, credential revision or catalog identity changed.
                         </Typography>
                     )}
                     {diff.length === 0 ? (
                         <Typography variant='body2'>The draft matches the active approved revision.</Typography>
                     ) : (
                         diff.map((change, index) => (
-                            <Typography key={`${change.kind}-${change.id}-${change.field}-${index}`} variant='body2'>
-                                {change.kind} {change.id || 'document'} · {change.field}
-                            </Typography>
+                            <Stack
+                                key={`${change.kind}-${change.id}-${change.field}-${index}`}
+                                spacing={0.25}
+                                data-testid='ql-contract-diff-row'
+                            >
+                                <Typography variant='body2'>
+                                    {diffChangeKind(change)} {change.kind} {change.id || 'document'} · {change.field}
+                                </Typography>
+                                <Typography variant='body2' color='text.secondary'>
+                                    Before: {formatDiffValue(change.before)}
+                                </Typography>
+                                <Typography variant='body2' color='text.secondary'>
+                                    After: {formatDiffValue(change.after)}
+                                </Typography>
+                            </Stack>
                         ))
                     )}
                 </Stack>

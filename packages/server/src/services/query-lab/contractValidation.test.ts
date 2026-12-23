@@ -4,7 +4,8 @@ import {
     parseContractDocument,
     diffContracts,
     validateContractReferences,
-    validateSqlFragments
+    validateSqlFragments,
+    extractSqlColumnRefs
 } from './contractValidation'
 
 const ownerId = '11111111-1111-4111-8111-111111111111'
@@ -104,7 +105,7 @@ describe('semantic contract schema', () => {
         const verified = validateContractReferences(
             document,
             { specialistIds: new Set(['sp_1']), connectionAliases: new Set(['pg_1']), ownerIds: new Set([ownerId]) },
-            { columnsFor: () => ['id', 'customer_id', 'amount', 'order_day'] }
+            { columnsFor: () => ['id', 'customer_id', 'amount', 'refund_amount', 'status', 'order_day'] }
         )
         expect(verified.issues).toEqual([])
         expect(verified.unresolved).toEqual([])
@@ -113,9 +114,38 @@ describe('semantic contract schema', () => {
         const unknown = validateContractReferences(
             missingGrain,
             { specialistIds: new Set(['sp_1']), connectionAliases: new Set(['pg_1']), ownerIds: new Set([ownerId]) },
-            { columnsFor: () => ['id', 'customer_id', 'amount', 'order_day'] }
+            { columnsFor: () => ['id', 'customer_id', 'amount', 'refund_amount', 'status', 'order_day'] }
         )
         expect(unknown.issues.some((issue) => issue.code === 'unknown_column')).toBe(true)
+    })
+
+    it('refuses approval references when metric expressions or filters name missing catalog columns', () => {
+        expect(extractSqlColumnRefs('SUM(orders.missing_amount)')).toEqual([{ relation: 'orders', column: 'missing_amount' }])
+        expect(extractSqlColumnRefs("orders.missing_status = 'completed'")).toEqual([{ relation: 'orders', column: 'missing_status' }])
+        const missingExpression = parseContractDocument(sample()).document
+        missingExpression.metrics[0].expression = 'SUM(orders.missing_amount)'
+        const unknownExpression = validateContractReferences(
+            missingExpression,
+            { specialistIds: new Set(['sp_1']), connectionAliases: new Set(['pg_1']), ownerIds: new Set([ownerId]) },
+            {
+                columnsFor: (alias, relation) =>
+                    relation.name === 'customers' ? ['id'] : ['id', 'customer_id', 'amount', 'refund_amount', 'status', 'order_day']
+            }
+        )
+        expect(unknownExpression.issues.some((issue) => issue.path === 'metrics[0].expression' && issue.code === 'unknown_column')).toBe(
+            true
+        )
+        const missingFilter = parseContractDocument(sample()).document
+        missingFilter.metrics[0].filters = ['orders.missing_status = 1']
+        const unknownFilter = validateContractReferences(
+            missingFilter,
+            { specialistIds: new Set(['sp_1']), connectionAliases: new Set(['pg_1']), ownerIds: new Set([ownerId]) },
+            {
+                columnsFor: (alias, relation) =>
+                    relation.name === 'customers' ? ['id'] : ['id', 'customer_id', 'amount', 'refund_amount', 'status', 'order_day']
+            }
+        )
+        expect(unknownFilter.issues.some((issue) => issue.path === 'metrics[0].filters[0]' && issue.code === 'unknown_column')).toBe(true)
     })
 
     it('includes source-binding changes in the review diff', () => {

@@ -640,6 +640,29 @@ export function hasLiveQueryLabCatalog(workspaceId: string, credentialId: string
     return false
 }
 
+export async function lookupQueryLabCredentialRevision(credentialId: string): Promise<string> {
+    if (!credentialId) return ''
+    const credential = await getRunningExpressApp().AppDataSource.getRepository(Credential).findOneBy({ id: credentialId })
+    return credential?.updatedDate ? new Date(credential.updatedDate).toISOString() : ''
+}
+
+export function lookupLiveQueryLabCatalogIdentity(
+    workspaceId: string,
+    credentialId: string
+): { catalogId: string; fingerprint: string; credentialUpdatedDate: string } | null {
+    sweep()
+    const now = Date.now()
+    for (const snapshot of snapshots.values()) {
+        if (snapshot.workspaceId !== workspaceId || snapshot.credentialId !== credentialId || snapshot.expiresAt <= now) continue
+        return {
+            catalogId: snapshot.catalogId,
+            fingerprint: snapshot.fingerprint,
+            credentialUpdatedDate: snapshot.credentialUpdatedDate
+        }
+    }
+    return null
+}
+
 export function lookupQueryLabCatalogColumns(workspaceId: string, credentialId: string, schema: string, name: string): string[] | null {
     sweep()
     const now = Date.now()
@@ -658,6 +681,8 @@ export function seedQueryLabCatalogSnapshotForTest(input: {
     credentialId: string
     relations: Array<{ schema: string; relation: string; columns: string[] }>
     ttlMs?: number
+    fingerprint?: string
+    credentialUpdatedDate?: string
 }): void {
     const fetchedAt = Date.now()
     const expiresAt = fetchedAt + (input.ttlMs ?? TTL_MS)
@@ -679,9 +704,9 @@ export function seedQueryLabCatalogSnapshotForTest(input: {
         key: JSON.stringify([input.workspaceId, input.credentialId, 'test', []]),
         workspaceId: input.workspaceId,
         credentialId: input.credentialId,
-        credentialUpdatedDate: 'test',
+        credentialUpdatedDate: input.credentialUpdatedDate || 'test',
         schemas: [],
-        fingerprint: 'test',
+        fingerprint: input.fingerprint || 'test',
         fetchedAt,
         expiresAt,
         size: 1,

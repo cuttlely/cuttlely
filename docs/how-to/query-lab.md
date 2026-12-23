@@ -51,10 +51,10 @@ Contracts stay off unless **Query Lab (Beta)** is enabled **and** you turn on **
 2. Edit the draft: terms, metrics (expression, filters, grain, unit, null policy) and joins (keys, types, cardinality). Every item needs an explicit specialist ID list. Wildcards and display names are not accepted.
 3. Select **Validate**, then **Save draft**. A saved draft is not live.
 4. **Propose** asks the configured Query Lab model for a draft. The proposal is labeled unapproved and never activates itself.
-5. Refresh the Query Lab catalog, review the human-readable diff, owner, definitions, grain, keys and item access, then select **Approve**. Only a signed-in person with harness configuration access can approve. API keys, CLI automation and model output cannot approve. Approval checks the reviewed graph revision.
+5. Refresh the Query Lab catalog, review the human-readable diff with before and after values, owner, definitions, grain, keys and item access, then select **Approve**. Only a signed-in person with harness configuration access can approve. API keys, CLI automation and model output cannot approve. Approval checks the reviewed graph revision, credential revisions, catalog identity, and that metric expressions and filters name catalog columns.
 6. Editing an approved contract creates a new draft. The previous approved revision stays active until a person approves the new draft. **Deactivate** clears the active pointer and keeps history.
 
-The owner maintains definitions and item access. Changing the owner requires a new reviewed revision. Catalog references that cannot be verified stay editable and must be resolved before approval. Approval does not grant database access and does not change specialist relation scopes.
+The owner maintains definitions and item access. Changing the owner requires a new reviewed revision. Catalog references that cannot be verified stay editable and must be resolved before approval. Editing a saved PostgreSQL credential, or reviewing a different catalog identity, marks the current approval stale. Leaving the harness with an unsaved contract draft asks to **Save draft**, **Discard** or **Cancel**. Approval does not grant database access and does not change specialist relation scopes.
 
 ## Inspecting a live catalog
 
@@ -141,6 +141,7 @@ Verified exit and cancel paths:
 -   **Suggestion assistant drawer (narrow viewports):** close with the drawer close button, **Escape**, or by clicking outside the drawer.
 -   **In-flight suggestion:** select **Cancel** to stop a loading suggestion request.
 -   **Unapplied Query Lab selection edits:** leaving the harness canvas with header **Back**, browser **Back**, or an in-app link asks to **Save**, **Discard** or **Cancel**. **Save** runs **Preview sync**, applies the edits and saves the harness before leaving. If the preview fails, the plan has a blocker, or the plan needs a **Split by scope** review, the dialog stays open and nothing is dropped. **Discard** drops the selection edits and leaves; if the canvas also has unsaved edits, the usual unsaved-changes confirmation still appears. **Cancel** stays on the page. Reload or closing the tab while selection edits are pending uses the browser leave warning.
+-   **Unsaved semantic contract drafts:** leaving with contract-only edits asks to **Save draft**, **Discard** or **Cancel**. Reload or closing the tab while a contract draft is unsaved uses the browser leave warning.
 -   **Clean Back navigation:** when the canvas was opened from the harness list via **Open Canvas**, clean header **Back** and clean browser **Back** return to the harness page.
 -   **Dashflows:** select **Close** on the evidence detail flyout to return to the dashboard. **Back to Dashflows** from a saved visual or advanced editor opens **My dashboards**. Leaving a dirty Dashflow editor asks once before leaving.
 

@@ -143,4 +143,136 @@ describe('Contract editor lifecycle', () => {
         })
         expect(queryLabApi.saveContractDraft).not.toHaveBeenCalled()
     })
+
+    const enableEditor = async (diff = []) => {
+        queryLabApi.getFeatures.mockResolvedValue({ data: { revision: 1, contractEnabled: true, contractsEffective: true } })
+        queryLabApi.getContract.mockResolvedValue({
+            data: {
+                draftRevision: 1,
+                draft: {
+                    schemaVersion: 1,
+                    ownerId: 'owner-1',
+                    terms: [{ id: 'term-1', label: 'Term', definition: 'Def', specialistIds: ['sp_1'], metricIds: [] }],
+                    metrics: [
+                        {
+                            id: 'metric-1',
+                            label: 'Metric',
+                            definition: 'Def',
+                            specialistIds: ['sp_1'],
+                            dialect: 'postgres',
+                            connectionAlias: 'pg_1',
+                            relations: [{ catalog: null, schema: 'zz_test', name: 'orders' }],
+                            expression: 'SUM(orders.amount)',
+                            filters: [],
+                            grain: { entityKeys: ['orders.id'], dimensions: [], timeZone: 'UTC' },
+                            unit: 'USD',
+                            nullPolicy: 'n/a',
+                            allowedJoinIds: ['join-1']
+                        }
+                    ],
+                    joins: [
+                        {
+                            id: 'join-1',
+                            connectionAlias: 'pg_1',
+                            left: { catalog: null, schema: 'zz_test', name: 'orders' },
+                            right: { catalog: null, schema: 'zz_test', name: 'customers' },
+                            keys: [{ left: 'customer_id', right: 'id' }],
+                            joinTypes: ['inner'],
+                            cardinality: 'many-to-one',
+                            specialistIds: ['sp_1']
+                        }
+                    ]
+                },
+                draftContentIdentity: 'a'.repeat(64),
+                draftProposed: false,
+                diff,
+                graphRevision: 'g1'
+            }
+        })
+        await render()
+    }
+
+    const setInput = async (input, value) => {
+        await act(async () => {
+            const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set
+            const areaSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set
+            if (input.tagName === 'TEXTAREA') areaSetter.call(input, value)
+            else setter.call(input, value)
+            input.dispatchEvent(new Event('input', { bubbles: true }))
+            input.dispatchEvent(new Event('change', { bubbles: true }))
+        })
+    }
+
+    it('keeps list punctuation while typing and parses on blur', async () => {
+        await enableEditor()
+        const specialists = byTestId(container, 'ql-contract-term-specialists-0')
+        expect(specialists).toBeTruthy()
+        await setInput(specialists, 'sp_1, ')
+        expect(specialists.value).toBe('sp_1, ')
+        const keys = byTestId(container, 'ql-contract-join-keys-0')
+        await setInput(keys, 'customer_id:id, ')
+        expect(keys.value).toBe('customer_id:id, ')
+        const types = byTestId(container, 'ql-contract-join-types-0')
+        await setInput(types, 'inner, left')
+        expect(types.value).toBe('inner, left')
+        const filters = byTestId(container, 'ql-contract-metric-filters-0')
+        await setInput(filters, "orders.status = 'completed'\n")
+        expect(filters.value).toBe("orders.status = 'completed'\n")
+        await act(async () => {
+            specialists.focus()
+            specialists.blur()
+        })
+        expect(specialists.value).toBe('sp_1')
+    })
+
+    it('scrolls the editor and keeps action buttons reachable', async () => {
+        await enableEditor()
+        const editor = byTestId(container, 'ql-contract-editor')
+        const scroll = byTestId(container, 'ql-contract-scroll')
+        const actions = byTestId(container, 'ql-contract-actions')
+        expect(editor).toBeTruthy()
+        expect(scroll).toBeTruthy()
+        expect(actions).toBeTruthy()
+        expect(actions.contains(byTestId(container, 'ql-contract-save'))).toBe(true)
+        expect(scroll.contains(byTestId(container, 'ql-contract-save'))).toBe(false)
+    })
+
+    it('removes terms, metrics, joins and relations from the draft only', async () => {
+        await enableEditor()
+        await act(async () => {
+            byTestId(container, 'ql-contract-remove-relation-0-0').click()
+        })
+        expect(container.textContent).not.toMatch(/Relation name/)
+        await act(async () => {
+            byTestId(container, 'ql-contract-remove-term-0').click()
+        })
+        expect(byTestId(container, 'ql-contract-term-specialists-0')).toBeFalsy()
+        await act(async () => {
+            byTestId(container, 'ql-contract-remove-metric-0').click()
+        })
+        expect(byTestId(container, 'ql-contract-metric-expression-0')).toBeFalsy()
+        await act(async () => {
+            byTestId(container, 'ql-contract-remove-join-0').click()
+        })
+        expect(byTestId(container, 'ql-contract-join-keys-0')).toBeFalsy()
+        expect(queryLabApi.saveContractDraft).not.toHaveBeenCalled()
+    })
+
+    it('shows before and after values and distinguishes additions from removals', async () => {
+        await enableEditor([
+            { kind: 'metrics', id: 'metric-1', field: 'unit', before: 'USD', after: 'EUR' },
+            { kind: 'terms', id: 'term-2', field: '*', before: null, after: { id: 'term-2' } },
+            { kind: 'joins', id: 'join-old', field: '*', before: { id: 'join-old' }, after: null }
+        ])
+        expect(container.textContent).toMatch(/Changed metrics metric-1 · unit: USD → EUR/)
+        expect(container.textContent).toMatch(/Added terms term-2/)
+        expect(container.textContent).toMatch(/Removed joins join-old/)
+        await act(async () => {
+            byTestId(container, 'ql-contract-approve').click()
+        })
+        expect(document.body.textContent).toMatch(/Before: USD/)
+        expect(document.body.textContent).toMatch(/After: EUR/)
+        expect(document.body.textContent).toMatch(/Added terms term-2/)
+        expect(document.body.textContent).toMatch(/Removed joins join-old/)
+    })
 })

@@ -6,7 +6,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Added
 
--   Query Lab (Beta) can store an optional per-harness semantic contract with draft, person approval, immutable approved revisions, ownership, specialist item permissions and optimistic concurrency. Contracts stay off unless Query Lab is enabled and the harness opts in. A model may propose a draft; only a signed-in person can approve. `analystRules`, existing scopes, pins and saves stay unchanged when contracts are off.
+-   Query Lab (Beta) can store an optional per-harness semantic contract with draft, person approval, immutable approved revisions, ownership, specialist item permissions and optimistic concurrency. Contracts stay off unless Query Lab is enabled and the harness opts in. A model may propose a draft; only a signed-in person can approve. `analystRules`, existing scopes, pins and saves stay unchanged when contracts are off. The editor scrolls inside the workbench, keeps list punctuation while typing, can remove draft items, shows before and after review values, and asks to save, discard or cancel unsaved contract edits when leaving. Approval refuses metric expressions and filters that name catalog columns that cannot be verified, and a later credential or catalog identity change marks the approval stale.
 
 ### Fixed
 

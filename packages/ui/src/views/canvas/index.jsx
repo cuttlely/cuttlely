@@ -182,11 +182,15 @@ const Canvas = () => {
     const queryLabSelectionDirtyRef = useRef(false)
     queryLabSelectionDirtyRef.current = queryLabSelectionDirty
     const handleQueryLabSelectionDirty = useCallback((dirty) => setQueryLabSelectionDirty(Boolean(dirty)), [])
+    const [queryLabContractDirty, setQueryLabContractDirty] = useState(false)
+    const queryLabContractDirtyRef = useRef(false)
+    queryLabContractDirtyRef.current = queryLabContractDirty
+    const handleQueryLabContractDirty = useCallback((dirty) => setQueryLabContractDirty(Boolean(dirty)), [])
     const [unsavedSelectionPrompt, setUnsavedSelectionPrompt] = useState(null)
     const [unsavedSelectionBusy, setUnsavedSelectionBusy] = useState(false)
     const [unsavedSelectionError, setUnsavedSelectionError] = useState(null)
     const interceptQueryLabExit = useCallback((blocker) => {
-        if (!queryLabSelectionDirtyRef.current) return false
+        if (!queryLabSelectionDirtyRef.current && !queryLabContractDirtyRef.current) return false
         setUnsavedSelectionError(null)
         setUnsavedSelectionPrompt(blocker)
         return true
@@ -1616,10 +1620,14 @@ const Canvas = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [templateFlowData])
 
-    usePrompt('You have unsaved changes! Do you want to navigate away?', canvasDataStore.isDirty || queryLabSelectionDirty, {
-        intercept: interceptQueryLabExit,
-        guardUnload: queryLabSelectionDirty
-    })
+    usePrompt(
+        'You have unsaved changes! Do you want to navigate away?',
+        canvasDataStore.isDirty || queryLabSelectionDirty || queryLabContractDirty,
+        {
+            intercept: interceptQueryLabExit,
+            guardUnload: queryLabSelectionDirty || queryLabContractDirty
+        }
+    )
 
     const closeUnsavedSelectionPrompt = () => {
         const blocker = unsavedSelectionPrompt
@@ -1643,8 +1651,11 @@ const Canvas = () => {
     const discardUnsavedSelectionAndLeave = () => {
         const blocker = unsavedSelectionPrompt
         queryLabRef.current?.discardSelectionEdits()
+        queryLabRef.current?.discardContractDraft()
         queryLabSelectionDirtyRef.current = false
+        queryLabContractDirtyRef.current = false
         setQueryLabSelectionDirty(false)
+        setQueryLabContractDirty(false)
         leaveAfterUnsavedSelectionPrompt(blocker, Boolean(canvasRef.current?.isDirty))
     }
 
@@ -1658,6 +1669,19 @@ const Canvas = () => {
         setUnsavedSelectionBusy(true)
         setUnsavedSelectionError(null)
         try {
+            if (queryLabContractDirtyRef.current) {
+                const contractResult = await handle.saveContractDraft()
+                if (!contractResult?.ok) {
+                    setUnsavedSelectionError(contractResult?.message || 'The contract draft could not be saved.')
+                    return
+                }
+                queryLabContractDirtyRef.current = false
+                setQueryLabContractDirty(false)
+            }
+            if (!queryLabSelectionDirtyRef.current) {
+                await leaveAfterUnsavedSelectionPrompt(blocker, Boolean(canvasRef.current?.isDirty))
+                return
+            }
             const result = await handle.applyPendingSelectionEdits()
             if (!result?.ok) {
                 setUnsavedSelectionError(result?.message || 'The selection edits could not be saved. Review them in Query Lab.')
@@ -1828,6 +1852,7 @@ const Canvas = () => {
                                             <QueryLabWorkbench
                                                 ref={queryLabRef}
                                                 onPendingSelectionEditsChange={handleQueryLabSelectionDirty}
+                                                onPendingContractEditsChange={handleQueryLabContractDirty}
                                                 chatflow={chatflow}
                                                 queryLabSettings={queryLabSettings}
                                                 nodes={nodes}
@@ -2067,6 +2092,8 @@ const Canvas = () => {
                         open={Boolean(unsavedSelectionPrompt)}
                         busy={unsavedSelectionBusy}
                         error={unsavedSelectionError}
+                        contractDirty={queryLabContractDirty}
+                        selectionDirty={queryLabSelectionDirty}
                         onSave={saveUnsavedSelectionAndLeave}
                         onDiscard={discardUnsavedSelectionAndLeave}
                         onCancel={closeUnsavedSelectionPrompt}

@@ -53,6 +53,15 @@ type GraphSnapshot = {
     sourceBindings: Record<string, string>
 }
 
+export type SourceEvidenceBinding = {
+    credentialId: string
+    credentialUpdatedDate: string
+    catalogId: string | null
+    catalogFingerprint: string | null
+}
+
+export type SourceEvidence = Record<string, SourceEvidenceBinding>
+
 function iso(value: Date | string | undefined): string {
     return value ? new Date(value).toISOString() : ''
 }
@@ -179,9 +188,79 @@ function rejectApprovalFields(body: unknown): void {
 }
 
 let catalogLookupOverride: CatalogColumnLookup | null | undefined
+let evidenceLookupOverride: ((graph: GraphSnapshot) => SourceEvidence | Promise<SourceEvidence>) | null | undefined
 
 export function setContractCatalogLookupForTest(lookup: CatalogColumnLookup | null | undefined): void {
     catalogLookupOverride = lookup
+}
+
+export function setContractEvidenceLookupForTest(
+    lookup: ((graph: GraphSnapshot) => SourceEvidence | Promise<SourceEvidence>) | null | undefined
+): void {
+    evidenceLookupOverride = lookup
+}
+
+function parseStoredEvidence(raw: string | null | undefined): SourceEvidence | Record<string, string> {
+    try {
+        const parsed = JSON.parse(raw || '{}')
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+    } catch {
+        return {}
+    }
+}
+
+function evidenceIsStale(storedRaw: string, current: SourceEvidence): boolean {
+    const stored = parseStoredEvidence(storedRaw)
+    const aliases = new Set([...Object.keys(stored), ...Object.keys(current)])
+    for (const alias of aliases) {
+        const next = current[alias]
+        const prev = stored[alias]
+        if (!next) return true
+        if (typeof prev === 'string') {
+            if (prev !== next.credentialId) return true
+            continue
+        }
+        if (!prev || typeof prev !== 'object') return true
+        if (prev.credentialId !== next.credentialId) return true
+        if (prev.credentialUpdatedDate && next.credentialUpdatedDate && prev.credentialUpdatedDate !== next.credentialUpdatedDate) {
+            return true
+        }
+        if (prev.credentialUpdatedDate && !next.credentialUpdatedDate) return true
+        if (next.catalogFingerprint && prev.catalogFingerprint && next.catalogFingerprint !== prev.catalogFingerprint) return true
+        if (next.catalogId && prev.catalogId && next.catalogId !== prev.catalogId) return true
+    }
+    return false
+}
+
+async function currentSourceEvidence(graph: GraphSnapshot): Promise<SourceEvidence> {
+    if (evidenceLookupOverride) return evidenceLookupOverride(graph)
+    const { lookupLiveQueryLabCatalogIdentity, lookupQueryLabCredentialRevision } = await import('./catalog')
+    const evidence: SourceEvidence = {}
+    for (const alias of graph.connectionAliases) {
+        const credentialId = graph.sourceBindings[alias] || ''
+        const credentialUpdatedDate = credentialId ? await lookupQueryLabCredentialRevision(credentialId) : ''
+        const catalog = credentialId ? lookupLiveQueryLabCatalogIdentity(graph.flow.workspaceId, credentialId) : null
+        evidence[alias] = {
+            credentialId,
+            credentialUpdatedDate: credentialUpdatedDate || catalog?.credentialUpdatedDate || '',
+            catalogId: catalog?.catalogId ?? null,
+            catalogFingerprint: catalog?.fingerprint ?? null
+        }
+    }
+    return evidence
+}
+
+function assertReviewedEvidence(evidence: SourceEvidence, graph: GraphSnapshot): void {
+    for (const alias of graph.connectionAliases) {
+        const binding = evidence[alias]
+        if (!binding?.credentialId || !binding.credentialUpdatedDate || !binding.catalogId || !binding.catalogFingerprint) {
+            throw new QueryLabError(
+                422,
+                'QL_CONTRACT_INVALID',
+                'Record the reviewed credential revision and catalog identity before approval.'
+            )
+        }
+    }
 }
 
 async function catalogLookupFor(graph: GraphSnapshot): Promise<CatalogColumnLookup | null> {
@@ -305,9 +384,9 @@ export async function getQueryLabContract(chatflowId: string, workspaceId: strin
             : null
     const draft = contract ? parseStoredDocument(contract.draftContent, '') : null
     const approved = active ? parseStoredDocument(active.content, '') : null
+    const currentEvidence = await currentSourceEvidence(graph)
     const stale =
-        Boolean(active) &&
-        (active!.graphRevision !== graph.graphRevision || active!.sourceBindings !== JSON.stringify(graph.sourceBindings))
+        Boolean(active) && (active!.graphRevision !== graph.graphRevision || evidenceIsStale(active!.sourceBindings, currentEvidence))
     return {
         stateRevision: state.revision,
         contractId: contract?.id || null,
@@ -570,6 +649,8 @@ export async function approveQueryLabContract(chatflowId: string, workspaceId: s
         if (validated.identity !== contract.draftContentIdentity) {
             throw new QueryLabError(409, 'QL_CONTRACT_CHANGED', 'The reviewed contract content changed. Reload it and try again.')
         }
+        const evidence = await currentSourceEvidence(graph)
+        assertReviewedEvidence(evidence, graph)
         const revisionRepo = manager.getRepository(QueryLabContractRevision)
         const latest = await revisionRepo.find({
             where: { contractId: contract.id },
@@ -590,7 +671,7 @@ export async function approveQueryLabContract(chatflowId: string, workspaceId: s
             ownerId: validated.document.ownerId,
             approverId: actor.userId,
             approvedAt,
-            sourceBindings: JSON.stringify(graph.sourceBindings),
+            sourceBindings: JSON.stringify(evidence),
             graphRevision: graph.graphRevision
         })
         const stateRepo = manager.getRepository(QueryLabState)

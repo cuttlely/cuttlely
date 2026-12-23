@@ -54,6 +54,7 @@ import {
     proposeQueryLabContract,
     saveQueryLabContractDraft,
     setContractCatalogLookupForTest,
+    setContractEvidenceLookupForTest,
     setContractOwnerLookupForTest,
     updateQueryLabFeatures
 } from './contracts'
@@ -134,11 +135,20 @@ beforeEach(async () => {
     managerRef.current = db.manager
     setContractOwnerLookupForTest([ownerId])
     setContractCatalogLookupForTest({ columnsFor: () => ['id', 'amount', 'refund_amount', 'status'] })
+    setContractEvidenceLookupForTest(() => ({
+        pg_1: {
+            credentialId: 'cred-pg',
+            credentialUpdatedDate: '2026-12-23T00:00:00.000Z',
+            catalogId: 'cat-1',
+            catalogFingerprint: 'fp-1'
+        }
+    }))
     invokeModel.mockReset()
 })
 
 afterEach(async () => {
     setContractCatalogLookupForTest(undefined)
+    setContractEvidenceLookupForTest(undefined)
     setContractOwnerLookupForTest(undefined)
     if (db?.isInitialized) await db.destroy()
     await rm(directory, { recursive: true, force: true })
@@ -419,5 +429,105 @@ describe('semantic contract storage', () => {
         const flow = await db.getRepository(ChatFlow).findOneByOrFail({ id: chatflowId })
         expect(flow.flowData).toContain('analystRules')
         expect(await db.getRepository(QueryLabContractRevision).count()).toBe(0)
+    })
+
+    it('refuses approval when metric expressions or filters name columns missing from the catalog', async () => {
+        await seed(true)
+        const enabled = await updateQueryLabFeatures(
+            chatflowId,
+            workspaceId,
+            {
+                expectedStateRevision: 0,
+                contractEnabled: true,
+                advisoryChecksEnabled: false,
+                expectedResultsEnabled: false,
+                lineageEnabled: false
+            },
+            actor
+        )
+        const saved = await saveQueryLabContractDraft(
+            chatflowId,
+            workspaceId,
+            {
+                content: document(),
+                expectedContractRevision: 0,
+                expectedStateRevision: enabled.revision,
+                expectedChatflowUpdatedDate: updatedDate.toISOString()
+            },
+            actor
+        )
+        const missing = document()
+        missing.metrics[0].expression = 'SUM(orders.missing_amount)'
+        missing.metrics[0].filters = ['orders.missing_status = 1']
+        await expect(
+            saveQueryLabContractDraft(
+                chatflowId,
+                workspaceId,
+                {
+                    content: missing,
+                    expectedContractRevision: 1,
+                    expectedStateRevision: enabled.revision,
+                    expectedChatflowUpdatedDate: updatedDate.toISOString()
+                },
+                actor
+            )
+        ).rejects.toMatchObject({ statusCode: 422, code: 'QL_CONTRACT_INVALID' })
+        setContractCatalogLookupForTest({ columnsFor: () => ['id', 'refund_amount', 'status'] })
+        await expect(approveQueryLabContract(chatflowId, workspaceId, approveBody(saved, enabled.revision), actor)).rejects.toMatchObject({
+            statusCode: 422,
+            code: 'QL_CONTRACT_INVALID'
+        })
+        expect(await db.getRepository(QueryLabContractRevision).count()).toBe(0)
+    })
+
+    it('marks an approval stale when the credential revision or reviewed catalog identity changes', async () => {
+        await seed(true)
+        const enabled = await updateQueryLabFeatures(
+            chatflowId,
+            workspaceId,
+            {
+                expectedStateRevision: 0,
+                contractEnabled: true,
+                advisoryChecksEnabled: false,
+                expectedResultsEnabled: false,
+                lineageEnabled: false
+            },
+            actor
+        )
+        const saved = await saveQueryLabContractDraft(
+            chatflowId,
+            workspaceId,
+            {
+                content: document(),
+                expectedContractRevision: 0,
+                expectedStateRevision: enabled.revision,
+                expectedChatflowUpdatedDate: updatedDate.toISOString()
+            },
+            actor
+        )
+        await approveQueryLabContract(chatflowId, workspaceId, approveBody(saved, enabled.revision), actor)
+        expect((await getQueryLabContract(chatflowId, workspaceId)).approval?.stale).toBe(false)
+
+        setContractEvidenceLookupForTest(() => ({
+            pg_1: {
+                credentialId: 'cred-pg',
+                credentialUpdatedDate: '2026-12-23T01:00:00.000Z',
+                catalogId: 'cat-1',
+                catalogFingerprint: 'fp-1'
+            }
+        }))
+        expect((await getQueryLabContract(chatflowId, workspaceId)).approval?.stale).toBe(true)
+
+        setContractEvidenceLookupForTest(() => ({
+            pg_1: {
+                credentialId: 'cred-pg',
+                credentialUpdatedDate: '2026-12-23T00:00:00.000Z',
+                catalogId: 'cat-2',
+                catalogFingerprint: 'fp-2'
+            }
+        }))
+        expect((await getQueryLabContract(chatflowId, workspaceId)).approval?.stale).toBe(true)
+        const flow = await db.getRepository(ChatFlow).findOneByOrFail({ id: chatflowId })
+        expect(flow.flowData).toContain('analystRules')
     })
 })
