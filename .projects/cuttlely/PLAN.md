@@ -127,7 +127,7 @@ Cuttlely 2.0.0 and later use CHROMATA and do not bundle the Hermes runtime. Cutt
 
 ## Next concrete tasks
 
-**Edit JSON** on the shared canvas editors is on this branch and is not merged. Apply updates the local canvas and marks it dirty. The canvas Save still persists. Marketplace previews stay read-only. Full verification and CI for that head remain separate.
+**Edit JSON** on the shared canvas editors is on this branch and is not merged. Apply updates the local canvas and marks it dirty. The canvas Save still persists. Marketplace previews stay read-only. Paste stays in the popup, agentflow v2 handles follow the rendered ids, malformed nodes are refused, popup edits join the unsaved-changes guard, and Query Lab review records the revision after Apply selections. Full verification and CI for that head remain separate.
 
 PostgreSQL application storage includes the verified SQLite primary copy, ETL and vector stores, agent teams, settings and credentials, uploads, and current and historical flow versions. The [operator guide](../../docs/how-to/postgres-side-stores.md) covers fresh installs, existing PostgreSQL installs, SQLite migration, optional S3-compatible file storage, host-file dependencies and rollback. [PostgreSQL consolidation #516](https://github.com/cuttlely/cuttlely/issues/516)
 
