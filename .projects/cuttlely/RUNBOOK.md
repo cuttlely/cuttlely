@@ -117,7 +117,7 @@ nice -n 19 npx jest -w 3 src/utils/saveQueue.test.js src/hooks/useSaveQueue.test
 nice -n 19 npx eslint <changed-ui-files>
 ```
 
-Query Lab semantic-contract checks: `pnpm --filter @cuttlely/server test --runInBand src/services/query-lab src/routes/query-lab/contracts.route.test.ts src/database/migrations/AddQueryLabContracts.test.ts` and `pnpm --filter @cuttlely/ui test --runInBand src/views/canvas/queryLab`. Approval needs a live Query Lab catalog snapshot for the harness connection.
+Query Lab semantic-contract checks: `pnpm --filter @cuttlely/server test --runInBand src/services/query-lab src/routes/query-lab/contracts.route.test.ts src/database/migrations/AddQueryLabContracts.test.ts` and `pnpm --filter @cuttlely/ui test --runInBand src/views/canvas/queryLab`. Approval needs a live Query Lab catalog snapshot for the harness connection and the reviewed graph revision. A successful approval increments the Query Lab state revision.
 
 ```bash
 pnpm verify --quick           # local policy tests, lint, boundaries, docs, versions, media, secrets and blueprint checks

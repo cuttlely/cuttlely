@@ -165,6 +165,7 @@ const Canvas = () => {
     const store = useStore()
     const customization = useSelector((state) => state.customization)
     const canvas = useSelector((state) => state.canvas)
+    const currentUserId = useSelector((state) => state.auth?.user?.id || '')
     const canvasRef = useRef(canvas)
     canvasRef.current = canvas
     const [canvasDataStore, setCanvasDataStore] = useState(canvas)
@@ -1839,6 +1840,7 @@ const Canvas = () => {
                                                 initialFocusNodeId={queryLabFocusNodeId}
                                                 focusRequestId={queryLabFocusRequest}
                                                 visible={studioMode === 'queryLab'}
+                                                currentUserId={currentUserId}
                                                 onApplyGraphUpdate={({ nodes: nextNodes, edges: nextEdges }) => {
                                                     setNodes(nextNodes)
                                                     setEdges(nextEdges)

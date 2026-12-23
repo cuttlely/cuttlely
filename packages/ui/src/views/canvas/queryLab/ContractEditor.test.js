@@ -55,7 +55,7 @@ describe('Contract editor lifecycle', () => {
         container.remove()
     })
 
-    const render = async () => {
+    const render = async (visible = true) => {
         await act(async () => {
             root.render(
                 createElement(
@@ -66,7 +66,8 @@ describe('Contract editor lifecycle', () => {
                         chatflowUpdatedDate: '2026-12-23T00:00:00.000Z',
                         specialists: [{ id: 'sp_1' }],
                         connections: ['pg_1'],
-                        currentUserId: 'owner-1'
+                        currentUserId: 'owner-1',
+                        visible
                     })
                 )
             )
@@ -109,6 +110,29 @@ describe('Contract editor lifecycle', () => {
         await act(async () => {
             addTerm.click()
         })
+        const addMetric = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Add metric')
+        await act(async () => {
+            addMetric.click()
+        })
+        const addJoin = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Add join')
+        await act(async () => {
+            addJoin.click()
+        })
+        expect(byTestId(container, 'ql-contract-metric-expression-0')).toBeTruthy()
+        expect(container.textContent).toMatch(/Term label/)
+        expect(container.textContent).toMatch(/Metric label/)
+        expect(container.textContent).toMatch(/Null policy/)
+        expect(container.textContent).toMatch(/Join keys/)
+        expect(container.textContent).toMatch(/Refresh the Query Lab catalog before approval/)
+
+        const loadsBeforeHide = queryLabApi.getContract.mock.calls.length
+        await render(false)
+        expect(byTestId(container, 'ql-contract-editor')).toBeFalsy()
+        await render(true)
+        expect(queryLabApi.getContract.mock.calls.length).toBe(loadsBeforeHide)
+        expect(byTestId(container, 'ql-contract-metric-expression-0')).toBeTruthy()
+        expect(container.textContent).toMatch(/Join keys/)
+
         await act(async () => {
             byTestId(container, 'ql-contract-cancel').click()
         })

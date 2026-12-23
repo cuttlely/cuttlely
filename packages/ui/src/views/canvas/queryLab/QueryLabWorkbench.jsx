@@ -30,7 +30,8 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
         onApplyGraphUpdate,
         onSaveHarness,
         onConnectCredential,
-        onPendingSelectionEditsChange
+        onPendingSelectionEditsChange,
+        currentUserId = ''
     },
     ref
 ) {
@@ -305,6 +306,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                 chatflowUpdatedDate={chatflow?.updatedDate || ''}
                 specialists={ql.specialists}
                 connections={(ql.postgresNodes || []).map((node) => node.nodeId)}
+                currentUserId={currentUserId}
                 visible={visible}
             />
 
@@ -348,7 +350,8 @@ QueryLabWorkbench.propTypes = {
     onApplyGraphUpdate: PropTypes.func,
     onSaveHarness: PropTypes.func,
     onConnectCredential: PropTypes.func,
-    onPendingSelectionEditsChange: PropTypes.func
+    onPendingSelectionEditsChange: PropTypes.func,
+    currentUserId: PropTypes.string
 }
 
 QueryLabWorkbench.displayName = 'QueryLabWorkbench'

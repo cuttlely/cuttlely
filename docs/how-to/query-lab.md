@@ -51,7 +51,7 @@ Contracts stay off unless **Query Lab (Beta)** is enabled **and** you turn on **
 2. Edit the draft: terms, metrics (expression, filters, grain, unit, null policy) and joins (keys, types, cardinality). Every item needs an explicit specialist ID list. Wildcards and display names are not accepted.
 3. Select **Validate**, then **Save draft**. A saved draft is not live.
 4. **Propose** asks the configured Query Lab model for a draft. The proposal is labeled unapproved and never activates itself.
-5. Review the human-readable diff, owner, definitions, grain, keys and item access, then select **Approve**. Only a signed-in person with harness configuration access can approve. API keys, CLI automation and model output cannot approve.
+5. Refresh the Query Lab catalog, review the human-readable diff, owner, definitions, grain, keys and item access, then select **Approve**. Only a signed-in person with harness configuration access can approve. API keys, CLI automation and model output cannot approve. Approval checks the reviewed graph revision.
 6. Editing an approved contract creates a new draft. The previous approved revision stays active until a person approves the new draft. **Deactivate** clears the active pointer and keeps history.
 
 The owner maintains definitions and item access. Changing the owner requires a new reviewed revision. Catalog references that cannot be verified stay editable and must be resolved before approval. Approval does not grant database access and does not change specialist relation scopes.

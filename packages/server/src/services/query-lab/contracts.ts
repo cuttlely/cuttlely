@@ -536,12 +536,21 @@ export async function approveQueryLabContract(chatflowId: string, workspaceId: s
     if (typeof value.expectedContentIdentity !== 'string' || !/^[a-f0-9]{64}$/.test(value.expectedContentIdentity)) {
         throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The reviewed content identity is required.')
     }
+    if (!Number.isInteger(value.expectedStateRevision) || Number(value.expectedStateRevision) < 0) {
+        throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The Query Lab feature token is invalid.')
+    }
+    if (typeof value.expectedChatflowUpdatedDate !== 'string' || !value.expectedChatflowUpdatedDate) {
+        throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The Query Lab flow token is required.')
+    }
+    if (typeof value.expectedGraphRevision !== 'string' || !value.expectedGraphRevision) {
+        throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The reviewed graph revision is required.')
+    }
     return withChatflowLock(chatflowId, async (manager) => {
         const graph = await loadHarness(manager, chatflowId, workspaceId)
         if (iso(graph.flow.updatedDate) !== iso(String(value.expectedChatflowUpdatedDate || ''))) {
             throw new QueryLabError(409, 'QL_GRAPH_CHANGED', 'The harness changed after this editor snapshot. Refresh and try again.')
         }
-        if (typeof value.expectedGraphRevision === 'string' && value.expectedGraphRevision !== graph.graphRevision) {
+        if (value.expectedGraphRevision !== graph.graphRevision) {
             throw new QueryLabError(409, 'QL_GRAPH_CHANGED', 'The harness graph changed after this review. Refresh and try again.')
         }
         const stateRow = await loadState(manager, workspaceId, chatflowId)
@@ -588,6 +597,7 @@ export async function approveQueryLabContract(chatflowId: string, workspaceId: s
         const nextState = stateRow || stateRepo.create({ id: randomUUID(), workspaceId, chatflowId, revision: state.revision })
         nextState.activeContractId = contract.id
         nextState.activeRevision = nextRevision
+        nextState.revision = state.revision + 1
         await stateRepo.save(nextState)
         contract.draftProposed = false
         await manager.getRepository(QueryLabContract).save(contract)

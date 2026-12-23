@@ -560,6 +560,7 @@ export function validateContractReferences(
                 message: 'The connection alias does not match a harness binding.'
             })
         }
+        const visibleColumns = new Map<string, string[]>()
         metric.relations.forEach((relation, relationIndex) => {
             const columns = catalog?.columnsFor(metric.connectionAlias, relation) ?? null
             if (!columns) {
@@ -568,8 +569,37 @@ export function validateContractReferences(
                     code: 'unverified',
                     message: 'Catalog metadata cannot verify this relation yet.'
                 })
+                return
             }
+            visibleColumns.set(relation.name, columns)
         })
+        const checkGrainKey = (key: string, path: string) => {
+            if (!key || visibleColumns.size === 0) return
+            const separator = key.lastIndexOf('.')
+            const relationName = separator > 0 ? key.slice(0, separator).split('.').pop() || '' : ''
+            const column = separator > 0 ? key.slice(separator + 1) : key
+            if (relationName) {
+                const columns = visibleColumns.get(relationName)
+                if (columns && column && !columns.includes(column)) {
+                    issues.push({
+                        path,
+                        code: 'unknown_column',
+                        message: `Column ${column} is not visible on the catalog relation.`
+                    })
+                }
+                return
+            }
+            const matches = [...visibleColumns.values()].some((columns) => columns.includes(column))
+            if (!matches) {
+                issues.push({
+                    path,
+                    code: 'unknown_column',
+                    message: `Column ${column} is not visible on the catalog relation.`
+                })
+            }
+        }
+        metric.grain.entityKeys.forEach((key, keyIndex) => checkGrainKey(key, `metrics[${index}].grain.entityKeys[${keyIndex}]`))
+        metric.grain.dimensions.forEach((key, keyIndex) => checkGrainKey(key, `metrics[${index}].grain.dimensions[${keyIndex}]`))
     })
     document.joins.forEach((join, index) => {
         checkSpecialists(join.specialistIds, `joins[${index}].specialistIds`)
@@ -659,6 +689,9 @@ export function diffContracts(before: ContractDocumentV1 | null, after: Contract
         'definition',
         'ownerId',
         'specialistIds',
+        'dialect',
+        'connectionAlias',
+        'relations',
         'expression',
         'filters',
         'grain',
@@ -666,6 +699,6 @@ export function diffContracts(before: ContractDocumentV1 | null, after: Contract
         'nullPolicy',
         'allowedJoinIds'
     ])
-    compareItems('joins', ['specialistIds', 'keys', 'joinTypes', 'cardinality', 'left', 'right', 'ownerId'])
+    compareItems('joins', ['connectionAlias', 'specialistIds', 'keys', 'joinTypes', 'cardinality', 'left', 'right', 'ownerId'])
     return changes
 }

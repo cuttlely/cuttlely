@@ -145,6 +145,14 @@ afterEach(async () => {
 })
 
 const actor = { userId: ownerId, workspaceId, interactive: true }
+const graphRevision = () => `${updatedDate.toISOString()}:live`
+const approveBody = (saved: { contentIdentity: string }, revision: number, draftRevision = 1) => ({
+    expectedDraftRevision: draftRevision,
+    expectedContentIdentity: saved.contentIdentity,
+    expectedStateRevision: revision,
+    expectedChatflowUpdatedDate: updatedDate.toISOString(),
+    expectedGraphRevision: graphRevision()
+})
 
 describe('semantic contract storage', () => {
     it('keeps existing harnesses without an active contract and treats missing flags as off', async () => {
@@ -205,6 +213,10 @@ describe('semantic contract storage', () => {
         ).rejects.toMatchObject({ statusCode: 409, code: 'QL_CONTRACT_CHANGED' })
 
         await expect(
+            approveQueryLabContract(chatflowId, workspaceId, approveBody(saved, enabled.revision), { ...actor, interactive: false })
+        ).rejects.toMatchObject({ statusCode: 403, code: 'QL_FORBIDDEN' })
+
+        await expect(
             approveQueryLabContract(
                 chatflowId,
                 workspaceId,
@@ -214,22 +226,14 @@ describe('semantic contract storage', () => {
                     expectedStateRevision: enabled.revision,
                     expectedChatflowUpdatedDate: updatedDate.toISOString()
                 },
-                { ...actor, interactive: false }
+                actor
             )
-        ).rejects.toMatchObject({ statusCode: 403, code: 'QL_FORBIDDEN' })
+        ).rejects.toMatchObject({ statusCode: 400, code: 'QL_BAD_REQUEST' })
 
-        const approved = await approveQueryLabContract(
-            chatflowId,
-            workspaceId,
-            {
-                expectedDraftRevision: 1,
-                expectedContentIdentity: saved.contentIdentity,
-                expectedStateRevision: enabled.revision,
-                expectedChatflowUpdatedDate: updatedDate.toISOString()
-            },
-            actor
-        )
+        const approved = await approveQueryLabContract(chatflowId, workspaceId, approveBody(saved, enabled.revision), actor)
         expect(approved.revision).toBe(1)
+        const afterApprove = await getQueryLabFeatures(chatflowId, workspaceId)
+        expect(afterApprove.revision).toBe(enabled.revision + 1)
         const current = await getQueryLabContract(chatflowId, workspaceId)
         expect(current.activeRevision).toBe(1)
         expect(current.approval?.approverId).toBe(ownerId)
@@ -242,7 +246,7 @@ describe('semantic contract storage', () => {
             {
                 content: edited,
                 expectedContractRevision: 1,
-                expectedStateRevision: enabled.revision,
+                expectedStateRevision: afterApprove.revision,
                 expectedChatflowUpdatedDate: updatedDate.toISOString()
             },
             actor
@@ -312,17 +316,12 @@ describe('semantic contract storage', () => {
             },
             actor
         )
-        await approveQueryLabContract(
-            chatflowId,
-            workspaceId,
-            {
-                expectedDraftRevision: 1,
-                expectedContentIdentity: saved.contentIdentity,
-                expectedStateRevision: enabled.revision,
-                expectedChatflowUpdatedDate: updatedDate.toISOString()
-            },
-            actor
-        )
+        await approveQueryLabContract(chatflowId, workspaceId, approveBody(saved, enabled.revision), actor)
+        const afterApprove = await getQueryLabFeatures(chatflowId, workspaceId)
+        expect(afterApprove.revision).toBe(enabled.revision + 1)
+        await expect(
+            deactivateQueryLabContract(chatflowId, workspaceId, { expectedStateRevision: enabled.revision }, actor)
+        ).rejects.toMatchObject({ statusCode: 409, code: 'QL_CONTRACT_CHANGED' })
         const copyId = randomUUID()
         await db.getRepository(ChatFlow).insert({
             id: copyId,
@@ -338,7 +337,7 @@ describe('semantic contract storage', () => {
         expect(Boolean(copyState.contractEnabled)).toBe(false)
         expect(copyState.activeContractId).toBeNull()
         expect(await db.getRepository(QueryLabContractRevision).countBy({ chatflowId: copyId })).toBe(0)
-        await deactivateQueryLabContract(chatflowId, workspaceId, { expectedStateRevision: enabled.revision }, actor)
+        await deactivateQueryLabContract(chatflowId, workspaceId, { expectedStateRevision: afterApprove.revision }, actor)
         const after = await getQueryLabContract(chatflowId, workspaceId)
         expect(after.activeRevision).toBeNull()
     })
@@ -370,36 +369,55 @@ describe('semantic contract storage', () => {
             },
             actor
         )
-        await expect(
-            approveQueryLabContract(
-                chatflowId,
-                workspaceId,
-                {
-                    expectedDraftRevision: 1,
-                    expectedContentIdentity: saved.contentIdentity,
-                    expectedStateRevision: enabled.revision,
-                    expectedChatflowUpdatedDate: updatedDate.toISOString()
-                },
-                actor
-            )
-        ).rejects.toMatchObject({ statusCode: 422, code: 'QL_CONTRACT_INVALID' })
+        await expect(approveQueryLabContract(chatflowId, workspaceId, approveBody(saved, enabled.revision), actor)).rejects.toMatchObject({
+            statusCode: 422,
+            code: 'QL_CONTRACT_INVALID'
+        })
         seedQueryLabCatalogSnapshotForTest({
             workspaceId,
             credentialId: 'cred-pg',
             relations: [{ schema: 'zz_test', relation: 'orders', columns: ['id', 'amount', 'refund_amount', 'status'] }]
         })
-        const approved = await approveQueryLabContract(
+        const approved = await approveQueryLabContract(chatflowId, workspaceId, approveBody(saved, enabled.revision), actor)
+        expect(approved.revision).toBe(1)
+        resetQueryLabCatalogForTests()
+    })
+
+    it('refuses approval when the reviewed graph revision is stale', async () => {
+        await seed(true)
+        const enabled = await updateQueryLabFeatures(
             chatflowId,
             workspaceId,
             {
-                expectedDraftRevision: 1,
-                expectedContentIdentity: saved.contentIdentity,
+                expectedStateRevision: 0,
+                contractEnabled: true,
+                advisoryChecksEnabled: false,
+                expectedResultsEnabled: false,
+                lineageEnabled: false
+            },
+            actor
+        )
+        const saved = await saveQueryLabContractDraft(
+            chatflowId,
+            workspaceId,
+            {
+                content: document(),
+                expectedContractRevision: 0,
                 expectedStateRevision: enabled.revision,
                 expectedChatflowUpdatedDate: updatedDate.toISOString()
             },
             actor
         )
-        expect(approved.revision).toBe(1)
-        resetQueryLabCatalogForTests()
+        await expect(
+            approveQueryLabContract(
+                chatflowId,
+                workspaceId,
+                { ...approveBody(saved, enabled.revision), expectedGraphRevision: 'stale:live' },
+                actor
+            )
+        ).rejects.toMatchObject({ statusCode: 409, code: 'QL_GRAPH_CHANGED' })
+        const flow = await db.getRepository(ChatFlow).findOneByOrFail({ id: chatflowId })
+        expect(flow.flowData).toContain('analystRules')
+        expect(await db.getRepository(QueryLabContractRevision).count()).toBe(0)
     })
 })

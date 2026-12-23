@@ -2,6 +2,7 @@ import {
     CONTRACT_LIMITS,
     contentIdentity,
     parseContractDocument,
+    diffContracts,
     validateContractReferences,
     validateSqlFragments
 } from './contractValidation'
@@ -103,9 +104,30 @@ describe('semantic contract schema', () => {
         const verified = validateContractReferences(
             document,
             { specialistIds: new Set(['sp_1']), connectionAliases: new Set(['pg_1']), ownerIds: new Set([ownerId]) },
-            { columnsFor: () => ['id', 'customer_id', 'amount'] }
+            { columnsFor: () => ['id', 'customer_id', 'amount', 'order_day'] }
         )
         expect(verified.issues).toEqual([])
         expect(verified.unresolved).toEqual([])
+        const missingGrain = parseContractDocument(sample()).document
+        missingGrain.metrics[0].grain.entityKeys = ['orders.missing']
+        const unknown = validateContractReferences(
+            missingGrain,
+            { specialistIds: new Set(['sp_1']), connectionAliases: new Set(['pg_1']), ownerIds: new Set([ownerId]) },
+            { columnsFor: () => ['id', 'customer_id', 'amount', 'order_day'] }
+        )
+        expect(unknown.issues.some((issue) => issue.code === 'unknown_column')).toBe(true)
+    })
+
+    it('includes source-binding changes in the review diff', () => {
+        const before = parseContractDocument(sample()).document
+        const after = parseContractDocument(sample()).document
+        after.metrics[0].connectionAlias = 'pg_2'
+        after.metrics[0].relations = [{ catalog: null, schema: 'zz_test', name: 'refunds' }]
+        after.metrics[0].dialect = 'postgres'
+        after.joins[0].connectionAlias = 'pg_2'
+        const changes = diffContracts(before, after)
+        expect(changes.some((change) => change.kind === 'metrics' && change.field === 'connectionAlias')).toBe(true)
+        expect(changes.some((change) => change.kind === 'metrics' && change.field === 'relations')).toBe(true)
+        expect(changes.some((change) => change.kind === 'joins' && change.field === 'connectionAlias')).toBe(true)
     })
 })

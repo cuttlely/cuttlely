@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
     Alert,
     Box,
@@ -22,6 +22,30 @@ import queryLabApi, { normalizeQueryLabError } from '@/api/queryLab'
 import ContractReviewDialog from './ContractReviewDialog'
 import { EMPTY_CONTRACT, cloneContract, contractsEqual, emptyJoin, emptyMetric, emptyTerm, splitIds } from './contractModel'
 
+function flowToken(value) {
+    if (!value) return ''
+    const date = new Date(value)
+    return Number.isNaN(date.getTime()) ? String(value) : date.toISOString()
+}
+
+function splitLines(value) {
+    return String(value || '')
+        .split('\n')
+        .map((item) => item.trim())
+        .filter(Boolean)
+}
+
+function splitPairs(value) {
+    return splitIds(value).map((item) => {
+        const [left, right] = item.split(':')
+        return { left: (left || '').trim(), right: (right || '').trim() }
+    })
+}
+
+function joinPairs(keys) {
+    return (keys || []).map((pair) => `${pair.left || ''}:${pair.right || ''}`).join(', ')
+}
+
 export default function ContractEditor({
     chatflowId,
     chatflowUpdatedDate,
@@ -42,9 +66,13 @@ export default function ContractEditor({
     const [closeOpen, setCloseOpen] = useState(false)
     const [prompt, setPrompt] = useState('')
     const dirty = !contractsEqual(draft, savedDraft)
+    const dirtyRef = useRef(false)
+    const loadedIdRef = useRef('')
+    dirtyRef.current = dirty
+    const updatedDate = flowToken(chatflowUpdatedDate)
 
     const load = useCallback(async () => {
-        if (!chatflowId || !visible) return
+        if (!chatflowId) return
         setError(null)
         try {
             const featureRes = await queryLabApi.getFeatures(chatflowId)
@@ -61,11 +89,14 @@ export default function ContractEditor({
         } catch (err) {
             setError(normalizeQueryLabError(err))
         }
-    }, [chatflowId, currentUserId, visible])
+    }, [chatflowId, currentUserId])
 
     useEffect(() => {
+        if (!visible || !chatflowId) return
+        if (loadedIdRef.current === chatflowId && dirtyRef.current) return
+        loadedIdRef.current = chatflowId
         load()
-    }, [load])
+    }, [chatflowId, load, visible])
 
     const specialistHint = specialists[0]?.nodeId || specialists[0]?.id || specialists[0] || ''
     const connectionHint = connections[0] || ''
@@ -91,7 +122,7 @@ export default function ContractEditor({
                 content: draft,
                 expectedContractRevision: contract?.draftRevision || 0,
                 expectedStateRevision: features?.revision || 0,
-                expectedChatflowUpdatedDate: chatflowUpdatedDate
+                expectedChatflowUpdatedDate: updatedDate
             })
             setNotice('Draft saved. Approval is still required.')
             await load()
@@ -124,7 +155,7 @@ export default function ContractEditor({
                 prompt,
                 expectedContractRevision: contract?.draftRevision || 0,
                 expectedStateRevision: features?.revision || 0,
-                expectedChatflowUpdatedDate: chatflowUpdatedDate
+                expectedChatflowUpdatedDate: updatedDate
             })
             setNotice('Proposal saved as an unapproved draft.')
             await load()
@@ -136,7 +167,7 @@ export default function ContractEditor({
                 expectedDraftRevision: contract?.draftRevision,
                 expectedContentIdentity: contract?.draftContentIdentity,
                 expectedStateRevision: features?.revision || 0,
-                expectedChatflowUpdatedDate: chatflowUpdatedDate,
+                expectedChatflowUpdatedDate: updatedDate,
                 expectedGraphRevision: contract?.graphRevision
             })
             setReviewOpen(false)
@@ -157,6 +188,7 @@ export default function ContractEditor({
 
     const approvedView = contract?.approved
     const shown = view === 'approved' ? approvedView || EMPTY_CONTRACT() : draft
+    const editable = view === 'draft' && !busy
 
     const diffLines = useMemo(() => contract?.diff || [], [contract])
 
@@ -212,7 +244,7 @@ export default function ContractEditor({
                             size='small'
                             value={shown.ownerId || ''}
                             onChange={(event) => updateDraft({ ownerId: event.target.value })}
-                            disabled={view !== 'draft' || busy}
+                            disabled={!editable}
                         />
                         {(shown.terms || []).map((term, index) => (
                             <Stack key={`term-${index}`} spacing={1}>
@@ -221,7 +253,7 @@ export default function ContractEditor({
                                     label='Term ID'
                                     size='small'
                                     value={term.id}
-                                    disabled={view !== 'draft' || busy}
+                                    disabled={!editable}
                                     onChange={(event) => {
                                         const terms = cloneContract(draft).terms
                                         terms[index].id = event.target.value
@@ -229,10 +261,21 @@ export default function ContractEditor({
                                     }}
                                 />
                                 <TextField
+                                    label='Term label'
+                                    size='small'
+                                    value={term.label}
+                                    disabled={!editable}
+                                    onChange={(event) => {
+                                        const terms = cloneContract(draft).terms
+                                        terms[index].label = event.target.value
+                                        updateDraft({ terms })
+                                    }}
+                                />
+                                <TextField
                                     label='Definition'
                                     size='small'
                                     value={term.definition}
-                                    disabled={view !== 'draft' || busy}
+                                    disabled={!editable}
                                     onChange={(event) => {
                                         const terms = cloneContract(draft).terms
                                         terms[index].definition = event.target.value
@@ -243,10 +286,21 @@ export default function ContractEditor({
                                     label='Specialist IDs'
                                     size='small'
                                     value={(term.specialistIds || []).join(', ')}
-                                    disabled={view !== 'draft' || busy}
+                                    disabled={!editable}
                                     onChange={(event) => {
                                         const terms = cloneContract(draft).terms
                                         terms[index].specialistIds = splitIds(event.target.value)
+                                        updateDraft({ terms })
+                                    }}
+                                />
+                                <TextField
+                                    label='Metric IDs'
+                                    size='small'
+                                    value={(term.metricIds || []).join(', ')}
+                                    disabled={!editable}
+                                    onChange={(event) => {
+                                        const terms = cloneContract(draft).terms
+                                        terms[index].metricIds = splitIds(event.target.value)
                                         updateDraft({ terms })
                                     }}
                                 />
@@ -259,7 +313,8 @@ export default function ContractEditor({
                                     label='Metric ID'
                                     size='small'
                                     value={metric.id}
-                                    disabled={view !== 'draft' || busy}
+                                    disabled={!editable}
+                                    inputProps={{ 'data-testid': `ql-contract-metric-id-${index}` }}
                                     onChange={(event) => {
                                         const metrics = cloneContract(draft).metrics
                                         metrics[index].id = event.target.value
@@ -267,10 +322,105 @@ export default function ContractEditor({
                                     }}
                                 />
                                 <TextField
+                                    label='Metric label'
+                                    size='small'
+                                    value={metric.label}
+                                    disabled={!editable}
+                                    onChange={(event) => {
+                                        const metrics = cloneContract(draft).metrics
+                                        metrics[index].label = event.target.value
+                                        updateDraft({ metrics })
+                                    }}
+                                />
+                                <TextField
+                                    label='Metric definition'
+                                    size='small'
+                                    value={metric.definition}
+                                    disabled={!editable}
+                                    onChange={(event) => {
+                                        const metrics = cloneContract(draft).metrics
+                                        metrics[index].definition = event.target.value
+                                        updateDraft({ metrics })
+                                    }}
+                                />
+                                <TextField
+                                    label='Specialist IDs'
+                                    size='small'
+                                    value={(metric.specialistIds || []).join(', ')}
+                                    disabled={!editable}
+                                    onChange={(event) => {
+                                        const metrics = cloneContract(draft).metrics
+                                        metrics[index].specialistIds = splitIds(event.target.value)
+                                        updateDraft({ metrics })
+                                    }}
+                                />
+                                <TextField label='Dialect' size='small' value={metric.dialect || 'postgres'} disabled />
+                                <TextField
+                                    label='Connection alias'
+                                    size='small'
+                                    value={metric.connectionAlias || ''}
+                                    disabled={!editable}
+                                    onChange={(event) => {
+                                        const metrics = cloneContract(draft).metrics
+                                        metrics[index].connectionAlias = event.target.value
+                                        updateDraft({ metrics })
+                                    }}
+                                />
+                                {(metric.relations?.length ? metric.relations : [{ catalog: null, schema: '', name: '' }]).map(
+                                    (relation, relationIndex) => (
+                                        <Stack key={`metric-${index}-relation-${relationIndex}`} spacing={1}>
+                                            <TextField
+                                                label='Relation schema'
+                                                size='small'
+                                                value={relation.schema || ''}
+                                                disabled={!editable}
+                                                onChange={(event) => {
+                                                    const metrics = cloneContract(draft).metrics
+                                                    const relations = [...(metrics[index].relations || [])]
+                                                    const current = relations[relationIndex] || { catalog: null, schema: '', name: '' }
+                                                    relations[relationIndex] = { ...current, schema: event.target.value }
+                                                    metrics[index].relations = relations
+                                                    updateDraft({ metrics })
+                                                }}
+                                            />
+                                            <TextField
+                                                label='Relation name'
+                                                size='small'
+                                                value={relation.name || ''}
+                                                disabled={!editable}
+                                                onChange={(event) => {
+                                                    const metrics = cloneContract(draft).metrics
+                                                    const relations = [...(metrics[index].relations || [])]
+                                                    const current = relations[relationIndex] || { catalog: null, schema: '', name: '' }
+                                                    relations[relationIndex] = { ...current, name: event.target.value }
+                                                    metrics[index].relations = relations
+                                                    updateDraft({ metrics })
+                                                }}
+                                            />
+                                        </Stack>
+                                    )
+                                )}
+                                {editable && (
+                                    <Button
+                                        size='small'
+                                        onClick={() => {
+                                            const metrics = cloneContract(draft).metrics
+                                            metrics[index].relations = [
+                                                ...(metrics[index].relations || []),
+                                                { catalog: null, schema: 'public', name: '' }
+                                            ]
+                                            updateDraft({ metrics })
+                                        }}
+                                    >
+                                        Add relation
+                                    </Button>
+                                )}
+                                <TextField
                                     label='Expression'
                                     size='small'
                                     value={metric.expression}
-                                    disabled={view !== 'draft' || busy}
+                                    disabled={!editable}
+                                    inputProps={{ 'data-testid': `ql-contract-metric-expression-${index}` }}
                                     onChange={(event) => {
                                         const metrics = cloneContract(draft).metrics
                                         metrics[index].expression = event.target.value
@@ -278,13 +428,82 @@ export default function ContractEditor({
                                     }}
                                 />
                                 <TextField
+                                    label='Filters'
+                                    size='small'
+                                    multiline
+                                    minRows={2}
+                                    helperText='One read-only filter per line. Leave empty for no filter.'
+                                    value={(metric.filters || []).join('\n')}
+                                    disabled={!editable}
+                                    onChange={(event) => {
+                                        const metrics = cloneContract(draft).metrics
+                                        metrics[index].filters = splitLines(event.target.value)
+                                        updateDraft({ metrics })
+                                    }}
+                                />
+                                <TextField
                                     label='Grain entity keys'
                                     size='small'
                                     value={(metric.grain?.entityKeys || []).join(', ')}
-                                    disabled={view !== 'draft' || busy}
+                                    disabled={!editable}
                                     onChange={(event) => {
                                         const metrics = cloneContract(draft).metrics
                                         metrics[index].grain = { ...(metrics[index].grain || {}), entityKeys: splitIds(event.target.value) }
+                                        updateDraft({ metrics })
+                                    }}
+                                />
+                                <TextField
+                                    label='Grain dimensions'
+                                    size='small'
+                                    value={(metric.grain?.dimensions || []).join(', ')}
+                                    disabled={!editable}
+                                    onChange={(event) => {
+                                        const metrics = cloneContract(draft).metrics
+                                        metrics[index].grain = { ...(metrics[index].grain || {}), dimensions: splitIds(event.target.value) }
+                                        updateDraft({ metrics })
+                                    }}
+                                />
+                                <TextField
+                                    label='Time zone'
+                                    size='small'
+                                    value={metric.grain?.timeZone || ''}
+                                    disabled={!editable}
+                                    onChange={(event) => {
+                                        const metrics = cloneContract(draft).metrics
+                                        metrics[index].grain = { ...(metrics[index].grain || {}), timeZone: event.target.value }
+                                        updateDraft({ metrics })
+                                    }}
+                                />
+                                <TextField
+                                    label='Unit'
+                                    size='small'
+                                    value={metric.unit || ''}
+                                    disabled={!editable}
+                                    onChange={(event) => {
+                                        const metrics = cloneContract(draft).metrics
+                                        metrics[index].unit = event.target.value
+                                        updateDraft({ metrics })
+                                    }}
+                                />
+                                <TextField
+                                    label='Null policy'
+                                    size='small'
+                                    value={metric.nullPolicy || ''}
+                                    disabled={!editable}
+                                    onChange={(event) => {
+                                        const metrics = cloneContract(draft).metrics
+                                        metrics[index].nullPolicy = event.target.value
+                                        updateDraft({ metrics })
+                                    }}
+                                />
+                                <TextField
+                                    label='Allowed join IDs'
+                                    size='small'
+                                    value={(metric.allowedJoinIds || []).join(', ')}
+                                    disabled={!editable}
+                                    onChange={(event) => {
+                                        const metrics = cloneContract(draft).metrics
+                                        metrics[index].allowedJoinIds = splitIds(event.target.value)
                                         updateDraft({ metrics })
                                     }}
                                 />
@@ -297,10 +516,100 @@ export default function ContractEditor({
                                     label='Join ID'
                                     size='small'
                                     value={join.id}
-                                    disabled={view !== 'draft' || busy}
+                                    disabled={!editable}
                                     onChange={(event) => {
                                         const joins = cloneContract(draft).joins
                                         joins[index].id = event.target.value
+                                        updateDraft({ joins })
+                                    }}
+                                />
+                                <TextField
+                                    label='Connection alias'
+                                    size='small'
+                                    value={join.connectionAlias || ''}
+                                    disabled={!editable}
+                                    onChange={(event) => {
+                                        const joins = cloneContract(draft).joins
+                                        joins[index].connectionAlias = event.target.value
+                                        updateDraft({ joins })
+                                    }}
+                                />
+                                <TextField
+                                    label='Left schema'
+                                    size='small'
+                                    value={join.left?.schema || ''}
+                                    disabled={!editable}
+                                    onChange={(event) => {
+                                        const joins = cloneContract(draft).joins
+                                        joins[index].left = {
+                                            ...(joins[index].left || { catalog: null, name: '' }),
+                                            schema: event.target.value
+                                        }
+                                        updateDraft({ joins })
+                                    }}
+                                />
+                                <TextField
+                                    label='Left relation'
+                                    size='small'
+                                    value={join.left?.name || ''}
+                                    disabled={!editable}
+                                    onChange={(event) => {
+                                        const joins = cloneContract(draft).joins
+                                        joins[index].left = {
+                                            ...(joins[index].left || { catalog: null, schema: '' }),
+                                            name: event.target.value
+                                        }
+                                        updateDraft({ joins })
+                                    }}
+                                />
+                                <TextField
+                                    label='Right schema'
+                                    size='small'
+                                    value={join.right?.schema || ''}
+                                    disabled={!editable}
+                                    onChange={(event) => {
+                                        const joins = cloneContract(draft).joins
+                                        joins[index].right = {
+                                            ...(joins[index].right || { catalog: null, name: '' }),
+                                            schema: event.target.value
+                                        }
+                                        updateDraft({ joins })
+                                    }}
+                                />
+                                <TextField
+                                    label='Right relation'
+                                    size='small'
+                                    value={join.right?.name || ''}
+                                    disabled={!editable}
+                                    onChange={(event) => {
+                                        const joins = cloneContract(draft).joins
+                                        joins[index].right = {
+                                            ...(joins[index].right || { catalog: null, schema: '' }),
+                                            name: event.target.value
+                                        }
+                                        updateDraft({ joins })
+                                    }}
+                                />
+                                <TextField
+                                    label='Join keys'
+                                    size='small'
+                                    helperText='Comma-separated left:right column pairs.'
+                                    value={joinPairs(join.keys)}
+                                    disabled={!editable}
+                                    onChange={(event) => {
+                                        const joins = cloneContract(draft).joins
+                                        joins[index].keys = splitPairs(event.target.value)
+                                        updateDraft({ joins })
+                                    }}
+                                />
+                                <TextField
+                                    label='Join types'
+                                    size='small'
+                                    value={(join.joinTypes || []).join(', ')}
+                                    disabled={!editable}
+                                    onChange={(event) => {
+                                        const joins = cloneContract(draft).joins
+                                        joins[index].joinTypes = splitIds(event.target.value)
                                         updateDraft({ joins })
                                     }}
                                 />
@@ -309,7 +618,7 @@ export default function ContractEditor({
                                     label='Cardinality'
                                     size='small'
                                     value={join.cardinality}
-                                    disabled={view !== 'draft' || busy}
+                                    disabled={!editable}
                                     onChange={(event) => {
                                         const joins = cloneContract(draft).joins
                                         joins[index].cardinality = event.target.value
@@ -322,6 +631,17 @@ export default function ContractEditor({
                                         </MenuItem>
                                     ))}
                                 </TextField>
+                                <TextField
+                                    label='Specialist IDs'
+                                    size='small'
+                                    value={(join.specialistIds || []).join(', ')}
+                                    disabled={!editable}
+                                    onChange={(event) => {
+                                        const joins = cloneContract(draft).joins
+                                        joins[index].specialistIds = splitIds(event.target.value)
+                                        updateDraft({ joins })
+                                    }}
+                                />
                             </Stack>
                         ))}
                         {view === 'draft' && (
@@ -371,6 +691,9 @@ export default function ContractEditor({
                                 ))
                             )}
                         </Box>
+                        <Typography variant='body2' color='text.secondary'>
+                            Refresh the Query Lab catalog before approval so relation columns can be verified.
+                        </Typography>
                         <TextField
                             label='Proposal prompt'
                             size='small'
@@ -453,7 +776,7 @@ export default function ContractEditor({
 
 ContractEditor.propTypes = {
     chatflowId: PropTypes.string,
-    chatflowUpdatedDate: PropTypes.string,
+    chatflowUpdatedDate: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]),
     specialists: PropTypes.array,
     connections: PropTypes.array,
     currentUserId: PropTypes.string,
