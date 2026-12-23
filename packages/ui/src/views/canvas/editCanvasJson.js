@@ -92,7 +92,7 @@ function collectTargetHandleIds(node, kind) {
     return ids
 }
 
-function validateObjectList(node, path, value, errors, recurse, required) {
+function validateObjectList(node, path, value, errors, recurse, required, requireInputShape) {
     if (value == null) {
         if (required) errors.push(`Node ${node.id || path} ${path} must be an array.`)
         return
@@ -107,22 +107,37 @@ function validateObjectList(node, path, value, errors, recurse, required) {
             errors.push(`Node ${node.id || path} ${itemPath} must be an object.`)
             return
         }
-        if (recurse) validateParamNestedLists(node, itemPath, item, errors)
+        if (requireInputShape) validateInputShape(node, itemPath, item, errors)
+        if (recurse) validateParamNestedLists(node, itemPath, item, errors, requireInputShape)
     })
 }
 
-function validateParamNestedLists(node, path, item, errors) {
-    // NodeOutputHandler reads option.hidden. Dropdown and pickers read option.name or option.label.
-    const type = item?.type
-    validateObjectList(node, `${path}.options`, item.options, errors, false, type === 'options' || type === 'multiOptions')
-    validateObjectList(node, `${path}.tabs`, item.tabs, errors, true, type === 'tabs')
-    validateObjectList(node, `${path}.array`, item.array, errors, true, type === 'array')
-    validateObjectList(node, `${path}.datagrid`, item.datagrid, errors, false, type === 'datagrid')
+function validateInputShape(node, path, item, errors) {
+    // NodeInputHandler calls inputParam.type.includes and indexes data.inputs by inputParam.name.
+    if (typeof item.type !== 'string' || !item.type.trim()) {
+        errors.push(`Node ${node.id || path} ${path} needs a string type.`)
+    }
+    if (typeof item.name !== 'string' || !item.name.trim()) {
+        errors.push(`Node ${node.id || path} ${path} needs a string name.`)
+    }
 }
 
-function validateAnchorList(node, field, errors) {
+function validateParamNestedLists(node, path, item, errors, requireInputShape) {
+    // NodeOutputHandler reads option.hidden. Dropdown and pickers read option.name or option.label.
+    const type = item?.type
+    validateObjectList(node, `${path}.options`, item.options, errors, false, type === 'options' || type === 'multiOptions', false)
+    validateObjectList(node, `${path}.tabs`, item.tabs, errors, true, type === 'tabs', requireInputShape)
+    validateObjectList(node, `${path}.array`, item.array, errors, true, type === 'array', requireInputShape)
+    // Datagrid columns are table fields. Bundled cards omit type and name on some of those columns.
+    validateObjectList(node, `${path}.datagrid`, item.datagrid, errors, false, type === 'datagrid', false)
+}
+
+function validateAnchorList(node, field, errors, required, requireInputShape) {
     const list = node?.data?.[field]
-    if (list == null) return
+    if (list == null) {
+        if (required) errors.push(`Node ${node.id || field} ${field} must be an array.`)
+        return
+    }
     if (!Array.isArray(list)) {
         errors.push(`Node ${node.id || field} ${field} must be an array.`)
         return
@@ -133,8 +148,74 @@ function validateAnchorList(node, field, errors) {
             errors.push(`Node ${node.id || field} ${itemPath} must be an object.`)
             return
         }
-        validateParamNestedLists(node, itemPath, item, errors)
+        if (requireInputShape) validateInputShape(node, itemPath, item, errors)
+        validateParamNestedLists(node, itemPath, item, errors, requireInputShape)
     })
+}
+
+function validateNodeRenderFields(node, index, kind, errors) {
+    const label = node.id || index
+    if (typeof node.type !== 'string' || !allowedNodeTypes(kind).has(node.type)) {
+        errors.push(`Node ${label} needs a type this canvas uses.`)
+    }
+    if (node.parentNode != null && (typeof node.parentNode !== 'string' || !node.parentNode.trim())) {
+        errors.push(`Node ${label} parentNode must be a node id.`)
+    }
+    if (node.extent != null && node.extent !== 'parent') {
+        errors.push(`Node ${label} extent must be parent.`)
+    }
+    if (node.width != null && !finiteNumber(node.width)) {
+        errors.push(`Node ${label} width must be a finite number.`)
+    }
+    if (node.height != null && !finiteNumber(node.height)) {
+        errors.push(`Node ${label} height must be a finite number.`)
+    }
+    if (node.style != null && !isPlainObject(node.style)) {
+        errors.push(`Node ${label} style must be an object.`)
+    }
+    if (!isPlainObject(node.data)) return
+
+    if (typeof node.data.id !== 'string' || !node.data.id.trim()) {
+        errors.push(`Node ${label} needs data.id.`)
+    } else if (typeof node.id === 'string' && node.id.trim() && node.data.id !== node.id) {
+        errors.push(`Node ${label} data.id must match the node id.`)
+    }
+    if (node.data.label != null && typeof node.data.label !== 'string') {
+        errors.push(`Node ${label} data.label must be a string.`)
+    }
+    // NodeInputHandler, sticky notes and agentflow settings index data.inputs[name].
+    if (!isPlainObject(node.data.inputs)) {
+        errors.push(`Node ${label} needs a data.inputs object.`)
+    }
+    if (node.data.outputs !== undefined && !isPlainObject(node.data.outputs)) {
+        errors.push(`Node ${label} data.outputs must be an object.`)
+    }
+    if (node.data.baseClasses !== undefined && !Array.isArray(node.data.baseClasses)) {
+        errors.push(`Node ${label} data.baseClasses must be an array.`)
+    }
+    if (node.data.credential != null && typeof node.data.credential !== 'string') {
+        errors.push(`Node ${label} data.credential must be a string.`)
+    }
+
+    const sticky = isStickyNode(node)
+    const requireLists = kind === 'agentflow' || sticky
+    validateAnchorList(node, 'inputParams', errors, requireLists, true)
+    validateAnchorList(node, 'inputAnchors', errors, requireLists && !sticky, !sticky)
+    validateAnchorList(node, 'outputAnchors', errors, requireLists && !sticky, false)
+
+    if (sticky) {
+        const first = Array.isArray(node.data.inputParams) ? node.data.inputParams[0] : null
+        if (!isPlainObject(first) || typeof first.name !== 'string' || !first.name.trim()) {
+            errors.push(`Node ${label} sticky note needs an inputParams entry.`)
+        }
+    }
+
+    const needsOutputs =
+        Array.isArray(node.data.outputAnchors) &&
+        node.data.outputAnchors.some((anchor) => isPlainObject(anchor) && anchor.type === 'options')
+    if (needsOutputs && !isPlainObject(node.data.outputs)) {
+        errors.push(`Node ${label} needs a data.outputs object.`)
+    }
 }
 
 export function pasteEventTargetsEditJsonDialog(event) {
@@ -175,7 +256,6 @@ export function parseAndValidateEditedCanvas(text, { kind } = {}) {
 
     const nodeIds = new Set()
     const nodesById = new Map()
-    const nodeTypes = allowedNodeTypes(kind)
 
     parsed.nodes.forEach((node, index) => {
         if (!isPlainObject(node)) {
@@ -194,11 +274,8 @@ export function parseAndValidateEditedCanvas(text, { kind } = {}) {
             errors.push(`Node ${node.id || index} needs a data object.`)
         } else if (!isStickyNode(node) && (typeof node.data.name !== 'string' || !node.data.name.trim())) {
             errors.push(`Node ${node.id || index} needs data.name.`)
-        } else {
-            validateAnchorList(node, 'inputParams', errors)
-            validateAnchorList(node, 'inputAnchors', errors)
-            validateAnchorList(node, 'outputAnchors', errors)
         }
+        validateNodeRenderFields(node, index, kind, errors)
         if (!isPlainObject(node.position) || !finiteNumber(node.position.x) || !finiteNumber(node.position.y)) {
             errors.push(`Node ${node.id || index} needs a finite position.`)
         }
@@ -207,8 +284,12 @@ export function parseAndValidateEditedCanvas(text, { kind } = {}) {
                 errors.push(`Node ${node.id || index} needs a finite positionAbsolute.`)
             }
         }
-        if (node.type != null && (typeof node.type !== 'string' || !nodeTypes.has(node.type))) {
-            errors.push(`Node ${node.id || index} has type ${node.type}, which this canvas does not use.`)
+    })
+
+    parsed.nodes.forEach((node, index) => {
+        if (!isPlainObject(node) || node.parentNode == null) return
+        if (typeof node.parentNode === 'string' && node.parentNode.trim() && !nodeIds.has(node.parentNode)) {
+            errors.push(`Node ${node.id || index} parentNode ${node.parentNode} is not a node on this canvas.`)
         }
     })
 
@@ -218,9 +299,12 @@ export function parseAndValidateEditedCanvas(text, { kind } = {}) {
             errors.push(`edges[${index}] must be an object.`)
             return
         }
-        if (typeof edge.id === 'string' && edge.id.trim()) {
-            if (edgeIds.has(edge.id)) errors.push(`Duplicate edge id ${edge.id}.`)
-            else edgeIds.add(edge.id)
+        if (typeof edge.id !== 'string' || !edge.id.trim()) {
+            errors.push(`edges[${index}] needs a string id.`)
+        } else if (edgeIds.has(edge.id)) {
+            errors.push(`Duplicate edge id ${edge.id}.`)
+        } else {
+            edgeIds.add(edge.id)
         }
         if (typeof edge.source !== 'string' || !edge.source.trim()) {
             errors.push(`edges[${index}] needs a source node id.`)
@@ -231,6 +315,21 @@ export function parseAndValidateEditedCanvas(text, { kind } = {}) {
             errors.push(`edges[${index}] needs a target node id.`)
         } else if (!nodeIds.has(edge.target)) {
             errors.push(`Edge ${edge.id || index} target ${edge.target} is not a node on this canvas.`)
+        }
+        if (edge.sourceHandle != null && typeof edge.sourceHandle !== 'string') {
+            errors.push(`Edge ${edge.id || index} sourceHandle must be a string.`)
+        }
+        if (edge.targetHandle != null && typeof edge.targetHandle !== 'string') {
+            errors.push(`Edge ${edge.id || index} targetHandle must be a string.`)
+        }
+        if (edge.type != null && typeof edge.type !== 'string') {
+            errors.push(`Edge ${edge.id || index} type must be a string.`)
+        }
+        if (edge.data !== undefined && !isPlainObject(edge.data)) {
+            errors.push(`Edge ${edge.id || index} data must be an object.`)
+        }
+        if (edge.style !== undefined && !isPlainObject(edge.style)) {
+            errors.push(`Edge ${edge.id || index} style must be an object.`)
         }
         const sourceNode = nodesById.get(edge.source)
         const targetNode = nodesById.get(edge.target)

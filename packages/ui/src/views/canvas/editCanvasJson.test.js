@@ -21,9 +21,9 @@ const node = (id, extra = {}) => ({
         name: extra.name || 'chatOpenAI',
         label: extra.label || id,
         inputs: extra.inputs || { modelName: 'zz-test-model' },
-        inputParams: extra.inputParams,
-        inputAnchors: extra.inputAnchors,
-        outputAnchors: extra.outputAnchors,
+        inputParams: extra.inputParams === undefined ? [] : extra.inputParams,
+        inputAnchors: extra.inputAnchors === undefined ? [] : extra.inputAnchors,
+        outputAnchors: extra.outputAnchors === undefined ? [] : extra.outputAnchors,
         credential: extra.credential
     }
 })
@@ -159,6 +159,9 @@ describe('edit canvas JSON helpers', () => {
             data: {
                 id: 'startAgentflow_0',
                 name: 'startAgentflow',
+                inputs: {},
+                inputParams: [],
+                inputAnchors: [],
                 outputAnchors: [{ id: 'startAgentflow_0-output-startAgentflow', label: 'Start', name: 'startAgentflow' }]
             }
         }
@@ -169,6 +172,9 @@ describe('edit canvas JSON helpers', () => {
             data: {
                 id: 'directReplyAgentflow_0',
                 name: 'directReplyAgentflow',
+                inputs: {},
+                inputParams: [],
+                inputAnchors: [],
                 outputAnchors: [{ id: 'directReplyAgentflow_0-output-directReplyAgentflow' }]
             }
         }
@@ -331,6 +337,129 @@ describe('edit canvas JSON helpers', () => {
             expect(rejected.ok).toBe(false)
             expect(rejected.errors.some((line) => line.includes(fragment))).toBe(true)
         })
+    })
+
+    test('rejects null, missing and non-object data.inputs and other renderer fields that would crash Apply', () => {
+        const samplePath = path.join(__dirname, '../../../../server/marketplaces/chatflows/Conversation Chain.json')
+        const sample = JSON.parse(fs.readFileSync(samplePath, 'utf8'))
+        expect(parseAndValidateEditedCanvas(JSON.stringify(sample), { kind: 'chatflow' }).ok).toBe(true)
+        const openai = sample.nodes.find((entry) => entry.id === 'chatOpenAI_0')
+        expect(openai).toBeTruthy()
+
+        const rejectInputs = (mutate) => {
+            const edited = JSON.parse(JSON.stringify(sample))
+            const nodeEntry = edited.nodes.find((entry) => entry.id === 'chatOpenAI_0')
+            mutate(nodeEntry)
+            const rejected = parseAndValidateEditedCanvas(JSON.stringify(edited), { kind: 'chatflow' })
+            expect(rejected.ok).toBe(false)
+            expect(rejected.errors.some((line) => line.includes('data.inputs'))).toBe(true)
+            expect(rejected.flow).toBeNull()
+        }
+        rejectInputs((nodeEntry) => {
+            nodeEntry.data.inputs = null
+        })
+        rejectInputs((nodeEntry) => {
+            delete nodeEntry.data.inputs
+        })
+        rejectInputs((nodeEntry) => {
+            nodeEntry.data.inputs = 'model'
+        })
+        rejectInputs((nodeEntry) => {
+            nodeEntry.data.inputs = []
+        })
+
+        const cases = [
+            [
+                () => {
+                    const broken = node('no-type')
+                    delete broken.type
+                    return canvas([broken])
+                },
+                'chatflow',
+                'needs a type'
+            ],
+            [
+                () => {
+                    const broken = node('no-data-id')
+                    delete broken.data.id
+                    return canvas([broken])
+                },
+                'chatflow',
+                'needs data.id'
+            ],
+            [
+                () => {
+                    const broken = node('bad-outputs')
+                    broken.data.outputs = null
+                    return canvas([broken])
+                },
+                'chatflow',
+                'data.outputs'
+            ],
+            [
+                () => {
+                    const broken = node('bad-param-type', {
+                        inputParams: [{ id: 'p1', name: 'modelName' }]
+                    })
+                    return canvas([broken])
+                },
+                'agent',
+                'needs a string type'
+            ],
+            [
+                () => {
+                    const broken = node('sticky', { type: 'stickyNote', name: 'stickyNote' })
+                    broken.data.inputParams = []
+                    return canvas([broken])
+                },
+                'chatflow',
+                'sticky note needs an inputParams entry'
+            ],
+            [
+                () => {
+                    const broken = node('flow', { type: 'agentFlow', name: 'startAgentflow' })
+                    delete broken.data.inputParams
+                    return canvas([broken])
+                },
+                'agentflow',
+                'inputParams must be an array'
+            ],
+            [() => canvas([node('src'), node('dst')], [{ source: 'src', target: 'dst' }]), 'harness', 'needs a string id'],
+            [
+                () => canvas([node('src'), node('dst')], [{ id: 'e1', source: 'src', target: 'dst', sourceHandle: 1 }]),
+                'etl',
+                'sourceHandle must be a string'
+            ],
+            [
+                () => canvas([node('src'), node('dst')], [{ id: 'e1', source: 'src', target: 'dst', data: null }]),
+                'chatflow',
+                'data must be an object'
+            ],
+            [
+                () => {
+                    const child = node('child')
+                    child.parentNode = 'missing-parent'
+                    child.extent = 'parent'
+                    return canvas([child])
+                },
+                'agentflow',
+                'parentNode missing-parent'
+            ]
+        ]
+        cases.forEach(([build, kind, fragment]) => {
+            const rejected = parseAndValidateEditedCanvas(build(), { kind })
+            expect({ fragment, ok: rejected.ok, errors: rejected.errors }).toEqual({
+                fragment,
+                ok: false,
+                errors: expect.arrayContaining([expect.stringContaining(fragment)])
+            })
+        })
+
+        const harnessSample = node('chief_0', { name: 'harnessChief' })
+        delete harnessSample.data.inputParams
+        delete harnessSample.data.inputAnchors
+        delete harnessSample.data.outputAnchors
+        expect(parseAndValidateEditedCanvas(canvas([harnessSample]), { kind: 'harness' }).ok).toBe(true)
     })
 
     test('accepts the unchanged bundled chatflow, classic agent, agentflow v2 and harness fixtures', () => {

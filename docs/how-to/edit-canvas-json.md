@@ -40,6 +40,12 @@ Apply refuses:
 -   missing, null or non-finite node positions, or viewport values that are not finite numbers
 -   `null` or non-object entries in `inputParams`, `inputAnchors` or `outputAnchors`, including nested `options`, `tabs`, `array` or `datagrid` lists those cards read while rendering
 -   a missing or `null` `options`, `tabs`, `array` or `datagrid` list when the parameter or anchor type needs that list
+-   a missing node type, a missing `data.id`, or a missing, `null` or non-object `data.inputs`
+-   a `null` or non-object `data.outputs`, and a missing `data.outputs` when an output anchor type is `options`
+-   an input parameter or input anchor without a string `type` and `name`
+-   a sticky note without an `inputParams` entry, or an agentflow v2 card missing `inputParams`, `inputAnchors` or `outputAnchors`
+-   an edge without a string id, or a non-string `sourceHandle` or `targetHandle`
+-   a `parentNode` that is not a node on this canvas
 -   keys named `__proto__`, `prototype` or `constructor`
 -   JSON larger than 25 MB or nested deeper than 100 levels
 

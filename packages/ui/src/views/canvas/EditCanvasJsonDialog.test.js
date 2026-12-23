@@ -240,6 +240,8 @@ describe('EditCanvasJsonDialog', () => {
                         data: {
                             id: 'llmChain_0',
                             name: 'llmChain',
+                            inputs: {},
+                            outputs: {},
                             outputAnchors: [{ id: 'llmChain_0-output', type: 'options', options: [null] }]
                         }
                     }
@@ -265,6 +267,7 @@ describe('EditCanvasJsonDialog', () => {
                         data: {
                             id: 'chatOpenAI_0',
                             name: 'chatOpenAI',
+                            inputs: {},
                             inputParams: [
                                 {
                                     id: 'chatOpenAI_0-input-imageResolution-options',
@@ -282,6 +285,32 @@ describe('EditCanvasJsonDialog', () => {
         await click('edit-canvas-json-apply')
         expect(onApply).not.toHaveBeenCalled()
         expect(document.body.querySelector('[data-testid="edit-canvas-json-errors"]').textContent).toMatch(/options must be an array/)
+    })
+
+    test('null data.inputs stays in the editor and does not apply', async () => {
+        const onApply = jest.fn()
+        await render({ onApply })
+        await typeJson(
+            JSON.stringify({
+                nodes: [
+                    {
+                        id: 'chatOpenAI_0',
+                        type: 'customNode',
+                        position: { x: 1, y: 2 },
+                        data: {
+                            id: 'chatOpenAI_0',
+                            name: 'chatOpenAI',
+                            inputs: null,
+                            inputParams: []
+                        }
+                    }
+                ],
+                edges: []
+            })
+        )
+        await click('edit-canvas-json-apply')
+        expect(onApply).not.toHaveBeenCalled()
+        expect(document.body.querySelector('[data-testid="edit-canvas-json-errors"]').textContent).toMatch(/data.inputs/)
     })
 
     test('Escape on unchanged JSON closes without applying', async () => {
