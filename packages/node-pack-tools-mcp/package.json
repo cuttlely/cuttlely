@@ -27,7 +27,7 @@
         "@modelcontextprotocol/server-sequential-thinking": "2025.12.18",
         "@modelcontextprotocol/server-slack": "^2025.1.17",
         "@stripe/agent-toolkit": "^0.1.20",
-        "axios": "1.20.0",
+        "axios": "1.22.0",
         "composio-core": "^0.5.39",
         "exa-js": "^1.0.12",
         "node-fetch": "^2.6.11",
