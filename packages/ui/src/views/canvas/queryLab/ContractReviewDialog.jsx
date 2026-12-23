@@ -2,7 +2,7 @@ import PropTypes from 'prop-types'
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material'
 import { diffChangeKind, formatDiffValue } from './contractModel'
 
-export default function ContractReviewDialog({ open, ownerId, diff = [], stale = false, busy = false, onApprove, onCancel }) {
+export default function ContractReviewDialog({ open, ownerId, diff = [], sources = [], stale = false, busy = false, onApprove, onCancel }) {
     return (
         <Dialog open={open} onClose={busy ? undefined : onCancel} aria-labelledby='ql-contract-review-title' fullWidth maxWidth='sm'>
             <DialogTitle id='ql-contract-review-title'>Approve semantic contract</DialogTitle>
@@ -12,6 +12,12 @@ export default function ContractReviewDialog({ open, ownerId, diff = [], stale =
                         Approval records an immutable revision. A model proposal stays unapproved until you confirm this review.
                     </Typography>
                     <Typography variant='body2'>Owner: {ownerId || 'Unresolved'}</Typography>
+                    {sources.map((source) => (
+                        <Typography key={source.alias} variant='body2'>
+                            {source.alias} · Credential updated {source.credentialUpdatedDate} · Catalog{' '}
+                            {source.catalogFingerprint?.slice(0, 12)}
+                        </Typography>
+                    ))}
                     {stale && (
                         <Typography variant='body2' color='warning.main'>
                             The current approval is stale because the harness graph, credential revision or catalog identity changed.
@@ -56,6 +62,7 @@ ContractReviewDialog.propTypes = {
     open: PropTypes.bool,
     ownerId: PropTypes.string,
     diff: PropTypes.array,
+    sources: PropTypes.array,
     stale: PropTypes.bool,
     busy: PropTypes.bool,
     onApprove: PropTypes.func,

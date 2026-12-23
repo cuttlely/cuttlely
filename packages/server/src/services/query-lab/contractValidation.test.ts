@@ -346,3 +346,35 @@ describe('catalog identifiers and SQL tokens', () => {
         )
     })
 })
+
+describe('semantic contract source boundaries', () => {
+    it('checks every allowed join regardless of declaration order', () => {
+        const draft = sample()
+        draft.joins.push({ ...draft.joins[0], id: 'other', connectionAlias: 'pg_2' })
+        draft.metrics[0].allowedJoinIds.push('other')
+        for (const joins of [draft.joins, [...draft.joins].reverse()]) {
+            expect(parseContractDocument({ ...draft, joins }).issues).toContainEqual(expect.objectContaining({ code: 'cross_connection' }))
+        }
+    })
+
+    it('checks schema qualifiers for expressions, filters and grain against the exact declared relation', () => {
+        const draft = sample()
+        const metric = draft.metrics[0]
+        const check = () =>
+            validateContractReferences(
+                parseContractDocument(draft).document,
+                { specialistIds: new Set(['sp_1']), connectionAliases: new Set(['pg_1']), ownerIds: new Set([ownerId]) },
+                { columnsFor: () => ['id', 'amount', 'customer_id', 'order_day', 'status'] }
+            )
+        metric.expression = 'SUM(other_schema.orders.amount)'
+        metric.filters = ["other_schema.orders.status = 'completed'"]
+        metric.grain.entityKeys = ['other_schema.orders.id']
+        expect(check().issues.map((issue) => issue.path)).toEqual(
+            expect.arrayContaining(['metrics[0].expression', 'metrics[0].filters[0]', 'metrics[0].grain.entityKeys[0]'])
+        )
+        metric.expression = 'SUM(ZZ_TEST.orders.amount)'
+        metric.filters = ["zz_test.orders.status = 'completed'"]
+        metric.grain.entityKeys = ['"zz_test".orders.id']
+        expect(check()).toEqual({ issues: [], unresolved: [] })
+    })
+})

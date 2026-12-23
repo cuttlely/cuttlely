@@ -587,8 +587,7 @@ export function parseContractDocument(value: unknown): { document: ContractDocum
                 })
             }
         }
-        const join = joins.find((item) => metric.allowedJoinIds.includes(item.id))
-        if (join && join.connectionAlias && metric.connectionAlias && join.connectionAlias !== metric.connectionAlias) {
+        if (joins.some((join) => metric.allowedJoinIds.includes(join.id) && join.connectionAlias !== metric.connectionAlias)) {
             issues.push({
                 path: `metrics[${index}].allowedJoinIds`,
                 code: 'cross_connection',
@@ -780,7 +779,14 @@ function skipTypedLiteral(tokens: SqlToken[], index: number): number {
     return cursor
 }
 
-export type SqlColumnRef = { relation: string; column: string; quoted: boolean; relationQuoted: boolean }
+export type SqlColumnRef = {
+    schema?: string
+    overqualified?: boolean
+    relation: string
+    column: string
+    quoted: boolean
+    relationQuoted: boolean
+}
 
 export function extractSqlColumnRefs(sql: string): SqlColumnRef[] {
     const refs: SqlColumnRef[] = []
@@ -884,6 +890,8 @@ export function extractSqlColumnRefs(sql: string): SqlColumnRef[] {
             continue
         }
         refs.push({
+            ...(folded.length > 3 ? { overqualified: true } : {}),
+            ...(folded.length >= 3 ? { schema: folded[folded.length - 3] } : {}),
             relation: folded.length > 1 ? folded[folded.length - 2] : '',
             column,
             quoted: columnToken?.kind === 'quoted',
@@ -894,27 +902,9 @@ export function extractSqlColumnRefs(sql: string): SqlColumnRef[] {
     return refs
 }
 
-function lookupVisibleColumns(visibleColumns: Map<string, string[]>, relation: string, quoted = false): string[] | undefined {
-    if (quoted) return visibleColumns.get(relation)
-    if (visibleColumns.has(relation)) return visibleColumns.get(relation)
-    const folded = relation.toLowerCase()
-    for (const [name, columns] of visibleColumns) {
-        if (name.toLowerCase() === folded) return columns
-    }
-    return undefined
-}
-
 function visibleHasColumn(columns: string[], column: string, quoted = false): boolean {
     if (quoted) return columns.includes(column)
     return columns.includes(column.toLowerCase())
-}
-
-function foldGrainPart(part: string): { value: string; quoted: boolean } {
-    const trimmed = part.trim()
-    if (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) {
-        return { value: trimmed.slice(1, -1).replace(/""/g, '"'), quoted: true }
-    }
-    return { value: trimmed.toLowerCase(), quoted: false }
 }
 
 export async function validateSqlFragments(document: ContractDocumentV1): Promise<ContractIssue[]> {
@@ -978,8 +968,7 @@ export function validateContractReferences(
                 message: 'The connection alias does not match a harness binding.'
             })
         }
-        const visibleColumns = new Map<string, string[]>()
-        metric.relations.forEach((relation, relationIndex) => {
+        const relations = metric.relations.map((relation, relationIndex) => {
             const columns = catalog?.columnsFor(metric.connectionAlias, relation) ?? null
             if (!columns) {
                 unresolved.push({
@@ -987,95 +976,51 @@ export function validateContractReferences(
                     code: 'unverified',
                     message: 'Catalog metadata cannot verify this relation yet.'
                 })
-                return
             }
-            visibleColumns.set(relation.name, columns)
+            return { relation, columns }
         })
-        const checkGrainKey = (key: string, path: string) => {
-            if (!key || visibleColumns.size === 0) return
-            const separator = key.lastIndexOf('.')
-            const relationName =
-                separator > 0 ? foldGrainPart(key.slice(0, separator).split('.').pop() || '') : { value: '', quoted: false }
-            const column = foldGrainPart(separator > 0 ? key.slice(separator + 1) : key)
-            if (relationName.value) {
-                const columns = lookupVisibleColumns(visibleColumns, relationName.value, relationName.quoted)
-                if (!columns) {
-                    issues.push({
-                        path,
-                        code: 'unknown_column',
-                        message: `Relation ${relationName.value} is not a declared catalog relation.`
-                    })
+        // SQL and grain identifiers are folded before comparison. Preserve schema and
+        // quoted case, including when two schemas contain tables with the same name.
+        const checkColumn = (path: string, column: string, name?: string, schema?: string, overqualified = false) => {
+            const candidates = relations.filter(
+                ({ relation }) => (!name || relation.name === name) && (schema === undefined || relation.schema === schema)
+            )
+            if (!overqualified && candidates.length) {
+                if (candidates.some(({ columns }) => !columns)) {
+                    unresolved.push({ path, code: 'unverified', message: 'Catalog metadata cannot verify this column yet.' })
                     return
                 }
-                if (column.value && !visibleHasColumn(columns, column.value, column.quoted)) {
-                    issues.push({
-                        path,
-                        code: 'unknown_column',
-                        message: `Column ${column.value} is not visible on the catalog relation.`
-                    })
-                }
+                const matches = candidates.filter(({ columns }) => columns?.includes(column))
+                if (matches.length === 1 && (!name || candidates.length === 1)) return
+            }
+            issues.push({
+                path,
+                code: 'unknown_column',
+                message: `Column ${column} must identify one column on a declared catalog relation.`
+            })
+        }
+        const checkGrainKey = (key: string, path: string) => {
+            if (!key) return
+            const tokens = tokenizeSql(key)
+            if (
+                !tokens.length ||
+                tokens.length % 2 === 0 ||
+                tokens.some((token, i) => (i % 2 ? token.value !== '.' : token.kind !== 'ident' && token.kind !== 'quoted'))
+            ) {
+                issues.push({ path, code: 'unknown_column', message: 'Use a catalog column name for the grain.' })
                 return
             }
-            const matches = [...visibleColumns.values()].some((columns) => visibleHasColumn(columns, column.value, column.quoted))
-            if (!matches) {
-                issues.push({
-                    path,
-                    code: 'unknown_column',
-                    message: `Column ${column.value} is not visible on the catalog relation.`
-                })
-            }
+            const parts = tokens
+                .filter((_, i) => i % 2 === 0)
+                .map(foldSqlIdent)
+                .reverse()
+            checkColumn(path, parts[0], parts[1], parts[2], parts.length > 3)
         }
         metric.grain.entityKeys.forEach((key, keyIndex) => checkGrainKey(key, `metrics[${index}].grain.entityKeys[${keyIndex}]`))
         metric.grain.dimensions.forEach((key, keyIndex) => checkGrainKey(key, `metrics[${index}].grain.dimensions[${keyIndex}]`))
         const checkSqlColumns = (sql: string, path: string) => {
-            if (!sql) return
             for (const ref of extractSqlColumnRefs(sql)) {
-                if (ref.relation) {
-                    const columns = lookupVisibleColumns(visibleColumns, ref.relation, ref.relationQuoted)
-                    if (!columns) {
-                        const named = metric.relations.some((relation) =>
-                            ref.relationQuoted ? relation.name === ref.relation : relation.name.toLowerCase() === ref.relation.toLowerCase()
-                        )
-                        if (named || visibleColumns.size === 0) {
-                            unresolved.push({
-                                path,
-                                code: 'unverified',
-                                message: 'Catalog metadata cannot verify this column yet.'
-                            })
-                        } else {
-                            issues.push({
-                                path,
-                                code: 'unknown_column',
-                                message: `Column ${ref.relation}.${ref.column} is not visible on the catalog relation.`
-                            })
-                        }
-                        continue
-                    }
-                    if (!visibleHasColumn(columns, ref.column, ref.quoted)) {
-                        issues.push({
-                            path,
-                            code: 'unknown_column',
-                            message: `Column ${ref.column} is not visible on the catalog relation.`
-                        })
-                    }
-                    continue
-                }
-                if (visibleColumns.size === 0) {
-                    unresolved.push({
-                        path,
-                        code: 'unverified',
-                        message: 'Catalog metadata cannot verify this column yet.'
-                    })
-                    continue
-                }
-                const matches = [...visibleColumns.values()].some((columns) => visibleHasColumn(columns, ref.column, ref.quoted))
-                if (!matches) {
-                    issues.push({
-                        path,
-                        code: 'unknown_column',
-                        message: `Column ${ref.column} is not visible on the catalog relation.`
-                    })
-                }
+                checkColumn(path, ref.column, ref.relation, ref.schema, ref.overqualified)
             }
         }
         checkSqlColumns(metric.expression, `metrics[${index}].expression`)

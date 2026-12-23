@@ -187,6 +187,8 @@ describe('Contract editor lifecycle', () => {
                 draftProposed: false,
                 diff,
                 graphRevision: 'g1',
+                stateRevision: 1,
+                sourceIdentity: 'c'.repeat(64),
                 activeRevision: 1
             }
         })
@@ -275,6 +277,37 @@ describe('Contract editor lifecycle', () => {
         expect(document.body.textContent).toMatch(/After: EUR/)
         expect(document.body.textContent).toMatch(/Added terms term-2/)
         expect(document.body.textContent).toMatch(/Removed joins join-old/)
+    })
+
+    it('keeps the draft visible and asks for a catalog refresh when evidence has expired', async () => {
+        await enableEditor()
+        const current = await queryLabApi.getContract()
+        queryLabApi.getContract.mockResolvedValue({
+            data: { ...current.data, reviewedSources: [{ alias: 'pg_1', catalogFingerprint: null }] }
+        })
+        await act(async () => {
+            byTestId(container, 'ql-contract-approve').click()
+        })
+        expect(byTestId(container, 'ql-contract-error').textContent).toContain('Refresh the Query Lab catalog')
+        expect(byTestId(document.body, 'ql-contract-approve-confirm')).toBeNull()
+        expect(queryLabApi.approveContract).not.toHaveBeenCalled()
+    })
+
+    it('binds approval to the source identity read when opening review', async () => {
+        await enableEditor()
+        const current = await queryLabApi.getContract()
+        queryLabApi.getContract.mockResolvedValue({ data: { ...current.data, sourceIdentity: 'd'.repeat(64) } })
+        queryLabApi.approveContract.mockResolvedValue({ data: { revision: 2 } })
+        await act(async () => {
+            byTestId(container, 'ql-contract-approve').click()
+        })
+        await act(async () => {
+            byTestId(document.body, 'ql-contract-approve-confirm').click()
+        })
+        expect(queryLabApi.approveContract).toHaveBeenCalledWith(
+            'flow-1',
+            expect.objectContaining({ expectedSourceIdentity: 'd'.repeat(64) })
+        )
     })
 
     it('asks before deactivate discards unsaved contract edits', async () => {
