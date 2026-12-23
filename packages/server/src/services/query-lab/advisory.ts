@@ -1,4 +1,4 @@
-import { nodeGuard } from '../pinned-queries'
+import { savedPins } from './savedPins'
 import type { ContractDocumentV1, ContractMetric, RelationRef } from './contractValidation'
 
 // Compare a deliberately small family of SELECT shapes. Never use a match for admission,
@@ -79,7 +79,7 @@ export function reviewSavedPins(flowData: string, contract: ContractDocumentV1):
     try {
         return comparePins(flowData, contract)
     } catch {
-        // An unavailable pin reader or malformed legacy payload must not prevent contract editing.
+        // A malformed legacy payload must not prevent contract editing.
         return { findings: [], limited: true }
     }
 }
@@ -100,8 +100,12 @@ function comparePins(flowData: string, contract: ContractDocumentV1): AdvisoryRe
     for (const node of nodes) {
         if (node?.data?.name !== 'postgreSQLMCP' || !node.data.inputs?.pinnedQueries) continue
         const connection = node.id
-        const { entries, invalid } = nodeGuard().readPinnedEntries(node.data.inputs.pinnedQueries)
-        if (invalid) return { findings, limited: true }
+        const entries = savedPins(node.data.inputs.pinnedQueries)
+        if (
+            !entries ||
+            !entries.every((entry): entry is Record<string, unknown> => !!entry && typeof entry === 'object' && !Array.isArray(entry))
+        )
+            return { findings, limited: true }
         if (!entries.length) continue
         for (const specialist of consumers.get(connection) || ['']) {
             const approved = new Map<string, ContractMetric | null>()

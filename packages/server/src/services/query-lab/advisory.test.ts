@@ -94,3 +94,8 @@ it('does not guess between business definitions with the same SQL', () => {
 it('keeps contract reads available when the saved graph is unreadable', () => {
     expect(reviewSavedPins('{', doc)).toEqual({ findings: [], limited: true })
 })
+
+it('reports invalid stored lists instead of claiming there are no findings', () => {
+    const data = { nodes: [{ id: 'db', data: { name: 'postgreSQLMCP', inputs: { pinnedQueries: '{}' } } }] }
+    expect(reviewSavedPins(JSON.stringify(data), doc)).toEqual({ findings: [], limited: true })
+})

@@ -1,3 +1,4 @@
+import { savedPins } from './savedPins'
 import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -590,17 +591,7 @@ export async function validateQueryLabCatalogSelections(
         change.credentialUpdatedDate = currentVersion
         const priorCredentialVersion = node?.data?.queryLabManaged?.credentialUpdatedDate
         if (shouldInvalidatePinsForCredential(priorCredentialVersion, currentVersion)) {
-            change.invalidatePinIds = (
-                Array.isArray(node?.data?.inputs?.pinnedQueries)
-                    ? node.data.inputs.pinnedQueries
-                    : (() => {
-                          try {
-                              return JSON.parse(node?.data?.inputs?.pinnedQueries || '[]')
-                          } catch {
-                              return []
-                          }
-                      })()
-            )
+            change.invalidatePinIds = (savedPins(node?.data?.inputs?.pinnedQueries) || [])
                 .map((pin: any) => pin?.id)
                 .filter((id: unknown) => typeof id === 'string')
         }
