@@ -188,6 +188,10 @@ These commands require a compatible server, explicit `--kind CHATFLOW|HARNESS|DA
 
 Keep each step’s complete `--output json` receipt private and use it as input for the next step. Check failures return nonzero and can include diagnostic data. Only a completed passing test or check can supply a publication receipt. Review the [target and receipt workflow](./AGENTS.md#work-on-an-existing-project-target) before any remote change.
 
+## Review a private Harness contract
+
+With matching 2.7 builds, use [the contract workflow](./AGENTS.md#review-a-private-harness-contract) to export a private semantic contract, compare an edited JSON file and save the reviewed draft. Use a dedicated key with `project:contract:read`, an exact Harness grant and both `chatflows:view` and `chatflows:update`. Saving also requires `project:contract:write` and `chatflows:config`. The file records the saved specialist mappings for review. Scope changes and contract approval stay in Studio.
+
 ## Edit a local Agentflow and compare it with Studio
 
 Start in a Git checkout with a new filename. These two CLI commands work offline. The Node example edits only the reply in the bundled Start → Direct Reply template.

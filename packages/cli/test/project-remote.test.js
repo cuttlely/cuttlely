@@ -703,3 +703,72 @@ test('Dashflow starter requires exact source, known params, explicit scope and n
     assert.equal((await invoke([...init, row.harness, '--with', path('settings')])).ok, true)
     assert.equal(calls.length, 0)
 })
+
+test('contract commands bind the saved draft to the reviewed private target and file without printing its content', async (t) => {
+    const { path, write, target, responses, calls, run } = await fixture(t)
+    const file = path('contract')
+    const contract = { schemaVersion: 1, ownerId: 'owner', terms: [], metrics: [], joins: [], expectations: [] }
+    const snapshot = {
+        ...target,
+        version: 1,
+        stateRevision: 2,
+        draftRevision: 3,
+        specialistScopes: [{ specialistId: 'sales', connectionAlias: 'pg', mode: 'inherit', relations: ['sales.orders'] }],
+        contract
+    }
+    responses.push({ ...snapshot, ignored: hidden })
+    assert.ok((await run('contract-export', '--out', file)).ok)
+    const exported = JSON.parse(await readFile(file, 'utf8'))
+    assert.deepEqual(exported, { server, ...snapshot })
+    responses.push(snapshot)
+    assert.equal((await run('contract-export', '--out', file)).error.code, 'file_exists')
+    const edited = { ...exported, contract: { ...contract, ownerId: 'second' } }
+    await write('contract', edited)
+    const { server: origin, ...definition } = edited
+    const digest = baseDigest(definition)
+    responses.push({ baseDigest: digest, changed: ['ownerId'], draftRevision: 3, stateRevision: 2, readOnly: true })
+    const diff = await run('contract-diff', '--file', file)
+    assert.deepEqual(diff.data.changed, ['ownerId'])
+    assert.equal(diff.data.server, origin)
+    await write('review', diff)
+    const apply = () => run('contract-apply', '--file', file, '--receipt', path('review'))
+    await write('contract', exported)
+    assert.equal((await apply()).error.code, 'invalid_receipt')
+    await write('contract', edited)
+    responses.push({ baseDigest: digest, draftRevision: 4, stateRevision: 2, liveChanged: false, ignored: hidden })
+    const result = await apply()
+    assert.equal(result.data.draftRevision, 4)
+    assert.equal(result.data.liveChanged, false)
+    assert.deepEqual(
+        calls.map((call) => call.method),
+        ['GET', 'GET', 'POST', 'PUT']
+    )
+    assert.equal(calls[3].url, server + '/api/v1/projects/harness/' + id + '/contract/draft')
+    assert.deepEqual(calls[3].body, { definition, expectDigest: digest })
+    await write('contract', { ...edited, server: 'https://elsewhere.example.invalid' })
+    assert.equal((await apply()).ok, false)
+    await write('contract', { ...edited, contract: { ...contract, credentials: hidden } })
+    assert.equal((await run('contract-diff', '--file', file)).ok, false)
+    assert.equal(calls.length, 4)
+})
+
+test('contract export refuses non-Harness targets and unrecognized scope or secret-bearing data', async (t) => {
+    const { path, responses, run, calls } = await fixture(t)
+    const args = ['contract-export', '--out', path('export')]
+    const base = { version: 1, stateRevision: 1, draftRevision: 0, specialistScopes: [], contract: null }
+    responses.push({
+        ...base,
+        specialistScopes: [{ specialistId: 's', connectionAlias: 'pg', mode: 'inherit', relations: [], sql: hidden }]
+    })
+    assert.equal((await run(...args)).error.code, 'invalid_contract')
+    responses.push({
+        ...base,
+        contract: { schemaVersion: 1, terms: [{ definition: 'password=synthetic-example' }], metrics: [], joins: [] }
+    })
+    assert.equal((await run(...args)).error.code, 'invalid_contract')
+    assert.equal(calls.length, 2)
+    await assert.rejects(readFile(path('export')), { code: 'ENOENT' })
+    const chat = await fixture(t, 'CHATFLOW')
+    assert.equal((await chat.run(...args)).error.code, 'invalid_project')
+    assert.equal(chat.calls.length, 0)
+})

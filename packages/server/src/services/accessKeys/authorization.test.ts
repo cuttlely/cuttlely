@@ -1608,6 +1608,37 @@ describe('scoped CLI projects', () => {
         mockFlows.set(TARGET, { ...flow, name: 'demo', type: 'HARNESS', id: TARGET })
         expect((await run('post', publish)).status).toBe(403)
     })
+    it('isolates private contract reads and writes from canvas, execution and approval authority', async () => {
+        const target = { ...flow, name: 'demo', type: 'HARNESS', id: HARNESS }
+        mockFlows.set(HARNESS, target)
+        const path = endpoint('harness', HARNESS, 'contract')
+        const read = 'project:contract:read'
+        const write = 'project:contract:write'
+        const permissions = ['chatflows:view', 'chatflows:update', 'chatflows:config']
+        issue([read, write], permissions)
+        expect((await run('get', path)).status).toBe(403)
+        grant(HARNESS, 'HARNESS')
+        issue(['project:read', 'project:write'], permissions)
+        expect((await run('get', path)).status).toBe(403)
+        expect((await run('put', path + '/draft')).status).toBe(403)
+        issue([read])
+        expect((await run('get', path)).body).toMatchObject({ operation: read, resource: { resourceId: HARNESS } })
+        expect((await run('post', path + '/diff')).body).toMatchObject({ operation: read })
+        expect((await run('put', path + '/draft')).status).toBe(403)
+        issue([read, write])
+        expect((await run('put', path + '/draft')).status).toBe(403)
+        issue([read, write], permissions)
+        expect((await run('put', path + '/draft')).body).toMatchObject({ operation: write })
+        expect((await run('post', path + '/approve')).status).toBe(403)
+        expect((await run('post', endpoint('harness', HARNESS, 'publish'))).status).toBe(403)
+        expect((await run('put', endpoint('harness', HARNESS, 'draft'))).status).toBe(403)
+        expect((await run('post', '/api/v1/query-lab/' + HARNESS + '/contract/approve')).status).toBe(403)
+        mockOwnerPermissions = ['chatflows:view', 'chatflows:update']
+        expect((await run('put', path + '/draft')).status).toBe(403)
+        mockFlows.set(HARNESS, { ...target, workspaceId: 'another-team' })
+        expect((await run('get', path)).status).toBe(403)
+        expect(mockConsume).toHaveBeenCalledTimes(3)
+    })
     it('admits trace only for the named Harness on a trace-enabled execution key', async () => {
         mockFlows.set(HARNESS, { ...flow, name: 'demo', type: 'HARNESS', id: HARNESS })
         const path = endpoint('harness', HARNESS, 'trace/run_abcde-1234')

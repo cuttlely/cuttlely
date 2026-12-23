@@ -58,6 +58,11 @@ export function projectRoute(method: string, path: string): { operation: Project
         }
         if ((method === 'GET' && ['discovery', 'state'].includes(action)) || (method === 'POST' && action === 'plan'))
             return { operation: 'project:read', resource }
+        if (kind === 'harness') {
+            if ((method === 'GET' && action === 'contract') || (method === 'POST' && action === 'contract/diff'))
+                return { operation: 'project:contract:read', resource }
+            if (method === 'PUT' && action === 'contract/draft') return { operation: 'project:contract:write', resource }
+        }
         if (method === 'PUT' && action === 'draft') return { operation: 'project:write', resource }
         if ((method === 'POST' && action === 'checks') || (method === 'GET' && statusPath.test(action)))
             return { operation: 'project:check', resource }

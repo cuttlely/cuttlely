@@ -79,6 +79,8 @@ const projectHelp = new Map([
         'project_creation_policy',
         'Check the creator policy with the operator and use approved nodes, connections and sources from project catalog.'
     ],
+    ['contract_scope_changed', 'Review specialist scope changes in Studio and export the contract again.'],
+    ['contract_revision_changed', 'Export the current contract, review the differences and repeat contract-diff.'],
     ['invalid_binding', 'Choose an approved connection from project catalog for creation or project discover for edits.'],
     ['ambiguous_credential', 'Ask the owner to give the matching credentials unique names.'],
     ['missing_credential', 'Choose an approved named connection from project catalog for creation or project discover for edits.'],

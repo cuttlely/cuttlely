@@ -153,6 +153,42 @@ If a creation response is lost, repeat only the `project create` command using t
 
 The first Anchor check evaluates the draft without a Live baseline. A dashboard check refreshes the approved data into a snapshot. Tests can execute tools and incur provider costs. Use safe fixtures. For a failed test [diagnose and repair the draft](#correct-an-error). For later edits use [plan and apply](#review-save-and-test) on its assigned ID. After approval, grant the exact target and any required references to an independent release key and [publish the checked revision](#publish-the-checked-version).
 
+## Review a Query Lab contract in Git
+
+Use matching 2.7 builds with scoped key enforcement on and a private Harness with drafts enabled, Publish instantly off and no pending import. The application store must use PostgreSQL or persistent SQLite. In Studio, enable Query Lab and semantic contracts. Use a dedicated scoped key with the exact private Harness grant, its required Harness references and **All resources** off. Ordinary canvas keys and browser sign-in do not grant this access.
+
+| Task                 | Required operations                                       | Required workspace permissions                           |
+| -------------------- | --------------------------------------------------------- | -------------------------------------------------------- |
+| Export and compare   | `project:contract:read`                                   | `chatflows:view`, `chatflows:update`                     |
+| Save a private draft | Both `project:contract:read` and `project:contract:write` | `chatflows:view`, `chatflows:update`, `chatflows:config` |
+
+Have a secret manager supply `CUTTLELY_API_KEY`. Set `CUTTLELY_URL` and `TARGET_ID` to the approved origin and Harness UUID. Start in a private directory.
+
+```bash
+umask 077
+target=("${TARGET_ID:?}" --kind HARNESS --server "${CUTTLELY_URL:?}")
+cuttlely project contract-export "${target[@]}" --out contract.json
+cp contract.json candidate.json
+```
+
+Edit only `contract` in the candidate. A missing draft exports as `null`. To start one, use a version 1 contract with an authorized `ownerId`, `schemaVersion` set to 1 and arrays for `terms`, `metrics` and `joins`. Optional `expectations` hold synthetic cases. Review metric expressions, filters, identifiers and examples before committing any file to a private repository. The export omits credentials, saved query text, execution records and approval metadata.
+
+The read-only `specialistScopes` list records saved Query Lab mapping intent from the current draft canvas, falling back to Live. It does not grant database access. If mappings must change, use Query Lab Preview and Apply in Studio, save the harness and export again.
+
+```bash
+git diff --no-index -- contract.json candidate.json
+cuttlely project contract-diff "${target[@]}" --file candidate.json --output json > review.json
+```
+
+Git exits with status 1 for a difference. Inspect the changed sections in the receipt and the actual values in the local diff. Keep receipts outside Git. After authorization to save that exact file, use the same origin and target.
+
+```bash
+cuttlely project contract-apply "${target[@]}" --file candidate.json --receipt review.json
+cuttlely project contract-export "${target[@]}" --out saved.json
+```
+
+Compare the saved contract with the candidate. On stale revisions, an edited file or an uncertain response, export and review again before retrying. Apply saves only the semantic contract draft. These commands do not run SQL, evaluate results, change scope, approve or publish. Approval requires a signed-in person in Studio.
+
 ## Check and deploy an existing project
 
 A coding agent can use the same three JSON formats against an approved target. Work on a private Chatflow or Harness with drafts enabled, or a team Dashflow without a public link. Ask the owner to select the target and its backing Harness references in [Configure CLI project access](../reference/access-keys.md#scoped-cli-projects). This workflow preserves the target’s existing access. Create the initial resources, connect tools and approve sources in Studio.
