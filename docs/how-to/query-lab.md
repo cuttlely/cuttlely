@@ -99,10 +99,11 @@ Verified exit and cancel paths:
 -   **Canvas | Query Lab mode switch:** switch freely in both directions. Unapplied local Query Lab checkbox edits are preserved when switching to **Canvas** and back to **Query Lab**.
 -   **Discard selection edits:** restores the last applied selection and disables itself without discarding unrelated canvas edits.
 -   **Harness Configuration dialog:** close from **Canvas** or **Query Lab** (including **Advanced → Query Lab**) using the **X** in the dialog title, **Escape**, or clicking outside the dialog.
--   **Suggestion assistant drawer (narrow viewports):** close with **Escape** or by clicking outside the drawer.
+-   **Suggestion assistant drawer (narrow viewports):** close with the drawer close button, **Escape**, or by clicking outside the drawer.
 -   **In-flight suggestion:** select **Cancel** to stop a loading suggestion request.
+-   **Unapplied Query Lab selection edits:** leaving the harness canvas with header **Back**, browser **Back**, or an in-app link asks to **Save**, **Discard** or **Cancel**. **Save** runs **Preview sync**, applies the edits and saves the harness before leaving. If the preview fails, the plan has a blocker, or the plan needs a **Split by scope** review, the dialog stays open and nothing is dropped. **Discard** drops the selection edits and leaves; if the canvas also has unsaved edits, the usual unsaved-changes confirmation still appears. **Cancel** stays on the page. Reload or closing the tab while selection edits are pending uses the browser leave warning.
 -   **Clean Back navigation:** when the canvas was opened from the harness list via **Open Canvas**, clean header **Back** and clean browser **Back** return to the harness page.
--   **Dashflows:** select **Close** on the evidence detail flyout to return to the dashboard, and use **Back to Dashflows** on a clean Dashflow editor draft to leave the editor.
+-   **Dashflows:** select **Close** on the evidence detail flyout to return to the dashboard. **Back to Dashflows** from a saved visual or advanced editor opens **My dashboards**. Leaving a dirty Dashflow editor asks once before leaving.
 
 ## Troubleshooting
 

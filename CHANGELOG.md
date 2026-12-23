@@ -4,17 +4,29 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-22
+
 ### Added
 
--   Query Lab (Experimental Beta) adds opt-in harness settings, read-only PostgreSQL catalog metadata, specialist relation scopes, empty-scope protection and signed-in authoring APIs. Model suggestions and the complete Studio workbench remain staged for later delivery.
+-   Harness-level bulk **Test pinned queries** in **Harness Configuration → Pinned queries**, and from the harness **Settings → Test pinned queries** menu. Test untested pinned queries, or re-test all, across every PostgreSQL MCP node in one run. Identical queries are deduplicated across specialists, sample values are discovered read-only when possible, and the server job can be cancelled. Closing the dialog keeps the run; reopening it reattaches. Passed pins apply to the live canvas as they finish, and pins edited or removed during the run are skipped. **Open pin** jumps to a pin that needs sample inputs or failed. (#824)
+-   Query Lab (Beta) is an opt-in Harness Studio mode. Turn on **Enable Query Lab (Beta)** under **Harness Configuration → Advanced → Query Lab** and save a complete assistant model configuration. Query Lab then reads live PostgreSQL catalog metadata for tables, partitioned tables, views and materialized views, maps relations to each specialist, and inherits those scopes at runtime. An empty managed selection refuses access instead of falling back to unrestricted tables. Existing harnesses keep their manual `analystRelations`, pinned queries and runtime behavior until Query Lab is enabled. (#825)
+-   Query Lab (Beta) includes a bounded LLM table-suggestion service and a workbench **Suggestion assistant**. Suggestions send catalog metadata only, validate citations against the catalog, and stage accepted proposals locally. Saving still requires **Preview sync**, **Apply mapping changes** and **Save harness**. (#826)
+-   Query Lab (Beta) adds the Harness Studio workbench, the **Canvas | Query Lab** switch, and the [Query Lab (Beta) guide](./docs/how-to/query-lab.md). (#827)
+-   The Query Lab (Beta) how-to guide covers enabling Beta, mapping scopes, bounded suggestions, scoped Q&A and Dashflows, with four narrated video tutorials. (#829)
 
--   Harness-level bulk **Test pinned queries** in **Harness Configuration → Pinned queries** (and directly from the harness **Settings → Test pinned queries** menu): test all untested pinned queries (or re-test all) across every PostgreSQL MCP node in one run with canonical deduplication across specialists, automatic read-only sample value discovery, concurrency-capped server-side polling with cancel and dialog-reopen persistence, incremental live-canvas result application (preserving mid-run edits), and **Open pin** navigation for pins needing sample inputs or failing.
+### Changed
+
+-   Dashflow Visual Studio **Saved queries** palette cleanup: the collapsed untested toggle is `Show untested (N)` and wraps at narrow rail widths, `+` placement uses real card dimensions so consecutive clicks do not overlap, same-title tiles show a differentiator tag, and switching a two-dimension stacked bar chart to a plain Bar chart sums duplicate category labels for additive measures. (#824)
 
 ### Fixed
 
--   Dashflow editor **Back to Dashflows** returns to the dashboard list. Opening `/dashflows?dashboards=1` shows **My dashboards** as the page, and plain `/dashflows` still starts a new dashboard.
+-   Leaving a harness canvas with unapplied Query Lab relation selections asks to **Save**, **Discard** or **Cancel**. **Save** previews, applies and saves before leaving. **Discard** drops the selection edits. **Cancel** stays on the page. Reload or closing the tab while those edits are pending uses the browser leave warning. On a narrow screen, the suggestion assistant drawer has its own close button. (#831)
+-   Dashflow editor **Back to Dashflows** opens **My dashboards**. `/dashflows?dashboards=1` with no dashboard id shows that list as the page. Plain `/dashflows` still starts a new dashboard. (#831, #832)
 
--   Dashflow Visual Studio **Saved queries** palette cleanup: removed nonexistent "Query Lab" copy and shortened the collapsed untested toggle to `Show untested (N)` with clean wrapping at narrow rail widths, updated `+` card placement to use real card dimensions and latest draft state so consecutive clicks never overlap, added visible differentiator tags (specialist, distinguishing column, or short hash) for same-title tiles, and aggregated duplicate category labels for additive measures when switching a two-dimension stacked bar chart to a plain Bar chart.
+### Upgrade notes / breaking changes
+
+-   Query Lab (Beta) stays off until you enable it on a harness. Existing harnesses, pinned queries and Dashflows keep working as before.
+-   PostgreSQL application databases apply a migration that adds the `query_lab_lease` table used when more than one API instance shares Query Lab admission. SQLite installs do not use that table.
 
 ## [2.5.7] - 2026-12-21
 
@@ -1629,7 +1641,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.5.7...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.6.0...HEAD
+[2.6.0]: https://github.com/cuttlely/cuttlely/compare/v2.5.7...v2.6.0
 [2.5.7]: https://github.com/cuttlely/cuttlely/compare/v2.5.6...v2.5.7
 [2.5.6]: https://github.com/cuttlely/cuttlely/compare/v2.5.5...v2.5.6
 [2.5.5]: https://github.com/cuttlely/cuttlely/compare/v2.5.4...v2.5.5

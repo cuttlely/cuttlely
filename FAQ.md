@@ -1,4 +1,4 @@
-# Cuttlely FAQ (2.5.7)
+# Cuttlely FAQ (2.6.0)
 
 **CUTTLELY — Native Agentic Application Platform.** The Anatomy of Intelligence. Cuttlely is open source under Apache-2.0.
 
@@ -22,6 +22,10 @@ On a harness dashboard, choose **Add card** or **Edit with AI** and describe the
 
 Use tested sources for charts, tables and key metrics. Create a dashboard with a visual wizard or ask the AI designer for a draft and review its changes. Publish a snapshot for the team and let readers inspect the records behind each figure. [Dashflows tutorials](./docs/how-to/dashflows-tutorials.md).
 
+## What is Query Lab (Beta)?
+
+Query Lab (Beta) is an opt-in Harness Studio mode, off by default. Turn on **Enable Query Lab (Beta)** under **Harness Configuration → Advanced → Query Lab**, save a complete assistant model configuration, then switch from **Canvas** to **Query Lab**. You can inspect a live PostgreSQL catalog, map tables, views and materialized views to each specialist, and request bounded model suggestions. Suggestions stage locally; **Preview sync**, **Apply mapping changes** and **Save harness** persist them. Existing harnesses keep their current table scopes until you enable Query Lab. [Query Lab (Beta)](./docs/how-to/query-lab.md).
+
 ## Can Cuttlely survive losing its application disk?
 
 If bundled skills block the PostgreSQL storage upgrade in 1.7.15, keep the original disk and refresh the inventory after installing 1.7.16. The updated inventory identifies unchanged bundled files. [Storage upgrade steps](./docs/upgrading.md#upgrading-to-1716).
@@ -36,7 +40,7 @@ Like "cuddly".
 
 ### What is Cuttlely?
 
-Cuttlely 2.1.2 is the current release of the Native Agentic Application Platform. It unites STUDIO — Design, CHROMATA — Execute, ANCHOR — Verify, GRASP — Understand and SQWD — Scale. Cuttlely 2.0.0 introduced this native platform, and CHROMATA has been the execution runtime since then. Cuttlely 1.8.0 and earlier use the Hermes Agent Runtime in the [cuttlely-hermes](https://github.com/cuttlely/cuttlely-hermes) repository. Choose the capabilities your application needs. [Explore the platform](./docs/reference/brand-architecture.md).
+Cuttlely 2.6.0 is the current release of the Native Agentic Application Platform. It unites STUDIO — Design, CHROMATA — Execute, ANCHOR — Verify, GRASP — Understand and SQWD — Scale. Cuttlely 2.0.0 introduced this native platform, and CHROMATA has been the execution runtime since then. Cuttlely 1.8.0 and earlier use the Hermes Agent Runtime in the [cuttlely-hermes](https://github.com/cuttlely/cuttlely-hermes) repository. Choose the capabilities your application needs. [Explore the platform](./docs/reference/brand-architecture.md).
 
 Cuttlely 2.1 brings application design, agent execution, trusted intelligence, business insight and infrastructure together. Dashflows, in Grasp, is on by default. Administrators manage it under **Server Settings → Advanced**. An existing explicit off setting stays off. Its capabilities include:
 
@@ -57,6 +61,10 @@ Cuttlely is open source under Apache-2.0. Cuttlely maintains the native executio
 ### Does it send telemetry?
 
 Nothing by default, and no key ships in the repo. If you set your own `POSTHOG_PUBLIC_API_KEY`, usage events go to your PostHog project, and `DISABLE_CUTTLELY_TELEMETRY=true` turns that off.
+
+### What's new in 2.6.0?
+
+Query Lab (Beta) is an opt-in Harness Studio mode for mapping PostgreSQL tables, views and materialized views to specialists, with bounded model suggestions. Harnesses can test every pinned query in one run. Dashflow **Back to Dashflows** opens **My dashboards**. [Query Lab (Beta)](./docs/how-to/query-lab.md) · [Changelog](./CHANGELOG.md#260---2026-12-22).
 
 ### What's new in 2.1.2?
 
