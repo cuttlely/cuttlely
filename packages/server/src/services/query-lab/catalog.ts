@@ -622,49 +622,46 @@ export function resetQueryLabCatalogForTests(): void {
     totalBytes = 0
 }
 
-export function hasLiveQueryLabCatalog(workspaceId: string, credentialId: string): boolean {
-    sweep()
-    const now = Date.now()
-    for (const snapshot of snapshots.values()) {
-        if (snapshot.workspaceId === workspaceId && snapshot.credentialId === credentialId && snapshot.expiresAt > now) return true
+export async function lookupQueryLabCredentialRevision(credentialId: string, workspaceId: string): Promise<string> {
+    try {
+        const credential = await authorizedCredential(credentialId, workspaceId)
+        return new Date(credential.updatedDate).toISOString()
+    } catch (error) {
+        if (error instanceof QueryLabError && error.statusCode === 404) return ''
+        throw error
     }
-    return false
 }
 
-export async function lookupQueryLabCredentialRevision(credentialId: string): Promise<string> {
-    if (!credentialId) return ''
-    const credential = await getRunningExpressApp().AppDataSource.getRepository(Credential).findOneBy({ id: credentialId })
-    return credential?.updatedDate ? new Date(credential.updatedDate).toISOString() : ''
+export function lookupLiveQueryLabCatalogIdentity(workspaceId: string, credentialId: string, credentialUpdatedDate: string) {
+    sweep()
+    // Map order is LRU, so choose by fetch time, never by cache position.
+    let latest: CatalogSnapshot | undefined
+    for (const snapshot of snapshots.values()) {
+        if (
+            snapshot.workspaceId !== workspaceId ||
+            snapshot.credentialId !== credentialId ||
+            snapshot.credentialUpdatedDate !== credentialUpdatedDate
+        )
+            continue
+        if (!latest || snapshot.fetchedAt >= latest.fetchedAt) latest = snapshot
+    }
+    return latest ? { catalogId: latest.catalogId, fingerprint: latest.fingerprint } : null
 }
 
-export function lookupLiveQueryLabCatalogIdentity(
+export function lookupQueryLabCatalogColumns(
     workspaceId: string,
-    credentialId: string
-): { catalogId: string; fingerprint: string; credentialUpdatedDate: string } | null {
-    sweep()
-    const now = Date.now()
-    for (const snapshot of snapshots.values()) {
-        if (snapshot.workspaceId !== workspaceId || snapshot.credentialId !== credentialId || snapshot.expiresAt <= now) continue
-        return {
-            catalogId: snapshot.catalogId,
-            fingerprint: snapshot.fingerprint,
-            credentialUpdatedDate: snapshot.credentialUpdatedDate
-        }
-    }
-    return null
-}
-
-export function lookupQueryLabCatalogColumns(workspaceId: string, credentialId: string, schema: string, name: string): string[] | null {
-    sweep()
-    const now = Date.now()
-    for (const snapshot of snapshots.values()) {
-        if (snapshot.workspaceId !== workspaceId || snapshot.credentialId !== credentialId || snapshot.expiresAt <= now) continue
-        const relation = snapshot.relations.find((item) => String(item.schema || '') === schema && String(item.relation || '') === name)
-        if (!relation) continue
-        const columns = snapshot.details.get(relation.name)?.columns || []
-        return columns.map((column: any) => String(column?.name || '')).filter(Boolean)
-    }
-    return null
+    credentialId: string,
+    catalogId: string,
+    schema: string,
+    name: string
+): string[] | null {
+    const snapshot = snapshots.get(catalogId)
+    if (!snapshot || snapshot.workspaceId !== workspaceId || snapshot.credentialId !== credentialId || snapshot.expiresAt <= Date.now())
+        return null
+    const relation = snapshot.relations.find((item) => item.schema === schema && item.relation === name)
+    if (!relation) return null
+    const columns = snapshot.details.get(relation.name)?.columns || []
+    return columns.map((column: any) => String(column?.name || '')).filter(Boolean)
 }
 
 export function seedQueryLabCatalogSnapshotForTest(input: {
@@ -689,7 +686,7 @@ export function seedQueryLabCatalogSnapshotForTest(input: {
             { relation, columns: input.relations[index].columns.map((name) => ({ name })), primaryKey: [], uniqueKeys: [], foreignKeys: [] }
         ])
     )
-    const catalogId = `test-${input.workspaceId}-${input.credentialId}-${fetchedAt}`
+    const catalogId = `test-${randomUUID()}`
     const snapshot: CatalogSnapshot = {
         catalogId,
         key: JSON.stringify([input.workspaceId, input.credentialId, 'test', []]),

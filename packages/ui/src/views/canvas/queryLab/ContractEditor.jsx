@@ -264,16 +264,35 @@ const ContractEditor = forwardRef(function ContractEditor(
         return runReplaceAction({ type: 'propose' })
     }
 
+    const review = () =>
+        run(async () => {
+            const { data } = await queryLabApi.getContract(chatflowId)
+            if (
+                data.draftRevision !== contract?.draftRevision ||
+                data.draftContentIdentity !== contract?.draftContentIdentity ||
+                data.graphRevision !== contract?.graphRevision ||
+                data.stateRevision !== features?.revision
+            ) {
+                return setError({ message: 'The draft or harness changed. Reload before reviewing.' })
+            }
+            if (data.reviewedSources?.some((source) => !source.catalogFingerprint)) {
+                return setError({ message: 'Refresh the Query Lab catalog for each connection before approval.' })
+            }
+            setContract(data)
+            setReviewOpen(true)
+        })
+
     const approve = () =>
         run(async () => {
+            setReviewOpen(false)
             await queryLabApi.approveContract(chatflowId, {
                 expectedDraftRevision: contract?.draftRevision,
                 expectedContentIdentity: contract?.draftContentIdentity,
                 expectedStateRevision: features?.revision || 0,
                 expectedChatflowUpdatedDate: updatedDate,
-                expectedGraphRevision: contract?.graphRevision
+                expectedGraphRevision: contract?.graphRevision,
+                expectedSourceIdentity: contract?.sourceIdentity
             })
-            setReviewOpen(false)
             setNotice('Contract approved.')
             await load({ replaceDraft: true })
         })
@@ -1070,7 +1089,12 @@ const ContractEditor = forwardRef(function ContractEditor(
                         <Button size='small' onClick={propose} disabled={busy || !prompt.trim()} data-testid='ql-contract-propose'>
                             Propose
                         </Button>
-                        <Button size='small' onClick={() => setReviewOpen(true)} disabled={busy || dirty} data-testid='ql-contract-approve'>
+                        <Button
+                            size='small'
+                            onClick={review}
+                            disabled={busy || dirty || !contract?.draftRevision}
+                            data-testid='ql-contract-approve'
+                        >
                             Approve
                         </Button>
                         <Button
@@ -1096,6 +1120,7 @@ const ContractEditor = forwardRef(function ContractEditor(
                 open={reviewOpen}
                 ownerId={draft.ownerId}
                 diff={diffLines}
+                sources={contract?.reviewedSources}
                 stale={contract?.approval?.stale === true}
                 busy={busy}
                 onApprove={approve}
