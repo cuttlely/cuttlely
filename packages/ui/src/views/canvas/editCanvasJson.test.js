@@ -10,6 +10,7 @@ import {
     utf8ByteLength
 } from './editCanvasJson'
 import { generateExportFlowData } from '@/utils/genericHelper'
+import { normalizeCanvasFlow } from '@/utils/normalizeCanvasFlow'
 
 const node = (id, extra = {}) => ({
     id,
@@ -20,6 +21,7 @@ const node = (id, extra = {}) => ({
         name: extra.name || 'chatOpenAI',
         label: extra.label || id,
         inputs: extra.inputs || { modelName: 'zz-test-model' },
+        inputParams: extra.inputParams,
         inputAnchors: extra.inputAnchors,
         outputAnchors: extra.outputAnchors,
         credential: extra.credential
@@ -207,6 +209,57 @@ describe('edit canvas JSON helpers', () => {
         expect(parseAndValidateEditedCanvas(canvas([empty]), { kind: 'etl' }).errors.some((line) => line.includes('finite position'))).toBe(
             true
         )
+    })
+
+    test('rejects a null option inside output or input anchors and keeps the canvas unchanged', () => {
+        const samplePath = path.join(__dirname, '../../../../server/marketplaces/chatflows/Advanced Structured Output Parser.json')
+        const sample = JSON.parse(fs.readFileSync(samplePath, 'utf8'))
+        expect(parseAndValidateEditedCanvas(JSON.stringify(sample), { kind: 'chatflow' }).ok).toBe(true)
+
+        const llm = sample.nodes.find((entry) => entry.id === 'llmChain_0')
+        llm.data.outputAnchors[0].options = [null]
+        const malformedText = JSON.stringify(sample)
+        const rejected = parseAndValidateEditedCanvas(malformedText, { kind: 'chatflow' })
+        expect(rejected.ok).toBe(false)
+        expect(rejected.flow).toBeNull()
+        expect(rejected.errors.some((line) => line.includes('outputAnchors[0].options[0]'))).toBe(true)
+
+        const normalized = normalizeCanvasFlow(JSON.parse(malformedText), new Map())
+        expect(normalized.nodes.find((entry) => entry.id === 'llmChain_0').data.outputAnchors[0].options).toEqual([null])
+
+        const canvasNodes = [{ id: 'keep' }]
+        if (rejected.ok) canvasNodes.splice(0, canvasNodes.length, ...normalized.nodes)
+        expect(canvasNodes).toEqual([{ id: 'keep' }])
+
+        const inputAnchor = node('n4', {
+            inputAnchors: [{ id: 'n4-in', options: [null] }]
+        })
+        expect(
+            parseAndValidateEditedCanvas(canvas([inputAnchor]), { kind: 'chatflow' }).errors.some((line) =>
+                line.includes('inputAnchors[0].options[0]')
+            )
+        ).toBe(true)
+
+        const inputParam = node('n5', {
+            inputParams: [{ id: 'n5-param', name: 'modelName', type: 'options', options: [null] }]
+        })
+        expect(
+            parseAndValidateEditedCanvas(canvas([inputParam]), { kind: 'agent' }).errors.some((line) =>
+                line.includes('inputParams[0].options[0]')
+            )
+        ).toBe(true)
+
+        const nestedParam = node('n6', {
+            inputParams: [
+                { id: 'n6-tabs', name: 'mode', type: 'tabs', tabs: [null] },
+                { id: 'n6-array', name: 'rows', type: 'array', array: [null] },
+                { id: 'n6-grid', name: 'table', type: 'datagrid', datagrid: [null] }
+            ]
+        })
+        const nestedErrors = parseAndValidateEditedCanvas(canvas([nestedParam]), { kind: 'etl' }).errors
+        expect(nestedErrors.some((line) => line.includes('inputParams[0].tabs[0]'))).toBe(true)
+        expect(nestedErrors.some((line) => line.includes('inputParams[1].array[0]'))).toBe(true)
+        expect(nestedErrors.some((line) => line.includes('inputParams[2].datagrid[0]'))).toBe(true)
     })
 
     test('ignores paste events that have no dialog target', () => {

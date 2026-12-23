@@ -227,6 +227,31 @@ describe('EditCanvasJsonDialog', () => {
         expect(document.body.querySelector('[data-testid="edit-canvas-json-errors"]').textContent).toMatch(/outputAnchors/)
     })
 
+    test('null output anchor options stay in the editor and do not apply', async () => {
+        const onApply = jest.fn()
+        await render({ onApply })
+        await typeJson(
+            JSON.stringify({
+                nodes: [
+                    {
+                        id: 'llmChain_0',
+                        type: 'customNode',
+                        position: { x: 1, y: 2 },
+                        data: {
+                            id: 'llmChain_0',
+                            name: 'llmChain',
+                            outputAnchors: [{ id: 'llmChain_0-output', type: 'options', options: [null] }]
+                        }
+                    }
+                ],
+                edges: []
+            })
+        )
+        await click('edit-canvas-json-apply')
+        expect(onApply).not.toHaveBeenCalled()
+        expect(document.body.querySelector('[data-testid="edit-canvas-json-errors"]').textContent).toMatch(/options\[0\]/)
+    })
+
     test('Escape on unchanged JSON closes without applying', async () => {
         const onApply = jest.fn()
         const onClose = jest.fn()

@@ -92,6 +92,30 @@ function collectTargetHandleIds(node, kind) {
     return ids
 }
 
+function validateObjectList(node, path, value, errors, recurse) {
+    if (value == null) return
+    if (!Array.isArray(value)) {
+        errors.push(`Node ${node.id || path} ${path} must be an array.`)
+        return
+    }
+    value.forEach((item, index) => {
+        const itemPath = `${path}[${index}]`
+        if (!isPlainObject(item)) {
+            errors.push(`Node ${node.id || path} ${itemPath} must be an object.`)
+            return
+        }
+        if (recurse) validateParamNestedLists(node, itemPath, item, errors)
+    })
+}
+
+function validateParamNestedLists(node, path, item, errors) {
+    // NodeOutputHandler reads option.hidden. Dropdown and pickers read option.name or option.label.
+    validateObjectList(node, `${path}.options`, item.options, errors, false)
+    validateObjectList(node, `${path}.tabs`, item.tabs, errors, true)
+    validateObjectList(node, `${path}.array`, item.array, errors, true)
+    validateObjectList(node, `${path}.datagrid`, item.datagrid, errors, false)
+}
+
 function validateAnchorList(node, field, errors) {
     const list = node?.data?.[field]
     if (list == null) return
@@ -100,9 +124,12 @@ function validateAnchorList(node, field, errors) {
         return
     }
     list.forEach((item, index) => {
+        const itemPath = `${field}[${index}]`
         if (!isPlainObject(item)) {
-            errors.push(`Node ${node.id || field} ${field}[${index}] must be an object.`)
+            errors.push(`Node ${node.id || field} ${itemPath} must be an object.`)
+            return
         }
+        validateParamNestedLists(node, itemPath, item, errors)
     })
 }
 
