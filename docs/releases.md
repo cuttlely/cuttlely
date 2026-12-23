@@ -1,5 +1,7 @@
 # Releases and support
 
+Version **2.6.0** adds Query Lab (Beta), bulk **Test pinned queries**, and Dashflow Back landing on **My dashboards**. [Query Lab (Beta)](./how-to/query-lab.md) · [Upgrade checks](./upgrading.md#upgrading-to-260).
+
 Version **2.5.7** adds the Saved queries palette, resizable Components rail, and edit-in-place inspector in [Dashflows](./how-to/dashflows.md). [Upgrade checks](./upgrading.md#upgrading-to-257).
 
 Version **2.5.6** adds summary-to-detail card drilldown in [Dashflows](./how-to/dashflows.md) and refreshes the bundled model catalog. [Upgrade checks](./upgrading.md#upgrading-to-256).

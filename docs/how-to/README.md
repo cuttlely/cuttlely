@@ -2,6 +2,10 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
+## New in 2.6.0
+
+Opt in to [Query Lab (Beta)](./query-lab.md) in Harness Studio, [test every pinned query in one run](./pinned-queries.md#testing-all-pinned-queries-in-a-harness), and use **Back to Dashflows** to return to [My dashboards](./dashflows.md).
+
 ## New in 2.5.7
 
 Dashflows Visual Studio adds a **Saved queries** palette with scaled mini-previews, full-catalog search, a resizable Components rail, and an edit-in-place card inspector. [Dashflows](./dashflows.md).
@@ -253,6 +257,7 @@ Use **Server Settings → Database → Upgrade storage** to move supported runti
 -   [Tune and publish an agent team](./tune-agent-team.md). Choose how a team reads data and answers, then check a draft before Publish.
 -   [Analyst mode](./analyst.md). A specialist with its own database that creates tables and answers from them.
 -   [Pinned queries](./pinned-queries.md). Saved, tested SQL with typed parameters on the Postgres (MCP) node.
+-   [Query Lab (Beta)](./query-lab.md). Opt-in Harness Studio workbench for mapping PostgreSQL tables, views and materialized views to specialists.
 -   [Import and verify](./import-verify.md). Import a flow or harness file, retest its saved queries on this server, and publish only after the checks pass.
 -   [Set the evidence budget](./evidence-budget.md). How much protected source detail a specialist gets for analysis, for the server or one specialist.
 -   [Context and tokens](./context-and-tokens.md). How a team keeps each prompt short, and where a run shows the tokens it used.

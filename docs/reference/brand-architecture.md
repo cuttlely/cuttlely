@@ -6,7 +6,7 @@ CUTTLELY is the Native Agentic Application Platform that unites interconnected l
 
 **CUTTLELY 2.0**
 
-Cuttlely 2.1.1 is the current release. The identities, actions and taglines below are unchanged. Cuttlely 2.0.0 introduced this native platform.
+Cuttlely 2.6.0 is the current release. The identities, actions and taglines below are unchanged. Cuttlely 2.0.0 introduced this native platform.
 
 **The Anatomy of Intelligence.**
 
