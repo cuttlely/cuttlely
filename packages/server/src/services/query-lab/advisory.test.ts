@@ -99,3 +99,38 @@ it('reports invalid stored lists instead of claiming there are no findings', () 
     const data = { nodes: [{ id: 'db', data: { name: 'postgreSQLMCP', inputs: { pinnedQueries: '{}' } } }] }
     expect(reviewSavedPins(JSON.stringify(data), doc)).toEqual({ findings: [], limited: true })
 })
+
+it('keeps a quoted column distinct from a PostgreSQL constant', () => {
+    const contract = structuredClone(doc)
+    contract.metrics[0].expression = 'COUNT("true")'
+    const sql = query.replace('SUM(orders.acv)', 'COUNT("true")')
+    expect(inspect(sql, contract).findings[0].metric).toBe('Revenue')
+    expect(inspect(sql.replace('"true"', 'TRUE'), contract).findings[0].reason).toBeTruthy()
+})
+
+it('compares quoted join keys once, preserving catalog case', () => {
+    const contract = structuredClone(doc)
+    contract.joins[0].keys[0].left = '"CustomerID"'
+    const sql = query.replace('orders.customer', '"orders"."CustomerID"')
+    expect(inspect(sql, contract).findings[0].metric).toBe('Revenue')
+    expect(inspect(sql.replace('"CustomerID"', 'CustomerID'), contract).findings[0].reason).toBeTruthy()
+    expect(inspect(sql.replace('"CustomerID"', '"""CustomerID"""'), contract).findings[0].reason).toBeTruthy()
+})
+
+it('requires an OR filter to remain grouped when combining filters', () => {
+    const contract = structuredClone(doc)
+    const stages = "orders.stage = 'Won' OR orders.stage = 'Pending'"
+    const region = "accounts.region = 'West'"
+    contract.metrics[0].filters = [stages, region]
+    const sql = query.replace("orders.stage = 'Won'", '(' + stages + ') AND ' + region)
+    expect(inspect(sql, contract).findings[0].metric).toBe('Revenue')
+    expect(inspect(sql.replace('(' + stages + ')', stages), contract).findings[0].reason).toBeTruthy()
+})
+
+it('does not add grouping to an already grouped predicate or an OR inside a literal', () => {
+    const contract = structuredClone(doc)
+    const filters = ["(orders.stage = 'Won' OR orders.stage = 'Pending')", "accounts.region = 'OR'"]
+    contract.metrics[0].filters = filters
+    const sql = query.replace("orders.stage = 'Won'", filters.join(' AND '))
+    expect(inspect(sql, contract).findings[0].metric).toBe('Revenue')
+})

@@ -245,6 +245,46 @@ describe('Contract editor lifecycle', () => {
         })
     }
 
+    it('reloads the matching draft contents and revision when toggling advisory checks after a concurrent save', async () => {
+        await enableEditor()
+        const settings = {
+            revision: 1,
+            queryLabEnabled: true,
+            contractEnabled: true,
+            contractsEffective: true,
+            expectedResultsEnabled: true,
+            lineageEnabled: true
+        }
+        queryLabApi.getFeatures.mockResolvedValue({ data: settings })
+        await render(false)
+        await render(true)
+        const newer = { schemaVersion: 1, ownerId: 'owner-2', terms: [], metrics: [], joins: [] }
+        queryLabApi.getFeatures.mockResolvedValue({ data: { ...settings, revision: 2, advisoryChecksEnabled: true } })
+        queryLabApi.getContract.mockResolvedValue({ data: { draftRevision: 2, draft: newer } })
+        await act(async () => byTestId(container, 'ql-advisory-enable').click())
+        expect(queryLabApi.saveFeatures).toHaveBeenCalledWith('flow-1', {
+            expectedStateRevision: 1,
+            contractEnabled: true,
+            advisoryChecksEnabled: true,
+            expectedResultsEnabled: true,
+            lineageEnabled: true
+        })
+        expect(byTestId(container, 'ql-contract-metric-expression-0')).toBeFalsy()
+        const addTerm = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Add term')
+        await act(async () => addTerm.click())
+        expect(byTestId(container, 'ql-advisory-enable').disabled).toBe(true)
+        queryLabApi.saveContractDraft.mockResolvedValue({ data: { draftRevision: 3 } })
+        await act(async () => byTestId(container, 'ql-contract-save').click())
+        expect(queryLabApi.saveContractDraft).toHaveBeenCalledWith(
+            'flow-1',
+            expect.objectContaining({
+                expectedContractRevision: 2,
+                expectedStateRevision: 2,
+                content: expect.objectContaining({ ownerId: 'owner-2', metrics: [], joins: [] })
+            })
+        )
+    })
+
     it('keeps list punctuation while typing and parses on blur', async () => {
         await enableEditor()
         const specialists = byTestId(container, 'ql-contract-term-specialists-0')

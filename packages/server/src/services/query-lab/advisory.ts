@@ -8,7 +8,7 @@ export type AdvisoryReport = { findings: Finding[]; limited: boolean }
 const MAX_SQL = 16384
 const MAX_FINDINGS = 250
 
-function signature(sql: string): string | undefined {
+function tokenize(sql: string): string[] | undefined {
     if (!sql || sql.length > MAX_SQL) return
     const tokens: string[] = []
     const lexer = /\s+|"(?:[^"]|"")*"|'(?:[^'\\]|'')*'|[a-z_][a-z0-9_$]*|\d+(?:\.\d+)?(?:e[+-]?\d+)?|::|<>|!=|>=|<=|[-+*/(),.=<>]/iy
@@ -18,10 +18,32 @@ function signature(sql: string): string | undefined {
         if (!token || sql.startsWith('--', i) || sql.startsWith('/*', i)) return
         i += token.length
         if (!token.trim()) continue
-        if (token.startsWith('"')) {
-            const id = token.slice(1, -1)
-            tokens.push(/^[a-z_][a-z0-9_$]*$/.test(id) ? id : token)
-        } else tokens.push(token.startsWith("'") ? token : token.toLowerCase())
+        tokens.push(token.startsWith("'") || token.startsWith('"') ? token : token.toLowerCase())
+    }
+    return tokens
+}
+
+// The contract validates filters as separate predicates. Protect top-level OR when
+// joining them with AND without treating string literals as operators.
+function groupPredicate(filter: string): string {
+    let depth = 0
+    for (const token of tokenize(filter) || []) {
+        if (token === '(') depth++
+        else if (token === ')') depth--
+        else if (token === 'or' && depth === 0) return '(' + filter + ')'
+    }
+    return filter
+}
+
+function signature(sql: string): string | undefined {
+    const tokens = tokenize(sql)
+    if (!tokens) return
+    // Normalize ordinary names only in qualified references. A standalone "true" is a
+    // column, whereas TRUE is a constant. Preserve case and quotes everywhere else.
+    for (let i = 0; i < tokens.length; i++) {
+        if ((tokens[i - 1] === '.' || tokens[i + 1] === '.') && /^"[a-z_][a-z0-9_$]*"$/.test(tokens[i])) {
+            tokens[i] = tokens[i].slice(1, -1)
+        }
     }
     // A display alias does not change the selected expression.
     const from = tokens.indexOf('from')
@@ -33,6 +55,11 @@ function identifier(name: string) {
     return '"' + name.replace(/"/g, '""') + '"'
 }
 
+// Contract keys accept both catalog names and explicitly quoted SQL identifiers.
+function joinKey(key: string) {
+    return key.startsWith('"') ? key : identifier(key)
+}
+
 function source(ref: RelationRef) {
     return identifier(ref.schema) + '.' + identifier(ref.name)
 }
@@ -42,7 +69,8 @@ function* shapes(metric: ContractMetric, contract: ContractDocumentV1, specialis
     if (!left || metric.relations.length > 2) return
     const dimensions = metric.grain.dimensions
     const projection = [...dimensions, metric.expression].join(', ')
-    const filters = metric.filters.length ? ' WHERE ' + metric.filters.join(' AND ') : ''
+    const predicates = metric.filters.length > 1 ? metric.filters.map(groupPredicate) : metric.filters
+    const filters = predicates.length ? ' WHERE ' + predicates.join(' AND ') : ''
     const group = dimensions.length ? ' GROUP BY ' + dimensions.join(', ') : ''
     const select = 'SELECT ' + projection + ' FROM ' + source(left)
     if (!right) {
@@ -62,10 +90,7 @@ function* shapes(metric: ContractMetric, contract: ContractDocumentV1, specialis
         )
             continue
         const keys = join.keys
-            .map(
-                (pair) =>
-                    identifier(left.name) + '.' + identifier(pair.left) + ' = ' + identifier(right.name) + '.' + identifier(pair.right)
-            )
+            .map((pair) => identifier(left.name) + '.' + joinKey(pair.left) + ' = ' + identifier(right.name) + '.' + joinKey(pair.right))
             .join(' AND ')
         for (const kind of new Set(join.joinTypes)) {
             const suffix = ' JOIN ' + source(right) + ' ON ' + keys + filters + group

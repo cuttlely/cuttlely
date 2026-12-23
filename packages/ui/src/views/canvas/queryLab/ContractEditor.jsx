@@ -142,7 +142,7 @@ const ContractEditor = forwardRef(function ContractEditor(
     }, [applyRawLists])
 
     const load = useCallback(
-        async ({ preserveDraft = false, replaceDraft = false } = {}) => {
+        async ({ replaceDraft = false } = {}) => {
             if (!chatflowId) return
             setError(null)
             try {
@@ -151,7 +151,7 @@ const ContractEditor = forwardRef(function ContractEditor(
                 if (featureRes.data?.contractsEffective) {
                     const contractRes = await queryLabApi.getContract(chatflowId)
                     setContract(contractRes.data)
-                    const keepLocal = !replaceDraft && (preserveDraft || dirtyRef.current)
+                    const keepLocal = !replaceDraft && dirtyRef.current
                     if (!keepLocal) {
                         const next = cloneContract(contractRes.data?.draft || EMPTY_CONTRACT(currentUserId))
                         setDraft(next)
@@ -224,7 +224,8 @@ const ContractEditor = forwardRef(function ContractEditor(
                 expectedResultsEnabled: features.expectedResultsEnabled === true,
                 lineageEnabled: features.lineageEnabled === true
             })
-            await load({ preserveDraft: true })
+            // The toggle requires a clean editor. Reload the content and its revision together.
+            await load({ replaceDraft: true })
         })
 
     const enableContracts = (enabled) => {
@@ -286,7 +287,7 @@ const ContractEditor = forwardRef(function ContractEditor(
         return run(async () => {
             await queryLabApi.deactivateContract(chatflowId, { expectedStateRevision: features?.revision || 0 })
             setNotice('Contract deactivated.')
-            await load({ preserveDraft: true, replaceDraft: true })
+            await load({ replaceDraft: true })
         })
     }
 
