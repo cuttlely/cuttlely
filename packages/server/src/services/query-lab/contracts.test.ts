@@ -45,6 +45,7 @@ import { QueryLabContract } from '../../database/entities/QueryLabContract'
 import { QueryLabContractRevision } from '../../database/entities/QueryLabContractRevision'
 import { QueryLabState } from '../../database/entities/QueryLabState'
 import { resetQueryLabCatalogForTests, seedQueryLabCatalogSnapshotForTest } from './catalog'
+import type { ContractDocumentV1 } from './contractValidation'
 import {
     approveQueryLabContract,
     copyUnapprovedQueryLabContract,
@@ -73,7 +74,7 @@ const flowData = JSON.stringify({
     edges: [{ source: 'pg_1', target: 'sp_1' }]
 })
 
-const document = () => ({
+const document = (): ContractDocumentV1 => ({
     schemaVersion: 1,
     ownerId,
     terms: [
