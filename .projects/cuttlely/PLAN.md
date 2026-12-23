@@ -127,7 +127,7 @@ Cuttlely 2.0.0 and later use CHROMATA and do not bundle the Hermes runtime. Cutt
 
 ## Next concrete tasks
 
-Query Lab (Beta) stays optional and off unless enabled. This branch adds optional per-harness semantic-contract storage and the Query Lab editor. Remaining 2.6.1 work after that lands is advisory contract checks, expected-result evaluation, lineage, Git-reviewable contract files, warehouse adapters, Edit JSON, and release preparation.
+Query Lab (Beta) stays optional and off unless enabled. This branch adds optional per-harness semantic-contract storage and the Query Lab editor, including scrollable editing, draft item removal, catalog-column checks, credential and catalog stale evidence, and an exit guard for unsaved contract drafts. Remaining 2.6.1 work after that lands is advisory contract checks, expected-result evaluation, lineage, Git-reviewable contract files, warehouse adapters, Edit JSON, and release preparation.
 
 PostgreSQL application storage includes the verified SQLite primary copy, ETL and vector stores, agent teams, settings and credentials, uploads, and current and historical flow versions. The [operator guide](../../docs/how-to/postgres-side-stores.md) covers fresh installs, existing PostgreSQL installs, SQLite migration, optional S3-compatible file storage, host-file dependencies and rollback. [PostgreSQL consolidation #516](https://github.com/cuttlely/cuttlely/issues/516)
 
