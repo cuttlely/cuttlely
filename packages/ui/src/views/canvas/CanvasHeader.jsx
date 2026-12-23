@@ -223,6 +223,7 @@ const CanvasHeader = ({
     const [migrationOpen, setMigrationOpen] = useState(false)
     const [importVerifyOpen, setImportVerifyOpen] = useState(false)
     const [editJsonOpen, setEditJsonOpen] = useState(false)
+    const reviewingEditJson = useRef(false)
     const [editJsonText, setEditJsonText] = useState('')
     const [editJsonRevision, setEditJsonRevision] = useState(0)
     const canvasRevisionRef = useRef(canvasRevision)
@@ -248,10 +249,14 @@ const CanvasHeader = ({
     }
 
     const openEditJson = async () => {
-        if (!canEditJson) return
+        if (!canEditJson || reviewingEditJson.current) return
         if (typeof onBeforeEditJson === 'function') {
-            const allowed = await onBeforeEditJson()
-            if (!allowed) return
+            reviewingEditJson.current = true
+            try {
+                if (!(await onBeforeEditJson())) return
+            } finally {
+                reviewingEditJson.current = false
+            }
         }
         const next = readEditableCanvasJson()
         setEditJsonText(next)
@@ -537,6 +542,8 @@ const CanvasHeader = ({
             if (event.repeat) return
             if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return
             event.preventDefault()
+            // Focus can move to a button in the editor, its leave prompt or Query Lab review.
+            if (editJsonOpen || reviewingEditJson.current) return
             const target = event.target
             if (target && typeof target.closest === 'function') {
                 const field = target.closest('input, textarea, [contenteditable="true"]')
@@ -549,7 +556,7 @@ const CanvasHeader = ({
         window.addEventListener('keydown', onKeyDown)
         return () => window.removeEventListener('keydown', onKeyDown)
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [chatflow?.id, flowName, handleSaveFlow])
+    }, [chatflow?.id, flowName, handleSaveFlow, editJsonOpen])
 
     const onConfirmSaveName = (flowName) => {
         setFlowDialogOpen(false)

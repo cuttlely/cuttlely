@@ -374,19 +374,56 @@ describe('Canvas header Edit JSON', () => {
         act(() => view.root.unmount())
     })
 
+    test.each(['ctrlKey', 'metaKey'])('%s+S cannot save the underlying canvas while editing or discarding JSON', async (modifier) => {
+        const handleSaveFlow = jest.fn()
+        const view = await open('CHATFLOW', { handleSaveFlow })
+        const byId = (id) => document.body.querySelector(`[data-testid="edit-canvas-json-${id}"]`)
+        const shortcut = async (target) => {
+            const event = new KeyboardEvent('keydown', { key: 's', [modifier]: true, bubbles: true, cancelable: true })
+            await act(async () => {
+                target.focus()
+                target.dispatchEvent(event)
+            })
+            expect(event.defaultPrevented).toBe(true)
+        }
+        await act(async () => byId('button').click())
+        const field = document.body.querySelector('[data-testid="edit-json-text"]')
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(field, '{')
+            field.dispatchEvent(new Event('input', { bubbles: true }))
+            field.dispatchEvent(new Event('change', { bubbles: true }))
+        })
+        await act(async () => byId('apply').click())
+        expect(byId('errors')).toBeTruthy()
+        await shortcut(byId('apply'))
+        await act(async () => byId('cancel').click())
+        await shortcut(byId('keep'))
+        expect(handleSaveFlow).not.toHaveBeenCalled()
+        expect(view.onApplyEditedCanvas).not.toHaveBeenCalled()
+        await act(async () => byId('discard').click())
+        await shortcut(byId('button'))
+        expect(handleSaveFlow).toHaveBeenCalledTimes(1)
+        act(() => view.root.unmount())
+    })
+
     test('captures the canvas revision after the Query Lab review finishes', async () => {
         let finishReview
+        const handleSaveFlow = jest.fn()
         const onBeforeEditJson = jest.fn(
             () =>
                 new Promise((resolve) => {
                     finishReview = resolve
                 })
         )
-        const view = await open('HARNESS', { onBeforeEditJson, canvasRevision: 3 })
+        const view = await open('HARNESS', { onBeforeEditJson, canvasRevision: 3, handleSaveFlow })
         await act(async () =>
             document.body.querySelector('[data-testid="edit-canvas-json-button"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))
         )
         expect(onBeforeEditJson).toHaveBeenCalled()
+        await act(async () => {
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, cancelable: true }))
+        })
+        expect(handleSaveFlow).not.toHaveBeenCalled()
         await act(async () => {
             view.root.render(
                 createElement(
