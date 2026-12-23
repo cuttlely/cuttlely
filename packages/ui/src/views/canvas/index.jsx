@@ -1807,6 +1807,7 @@ const Canvas = () => {
                                 studioMode={studioMode}
                                 onStudioModeChange={setStudioMode}
                                 queryLabVisible={isQueryLabVisible}
+                                queryLabPendingEdits={queryLabSelectionDirty || queryLabContractDirty}
                                 isEtlCanvas={isEtlCanvas}
                                 draftStatus={draftStatus}
                                 onDraftStatus={setDraftStatus}

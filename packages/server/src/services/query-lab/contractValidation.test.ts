@@ -325,3 +325,24 @@ describe('semantic contract schema', () => {
         expect(changes.some((change) => change.kind === 'joins' && change.field === 'connectionAlias')).toBe(true)
     })
 })
+
+describe('catalog identifiers and SQL tokens', () => {
+    it.each(['customerId', '"customerId"'])('matches exact case for join keys %s', (key) => {
+        const doc = sample()
+        doc.joins[0].keys[0].left = key
+        const parsed = parseContractDocument(doc)
+        expect(parsed.issues).toEqual([])
+        const context = { specialistIds: new Set(['sp_1']), connectionAliases: new Set(['pg_1']), ownerIds: new Set([ownerId]) }
+        const check = (name: string) =>
+            validateContractReferences(parsed.document, context, {
+                columnsFor: () => ['id', name, 'amount', 'refund_amount', 'status', 'order_day']
+            }).issues
+        expect(check('customerId')).toEqual([])
+        expect(check('CUSTOMERID').some((issue) => issue.code === 'unknown_column')).toBe(true)
+    })
+    it('skips nested block comments and numeric exponents while preserving real column references', () => {
+        expect(extractSqlColumnRefs('SUM(orders.amount) /* total /* nested */ rest */ + 1e3 - 2.5E-4 + .5e+2 + missing')).toEqual(
+            extractSqlColumnRefs('SUM(orders.amount) + missing')
+        )
+    })
+})

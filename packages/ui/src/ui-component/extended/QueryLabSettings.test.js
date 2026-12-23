@@ -111,6 +111,35 @@ describe('QueryLabSettings Advanced panel', () => {
         expect(saveBtn.disabled).toBe(true)
     })
 
+    it('keeps the workbench mounted on disable or clear when edits are pending', async () => {
+        mockState = {
+            canvas: {
+                chatflow: {
+                    id: 'cf-1',
+                    type: 'HARNESS',
+                    chatbotConfig: JSON.stringify({ queryLab: { version: 1, enabled: true, revision: 2 } })
+                }
+            }
+        }
+        await act(async () => {
+            root.render(
+                createElement(ThemeProvider, { theme }, createElement(QueryLabSettings, { dialogProps: { queryLabPendingEdits: true } }))
+            )
+        })
+        const toggle = container.querySelector('input[aria-label="Enable Query Lab Beta"]')
+        await act(async () => {
+            toggle.click()
+        })
+        expect(toggle.checked).toBe(true)
+        await act(async () => {
+            Array.from(container.querySelectorAll('button'))
+                .find((b) => b.textContent.includes('Clear saved model settings'))
+                .click()
+        })
+        expect(queryLabApi.saveConfig).not.toHaveBeenCalled()
+        expect(container.textContent).toMatch(/unsaved/i)
+    })
+
     it('runs Test model, disables immediately when toggled Off, and clears saved settings', async () => {
         const savedSettings = {
             version: 1,

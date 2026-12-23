@@ -308,6 +308,24 @@ describe('Contract editor lifecycle', () => {
         return expression
     }
 
+    it('uses the revision returned by saving before proposing', async () => {
+        await enableEditor()
+        await dirtyExpression()
+        await setInput(byTestId(container, 'ql-contract-prompt'), 'tighten the metric')
+        queryLabApi.saveContractDraft.mockResolvedValue({ data: { draftRevision: 42 } })
+        queryLabApi.proposeContract.mockResolvedValue({ data: { ok: true } })
+        await act(async () => {
+            byTestId(container, 'ql-contract-propose').click()
+        })
+        await act(async () => {
+            byTestId(document.body, 'ql-contract-replace-save').click()
+        })
+        expect(queryLabApi.proposeContract).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.objectContaining({ expectedContractRevision: 42 })
+        )
+    })
+
     it('asks before propose replaces unsaved contract edits', async () => {
         await enableEditor()
         await dirtyExpression()

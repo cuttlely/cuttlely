@@ -17,7 +17,12 @@ export const CONTRACT_LIMITS = {
 
 export const CONTRACT_SCHEMA_VERSION = 1
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/
-const COLUMN_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
+// Join keys name catalog fields, unlike SQL identifiers in expressions.
+const COLUMN_RE = /^(?:[A-Za-z_][A-Za-z0-9_]*|"[A-Za-z_][A-Za-z0-9_]*")$/
+function hasJoinColumn(columns: string[], key: string): boolean {
+    if (key.startsWith('"')) return columns.includes(key.slice(1, -1))
+    return columns.includes(key) || visibleHasColumn(columns, key)
+}
 const DIALECTS = new Set(['postgres'])
 const JOIN_TYPES = new Set(['inner', 'left', 'right', 'full'])
 const CARDINALITY = new Set(['one-to-one', 'one-to-many', 'many-to-one', 'many-to-many'])
@@ -633,6 +638,21 @@ function tokenizeSql(sql: string): SqlToken[] {
             while (index < text.length && text[index] !== '\n') index += 1
             continue
         }
+        // PostgreSQL permits nested block comments between tokens.
+        if (ch === '/' && text[index + 1] === '*') {
+            let depth = 1
+            index += 2
+            while (index < text.length && depth) {
+                if (text.startsWith('/*', index)) {
+                    depth++
+                    index += 2
+                } else if (text.startsWith('*/', index)) {
+                    depth--
+                    index += 2
+                } else index++
+            }
+            continue
+        }
         if (ch === "'") {
             readQuoted("'")
             tokens.push({ kind: 'punct', value: "''" })
@@ -649,10 +669,21 @@ function tokenizeSql(sql: string): SqlToken[] {
             tokens.push({ kind: 'ident', value: text.slice(start, index) })
             continue
         }
-        if (/[0-9]/.test(ch)) {
+        if (/[0-9]/.test(ch) || (ch === '.' && /[0-9]/.test(text[index + 1] || ''))) {
             const start = index
-            index += 1
-            while (index < text.length && /[0-9.]/.test(text[index])) index += 1
+            while (index < text.length && /[0-9]/.test(text[index])) index++
+            if (text[index] === '.') {
+                index++
+                while (index < text.length && /[0-9]/.test(text[index])) index++
+            }
+            if (text[index] === 'e' || text[index] === 'E') {
+                let exponent = index + 1
+                if (text[exponent] === '+' || text[exponent] === '-') exponent++
+                if (/[0-9]/.test(text[exponent] || '')) {
+                    index = exponent
+                    while (index < text.length && /[0-9]/.test(text[index])) index++
+                }
+            }
             tokens.push({ kind: 'number', value: text.slice(start, index) })
             continue
         }
@@ -1078,7 +1109,7 @@ export function validateContractReferences(
             }
             join.keys.forEach((pair, pairIndex) => {
                 const column = pair[side]
-                if (column && !visibleHasColumn(columns, column.toLowerCase())) {
+                if (column && !hasJoinColumn(columns, column)) {
                     issues.push({
                         path: `joins[${index}].keys[${pairIndex}].${side}`,
                         code: 'unknown_column',

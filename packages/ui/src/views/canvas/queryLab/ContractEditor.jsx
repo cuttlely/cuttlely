@@ -199,7 +199,7 @@ const ContractEditor = forwardRef(function ContractEditor(
     }
 
     const saveDraft = async () => {
-        let saved = false
+        let saved = null
         await run(async () => {
             const content = commitRawLists()
             const result = await queryLabApi.saveContractDraft(chatflowId, {
@@ -210,8 +210,7 @@ const ContractEditor = forwardRef(function ContractEditor(
             })
             setNotice('Draft saved. Approval is still required.')
             await load({ replaceDraft: true })
-            saved = true
-            return result
+            saved = result.data
         })
         return saved
     }
@@ -249,16 +248,7 @@ const ContractEditor = forwardRef(function ContractEditor(
             setReplaceOpen(true)
             return
         }
-        return run(async () => {
-            await queryLabApi.proposeContract(chatflowId, {
-                prompt,
-                expectedContractRevision: contract?.draftRevision || 0,
-                expectedStateRevision: features?.revision || 0,
-                expectedChatflowUpdatedDate: updatedDate
-            })
-            setNotice('Proposal saved as an unapproved draft.')
-            await load({ replaceDraft: true })
-        })
+        return runReplaceAction({ type: 'propose' })
     }
 
     const approve = () =>
@@ -288,13 +278,13 @@ const ContractEditor = forwardRef(function ContractEditor(
         })
     }
 
-    const runReplaceAction = async (action) => {
+    const runReplaceAction = async (action, savedDraft) => {
         if (!action) return
         if (action.type === 'propose') {
             await run(async () => {
                 await queryLabApi.proposeContract(chatflowId, {
                     prompt,
-                    expectedContractRevision: contract?.draftRevision || 0,
+                    expectedContractRevision: savedDraft?.draftRevision ?? contract?.draftRevision ?? 0,
                     expectedStateRevision: features?.revision || 0,
                     expectedChatflowUpdatedDate: updatedDate
                 })
@@ -1088,7 +1078,7 @@ const ContractEditor = forwardRef(function ContractEditor(
                             if (!saved) return
                             setReplaceOpen(false)
                             setReplaceAction(null)
-                            await runReplaceAction(action)
+                            await runReplaceAction(action, saved)
                         }}
                         data-testid={replaceAction?.type === 'deactivate' ? 'ql-contract-deactivate-save' : 'ql-contract-replace-save'}
                     >

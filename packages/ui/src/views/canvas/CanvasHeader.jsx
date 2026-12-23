@@ -159,6 +159,7 @@ const CanvasHeader = ({
     studioMode = 'canvas',
     onStudioModeChange,
     queryLabVisible = false,
+    queryLabPendingEdits = false,
     isAgentflowV2,
     isEtlCanvas,
     handleSaveFlow,
@@ -1166,7 +1167,7 @@ const CanvasHeader = ({
             <ChatflowConfigurationDialog
                 key='chatflowConfiguration'
                 show={chatflowConfigurationDialogOpen}
-                dialogProps={chatflowConfigurationDialogProps}
+                dialogProps={{ ...chatflowConfigurationDialogProps, queryLabPendingEdits }}
                 onCancel={() => setChatflowConfigurationDialogOpen(false)}
                 isAgentCanvas={isAgentCanvas}
             />
@@ -1186,6 +1187,7 @@ CanvasHeader.propTypes = {
     studioMode: PropTypes.oneOf(['canvas', 'queryLab']),
     onStudioModeChange: PropTypes.func,
     queryLabVisible: PropTypes.bool,
+    queryLabPendingEdits: PropTypes.bool,
     isEtlCanvas: PropTypes.bool,
     isAgentflowV2: PropTypes.bool,
     draftStatus: PropTypes.object,

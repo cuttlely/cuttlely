@@ -178,8 +178,10 @@ export default function QueryLabSettings({ dialogProps }) {
         }
     }
 
+    const pending = saved?.enabled === true && dialogProps?.queryLabPendingEdits
     const toggle = (event) => {
         const next = event.target.checked
+        if (busy || (pending && !next)) return
         setEnabled(next)
         setMessage(null)
         if (!next && saved?.enabled === true) void saveAction('disable', { optimistic: true })
@@ -192,7 +194,12 @@ export default function QueryLabSettings({ dialogProps }) {
                 <Chip label='Beta' size='small' color='primary' variant='outlined' />
             </Stack>
             <Stack direction='row' gap={1.5} alignItems='center'>
-                <Switch checked={enabled} onChange={toggle} inputProps={{ 'aria-label': 'Enable Query Lab Beta' }} />
+                <Switch
+                    disabled={Boolean(pending || busy)}
+                    checked={enabled}
+                    onChange={toggle}
+                    inputProps={{ 'aria-label': 'Enable Query Lab Beta' }}
+                />
                 <Box>
                     <Typography variant='subtitle2'>Enable Query Lab (Beta)</Typography>
                     <Typography variant='body2' color='text.secondary'>
@@ -201,6 +208,12 @@ export default function QueryLabSettings({ dialogProps }) {
                 </Box>
             </Stack>
             {message && <Alert severity={message.severity}>{message.text}</Alert>}
+            {pending && (
+                <Alert severity='info'>
+                    Query Lab has unsaved changes. Return to Query Lab and save or discard your edits before disabling it or clearing its
+                    settings.
+                </Alert>
+            )}
             {enabled && (
                 <>
                     {!providers ? (
@@ -283,7 +296,7 @@ export default function QueryLabSettings({ dialogProps }) {
                 <Button
                     color='error'
                     variant='text'
-                    disabled={Boolean(busy)}
+                    disabled={Boolean(busy || pending)}
                     onClick={() => saveAction('clear')}
                     sx={{ alignSelf: 'flex-start' }}
                 >
