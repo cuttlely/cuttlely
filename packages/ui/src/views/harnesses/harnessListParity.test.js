@@ -13,11 +13,12 @@ jest.mock('react-router-dom', () => ({
 }))
 jest.mock('@/layout/MainLayout/ViewHeader', () => ({
     __esModule: true,
-    default: ({ title, children, search, onSearchChange }) =>
+    default: ({ title, description, children, search, onSearchChange }) =>
         require('react').createElement(
             'header',
             null,
             title,
+            description,
             require('react').createElement('input', {
                 'aria-label': 'Search harnesses',
                 value: search,
@@ -32,11 +33,12 @@ jest.mock('@/ui-component/cards/MainCard', () => ({
 }))
 jest.mock('@/ui-component/cards/ItemCard', () => ({
     __esModule: true,
-    default: ({ data, images, categories }) => {
+    default: ({ data, images, categories, headerActions }) => {
         const React = require('react')
         return React.createElement(
             'article',
             null,
+            headerActions ? React.createElement('div', { 'data-testid': 'item-card-header-actions' }, headerActions) : null,
             `${data.name} ${data.description}`,
             ...(images || []).map((image) => React.createElement('img', { key: image.imageSrc, src: image.imageSrc, alt: image.label })),
             ...(categories || []).map((tag) => React.createElement('span', { key: tag, 'data-chip': tag }, tag))
@@ -64,7 +66,12 @@ jest.mock('@/ui-component/button/RBACButtons', () => {
     }
     return { PermissionButton: gate('button'), StyledPermissionButton: gate('button'), PermissionIconButton: gate('button') }
 })
-jest.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ hasPermission: () => true }) }))
+const mockAuth = { update: true }
+jest.mock('@/hooks/useAuth', () => ({
+    useAuth: () => ({
+        hasPermission: (permissionId) => (String(permissionId).includes('chatflows:update') ? mockAuth.update : true)
+    })
+}))
 jest.mock('react-redux', () => ({ useSelector: (selector) => selector({ customization: { isDarkMode: false } }) }))
 jest.mock('@/ui-component/button/FlowListMenu', () => ({ __esModule: true, default: () => null }))
 
@@ -101,12 +108,14 @@ const teams = [
         updatedAt: '2025-12-01T00:00:00Z'
     }
 ]
+teams[0].chatflowId = '11111111-1111-4111-8111-111111111111'
 let container
 let root
 
 beforeEach(async () => {
     localStorage.clear()
     jest.clearAllMocks()
+    mockAuth.update = true
     harnessesApi.listHarnesses.mockResolvedValue({ data: teams })
     harnessesApi.updateHarnessCategory.mockResolvedValue({ data: teams[0] })
     container = document.createElement('div')
@@ -206,6 +215,44 @@ it('builds node icons and chips from the stored record without failing on old sh
     expect(harnessCategories({})).toEqual([])
 })
 
+it('shows the Query Lab path from the harness list', async () => {
+    expect(container.textContent).toMatch(/Canvas \| Query Lab/)
+    expect(container.textContent).toMatch(/must be saved, and it needs a specialist/)
+    const queryLabHrefs = () =>
+        [...container.querySelectorAll('a')].filter((link) => link.textContent === 'Query Lab').map((link) => link.getAttribute('href'))
+    const expected = [
+        '/harnesscanvas/11111111-1111-4111-8111-111111111111?studio=queryLab',
+        '/harnesscanvas/33333333-3333-4333-8333-333333333333?studio=queryLab'
+    ]
+    expect(queryLabHrefs()).toEqual(expect.arrayContaining(expected))
+    await act(async () => fireEvent.click(within(container).getByTitle('List View')))
+    expect(queryLabHrefs()).toEqual(expect.arrayContaining(expected))
+})
+
+it('keeps Query Lab closed for a viewer without update permission', async () => {
+    mockAuth.update = false
+    await act(async () => root.render(createElement(Harnesses)))
+    expect(container.textContent).toContain('Changing Query Lab needs update permission.')
+    const queryLabButtons = () => [...container.querySelectorAll('button')].filter((button) => button.textContent === 'Query Lab')
+    expect(queryLabButtons().length).toBeGreaterThan(0)
+    for (const button of queryLabButtons()) {
+        expect(button.disabled).toBe(true)
+        expect(button.getAttribute('title')).toBe('Changing Query Lab needs update permission.')
+    }
+    expect([...container.querySelectorAll('a')].filter((link) => link.textContent === 'Query Lab')).toHaveLength(0)
+    await act(async () => fireEvent.click(within(container).getByTitle('List View')))
+    expect([...container.querySelectorAll('a')].filter((link) => link.textContent === 'Query Lab')).toHaveLength(0)
+    for (const button of queryLabButtons()) expect(button.disabled).toBe(true)
+})
+
+it('keeps card actions above the harness name', () => {
+    const article = [...container.querySelectorAll('article')].find((card) => card.textContent.includes('ZZ-TEST-alpha'))
+    const actions = article.querySelector('[data-testid="item-card-header-actions"]')
+    expect(actions).toBeTruthy()
+    expect(actions.querySelector('a')?.textContent).toBe('Query Lab')
+    expect(article.textContent.indexOf('Query Lab')).toBeLessThan(article.textContent.indexOf('ZZ-TEST-alpha'))
+})
+
 it('the real card renders the chips and node icons it is given', async () => {
     const RealItemCard = jest.requireActual('@/ui-component/cards/ItemCard').default
     const { ThemeProvider, createTheme } = require('@mui/material/styles')
@@ -230,6 +277,36 @@ it('the real card renders the chips and node icons it is given', async () => {
     expect(within(holder).getByText('ops')).toBeTruthy()
     expect(holder.querySelectorAll('img')).toHaveLength(3)
     expect(within(holder).getByText('+ 1 More')).toBeTruthy()
+    act(() => cardRoot.unmount())
+    holder.remove()
+})
+
+it('the real card keeps header actions above a long harness name', async () => {
+    const RealItemCard = jest.requireActual('@/ui-component/cards/ItemCard').default
+    const { ThemeProvider, createTheme } = require('@mui/material/styles')
+    const theme = createTheme({ palette: { card: { main: '#fff', hover: '#eee' } } })
+    const longName = 'Quarterly-revenue-agent-team-with-a-very-long-name'
+    const holder = document.createElement('div')
+    holder.style.width = '240px'
+    document.body.appendChild(holder)
+    const cardRoot = createRoot(holder)
+    await act(async () =>
+        cardRoot.render(
+            createElement(
+                ThemeProvider,
+                { theme },
+                createElement(RealItemCard, {
+                    data: { name: longName, type: 'HARNESS' },
+                    headerActions: createElement('a', { href: '/harnesscanvas/demo?studio=queryLab' }, 'Query Lab')
+                })
+            )
+        )
+    )
+    const actions = within(holder).getByTestId('item-card-header-actions')
+    const title = within(holder).getByText(longName)
+    expect(actions.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(getComputedStyle(actions).position).not.toBe('absolute')
+    expect(within(actions).getByRole('link', { name: 'Query Lab' }).getAttribute('href')).toBe('/harnesscanvas/demo?studio=queryLab')
     act(() => cardRoot.unmount())
     holder.remove()
 })

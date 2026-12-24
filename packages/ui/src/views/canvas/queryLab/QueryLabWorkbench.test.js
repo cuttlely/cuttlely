@@ -362,6 +362,11 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
             byTestId(container, 'ql-apply-mapping-changes').click()
         })
         expect(onApplyGraphUpdate).toHaveBeenCalledTimes(1)
+        expect(container.querySelector('[data-testid="ql-applied-needs-save"]')).not.toBeNull()
+        expect(byTestId(container, 'ql-workbench-status').textContent).toMatch(/Save the harness/)
+        expect(byTestId(container, 'ql-workbench-status').textContent).toMatch(/Live uses the saved tables/)
+        expect(byTestId(container, 'ql-workbench-status').textContent).not.toMatch(/Dashflows/)
+        expect(container.textContent).not.toContain('Live and Dashflows use the saved tables')
         const updated = onApplyGraphUpdate.mock.calls[0][0].nodes
         expect(updated[0].data).toMatchObject({
             name: tool,
@@ -531,6 +536,10 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
         })
         expect(onApplyGraphUpdate).toHaveBeenCalledTimes(1)
         expect(container.querySelector('[data-testid="ql-applied-needs-save"]')).not.toBeNull()
+        expect(byTestId(container, 'ql-workbench-status').textContent).toMatch(/Save the harness/)
+        expect(byTestId(container, 'ql-workbench-status').textContent).toMatch(/Live uses the saved tables/)
+        expect(byTestId(container, 'ql-workbench-status').textContent).toMatch(/eligible PostgreSQL source after team-dataset approval/)
+        expect(container.textContent).not.toContain('Live and Dashflows use the saved tables')
 
         const saveBtn = container.querySelector('[data-testid="ql-save-harness"]')
         await act(async () => {
@@ -643,5 +652,219 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
         await flush()
         expect(container.querySelector('[data-testid="ql-multiple-connections-alert"]')).not.toBeNull()
         expect(container.querySelector('[data-testid="ql-multi-conn-blocker-alert"]')).not.toBeNull()
+    })
+
+    test('says a specialist is required and offers to add one without creating it silently', async () => {
+        const onAddSpecialist = jest.fn()
+        act(() => {
+            root.render(
+                createElement(
+                    ThemeProvider,
+                    { theme },
+                    createElement(QueryLabWorkbench, {
+                        chatflow: { id: 'cf-empty', name: 'ZZ-TEST-empty', updatedDate: '2026-12-22T01:00:00Z' },
+                        queryLabSettings: { version: 1, enabled: true, revision: 1, catalogOnly: true },
+                        nodes: [],
+                        edges: [],
+                        onAddSpecialist
+                    })
+                )
+            )
+        })
+        await flush()
+        expect(container.querySelector('[data-testid="ql-ordered-path"]').textContent).toBe(
+            'Choose a specialist, pick the tables it may read, preview, apply, save, then publish.'
+        )
+        expect(container.textContent).toMatch(/Query Lab needs a specialist/)
+        expect(container.textContent).toMatch(/does not create a specialist unless you ask/)
+        expect(onAddSpecialist).not.toHaveBeenCalled()
+        act(() => {
+            byTestId(container, 'ql-add-specialist').click()
+        })
+        expect(onAddSpecialist).toHaveBeenCalledTimes(1)
+        expect(container.querySelector('[data-testid="ql-mapping-scope-explain"]').textContent).toMatch(/Mapping is the list of tables/)
+        expect(container.querySelector('[data-testid="ql-contract-explain"]').textContent).toMatch(/does not grant table access/)
+    })
+
+    test('does not treat an unrestricted manual connection as an empty deny-all scope', async () => {
+        const { nodes, edges } = makeNodesAndEdges()
+        act(() => {
+            root.render(
+                createElement(
+                    ThemeProvider,
+                    { theme },
+                    createElement(QueryLabWorkbench, {
+                        chatflow: { id: 'cf-1', name: 'ZZ-TEST-harness', updatedDate: '2026-12-22T01:00:00Z' },
+                        queryLabSettings: { version: 1, enabled: true, revision: 1, catalogOnly: true },
+                        nodes,
+                        edges
+                    })
+                )
+            )
+        })
+        await flush()
+        expect(byTestId(container, 'ql-unrestricted-manual-notice')).not.toBeNull()
+        expect(container.querySelector('[data-testid="ql-mapping-scope-explain"]').textContent).toMatch(
+            /older unrestricted connection with no checked tables can still read every readable table/
+        )
+        expect(container.querySelector('[data-testid="ql-mapping-scope-explain"]').textContent).not.toMatch(
+            /An empty scope means that specialist may read nothing/
+        )
+    })
+
+    test('explains Inherited and keeps preview, apply, then save in that order', async () => {
+        const relation = '"analytics"."fact_orders"'
+        const nodes = [
+            {
+                id: 'pg_1',
+                position: { x: 0, y: 0 },
+                data: {
+                    id: 'pg_1',
+                    name: 'postgreSQLMCP',
+                    label: 'Analytics DB',
+                    credential: 'cred-pg-1',
+                    queryLabManaged: { version: 1 },
+                    inputs: { analystRelations: [relation] }
+                }
+            },
+            {
+                id: 'sp_1',
+                position: { x: 300, y: 0 },
+                data: {
+                    id: 'sp_1',
+                    name: 'harnessSpecialist',
+                    label: 'Summary Metrics',
+                    inputs: { specialistName: 'ZZ-TEST-summary-metrics' },
+                    queryLab: {
+                        version: 1,
+                        bindings: [
+                            {
+                                id: 'b1',
+                                mode: 'inherit',
+                                postgresNodeId: 'pg_1',
+                                relations: [{ name: relation, schema: 'analytics', relation: 'fact_orders' }]
+                            }
+                        ]
+                    }
+                }
+            }
+        ]
+        act(() => {
+            root.render(
+                createElement(
+                    ThemeProvider,
+                    { theme },
+                    createElement(QueryLabWorkbench, {
+                        chatflow: { id: 'cf-1', name: 'ZZ-TEST-harness', updatedDate: '2026-12-22T01:00:00Z' },
+                        queryLabSettings: { version: 1, enabled: true, revision: 1, catalogOnly: true },
+                        nodes,
+                        edges: [{ id: 'e1', source: 'pg_1', target: 'sp_1' }],
+                        draftStatus: { draft: { hash: 'draft-1' } }
+                    })
+                )
+            )
+        })
+        await flush()
+        expect(container.querySelector('[data-testid="ql-inherited-explain"]').textContent).toMatch(/Inherited means/)
+        expect(container.querySelector('[data-testid="ql-checked-tables-explain"]').textContent).toMatch(
+            /checked tables are what this specialist may read/
+        )
+        const buttons = [...container.querySelectorAll('[data-testid="ql-sync-preview"] button')].map((button) => button.textContent)
+        expect(buttons.indexOf('1. Preview sync')).toBeGreaterThan(-1)
+        expect(buttons.indexOf('2. Apply mapping changes')).toBeGreaterThan(buttons.indexOf('1. Preview sync'))
+        expect(buttons.indexOf('3. Save harness')).toBeGreaterThan(buttons.indexOf('2. Apply mapping changes'))
+        expect(container.querySelector('[data-testid="ql-save-state-chip"]').textContent).not.toBe('Draft saved')
+        expect(container.querySelector('[data-testid="ql-publish-hint"]').textContent).toMatch(
+            /Publish from the header so Live uses the saved tables/
+        )
+        expect(container.querySelector('[data-testid="ql-publish-hint"]').textContent).toMatch(
+            /eligible PostgreSQL source after team-dataset approval/
+        )
+        expect(container.textContent).not.toContain('Dashflow sources')
+    })
+
+    test('says Save updates Live when Publish instantly is on', async () => {
+        const { nodes, edges } = makeNodesAndEdges()
+        const onApplyGraphUpdate = jest.fn()
+        act(() => {
+            root.render(
+                createElement(
+                    ThemeProvider,
+                    { theme },
+                    createElement(QueryLabWorkbench, {
+                        chatflow: { id: 'cf-1', name: 'ZZ-TEST-harness', updatedDate: '2026-12-22T01:00:00Z' },
+                        queryLabSettings: { version: 1, enabled: true, revision: 1, catalogOnly: true },
+                        draftStatus: {
+                            enabled: true,
+                            mode: 'live',
+                            reason: 'publish-instantly',
+                            publishInstantly: true
+                        },
+                        nodes,
+                        edges,
+                        onApplyGraphUpdate
+                    })
+                )
+            )
+        })
+        await flush()
+        expect(container.querySelector('[data-testid="ql-ordered-path"]').textContent).toBe(
+            'Choose a specialist, pick the tables it may read, preview, apply, then save. Save updates Live.'
+        )
+        act(() => {
+            byTestId(container, 'ql-relation-checkbox-"analytics"."fact_orders"').querySelector('input').click()
+        })
+        act(() => {
+            byTestId(container, 'ql-preview-sync').click()
+        })
+        await flush()
+        await flush()
+        act(() => {
+            byTestId(container, 'ql-apply-mapping-changes').click()
+        })
+        expect(onApplyGraphUpdate).toHaveBeenCalledTimes(1)
+        expect(byTestId(container, 'ql-workbench-status').textContent).toBe(
+            'Save the harness. Save updates Live. Dashflows can use those published tables only for an eligible PostgreSQL source after team-dataset approval.'
+        )
+        expect(byTestId(container, 'ql-workbench-status').textContent).not.toMatch(/publish from the header/)
+        expect(container.querySelector('[data-testid="ql-publish-hint"]')).toBeNull()
+    })
+
+    test('keeps save-then-publish wording when Publish instantly is off', async () => {
+        const { nodes, edges } = makeNodesAndEdges()
+        act(() => {
+            root.render(
+                createElement(
+                    ThemeProvider,
+                    { theme },
+                    createElement(QueryLabWorkbench, {
+                        chatflow: { id: 'cf-1', name: 'ZZ-TEST-harness', updatedDate: '2026-12-22T01:00:00Z' },
+                        queryLabSettings: { version: 1, enabled: true, revision: 1, catalogOnly: true },
+                        draftStatus: { enabled: true, mode: 'draft' },
+                        nodes,
+                        edges
+                    })
+                )
+            )
+        })
+        await flush()
+        expect(container.querySelector('[data-testid="ql-ordered-path"]').textContent).toBe(
+            'Choose a specialist, pick the tables it may read, preview, apply, save, then publish.'
+        )
+        act(() => {
+            byTestId(container, 'ql-relation-checkbox-"analytics"."fact_orders"').querySelector('input').click()
+        })
+        act(() => {
+            byTestId(container, 'ql-preview-sync').click()
+        })
+        await flush()
+        await flush()
+        act(() => {
+            byTestId(container, 'ql-apply-mapping-changes').click()
+        })
+        expect(byTestId(container, 'ql-workbench-status').textContent).toMatch(
+            /Save the harness. Then publish from the header so Live uses the saved tables./
+        )
+        expect(byTestId(container, 'ql-workbench-status').textContent).not.toMatch(/Save updates Live/)
     })
 })

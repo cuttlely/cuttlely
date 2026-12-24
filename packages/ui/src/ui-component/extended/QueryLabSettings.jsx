@@ -10,6 +10,7 @@ import { credentialNamesOf } from '@/utils/yourKey'
 import { SET_CHATFLOW } from '@/store/actions'
 
 import { queryLabSettings } from '@/utils/queryLab'
+import { QUERY_LAB_LIST_PATH, QUERY_LAB_UNSAVED } from '@/views/canvas/queryLab/copy'
 
 const safeConfig = (value) => {
     try {
@@ -140,6 +141,9 @@ export default function QueryLabSettings({ dialogProps }) {
                     <Typography variant='subtitle2'>Enable Query Lab</Typography>
                     <Typography variant='body2' color='text.secondary'>
                         Choose relations for each specialist with live schema inspection and optional model-assisted suggestions.
+                    </Typography>
+                    <Typography variant='body2' color='text.secondary' data-testid='ql-settings-path'>
+                        {flow?.id ? QUERY_LAB_LIST_PATH : QUERY_LAB_UNSAVED}
                     </Typography>
                 </Box>
             </Stack>
