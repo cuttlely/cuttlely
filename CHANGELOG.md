@@ -8,6 +8,11 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 -   Bulk **Test pinned queries** can ask the saved Harness Prime model for missing sample dates, numbers, and booleans before testing against PostgreSQL.
 
+### Changed
+
+-   Releases, upgrading notes and the homepage next-steps label name the current package version. Query Lab docs distinguish the workspace assistant model from specialist table scopes.
+-   Release preparation adds the next releases notice and Upgrading to heading above the current ones, keeps the previous sections, and points the new notice at the matching upgrade heading.
+
 ## [2.7.1] - 2026-12-24
 
 ### Added

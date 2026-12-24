@@ -393,7 +393,7 @@ function fixture(upcoming = '1.1.0') {
     )
     for (const [file, text] of Object.entries(RELEASE_DOC_FIXTURE)) {
         if (file === 'package.json') continue
-        let contents = text.replaceAll('2.3.4', '1.0.0')
+        let contents = text.replaceAll('2.3.4', '1.0.0').replaceAll('upgrading-to-234', 'upgrading-to-100')
         if (file.startsWith('README')) contents = `**Upcoming** · **${upcoming} adds a feature.**\n` + contents
         if (file === 'docs/how-to/README.md') contents = `## Upcoming · New in ${upcoming}\n` + contents
         fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true })
