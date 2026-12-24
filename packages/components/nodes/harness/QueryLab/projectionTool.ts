@@ -1,7 +1,7 @@
 import { tool } from '@langchain/core/tools'
 import type { INodeParams, ICommonObject, INodeData } from '../../../src/Interface'
 import { getCredentialData } from '../../../src/utils'
-import { readRemoteCatalog, readRemoteProjection } from '../../../src/queryLabRemote'
+import { readRemoteCatalog, readRemoteProjection, QueryLabScanBudgetError } from '../../../src/queryLabRemote'
 
 export const scopeInputs = (): INodeParams[] => [
     {
@@ -21,7 +21,7 @@ export const scopeInputs = (): INodeParams[] => [
     }
 ]
 
-export async function projectionTool(dialect: 'soql' | 'snowflake', node: INodeData, options: ICommonObject) {
+export async function projectionTool(dialect: 'soql' | 'snowflake' | 'bigquery', node: INodeData, options: ICommonObject) {
     const scope = (node as any).queryLabScope
     const { analystRelations, analystDenyAll, mcpActions } = node.inputs || {}
     let actions = mcpActions
@@ -34,7 +34,7 @@ export async function projectionTool(dialect: 'soql' | 'snowflake', node: INodeD
     }
     const allowed = Array.isArray(analystRelations) ? [...analystRelations] : []
     const credential = node.credential
-    const expected = dialect === 'soql' ? 'SalesforceQueryLab' : 'SnowflakeQueryLab'
+    const expected = dialect === 'soql' ? 'SalesforceQueryLab' : dialect === 'bigquery' ? 'BigQueryQueryLab' : 'SnowflakeQueryLab'
     if (
         !options?.workspaceId ||
         !credential ||
@@ -79,12 +79,13 @@ export async function projectionTool(dialect: 'soql' | 'snowflake', node: INodeD
                 const limit = args.limit ?? 25
                 const rows = await readRemoteProjection(dialect, data, args.relation, args.fields, limit)
                 return JSON.stringify({ relation: args.relation, rows, limit, possiblyTruncated: rows.length === limit })
-            } catch {
+            } catch (error) {
+                if (error instanceof QueryLabScanBudgetError) return error.message
                 return 'The source could not be read. Check field names, access, and the saved scope. No result is available.'
             }
         },
         {
-            name: dialect === 'soql' ? 'read_salesforce' : 'read_snowflake',
+            name: dialect === 'soql' ? 'read_salesforce' : dialect === 'bigquery' ? 'read_bigquery' : 'read_snowflake',
             description:
                 'Read a scoped relation. Omit fields to list available fields. Use exact field names. A capped sample cannot establish a total.',
             schema

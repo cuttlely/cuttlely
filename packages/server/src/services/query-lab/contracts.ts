@@ -324,6 +324,8 @@ async function validateDocument(
     }
     if (parsed.document.joins.some((join) => bindings[join.connectionAlias] === 'soql'))
         throw new QueryLabError(422, 'QL_CONTRACT_INVALID', 'Salesforce supports one object per metric. Remove the join.')
+    if (parsed.document.joins.some((join) => bindings[join.connectionAlias] === 'bigquery'))
+        throw new QueryLabError(422, 'QL_CONTRACT_INVALID', 'BigQuery supports one relation per metric. Remove the join.')
     const sqlIssues = await validateSqlFragments(parsed.document)
     const owners = await ownerIdsFor(manager, graph.flow.workspaceId)
     const catalog = await catalogLookupFor(graph, options.evidence ?? (await currentSourceEvidence(graph, manager)))
@@ -661,7 +663,7 @@ const proposalInstructions = [
     'Use {"schemaVersion":1,"ownerId":"provided ownerId","terms":[],"metrics":[],"joins":[]}. Use short stable IDs. Reference only the supplied specialist and connection pairs and their exact dialect. Keep definitions concise.',
     'A term has id, label, definition, specialistIds and optionally metricIds. If identifiers or the definition are uncertain, use a term with the ambiguity stated explicitly. Never invent a column, filter, time range or join.',
     'A metric has id, label, definition, specialistIds, dialect, connectionAlias, relations, expression, filters, grain, unit, nullPolicy, allowedJoinIds. Relations are objects {"catalog":null,"schema":"schema","name":"table"}. Grain is {"entityKeys":["id"],"dimensions":[],"timeZone":"UTC"}. Use the actual keys and time zone.',
-    'Use only read-only SQL expressions, never complete statements. Filters are a list of predicates. For snowflake and soql use one relation, exact field names and only a field or SUM, COUNT, MIN, MAX or AVG of one field. No filters or joins on those metrics.',
+    'Use only read-only SQL expressions, never complete statements. Filters are a list of predicates. For snowflake, soql and bigquery use one relation, exact field names and only a field or SUM, COUNT, MIN, MAX or AVG of one field. No filters or joins on those metrics.',
     'A PostgreSQL join has id, connectionAlias, left, right, keys, joinTypes, cardinality, specialistIds. Use relation objects for left and right and {"left":"column","right":"column"} for each key. Use inner, left, right or full and one-to-one, many-to-one, one-to-many or many-to-many. Include only joins the user requested.'
 ].join(' ')
 

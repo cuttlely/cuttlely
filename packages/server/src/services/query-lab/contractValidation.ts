@@ -440,7 +440,8 @@ export function parseContractDocument(value: unknown): { document: ContractDocum
             issues
         )
         const dialect = typeof item.dialect === 'string' ? item.dialect : ''
-        if (!DIALECTS.has(dialect)) issues.push({ path: `${path}.dialect`, code: 'invalid', message: 'Use postgres, snowflake or soql.' })
+        if (!DIALECTS.has(dialect))
+            issues.push({ path: `${path}.dialect`, code: 'invalid', message: 'Use postgres, snowflake, soql or bigquery.' })
         const relations = Array.isArray(item.relations)
             ? item.relations.map((relation, relationIndex) => relationRef(relation, `${path}.relations[${relationIndex}]`, issues))
             : (issues.push({ path: `${path}.relations`, code: 'required', message: 'Metric relations are required.' }), [])
@@ -936,6 +937,7 @@ export async function validateSqlFragments(document: ContractDocumentV1): Promis
             if (
                 metric.filters.length ||
                 metric.relations.length !== 1 ||
+                (metric.dialect === 'bigquery' && metric.allowedJoinIds.length > 0) ||
                 !/^(?:[A-Za-z_][A-Za-z0-9_]*|(?:SUM|MIN|MAX|AVG|COUNT)\([A-Za-z_][A-Za-z0-9_]*\))$/i.test(metric.expression)
             ) {
                 issues.push({
