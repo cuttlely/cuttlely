@@ -143,7 +143,11 @@ async function buildNode(binding, ctx, cache, input) {
         const current = remote
             ? await flowOptions.queryLabCredentialVersion(
                   binding.credential,
-                  binding.nodeName === 'snowflakeQueryLab' ? 'SnowflakeQueryLab' : 'SalesforceQueryLab'
+                  binding.nodeName === 'snowflakeQueryLab'
+                      ? 'SnowflakeQueryLab'
+                      : binding.nodeName === 'bigqueryQueryLab'
+                      ? 'BigQueryQueryLab'
+                      : 'SalesforceQueryLab'
               )
             : await flowOptions.queryLabCredentialVersion(binding.credential)
         if (!current || current !== recorded) {

@@ -1,13 +1,27 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals'
-import { readRemoteCatalog, readRemoteProjection } from '../../../src/queryLabRemote'
+import { readRemoteCatalog, readRemoteProjection, QueryLabScanBudgetError, BIGQUERY_SCAN_BUDGET_MESSAGE } from '../../../src/queryLabRemote'
 import { getCredentialData } from '../../../src/utils'
-jest.mock('../../../src/queryLabRemote', () => ({ readRemoteCatalog: jest.fn(), readRemoteProjection: jest.fn() }))
+import { catalogAdapters } from '../../../../server/src/services/query-lab/catalogAdapter'
+jest.mock('../../../src/queryLabRemote', () => ({
+    ...jest.requireActual<typeof import('../../../src/queryLabRemote')>('../../../src/queryLabRemote'),
+    readRemoteCatalog: jest.fn(),
+    readRemoteProjection: jest.fn()
+}))
 jest.mock('../../../src/utils', () => ({ getCredentialData: jest.fn() }))
 const cases = [
     [require('./SalesforceQueryLab').nodeClass, 'soql', 'sfdc.Account', 'SalesforceQueryLab'],
-    [require('./SnowflakeQueryLab').nodeClass, 'snowflake', 'SALES.ORDERS', 'SnowflakeQueryLab']
+    [require('./SnowflakeQueryLab').nodeClass, 'snowflake', 'SALES.ORDERS', 'SnowflakeQueryLab'],
+    [require('./BigQueryQueryLab').nodeClass, 'bigquery', 'sales.orders', 'BigQueryQueryLab']
 ]
-const data = { fixture: 'fake' }
+const data = { fixture: 'fake', accessToken: 'synthetic-secret', serviceAccount: 'synthetic-service-account' }
+it('covers every remote source registered for Query Lab', () => {
+    expect(cases.map(([, dialect]) => dialect).sort()).toEqual(
+        catalogAdapters
+            .filter((adapter) => adapter.dialect !== 'postgres')
+            .map((adapter) => adapter.dialect)
+            .sort()
+    )
+})
 beforeEach(() => {
     jest.resetAllMocks()
     jest.mocked(getCredentialData).mockResolvedValue(data)
@@ -37,17 +51,33 @@ describe.each(cases)('Managed remote tool %s', (Node, dialect, relation, name) =
             details: new Map([[relation, { columns: [{ name: 'Id', type: 'key' }] }]])
         } as any)
         expect(JSON.parse(await tool.invoke({ relation }))).toEqual({ relation, fields: [{ name: 'Id', type: 'key' }] })
+        if (dialect === 'bigquery') expect(readRemoteCatalog).toHaveBeenCalledWith(dialect, data, [relation.split('.')[0]], relation)
+        else expect(readRemoteCatalog).toHaveBeenCalledWith(dialect, data, [relation.split('.')[0]])
         expect(JSON.parse(await tool.invoke({ relation, fields: ['Id'], limit: 1 }))).toMatchObject({
             rows: [{ Id: 1 }],
             possiblyTruncated: true
         })
         expect(readRemoteProjection).toHaveBeenCalledWith(dialect, data, relation, ['Id'], 1)
+        expect(await tool.invoke({ relation, fields: ['Id'], limit: 1 })).not.toMatch(/synthetic-secret|synthetic-service-account/)
+    })
+    it('asks to refresh the catalog when the selected relation is omitted', async () => {
+        const tool = await init()
+        jest.mocked(readRemoteCatalog).mockResolvedValue({ details: new Map() } as any)
+        expect(await tool.invoke({ relation })).toBe('Refresh the catalog and check your selection.')
+        expect(readRemoteProjection).not.toHaveBeenCalled()
+    })
+    it('keeps provider errors private and preserves actionable scan-budget guidance', async () => {
+        const tool = await init()
+        jest.mocked(readRemoteProjection).mockRejectedValueOnce(new Error(data.accessToken))
+        expect(await tool.invoke({ relation, fields: ['Id'] })).not.toContain(data.accessToken)
+        jest.mocked(readRemoteProjection).mockRejectedValueOnce(new QueryLabScanBudgetError())
+        expect(await tool.invoke({ relation, fields: ['Id'] })).toBe(BIGQUERY_SCAN_BUDGET_MESSAGE)
     })
     it('refuses unmapped or denied scopes, excludes unrelated relations and catches rotation at tool time', async () => {
         for (const inputs of [{ analystRelations: [] }, { analystDenyAll: true }, { mcpActions: [] }])
             await expect(init(inputs)).rejects.toThrow()
         const tool = await init()
-        await tool.invoke({ relation: 'sfdc.Private', fields: ['Id'] }).catch(() => undefined)
+        await tool.invoke({ relation: relation.split('.')[0] + '.Private', fields: ['Id'] }).catch(() => undefined)
         expect(getCredentialData).not.toHaveBeenCalled()
         const rotated = await init({}, 'later')
         expect(await rotated.invoke({ relation, fields: ['Id'] })).toContain('credential changed')
