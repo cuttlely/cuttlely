@@ -89,7 +89,11 @@ const projectHelp = new Map([
     ['DASHFLOW_STALE_CHECK', 'Test the current saved dashboard before deployment.'],
     ['DASHFLOW_STALE_REVISION', 'Run project plan again to review the latest dashboard.'],
     ['DASHFLOW_CREATE_CONFLICT', 'Review the dashboard workspace and choose an unused title.'],
-    ['DASHFLOW_STORE_REQUIRED', 'Dashboard projects require the application PostgreSQL store.']
+    ['DASHFLOW_STORE_REQUIRED', 'Dashboard projects require the application PostgreSQL store.'],
+    ['DASHFLOW_NOT_FOUND', 'Dashboard not found.'],
+    ['DASHFLOW_NOT_ARCHIVED', 'Archive this dashboard before deleting it.'],
+    ['DASHFLOW_DELETE_STALE', 'Reload this dashboard before deleting it.'],
+    ['DASHFLOW_ARCHIVE_STALE', 'Reload this dashboard before changing its archive state.']
 ])
 
 function checkAbort(signal) {
@@ -114,8 +118,9 @@ export function createRemote({ server, key, signal, fetch: fetchImpl = globalThi
             headers.Authorization = 'Bearer ' + key
         }
         const revoke = method === 'DELETE' && path === '/verify/apikey/cli-session' && body === undefined
+        const remove = method === 'DELETE' && /^\/projects\/dashflow\/[a-f0-9-]{36}$/i.test(path) && body !== undefined
         const read = body === undefined && !revoke
-        if (!revoke && method !== undefined && (read || method !== 'PUT'))
+        if (!revoke && !remove && method !== undefined && (read || method !== 'PUT'))
             throw new CliError('invalid_method', 'Expected a PUT with a JSON body.')
         const options = { method: read ? 'GET' : method ?? 'POST', headers, signal, redirect: 'manual' }
         if (body !== undefined) {
@@ -145,7 +150,7 @@ export function createRemote({ server, key, signal, fetch: fetchImpl = globalThi
             if (response?.ok) return response
             let ms = READ_DELAYS[attempt]
             if (response) {
-                if (path.startsWith('/projects/') && [400, 403, 409, 422].includes(response.status)) {
+                if (path.startsWith('/projects/') && [400, 403, 404, 409, 422].includes(response.status)) {
                     const failure = httpError(response.status, false)
                     const code = (await json(response).catch(() => null))?.code
                     checkAbort(signal)

@@ -193,7 +193,8 @@ export default function AccessPolicyEditor({
             {project && (
                 <Alert severity='info'>
                     Use project:read to discover and plan, project:write to save drafts and project:check to verify them. Use a separate key
-                    for project:publish, optionally with project:read. For traces of this key’s own runs, combine project:trace with
+                    for project:publish, optionally with project:read. Use a separate key for project:delete, optionally with project:read.
+                    Publish, write or create grants do not imply delete. For traces of this key’s own runs, combine project:trace with
                     harness:read and harness:run. For Query Lab, use a dedicated private Harness key with project:contract:read and
                     optionally project:contract:write to save unapproved contract drafts. Add project:contract:narrow only to allow removing
                     tables from existing managed draft scopes.

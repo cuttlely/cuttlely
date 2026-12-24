@@ -13,6 +13,7 @@ import { dashFlowsEnabled } from './enabled'
 import { refreshDashboard, runtime, validateDashboardJson } from '.'
 
 type Action = 'state' | 'plan' | 'draft' | 'checks' | 'check' | 'publish'
+type LifecycleAction = 'lifecycle' | 'archive' | 'delete'
 type Revision = { liveRevision: string; draftHash: string }
 type Receipt = Revision & { dependency: string; author?: string; tester?: string; checkId?: string; snapshotHash?: string }
 type Locked = {
@@ -124,6 +125,108 @@ export async function lockDashboardProject(manager: EntityManager, id: string, w
         draftHash: digest(definition)
     }
     return { ...locked, target, mod, native, revisions }
+}
+async function lockDashboardLifecycle(manager: EntityManager, id: string, workspaceId: string) {
+    if (!workspaceId || typeof id !== 'string' || !uuid.test(id))
+        throw failure(403, 'DASHFLOW_UNAVAILABLE', 'The dashboard is unavailable.')
+    const { native } = await projectStore(manager)
+    let locked: Locked
+    try {
+        locked = await native.lockProject(manager, id, workspaceId)
+    } catch (error) {
+        if ((error as any)?.status === 404) throw failure(404, 'DASHFLOW_NOT_FOUND', 'Dashboard not found.')
+        throw unsupported()
+    }
+    const { row, owner } = locked
+    const { definition, publicToken } = row
+    if (
+        row.id !== id ||
+        !owner ||
+        publicToken !== null ||
+        row.publicMode ||
+        definition.delivery ||
+        ![undefined, 'team'].includes(definition.visibility) ||
+        !definition.harness ||
+        definition.harness.startsWith('upload:')
+    )
+        throw failure(403, 'DASHFLOW_UNAVAILABLE', 'Choose a team dashboard without a public link.')
+    const target = { id, workspaceId, definition, publicToken }
+    return { ...locked, target, native }
+}
+
+function lifecycleView(row: { id: string; revision: number; definition: { title?: string; archived?: boolean } }) {
+    return {
+        id: row.id,
+        title: row.definition.title || 'Untitled dashboard',
+        archived: Boolean(row.definition.archived),
+        revision: row.revision
+    }
+}
+
+function lifecycleInput(req: Request, action: LifecycleAction) {
+    const body = req.body === undefined ? {} : req.body
+    if (!body || typeof body !== 'object' || Array.isArray(body))
+        throw failure(400, 'DASHFLOW_REQUEST', 'Supply only the project fields and exact revisions needed for this action.')
+    if (action === 'lifecycle') {
+        if (Object.keys(body).length)
+            throw failure(400, 'DASHFLOW_REQUEST', 'Supply only the project fields and exact revisions needed for this action.')
+        return {}
+    }
+    if (action === 'delete') {
+        if (Object.keys(body).length !== 1 || !Number.isSafeInteger(body.revision) || body.revision < 1)
+            throw failure(400, 'DASHFLOW_REQUEST', 'Supply only the project fields and exact revisions needed for this action.')
+        return { revision: body.revision as number }
+    }
+    if (Object.keys(body).length !== 2 || !Number.isSafeInteger(body.revision) || body.revision < 1 || typeof body.archived !== 'boolean')
+        throw failure(400, 'DASHFLOW_REQUEST', 'Supply only the project fields and exact revisions needed for this action.')
+    return { revision: body.revision as number, archived: body.archived as boolean }
+}
+
+function storeFailure(error: unknown): never {
+    const status = (error as { status?: number })?.status
+    const message = error instanceof Error ? error.message : ''
+    if (status === 404) throw failure(404, 'DASHFLOW_NOT_FOUND', 'Dashboard not found.')
+    if (status === 409 && message === 'Archive this dashboard before deleting it.') throw failure(409, 'DASHFLOW_NOT_ARCHIVED', message)
+    if (status === 409 && message === 'Reload this dashboard before deleting it.') throw failure(409, 'DASHFLOW_DELETE_STALE', message)
+    if (status === 409 && message === 'Reload this dashboard before changing its archive state.')
+        throw failure(409, 'DASHFLOW_ARCHIVE_STALE', message)
+    if (error instanceof AppError) throw error
+    throw failure(409, 'DASHFLOW_PROJECT_FAILED', 'Check the dashboard revision, tested sources and refresh status.')
+}
+
+export async function dashboardLifecycle(req: Request, action: LifecycleAction) {
+    const input = lifecycleInput(req, action)
+    const id = req.params.id
+    const workspace = req.user?.activeWorkspaceId
+    if (!workspace) throw failure(403, 'DASHFLOW_UNAVAILABLE', 'The dashboard is unavailable.')
+    const operation = action === 'lifecycle' ? 'project:read' : action === 'archive' ? 'project:publish' : 'project:delete'
+    const response = await (
+        await accessData()
+    )
+        .transaction(async (manager) => {
+            const locked = await lockDashboardLifecycle(manager, id, workspace)
+            await recheckProject(req, manager, operation, locked.target)
+            if (action === 'lifecycle') return lifecycleView(locked.row)
+            const revision = input.revision
+            if (!Number.isSafeInteger(revision))
+                throw failure(400, 'DASHFLOW_REQUEST', 'Supply only the project fields and exact revisions needed for this action.')
+            try {
+                if (action === 'archive') {
+                    const row = await locked.store.archive(id, workspace, revision, input.archived === true)
+                    return lifecycleView(row)
+                }
+                return await locked.store.remove(id, workspace, revision)
+            } catch (error) {
+                storeFailure(error)
+            }
+        })
+        .catch((error: unknown) => {
+            if (error instanceof AppError) throw error
+            storeFailure(error)
+        })
+    if (action === 'archive') await auditDashboard(req, workspace, id, input.archived ? 'archive' : 'restore')
+    if (action === 'delete') await auditDashboard(req, workspace, id, 'delete')
+    return response
 }
 type Project = Awaited<ReturnType<typeof lockDashboardProject>>
 function sameVersion(receipt: Receipt | null, rev: Revision): receipt is Receipt {

@@ -17,6 +17,9 @@ type Action =
     | 'check'
     | 'publish'
     | 'trace'
+    | 'lifecycle'
+    | 'archive'
+    | 'delete'
 export const projectsRouter = express.Router({ caseSensitive: true, strict: true })
 
 async function dispatch(req: Request, action: Action) {
@@ -26,7 +29,11 @@ async function dispatch(req: Request, action: Action) {
         return (await import('../../services/flow-drafts/projectCreate')).projectCreate(req, action)
     if (action === 'discovery') return (await import('../../services/flow-drafts/projectDiscovery')).projectDiscovery(req)
     if (action === 'trace') return (await import('../../services/harnesses/projectTrace')).projectTrace(req)
-    if (req.params.kind === 'dashflow') return (await import('../../services/dashflows/cliProject')).dashboardProject(req, action)
+    if (req.params.kind === 'dashflow' && (action === 'lifecycle' || action === 'archive' || action === 'delete'))
+        return (await import('../../services/dashflows/cliProject')).dashboardLifecycle(req, action)
+    if (req.params.kind === 'dashflow')
+        return (await import('../../services/dashflows/cliProject')).dashboardProject(req, action as 'state')
+    if (action === 'lifecycle' || action === 'archive' || action === 'delete') throw new AppError(403, 'Project access denied.')
     if (action === 'checks' || action === 'check')
         return (await import('../../services/flow-drafts/projectChecks')).flowProjectCheck(req, action)
     return (await import('../../services/flow-drafts/projectFlow')).flowProject(req, action)
@@ -86,11 +93,25 @@ function endpoint(action: Action): express.RequestHandler {
                     'DASHFLOW_INVALID_DESIGN',
                     'DASHFLOW_STORE_REQUIRED',
                     'DASHFLOW_STALE_CHECK',
-                    'DASHFLOW_STALE_REVISION'
+                    'DASHFLOW_STALE_REVISION',
+                    'DASHFLOW_NOT_FOUND',
+                    'DASHFLOW_NOT_ARCHIVED',
+                    'DASHFLOW_DELETE_STALE',
+                    'DASHFLOW_ARCHIVE_STALE',
+                    'DASHFLOW_REQUEST'
                 ].includes(error.code)
                     ? error.code
                     : 'project_unavailable'
-            res.status(status).json({ code, message: 'Review the project target, key grants, bindings and current revision.' })
+            const lifecycle = ['DASHFLOW_NOT_FOUND', 'DASHFLOW_NOT_ARCHIVED', 'DASHFLOW_DELETE_STALE', 'DASHFLOW_ARCHIVE_STALE'].includes(
+                code
+            )
+            res.status(status).json({
+                code,
+                message:
+                    lifecycle && error instanceof AppError
+                        ? error.message
+                        : 'Review the project target, key grants, bindings and current revision.'
+            })
         }
     }
 }
@@ -103,6 +124,9 @@ projectsRouter.put('/:kind/:id/draft', endpoint('draft'))
 projectsRouter.post('/:kind/:id/checks', endpoint('checks'))
 projectsRouter.get('/:kind/:id/checks/:checkId', endpoint('check'))
 projectsRouter.post('/:kind/:id/publish', endpoint('publish'))
+projectsRouter.get('/:kind/:id/lifecycle', endpoint('lifecycle'))
+projectsRouter.post('/:kind/:id/archive', endpoint('archive'))
+projectsRouter.delete('/:kind/:id', endpoint('delete'))
 projectsRouter.get('/:kind/:id/trace/:runId', endpoint('trace'))
 projectsRouter.get('/:kind/:id/contract', endpoint('contract-export'))
 projectsRouter.post('/:kind/:id/contract/diff', endpoint('contract-diff'))
