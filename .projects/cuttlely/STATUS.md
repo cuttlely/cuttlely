@@ -4,7 +4,7 @@ Feature branch `feat/guided-database-dashflows` adds a PostgreSQL guide, catalog
 
 Local checks passed for server TypeScript, the UI and service suites, quick verification and 177 native Dashflows and Query Lab tests including PostgreSQL. Synthetic PostgreSQL orders returned 24 and 11 by region and 35 overall. The private snapshot reopened with 35. The live dataset bound to its tested version. Chromium ran the guide at 375 and 1280 pixels with simulated HTTP responses. No external model was called.
 
-Full harness verification remains blocked in this environment. Both the base and the feature branch returned `native_unsupported` in `packages/harness/runtime/native-files.test.mjs:42`. Preflight reports no supported file sandbox and no psql on PATH. Run the full gate on a compatible Linux runner before release.
+Both the base and the feature branch returned `native_unsupported` in `packages/harness/runtime/native-files.test.mjs:42`. Fix `2384e708` skips the sandbox probe for callers without a file identity. Uploads and file operations still require authorization. Local harness verification then passed with 516 passing and 119 skipped across three suites. Run full release verification on a compatible Linux runner with a file sandbox and PostgreSQL.
 
 ## 2.7.0 released
 
