@@ -411,6 +411,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const [flow, setFlow] = useState(null)
     const [publishDialog, setPublishDialog] = useState(false)
     const [deleteDialog, setDeleteDialog] = useState(false)
+    const [deleteError, setDeleteError] = useState('')
     const [publishPublic, setPublishPublic] = useState(false)
     const [publishPassword, setPublishPassword] = useState('')
     const [removePublishPassword, setRemovePublishPassword] = useState(false)
@@ -1450,7 +1451,13 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     </MenuItem>
                 )}
                 {canPublish && id && definition.archived && (
-                    <MenuItem disabled={busy || dirty || record?.refreshing} onClick={() => setDeleteDialog(true)}>
+                    <MenuItem
+                        disabled={busy || dirty || record?.refreshing}
+                        onClick={() => {
+                            setDeleteError('')
+                            setDeleteDialog(true)
+                        }}
+                    >
                         Delete dashboard
                     </MenuItem>
                 )}
@@ -2818,23 +2825,49 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     />
                 )}
             </Drawer>
-            <Dialog open={deleteDialog} onClose={() => setDeleteDialog(false)} aria-labelledby='delete-open-dashboard-title'>
+            <Dialog
+                open={deleteDialog}
+                onClose={() => {
+                    setDeleteDialog(false)
+                    setDeleteError('')
+                }}
+                aria-labelledby='delete-open-dashboard-title'
+            >
                 <DialogTitle id='delete-open-dashboard-title'>Delete {definition.title || 'Untitled dashboard'}?</DialogTitle>
                 <DialogContent>
                     This permanently deletes the dashboard. Saved evidence and version history go with it. Pinned queries on the source
                     stay.
+                    {deleteError ? (
+                        <Alert severity='error' role='alert' sx={{ mt: 2 }}>
+                            {deleteError}
+                        </Alert>
+                    ) : null}
                 </DialogContent>
                 <DialogActions>
-                    <Button onClick={() => setDeleteDialog(false)}>Cancel</Button>
+                    <Button
+                        onClick={() => {
+                            setDeleteDialog(false)
+                            setDeleteError('')
+                        }}
+                    >
+                        Cancel
+                    </Button>
                     <Button
                         color='error'
                         disabled={busy}
                         onClick={() =>
                             run(async () => {
-                                await client.delete(path(id), { data: { revision: record.revision } })
-                                setDeleteDialog(false)
-                                setDashboards((items) => items.filter((item) => item.id !== id))
-                                changeRoute('/dashflows?dashboards=1')
+                                setDeleteError('')
+                                try {
+                                    await client.delete(path(id), { data: { revision: record.revision } })
+                                    setDeleteDialog(false)
+                                    setDeleteError('')
+                                    setDashboards((items) => items.filter((item) => item.id !== id))
+                                    changeRoute('/dashflows?dashboards=1')
+                                } catch (e) {
+                                    if (e?.name === 'AbortError') return
+                                    setDeleteError(e.response?.data?.message || e.message || 'Request failed. Try again.')
+                                }
                             })
                         }
                     >

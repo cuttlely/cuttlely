@@ -174,6 +174,27 @@ describe('Dashflow editor Back to Dashflows (issue #830)', () => {
         expect(await screen.findByRole('heading', { name: 'My dashboards' })).toBeTruthy()
     })
 
+    it('keeps the open dashboard delete dialog open and shows a refused delete', async () => {
+        const client = jest.requireMock('@/api/client').default
+        client.delete.mockRejectedValue({ response: { data: { message: 'Reload this dashboard before deleting it.' } } })
+        mount('/dashflows/dash-2?advanced=1', false)
+        fireEvent.click(await screen.findByRole('button', { name: 'More dashboard actions' }))
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete dashboard' }))
+        const dialog = await screen.findByRole('dialog')
+        fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+        const alert = await screen.findByRole('alert')
+        expect(alert.textContent).toContain('Reload this dashboard before deleting it.')
+        expect(dialog.contains(alert)).toBe(true)
+        expect(screen.getByRole('heading', { name: 'Delete ZZ-TEST other dashboard?' })).toBeTruthy()
+        expect(screen.getByRole('button', { name: 'Cancel' }).disabled).toBe(false)
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+        fireEvent.click(screen.getByRole('button', { name: 'More dashboard actions' }))
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete dashboard' }))
+        expect(screen.getByRole('heading', { name: 'Delete ZZ-TEST other dashboard?' })).toBeTruthy()
+        expect(screen.queryByRole('alert')).toBeNull()
+    })
+
     it('keeps plain /dashflows as the new-dashboard start screen', async () => {
         mount('/dashflows')
         expect(await screen.findByRole('heading', { name: 'What do you want to see?' })).toBeTruthy()
