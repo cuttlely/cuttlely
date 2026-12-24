@@ -417,3 +417,19 @@ it('gates GET /sources/:name/queries to signed-in editors with no-store header a
     })
     expect(mockListHarnessQueries).toHaveBeenCalledWith('sales', 'team-a', { q: 'revenue', readyOnly: 'true' })
 })
+
+it('keeps summary connections owner-only and requires interactive SQL authoring for guided previews', async () => {
+    for (const url of ['/dashflows/database/catalog', '/dashflows/database/preview', '/dashflows/datasets/demo/guide']) {
+        expect((await request(app(editor)).post(url).send({})).status).toBe(403)
+        expect(
+            (
+                await request(app({ ...editor, apiKeyId: 'key' }))
+                    .post(url)
+                    .send({})
+            ).status
+        ).toBe(403)
+    }
+    setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: ['dashflows:author-sql', 'dashflows:design'] }) })
+    expect((await request(app(editor)).post('/dashflows/database/catalog').send({})).status).toBe(403)
+    expect((await request(app(editor)).post('/dashflows/datasets/demo/guide').send({ sql: 'SELECT 1' })).status).toBe(400)
+})

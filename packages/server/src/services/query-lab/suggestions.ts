@@ -162,11 +162,11 @@ function parseQueryLabSettings(chatbotConfig: string | null | undefined): QueryL
     }
 }
 
-function assertEnabledSettings(
+async function assertEnabledSettings(
     flow: StoredHarnessRecord,
     expectedRevision: number,
     requestId: string
-): QueryLabSettingsV1 & { llm: QueryLabLlm } {
+): Promise<QueryLabSettingsV1 & { llm: QueryLabLlm }> {
     if (flow.type !== 'HARNESS') {
         throw new QueryLabError(404, 'QL_NOT_FOUND', 'Harness not found.', { requestId })
     }
@@ -174,7 +174,16 @@ function assertEnabledSettings(
     if (!settings || settings.version !== 1 || settings.enabled !== true) {
         throw new QueryLabError(404, 'QL_DISABLED', 'Query Lab is not enabled for this harness.', { requestId })
     }
-    if (!queryLabVisible(flow.type, settings)) {
+    const llm = await (await import('./workspaceModel')).resolveLabModel(settings, flow.workspaceId).catch(() => {
+        throw new QueryLabError(
+            422,
+            'QL_CONFIG_INCOMPLETE',
+            'The workspace assistant is unavailable. Ask the owner to review Query Lab in Server Settings.',
+            { requestId }
+        )
+    })
+    const resolved = { ...settings, llm }
+    if (!queryLabVisible(flow.type, resolved)) {
         throw new QueryLabError(422, 'QL_CONFIG_INCOMPLETE', 'Query Lab model configuration is incomplete.', { requestId })
     }
     if (settings.revision !== expectedRevision) {
@@ -183,7 +192,7 @@ function assertEnabledSettings(
             retryable: false
         })
     }
-    return settings
+    return resolved
 }
 
 interface ParsedGraphContext {
@@ -325,7 +334,7 @@ export async function suggestQueryLabRelations(input: {
         throw new QueryLabError(403, 'QL_FORBIDDEN', 'Missing permissions to use Query Lab on this harness.', { requestId })
     }
 
-    const settings = assertEnabledSettings(flow, req.configRevision, requestId)
+    const settings = await assertEnabledSettings(flow, req.configRevision, requestId)
 
     // Verify graph base when canvas overlay is supplied.
     const stored = await input.deps.resolveFlowData(flow)
@@ -445,7 +454,9 @@ export async function suggestQueryLabRelations(input: {
         if (!stillPermitted) {
             throw new QueryLabError(403, 'QL_FORBIDDEN', 'Permissions changed while generating suggestions.', { requestId })
         }
-        const freshSettings = assertEnabledSettings(freshFlow, req.configRevision, requestId)
+        const freshSettings = await assertEnabledSettings(freshFlow, req.configRevision, requestId)
+        if (JSON.stringify(settings.llm) !== JSON.stringify(freshSettings.llm))
+            throw new QueryLabError(409, 'QL_CONFIG_CHANGED', 'The assistant changed during this request. Try again.', { requestId })
         await validateQueryLabLlm(freshSettings.llm, input.actor.workspaceId, input.deps.modelDeps, requestId)
 
         const inputRevision = crypto

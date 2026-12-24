@@ -886,6 +886,19 @@
     font-weight: 400;
     line-height: 1.45;
 }
+.vs .vs-welcome .vs-start-database {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 6px 0;
+    padding: 10px 16px;
+    border-color: var(--df-accent);
+    color: var(--df-ink);
+    border-radius: 12px;
+}
+.vs .vs-welcome .vs-start-database svg {
+    color: var(--df-accent);
+}
 .vs .vs-welcome .vs-start-file {
     border-color: transparent;
     background: transparent;

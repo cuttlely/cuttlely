@@ -17,6 +17,15 @@ class PostgresUrl implements INodeCredential {
                 name: 'postgresUrl',
                 type: 'url',
                 placeholder: 'postgresql://localhost/mydb'
+            },
+            {
+                label: 'Allow private dashboard summaries',
+                name: 'allowDashboardSummaries',
+                type: 'boolean',
+                default: false,
+                optional: true,
+                description:
+                    'Let the organization owner browse readable tables and run counts or sums for personal snapshots. Use a dedicated read-only login with access only to reporting data.'
             }
         ]
     }

@@ -1,3 +1,4 @@
+import { resolveLabModel } from './workspaceModel'
 import { ChatFlow } from '../../database/entities/ChatFlow'
 import { getRunningExpressApp } from '../../utils/getRunningExpressApp'
 import { withChatflowLock } from '../flow-drafts'
@@ -41,7 +42,10 @@ async function assertModelCapability(llm: QueryLabLlm, workspaceId: string): Pro
 
 export async function updateQueryLabConfig(chatflowId: string, workspaceId: string, body: unknown) {
     const request = validateConfigRequest(body)
-    if (request.action === 'set' && request.llm) await assertModelCapability(request.llm, workspaceId)
+    if (request.action === 'set') {
+        const model = await resolveLabModel(request, workspaceId)
+        if (model) await assertModelCapability(model, workspaceId)
+    }
     return withChatflowLock(chatflowId, async (manager) => {
         const repo = manager.getRepository(ChatFlow)
         const flow = await repo.findOneBy({ id: chatflowId, workspaceId })
@@ -72,6 +76,8 @@ export async function updateQueryLabConfig(chatflowId: string, workspaceId: stri
             settings = {
                 version: 1,
                 enabled: next.enabled,
+                ...(next.workspaceModel ? { workspaceModel: true as const } : {}),
+                ...(next.catalogOnly ? { catalogOnly: true as const } : {}),
                 ...(next.llm ? { llm: next.llm } : {}),
                 revision: (current?.revision || 0) + 1
             }
@@ -99,6 +105,10 @@ export async function validateQueryLabModel(chatflowId: string, workspaceId: str
     if ((current?.revision || null) !== value.expectedConfigRevision || iso(flow.updatedDate) !== iso(value.expectedChatflowUpdatedDate)) {
         throw new QueryLabError(409, 'QL_CONFIG_CHANGED', 'Query Lab settings changed. Reload and try again.')
     }
+    return testLabModel(llm, workspaceId)
+}
+
+export async function testLabModel(llm: QueryLabLlm, workspaceId: string) {
     const model = await checkedQueryLabModel(llm, workspaceId)
     const configured = modelConfig(model)
     const { componentNodes, flowOptions } = await contextFor({ workspaceId })
@@ -120,7 +130,7 @@ export async function validateQueryLabModel(chatflowId: string, workspaceId: str
             { timeoutMs: 10_000, maxOutputTokens: 32, disableRetries: true, requireBoundedCapability: true }
         )
         if (result.text.length > 100 || JSON.parse(result.text)?.ok !== true) throw new Error('invalid response')
-        return { ok: true }
+        return { ok: true as const }
     } catch (error: any) {
         if (error?.name === 'TimeoutError') throw new QueryLabError(408, 'QL_MODEL_TIMEOUT', 'The model test timed out.')
         throw new QueryLabError(422, 'QL_MODEL_UNAVAILABLE', 'The model did not return the expected test response.')

@@ -45,6 +45,15 @@ Ask **Which renewals are due in the next 30 days? Show risk by region and next s
 
 The guided templates, wizard and SQL exercises below use the advanced editor. From a blank canvas, choose **Settings → Open advanced editor**. For spreadsheets choose **My dashboards → Import or use a spreadsheet**.
 
+## Check three orders
+
+Use the [three synthetic orders](./query-lab.md#test-a-revenue-total) in a disposable reporting database. The amounts are 11, 12 and 12.
+
+1. Open a blank Dashflow and choose [Build from PostgreSQL](./dashflows.md#build-from-postgresql). Select your approved reporting connection and find `fixture.orders`.
+2. Choose **Count records → One total** and preview. Expect **3**.
+3. Select **Back**. Choose **Sum of Net → One total** and preview. Expect **35**. Both orders worth 12 belong in the total.
+4. Create a private draft. Compare the headline number with the summary table. If you have a category such as region, repeat with that field as the breakdown and compare the groups with the original total.
+
 ## Try the sample file
 
 1. From the canvas open **My dashboards → Import or use a spreadsheet**, then **Use my data → Try sample sales data**. The file has six fictional sales. Change **Internal** to **Exclude**. Check that the selection shows six rows and three columns.

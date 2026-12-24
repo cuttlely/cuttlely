@@ -146,7 +146,12 @@ const deactivateContract = (chatflowId, body, { signal } = {}) => {
     return client.post(`/query-lab/${encodeURIComponent(chatflowId)}/contract/deactivate`, body, signal ? { signal } : undefined)
 }
 
+const modelPath = '/query-lab/workspace-model'
 export default {
+    workspaceModel: () => client.get(modelPath),
+    workspaceModelStatus: () => client.get(modelPath + '/availability'),
+    saveWorkspaceModel: (body) => client.put(modelPath, body),
+    testWorkspaceModel: (body) => client.post(modelPath + '/test', body),
     saveConfig,
     testConfig,
     fetchCatalog,

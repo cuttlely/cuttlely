@@ -2849,7 +2849,7 @@ export async function describeAnalystUrlRelation(postgresUrl, input, names, opti
             const relation = findRelation(relations, requested)
             if (!relation)
                 throw new AnalystToolError(relations.length ? describeRefusal(relations, requested) : SCOPE_NONE_LEFT, 'expected')
-            const body = await describeRelation(runner, relation, relations)
+            const body = await describeRelation(runner, relation, relations, options.metadataOnly === true && options.typedColumns === true)
             // Dashflows only needs column metadata. Keep the same connection, type and relation checks.
             if (options.metadataOnly === true) return body
             // The PostgreSQL MCP node's samples pass the same checks its queries do, fresh, with no cache: inside ticked

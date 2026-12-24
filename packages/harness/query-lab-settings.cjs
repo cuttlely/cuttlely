@@ -19,7 +19,16 @@ function structurallyComplete(llm) {
 }
 
 function queryLabVisible(flowType, settings) {
-    return flowType === 'HARNESS' && settings?.version === 1 && settings.enabled === true && structurallyComplete(settings.llm)
+    return (
+        flowType === 'HARNESS' &&
+        settings?.version === 1 &&
+        settings.enabled === true &&
+        (settings.workspaceModel !== undefined || settings.catalogOnly !== undefined
+            ? settings.llm === undefined &&
+              ((settings.workspaceModel === true && settings.catalogOnly === undefined) ||
+                  (settings.catalogOnly === true && settings.workspaceModel === undefined))
+            : structurallyComplete(settings.llm))
+    )
 }
 
 module.exports = { structurallyComplete, queryLabVisible }

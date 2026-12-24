@@ -342,9 +342,10 @@ const CanvasHeader = ({
                 chatflow: chatflow
             })
             setUpsertHistoryDialogOpen(true)
-        } else if (setting === 'chatflowConfiguration') {
+        } else if (setting === 'chatflowConfiguration' || setting === 'queryLabSetup') {
             setChatflowConfigurationDialogProps({
                 title: `${title} Configuration`,
+                ...(setting === 'queryLabSetup' ? { initialSection: 'queryLab' } : {}),
                 chatflow,
                 draftStatus,
                 onDraftStatus,
@@ -884,6 +885,11 @@ const CanvasHeader = ({
                         )}
                     </Box>
                 </Stack>
+                {isHarnessCanvas && !queryLabVisible && chatflow?.id && (
+                    <Button disabled={saveQueueBusy} onClick={() => onSettingsItemClick('queryLabSetup')}>
+                        Set up Query Lab
+                    </Button>
+                )}
                 {isHarnessCanvas && queryLabVisible && (
                     <QueryLabModeSwitch
                         visible={Boolean(isHarnessCanvas && queryLabVisible)}

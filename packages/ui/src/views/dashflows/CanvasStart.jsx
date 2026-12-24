@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types'
-import { IconArrowUpRight, IconFileSpreadsheet, IconShieldCheck, IconTrendingDown, IconListCheck } from '@tabler/icons-react'
+import { IconDatabase, IconArrowUpRight, IconFileSpreadsheet, IconShieldCheck, IconTrendingDown, IconListCheck } from '@tabler/icons-react'
 import { reportStarters } from './reportStarters'
 
 const reviews = {
@@ -16,13 +16,15 @@ const examples = [
     ],
     ['trend', 'Monthly sales', 'Show monthly closed-won ACV by close date this calendar year.']
 ]
-export default function CanvasStart({ onReview, onExample, onFile, noSources }) {
+export default function CanvasStart({ onReview, onExample, onFile, onDatabase, noSources }) {
     return (
         <section className='vs-welcome' aria-label='Start a dashboard'>
             <h2>What do you want to see?</h2>
             <p>
                 {noSources
-                    ? onFile
+                    ? onDatabase
+                        ? 'Choose a database or use a spreadsheet. We’ll help you pick a question and a chart.'
+                        : onFile
                         ? 'Start with a spreadsheet or try the sample sales data.'
                         : 'Ask your workspace owner to share a source for this dashboard.'
                     : 'Choose a starting point, drag in a chart or ask your own question.'}
@@ -53,6 +55,13 @@ export default function CanvasStart({ onReview, onExample, onFile, noSources }) 
                     </div>
                 </>
             )}
+            {onDatabase && (
+                <button type='button' className='vs-start-database' onClick={onDatabase}>
+                    <IconDatabase size={19} />
+                    Build from PostgreSQL
+                    <IconArrowUpRight size={16} />
+                </button>
+            )}
             {onFile && (
                 <button className='vs-start-file' onClick={onFile}>
                     <IconFileSpreadsheet size={18} />
@@ -66,5 +75,6 @@ CanvasStart.propTypes = {
     onReview: PropTypes.func.isRequired,
     onExample: PropTypes.func.isRequired,
     onFile: PropTypes.func,
+    onDatabase: PropTypes.func,
     noSources: PropTypes.bool
 }

@@ -123,6 +123,7 @@ const HarnessContractEditor = forwardRef(function HarnessContractEditor(
         connectionDialects = {},
         relationHint,
         currentUserId = '',
+        catalogOnly = false,
         visible = true,
         onDirtyChange
     },
@@ -1296,15 +1297,17 @@ const HarnessContractEditor = forwardRef(function HarnessContractEditor(
                             <Typography variant='body2' color='text.secondary'>
                                 Refresh the Query Lab catalog before approval so relation columns can be verified.
                             </Typography>
-                            <TextField
-                                label='Proposal prompt'
-                                helperText='Include the exact relation, columns, calculation and grain. Propose replaces the unapproved draft and preserves test cases. Keep customer data and secrets out of the prompt.'
-                                size='small'
-                                value={prompt}
-                                onChange={(event) => setPrompt(event.target.value)}
-                                disabled={busy}
-                                inputProps={{ 'data-testid': 'ql-contract-prompt' }}
-                            />
+                            {!catalogOnly && (
+                                <TextField
+                                    label='Proposal prompt'
+                                    helperText='Include the exact relation, columns, calculation and grain. Propose replaces the unapproved draft and preserves test cases. Keep customer data and secrets out of the prompt.'
+                                    size='small'
+                                    value={prompt}
+                                    onChange={(event) => setPrompt(event.target.value)}
+                                    disabled={busy}
+                                    inputProps={{ 'data-testid': 'ql-contract-prompt' }}
+                                />
+                            )}
                         </Stack>
                     </Box>
                     <Stack
@@ -1327,9 +1330,11 @@ const HarnessContractEditor = forwardRef(function HarnessContractEditor(
                         >
                             Save draft
                         </Button>
-                        <Button size='small' onClick={propose} disabled={busy || !prompt.trim()} data-testid='ql-contract-propose'>
-                            Propose
-                        </Button>
+                        {!catalogOnly && (
+                            <Button size='small' onClick={propose} disabled={busy || !prompt.trim()} data-testid='ql-contract-propose'>
+                                Propose
+                            </Button>
+                        )}
                         <Button
                             size='small'
                             onClick={review}
@@ -1459,6 +1464,7 @@ ContractEditor.propTypes = {
     activeConnectionId: PropTypes.string,
     connectionDialects: PropTypes.object,
     relationHint: PropTypes.object,
+    catalogOnly: PropTypes.bool,
     currentUserId: PropTypes.string,
     visible: PropTypes.bool,
     onDirtyChange: PropTypes.func

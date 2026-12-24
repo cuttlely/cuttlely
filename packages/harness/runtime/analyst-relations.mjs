@@ -365,7 +365,7 @@ export function describeRefusal(relations, requested) {
 }
 
 // text, character(n), character varying(n) and enum columns are the ones a filter compares as written.
-const COLUMNS_SQL = `SELECT quote_ident(a.attname) AS name, format_type(a.atttypid, a.atttypmod) AS type, a.attnotnull AS not_null,
+const COLUMNS_SQL = `SELECT quote_ident(a.attname) AS name, a.attname AS raw_name, format_type(a.atttypid, a.atttypmod) AS type, a.attnotnull AS not_null,
        col_description(a.attrelid, a.attnum) AS comment,
        (t.oid IN ('text'::regtype, 'bpchar'::regtype, 'varchar'::regtype) OR t.typtype = 'e') AS textual
 FROM pg_attribute a JOIN pg_type t ON t.oid = a.atttypid
@@ -471,7 +471,7 @@ function sqlList(columns) {
 }
 
 // Columns, keys, relationships among selected relations, and a view's definition, for one selected relation.
-export async function describeRelation(runner, relation, relations) {
+export async function describeRelation(runner, relation, relations, typedColumns = false) {
     const byOid = new Map(relations.map((item) => [item.oid, item]))
     const oid = relation.oid
     const columns = await runner.all(COLUMNS_SQL, [oid])
@@ -486,6 +486,7 @@ export async function describeRelation(runner, relation, relations) {
     const body = { name: relation.name, kind: relation.kind }
     if (relation.comment) body.comment = relation.comment
     body.columns = columns.map(columnLine)
+    if (typedColumns) body.typedColumns = columns.map((row) => ({ name: row.raw_name, type: row.type }))
     if (primaryKey.length) body.primaryKey = primaryKey
     if (relation.kind === 'view' || relation.kind === 'materialized view') {
         for (const row of await runner.all(VIEW_READS_SQL, [oid, oid])) {

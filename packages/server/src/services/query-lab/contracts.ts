@@ -699,9 +699,10 @@ export async function proposeQueryLabContract(chatflowId: string, workspaceId: s
         expectedChatflowUpdatedDate: value.expectedChatflowUpdatedDate
     })
     const { graph: graphPreview } = await checkDraftBase(dataSource().manager, chatflowId, workspaceId, request)
-    const settings = graphPreview.settings
-    if (!settings?.llm) throw new QueryLabError(422, 'QL_CONFIG_INCOMPLETE', 'Complete the Query Lab model settings.')
-    const model = await checkedQueryLabModel(settings.llm, workspaceId)
+    const { resolveLabModel } = await import('./workspaceModel')
+    const llm = await resolveLabModel(graphPreview.settings, workspaceId)
+    if (!llm) throw new QueryLabError(422, 'QL_CONFIG_INCOMPLETE', 'Complete the Query Lab model settings.')
+    const model = await checkedQueryLabModel(llm, workspaceId)
     const configured = modelConfig(model)
     const { componentNodes, flowOptions } = await contextFor({ workspaceId })
     let proposed: unknown
@@ -710,7 +711,7 @@ export async function proposeQueryLabContract(chatflowId: string, workspaceId: s
             {
                 name: configured.nodeName,
                 credential: configured.credential,
-                inputs: { ...configured.inputs, temperature: settings.llm.temperature }
+                inputs: { ...configured.inputs, temperature: llm.temperature }
             },
             componentNodes,
             flowOptions,
@@ -737,6 +738,11 @@ export async function proposeQueryLabContract(chatflowId: string, workspaceId: s
         if (error?.name === 'TimeoutError') throw new QueryLabError(408, 'QL_MODEL_TIMEOUT', 'The model proposal timed out.')
         throw new QueryLabError(422, 'QL_MODEL_UNAVAILABLE', 'The model did not return a usable contract proposal.')
     }
+    if (
+        graphPreview.settings?.workspaceModel &&
+        JSON.stringify(llm) !== JSON.stringify(await resolveLabModel(graphPreview.settings, workspaceId))
+    )
+        throw new QueryLabError(409, 'QL_CONFIG_CHANGED', 'The workspace assistant changed. Review the settings and try again.')
     const existingDraft = await loadContract(dataSource().manager, workspaceId, chatflowId)
     const fixtures = existingDraft && parseStoredDocument(existingDraft.draftContent, '').expectations
     if (fixtures?.length && proposed && typeof proposed === 'object') proposed = { ...proposed, expectations: fixtures }

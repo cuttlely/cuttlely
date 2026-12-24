@@ -448,3 +448,11 @@ for (const [nodeName, relation] of [
         }
     })
 }
+
+test('catalog-only setup explicitly opens the workbench without a model and never upgrades incomplete legacy settings', () => {
+    const active = { version: 1, enabled: true, revision: 1 }
+    assert.equal(settings.queryLabVisible('HARNESS', active), false)
+    assert.equal(settings.queryLabVisible('HARNESS', { ...active, catalogOnly: true }), true)
+    assert.equal(settings.queryLabVisible('HARNESS', { ...active, catalogOnly: true, llm: {} }), false)
+    assert.equal(settings.queryLabVisible('HARNESS', { ...active, catalogOnly: true, enabled: false }), false)
+})

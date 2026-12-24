@@ -131,7 +131,12 @@ const SuggestionAssistant = ({
                     <strong>Connection:</strong> {postgresNode?.label || 'None wired'}
                 </Typography>
                 <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
-                    <strong>Model:</strong> {llmConfig ? `${llmConfig.provider} / ${llmConfig.model}` : 'Not configured'}
+                    <strong>Model:</strong>{' '}
+                    {llmConfig?.workspace
+                        ? 'Workspace default'
+                        : llmConfig
+                        ? `${llmConfig.provider} / ${llmConfig.model}`
+                        : 'Not configured'}
                 </Typography>
                 <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
                     <strong>Metadata sent:</strong> Catalog schema names, relation names, column names/types/comments only (no row data or

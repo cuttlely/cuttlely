@@ -47,12 +47,9 @@ The videos were recorded on 2.6. In 2.7 the same controls appear without the Bet
 
 ## Opt-in requirements
 
-Query Lab is off by default for every harness and requires both:
+Query Lab starts off. To choose tables without sending anything to a model, select **Enable without AI**. The catalog, scope editor and manual contract tools work in this mode. Suggestions and **Propose** require an assistant.
 
-1. **Enable Query Lab** turned on in **Settings → Configuration** (dialog title **Harness Configuration**) under **Advanced → Query Lab**, and
-2. A complete saved assistant model configuration (installed Chat Model provider, model name, compatible workspace credential, and temperature between `0` and `2`).
-
-Until both conditions are met, the **Canvas | Query Lab** switch does not appear, no catalog requests run, and existing harnesses keep their manual `analystRelations`, pinned queries, and runtime behavior unchanged.
+For a single chart from a PostgreSQL login, you can [start directly in Dashflows](./dashflows.md#build-from-postgresql). Start in Query Lab when you need a reusable specialist scope.
 
 <a id="configuring-query-lab-beta"></a>
 
@@ -66,16 +63,15 @@ Until both conditions are met, the **Canvas | Query Lab** switch does not appear
   <figcaption>Query Lab setup and catalog walkthrough (53 s, sample data) · <a href="https://cuttlely.com/media/query-lab/beta-and-catalog.mp4?v=a875d491">Open video</a> · <a href="https://cuttlely.com/media/query-lab/beta-and-catalog.vtt?v=fa02a758">English captions</a></figcaption>
 </figure>
 
-1. Save your harness so it has an identifier.
-2. Open **Settings → Configuration** to open **Harness Configuration**, then choose **Advanced → Query Lab**.
-3. Turn on **Enable Query Lab**.
-4. Select an installed Chat Model provider, enter the model name, pick a compatible saved workspace credential (or select **Create credential**), and set temperature (default `0`).
-5. Optionally select **Test model**, then select **Save and enable**.
-6. Close **Harness Configuration** with the **X** in the dialog title, **Escape**, or clicking outside the dialog.
+1. Save the harness. Connect a database node with a dedicated read-only credential to the specialist on **Canvas**.
+2. Select **Set up Query Lab** or open **Settings → Configuration → Advanced → Query Lab** in **Harness Configuration**.
+3. Turn on **Enable Query Lab**. Choose **Enable without AI** or **Use workspace assistant**. The latter appears after the owner [sets the default in Server Settings](./server-settings.md#query-lab-assistant).
+4. Close settings and open **Query Lab** beside **Canvas**. Choose a specialist, inspect the catalog, select its tables and review the change before applying it. Save the harness.
+5. If this harness needs a separate model, open **Advanced · Use a different model for this harness**. Select the provider, a compatible credential and the model, then **Test model** and **Save and enable**. Existing overrides stay in place unless you explicitly replace them.
 
 ### Turning Query Lab off and back on
 
-Turning **Enable Query Lab** off hides the workbench immediately while keeping your saved model configuration and specialist relation scopes intact. Turning **Enable Query Lab** back on and then selecting **Save and enable** restores the **Canvas | Query Lab** switch without remapping your specialists. Selecting **Clear saved model settings** removes the Query Lab configuration block from the harness without deleting shared credentials or altering saved relation scopes.
+Turning **Enable Query Lab** off hides the workbench and preserves saved scopes and the assistant choice. Turn it back on and choose the previous mode to resume. **Remove Query Lab settings** or **Clear saved model settings** removes the harness setting. Shared credentials and the workspace default stay intact.
 
 ## Semantic contracts (optional)
 
@@ -86,7 +82,7 @@ Contracts stay off unless **Query Lab** is enabled **and** you turn on **Enable 
 1. Open **Query Lab** and turn on **Enable semantic contracts**.
 2. Edit the draft: terms, metrics (expression, filters, grain, unit, null policy) and joins (keys, types, cardinality). Every item needs an explicit specialist ID list. Wildcards and display names are not accepted.
 3. Select **Validate**, then **Save draft**. A saved draft is not live.
-4. **Propose** asks the configured Query Lab model for a draft. Include the relation, column names, grain and calculation in the prompt. The model receives the prompt, owner ID, specialist IDs, connected aliases and dialects. A valid proposal replaces the unapproved draft and retains its test cases. Only a person can approve it. If the draft has unsaved edits, Propose asks to **Save draft**, **Discard** or **Cancel** first.
+4. With an assistant enabled, **Propose** asks the configured Query Lab model for a draft. Include the relation, column names, grain and calculation in the prompt. The model receives the prompt, owner ID, specialist IDs, connected aliases and dialects. A valid proposal replaces the unapproved draft and retains its test cases. Only a person can approve it. If the draft has unsaved edits, Propose asks to **Save draft**, **Discard** or **Cancel** first.
 5. Refresh the Query Lab catalog, review the human-readable diff with before and after values, owner, definitions, grain, keys and item access, then select **Approve**. Only a signed-in person with harness configuration access can approve. API keys, CLI automation and model output cannot approve. Approval checks the reviewed graph revision, credential revisions, catalog identity, and that metric expressions and filters name catalog columns.
 6. Editing an approved contract creates a new draft. The previous approved revision stays active until a person approves the new draft. **Deactivate** clears the active pointer and keeps history. If the draft has unsaved edits, Deactivate, switching **Enable semantic contracts** off or on, and leaving the harness ask to **Save draft**, **Discard** or **Cancel** first.
 
@@ -230,6 +226,7 @@ After saving your mapped scopes, test them directly in Harness Studio chat befor
 
 Saved Query Lab scopes materialize as ordinary `analystRelations` inputs on `PostgreSQL (MCP)` nodes. Once saved and published, specialists inherit those scopes at runtime, pinned queries validate against the effective source scope, and Grasp **SQL datasets** / **Saved Queries** and **Dashflows** visualize published harness results through the standard workflow:
 
+-   For a guided chart, enable **Allow team SQL datasets in Dashflows** on the PostgreSQL node, review the selected tables and publish the harness. Choose **Build a dashboard** to open the [guided preview](./dashflows.md#build-from-postgresql) in a new tab. Only the published scope is available.
 -   Open **Grasp → SQL datasets**, choose your published harness, pick the approved PostgreSQL connection, and author a read-only `SELECT` query against the allowed relations.
 -   **Avoid capped pinned results:** a pinned statement whose returned rows reach its own `LIMIT` can fail preview or refresh with `"The result may be capped."`. Use a `LIMIT` strictly above the expected returned row count, or use a reviewed aggregate query.
 -   Bind the tested dataset to a Dashflow KPI, chart, or evidence card. On an evidence table card, open a row's detail flyout from the customer link in the row, and select **Close** on the evidence detail flyout to return to the dashboard.

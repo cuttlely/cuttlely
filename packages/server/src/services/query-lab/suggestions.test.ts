@@ -453,3 +453,25 @@ describe('Query Lab suggestQueryLabRelations service', () => {
         ).rejects.toMatchObject({ statusCode: 422, code: 'QL_MODEL_OUTPUT_INVALID' })
     })
 })
+
+const mockPreferences = jest.fn()
+jest.mock('../harnesses', () => ({ loadHarness: async () => ({ dashStore: () => ({ designerSettings: mockPreferences }) }) }))
+test('resolves the opted-in workspace assistant twice, never leaking its reference and dropping responses after rotation', async () => {
+    const flow = makeHarness({
+        chatbotConfig: JSON.stringify({ queryLab: { version: 1, enabled: true, workspaceModel: true, revision: 3 } })
+    })
+    const { deps, invokeMock } = makeDeps({ getChatflowByIdForWorkspace: async () => flow })
+    const suggest = () => suggestQueryLabRelations({ chatflowId: 'flow-1', actor: DEFAULT_ACTOR, body: DEFAULT_BODY, deps })
+    mockPreferences.mockResolvedValue({ queryLabModel: VALID_LLM })
+    const result = await suggest()
+    expect(invokeMock).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(result)).not.toContain(VALID_LLM.credentialId)
+    expect(mockPreferences.mock.calls).toEqual([['ws-1'], ['ws-1']])
+    mockPreferences
+        .mockResolvedValueOnce({ queryLabModel: VALID_LLM })
+        .mockResolvedValueOnce({ queryLabModel: { ...VALID_LLM, model: 'changed' } })
+    await expect(suggest()).rejects.toMatchObject({ code: 'QL_CONFIG_CHANGED' })
+    mockPreferences.mockResolvedValueOnce({})
+    await expect(suggest()).rejects.toMatchObject({ code: 'QL_CONFIG_INCOMPLETE' })
+    expect(invokeMock).toHaveBeenCalledTimes(2)
+})

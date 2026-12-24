@@ -35,6 +35,14 @@ jest.mock('../dashflows/proposal', () => ({
     checkedModel: jest.fn(async () => ({ nodeName: 'chatModel', modelName: 'small-model', credential: 'credential-1' }))
 }))
 jest.mock('../harnesses', () => ({
+    loadHarness: async () => ({
+        dashStore: () => ({
+            designerSettings: async (workspace: string) =>
+                workspace === 'workspace-1'
+                    ? { queryLabModel: { provider: 'chatOpenAI', model: 'small-model', credentialId: 'only-in-admin', temperature: 0 } }
+                    : {}
+        })
+    }),
     contextFor: jest.fn(async () => ({ componentNodes: { chatModel: { category: 'Chat Models' } }, flowOptions: {} }))
 }))
 jest.mock('../builder/model', () => ({ ...jest.requireActual('../builder/model'), chatModelInvokeWithOptions: invokeModel }))
@@ -72,6 +80,41 @@ describe('Query Lab configuration', () => {
         expect(result.settings).toEqual({ version: 1, enabled: false, revision: 3, llm })
     })
 
+    it('stores a workspace choice without credentials and refuses ambiguous modes', async () => {
+        const body = {
+            action: 'set',
+            enabled: true,
+            workspaceModel: true,
+            expectedConfigRevision: null,
+            expectedChatflowUpdatedDate: row.updatedDate.toISOString()
+        }
+        await expect(updateQueryLabConfig(row.id, row.workspaceId, { ...body, catalogOnly: true })).rejects.toMatchObject({
+            statusCode: 422
+        })
+        await expect(updateQueryLabConfig(row.id, 'empty', body)).rejects.toMatchObject({ statusCode: 422 })
+        const { settings } = await updateQueryLabConfig(row.id, row.workspaceId, body)
+        expect(settings).toEqual({ version: 1, enabled: true, revision: 1, workspaceModel: true })
+        expect(row.chatbotConfig).not.toContain('only-in-admin')
+        expect(queryLabVisible('HARNESS', parseSettings(row.chatbotConfig))).toBe(true)
+    })
+    it('opts into catalog access without authorizing a model or accepting mixed settings', async () => {
+        const body = {
+            action: 'set',
+            enabled: true,
+            catalogOnly: true,
+            expectedConfigRevision: null,
+            expectedChatflowUpdatedDate: row.updatedDate.toISOString()
+        }
+        await expect(
+            updateQueryLabConfig(row.id, row.workspaceId, {
+                ...body,
+                llm: { provider: 'chatOpenAI', model: 'small', credentialId: 'id', temperature: 0 }
+            })
+        ).rejects.toMatchObject({ statusCode: 422 })
+        const { settings } = await updateQueryLabConfig(row.id, row.workspaceId, body)
+        expect(settings).toEqual({ version: 1, revision: 1, enabled: true, catalogOnly: true })
+        expect(JSON.parse(row.chatbotConfig).queryLab).toEqual(settings)
+    })
     it('refuses an incomplete enable without changing stored settings', async () => {
         const before = JSON.stringify({ theme: 'dark', queryLab: { version: 1, enabled: false, revision: 4 } })
         row.chatbotConfig = before
