@@ -70,7 +70,7 @@ Node 20+ and Docker
 
 [Get started in 10 minutes](https://cuttlely.com/quickstart/) · [Star on GitHub](https://github.com/cuttlely/cuttlely) · [Already have flows? Bring them over](https://cuttlely.com/flowise/)
 
-**2.7.1 turns a PostgreSQL connection into a guided dashboard.** Choose a table, preview a count or sum and save a [private Dashflow](./docs/how-to/dashflows.md#build-from-postgresql). Set one [Query Lab assistant per workspace](./docs/how-to/server-settings.md#query-lab-assistant) or browse tables without AI.
+**2.7.1 turns a PostgreSQL connection into a guided dashboard.** Choose a table, preview a count or sum and save a [private Dashflow](./docs/how-to/dashflows.md#build-from-postgresql). Set one [Query Lab assistant per workspace](./docs/how-to/server-settings.md#query-lab-assistant) as the workspace model choice. Specialist scopes stay the relations a specialist may read. You can also browse tables without AI.
 
 **2.7.0 brings approved metrics and result checks to Query Lab.** Define what counts as revenue, test a saved PostgreSQL query against known orders and trace the number in a private dashboard. Specialists can also read selected Snowflake tables and Salesforce objects. [Try the three-order tutorial](./docs/how-to/query-lab.md#test-a-revenue-total) · [Review contracts with the CLI](./docs/how-to/developer-cli.md#review-a-query-lab-contract-in-git).
 

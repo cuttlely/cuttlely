@@ -9,6 +9,11 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 -   Archive a dashboard, restore it, or permanently delete it after archive, from **My dashboards**, the open dashboard menu, or the CLI `project lifecycle`, `project archive`, `project restore` and `project delete` commands. Delete requires `--yes`. CLI delete needs the `project:delete` scope and an exact dashboard grant.
 -   Bulk **Test pinned queries** can ask the saved Harness Prime model for missing sample dates, numbers, and booleans before testing against PostgreSQL.
 
+### Changed
+
+-   Releases, upgrading notes and the homepage next-steps label name the current package version. Query Lab docs distinguish the workspace assistant model from specialist table scopes.
+-   Release preparation adds the next releases notice and Upgrading to heading above the current ones, keeps the previous sections, and points the new notice at the matching upgrade heading.
+
 ## [2.7.1] - 2026-12-24
 
 ### Added

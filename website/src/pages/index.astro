@@ -6,7 +6,10 @@ import CopyButton from '../components/CopyButton.astro'
 import FlowIntegrations from '../components/FlowIntegrations.astro'
 import { pageDescription, platform, siteTitle, chromata } from '../data/brands.mjs'
 import { curl, answer, question } from '../data/renewal-run.mjs'
+import { releaseVersion } from '../../scripts/release-version.mjs'
 import '../styles/home.css'
+
+const version = releaseVersion()
 
 const tour = '/platform-tour/'
 const example = [{label: 'Request', code: curl}, {label: 'Response', code: answer}]
@@ -111,7 +114,7 @@ const guides = [
                 <a class="cl-button cl-button-primary" href="/quickstart/?ref=home-final">Start Building <Icon name="right-arrow" /></a>
             </div>
             <nav aria-label="Next steps">
-                <a href="/changelog/">Introducing {platform.edition}</a>
+                <a href="/changelog/">Introducing CUTTLELY {version}</a>
                 {guides.map(({name, href, ids}) => (
                     <div>
                         {ids.map(id => <span id={id} class="cl-anchor" aria-hidden="true"></span>)}

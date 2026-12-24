@@ -60,41 +60,64 @@ test('a real browser fetches no video until the visitor clicks play', { skip: ch
         res.end()
     })
     const port = await listen(server)
-    const dir = mkdtempSync(path.join(tmpdir(), 'loop-cap-'))
-    const browser = spawn(
-        chrome,
-        [
-            '--headless=new',
-            '--no-first-run',
-            '--no-default-browser-check',
-            '--remote-debugging-port=0',
-            '--no-sandbox',
-            '--disable-gpu',
-            '--disable-dev-shm-usage',
-            '--autoplay-policy=no-user-gesture-required',
-            '--window-size=1280,900',
-            `--user-data-dir=${dir}`,
-            `http://127.0.0.1:${port}/`
-        ],
-        { stdio: ['ignore', 'ignore', 'pipe'] }
-    )
-    let diagnostics = ''
-    browser.stderr.on('data', (chunk) => {
-        diagnostics = (diagnostics + chunk).slice(-1200)
-    })
-    try {
+    const openBrowser = () => {
+        const dir = mkdtempSync(path.join(tmpdir(), 'loop-cap-'))
+        const browser = spawn(
+            chrome,
+            [
+                '--headless=new',
+                '--no-first-run',
+                '--no-default-browser-check',
+                '--remote-debugging-port=0',
+                '--no-sandbox',
+                '--disable-gpu',
+                '--disable-dev-shm-usage',
+                '--autoplay-policy=no-user-gesture-required',
+                '--window-size=1280,900',
+                `--user-data-dir=${dir}`,
+                `http://127.0.0.1:${port}/`
+            ],
+            { stdio: ['ignore', 'ignore', 'pipe'] }
+        )
+        let diagnostics = ''
+        browser.stderr.on('data', (chunk) => {
+            diagnostics = (diagnostics + chunk).slice(-1200)
+        })
+        return {
+            browser,
+            diagnostics: () => diagnostics
+        }
+    }
+    const waitUntilReady = async (browser) => {
         // Wait for the page to initialize. A successful test never requests a video.
         const deadline = Date.now() + 15000
         while (!ready && browser.exitCode === null && Date.now() < deadline) {
             await new Promise((resolve) => setTimeout(resolve, 50))
         }
-        assert.equal(ready, true, `the page script did not run (${seen.join(' ')}) ${diagnostics}`)
+    }
+    let session = openBrowser()
+    try {
+        await waitUntilReady(session.browser)
+        // The first Chrome start can fetch / and stall before the module runs.
+        // Retry once only when no video request happened, so a real autoplay still fails.
+        if (!ready && paths.size === 0) {
+            const stalled = session.browser
+            stalled.kill('SIGKILL')
+            if (stalled.exitCode === null) {
+                await new Promise((resolve) => stalled.once('exit', resolve))
+            }
+            ready = false
+            seen.length = 0
+            session = openBrowser()
+            await waitUntilReady(session.browser)
+        }
+        assert.equal(ready, true, `the page script did not run (${seen.join(' ')}) ${session.diagnostics()}`)
         // Keep watching after initialization so deferred autoplay cannot pass unnoticed.
         await new Promise((resolve) => setTimeout(resolve, 1000))
-        assert.equal(browser.exitCode, null, diagnostics)
+        assert.equal(session.browser.exitCode, null, session.diagnostics())
         assert.deepEqual([...paths].sort(), [], `requests: ${seen.join(' ')}`)
     } finally {
-        browser.kill('SIGKILL')
+        session.browser.kill('SIGKILL')
         server.closeAllConnections()
         await new Promise((resolve) => server.close(resolve))
     }
