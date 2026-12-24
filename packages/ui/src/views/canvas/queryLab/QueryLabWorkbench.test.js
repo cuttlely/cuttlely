@@ -644,4 +644,100 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
         expect(container.querySelector('[data-testid="ql-multiple-connections-alert"]')).not.toBeNull()
         expect(container.querySelector('[data-testid="ql-multi-conn-blocker-alert"]')).not.toBeNull()
     })
+
+    test('says a specialist is required and offers to add one without creating it silently', async () => {
+        const onAddSpecialist = jest.fn()
+        act(() => {
+            root.render(
+                createElement(
+                    ThemeProvider,
+                    { theme },
+                    createElement(QueryLabWorkbench, {
+                        chatflow: { id: 'cf-empty', name: 'ZZ-TEST-empty', updatedDate: '2026-12-22T01:00:00Z' },
+                        queryLabSettings: { version: 1, enabled: true, revision: 1, catalogOnly: true },
+                        nodes: [],
+                        edges: [],
+                        onAddSpecialist
+                    })
+                )
+            )
+        })
+        await flush()
+        expect(container.querySelector('[data-testid="ql-ordered-path"]').textContent).toBe(
+            'Choose a specialist, pick the tables it may read, preview, apply, save, then publish.'
+        )
+        expect(container.textContent).toMatch(/Query Lab needs a specialist/)
+        expect(container.textContent).toMatch(/does not create a specialist unless you ask/)
+        expect(onAddSpecialist).not.toHaveBeenCalled()
+        act(() => {
+            byTestId(container, 'ql-add-specialist').click()
+        })
+        expect(onAddSpecialist).toHaveBeenCalledTimes(1)
+        expect(container.querySelector('[data-testid="ql-mapping-scope-explain"]').textContent).toMatch(/Mapping is the list of tables/)
+        expect(container.querySelector('[data-testid="ql-contract-explain"]').textContent).toMatch(/does not grant table access/)
+    })
+
+    test('explains Inherited and keeps preview, apply, then save in that order', async () => {
+        const relation = '"analytics"."fact_orders"'
+        const nodes = [
+            {
+                id: 'pg_1',
+                position: { x: 0, y: 0 },
+                data: {
+                    id: 'pg_1',
+                    name: 'postgreSQLMCP',
+                    label: 'Analytics DB',
+                    credential: 'cred-pg-1',
+                    queryLabManaged: { version: 1 },
+                    inputs: { analystRelations: [relation] }
+                }
+            },
+            {
+                id: 'sp_1',
+                position: { x: 300, y: 0 },
+                data: {
+                    id: 'sp_1',
+                    name: 'harnessSpecialist',
+                    label: 'Summary Metrics',
+                    inputs: { specialistName: 'ZZ-TEST-summary-metrics' },
+                    queryLab: {
+                        version: 1,
+                        bindings: [
+                            {
+                                id: 'b1',
+                                mode: 'inherit',
+                                postgresNodeId: 'pg_1',
+                                relations: [{ name: relation, schema: 'analytics', relation: 'fact_orders' }]
+                            }
+                        ]
+                    }
+                }
+            }
+        ]
+        act(() => {
+            root.render(
+                createElement(
+                    ThemeProvider,
+                    { theme },
+                    createElement(QueryLabWorkbench, {
+                        chatflow: { id: 'cf-1', name: 'ZZ-TEST-harness', updatedDate: '2026-12-22T01:00:00Z' },
+                        queryLabSettings: { version: 1, enabled: true, revision: 1, catalogOnly: true },
+                        nodes,
+                        edges: [{ id: 'e1', source: 'pg_1', target: 'sp_1' }],
+                        draftStatus: { draft: { hash: 'draft-1' } }
+                    })
+                )
+            )
+        })
+        await flush()
+        expect(container.querySelector('[data-testid="ql-inherited-explain"]').textContent).toMatch(/Inherited means/)
+        expect(container.querySelector('[data-testid="ql-checked-tables-explain"]').textContent).toMatch(
+            /checked tables are what this specialist may read/
+        )
+        const buttons = [...container.querySelectorAll('[data-testid="ql-sync-preview"] button')].map((button) => button.textContent)
+        expect(buttons.indexOf('1. Preview sync')).toBeGreaterThan(-1)
+        expect(buttons.indexOf('2. Apply mapping changes')).toBeGreaterThan(buttons.indexOf('1. Preview sync'))
+        expect(buttons.indexOf('3. Save harness')).toBeGreaterThan(buttons.indexOf('2. Apply mapping changes'))
+        expect(container.querySelector('[data-testid="ql-save-state-chip"]').textContent).not.toBe('Draft saved')
+    })
 })

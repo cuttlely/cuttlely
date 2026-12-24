@@ -1,6 +1,10 @@
 # Query Lab
 
-Query Lab is an opt-in mode inside Harness Studio, beside **Canvas**. It helps harness builders inspect PostgreSQL, Snowflake and Salesforce catalogs, choose tables, partitioned tables, views, and materialized views for each specialist, and request bounded model suggestions before applying changes to the harness graph.
+Query Lab is an opt-in mode inside Harness Studio, beside **Canvas**. It is not a left-menu page. Open a saved harness from the Agent Team list, or choose **Query Lab** on that harness, then use **Canvas | Query Lab**. A new unsaved harness cannot open Query Lab yet: save it first, and add a specialist if it has none. Query Lab stays off until you enable it.
+
+It helps harness builders inspect PostgreSQL, Snowflake and Salesforce catalogs, choose tables, partitioned tables, views, and materialized views for each specialist, and request bounded model suggestions before applying changes to the harness graph.
+
+The short path is: choose a specialist, pick the tables it may read, preview, apply, save, then publish. **Mapping** is that table list. A **scope** is the tables one specialist may read. A **semantic contract** is optional and records business terms, metrics and joins. It does not grant table access.
 
 ## Test a revenue total
 
@@ -63,10 +67,10 @@ For a single chart from a PostgreSQL login, you can [start directly in Dashflows
   <figcaption>Query Lab setup and catalog walkthrough (53 s, sample data) · <a href="https://cuttlely.com/media/query-lab/beta-and-catalog.mp4?v=a875d491">Open video</a> · <a href="https://cuttlely.com/media/query-lab/beta-and-catalog.vtt?v=fa02a758">English captions</a></figcaption>
 </figure>
 
-1. Save the harness. Connect a database node with a dedicated read-only credential to the specialist on **Canvas**.
+1. Save the harness. If it has no specialist, add a **Harness Specialist** on **Canvas**. Query Lab does not create one unless you ask. Connect a database node with a dedicated read-only credential to the specialist.
 2. Select **Set up Query Lab** or open **Settings → Configuration → Advanced → Query Lab** in **Harness Configuration**.
 3. Turn on **Enable Query Lab**. Choose **Enable without AI** or **Use workspace assistant**. The latter appears after the owner [sets the default in Server Settings](./server-settings.md#query-lab-assistant).
-4. Close settings and open **Query Lab** beside **Canvas**. Choose a specialist, inspect the catalog, select its tables and review the change before applying it. Save the harness.
+4. Close settings and open **Query Lab** beside **Canvas**. Choose a specialist, pick the tables it may read, preview, apply, save, then publish. **Inherited** means the specialist already uses the saved table list on its connected database node. Checking tables only stages that choice. **Apply mapping changes** writes the selection.
 5. If this harness needs a separate model, open **Advanced · Use a different model for this harness**. Select the provider, a compatible credential and the model, then **Test model** and **Save and enable**. Existing overrides stay in place unless you explicitly replace them.
 
 ### Turning Query Lab off and back on

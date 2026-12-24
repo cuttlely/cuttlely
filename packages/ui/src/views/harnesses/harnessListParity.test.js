@@ -13,11 +13,12 @@ jest.mock('react-router-dom', () => ({
 }))
 jest.mock('@/layout/MainLayout/ViewHeader', () => ({
     __esModule: true,
-    default: ({ title, children, search, onSearchChange }) =>
+    default: ({ title, description, children, search, onSearchChange }) =>
         require('react').createElement(
             'header',
             null,
             title,
+            description,
             require('react').createElement('input', {
                 'aria-label': 'Search harnesses',
                 value: search,
@@ -101,6 +102,7 @@ const teams = [
         updatedAt: '2025-12-01T00:00:00Z'
     }
 ]
+teams[0].chatflowId = '11111111-1111-4111-8111-111111111111'
 let container
 let root
 
@@ -204,6 +206,20 @@ it('builds node icons and chips from the stored record without failing on old sh
     ).toEqual(['chatOpenAI', 'Ollama', 'chatGroq'])
     expect(harnessCategories({ category: 'a;;b' })).toEqual(['a', 'b'])
     expect(harnessCategories({})).toEqual([])
+})
+
+it('shows the Query Lab path from the harness list', () => {
+    expect(container.textContent).toMatch(/Canvas \| Query Lab/)
+    expect(container.textContent).toMatch(/must be saved, and it needs a specialist/)
+    const hrefs = [...container.querySelectorAll('a')]
+        .filter((link) => link.textContent === 'Query Lab')
+        .map((link) => link.getAttribute('href'))
+    expect(hrefs).toEqual(
+        expect.arrayContaining([
+            '/harnesscanvas/11111111-1111-4111-8111-111111111111?studio=queryLab',
+            '/harnesscanvas/33333333-3333-4333-8333-333333333333?studio=queryLab'
+        ])
+    )
 })
 
 it('the real card renders the chips and node icons it is given', async () => {

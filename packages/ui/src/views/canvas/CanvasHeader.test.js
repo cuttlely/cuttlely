@@ -449,4 +449,33 @@ describe('Canvas header Edit JSON', () => {
         expect(document.body.querySelector('[data-testid="edit-canvas-json-apply"]').disabled).toBe(false)
         act(() => view.root.unmount())
     })
+
+    test('a new unsaved harness says Query Lab cannot open yet', async () => {
+        const container = document.createElement('div')
+        document.body.appendChild(container)
+        const root = createRoot(container)
+        await act(async () => {
+            root.render(
+                createElement(
+                    ThemeProvider,
+                    { theme },
+                    createElement(CanvasHeader, {
+                        chatflow: { name: 'ZZ-TEST unsaved', type: 'HARNESS' },
+                        isHarnessCanvas: true,
+                        queryLabVisible: false,
+                        queryLabSpecialistCount: 0,
+                        handleSaveFlow: jest.fn(),
+                        handleDeleteFlow: () => {},
+                        handleLoadFlow: () => {}
+                    })
+                )
+            )
+        })
+        const setup = container.querySelector('[data-testid="ql-setup-button"]')
+        expect(setup).toBeTruthy()
+        expect(setup.disabled).toBe(true)
+        expect(container.querySelector('[data-testid="ql-missing-reason"]').textContent).toMatch(/Save this harness first/)
+        expect(container.querySelector('[data-testid="query-lab-mode-switch"]')).toBeNull()
+        act(() => root.unmount())
+    })
 })

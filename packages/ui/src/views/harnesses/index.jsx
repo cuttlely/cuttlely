@@ -43,6 +43,7 @@ import {
     harnessNodeImages
 } from '@/utils/harnessCard'
 import { HARNESS_CATEGORY_PERMISSION } from '@/utils/flowCategoryPermission'
+import { QUERY_LAB_LIST_PATH, queryLabCanvasPath } from '@/views/canvas/queryLab/copy'
 import { baseURL } from '@/store/constant'
 
 import { IconLayoutGrid, IconList, IconPlus, IconTag, IconTemplate, IconTrash } from '@tabler/icons-react'
@@ -100,6 +101,17 @@ const Harnesses = () => {
 
     const renderRowActions = (harness) => (
         <>
+            {harness.chatflowId && !harness.orphaned && (
+                <Button
+                    component={Link}
+                    to={queryLabCanvasPath(harness.chatflowId, { openLab: true })}
+                    size='small'
+                    onClick={(event) => event.stopPropagation()}
+                    data-testid={`harness-query-lab-${harness.chatflowId}`}
+                >
+                    Query Lab
+                </Button>
+            )}
             {enabled && !harness.incomplete && !harness.orphaned && (
                 <Button component={Link} to={teamRunPath(harness.name)} size='small' onClick={(event) => event.stopPropagation()}>
                     Runs
@@ -222,7 +234,7 @@ const Harnesses = () => {
                     search={search}
                     onSearchChange={(value) => setSearch(value)}
                     searchPlaceholder='Search harnesses'
-                    description='An agent team you can run from this page and call by name from a chatflow.'
+                    description={`An agent team you can run from this page and call by name from a chatflow. ${QUERY_LAB_LIST_PATH}`}
                 >
                     <ToggleButtonGroup
                         sx={{ borderRadius: 2, maxHeight: 40, flexShrink: 0 }}

@@ -20,6 +20,7 @@ import { teamRunPath } from '@/views/workspace-ui/navigation'
 import { useWorkspaceUi } from '@/views/workspace-ui/preference'
 import HarnessSchedule from './HarnessSchedule'
 import { harnessOpenProblem } from '@/utils/harnessCard'
+import { QUERY_LAB_LIST_PATH, queryLabCanvasPath } from '@/views/canvas/queryLab/copy'
 
 const STATUS_COLOR = {
     succeeded: 'success',
@@ -218,7 +219,9 @@ const HarnessHome = () => {
                     title={harness?.name || name}
                     description={
                         harness
-                            ? `${specialists} specialist${specialists === 1 ? '' : 's'}${updated ? ` · Updated ${updated}` : ''}`
+                            ? `${specialists} specialist${specialists === 1 ? '' : 's'}${
+                                  updated ? ` · Updated ${updated}` : ''
+                              }. ${QUERY_LAB_LIST_PATH}`
                             : 'Loading harness.'
                     }
                 >
@@ -234,6 +237,16 @@ const HarnessHome = () => {
                     >
                         Open canvas
                     </Button>
+                    {harness?.chatflowId && (
+                        <Button
+                            variant='outlined'
+                            onClick={() => navigate(queryLabCanvasPath(harness.chatflowId, { openLab: true }))}
+                            sx={{ borderRadius: 2, height: 40 }}
+                            data-testid='harness-home-query-lab'
+                        >
+                            Query Lab
+                        </Button>
+                    )}
                 </ViewHeader>
                 {harnessApi.error && <Alert severity='error'>Could not load this harness.</Alert>}
                 <Paper variant='outlined' sx={{ p: 2, borderRadius: 2 }}>

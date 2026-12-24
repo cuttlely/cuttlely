@@ -1,6 +1,7 @@
 import PropTypes from 'prop-types'
 import { useState } from 'react'
 import { ONE_CONNECTION_NOTICE } from './model'
+import { QUERY_LAB_CHECKED_TABLES_EXPLAIN, QUERY_LAB_ORDERED_PATH } from './copy'
 import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, Stack, Typography } from '@mui/material'
 
 const SyncPreview = ({
@@ -46,12 +47,14 @@ const SyncPreview = ({
         hasVerifiedPreview && blockers.length === 0 && !connectionBlocked && hasPendingWork && (!requiresSplitReview || splitConfirmed)
 
     const hasDraft = Boolean(draftStatus?.draft)
-    const saveStateLabel = appliedNeedsSave
+    const saveStateLabel = hasPendingSelectionEdits
+        ? 'Selections not applied yet'
+        : appliedNeedsSave
         ? 'Applied changes need Save'
         : isDirty
         ? 'Unsaved canvas changes'
         : hasDraft
-        ? 'Draft saved'
+        ? 'Saved draft. Publish from the header when ready.'
         : 'Live saved'
 
     return (
@@ -66,6 +69,9 @@ const SyncPreview = ({
                 bgcolor: 'background.paper'
             }}
         >
+            <Typography variant='body2' color='text.secondary' sx={{ mb: 1 }} data-testid='ql-sync-ordered-path'>
+                {QUERY_LAB_ORDERED_PATH} {QUERY_LAB_CHECKED_TABLES_EXPLAIN}
+            </Typography>
             <Stack
                 direction={{ xs: 'column', md: 'row' }}
                 justifyContent='space-between'
@@ -112,7 +118,7 @@ const SyncPreview = ({
                             data-testid='ql-preview-sync'
                             sx={{ textTransform: 'none' }}
                         >
-                            {previewLoading ? 'Previewing…' : 'Preview sync'}
+                            {previewLoading ? 'Previewing…' : '1. Preview sync'}
                         </Button>
                     )}
                     <Button
@@ -126,7 +132,7 @@ const SyncPreview = ({
                         data-testid='ql-apply-mapping-changes'
                         sx={{ textTransform: 'none' }}
                     >
-                        Apply mapping changes
+                        2. Apply mapping changes
                     </Button>
                     <Button
                         size='small'
@@ -136,7 +142,7 @@ const SyncPreview = ({
                         data-testid='ql-save-harness'
                         sx={{ textTransform: 'none' }}
                     >
-                        {saveBusy ? 'Saving…' : 'Save harness'}
+                        {saveBusy ? 'Saving…' : '3. Save harness'}
                     </Button>
                 </Stack>
             </Stack>
@@ -224,9 +230,9 @@ const SyncPreview = ({
                 </Stack>
             )}
 
-            {hasDraft && !appliedNeedsSave && !isDirty && (
+            {hasDraft && !appliedNeedsSave && !isDirty && !hasPendingSelectionEdits && (
                 <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }} data-testid='ql-publish-hint'>
-                    Publish to update harness runtime and Dashflow sources. Test chat runs the saved draft.
+                    4. Publish from the header to update harness runtime and Dashflow sources. Test chat runs the saved draft.
                 </Typography>
             )}
         </Box>

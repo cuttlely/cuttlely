@@ -16,6 +16,7 @@ import {
     Typography
 } from '@mui/material'
 import { deterministicCompare, findUnavailableSelections, formatRelationKindLabel } from './model'
+import { QUERY_LAB_CHECKED_TABLES_EXPLAIN, QUERY_LAB_SCOPE_EXPLAIN } from './copy'
 
 const ROW_HEIGHT = 44
 const VISIBLE_WINDOW_ROWS = 40
@@ -137,6 +138,9 @@ const RelationBrowser = ({
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, overflow: 'hidden' }} data-testid='ql-relation-browser'>
             <Box sx={{ p: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
+                <Typography variant='body2' color='text.secondary' sx={{ mb: 1 }} data-testid='ql-checked-tables-explain'>
+                    {QUERY_LAB_CHECKED_TABLES_EXPLAIN} {QUERY_LAB_SCOPE_EXPLAIN}
+                </Typography>
                 {isUnrestrictedManual && (
                     <Alert severity='info' variant='outlined' sx={{ mb: 1.25 }} data-testid='ql-unrestricted-manual-notice'>
                         <strong>All readable relations (manual):</strong> Select specific tables, views, or materialized views below to

@@ -1,0 +1,41 @@
+import {
+    QUERY_LAB_CHECKED_TABLES_EXPLAIN,
+    QUERY_LAB_CONTRACT_EXPLAIN,
+    QUERY_LAB_INHERITED_EXPLAIN,
+    QUERY_LAB_LIST_PATH,
+    QUERY_LAB_MAPPING_EXPLAIN,
+    QUERY_LAB_NO_SPECIALIST,
+    QUERY_LAB_ORDERED_PATH,
+    QUERY_LAB_SCOPE_EXPLAIN,
+    queryLabCanvasPath,
+    queryLabMissingReason,
+    queryLabRequestedFromSearch
+} from './copy'
+
+describe('Query Lab novice copy', () => {
+    test('names the ordered path and the three terms a novice meets', () => {
+        expect(QUERY_LAB_ORDERED_PATH).toBe('Choose a specialist, pick the tables it may read, preview, apply, save, then publish.')
+        expect(QUERY_LAB_MAPPING_EXPLAIN).toMatch(/Apply mapping changes writes the selection/)
+        expect(QUERY_LAB_SCOPE_EXPLAIN).toMatch(/tables one specialist is allowed to read/)
+        expect(QUERY_LAB_CONTRACT_EXPLAIN).toMatch(/does not grant table access/)
+        expect(QUERY_LAB_INHERITED_EXPLAIN).toMatch(/saved table list/)
+        expect(QUERY_LAB_CHECKED_TABLES_EXPLAIN).toMatch(/checked tables are what this specialist may read/)
+        expect(QUERY_LAB_LIST_PATH).toMatch(/Canvas \| Query Lab/)
+        expect(QUERY_LAB_NO_SPECIALIST).toMatch(/does not create a specialist unless you ask/)
+    })
+
+    test('says what is missing before Query Lab can open', () => {
+        expect(queryLabMissingReason({ saved: false })).toMatch(/Save this harness first/)
+        expect(queryLabMissingReason({ saved: true, enabled: false, specialistCount: 1 })).toMatch(/Set up Query Lab/)
+        expect(queryLabMissingReason({ saved: true, enabled: false, specialistCount: 0 })).toMatch(/add a specialist/)
+        expect(queryLabMissingReason({ saved: true, enabled: true, specialistCount: 0 })).toBe(QUERY_LAB_NO_SPECIALIST)
+        expect(queryLabMissingReason({ saved: true, enabled: true, specialistCount: 2 })).toBe('')
+    })
+
+    test('builds a harness canvas path that can open Query Lab', () => {
+        expect(queryLabCanvasPath('abc 1')).toBe('/harnesscanvas/abc%201')
+        expect(queryLabCanvasPath('abc 1', { openLab: true })).toBe('/harnesscanvas/abc%201?studio=queryLab')
+        expect(queryLabRequestedFromSearch('?studio=queryLab')).toBe(true)
+        expect(queryLabRequestedFromSearch('')).toBe(false)
+    })
+})

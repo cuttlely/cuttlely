@@ -757,7 +757,8 @@
                 "packages/ui/src/views/canvas/queryLab/QueryLabWorkbench.jsx",
                 "packages/ui/src/utils/queryLab.js",
                 "packages/ui/src/views/canvas/queryLab/model.js",
-                "packages/ui/src/views/canvas/queryLab/QueryLabModeSwitch.jsx"
+                "packages/ui/src/views/canvas/queryLab/QueryLabModeSwitch.jsx",
+                "packages/ui/src/views/canvas/queryLab/copy.js"
             ]
         },
         {
