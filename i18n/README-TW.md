@@ -43,6 +43,8 @@ Node 20+ 和 Docker
 
 **2.0.4 修正了已交付驗證報告、選用解讀缺乏證據時的執行狀態。** 此版本也更新了相依套件和 Gmail MIME 編碼。[變更記錄](../CHANGELOG.md)。
 
+**即將發布** · **2.7.2 擴充 Query Lab 和儀表板生命週期管理。** Query Lab 可[連接 BigQuery 或 Databricks](../docs/how-to/query-lab.md#connect-snowflake-salesforce-bigquery-or-databricks)，兩者的實際環境驗證仍待完成。Query Lab 入口更容易找到，並說明對應、範圍和儲存步驟。可以[封存、還原儀表板，或在封存後永久刪除](../docs/how-to/dashflows.md#archive-restore-and-permanently-delete-a-dashboard)，透過 Studio 或 [CLI](../docs/how-to/developer-cli.md#archive-restore-and-delete-a-dashboard) 操作。在已儲存的 Harness 畫布上，可從 [Settings 開啟 Schedule](../docs/how-to/harnesses.md#run-it-on-a-schedule)。[批次測試固定查詢](../docs/how-to/pinned-queries.md#testing-all-pinned-queries-in-a-harness)可在 PostgreSQL 測試前，請求已儲存的 Harness Prime 模型補齊缺少的日期、數字和布林值範例。
+
 **2.7.1 支援從 PostgreSQL 建立儀表板。** 選擇資料表和彙總方式，預覽後儲存為[私人草稿](../docs/how-to/dashflows.md#build-from-postgresql)。Query Lab 可[依工作區設定模型](../docs/how-to/server-settings.md#query-lab-assistant)，也可以不使用 AI 瀏覽資料表。
 
 **2.7.0 的 Query Lab 支援核准指標和驗證查詢結果。** [用三筆訂單核對營收](../docs/how-to/query-lab.md#test-a-revenue-total)，並在私人儀表板中追溯資料來源。

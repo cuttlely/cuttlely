@@ -24,7 +24,7 @@ Use tested sources for charts, tables and key metrics. Create a dashboard with a
 
 ## What is Query Lab?
 
-Query Lab is an opt-in Harness Studio mode, off by default. Turn on **Enable Query Lab** under **Harness Configuration → Advanced → Query Lab**, save a complete assistant model configuration, then switch from **Canvas** to **Query Lab**. You can inspect a live PostgreSQL catalog, map tables, views and materialized views to each specialist, and request bounded model suggestions. Suggestions stage locally; **Preview sync**, **Apply mapping changes** and **Save harness** persist them. Existing harnesses keep their current table scopes until you enable Query Lab. [Query Lab](./docs/how-to/query-lab.md).
+Query Lab is an opt-in Harness Studio mode, off by default. Turn on **Enable Query Lab** under **Harness Configuration → Advanced → Query Lab**, save a complete assistant model configuration, then switch from **Canvas** to **Query Lab**. You can inspect a live catalog, map relations to each specialist, and request bounded model suggestions. PostgreSQL, Snowflake and Salesforce are supported sources; development builds for upcoming 2.7.2 also add BigQuery and Databricks, with live checks for both outstanding. Suggestions stage locally; **Preview sync**, **Apply mapping changes** and **Save harness** persist them. Existing harnesses keep their current table scopes until you enable Query Lab. [Query Lab](./docs/how-to/query-lab.md).
 
 ## Can I make a dashboard without writing SQL or choosing an AI model?
 
@@ -36,7 +36,7 @@ A successful test proves a saved statement ran. Query Lab 2.7 lets a reviewer de
 
 ## Does every connector support result checks?
 
-PostgreSQL supports saved-query comparisons and execution evidence. Snowflake and Salesforce offer catalog discovery and bounded reads of selected fields. [Review the connection requirements](./docs/how-to/query-lab.md#connect-snowflake-or-salesforce).
+PostgreSQL supports saved-query comparisons and execution evidence. Snowflake and Salesforce offer catalog discovery and bounded reads of selected fields. Development builds for upcoming 2.7.2 add BigQuery and Databricks catalog discovery and bounded reads; live BigQuery and Databricks checks are outstanding. Advisory checks and expected-result evaluation remain PostgreSQL-only. [Review the connection requirements](./docs/how-to/query-lab.md#connect-snowflake-salesforce-bigquery-or-databricks).
 
 ## Can Cuttlely survive losing its application disk?
 

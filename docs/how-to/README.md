@@ -2,6 +2,14 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
+## Upcoming · New in 2.7.2
+
+-   [Connect BigQuery or Databricks](./query-lab.md#connect-snowflake-salesforce-bigquery-or-databricks) in Query Lab. Live BigQuery and Databricks checks are outstanding.
+-   [Find Query Lab](./query-lab.md#configuring-query-lab) from the agent team list or a new harness, with clearer mapping, scope and save guidance. Query Lab stays optional and off unless enabled.
+-   [Archive, restore or permanently delete an archived dashboard](./dashflows.md#archive-restore-and-permanently-delete-a-dashboard) in Studio or through the [CLI lifecycle commands](./developer-cli.md#archive-restore-and-delete-a-dashboard).
+-   Open [Schedule in Settings on a saved harness canvas](./harnesses.md#run-it-on-a-schedule). A draft-only harness asks you to finish and publish first.
+-   Bulk [Test pinned queries](./pinned-queries.md#testing-all-pinned-queries-in-a-harness) can ask the saved Harness Prime model for missing sample dates, numbers and booleans before testing against PostgreSQL.
+
 ## New in 2.7.1
 
 [Build from PostgreSQL](./dashflows.md#build-from-postgresql) or [check three sample orders](./dashflows-tutorials.md#check-three-orders). In Query Lab, a [workspace assistant](./server-settings.md#query-lab-assistant) is the workspace model choice in Server Settings. Specialist scopes remain the relations a specialist may read. You can also select tables without AI.
