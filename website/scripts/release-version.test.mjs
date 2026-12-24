@@ -18,15 +18,29 @@ describe('releaseVersion', () => {
         assert.match(version, /^\d+\.\d+\.\d+$/)
     })
 
-    it('matches the latest dated CHANGELOG heading', () => {
-        assert.equal(releaseVersion(), changelogLatestVersion())
+    it('matches the latest dated or planned stable CHANGELOG heading', () => {
+        const changelog = fs.readFileSync(path.join(repoRoot(), 'CHANGELOG.md'), 'utf8')
+        const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot(), 'package.json'), 'utf8'))
+        const latest = pkg.version.includes('-')
+            ? changelogLatestVersion()
+            : /^## \[(\d+\.\d+\.\d+)\] - (?:Unreleased|\d{4}-\d{2}-\d{2})$/m.exec(changelog)?.[1]
+        assert.equal(releaseVersion(), latest)
+    })
+
+    it('keeps prepared source and the latest dated release separate', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-version-'))
+        tmpDirs.add(dir)
+        fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'cuttlely-workspace', version: '10.0.0' }))
+        fs.writeFileSync(path.join(dir, 'CHANGELOG.md'), '## [Unreleased]\n\n## [10.0.0] - Unreleased\n\n## [9.9.9] - 2026-11-27\n')
+        assert.equal(releaseVersion(dir), '10.0.0')
+        assert.equal(changelogLatestVersion(dir), '9.9.9')
     })
 
     it('keeps the latest stable release on a prerelease checkout', () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-version-'))
         tmpDirs.add(dir)
         fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'cuttlely-workspace', version: '10.0.0-rc.1' }))
-        fs.writeFileSync(path.join(dir, 'CHANGELOG.md'), '## [10.0.0-rc.1] - 2026-11-28\n## [9.9.9] - 2026-11-27\n')
+        fs.writeFileSync(path.join(dir, 'CHANGELOG.md'), '## [10.0.0] - Unreleased\n## [10.0.0-rc.1] - 2026-11-28\n## [9.9.9] - 2026-11-27\n')
         assert.equal(releaseVersion(dir), '9.9.9')
     })
 
