@@ -12,6 +12,10 @@ export const RELEASE_DOC_FIXTURE = {
     'i18n/README-ZH.md': '# Cuttlely\n\n最新稳定版是 **2.3.4**。`cuttlely@2.3.4`。\n',
     'i18n/README-TW.md': '# Cuttlely\n\n最新穩定版是 **2.3.4**。`cuttlely@2.3.4`。\n',
     'docs/how-to/README.md': '# How-to guides\n\n## New in 2.3.4\n\nCurrent features.\n',
+    'docs/releases.md':
+        '# Releases and support\n\nVersion **2.3.4** adds current features. [Upgrade checks](./upgrading.md#upgrading-to-234).\n\nVersion **2.3.3** added earlier features. [Upgrade checks](./upgrading.md#upgrading-to-233).\n',
+    'docs/upgrading.md': '# Upgrading\n\n## Upgrading to 2.3.4\n\nUpgrade the server.\n\n## Upgrading to 2.3.3\n\nOlder notes.\n',
+    'website/src/pages/index.astro': '<nav aria-label="Next steps">\n    <a href="/changelog/">Introducing CUTTLELY 2.3.4</a>\n</nav>\n',
     'docs/how-to/self-host.md':
         'npx cuttlely@2.3.4 start\nRun `npx cuttlely@2.3.4 logs` and `npx cuttlely@2.3.4 stop`.\nUse ghcr.io/cuttlely/cuttlely:2.3.4\n',
     'docs/how-to/docker.md':

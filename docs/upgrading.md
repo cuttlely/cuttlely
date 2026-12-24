@@ -6,6 +6,10 @@ Read the release's entry in the [changelog](../CHANGELOG.md) first. Anything you
 
 On the starting page after an in-place restart, liveness can already answer 200 while sign-in and `/api` still answer 503. Wait for startup to finish before signing in or calling the API.
 
+## Upgrading to 2.7.1
+
+Upgrade the server. Existing harnesses keep their models and specialist scopes. The workspace Query Lab assistant is optional: it is the workspace model choice in Server Settings, not the table permissions for a specialist. Specialist scopes are the relations a specialist may read. A harness that already has its own model keeps that model; the workspace setting does not replace it. Catalog browsing without AI still works. No new permissions are required to keep current behavior.
+
 ## Upgrading to 2.7.0
 
 [Query Lab](./how-to/query-lab.md) leaves Beta. Your harnesses keep their existing settings and relation scopes. Server startup adds storage for versioned contracts. Enable semantic contracts separately on each harness and have a person review and approve the definitions. A pinned query test still establishes that the query ran.

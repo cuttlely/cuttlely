@@ -55,7 +55,7 @@ const HOME_META = pageDescription
 const GROUND_UP = /built from the ground up/gi
 
 const HOME_LINES = [
-    `Introducing ${platform.edition}`,
+    `Introducing CUTTLELY ${releaseVersion()}`,
     platform.positioning,
     platform.headline,
     platform.lifecycleSignoff,

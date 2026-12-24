@@ -40,6 +40,26 @@ export const RELEASE_SPOTS = [
     ].map(([file, pattern]) => ({ file, label: 'current version and install pins', pattern, currentHeading: true })),
     { file: 'docs/how-to/README.md', label: 'New in heading', pattern: /^#{1,6}\s+New in\b/, first: true, currentHeading: true },
     {
+        file: 'docs/releases.md',
+        label: 'leading release notice',
+        pattern: /^Version \*\*\d+\.\d+\.\d+\*\*/,
+        first: true
+    },
+    {
+        file: 'docs/upgrading.md',
+        label: 'newest upgrading heading',
+        pattern: /^## Upgrading to \d+\.\d+\.\d+/,
+        first: true
+    },
+    {
+        file: 'website/src/pages/index.astro',
+        label: 'homepage next-steps label',
+        pattern: /href=["']\/changelog\/["']/,
+        first: true,
+        expression: true,
+        nextSteps: true
+    },
+    {
         file: 'docs/how-to/self-host.md',
         label: 'launcher pin',
         pattern: /\bnpx cuttlely@\d/,
@@ -99,6 +119,52 @@ export const RELEASE_DOC_FILES = [
     ])
 ]
 
+// The next-steps label may name the current release or point at the changelog
+// with no version. A series such as 2.7, a stale patch, or platform.edition fails.
+function nextStepsStaleVersion(value, expected) {
+    const versions = [...new Set(value.match(VERSION) ?? [])]
+    for (const version of versions) if (version !== expected) return version
+    if (/platform\.edition/.test(value)) return 'platform.edition'
+    const expectedSeries = expected.split('.').slice(0, 2).join('.')
+    const series = [...value.matchAll(/(?<!\d\.)\b(\d+\.\d+)(?!\.\d)/g)].map((match) => match[1])
+    for (const found of series) {
+        if (found !== expectedSeries || !versions.includes(expected)) return found
+    }
+    return null
+}
+
+function upgradeAnchor(version) {
+    return `upgrading-to-${String(version).replaceAll('.', '')}`
+}
+
+function firstMatchingLine(lines, pattern) {
+    return lines.findIndex((line) => pattern.test(line))
+}
+
+// Insert the next release notice above the current one. The new notice links to
+// the matching Upgrading to heading, including the dotless #upgrading-to-271 form.
+function insertLeadingReleaseNotice(lines, version) {
+    const index = firstMatchingLine(lines, /^Version \*\*\d+\.\d+\.\d+\*\*/)
+    if (index < 0) return
+    if (lines[index].startsWith(`Version **${version}**`)) {
+        if (!lines[index].includes(`#${upgradeAnchor(version)}`)) {
+            lines[index] = lines[index].replace(/#upgrading-to-\d+/, `#${upgradeAnchor(version)}`)
+            if (!lines[index].includes(`#${upgradeAnchor(version)}`)) {
+                lines[index] = `${lines[index].replace(/\s*$/, '')} [Upgrade checks](./upgrading.md#${upgradeAnchor(version)}).`
+            }
+        }
+        return
+    }
+    lines.splice(index, 0, `Version **${version}**. [Upgrade checks](./upgrading.md#${upgradeAnchor(version)}).`, '')
+}
+
+function insertNewestUpgradeHeading(lines, version) {
+    const index = firstMatchingLine(lines, /^## Upgrading to \d+\.\d+\.\d+/)
+    if (index < 0) return
+    if (lines[index] === `## Upgrading to ${version}`) return
+    lines.splice(index, 0, `## Upgrading to ${version}`, '', 'Upgrade the server.', '')
+}
+
 export function latestStableVersion(changelog) {
     const match = /^## \[(\d+\.\d+\.\d+)\][ \t]+-[ \t]+\d{4}-\d{2}-\d{2}(?:[ \t]|$)/m.exec(changelog)
     if (!match) throw new Error('CHANGELOG.md has no dated stable release heading')
@@ -135,12 +201,16 @@ export function releaseDocText(file, source, previous, version, previousStable =
     const lines = source.split('\n')
     for (const spot of RELEASE_SPOTS.filter((spot) => spot.file === file)) {
         if (spot.label === 'release headline' || spot.label === 'New in heading') continue
+        // Keep the previous notice and upgrade section. Preparation inserts the new leads above them.
+        if (spot.label === 'leading release notice' || spot.label === 'newest upgrading heading') continue
         for (const { line, text } of currentLines(source, spot.currentHeading)) {
             if (!spot.pattern.test(text)) continue
             lines[line - 1] = spot.values ? lines[line - 1].replace(spot.values, replaceVersion) : replaceVersion(lines[line - 1])
             if (spot.first) break
         }
     }
+    if (file === 'docs/releases.md') insertLeadingReleaseNotice(lines, version)
+    if (file === 'docs/upgrading.md') insertNewestUpgradeHeading(lines, version)
     const companion = COMPANION_PINS[file]
     if (companion) {
         for (const { line } of currentLines(source, false)) lines[line - 1] = lines[line - 1].replace(companion, replaceVersion)
@@ -209,6 +279,11 @@ export function checkVersionConsistency(
         for (const { text, line } of selected) {
             const value = spot.values ? (text.match(spot.values) ?? []).join('\n') : text
             const versions = new Set(value.match(VERSION) ?? [])
+            if (spot.nextSteps) {
+                const stale = nextStepsStaleVersion(value, documentationVersion)
+                if (stale) report(line, stale)
+                continue
+            }
             if (!versions.size && !(spot.expression && /\{\s*version\s*\}/.test(value))) report(line, '<missing version>')
             for (const version of versions) if (version !== documentationVersion) report(line, version)
         }

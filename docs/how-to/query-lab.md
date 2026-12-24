@@ -49,6 +49,8 @@ The videos were recorded on 2.6. In 2.7 the same controls appear without the Bet
 
 Query Lab starts off. To choose tables without sending anything to a model, select **Enable without AI**. The catalog, scope editor and manual contract tools work in this mode. Suggestions and **Propose** require an assistant.
 
+The workspace Query Lab assistant is the workspace model choice in Server Settings. Specialist scopes are the table permissions: the relations a specialist may read. Those are separate settings. Choosing a workspace assistant does not grant or change table access. If a harness has its own model, the workspace setting does not replace it.
+
 For a single chart from a PostgreSQL login, you can [start directly in Dashflows](./dashflows.md#build-from-postgresql). Start in Query Lab when you need a reusable specialist scope.
 
 <a id="configuring-query-lab-beta"></a>
@@ -67,7 +69,7 @@ For a single chart from a PostgreSQL login, you can [start directly in Dashflows
 2. Select **Set up Query Lab** or open **Settings → Configuration → Advanced → Query Lab** in **Harness Configuration**.
 3. Turn on **Enable Query Lab**. Choose **Enable without AI** or **Use workspace assistant**. The latter appears after the owner [sets the default in Server Settings](./server-settings.md#query-lab-assistant).
 4. Close settings and open **Query Lab** beside **Canvas**. Choose a specialist, inspect the catalog, select its tables and review the change before applying it. Save the harness.
-5. If this harness needs a separate model, open **Advanced · Use a different model for this harness**. Select the provider, a compatible credential and the model, then **Test model** and **Save and enable**. Existing overrides stay in place unless you explicitly replace them.
+5. If this harness needs a separate model, open **Advanced · Use a different model for this harness**. Select the provider, a compatible credential and the model, then **Test model** and **Save and enable**. Existing overrides stay in place unless you explicitly replace them. A harness model is independent of specialist scopes, which remain the relations that specialist may read.
 
 ### Turning Query Lab off and back on
 
@@ -172,6 +174,8 @@ Switch to **Query Lab** in the Harness Studio header:
   </video>
   <figcaption>Query Lab: Mapping &amp; Scope walkthrough (47 s, sample data) · <a href="https://cuttlely.com/media/query-lab/mapping-and-scope.mp4?v=4fe96857">Open video</a> · <a href="https://cuttlely.com/media/query-lab/mapping-and-scope.vtt?v=b2b04012">English captions</a></figcaption>
 </figure>
+
+Specialist scopes are the table permissions: the relations a specialist may read. They are not the workspace Query Lab assistant model.
 
 1. Select a specialist in the left rail (for example, `sales-summary`).
 2. Check the relations that specialist should be allowed to query (for example, `public.mv_daily_revenue` and `public.v_order_summary`), or use **Select filtered**, **Clear filtered**, or **Clear all (deny all)**.

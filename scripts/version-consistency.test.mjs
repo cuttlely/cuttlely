@@ -26,7 +26,7 @@ function fixture(t, changes = {}) {
 test('all designated release spots match the root package version', (t) => {
     const result = checkVersionConsistency(fixture(t))
     assert.equal(result.expected, EXPECTED)
-    assert.equal(result.spots, 19)
+    assert.equal(result.spots, 22)
     assert.deepEqual(result.errors, [])
 })
 
@@ -244,7 +244,7 @@ test('the command exits successfully for a matching tree and nonzero with action
     const env = { ...process.env }
     delete env.NODE_TEST_CONTEXT
     for (const [changes, status, diagnostic] of [
-        [{}, 0, /VERSION-CONSISTENCY: 19 release spots match 2\.3\.4/],
+        [{}, 0, /VERSION-CONSISTENCY: 22 release spots match 2\.3\.4/],
         [{ 'FAQ.md': '# Cuttlely FAQ (2.3.3)\n' }, 1, /FAQ\.md:1 .*found 2\.3\.3; expected 2\.3\.4/],
         [{ 'FAQ.md': '# Missing title\n' }, 1, /FAQ\.md:1 .*found <missing spot>; expected 2\.3\.4/]
     ]) {
@@ -319,6 +319,61 @@ test('the shared browser and website series follows stable minor releases only',
     assert.equal(releaseDocText(file, before, '2.2.1', '2.3.0-rc.1'), before)
     assert.equal(releaseDocText(file, before, '2.3.0-rc.1', '2.3.0', '2.2.1'), "const series = '2.3'\n// Historical 2.2")
     assert.equal(releaseDocText(file, before, '2.2.1', '2.2.2'), before)
+})
+
+test('older release notices and upgrading headings stay when the lead matches', (t) => {
+    assert.deepEqual(checkVersionConsistency(fixture(t)).errors, [])
+    const staleLead = CONTENTS['docs/releases.md'].replace('Version **2.3.4**', 'Version **2.3.3**')
+    const leadErrors = checkVersionConsistency(fixture(t, { 'docs/releases.md': staleLead })).errors
+    assert.equal(leadErrors.length, 1)
+    assert.match(leadErrors[0], /docs\/releases\.md:3 .*found 2\.3\.3; expected 2\.3\.4/)
+    const staleUpgrade = CONTENTS['docs/upgrading.md'].replace('## Upgrading to 2.3.4', '## Upgrading to 2.3.3')
+    const upgradeErrors = checkVersionConsistency(fixture(t, { 'docs/upgrading.md': staleUpgrade })).errors
+    assert.equal(upgradeErrors.length, 1)
+    assert.match(upgradeErrors[0], /docs\/upgrading\.md:3 .*found 2\.3\.3; expected 2\.3\.4/)
+})
+
+test('the homepage next-steps label must name the package version or omit a stale version', (t) => {
+    const file = 'website/src/pages/index.astro'
+    assert.deepEqual(
+        checkVersionConsistency(fixture(t, { [file]: '<a href="/changelog/">Introducing CUTTLELY {version}</a>\n' })).errors,
+        []
+    )
+    assert.deepEqual(checkVersionConsistency(fixture(t, { [file]: '<a href="/changelog/">Changelog</a>\n' })).errors, [])
+    for (const label of ['Introducing CUTTLELY 2.3', 'Introducing CUTTLELY 2.3.3', 'Introducing {platform.edition}']) {
+        const errors = checkVersionConsistency(fixture(t, { [file]: `<a href="/changelog/">${label}</a>\n` })).errors
+        assert.equal(errors.length, 1, label)
+        assert.ok(errors[0].includes(file) && errors[0].includes('homepage next-steps label'), errors[0])
+    }
+})
+
+test('release preparation updates only the current release leads and leaves older notices', () => {
+    const releases = CONTENTS['docs/releases.md']
+    const preparedReleases = releaseDocText('docs/releases.md', releases, EXPECTED, '2.3.5')
+    assert.match(preparedReleases, /^Version \*\*2\.3\.5\*\*.*#upgrading-to-235/m)
+    assert.match(preparedReleases, /^Version \*\*2\.3\.4\*\*/m)
+    assert.match(preparedReleases, /^Version \*\*2\.3\.3\*\*/m)
+    const upgrading = CONTENTS['docs/upgrading.md']
+    const preparedUpgrading = releaseDocText('docs/upgrading.md', upgrading, EXPECTED, '2.3.5')
+    assert.match(preparedUpgrading, /^## Upgrading to 2\.3\.5$/m)
+    assert.match(preparedUpgrading, /^## Upgrading to 2\.3\.4$/m)
+    assert.match(preparedUpgrading, /^## Upgrading to 2\.3\.3$/m)
+    const home = CONTENTS['website/src/pages/index.astro']
+    assert.equal(releaseDocText('website/src/pages/index.astro', home, EXPECTED, '2.3.5'), home.replace('2.3.4', '2.3.5'))
+})
+
+test('preparing the next release keeps the previous upgrading heading and links the new notice to the new heading', () => {
+    const next = '2.3.5'
+    const releases = releaseDocText('docs/releases.md', CONTENTS['docs/releases.md'], EXPECTED, next)
+    const upgrading = releaseDocText('docs/upgrading.md', CONTENTS['docs/upgrading.md'], EXPECTED, next)
+    const lead = releases.split('\n').find((line) => line.startsWith('Version **'))
+    const heading = upgrading.split('\n').find((line) => line.startsWith('## Upgrading to '))
+    assert.equal(heading, `## Upgrading to ${next}`)
+    assert.match(upgrading, /^## Upgrading to 2\.3\.4$/m)
+    assert.match(lead, new RegExp(`Version \\*\\*${next}\\*\\*`))
+    assert.match(lead, /\.\/upgrading\.md#upgrading-to-235/)
+    assert.doesNotMatch(lead, /#upgrading-to-234/)
+    assert.match(releases, /Version \*\*2\.3\.4\*\*.*#upgrading-to-234/)
 })
 
 test('the self-host launcher and image advance together without promoting prereleases', (t) => {

@@ -244,7 +244,10 @@ describe('pnpm settings', () => {
         resetRuntimeLimitsForTests()
         const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
         try {
-            const { data: root, dir } = data()
+            // Keep 99 and 6.0 in the settings path so the list assertion cannot
+            // fail just because the temporary directory happens to contain them.
+            const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cuttlely-safeboot-99-6.0-'))
+            const dir = path.join(root, 'settings')
             writeSettingsFile(dir, { CUTTLELY_CHECK_MAX_SECONDS: '30' }, { key: KEY })
             const env = {
                 CUTTLELY_DATA_DIR: root,
@@ -252,15 +255,19 @@ describe('pnpm settings', () => {
                 CUTTLELY_CHECK_CONCURRENCY: '99'
             }
             const text = runSettingsCli(['list'], env).lines.join('\n')
+            const concurrency = text.split('\n').find((line) => line.startsWith('CUTTLELY_CHECK_CONCURRENCY'))
             expect(text).toMatch(/CUTTLELY_CHECK_CONCURRENCY\s+default\s+2/)
-            expect(text).not.toContain('99')
+            expect(concurrency).toBeDefined()
+            expect(concurrency).not.toContain('99')
             expect(text).toMatch(/CUTTLELY_CHECK_MAX_SECONDS\s+panel\s+30/)
             const host = runSettingsCli(['list'], { ...env, CUTTLELY_CHECK_CONCURRENCY: '6' }).lines.join('\n')
             expect(host).toMatch(/CUTTLELY_CHECK_CONCURRENCY\s+host\s+6/)
             expect(host).not.toMatch(/CUTTLELY_CHECK_CONCURRENCY\s+host, locked/)
             const raw = runSettingsCli(['list'], { ...env, CUTTLELY_CHECK_CONCURRENCY: '6.0' }).lines.join('\n')
+            const rawConcurrency = raw.split('\n').find((line) => line.startsWith('CUTTLELY_CHECK_CONCURRENCY'))
             expect(raw).toMatch(/CUTTLELY_CHECK_CONCURRENCY\s+default\s+2/)
-            expect(raw).not.toContain('6.0')
+            expect(rawConcurrency).toBeDefined()
+            expect(rawConcurrency).not.toContain('6.0')
         } finally {
             warn.mockRestore()
             resetRuntimeLimitsForTests()
