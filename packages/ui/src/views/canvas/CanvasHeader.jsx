@@ -42,6 +42,7 @@ import VersionHistoryDrawer from '@/views/canvas/VersionHistoryDrawer'
 import CanvasWorkspaceMenu from '@/views/workspace-ui/CanvasWorkspaceMenu'
 import PublishDialog from '@/views/canvas/PublishDialog'
 import QueryLabModeSwitch from './queryLab/QueryLabModeSwitch'
+import { queryLabMissingReason } from './queryLab/copy'
 import EditCanvasJsonDialog from './EditCanvasJsonDialog'
 import HarnessScheduleDialog from '@/views/harnesses/HarnessScheduleDialog'
 import { canvasKindFromFlags, serializeEditableCanvas } from './editCanvasJson'
@@ -164,6 +165,7 @@ const CanvasHeader = ({
     onStudioModeChange,
     queryLabVisible = false,
     queryLabPendingEdits = false,
+    queryLabSpecialistCount = 0,
     isAgentflowV2,
     isEtlCanvas,
     handleSaveFlow,
@@ -891,10 +893,23 @@ const CanvasHeader = ({
                         )}
                     </Box>
                 </Stack>
-                {isHarnessCanvas && !queryLabVisible && chatflow?.id && (
-                    <Button disabled={saveQueueBusy} onClick={() => onSettingsItemClick('queryLabSetup')}>
-                        Set up Query Lab
-                    </Button>
+                {isHarnessCanvas && !queryLabVisible && (
+                    <Stack direction='row' alignItems='center' spacing={1} sx={{ ml: 1.5, maxWidth: 420 }} flexWrap='wrap' useFlexGap>
+                        <Button
+                            disabled={saveQueueBusy || !chatflow?.id}
+                            onClick={() => onSettingsItemClick('queryLabSetup')}
+                            data-testid='ql-setup-button'
+                        >
+                            Set up Query Lab
+                        </Button>
+                        <Typography variant='caption' color='text.secondary' data-testid='ql-missing-reason'>
+                            {queryLabMissingReason({
+                                saved: Boolean(chatflow?.id),
+                                enabled: false,
+                                specialistCount: queryLabSpecialistCount
+                            })}
+                        </Typography>
+                    </Stack>
                 )}
                 {isHarnessCanvas && queryLabVisible && (
                     <QueryLabModeSwitch
@@ -1297,6 +1312,7 @@ CanvasHeader.propTypes = {
     onStudioModeChange: PropTypes.func,
     queryLabVisible: PropTypes.bool,
     queryLabPendingEdits: PropTypes.bool,
+    queryLabSpecialistCount: PropTypes.number,
     isEtlCanvas: PropTypes.bool,
     isAgentflowV2: PropTypes.bool,
     draftStatus: PropTypes.object,

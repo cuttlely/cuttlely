@@ -1,6 +1,10 @@
 # Query Lab
 
-Query Lab is an opt-in mode inside Harness Studio, beside **Canvas**. It helps harness builders inspect PostgreSQL, Snowflake and Salesforce catalogs, choose tables, partitioned tables, views, and materialized views for each specialist, and request bounded model suggestions before applying changes to the harness graph.
+Query Lab is an opt-in mode inside Harness Studio, beside **Canvas**. It is not a left-menu page. Open a saved harness from the Agent Team list, or choose **Query Lab** on that harness, then use **Canvas | Query Lab**. A new unsaved harness cannot open Query Lab yet: save it first, and add a specialist if it has none. Query Lab stays off until you enable it. Changing Query Lab needs update permission. A viewer without that permission can still open the harness, and the Query Lab buttons on the Agent Team list and the saved harness page stay closed.
+
+It helps harness builders inspect PostgreSQL, Snowflake and Salesforce catalogs, choose tables, partitioned tables, views, and materialized views for each specialist, and request bounded model suggestions before applying changes to the harness graph.
+
+The short path is: choose a specialist, pick the tables it may read, preview, apply, save, then publish. When **Publish instantly** is on, Save updates Live and the header has no Publish button. **Mapping** is that table list. A **scope** is the tables one specialist may read. After you apply a managed scope, an empty selection means that specialist may read nothing. An older unrestricted connection with no checked tables can still read every readable table until you apply a managed selection. A **semantic contract** is optional and records business terms, metrics and joins. It does not grant table access.
 
 ## Test a revenue total
 
@@ -65,10 +69,10 @@ For a single chart from a PostgreSQL login, you can [start directly in Dashflows
   <figcaption>Query Lab setup and catalog walkthrough (53 s, sample data) · <a href="https://cuttlely.com/media/query-lab/beta-and-catalog.mp4?v=a875d491">Open video</a> · <a href="https://cuttlely.com/media/query-lab/beta-and-catalog.vtt?v=fa02a758">English captions</a></figcaption>
 </figure>
 
-1. Save the harness. Connect a database node with a dedicated read-only credential to the specialist on **Canvas**.
+1. Save the harness. If it has no specialist, add a **Harness Specialist** on **Canvas**. Query Lab does not create one unless you ask. Connect a database node with a dedicated read-only credential to the specialist.
 2. Select **Set up Query Lab** or open **Settings → Configuration → Advanced → Query Lab** in **Harness Configuration**.
 3. Turn on **Enable Query Lab**. Choose **Enable without AI** or **Use workspace assistant**. The latter appears after the owner [sets the default in Server Settings](./server-settings.md#query-lab-assistant).
-4. Close settings and open **Query Lab** beside **Canvas**. Choose a specialist, inspect the catalog, select its tables and review the change before applying it. Save the harness.
+4. Close settings and open **Query Lab** beside **Canvas**. Choose a specialist, pick the tables it may read, preview, apply, save, then publish. When **Publish instantly** is on, Save updates Live. **Inherited** means the specialist already uses the saved table list on its connected database node. Checking tables only stages that choice. **Apply mapping changes** writes the selection.
 5. If this harness needs a separate model, open **Advanced · Use a different model for this harness**. Select the provider, a compatible credential and the model, then **Test model** and **Save and enable**. Existing overrides stay in place unless you explicitly replace them. A harness model is independent of specialist scopes, which remain the relations that specialist may read.
 
 ### Turning Query Lab off and back on
@@ -192,7 +196,7 @@ Before any graph change takes effect, select **Preview sync** and review **Sync 
 -   **Shared pin-free node with unmapped consumer:** if a shared `PostgreSQL (MCP)` node still has another unmapped consumer, Query Lab clones the node for the managed specialist rather than silently adopting the manual selection.
 -   **Shared pin-free node with diverging scopes:** if two specialists share one `PostgreSQL (MCP)` node with different scopes and no saved pinned queries, **Sync preview** offers an explicit **Split by scope** confirmation that clones the node and rewires only the listed specialist(s).
 -   **Shared node with pinned queries (`409 SHARED_NODE_HAS_PINS`):** if a shared `PostgreSQL (MCP)` node already has saved pinned queries, Query Lab refuses automatic splitting and explains how to separate connections or migrate pins first.
--   **Two-stage save:** **Apply mapping changes** updates the local canvas and marks it dirty (`Applied changes need Save`); **Save harness** uses the standard Harness Studio save and draft/publish lifecycle. Specialists inherit their mapped scopes at runtime once saved (for Draft testing) and published (for Live traffic and Dashflows).
+-   **Two-stage save:** **Apply mapping changes** updates the local canvas and marks it dirty (`Applied changes need Save`); **Save harness** uses the standard Harness Studio save and draft/publish lifecycle. Specialists inherit their mapped scopes at runtime once saved (for Draft testing) and published (for Live traffic). After mapping changes are applied, save the harness, then publish from the header so Live uses the saved tables. When **Publish instantly** is on, Save updates Live and the header has no Publish button. After Save, step 4 asks to publish from the header so Live uses the saved tables, unless Publish instantly already updated Live. Dashflows can use those published tables only for an eligible PostgreSQL source after team-dataset approval. Snowflake and Salesforce cannot.
 
 ## Requesting bounded model suggestions
 
