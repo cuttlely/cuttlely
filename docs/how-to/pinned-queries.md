@@ -202,8 +202,9 @@ To verify pinned queries across every PostgreSQL MCP node in a harness without o
 1. Open the harness canvas and choose **Settings → Test pinned queries** (or **Settings → Configuration → Pinned queries**).
 2. Review the summary of total and untested pinned queries, and choose **Test untested only** (default) or **Re-test all**. Identical queries sharing the same connection, guard settings, parameters, and sample values are deduplicated so each unique SQL statement runs once and stamps every matching copy.
 3. Select **Test pinned queries** to start. Progress updates live and you can close the dialog without cancelling the run; reopening the section reattaches to the active job. One run accepts at most 2,000 pinned queries, and the request body must be at most 25 MB.
-4. Passed pins are applied to the live canvas nodes incrementally as results arrive (pins edited or removed while testing are skipped so unsaved edits are never overwritten). Save the harness to persist the verified stamps.
-5. Pins that require manual or secure sample inputs or that fail execution are listed with an **Open pin** button that jumps directly to the node and pin editor.
+4. If saved defaults and read-only discovery leave required dates, numbers, or booleans missing, the test can ask the saved Harness Prime model once for synthetic samples. The model receives parameter names and types. Each suggestion must pass the pin's parameter checks and the saved SQL must execute successfully. Secure inputs and values that still need manual entry stay under **Needs sample inputs**.
+5. Passed pins are applied to the live canvas nodes incrementally as results arrive (pins edited or removed while testing are skipped so unsaved edits are never overwritten). Save the harness to persist the verified stamps.
+6. Pins that still require sample inputs or that fail execution are listed with an **Open pin** button that jumps directly to the node and pin editor.
 
 ## Related
 

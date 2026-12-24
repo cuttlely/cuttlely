@@ -4,6 +4,11 @@ import path from 'path'
 import express from 'express'
 import request from 'supertest'
 
+const mockSuggestPinTestSamples = jest.fn()
+jest.mock('./sample-model', () => ({ suggestPinTestSamples: (...args: unknown[]) => mockSuggestPinTestSamples(...args) }), {
+    virtual: true
+})
+
 jest.mock(
     '@cuttlely/components',
     () => ({
@@ -90,10 +95,13 @@ describe('Bulk pinned-query testing (routes, plan, dedupe, job, stamping)', () =
     let auditCalls: any[] = []
     let flowNodesData: any[] = []
     let featureOn = true
+    const validateSample = jest.fn()
 
     beforeEach(() => {
         _clearBulkJobsForTest()
         _setBulkTestOverrides(null)
+        mockSuggestPinTestSamples.mockReset()
+        validateSample.mockReset().mockReturnValue([])
         queryCalls = []
         auditCalls = []
         featureOn = true
@@ -136,7 +144,7 @@ describe('Bulk pinned-query testing (routes, plan, dedupe, job, stamping)', () =
                 const statementHash = crypto.createHash('sha256').update(normalizedSql).digest('hex').slice(0, 16)
                 return { runText: normalizedSql, checkText: normalizedSql, binds: [], order: [], statementHash }
             },
-            validateArgs: () => [],
+            validateArgs: validateSample,
             stampPayload: (fields) => JSON.stringify(fields),
             computeStamp: (key, payload) => crypto.createHmac('sha256', key).update(payload).digest('hex'),
             pinnedToolDefinition: (entry: any) => ({ name: entry.name, description: entry.description || entry.purpose, inputSchema: {} }),
@@ -304,6 +312,62 @@ describe('Bulk pinned-query testing (routes, plan, dedupe, job, stamping)', () =
                 { name: 'deals', type: 'int8' }
             ])
         }
+    })
+
+    it('asks once for unresolved scalar samples on start, keeps secure inputs manual, and tests the SQL before stamping', async () => {
+        const datePin = makePin({
+            id: 'p-date',
+            name: 'pq_report',
+            sql: 'SELECT CAST(:reporting_date AS date) AS report_date',
+            params: [{ name: 'reporting_date', type: 'date', required: true }]
+        })
+        const securePin = makePin({
+            id: 'p-secure',
+            name: 'pq_secure',
+            sql: 'SELECT CAST(:reporting_date AS date), :secret_value',
+            params: [
+                { name: 'reporting_date', type: 'date', required: true },
+                { name: 'secret_value', type: 'text', secure: true, required: true }
+            ]
+        })
+        const boundedPin = makePin({
+            ...datePin,
+            id: 'p-bounded',
+            name: 'pq_bounded_report',
+            params: [{ name: 'reporting_date', type: 'date', required: true, min: '2026-04-01' }]
+        })
+        validateSample.mockImplementation((pin, args) => {
+            if (pin.id === boundedPin.id && args.reporting_date < '2026-04-01') throw new Error('outside the saved date range')
+            return []
+        })
+        flowNodesData = [makeNode('pg-1', [datePin, securePin, boundedPin]), makeNode('pg-2', [datePin])]
+        mockSuggestPinTestSamples.mockResolvedValue({ '0': { reporting_date: '2026-01-30', unrelated: 'ignored' } })
+        const app = buildApp(signedInUser())
+        const endpoint = `/api/v1/pinned-queries/${FLOW}/test-all`
+        const payload = { mode: 'all', nodes: flowNodesData.map(({ id }) => ({ nodeId: id })) }
+        const plan = await request(app).post(`${endpoint}/plan`).send(payload)
+        expect(plan.status).toBe(200)
+        expect(mockSuggestPinTestSamples).not.toHaveBeenCalled()
+
+        const start = await request(app).post(endpoint).send(payload)
+        expect(start.status).toBe(200)
+        let snapshot = start.body
+        for (let i = 0; i < 30 && snapshot.status === 'running'; i++) {
+            await new Promise((resolve) => setTimeout(resolve, 15))
+            snapshot = (await request(app).get(`${endpoint}/${start.body.jobId}`)).body
+        }
+        expect(snapshot.status).toBe('completed')
+        expect(mockSuggestPinTestSamples).toHaveBeenCalledTimes(1)
+        expect(mockSuggestPinTestSamples.mock.calls[0][1]).toEqual([{ id: '0', params: [{ name: 'reporting_date', type: 'date' }] }])
+        expect(snapshot.counts).toMatchObject({ passed: 2, needsSampleInputs: 2 })
+        expect(snapshot.results.find((row: any) => row.pinName === 'pq_secure')).toMatchObject({ missingParams: ['secret_value'] })
+        expect(snapshot.results.find((row: any) => row.pinName === 'pq_bounded_report')).toMatchObject({
+            missingParams: ['reporting_date']
+        })
+        expect(queryCalls).toHaveLength(1)
+        expect(queryCalls[0].opts.pinned.args).toEqual({ reporting_date: '2026-01-30' })
+        const passing = snapshot.results.filter((row: any) => row.outcome === 'passed')
+        expect(passing.every((row: any) => row.entry.testedStamp && row.entry.params[0].default === undefined)).toBe(true)
     })
 
     it('enforces concurrency <= 3, handles per-query timeout, cancel, reattach, and restart -> incomplete', async () => {

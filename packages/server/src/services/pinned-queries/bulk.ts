@@ -17,6 +17,7 @@ import {
     updatePermissionFor
 } from './sql'
 import { CompiledPin, PinnedDeps, _bulkInternals } from './index'
+import { PinTestSampleRequest, suggestPinTestSamples } from './sample-model'
 import {
     ParamSpec,
     expressionLookups,
@@ -35,6 +36,10 @@ const JOB_WALL_CLOCK_CAP_MS = 30 * 60 * 1000
 const JOB_RETENTION_MS = 30 * 60 * 1000
 const DEFAULT_CONCURRENCY = 3
 const MAX_CONCURRENCY = 4
+const MAX_SAMPLE_REQUESTS = 16
+const SAMPLE_TYPES = new Set(['bool', 'date', 'int8', 'numeric', 'timestamp', 'timestamptz'])
+const SAMPLE_NAME = /^[a-z][a-z0-9_]{0,63}$/i
+const SENSITIVE_SAMPLE_NAME = /password|secret|token|credential|ssn|api_?key|authorization/i
 
 export type BulkMode = 'untested' | 'all'
 export type BulkPinOutcome = 'passed' | 'needs-sample-inputs' | 'failed' | 'cancelled'
@@ -121,6 +126,9 @@ interface PreparedGroup {
     needsSampleParams?: string[]
     cancelled?: boolean
 }
+
+type DiscoveredSamples = Awaited<ReturnType<typeof discoverSamplesForPin>>
+type SampleSuggester = (requests: PinTestSampleRequest[], signal?: AbortSignal) => Promise<Record<string, unknown>>
 
 interface RunningJob {
     jobId: string
@@ -305,6 +313,7 @@ async function runCancellableQuery<T>(
 async function authorizeBulkRequest(req: Request): Promise<{
     used: PinnedDeps
     flow: any
+    canvas: string
     canvasNodes: any[]
     workspaceId: string
     chatflowId: string
@@ -327,6 +336,7 @@ async function authorizeBulkRequest(req: Request): Promise<{
     return {
         used,
         flow,
+        canvas,
         canvasNodes: flowNodes(canvas),
         workspaceId,
         chatflowId,
@@ -508,12 +518,78 @@ async function runWithConcurrency<T>(items: T[], limit: number, worker: (item: T
     await Promise.all(workers)
 }
 
+function isScalarSample(value: unknown): boolean {
+    if (typeof value === 'string') return value.trim().length > 0 && value.length <= 64
+    return typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))
+}
+
+async function fillMissingSamples(
+    used: PinnedDeps,
+    selectedPins: PreparedPin[],
+    discovered: Map<PreparedPin, DiscoveredSamples>,
+    suggest: SampleSuggester,
+    signal?: AbortSignal
+): Promise<void> {
+    const batches = new Map<string, { request: PinTestSampleRequest; pins: PreparedPin[] }>()
+    for (const pin of selectedPins) {
+        const result = discovered.get(pin)
+        if (!result || result.cancelled || result.discoveryError || !result.missing.length || result.missing.length > 6) continue
+        const params = pin.entry.params.filter((param) => result.missing.includes(param.name))
+        if (
+            params.length !== result.missing.length ||
+            params.some(
+                (param) =>
+                    param.secure || !SAMPLE_TYPES.has(param.type) || !SAMPLE_NAME.test(param.name) || SENSITIVE_SAMPLE_NAME.test(param.name)
+            )
+        )
+            continue
+        const fields = params.map(({ name, type }) => ({ name, type })).sort((a, b) => a.name.localeCompare(b.name))
+        const key = JSON.stringify(fields)
+        const existing = batches.get(key)
+        if (existing) existing.pins.push(pin)
+        else if (batches.size < MAX_SAMPLE_REQUESTS)
+            batches.set(key, { request: { id: String(batches.size), params: fields }, pins: [pin] })
+    }
+    if (!batches.size || signal?.aborted) return
+    let suggestions: Record<string, unknown>
+    try {
+        suggestions = await suggest(
+            Array.from(batches.values(), ({ request }) => request),
+            signal
+        )
+    } catch {
+        // Testing with discovered or manually supplied values still works if the model is unavailable.
+        return
+    }
+    if (signal?.aborted) return
+
+    for (const { request, pins } of batches.values()) {
+        const values = suggestions[request.id]
+        if (!values || typeof values !== 'object' || Array.isArray(values)) continue
+        const candidate = values as Record<string, unknown>
+        const entries = request.params.map(
+            ({ name }) => [name, Object.prototype.hasOwnProperty.call(candidate, name) ? candidate[name] : undefined] as const
+        )
+        if (entries.some(([, value]) => !isScalarSample(value))) continue
+        for (const pin of pins) {
+            const sample = { ...discovered.get(pin)?.sample, ...Object.fromEntries(entries) }
+            try {
+                used.validateArgs(pin.testedEntry, sampleArgs(sample))
+                discovered.set(pin, { sample, missing: [] })
+            } catch {
+                // A suggestion is only a sample. Keep asking for input when it fails the pin's parameter contract.
+            }
+        }
+    }
+}
+
 async function buildPreparedGroups(
     used: PinnedDeps,
     workspaceId: string,
     mode: BulkMode,
     resolvedNodes: { nodeId: string; node: any; pins: Record<string, unknown>[] }[],
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    suggest?: SampleSuggester
 ): Promise<{
     selectedCount: number
     groups: PreparedGroup[]
@@ -590,10 +666,7 @@ async function buildPreparedGroups(
     const standaloneGroups: PreparedGroup[] = []
 
     // Run discovery under the same concurrency limit
-    const discovered = new Map<
-        PreparedPin,
-        { sample: Record<string, unknown>; missing: string[]; discoveryError?: string; cancelled?: boolean }
-    >()
+    const discovered = new Map<PreparedPin, DiscoveredSamples>()
     await runWithConcurrency(selectedPins, configuredConcurrency(), async (pin) => {
         if (signal?.aborted) {
             discovered.set(pin, { sample: {}, missing: [], cancelled: true })
@@ -610,6 +683,7 @@ async function buildPreparedGroups(
             }
         }
     })
+    if (suggest) await fillMissingSamples(used, selectedPins, discovered, suggest, signal)
 
     for (const pin of selectedPins) {
         const disc = discovered.get(pin) || (signal?.aborted ? { sample: {}, missing: [], cancelled: true } : { sample: {}, missing: [] })
@@ -1031,7 +1105,8 @@ export async function startBulkPinnedTest(req: Request): Promise<BulkJobSnapshot
                 auth.workspaceId,
                 mode,
                 parsed.resolvedNodes,
-                controller.signal
+                controller.signal,
+                (requests, signal) => suggestPinTestSamples(auth, requests, signal)
             )
             job.totalPins = selectedCount
             if (immediateFailures.length) {
