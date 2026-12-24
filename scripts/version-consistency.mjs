@@ -133,6 +133,38 @@ function nextStepsStaleVersion(value, expected) {
     return null
 }
 
+function upgradeAnchor(version) {
+    return `upgrading-to-${String(version).replaceAll('.', '')}`
+}
+
+function firstMatchingLine(lines, pattern) {
+    return lines.findIndex((line) => pattern.test(line))
+}
+
+// Insert the next release notice above the current one. The new notice links to
+// the matching Upgrading to heading, including the dotless #upgrading-to-271 form.
+function insertLeadingReleaseNotice(lines, version) {
+    const index = firstMatchingLine(lines, /^Version \*\*\d+\.\d+\.\d+\*\*/)
+    if (index < 0) return
+    if (lines[index].startsWith(`Version **${version}**`)) {
+        if (!lines[index].includes(`#${upgradeAnchor(version)}`)) {
+            lines[index] = lines[index].replace(/#upgrading-to-\d+/, `#${upgradeAnchor(version)}`)
+            if (!lines[index].includes(`#${upgradeAnchor(version)}`)) {
+                lines[index] = `${lines[index].replace(/\s*$/, '')} [Upgrade checks](./upgrading.md#${upgradeAnchor(version)}).`
+            }
+        }
+        return
+    }
+    lines.splice(index, 0, `Version **${version}**. [Upgrade checks](./upgrading.md#${upgradeAnchor(version)}).`, '')
+}
+
+function insertNewestUpgradeHeading(lines, version) {
+    const index = firstMatchingLine(lines, /^## Upgrading to \d+\.\d+\.\d+/)
+    if (index < 0) return
+    if (lines[index] === `## Upgrading to ${version}`) return
+    lines.splice(index, 0, `## Upgrading to ${version}`, '', 'Upgrade the server.', '')
+}
+
 export function latestStableVersion(changelog) {
     const match = /^## \[(\d+\.\d+\.\d+)\][ \t]+-[ \t]+\d{4}-\d{2}-\d{2}(?:[ \t]|$)/m.exec(changelog)
     if (!match) throw new Error('CHANGELOG.md has no dated stable release heading')
@@ -169,12 +201,16 @@ export function releaseDocText(file, source, previous, version, previousStable =
     const lines = source.split('\n')
     for (const spot of RELEASE_SPOTS.filter((spot) => spot.file === file)) {
         if (spot.label === 'release headline' || spot.label === 'New in heading') continue
+        // Keep the previous notice and upgrade section. Preparation inserts the new leads above them.
+        if (spot.label === 'leading release notice' || spot.label === 'newest upgrading heading') continue
         for (const { line, text } of currentLines(source, spot.currentHeading)) {
             if (!spot.pattern.test(text)) continue
             lines[line - 1] = spot.values ? lines[line - 1].replace(spot.values, replaceVersion) : replaceVersion(lines[line - 1])
             if (spot.first) break
         }
     }
+    if (file === 'docs/releases.md') insertLeadingReleaseNotice(lines, version)
+    if (file === 'docs/upgrading.md') insertNewestUpgradeHeading(lines, version)
     const companion = COMPANION_PINS[file]
     if (companion) {
         for (const { line } of currentLines(source, false)) lines[line - 1] = lines[line - 1].replace(companion, replaceVersion)

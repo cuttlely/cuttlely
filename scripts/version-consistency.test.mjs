@@ -349,17 +349,31 @@ test('the homepage next-steps label must name the package version or omit a stal
 
 test('release preparation updates only the current release leads and leaves older notices', () => {
     const releases = CONTENTS['docs/releases.md']
-    assert.equal(
-        releaseDocText('docs/releases.md', releases, EXPECTED, '2.3.5'),
-        releases.replace('Version **2.3.4**', 'Version **2.3.5**')
-    )
+    const preparedReleases = releaseDocText('docs/releases.md', releases, EXPECTED, '2.3.5')
+    assert.match(preparedReleases, /^Version \*\*2\.3\.5\*\*.*#upgrading-to-235/m)
+    assert.match(preparedReleases, /^Version \*\*2\.3\.4\*\*/m)
+    assert.match(preparedReleases, /^Version \*\*2\.3\.3\*\*/m)
     const upgrading = CONTENTS['docs/upgrading.md']
-    assert.equal(
-        releaseDocText('docs/upgrading.md', upgrading, EXPECTED, '2.3.5'),
-        upgrading.replace('## Upgrading to 2.3.4', '## Upgrading to 2.3.5')
-    )
+    const preparedUpgrading = releaseDocText('docs/upgrading.md', upgrading, EXPECTED, '2.3.5')
+    assert.match(preparedUpgrading, /^## Upgrading to 2\.3\.5$/m)
+    assert.match(preparedUpgrading, /^## Upgrading to 2\.3\.4$/m)
+    assert.match(preparedUpgrading, /^## Upgrading to 2\.3\.3$/m)
     const home = CONTENTS['website/src/pages/index.astro']
     assert.equal(releaseDocText('website/src/pages/index.astro', home, EXPECTED, '2.3.5'), home.replace('2.3.4', '2.3.5'))
+})
+
+test('preparing the next release keeps the previous upgrading heading and links the new notice to the new heading', () => {
+    const next = '2.3.5'
+    const releases = releaseDocText('docs/releases.md', CONTENTS['docs/releases.md'], EXPECTED, next)
+    const upgrading = releaseDocText('docs/upgrading.md', CONTENTS['docs/upgrading.md'], EXPECTED, next)
+    const lead = releases.split('\n').find((line) => line.startsWith('Version **'))
+    const heading = upgrading.split('\n').find((line) => line.startsWith('## Upgrading to '))
+    assert.equal(heading, `## Upgrading to ${next}`)
+    assert.match(upgrading, /^## Upgrading to 2\.3\.4$/m)
+    assert.match(lead, new RegExp(`Version \\*\\*${next}\\*\\*`))
+    assert.match(lead, /\.\/upgrading\.md#upgrading-to-235/)
+    assert.doesNotMatch(lead, /#upgrading-to-234/)
+    assert.match(releases, /Version \*\*2\.3\.4\*\*.*#upgrading-to-234/)
 })
 
 test('the self-host launcher and image advance together without promoting prereleases', (t) => {
