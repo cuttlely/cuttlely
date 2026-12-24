@@ -106,8 +106,9 @@ it('creates a private summary without a harness and recovers a save failure with
     expect(draft.cards.map((c) => c.kind)).toEqual(['metric', 'donut', 'table'])
     expect(draft.cards.every((c) => c.source === 'upload:1' && c.hash === 'signed')).toBe(true)
 })
-it('does not silently replace an unavailable Query Lab harness', () => {
+it('does not silently replace an unavailable Query Lab harness', async () => {
     const { client } = start({ sources, fromLab: true, owner: false })
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
     expect(screen.getByText(/no available published source/)).toBeTruthy()
     expect(client.get).not.toHaveBeenCalled()
 })
@@ -128,4 +129,29 @@ it('uses a published source, previews generated SQL and binds only the saved ver
     const draft = onSave.mock.calls[0][0]
     expect(draft.harness).toBe('sales')
     expect(draft.cards.every((c) => c.source === source.key && c.hash === source.hash)).toBe(true)
+})
+
+it('requires a new catalog after drift without re-saving the connection or showing a stale chart', async () => {
+    const { client, onSave } = start()
+    client.post
+        .mockResolvedValueOnce({ data: { id: 'id' } })
+        .mockResolvedValueOnce({ data: { revision: 'old', tables: [{ name: relation, fields }] } })
+        .mockRejectedValueOnce({ response: { status: 409, data: { message: 'The columns changed. Load the tables again.' } } })
+        .mockResolvedValueOnce({ data: { revision: 'new', tables: [{ name: relation, fields }] } })
+    await click('Paste a connection URL instead')
+    type('Connection name', 'Sample')
+    type('PostgreSQL connection URL', 'postgresql://db.example/report')
+    await click('Save connection and load tables')
+    await amount()
+    expect(await screen.findByText(/columns changed/)).toBeTruthy()
+    expect(screen.queryByText('Create private draft')).toBeNull()
+    await click('Load tables')
+    await click('Choose fields')
+    expect(client.post.mock.calls.map(([url]) => url)).toEqual([
+        '/credentials',
+        '/dashflows/database/catalog',
+        '/dashflows/database/preview',
+        '/dashflows/database/catalog'
+    ])
+    expect(onSave).not.toHaveBeenCalled()
 })
