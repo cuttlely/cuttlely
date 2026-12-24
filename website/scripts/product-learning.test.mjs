@@ -187,8 +187,11 @@ test('the live example agrees with the renewal API example', (t) => {
     if (!fs.existsSync(file)) return t.skip('build the website to check the homepage')
     const html = fs.readFileSync(file, 'utf8')
     assert.match(JSON.parse(answer).text, /2 renewals worth \$1\.6m/)
-    const comparison = html.match(/<figure class="home-compare">([\s\S]*?)<\/figure>/)?.[1]
-    assert.match(comparison, /Live[\s\S]+<mark>\$1\.6m<\/mark>[\s\S]+Draft[\s\S]+<mark>\$640k<\/mark>/)
+    const comparison = html.match(/<figure class="release-review[^"]*"[^>]*>([\s\S]*?)<\/figure>/)?.[1]
+    assert.match(comparison, /Live[\s\S]+\$1\.60M[\s\S]+Draft[\s\S]+\$640K[\s\S]+\$960K missing/)
+    assert.match(comparison, /Larkspur[\s\S]+High[\s\S]+\$960K[\s\S]+Omitted/)
+    const tickets = html.match(/<figure class="home-compare">([\s\S]*?)<\/figure>/)?.[1]
+    assert.match(tickets, /Live[\s\S]+<mark>A12, B08<\/mark>[\s\S]+Draft[\s\S]+<mark>A12<\/mark>/)
 })
 
 test('the first interactive example connects the Grasp chart, illustrative agent trace and tutorial SQL', (t) => {

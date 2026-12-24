@@ -10,7 +10,7 @@ const [critical, high] = priority
         <p>Six renewals are due in the next 30 days. Which high-risk accounts need a call, and who owns the next step?</p>
         <p>In <a href="/studio/">Studio</a>, the team scopes the query to approved renewal and account data. Their rule includes both High and Critical risk.</p>
         <p><a href="/chromata/">Chromata</a> sends one specialist to find the deals and another to check owners and next steps. Two deals qualify, worth <strong>{dollars(sum(priority))}</strong>.</p>
-        <p>A draft update would have dropped {high.account}. The team compares the answers in <a href="/anchor/">Anchor</a>, spots the missing {dollars(high.acv)} and keeps the live version.</p>
+        <p>With <a href="/anchor/">Anchor</a>, the team can compare a draft’s answer with the live version before changing the call list.</p>
         <p>In <a href="/grasp/">Grasp</a>, open the calculation to check both rows. {critical.account} is critical, so {critical.owner} escalates the review first. {high.owner} follows up with {high.account} to confirm scope.</p>
     </div>
     <div class="story-example">

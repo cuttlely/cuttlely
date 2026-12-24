@@ -1,71 +1,106 @@
 ---
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
 import ZoomableImage from '../components/ZoomableImage.astro'
+import ReleaseReview from '../components/ReleaseReview.astro'
+import CopyButton from '../components/CopyButton.astro'
 import { productScreenshots } from '../data/product-screenshots.mjs'
 import { anchor } from '../data/brands.mjs'
+import { SITE_URL } from '../../scripts/site-config.mjs'
 import '../styles/audience.css'
 
-const { compare, evidence } = productScreenshots
+const { evidence } = productScreenshots
+const evaluation = [
+    ['Deployment', 'Start a test instance and document where models receive data.', 'infrastructure'],
+    ['Identity', 'Verify a reviewer can read a result but cannot edit the flow.', 'identity'],
+    ['Data access', 'Confirm that the specialist cannot query a table outside its scope.', 'governance'],
+    ['Runtime', 'Inspect a run and identify which specialist used each tool.', 'execution-controls'],
+    ['Verification', 'Compare a draft with Live and explain a changed answer.', 'release'],
+    ['Operations', 'Restore a backup in isolation and check a saved conversation.', 'infrastructure']
+]
 ---
 
-<StarlightPage frontmatter={{ title: 'Enterprise controls for agents and business data', description: 'Review the data, permissions and release checks behind a renewal decision. Run the platform on your own infrastructure.', template: 'splash', tableOfContents: false }} hasSidebar={false}>
+<StarlightPage frontmatter={{ title: 'Evaluate Cuttlely for enterprise AI deployments', description: 'Use a six-point technical evaluation to check access, evidence, release controls and recovery before deploying self-hosted agents.', template: 'splash', tableOfContents: false }} hasSidebar={false}>
     <div class="audience not-content">
         <header>
             <div class="stack">
                 <p class="overline">Enterprise &nbsp; / &nbsp; Release review</p>
                 <h1 id="_top">Would you ship a <span>$960,000 mistake?</span></h1>
-                <p>In our sample renewal review, a draft agent leaves one high-risk account off the call list. Compare it with Live before the sales team acts on the shorter list.</p>
-                <div class="actions"><a class="primary" href="/#renewal-story">Inspect the renewals →</a><a href="#execution-controls">Review controls</a></div>
+                <p>In this sample, a draft agent leaves a high-risk account off the sales team’s call list. Inspect the two deals, then test the controls you’d use to catch the same error.</p>
+                <div class="actions"><a class="primary" href="mailto:info@cuttlely.com?subject=Cuttlely%20deployment%20discussion">Discuss Your Deployment ↗</a><a href="#evaluation">Run a Technical Evaluation ↓</a></div>
+                <p class="hint">Email info@cuttlely.com with your deployment goals. Leave out credentials and customer data.</p>
             </div>
-            <figure>
-                <ZoomableImage src={compare.image} alt={compare.alt} widths={[480,800,compare.image.width]} sizes="(min-width: 52rem) 46vw, 92vw" loading="eager" />
-                <figcaption>In the Publish check, open a changed answer and compare the two versions. <a href={compare.href}>Try a comparison</a></figcaption>
-            </figure>
+            <ReleaseReview />
         </header>
-        <section>
+        <section id="evaluation">
             <div class="stack">
-                <p class="overline">01 &nbsp; / &nbsp; Access</p>
-                <h2>Who can see the deals?</h2>
-                <a href="/platform/#platform-map-title">Explore the platform lifecycle →</a>
+                <p class="overline">Technical evaluation</p>
+                <h2>Six checks for your pilot</h2>
+                <p>Use synthetic records in an isolated workspace. Check off each result as you verify it. Marks last only on this page.</p>
+                <div class="share"><a id="evaluation-url" href="#evaluation">{SITE_URL}/enterprise/#evaluation</a><CopyButton target="evaluation-url" label="Copy link to evaluation checklist" /></div>
             </div>
-            <div class="stack">
-                <h3>Start with the sales workspace</h3>
-                <p>Connect a supported OIDC provider, provision with SCIM where configured and assign workspace roles. Enable access-key enforcement to scope programmatic access to supported resources and operations.</p>
-                <div class="actions"><a href="/docs/how-to/auth-sso/">Set up identity</a><a href="/docs/how-to/roles-and-permissions/">Workspace roles</a><a href="/docs/reference/access-keys/">Key lifecycle</a></div>
-                <h3>Limit the specialist’s view</h3>
-                <p>Attach a dedicated read-only credential to the database node. In Studio’s Query Lab, select the renewal relations the specialist can use. Ask an owner to review the definition of at-risk revenue and the allowed joins.</p>
-                <p>Contract warnings are advisory. Enforce access in the database and tool configuration.</p>
-                <div class="actions"><a href="/docs/how-to/query-lab/">Set up Query Lab</a><a href="/docs/how-to/harnesses/">Configure credentials and tools</a></div>
-            </div>
+            <ol class="checks">
+                {evaluation.map(([name, task, id]) => <li>
+                    <label><input type="checkbox" /><span><strong>{name}</strong>{task}</span></label>
+                    <a href={'#' + id} aria-label={'Review ' + name + ' controls'}>Guide ↓</a>
+                </li>)}
+            </ol>
         </section>
-        <section id="execution-controls" aria-labelledby="execution-controls-title">
+        <section id="governance">
             <div class="stack">
-                <p class="overline">02 &nbsp; / &nbsp; Evidence</p>
-                <h2 id="execution-controls-title">Can you trace the answer?</h2>
-                <p>In Chromata, choose Router Mode for scheduled steps with dependencies or Agent Mode for dynamic delegation. Inspect the specialist steps and tools in the run trace.</p>
-                <p>With a supported trusted output contract, {anchor.fullName} can deliver values or files directly from a source. In Grasp, open a saved result and inspect the records it includes.</p>
-                <div class="actions"><a href="/chromata/#execution-modes">Execution modes</a><a href="/docs/how-to/observability/#harness-runs">Run traces</a><a href={anchor.url}>Explore Anchor</a><a href="/docs/reference/trusted-outputs/">Output limits</a></div>
+                <p class="overline">01 &nbsp; / &nbsp; Data governance</p>
+                <h2>Who decides what counts?</h2>
+                <p>Limit access with a <a href="/docs/how-to/harnesses/#turn-on-the-analysts-database-tool">read-only database credential</a> and <a href="/docs/how-to/query-lab/#mapping-relations-per-specialist">specialist scopes</a>. An approved business metric defines the calculation. Contract warnings are advisory.</p>
+                <p><a href="/docs/how-to/query-lab/#test-a-revenue-total">Test a PostgreSQL query</a> with known rows. For supported outputs, <a href={anchor.url}>{anchor.fullName}</a> can deliver <a href="/docs/reference/trusted-outputs/">source values directly</a>.</p>
+                <div class="actions"><a href="/studio/#governed-data">Follow the data walkthrough →</a><a href="/#renewal-story">Explore the sample deals</a></div>
             </div>
             <figure>
                 <ZoomableImage src={evidence.image} alt={evidence.alt} widths={[480,800,evidence.image.width]} sizes="(min-width: 52rem) 52vw, 92vw" loading="lazy" />
-                <figcaption>Grasp shows the underlying deals when the snapshot contains records. <a href={evidence.href}>Lead a renewal review</a></figcaption>
+                <figcaption>Enlarge the Grasp capture to inspect the six renewals behind the total. <a href={evidence.href}>Lead a renewal review</a></figcaption>
             </figure>
         </section>
-        <section>
-            <div class="stack"><p class="overline">03 &nbsp; / &nbsp; Publication</p><h2>What changes before release?</h2></div>
+        <section id="identity">
+            <div class="stack"><p class="overline">02 &nbsp; / &nbsp; Identity and security</p><h2>Separate people, applications and credentials.</h2></div>
             <div class="stack">
-                <p class="outcome">Live includes High and Critical renewals worth $1.60M. The draft counts only Critical, leaving $640K. Larkspur’s $960K explains the entire gap.</p>
-                <p>Keep the draft separate. Fix the filter, replay the question and add it to an evaluation set. Configure a passing threshold on supported publish paths. Review recorded operations in the audit log and restore an earlier version if needed.</p>
-                <div class="actions"><a href="/platform-tour/#ab-test-every-change-before-it-goes-live">Watch the comparison</a><a href="/docs/how-to/evaluations/">Publish gates</a><a href="/docs/how-to/versioning/">Version history</a><a href="/docs/how-to/audit-log/">Audit log</a></div>
+                <p>Choose <a href="/docs/how-to/auth-sso/">local login, generic OIDC or WorkOS</a>. OIDC options include Okta and Entra ID. Configure <a href="/docs/how-to/auth-sso/#scim-provisioning">SCIM</a> for provisioning and review <a href="/docs/how-to/roles-and-permissions/">workspace roles</a>.</p>
+                <p>Store <a href="/docs/how-to/harnesses/#save-an-openai-key-as-a-credential">provider credentials</a> on the server. Enable <a href="/docs/reference/access-keys/">scoped access-key enforcement</a>, grant the minimum resources and operations, set expiry and rehearse rotation.</p>
+                <div class="actions"><a href="/docs/how-to/audit-log/">Audit records</a><a href="/security/">Security boundaries</a></div>
             </div>
         </section>
-        <section>
-            <div class="stack"><p class="overline">04 &nbsp; / &nbsp; Operations</p><h2>Run it on your infrastructure.</h2></div>
+        <section id="execution-controls" aria-labelledby="execution-controls-title">
+            <div class="stack"><p class="overline">03 &nbsp; / &nbsp; Production execution</p><h2 id="execution-controls-title">Trace a decision across specialists.</h2></div>
             <div class="stack">
-                <p>Self-host Cuttlely, configure durable storage and rehearse a restore with your installation key. Review which data your model providers, tools and optional tracing services receive.</p>
-                <p>For existing systems, see how IBM watsonx Orchestrate can call a published flow over MCP.</p>
-                <div class="actions"><a class="primary" href="/docs/how-to/docker/">Self-host Cuttlely →</a><a href="/docs/how-to/postgres-side-stores/">Recovery guide</a><a href="/security/">Security boundaries</a><a href="/docs/how-to/orchestrate-mcp/">MCP walkthrough</a></div>
+                <p>Choose <a href="/chromata/#execution-modes">Router Mode or Agent Mode</a> for scheduled steps or dynamic delegation. Review how <a href="/docs/reference/chromata-architecture/">Chromata limits specialist context</a>. Check the <a href="/docs/how-to/observability/#harness-runs">run trace</a> for the tools and timings recorded.</p>
+                <p>Test <a href="/docs/reference/kraken-native-runtime/">worker concurrency</a> with your workload. Include failed requests and check what persists after a restart.</p>
+                <div class="actions"><a href="/benchmarks/">Benchmark conditions and limits</a><a href="/platform/#platform-map-title">Platform architecture</a></div>
+            </div>
+        </section>
+        <section id="release">
+            <div class="stack"><p class="overline">04 &nbsp; / &nbsp; Release governance</p><h2>Decide what goes live.</h2></div>
+            <div class="stack">
+                <p>Keep the draft separate. <a href="/docs/how-to/ab-testing/">Compare the same question</a> against both versions. If a deal disappears, inspect the filter and rerun the check before publishing.</p>
+                <p>Save the regression as an <a href="/docs/how-to/evaluations/">evaluation case</a>. Set a passing threshold on supported publish paths. Rehearse restoring a previous version from <a href="/docs/how-to/versioning/">version history</a>.</p>
+                <a href="/platform-tour/#ab-test-every-change-before-it-goes-live">Watch a publish check →</a>
+            </div>
+        </section>
+        <section id="infrastructure">
+            <div class="stack"><p class="overline">05 &nbsp; / &nbsp; Infrastructure ownership</p><h2>Plan for a restore.</h2></div>
+            <div class="stack">
+                <p><a href="/docs/how-to/docker/">Self-host Cuttlely</a> and configure <a href="/docs/how-to/server-settings/">server storage</a>. Back up application and harness state together. Keep the installation key safe and <a href="/docs/how-to/postgres-side-stores/">test recovery</a>.</p>
+                <p>Review the <a href="/docs/reference/chromata-architecture/">provider and worker boundaries</a> and what leaves your network. For an interoperability example, see <a href="/docs/how-to/orchestrate-mcp/">IBM watsonx Orchestrate calling a flow over MCP</a>.</p>
+                <div class="actions"><a class="primary" href="#evaluation">Return to the checklist ↑</a><a href="mailto:info@cuttlely.com?subject=Cuttlely%20deployment%20discussion">Discuss Your Deployment ↗</a></div>
             </div>
         </section>
     </div>
 </StarlightPage>
+
+<style>
+.checks {margin:0;padding:0;list-style:none}
+.checks li {display:flex;align-items:center;justify-content:space-between;gap:.8rem;padding:.75rem 0;border-bottom:1px solid var(--rule);margin:0}
+.checks label {display:flex;align-items:baseline;gap:.8rem;cursor:pointer;font-size:1rem;flex:1}
+.checks input {accent-color:var(--accent);width:1.1rem;height:1.1rem;flex:none;align-self:flex-start;margin:.25rem 0 0}
+.checks strong {display:block;color:var(--ink)}
+.checks input:checked + span strong {color:var(--accent)}
+.checks a {white-space:nowrap;font-size:.9rem}
+.share {display:flex;align-items:center;flex-wrap:wrap;gap:.75rem;font-size:.92rem}
+.hint {font-size:.9rem}
+</style>
