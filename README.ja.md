@@ -70,6 +70,8 @@ Node 20+ と Docker
 
 [10 分で始める](https://cuttlely.com/quickstart/) · [GitHub でスターを付ける](https://github.com/cuttlely/cuttlely) · [フローをお持ちですか？持ち込めます](https://cuttlely.com/flowise/)
 
+**次回** · **2.7.2 では Query Lab とダッシュボードのライフサイクル操作を拡張します。** Query Lab で [BigQuery または Databricks に接続](./docs/how-to/query-lab.md#connect-snowflake-salesforce-bigquery-or-databricks)できますが、両方の実環境での検証は未完了です。Query Lab を見つけやすくし、マッピング、スコープ、保存の手順を説明します。[ダッシュボードをアーカイブ、復元し、アーカイブ後に完全削除](./docs/how-to/dashflows.md#archive-restore-and-permanently-delete-a-dashboard)できます。Studio または [CLI](./docs/how-to/developer-cli.md#archive-restore-and-delete-a-dashboard) で操作します。保存済みのハーネスキャンバスの [Settings から Schedule を開けます](./docs/how-to/harnesses.md#run-it-on-a-schedule)。[固定クエリの一括テスト](./docs/how-to/pinned-queries.md#testing-all-pinned-queries-in-a-harness)では、PostgreSQL でのテスト前に、保存済みの Harness Prime モデルへ不足する日付、数値、真偽値のサンプルを依頼できます。
+
 **2.7.1 では PostgreSQL からダッシュボードを作成できます。** テーブルと集計方法を選び、[非公開の下書き](./docs/how-to/dashflows.md#build-from-postgresql)を保存できます。[Query Lab のモデルをワークスペース単位で設定](./docs/how-to/server-settings.md#query-lab-assistant)でき、AI を使わずにテーブルを確認することもできます。
 
 **2.7.0 では Query Lab で指標を承認し、結果を検証できます。** 売上の定義を決め、保存済みの PostgreSQL クエリを注文例で検証し、非公開ダッシュボードで数値の出所を確認できます。担当エージェントは選択した Snowflake テーブルや Salesforce オブジェクトも読み取れます。[3 件の注文で試す](./docs/how-to/query-lab.md#test-a-revenue-total) · [CLI で定義を確認する](./docs/how-to/developer-cli.md#review-a-query-lab-contract-in-git)。

@@ -26,6 +26,22 @@ test('present optional PostgreSQL checks and infrastructure limits next to the e
     assert.match(source('pages/enterprise.astro'), /credential/i)
 })
 
+test('Query Lab source lists include BigQuery and Databricks with their verification limits', () => {
+    for (const file of ['components/Lifecycle.astro', 'components/DataJourney.astro']) {
+        const text = source(file)
+        assert.match(text, /PostgreSQL/)
+        assert.match(text, /Snowflake/)
+        assert.match(text, /Salesforce/)
+        assert.match(text, /BigQuery/)
+        assert.match(text, /Databricks/)
+        assert.match(text, /BigQuery and Databricks are unreleased, with live checks outstanding/)
+    }
+    const journey = source('components/DataJourney.astro')
+    assert.match(journey, /\/docs\/how-to\/query-lab\/#connect-snowflake-salesforce-bigquery-or-databricks/)
+    assert.match(journey, /up to 50 fields and 100 rows/)
+    assert.match(journey, /Result checks remain PostgreSQL-only/)
+})
+
 test('the rendered demonstrations agree with the tutorial and the sample renewal calculation', (t) => {
     const file = new URL('../dist/index.html', import.meta.url)
     if (!existsSync(file)) return t.skip('build the site first')

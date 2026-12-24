@@ -70,13 +70,13 @@ Node 20+ and Docker
 
 [Get started in 10 minutes](https://cuttlely.com/quickstart/) · [Star on GitHub](https://github.com/cuttlely/cuttlely) · [Already have flows? Bring them over](https://cuttlely.com/flowise/)
 
+**Upcoming** · **2.7.2 expands Query Lab and dashboard lifecycle controls.** [Connect BigQuery or Databricks](./docs/how-to/query-lab.md#connect-snowflake-salesforce-bigquery-or-databricks) in Query Lab; live BigQuery and Databricks checks are outstanding. Query Lab is easier to find and explains mapping, scopes and saving. [Archive, restore or permanently delete an archived dashboard](./docs/how-to/dashflows.md#archive-restore-and-permanently-delete-a-dashboard) in Studio or the [CLI](./docs/how-to/developer-cli.md#archive-restore-and-delete-a-dashboard). Open [Schedule in Settings on a saved harness canvas](./docs/how-to/harnesses.md#run-it-on-a-schedule). Bulk [Test pinned queries](./docs/how-to/pinned-queries.md#testing-all-pinned-queries-in-a-harness) can ask the saved Harness Prime model for missing sample dates, numbers and booleans before testing against PostgreSQL.
+
 **2.7.1 turns a PostgreSQL connection into a guided dashboard.** Choose a table, preview a count or sum and save a [private Dashflow](./docs/how-to/dashflows.md#build-from-postgresql). Set one [Query Lab assistant per workspace](./docs/how-to/server-settings.md#query-lab-assistant) as the workspace model choice. Specialist scopes stay the relations a specialist may read. You can also browse tables without AI.
 
 **2.7.0 brings approved metrics and result checks to Query Lab.** Define what counts as revenue, test a saved PostgreSQL query against known orders and trace the number in a private dashboard. Specialists can also read selected Snowflake tables and Salesforce objects. [Try the three-order tutorial](./docs/how-to/query-lab.md#test-a-revenue-total) · [Review contracts with the CLI](./docs/how-to/developer-cli.md#review-a-query-lab-contract-in-git).
 
 **2.6.0 adds Query Lab and bulk Test pinned queries.** In Harness Studio, opt in to Query Lab to inspect a live PostgreSQL catalog, map tables and views to each specialist, and request bounded model suggestions before you apply and save. Test every untested pinned query in one run, then use the cleaned Saved queries palette in Dashflows. [Query Lab](./docs/how-to/query-lab.md) · [Pinned queries](./docs/how-to/pinned-queries.md) · [Dashflows](./docs/how-to/dashflows.md).
-
-In current development builds, bulk testing can ask Harness Prime for missing sample dates, numbers, and booleans.
 
 **2.5.7 adds the Saved queries palette and edit-in-place inspector in Dashflows.** Browse tested harness queries with scaled mini-previews, instant full-catalog search, ready-first ordering, and a resizable, expandable Components rail, then drag or click to place and customize pre-bound cards directly in Visual Studio. [Dashflows](./docs/how-to/dashflows.md).
 
