@@ -2,7 +2,7 @@
 
 -   `packages/ui/src/menu-items/settings.js` adds **Schedule** on a harness canvas. `packages/ui/src/views/settings/index.jsx` hides it until the canvas has an id.
 -   `packages/ui/src/views/canvas/CanvasHeader.jsx` opens `packages/ui/src/views/harnesses/HarnessScheduleDialog.jsx` with the saved harness name. The dialog reuses `HarnessSchedule.jsx` and the existing schedule API. A 404 from `getHarness` shows the publish-first message and does not load the schedule form.
--   Focused tests: `packages/ui/src/views/settings/index.test.js`, `packages/ui/src/views/harnesses/HarnessScheduleDialog.test.js` and `packages/ui/src/views/canvas/CanvasHeader.schedule.test.js`.
+-   Focused tests: `packages/ui/src/views/settings/index.test.js`, `packages/ui/src/views/harnesses/HarnessScheduleDialog.test.js` and `packages/ui/src/views/canvas/CanvasHeader.schedule.test.js`. The two canvas Settings tests are listed in `architecture/inherited-files.txt`. `HarnessScheduleDialog.jsx` is an entry point of Harnesses and the Analyst in `architecture/boundaries.json`.
 -   [Harnesses](../../docs/how-to/harnesses.md#run-it-on-a-schedule) describes the canvas Settings path. The harness page Schedule section is unchanged.
 
 ## Agent team delete confirmation
