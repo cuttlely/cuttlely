@@ -134,7 +134,7 @@ Cuttlely 2.0.0 and later use CHROMATA and do not bundle the Hermes runtime. Cutt
 
 ## Next concrete tasks
 
-This branch adds dashboard archive, restore and permanent delete after archive. The UI and the CLI share one store `remove` operation. Delete requires an archived dashboard. CLI delete needs `--yes`, `project:delete` and an exact dashboard grant. Copying a dashboard is out of scope. Full verification and CI for this head remain separate.
+This branch adds dashboard archive, restore and permanent delete after archive. The UI and the CLI share one store `remove` operation. Delete requires an archived dashboard. CLI delete needs `--yes`, `project:delete` and an exact dashboard grant. Copying a dashboard is out of scope. Full `pnpm verify` passed on `d5869a4c`. CI for this branch remains separate.
 
 Query Lab stays optional and off unless enabled. 2.7.0 and 2.7.1 are published. The current package version is 2.7.1. Main keeps the leading releases notice, the newest upgrading heading and the homepage next-steps label on that package version. Release preparation inserts the next notice and upgrading heading above the current ones and keeps the previous sections. The settings list regression checks the concurrency row and keeps a raw host value in the temporary path. The website browser test retries one stalled first Chrome launch when no video request happened. The workspace Query Lab assistant remains the Server Settings model choice. Specialist scopes remain the relations a specialist may read. Keep publication and deployment distinct. 2.7.2 is not released.
 
