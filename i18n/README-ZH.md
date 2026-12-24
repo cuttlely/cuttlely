@@ -43,13 +43,13 @@ Node 20+ 和 Docker
 
 **2.0.4 修正了验证报告已交付、可选解读缺乏证据时的运行状态。** 此版本还更新了依赖项和 Gmail MIME 编码。[更新日志](../CHANGELOG.md)。
 
-**即将发布** · **2.7.2 扩展 Query Lab 和仪表板生命周期管理。** Query Lab 可[连接 BigQuery 或 Databricks](../docs/how-to/query-lab.md#connect-snowflake-salesforce-bigquery-or-databricks)，两者的真实环境验证仍待完成。Query Lab 入口更易查找，并说明映射、范围和保存步骤。可以[归档、恢复仪表板，或在归档后永久删除](../docs/how-to/dashflows.md#archive-restore-and-permanently-delete-a-dashboard)，通过 Studio 或 [CLI](../docs/how-to/developer-cli.md#archive-restore-and-delete-a-dashboard) 操作。在已保存的 Harness 画布上，可从 [Settings 打开 Schedule](../docs/how-to/harnesses.md#run-it-on-a-schedule)。[批量测试固定查询](../docs/how-to/pinned-queries.md#testing-all-pinned-queries-in-a-harness)可在 PostgreSQL 测试前，请求已保存的 Harness Prime 模型补充缺少的日期、数字和布尔值示例。
+**2.7.2 扩展 Query Lab 和仪表板生命周期管理。** Query Lab 可[连接 BigQuery 或 Databricks](../docs/how-to/query-lab.md#connect-snowflake-salesforce-bigquery-or-databricks)，两者的真实环境验证仍待完成。Query Lab 入口更易查找，并说明映射、范围和保存步骤。可以[归档、恢复仪表板，或在归档后永久删除](../docs/how-to/dashflows.md#archive-restore-and-permanently-delete-a-dashboard)，通过 Studio 或 [CLI](../docs/how-to/developer-cli.md#archive-restore-and-delete-a-dashboard) 操作。在已保存的 Harness 画布上，可从 [Settings 打开 Schedule](../docs/how-to/harnesses.md#run-it-on-a-schedule)。[批量测试固定查询](../docs/how-to/pinned-queries.md#testing-all-pinned-queries-in-a-harness)可在 PostgreSQL 测试前，请求已保存的 Harness Prime 模型补充缺少的日期、数字和布尔值示例。
 
 **2.7.1 支持从 PostgreSQL 创建仪表板。** 选择表和汇总方式，预览后保存为[私有草稿](../docs/how-to/dashflows.md#build-from-postgresql)。Query Lab 可以[按工作区配置模型](../docs/how-to/server-settings.md#query-lab-assistant)，也可以不使用 AI 浏览表。
 
 **2.7.0 的 Query Lab 支持审批指标和验证查询结果。** [用三笔订单核对营收](../docs/how-to/query-lab.md#test-a-revenue-total)，并在私有仪表板中追溯数据来源。
 
-最新稳定版是 **2.7.1**。请固定镜像 `2.7.1`，或安装 `cuttlely@2.7.1`。[2.7.1 发行说明](https://github.com/cuttlely/cuttlely/releases/tag/v2.7.1) · [更新日志](../CHANGELOG.md)。
+最新稳定版是 **2.7.2**。请固定镜像 `2.7.2`，或安装 `cuttlely@2.7.2`。[2.7.2 发行说明](https://github.com/cuttlely/cuttlely/releases/tag/v2.7.2) · [更新日志](../CHANGELOG.md)。
 
 **1.7.0 是安全例外版本。若你是从更早的版本升级，必须采取行动。** 请先备份数据库、加密密钥和设置，并在部署前阅读[操作员的指定与恢复](../docs/how-to/instance-operator.md)，以免被锁在浏览器管理之外。完整检查清单（包括以主机日志一次性代码提出的申请、`CUTTLELY_INSTANCE_OPERATOR`，以及访问密钥强制执行默认保持关闭）见[升级注意事项](../docs/upgrading.md)（“1.7.0 security-exception upgrade”节）和[更新日志](../CHANGELOG.md)。初始设置代码只会创建第一个账号，而且只有在主机已开启本地登录时才有效（Docker 和 `npx cuttlely start` 默认会开启）。它不能用来配置服务，也不会指定实例操作员。[登录](../docs/how-to/sign-in.md) · [快速上手（Your first 10 minutes）](../README.md#your-first-10-minutes)。
 

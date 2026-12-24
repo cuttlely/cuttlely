@@ -2,7 +2,7 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
-## Upcoming · New in 2.7.2
+## New in 2.7.2
 
 -   [Connect BigQuery or Databricks](./query-lab.md#connect-snowflake-salesforce-bigquery-or-databricks) in Query Lab. Live BigQuery and Databricks checks are outstanding.
 -   [Find Query Lab](./query-lab.md#configuring-query-lab) from the agent team list or a new harness, with clearer mapping, scope and save guidance. Query Lab stays optional and off unless enabled.
@@ -273,7 +273,7 @@ Use **Server Settings → Database → Upgrade storage** to move supported runti
 -   [Tune and publish an agent team](./tune-agent-team.md). Choose how a team reads data and answers, then check a draft before Publish.
 -   [Analyst mode](./analyst.md). A specialist with its own database that creates tables and answers from them.
 -   [Pinned queries](./pinned-queries.md). Saved, tested SQL with typed parameters on the Postgres (MCP) node.
--   [Query Lab](./query-lab.md). Opt-in Harness Studio workbench for mapping PostgreSQL tables, views and materialized views to specialists.
+-   [Query Lab](./query-lab.md). Opt-in Harness Studio workbench for mapping PostgreSQL, Snowflake, Salesforce, BigQuery and Databricks sources to specialists. Live BigQuery and Databricks checks are outstanding.
 -   [Import and verify](./import-verify.md). Import a flow or harness file, retest its saved queries on this server, and publish only after the checks pass.
 -   [Set the evidence budget](./evidence-budget.md). How much protected source detail a specialist gets for analysis, for the server or one specialist.
 -   [Context and tokens](./context-and-tokens.md). How a team keeps each prompt short, and where a run shows the tokens it used.

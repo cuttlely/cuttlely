@@ -34,7 +34,7 @@ test('Query Lab source lists include BigQuery and Databricks with their verifica
         assert.match(text, /Salesforce/)
         assert.match(text, /BigQuery/)
         assert.match(text, /Databricks/)
-        assert.match(text, /BigQuery and Databricks are unreleased, with live checks outstanding/)
+        assert.match(text, /Live BigQuery and Databricks checks are outstanding\./)
     }
     const journey = source('components/DataJourney.astro')
     assert.match(journey, /\/docs\/how-to\/query-lab\/#connect-snowflake-salesforce-bigquery-or-databricks/)

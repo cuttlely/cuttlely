@@ -6,6 +6,14 @@ Read the release's entry in the [changelog](../CHANGELOG.md) first. Anything you
 
 On the starting page after an in-place restart, liveness can already answer 200 while sign-in and `/api` still answer 503. Wait for startup to finish before signing in or calling the API.
 
+## Upgrading to 2.7.2
+
+Upgrade the server. Existing harnesses keep their settings, models and specialist scopes. [Query Lab](./how-to/query-lab.md) stays optional and off unless enabled. Browsing table metadata without AI still works; a workspace assistant remains separate from the relations a specialist may read.
+
+BigQuery and Databricks are opt-in sources for catalog discovery and bounded reads. Add a dedicated credential, choose the allowed datasets or schemas, refresh the catalog and apply the specialist's relation mapping before use. Live BigQuery and Databricks checks are outstanding. Advisory checks and expected-result evaluation remain PostgreSQL-only.
+
+For [dashboard retirement](./how-to/dashflows.md#archive-restore-and-permanently-delete-a-dashboard), archive is the reversible step before permanent delete. Restore an archived dashboard to use it again; permanently delete it only when you intend to remove it. The saved harness canvas Schedule dialog uses the existing schedule controls. Bulk Test pinned queries can use the saved Harness Prime model to suggest missing sample dates, numbers and booleans before testing against PostgreSQL.
+
 ## Upgrading to 2.7.1
 
 Upgrade the server. Existing harnesses keep their models and specialist scopes. The workspace Query Lab assistant is optional: it is the workspace model choice in Server Settings, not the table permissions for a specialist. Specialist scopes are the relations a specialist may read. A harness that already has its own model keeps that model; the workspace setting does not replace it. Catalog browsing without AI still works. No new permissions are required to keep current behavior.
