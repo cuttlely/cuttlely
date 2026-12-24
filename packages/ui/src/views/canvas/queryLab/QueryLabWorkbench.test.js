@@ -313,6 +313,7 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
     test.each([
         ['snowflakeQueryLab', 'Snowflake', 'ANALYTICS', 'ORDERS'],
         ['bigqueryQueryLab', 'BigQuery', 'sales', 'orders'],
+        ['databricksQueryLab', 'Databricks', 'sales', 'orders'],
         ['salesforceQueryLab', 'Salesforce', 'sfdc', 'Account']
     ])('%s shows scoped catalog choices and applies a reviewed mapping', async (tool, label, schema, relation) => {
         const { nodes, edges } = makeNodesAndEdges()
@@ -385,7 +386,8 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
     test.each([
         ['salesforceQueryLab', 'soql', 'sfdc', 'Opportunity'],
         ['snowflakeQueryLab', 'snowflake', 'SALES', 'ORDERS'],
-        ['bigqueryQueryLab', 'bigquery', 'sales', 'orders']
+        ['bigqueryQueryLab', 'bigquery', 'sales', 'orders'],
+        ['databricksQueryLab', 'databricks', 'sales', 'orders']
     ])(
         'uses the selected specialist and %s relation after saving a draft without changing Live',
         async (tool, dialect, schema, relation) => {

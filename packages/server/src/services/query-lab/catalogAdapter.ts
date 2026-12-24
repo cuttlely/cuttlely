@@ -52,7 +52,8 @@ export const catalogAdapters = [
     postgresCatalog,
     { dialect: 'snowflake', nodeName: 'snowflakeQueryLab', credentialName: 'SnowflakeQueryLab' },
     { dialect: 'soql', nodeName: 'salesforceQueryLab', credentialName: 'SalesforceQueryLab' },
-    { dialect: 'bigquery', nodeName: 'bigqueryQueryLab', credentialName: 'BigQueryQueryLab' }
+    { dialect: 'bigquery', nodeName: 'bigqueryQueryLab', credentialName: 'BigQueryQueryLab' },
+    { dialect: 'databricks', nodeName: 'databricksQueryLab', credentialName: 'DatabricksQueryLab' }
 ] as const
 export function adapterForNode(name: unknown) {
     return catalogAdapters.find((a) => a.nodeName === name)

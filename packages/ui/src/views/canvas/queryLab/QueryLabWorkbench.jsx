@@ -25,7 +25,8 @@ const connectionDialects = {
     postgreSQLMCP: 'postgres',
     snowflakeQueryLab: 'snowflake',
     salesforceQueryLab: 'soql',
-    bigqueryQueryLab: 'bigquery'
+    bigqueryQueryLab: 'bigquery',
+    databricksQueryLab: 'databricks'
 }
 
 const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(

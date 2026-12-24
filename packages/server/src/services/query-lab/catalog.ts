@@ -361,6 +361,21 @@ async function introspectAuthorizedConnection(params: {
         if (error instanceof QueryLabError) throw error
         if ((error as any)?.code === 'QL_CATALOG_TOO_LARGE')
             throw new QueryLabError(422, 'QL_CATALOG_TOO_LARGE', 'Narrow the schema selection before loading this catalog.')
+        if ((error as any)?.code === 'QL_SOURCE_PERMISSION')
+            throw new QueryLabError(
+                403,
+                'QL_SOURCE_PERMISSION',
+                'Check the service principal access to the SQL warehouse, catalog and allowed schemas.'
+            )
+        if ((error as any)?.code === 'QL_SOURCE_TIMEOUT')
+            throw new QueryLabError(
+                504,
+                'QL_SOURCE_TIMEOUT',
+                'The Databricks catalog read timed out. Check that the SQL warehouse is running, then retry.',
+                { retryable: true }
+            )
+        if ((error as any)?.code === 'QL_SOURCE_RESULT_BUDGET')
+            throw new QueryLabError(422, 'QL_SOURCE_RESULT_BUDGET', 'Narrow the schema selection before loading the Databricks catalog.')
         throw new QueryLabError(502, 'QL_DATABASE_UNAVAILABLE', 'The source catalog is unavailable.', { retryable: true })
     }
 }

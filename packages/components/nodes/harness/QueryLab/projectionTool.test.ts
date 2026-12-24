@@ -1,5 +1,16 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals'
-import { readRemoteCatalog, readRemoteProjection, QueryLabScanBudgetError, BIGQUERY_SCAN_BUDGET_MESSAGE } from '../../../src/queryLabRemote'
+import {
+    readRemoteCatalog,
+    readRemoteProjection,
+    QueryLabScanBudgetError,
+    BIGQUERY_SCAN_BUDGET_MESSAGE,
+    QueryLabPermissionError,
+    QUERY_LAB_PERMISSION_MESSAGE,
+    QueryLabTimeoutError,
+    QUERY_LAB_TIMEOUT_MESSAGE,
+    QueryLabResultBudgetError,
+    QUERY_LAB_RESULT_BUDGET_MESSAGE
+} from '../../../src/queryLabRemote'
 import { getCredentialData } from '../../../src/utils'
 import { catalogAdapters } from '../../../../server/src/services/query-lab/catalogAdapter'
 jest.mock('../../../src/queryLabRemote', () => ({
@@ -11,7 +22,8 @@ jest.mock('../../../src/utils', () => ({ getCredentialData: jest.fn() }))
 const cases = [
     [require('./SalesforceQueryLab').nodeClass, 'soql', 'sfdc.Account', 'SalesforceQueryLab'],
     [require('./SnowflakeQueryLab').nodeClass, 'snowflake', 'SALES.ORDERS', 'SnowflakeQueryLab'],
-    [require('./BigQueryQueryLab').nodeClass, 'bigquery', 'sales.orders', 'BigQueryQueryLab']
+    [require('./BigQueryQueryLab').nodeClass, 'bigquery', 'sales.orders', 'BigQueryQueryLab'],
+    [require('./DatabricksQueryLab').nodeClass, 'databricks', 'sales.orders', 'DatabricksQueryLab']
 ]
 const data = { fixture: 'fake', accessToken: 'synthetic-secret', serviceAccount: 'synthetic-service-account' }
 it('covers every remote source registered for Query Lab', () => {
@@ -72,6 +84,14 @@ describe.each(cases)('Managed remote tool %s', (Node, dialect, relation, name) =
         expect(await tool.invoke({ relation, fields: ['Id'] })).not.toContain(data.accessToken)
         jest.mocked(readRemoteProjection).mockRejectedValueOnce(new QueryLabScanBudgetError())
         expect(await tool.invoke({ relation, fields: ['Id'] })).toBe(BIGQUERY_SCAN_BUDGET_MESSAGE)
+        for (const [error, message] of [
+            [new QueryLabPermissionError(), QUERY_LAB_PERMISSION_MESSAGE],
+            [new QueryLabTimeoutError(), QUERY_LAB_TIMEOUT_MESSAGE],
+            [new QueryLabResultBudgetError(), QUERY_LAB_RESULT_BUDGET_MESSAGE]
+        ] as const) {
+            jest.mocked(readRemoteProjection).mockRejectedValueOnce(error)
+            expect(await tool.invoke({ relation, fields: ['Id'] })).toBe(message)
+        }
     })
     it('refuses unmapped or denied scopes, excludes unrelated relations and catches rotation at tool time', async () => {
         for (const inputs of [{ analystRelations: [] }, { analystDenyAll: true }, { mcpActions: [] }])

@@ -9,7 +9,12 @@ jest.mock('reactflow', () => ({
 }))
 
 jest.mock('@/store/constant', () => ({ baseURL: 'http://localhost' }))
-jest.mock('./NodeInputHandler', () => () => null)
+jest.mock(
+    './NodeInputHandler',
+    () =>
+        ({ inputParam, disabled }) =>
+            require('react').createElement('input', { 'data-testid': inputParam.name, disabled })
+)
 jest.mock('./NodeOutputHandler', () => () => null)
 jest.mock('./CompactCardBody', () => () => null)
 jest.mock('@/ui-component/dialog/AdditionalParamsDialog', () => () => null)
@@ -109,3 +114,41 @@ describe('canvas node that is not installed', () => {
         expect(html).toContain('data-handle-id="n1-out"')
     })
 })
+
+test.each(['snowflakeQueryLab', 'salesforceQueryLab', 'bigqueryQueryLab', 'databricksQueryLab'])(
+    'locks the managed scope inputs on %s',
+    (name) => {
+        const redux = require('react-redux')
+        const previous = redux.__state.canvas.componentNodes
+        redux.__state.canvas.componentNodes = [...previous, { name, version: 1 }]
+        try {
+            const html = renderToStaticMarkup(
+                createElement(
+                    ThemeProvider,
+                    { theme },
+                    createElement(CanvasNode, {
+                        data: {
+                            id: 'n1',
+                            name,
+                            label: 'Query Lab',
+                            version: 1,
+                            inputParams: [
+                                { name: 'analystRelations', type: 'multiOptions' },
+                                { name: 'analystDenyAll', type: 'boolean' },
+                                { name: 'mcpActions', type: 'multiOptions' }
+                            ],
+                            inputAnchors: [],
+                            outputAnchors: [],
+                            inputs: {},
+                            queryLabManaged: { version: 1 }
+                        }
+                    })
+                )
+            )
+            for (const input of ['analystRelations', 'analystDenyAll']) expect(html).toContain('data-testid="' + input + '" disabled=""')
+            expect(html).toContain('data-testid="mcpActions"/>')
+        } finally {
+            redux.__state.canvas.componentNodes = previous
+        }
+    }
+)

@@ -148,3 +148,14 @@ it('recognizes real aggregate pins with a required positive literal LIMIT but do
     metric.expression = 'orders.acv'
     expect(matchingMetric('SELECT orders.acv FROM sales.orders LIMIT 2', aggregate, 'db', 'rep')).toBeNull()
 })
+
+it.each(['bigqueryQueryLab', 'databricksQueryLab'])('keeps %s outside PostgreSQL advisory checks', (name) => {
+    const graph = {
+        nodes: [
+            { id: 'db', data: { name, inputs: { pinnedQueries: [{ name: 'pq_sales', sql: query }] } } },
+            { id: 'rep', data: { name: 'harnessSpecialist' } }
+        ],
+        edges: [{ source: 'db', target: 'rep' }]
+    }
+    expect(reviewSavedPins(JSON.stringify(graph), doc)).toEqual({ findings: [], limited: false })
+})
