@@ -61,6 +61,11 @@
             "reason": "Query Lab tools use the shared node and credential interfaces, workspace credential lookup and protected HTTP client. Lineage reuses the existing pinned source verifier so key rotation invalidates stale stamps."
         },
         {
+            "from": "packages/components/credentials/DatabricksQueryLab.credential.ts",
+            "to": "packages/components/src/Interface.ts",
+            "reason": "Query Lab tools use the shared node and credential interfaces, workspace credential lookup and protected HTTP client. Lineage reuses the existing pinned source verifier so key rotation invalidates stale stamps."
+        },
+        {
             "from": "packages/components/credentials/SalesforceQueryLab.credential.ts",
             "to": "packages/components/src/Interface.ts",
             "reason": "Query Lab tools use the shared node and credential interfaces, workspace credential lookup and protected HTTP client. Lineage reuses the existing pinned source verifier so key rotation invalidates stale stamps."
@@ -310,6 +315,11 @@
         },
         {
             "from": "packages/components/nodes/harness/QueryLab/BigQueryQueryLab.ts",
+            "to": "packages/components/src/Interface.ts",
+            "reason": "Query Lab tools use the shared node and credential interfaces, workspace credential lookup and protected HTTP client. Lineage reuses the existing pinned source verifier so key rotation invalidates stale stamps."
+        },
+        {
+            "from": "packages/components/nodes/harness/QueryLab/DatabricksQueryLab.ts",
             "to": "packages/components/src/Interface.ts",
             "reason": "Query Lab tools use the shared node and credential interfaces, workspace credential lookup and protected HTTP client. Lineage reuses the existing pinned source verifier so key rotation invalidates stale stamps."
         },

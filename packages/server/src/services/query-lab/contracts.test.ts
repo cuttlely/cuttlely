@@ -195,10 +195,10 @@ const approveBody = async (saved: { contentIdentity: string }, revision: number,
 })
 
 describe('semantic contract storage', () => {
-    it('keeps BigQuery contracts on the existing validation and person-approval path', async () => {
+    it.each(['bigquery', 'databricks'])('keeps %s contracts on the existing validation and person-approval path', async (dialect) => {
         await seed()
         const graph = JSON.parse(flowData)
-        graph.nodes[0].data.name = 'bigqueryQueryLab'
+        graph.nodes[0].data.name = dialect + 'QueryLab'
         graph.nodes[0].data.inputs = { mcpActions: ['query'], analystRelations: ['zz_test.orders'] }
         await db.getRepository(ChatFlow).update({ id: chatflowId }, { flowData: JSON.stringify(graph), updatedDate })
         const flags = await updateQueryLabFeatures(
@@ -214,13 +214,33 @@ describe('semantic contract storage', () => {
             actor
         )
         const content = document()
-        content.metrics[0].dialect = 'bigquery'
+        content.metrics[0].dialect = dialect
         content.metrics[0].expression = 'SUM(amount)'
         content.metrics[0].grain.entityKeys = ['id']
         const flow = await db.getRepository(ChatFlow).findOneByOrFail({ id: chatflowId })
         const canvas = { flow, draftFlowData: null, draftHash: null }
         const validate = (candidate: unknown) => validateProjectContractDraft(db.manager, canvas, workspaceId, candidate)
         await expect(validate(content)).resolves.toBeUndefined()
+        await expect(
+            validate({
+                ...content,
+                joins: [
+                    {
+                        id: 'extra-join',
+                        connectionAlias: content.metrics[0].connectionAlias,
+                        left: content.metrics[0].relations[0],
+                        right: { catalog: null, schema: 'zz_test', name: 'other' },
+                        keys: [{ left: 'id', right: 'id' }],
+                        joinTypes: ['inner'],
+                        cardinality: 'many-to-one',
+                        specialistIds: content.metrics[0].specialistIds
+                    }
+                ]
+            })
+        ).rejects.toMatchObject({
+            code: 'QL_CONTRACT_INVALID',
+            message: (dialect === 'databricks' ? 'Databricks' : 'BigQuery') + ' supports one relation per metric. Remove the join.'
+        })
         for (const change of [
             { dialect: 'postgres' },
             { expression: 'SUM(missing)' },

@@ -283,6 +283,7 @@ test('splitting an already-managed node that gained a manual consumer clears obs
 for (const [nodeName, relation] of [
     ['snowflakeQueryLab', 'ANALYTICS.ORDERS'],
     ['bigqueryQueryLab', 'sales.orders'],
+    ['databricksQueryLab', 'sales.orders'],
     ['salesforceQueryLab', 'sfdc.Account']
 ]) {
     const remoteGraph = () => {
@@ -413,6 +414,8 @@ for (const [nodeName, relation] of [
                             ? 'SnowflakeQueryLab'
                             : nodeName === 'bigqueryQueryLab'
                             ? 'BigQueryQueryLab'
+                            : nodeName === 'databricksQueryLab'
+                            ? 'DatabricksQueryLab'
                             : 'SalesforceQueryLab'
                     )
                     return version
@@ -427,6 +430,8 @@ for (const [nodeName, relation] of [
                                     ? 'read_snowflake'
                                     : nodeName === 'bigqueryQueryLab'
                                     ? 'read_bigquery'
+                                    : nodeName === 'databricksQueryLab'
+                                    ? 'read_databricks'
                                     : 'read_salesforce',
                             description: 'Read a scoped relation.',
                             schema,

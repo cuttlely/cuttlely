@@ -57,5 +57,10 @@
             ["upstream.retriever.inputs.fileUpload", "inputs.retrieverToolMetadataFilter"],
             ["upstream.retriever.inputs.fileUpload", "upstream.retriever.inputs.pineconeMetadataFilter"]
         ]
+    },
+    "databricksQueryLab": {
+        "inputs": ["mcpActions", "analystRelations", "analystDenyAll", "FLOWISE_CREDENTIAL_ID"],
+        "credential": true,
+        "credentialInput": "FLOWISE_CREDENTIAL_ID"
     }
 }

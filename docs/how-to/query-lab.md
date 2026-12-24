@@ -1,6 +1,6 @@
 # Query Lab
 
-Query Lab is an opt-in mode inside Harness Studio, beside **Canvas**. It helps harness builders inspect PostgreSQL, Snowflake, Salesforce and BigQuery catalogs, choose tables, partitioned tables, views, and materialized views for each specialist, and request bounded model suggestions before applying changes to the harness graph.
+Query Lab is an opt-in mode inside Harness Studio, beside **Canvas**. It helps harness builders inspect PostgreSQL, Snowflake, Salesforce, BigQuery and Databricks catalogs, choose tables, partitioned tables, views, and materialized views for each specialist, and request bounded model suggestions before applying changes to the harness graph.
 
 ## Test a revenue total
 
@@ -143,20 +143,21 @@ Use the [CLI contract review workflow](./developer-cli.md#review-a-query-lab-con
 
 <a id="connect-snowflake-or-salesforce"></a>
 
-## Connect Snowflake, Salesforce or BigQuery
+## Connect Snowflake, Salesforce, BigQuery or Databricks
 
-Use a separate specialist for each source. Add a **Snowflake · Query Lab**, **Salesforce · Query Lab** or **BigQuery · Query Lab** tool and attach its workspace credential. Use a read-only role or integration user with access only to the data that specialist may read.
+Use a separate specialist for each source. Add a **Snowflake · Query Lab**, **Salesforce · Query Lab**, **BigQuery · Query Lab** or **Databricks · Query Lab** tool and attach its workspace credential. Use a read-only role or integration user with access only to the data that specialist may read.
 
-| Source     | Credential settings                                                                                                                                  | Example selection  |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| Snowflake  | Account identifier such as `org-account`, database, warehouse, optional role and an OAuth access token                                               | `SALES.ORDERS`     |
-| BigQuery   | Explicit project ID, up to 20 allowed datasets separated by commas, location and a service-account JSON key saved in the encrypted credential store  | `sales.orders`     |
-| Salesforce | My Domain prefix such as `company` for `company.my.salesforce.com`, up to 20 approved object API names separated by commas and an OAuth access token | `sfdc.Opportunity` |
+| Source     | Credential settings                                                                                                                                                           | Example selection  |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| Snowflake  | Account identifier such as `org-account`, database, warehouse, optional role and an OAuth access token                                                                        | `SALES.ORDERS`     |
+| BigQuery   | Explicit project ID, up to 20 allowed datasets separated by commas, location and a service-account JSON key saved in the encrypted credential store                           | `sales.orders`     |
+| Databricks | Workspace host, SQL warehouse ID, catalog, 1 to 20 allowed schemas separated by commas, service-principal client ID and client secret saved in the encrypted credential store | `sales.orders`     |
+| Salesforce | My Domain prefix such as `company` for `company.my.salesforce.com`, up to 20 approved object API names separated by commas and an OAuth access token                          | `sfdc.Opportunity` |
 
 1. Keep **Read selected fields** selected. Open Query Lab, refresh the catalog and select the relations for the connected specialist.
 2. Preview and apply the mapping, then save the harness. An empty mapping grants no reads. After rotating a credential, refresh and reapply the selection.
 3. Ask the specialist which fields are available on the selected relation, then request a few specific fields. The tool can describe one relation or request up to 50 fields and 100 rows. Capped samples cannot establish business totals. A provider returning a partial page or an unfinished statement produces a retrieval error.
-4. For an optional metric, choose the corresponding connection alias. Use the exact field name from the catalog or a single aggregate such as `SUM(Amount)`. Remote definitions support one relation and no filters. Salesforce and BigQuery joins are unavailable. The specialist receives a structured field selection. It cannot submit arbitrary SQL or SOQL.
+4. For an optional metric, choose the corresponding connection alias. Use the exact field name from the catalog or a single aggregate such as `SUM(Amount)`. Remote definitions support one relation and no filters. Salesforce, BigQuery and Databricks joins are unavailable. The specialist receives a structured field selection. It cannot submit arbitrary SQL or SOQL.
 
 BigQuery requires an explicit project, dataset selection and location on its credential; missing configuration refuses the read. Catalog discovery visits only those datasets and never lists projects or datasets. Give the service account read-only access to those datasets and permission to create query jobs in the configured project. The JSON key uses a password field and is never included in catalog or tool output.
 
@@ -164,7 +165,13 @@ BigQuery reads only selected relations through structured projections, with at m
 
 BigQuery tests use mocked HTTP. A live BigQuery check is outstanding.
 
-The current connectors use the [Snowflake SQL API](https://docs.snowflake.com/en/developer-guide/sql-api/reference) and [Salesforce REST API](https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/resources_query.htm). BigQuery uses the [BigQuery REST API](https://cloud.google.com/bigquery/docs/reference/rest/v2/jobs/query) with a service-account token. All three use fixed provider hosts and bounded read-only requests. Advisory checks and expected-result evaluation remain PostgreSQL-only. Pinned-query checks, execution lineage and Dashflow SQL datasets remain PostgreSQL features.
+Databricks requires an explicit SQL warehouse, one catalog and 1 to 20 allowed schemas. Enter a bare workspace hostname under `cloud.databricks.com`, `azuredatabricks.net` or `gcp.databricks.com`, with no scheme, port or path. Use a Databricks service principal with access to that warehouse, catalog and those schemas. Its client secret stays in the encrypted credential store and is exchanged for a workspace OAuth token for each read. Discovery reads only the catalog's information-schema tables and columns for the requested allowed schemas; it never lists catalogs, schemas or warehouses. Selections use `schema.table`; the credential fixes the catalog.
+
+Databricks projections select at most 50 fields and 100 rows through internally generated read-only statements. Provider row and byte limits, at most 64 result chunks and a shared 8 MB response budget bound each read. Incomplete or inconsistent chunks fail. Permission failures explicitly ask you to check the service principal's warehouse, catalog and schema access. A requested schema without visible table metadata also fails as an access error, including an empty schema whose access cannot be confirmed. A read has a 15-second deadline; on timeout or failure after receiving a statement ID, it requests cancellation on a separate one-second deadline. Cancellation is best effort. A stopped or cold warehouse may exceed the read deadline; check that it is running before retrying.
+
+Databricks tests use mocked HTTP. A live Databricks check is outstanding.
+
+The current connectors use the [Snowflake SQL API](https://docs.snowflake.com/en/developer-guide/sql-api/reference) and [Salesforce REST API](https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/resources_query.htm). BigQuery uses the [BigQuery REST API](https://cloud.google.com/bigquery/docs/reference/rest/v2/jobs/query) with a service-account token. Databricks uses the [SQL Statement Execution API](https://docs.databricks.com/api/statement-execution/v1/execute-statement) with workspace OAuth M2M authentication. All four use fixed provider hosts and bounded read-only requests. Advisory checks and expected-result evaluation remain PostgreSQL-only. Pinned-query checks, execution lineage and Dashflow SQL datasets remain PostgreSQL features and do not use Databricks.
 
 ## Inspecting a live catalog
 

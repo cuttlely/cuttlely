@@ -84,3 +84,16 @@ it('refuses required secure inputs and supplied optional secrets before fixture 
     expect(() => resolveCase(graph(false), { ...test, sampleValues: { tenant: 'fixture' } }, metrics)).toThrow()
     expect(resolveCase(graph(false), test, metrics).entry.id).toBe('p')
 })
+
+it.each(['bigqueryQueryLab', 'databricksQueryLab'])('refuses an expected-result case for %s', (name) => {
+    const graph = JSON.stringify({
+        nodes: [
+            { id: 'db', data: { name, inputs: { pinnedQueries: [{ id: 'p', params: [] }] } } },
+            { id: 's', data: { name: 'harnessSpecialist' } }
+        ],
+        edges: [{ source: 'db', target: 's' }]
+    })
+    const metrics = [{ id: 'm', connectionAlias: 'db', specialistIds: ['s'] }] as ContractMetric[]
+    const test = { id: 'check', pinId: 'p', specialistId: 's', metricId: 'm', rows: [], sampleValues: {} }
+    expect(() => resolveCase(graph, test, metrics)).toThrow()
+})

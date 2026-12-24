@@ -372,6 +372,8 @@ Where things live. Merged work is in `git log` and the closed pull requests (`gh
 
 ## Query Lab and bulk pinned-query tests
 
+-   Databricks Query Lab: `packages/components/credentials/DatabricksQueryLab.credential.ts`, `packages/components/nodes/harness/QueryLab/DatabricksQueryLab.ts` and mocked provider tests in `packages/components/src/queryLabRemote.databricks.test.ts`. Shared provider reads remain in `packages/components/src/queryLabRemote.ts`; the existing registry contract test is `packages/server/src/services/query-lab/catalogAdapter.test.ts`. The guide records the outstanding live check and permission, result-budget and timeout limits.
+
 -   [Query Lab](../../docs/how-to/query-lab.md) is the Harness Studio guide. The four 2.6 walkthrough videos, posters and English captions are under `website/public/media/query-lab/`. [#838](https://github.com/cuttlely/cuttlely/pull/838) embeds those videos in the guide.
 -   [Pinned queries](../../docs/how-to/pinned-queries.md#testing-all-pinned-queries-in-a-harness) covers harness-level **Test pinned queries**. One run accepts at most 2,000 pinned queries, and the request body must be at most 25 MB.
 -   `packages/server/src/services/pinned-queries/bulk.ts` enforces those limits. `packages/server/src/services/pinned-queries/bulk.test.ts` covers a payload over 2 MiB with about 205 pins across 21 specialists, a payload over 25 MB, and a run over 2,000 pins.
