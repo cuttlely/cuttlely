@@ -404,6 +404,11 @@ export default function BulkPinnedQueryTest({ dialogProps, onClose }) {
                                     displayNeedsSample > 0 ? ` · ${displayNeedsSample} need sample inputs` : ''
                                 }`}
                             </Typography>
+                            {displayNeedsSample > 0 && (
+                                <Typography variant='caption' color='text.secondary'>
+                                    Harness Prime can suggest sample dates, numbers, and booleans when the test starts.
+                                </Typography>
+                            )}
                         </>
                     )}
 
