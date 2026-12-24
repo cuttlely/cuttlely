@@ -82,7 +82,10 @@ export async function projectionTool(dialect: 'soql' | 'snowflake' | 'bigquery' 
                 if ((await options.queryLabCredentialVersion(credential, expected)) !== scope.credentialUpdatedDate)
                     return 'The credential changed. Review the scope in Query Lab.'
                 if (args.fields === undefined) {
-                    const catalog = await readRemoteCatalog(dialect, data, [args.relation.split('.')[0]])
+                    const catalog =
+                        dialect === 'bigquery'
+                            ? await readRemoteCatalog(dialect, data, [args.relation.split('.')[0]], args.relation)
+                            : await readRemoteCatalog(dialect, data, [args.relation.split('.')[0]])
                     const info = catalog.details.get(args.relation)
                     if (!info) return 'Refresh the catalog and check your selection.'
                     return JSON.stringify({

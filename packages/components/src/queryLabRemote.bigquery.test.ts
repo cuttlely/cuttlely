@@ -123,6 +123,111 @@ it('discovers only opted-in datasets and validates metadata identity and locatio
     expect(remote.mock.calls.every(([url]) => String(url) === tokenUrl || /\/datasets\/[^/]+\/tables/.test(String(url)))).toBe(true)
 })
 
+it('describes only the selected relation without listing its dataset', async () => {
+    respond({ tableReference, location: 'US', type: 'TABLE', schema: { fields: [field()] } })
+    const catalog = await readRemoteCatalog('bigquery', data, ['sales'], 'sales.orders')
+    expect(catalog.relations.map((relation) => relation.name)).toEqual(['sales.orders'])
+    expect(catalog.details.get('sales.orders')?.columns).toMatchObject([{ name: 'Id', type: 'INTEGER' }])
+    expect(apiCalls().map(([url]) => url)).toEqual([api + '/datasets/sales/tables/orders'])
+})
+
+it('discovers many tables with bounded concurrency and preserves list order despite out-of-order responses', async () => {
+    const names = Array.from({ length: 240 }, (_, i) => 'orders_' + (240 - i))
+    let active = 0
+    let peak = 0
+    const completed: string[] = []
+    const original = remote.getMockImplementation()!
+    respond({ tables: names.map((tableId) => ({ tableReference: { ...tableReference, tableId } })) })
+    remote.mockImplementation(async (url, init) => {
+        const index = names.findIndex((name) => String(url) === api + '/datasets/sales/tables/' + name)
+        if (index === -1) return original(url, init)
+        active++
+        peak = Math.max(peak, active)
+        await new Promise((resolve) => setTimeout(resolve, index === 0 ? 30 : 1))
+        active--
+        completed.push(names[index])
+        return new Response(
+            JSON.stringify({
+                tableReference: { ...tableReference, tableId: names[index] },
+                location: 'US',
+                type: 'TABLE',
+                schema: { fields: [field()] }
+            })
+        )
+    })
+    const catalog = await readRemoteCatalog('bigquery', data, ['sales'])
+    expect(peak).toBeGreaterThan(1)
+    expect(peak).toBeLessThanOrEqual(12)
+    expect(completed[0]).not.toBe(names[0])
+    expect(active).toBe(0)
+    expect(catalog.relations.map((relation) => relation.name)).toEqual(names.map((name) => 'sales.' + name))
+    expect([...catalog.details.keys()]).toEqual(names.map((name) => 'sales.' + name))
+    expect(apiCalls()).toHaveLength(names.length + 1)
+})
+
+it('omits unsupported tables while retaining ordinary tables in the dataset', async () => {
+    const metadata = [
+        { name: 'orders-archive', type: 'TABLE', fields: [field()] },
+        { name: '2026_orders', type: 'TABLE', fields: [field()] },
+        { name: 'ranges', type: 'TABLE', fields: [field('period', 'RANGE')] },
+        { name: 'intervals', type: 'TABLE', fields: [field('duration', 'INTERVAL')] },
+        { name: 'flexible', type: 'TABLE', fields: [field('order id')] },
+        { name: 'nested', type: 'TABLE', fields: [{ ...field('record', 'RECORD'), fields: [field('order id')] }] },
+        { name: 'other', type: 'OTHER', fields: [field()] },
+        { name: 'orders', type: 'TABLE', fields: [field()] }
+    ]
+    respond({ tables: metadata.map(({ name }) => ({ tableReference: { ...tableReference, tableId: name } })) })
+    for (const { name, type, fields } of metadata) {
+        respond({ tableReference: { ...tableReference, tableId: name }, location: 'US', type, schema: { fields } })
+    }
+    const catalog = await readRemoteCatalog('bigquery', data, ['sales'])
+    expect(catalog.relations.map((relation) => relation.name)).toEqual(['sales.orders'])
+    expect([...catalog.details.keys()]).toEqual(['sales.orders'])
+})
+
+it.each([
+    { relation: 'sales.orders-archive', type: 'TABLE', fields: [field()] },
+    { relation: 'sales.2026_orders', type: 'TABLE', fields: [field()] },
+    { relation: 'sales.orders', type: 'TABLE', fields: [field('period', 'RANGE')] },
+    { relation: 'sales.orders', type: 'TABLE', fields: [field('order id')] },
+    { relation: 'sales.orders', type: 'OTHER', fields: [field()] }
+])('omits an unsupported selected relation: %j', async ({ relation, type, fields }) => {
+    respond({ tableReference: { ...tableReference, tableId: relation.split('.')[1] }, location: 'US', type, schema: { fields } })
+    const catalog = await readRemoteCatalog('bigquery', data, ['sales'], relation)
+    expect(catalog.relations).toEqual([])
+    expect(catalog.details.size).toBe(0)
+    expect(apiCalls().map(([url]) => url)).toEqual([api + '/datasets/sales/tables/' + relation.split('.')[1]])
+})
+
+it('rejects selected relations outside the opted-in dataset or requested schema before metadata calls', async () => {
+    for (const relation of [
+        'private.orders',
+        'reporting.orders',
+        'sales.orders/other',
+        'sales.orders?nextPageToken=other',
+        'sales.orders.other'
+    ]) {
+        await expect(readRemoteCatalog('bigquery', data, ['sales'], relation)).rejects.toThrow('remote read failed')
+    }
+    expect(apiCalls()).toHaveLength(0)
+})
+
+it.each([
+    { tableReference: { ...tableReference, projectId: 'other-project' } },
+    { tableReference: { ...tableReference, datasetId: 'private' } },
+    { tableReference: { ...tableReference, tableId: 'other' } },
+    { location: 'EU' },
+    { schema: { fields: [field('Id', 'RANGE'), { name: 'broken' }] } },
+    { schema: { fields: [field('order id'), { ...field('nested', 'RECORD'), fields: [] }] } },
+    { schema: { fields: [field(), field()] } },
+    { schema: {} },
+    { type: null }
+])('still fails closed on invalid metadata: %j', async (override) => {
+    respond({ tables: [{ tableReference }] })
+    respond({ tableReference, location: 'US', type: 'TABLE', schema: { fields: [field()] }, ...override })
+    await expect(readRemoteCatalog('bigquery', data, ['sales'])).rejects.toThrow('remote read failed')
+})
+
 it('refuses out-of-scope datasets, raw SQL, writes, multiple statements and unbounded projections', async () => {
     for (const relation of [
         'private.orders',
@@ -181,8 +286,14 @@ it('refuses incomplete results, extra rows, mismatched fields, excessive depth a
 
 it('reports scan-budget refusal with safe actionable guidance and suppresses provider errors', async () => {
     for (const status of [400, 403, 200]) {
-        const errors = [{ reason: 'invalid', message: 'Query exceeded limit for bytes billed: private_key synthetic-access-token' }]
+        const errors = [
+            { reason: 'bytesBilledLimitExceeded', message: 'Query exceeded limit for bytes billed: private_key synthetic-access-token' }
+        ]
         respond(status === 200 ? { errors } : { error: { errors } }, status)
+        await expect(read()).rejects.toThrow(BIGQUERY_SCAN_BUDGET_MESSAGE)
+    }
+    for (const reason of ['billingTierLimitExceeded', 'invalid', 'invalidQuery', 'quotaExceeded']) {
+        respond({ error: { errors: [{ reason, message: 'Query exceeded limit for bytes billed: synthetic-access-token' }] } }, 400)
         await expect(read()).rejects.toThrow(BIGQUERY_SCAN_BUDGET_MESSAGE)
     }
     respond({ error: { errors: [{ reason: 'accessDenied', message: data.serviceAccount }] } }, 403)

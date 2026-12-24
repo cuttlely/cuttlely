@@ -63,12 +63,20 @@ describe.each(cases)('Managed remote tool %s', (Node, dialect, relation, name) =
             details: new Map([[relation, { columns: [{ name: 'Id', type: 'key' }] }]])
         } as any)
         expect(JSON.parse(await tool.invoke({ relation }))).toEqual({ relation, fields: [{ name: 'Id', type: 'key' }] })
+        if (dialect === 'bigquery') expect(readRemoteCatalog).toHaveBeenCalledWith(dialect, data, [relation.split('.')[0]], relation)
+        else expect(readRemoteCatalog).toHaveBeenCalledWith(dialect, data, [relation.split('.')[0]])
         expect(JSON.parse(await tool.invoke({ relation, fields: ['Id'], limit: 1 }))).toMatchObject({
             rows: [{ Id: 1 }],
             possiblyTruncated: true
         })
         expect(readRemoteProjection).toHaveBeenCalledWith(dialect, data, relation, ['Id'], 1)
         expect(await tool.invoke({ relation, fields: ['Id'], limit: 1 })).not.toMatch(/synthetic-secret|synthetic-service-account/)
+    })
+    it('asks to refresh the catalog when the selected relation is omitted', async () => {
+        const tool = await init()
+        jest.mocked(readRemoteCatalog).mockResolvedValue({ details: new Map() } as any)
+        expect(await tool.invoke({ relation })).toBe('Refresh the catalog and check your selection.')
+        expect(readRemoteProjection).not.toHaveBeenCalled()
     })
     it('keeps provider errors private and preserves actionable scan-budget guidance', async () => {
         const tool = await init()
