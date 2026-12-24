@@ -1668,4 +1668,33 @@ describe('scoped CLI projects', () => {
         issue(['project:publish'], ['chatflows:view', 'dashflows:design'])
         expect((await run('post', path)).status).toBe(403)
     })
+    it('classifies dashboard lifecycle, archive and delete and refuses publish-only delete', async () => {
+        mockFlows.set(HARNESS, { ...flow, name: 'demo', type: 'HARNESS', id: HARNESS })
+        grant(FLOW, 'DASHFLOW')
+        grant(HARNESS, 'HARNESS_REF')
+        mockDashStore.get.mockReturnValue({
+            id: FLOW,
+            revision: 2,
+            definition: { harness: 'demo', archived: true },
+            publicToken: null
+        } as never)
+        issue(['project:read'], ['chatflows:view', 'dashflows:design'])
+        expect((await run('get', endpoint('dashflow', FLOW, 'lifecycle'))).body).toMatchObject({ operation: 'project:read' })
+        issue(['project:publish'], ['chatflows:view', 'dashflows:design', 'dashflows:publish'])
+        expect((await run('post', endpoint('dashflow', FLOW, 'archive'))).body).toMatchObject({ operation: 'project:publish' })
+        expect((await run('delete', '/api/v1/projects/dashflow/' + FLOW)).status).toBe(403)
+        issue(['project:delete'], ['chatflows:view', 'dashflows:design', 'dashflows:publish'])
+        expect((await run('delete', '/api/v1/projects/dashflow/' + FLOW)).body).toMatchObject({ operation: 'project:delete' })
+        issue(['project:delete'], ['chatflows:view', 'dashflows:design'])
+        expect((await run('delete', '/api/v1/projects/dashflow/' + FLOW)).status).toBe(403)
+        issue(['project:delete'], ['chatflows:view', 'dashflows:design', 'dashflows:publish'])
+        mockGrants.delete('key:DASHFLOW:' + FLOW)
+        expect((await run('delete', '/api/v1/projects/dashflow/' + FLOW)).status).toBe(403)
+        grant(FLOW, 'DASHFLOW')
+        const actor = issue(['project:delete'], ['chatflows:view', 'dashflows:design', 'dashflows:publish'])
+        mockKeys.set('fixture-token', { ...actor, accessPolicy: { ...actor.accessPolicy, legacy: true } } as ApiKey)
+        expect((await run('delete', '/api/v1/projects/dashflow/' + FLOW)).status).toBe(403)
+        mockKeys.set('fixture-token', { ...actor, accessPolicy: { ...actor.accessPolicy, allResources: true } } as ApiKey)
+        expect((await run('delete', '/api/v1/projects/dashflow/' + FLOW)).status).toBe(403)
+    })
 })

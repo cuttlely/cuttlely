@@ -215,6 +215,25 @@ export async function remoteProject(ctx) {
     if (action === 'create') return create(ctx, kind, prefix + 'create')
     const id = args[0].toLowerCase()
     const identity = { kind, id, server }
+    if (['lifecycle', 'archive', 'restore', 'delete'].includes(action)) {
+        if (kind !== 'DASHFLOW') throw new CliError('invalid_project', 'Choose DASHFLOW for dashboard lifecycle commands.')
+        if (action === 'delete' && flags.yes !== true)
+            throw new CliError('usage', 'Pass --yes to permanently delete this archived dashboard.')
+        const revision = flags.revision === undefined ? undefined : Number(flags.revision)
+        if (action !== 'lifecycle' && (!Number.isSafeInteger(revision) || revision < 1 || String(revision) !== String(flags.revision)))
+            throw new CliError('usage', 'Use the numeric revision from project lifecycle.')
+        const path = prefix + id + (action === 'lifecycle' ? '/lifecycle' : action === 'delete' ? '' : '/archive')
+        const body = action === 'lifecycle' ? undefined : action === 'delete' ? { revision } : { revision, archived: action === 'archive' }
+        const method = action === 'lifecycle' ? undefined : action === 'delete' ? 'DELETE' : undefined
+        const data = await ctx.json(await ctx.request(path, { body, method }))
+        if (action === 'delete') {
+            if (data?.id !== id || data.deleted !== true) invalid()
+            return { ...identity, deleted: true }
+        }
+        if (data?.id !== id || typeof data.title !== 'string' || typeof data.archived !== 'boolean' || !Number.isSafeInteger(data.revision))
+            invalid()
+        return { ...identity, title: data.title, archived: data.archived, revision: data.revision }
+    }
     const request = async (path, body, method) => {
         const data = await ctx.json(await ctx.request(prefix + id + '/' + path, { body, method }))
         if (data?.kind !== kind || data.id !== id) invalid()

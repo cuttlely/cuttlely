@@ -1452,6 +1452,18 @@ function sqliteDashStore(file) {
                 return decode(rowFor(id, workspace))
             })
         },
+        remove(id, workspace, revision) {
+            return writeTransaction(() => {
+                const row = rowFor(id, workspace)
+                if (row.revision !== revision || row.lease_until > Date.now()) fail('Reload this dashboard before deleting it.', 409)
+                const definition = currentDefinition(row)
+                if (!definition.archived) fail('Archive this dashboard before deleting it.', 409)
+                db.prepare('DELETE FROM dash_flow WHERE id=? AND workspace=?').run(id, workspace)
+                db.prepare('DELETE FROM dash_flow_query_cache WHERE dashboard=? AND workspace=?').run(id, workspace)
+                db.prepare('DELETE FROM dash_flow_refresh_status WHERE dashboard=? AND workspace=?').run(id, workspace)
+                return { id, deleted: true }
+            })
+        },
         listPublications(workspace, actor) {
             return db
                 .prepare(

@@ -1,5 +1,5 @@
 import type { Request } from 'express'
-import { dashboardProject, createDashboardProject, dashboardProjectCatalog, initialDashboardState } from './cliProject'
+import { dashboardProject, dashboardLifecycle, createDashboardProject, dashboardProjectCatalog, initialDashboardState } from './cliProject'
 import { AppError } from '../accessKeys/errors'
 
 const clone = (value: any) => JSON.parse(JSON.stringify(value))
@@ -98,6 +98,20 @@ const store = {
         state.row.refreshing = false
         state.row.refreshProgress = { runId: token, status: error ? 'failed' : 'completed' }
         return state.row
+    }),
+    archive: jest.fn(async (_id: string, _workspace: string, revision: number, archived: boolean) => {
+        state.row.revision = revision + 1
+        if (archived) state.row.definition = { ...state.row.definition, archived: true }
+        else {
+            const { archived: _, ...rest } = state.row.definition
+            state.row.definition = rest
+        }
+        return state.row
+    }),
+    remove: jest.fn(async (_id: string, _workspace: string, revision: number) => {
+        if (!state.row.definition.archived) throw Object.assign(new Error('Archive this dashboard before deleting it.'), { status: 409 })
+        if (state.row.revision !== revision) throw Object.assign(new Error('Reload this dashboard before deleting it.'), { status: 409 })
+        return { id, deleted: true }
     }),
     publish: jest.fn(async (_id: string, _workspace: string, _revision: number, _makePublic: boolean, options: any) => {
         state.row.published = true
@@ -405,6 +419,40 @@ it('creates a team draft, rechecks the initial receipt, then admits an independe
     expect(store.publish).toHaveBeenCalledWith(id, workspace, 1, false, {})
     expect(contributor).toHaveBeenCalledWith(manager, expect.anything(), 'author', 'project:write', 'publisher')
     await expect(initialDashboardState(tx, workspace, 'author', id, refs)).rejects.toThrow()
+})
+it('reads lifecycle for an archived dashboard and deletes only after archive', async () => {
+    state.row.definition = { ...state.row.definition, archived: true, visibility: undefined }
+    const req = (body: unknown, apiKeyId = 'reader') =>
+        ({
+            user: { activeWorkspaceId: workspace, apiKeyId },
+            params: { id },
+            body
+        } as unknown as Request)
+    await expect(dashboardLifecycle(req({}), 'lifecycle')).resolves.toMatchObject({
+        id,
+        title: 'Old',
+        archived: true,
+        revision: 3
+    })
+    await expect(dashboardLifecycle(req({ revision: 3 }), 'delete')).resolves.toEqual({ id, deleted: true })
+    expect(store.remove).toHaveBeenCalledWith(id, workspace, 3)
+    expect(audit).toHaveBeenCalledWith(expect.anything(), workspace, id, 'delete')
+    state.row.definition = { ...state.row.definition, archived: undefined }
+    await expect(dashboardLifecycle(req({ revision: 4 }), 'delete')).rejects.toMatchObject({
+        statusCode: 409,
+        message: 'Archive this dashboard before deleting it.'
+    })
+    expect(store.remove).toHaveBeenCalledTimes(2)
+    await expect(dashboardLifecycle(req({ revision: 3, archived: true }), 'archive')).resolves.toMatchObject({
+        archived: true,
+        revision: 4
+    })
+    expect(audit).toHaveBeenCalledWith(expect.anything(), workspace, id, 'archive')
+    await expect(dashboardLifecycle(req({ revision: 4, archived: false }), 'archive')).resolves.toMatchObject({
+        archived: false,
+        revision: 5
+    })
+    expect(audit).toHaveBeenCalledWith(expect.anything(), workspace, id, 'restore')
 })
 it('rejects ungranted, ambiguous, stale, unverified or empty creation before saving', async () => {
     for (const granted of [[], [...refs, ...refs], [{ id: 'ungranted', name: record.name }], [{ id: record.chatflowId, name: 'other' }]])

@@ -66,6 +66,10 @@ function human({ ok, command, data, error }) {
     if (command === 'logout') return 'Signed out of ' + data.server
     if (command === 'doctor')
         return 'Ready · ' + data.server + ' · Cuttlely ' + data.version + '\nBearer verified. Resource access depends on the selected flow.'
+    if (command === 'project lifecycle') return [data.title, data.archived ? 'archived' : 'active', 'revision ' + data.revision].join(' · ')
+    if (command === 'project archive' || command === 'project restore')
+        return [data.id, data.archived ? 'archived' : 'active', 'revision ' + data.revision].join(' · ')
+    if (command === 'project delete') return data.id + ' · deleted: true'
     if (command === 'run' && typeof data.text === 'string') return data.text
     if (command.startsWith('harness ')) {
         return [data.harness, data.runId, data.status].filter(Boolean).join(' · ') + (data.result?.text ? '\n' + data.result.text : '')

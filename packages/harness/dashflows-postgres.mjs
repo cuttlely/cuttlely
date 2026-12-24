@@ -290,6 +290,18 @@ function postgresDashStore(source, preserveSchedule = false) {
                 return decode(q, await rowFor(q, id, workspace))
             })
         },
+        remove(id, workspace, revision) {
+            return write(lockKey(id, workspace), async (q) => {
+                const row = await rowFor(q, id, workspace)
+                if (row.revision !== revision || row.lease_until > Date.now()) fail('Reload this dashboard before deleting it.', 409)
+                const definition = currentDefinition(row)
+                if (!definition.archived) fail('Archive this dashboard before deleting it.', 409)
+                await q(`DELETE FROM ${S}.dash_flow WHERE id=$1 AND workspace=$2`, [id, workspace])
+                await q(`DELETE FROM ${S}.dash_flow_query_cache WHERE dashboard=$1 AND workspace=$2`, [id, workspace])
+                await q(`DELETE FROM ${S}.dash_flow_refresh_status WHERE dashboard=$1 AND workspace=$2`, [id, workspace])
+                return { id, deleted: true }
+            })
+        },
         async listPublications(workspace, actor) {
             return query(
                 `SELECT id,published::jsonb#>>'{definition,title}' AS title,published::jsonb->>'publishedAt' AS "publishedAt"

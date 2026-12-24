@@ -19,6 +19,7 @@ export const OPERATIONS = {
     'project:write': ['chatflows:view', 'chatflows:update'],
     'project:check': ['chatflows:view', 'chatflows:update', 'datasets:view', 'evaluators:view'],
     'project:publish': ['chatflows:view', 'chatflows:update'],
+    'project:delete': ['chatflows:view', 'dashflows:design', 'dashflows:publish'],
     'project:contract:read': ['chatflows:view', 'chatflows:update'],
     'project:contract:narrow': ['chatflows:view', 'chatflows:update', 'chatflows:config', 'credentials:view'],
     'project:contract:write': ['chatflows:view', 'chatflows:update', 'chatflows:config'],
@@ -184,7 +185,7 @@ export function operationPermissions(operation: Operation, resource?: ResourceGr
     if (isProjectCreation(operation) || operation.startsWith('project:contract:')) return OPERATIONS[operation]
     if (isProjectOperation(operation)) {
         if (resource?.resourceType === 'DASHFLOW')
-            return operation === 'project:publish'
+            return operation === 'project:publish' || operation === 'project:delete'
                 ? ['chatflows:view', 'dashflows:design', 'dashflows:publish']
                 : ['chatflows:view', 'dashflows:design']
     }
@@ -244,6 +245,8 @@ export function authoringConflict(policy: AccessPolicy, resources?: ResourceGran
             return 'Trace access requires a specific Harness grant.'
         if (policy.scopes.includes('project:publish') && policy.scopes.some((s) => s !== 'project:publish' && s !== 'project:read'))
             return 'Use a separate release key with project:publish and optionally project:read.'
+        if (policy.scopes.includes('project:delete') && policy.scopes.some((s) => s !== 'project:delete' && s !== 'project:read'))
+            return 'Use a separate delete key with project:delete and optionally project:read.'
         if (
             policy.scopes.some((s) => !isProjectOperation(s)) &&
             (!trace || policy.scopes.some((s) => !['project:trace', 'harness:read', 'harness:run'].includes(s)))
@@ -297,6 +300,8 @@ export function operationAppliesTo(operation: Operation, grant: ResourceGrant): 
     if (isProjectOperation(operation))
         return operation === 'project:trace' || operation.startsWith('project:contract:')
             ? grant.resourceType === 'HARNESS'
+            : operation === 'project:delete'
+            ? grant.resourceType === 'DASHFLOW'
             : grant.resourceType !== 'AGENTFLOW'
     if (isDraftOperation(operation) || operation === 'flow:create') return grant.resourceType === 'AGENTFLOW'
     return operation.startsWith('harness:')

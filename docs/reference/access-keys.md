@@ -138,6 +138,9 @@ The following routes are relative to `/api/v1/projects/:kind/:id`. Use the targe
 | `PUT /draft`                                 | `project:write`   | View and `chatflows:update`                                        | Same as read                              |
 | `POST /checks`, `GET /checks/:checkId`       | `project:check`   | Write permissions plus `datasets:view` and `evaluators:view`       | Same as read                              |
 | `POST /publish`                              | `project:publish` | Same as write                                                      | Read permissions plus `dashflows:publish` |
+| `GET /lifecycle`                             | `project:read`    | Unavailable                                                        | `chatflows:view` and `dashflows:design`   |
+| `POST /archive`                              | `project:publish` | Unavailable                                                        | Read permissions plus `dashflows:publish` |
+| `DELETE /api/v1/projects/dashflow/:id`       | `project:delete`  | Unavailable                                                        | Read permissions plus `dashflows:publish` |
 | `GET /trace/:runId`                          | `project:trace`   | Harness only, view and update permissions, for this key’s own runs | Unavailable                               |
 
 Use private Chatflows and Harnesses or a team dashboard without a public link. Select the dashboard’s backing Harness and any nested Harnesses under **Harness references** (`HARNESS_REF`). Each reference is tied to a specific private Harness canvas ID. It allows that dependency only. Selecting the same canvas under **Harnesses** grants the key’s operations on the Harness itself.
@@ -145,6 +148,8 @@ Use private Chatflows and Harnesses or a team dashboard without a public link. S
 For [Query Lab contract files](../how-to/developer-cli.md#review-a-query-lab-contract-in-git), dedicate a separate key to exact private Harness targets and their required references. Use `project:contract:read` with `chatflows:view` and `chatflows:update` for `GET /contract` and `POST /contract/diff`. Add `project:contract:write` and `chatflows:config` for `PUT /contract/draft`. These operations cannot be combined with other project or runtime operations. Only a writer with the additional `project:contract:narrow` grant and `credentials:view` can remove relations from a managed draft. These grants cannot expand access, execute queries, approve or publish. Existing keys and browser sessions retain their original access.
 
 Use a separate release key with `project:publish` and optionally `project:read`. The author and tester must still have access at publication. Keep project keys separate from management, Agentflow drafts and runtime keys. The one exception is a Harness execution key with `project:trace` and `harness:run` or `harness:read` for its own runs.
+
+Dashboard lifecycle uses the same exact Dashflow grant. `GET /lifecycle` accepts an archived team dashboard and returns the title, archived flag and numeric revision. `POST /archive` archives or restores with that revision. Permanent delete is `DELETE /api/v1/projects/dashflow/:id` and requires `project:delete`. Publish, write or create grants do not imply delete. Use a separate delete key with `project:delete` and optionally `project:read`. Legacy keys and **All resources** keys cannot use these operations. A browser sign-in CLI session cannot archive, restore or delete.
 
 ### Management requests
 

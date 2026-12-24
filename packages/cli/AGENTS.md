@@ -187,6 +187,8 @@ cuttlely project deploy "${target[@]}" --receipt "$receipts/checked.json" > "$re
 
 Verify the publication against `project state` with read authority. Report what was checked and any unresolved failure. Keep the separate Agentflow workflow below scoped to Agentflows.
 
+To retire a team dashboard, use `project lifecycle` for the numeric revision, then `project archive` or `project restore` with that revision. Permanent delete is allowed only after archive: `project delete ID --kind DASHFLOW --revision N --yes --server URL`. Without `--yes` the command changes nothing. Delete needs `project:delete` and an exact dashboard grant.
+
 ### Review a private Harness contract
 
 On 2.7, confirm the private Harness ID and server. Use a dedicated scoped key with `project:contract:read` for export and comparison. Draft writes also need `project:contract:write` and explicit authorization. Standard canvas grants and browser sign-in do not grant contract access. Have the owner enable Query Lab and semantic contracts in Studio.

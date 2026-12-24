@@ -17,7 +17,8 @@ jest.mock('../../services/flow-drafts/projectChecks', () => ({
     flowProjectCheck: (req: any, action: string) => mockAdapter('anchor', action, req.params)
 }))
 jest.mock('../../services/dashflows/cliProject', () => ({
-    dashboardProject: (req: any, action: string) => mockAdapter('dashboard', action, req.params)
+    dashboardProject: (req: any, action: string) => mockAdapter('dashboard', action, req.params),
+    dashboardLifecycle: (req: any, action: string) => mockAdapter('lifecycle', action, req.params)
 }))
 jest.mock('../../services/harnesses/projectTrace', () => ({ projectTrace: (req: any) => mockAdapter('trace', req.params.runId) }))
 const id = 'aa110000-1111-4444-abcd-123456789012'
@@ -61,6 +62,24 @@ it.each([
     }
     expect(mockCharge).toHaveBeenCalledTimes(3)
     expect(mockAdapter).toHaveBeenCalledTimes(3)
+})
+it('dispatches dashboard lifecycle, archive and delete on the matching scopes', async () => {
+    await api('project:read', 'DASHFLOW').get(path('lifecycle', 'dashflow')).expect(200)
+    await api('project:publish', 'DASHFLOW').post(path('archive', 'dashflow')).send({ revision: 2, archived: true }).expect(200)
+    await api('project:delete', 'DASHFLOW')
+        .delete('/api/v1/projects/dashflow/' + id)
+        .send({ revision: 3 })
+        .expect(200)
+    await api('project:publish', 'DASHFLOW')
+        .delete('/api/v1/projects/dashflow/' + id)
+        .send({ revision: 3 })
+        .expect(403)
+    await api('project:read', 'HARNESS').get(path('lifecycle')).expect(403)
+    expect(mockAdapter.mock.calls).toEqual([
+        ['lifecycle', 'lifecycle', { id, kind: 'dashflow' }],
+        ['lifecycle', 'archive', { id, kind: 'dashflow' }],
+        ['lifecycle', 'delete', { id, kind: 'dashflow' }]
+    ])
 })
 it('binds discovery and traces separately', async () => {
     await api('project:read')
