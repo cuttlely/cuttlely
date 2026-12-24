@@ -40,6 +40,10 @@ describe('CLI browser approval', () => {
             expect(cliSessionPath(verb, root + '/' + suffix)).toBe(true)
         for (const suffix of ['publish', 'checks', 'create', 'plan/evasion', 'state/extra'])
             expect(cliSessionPath('POST', root + '/' + suffix)).toBe(false)
+        const dashboard = '/api/v1/projects/dashflow/00000000-0000-4000-8000-000000000000'
+        expect(cliSessionPath('GET', dashboard + '/lifecycle')).toBe(false)
+        expect(cliSessionPath('POST', dashboard + '/archive')).toBe(false)
+        expect(cliSessionPath('DELETE', dashboard)).toBe(false)
         expect(cliSessionPath('GET', '/api/v1/verify/apikey/cli-session')).toBe(true)
         expect(cliSessionPath('DELETE', '/api/v1/verify/apikey/cli-session')).toBe(true)
         expect(cliSessionPath('GET', '/api/v1/apikey/cli-options')).toBe(false)

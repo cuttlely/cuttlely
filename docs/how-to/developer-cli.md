@@ -263,6 +263,25 @@ cuttlely project deploy "${target[@]}" --receipt "$r/check.json" > "$r/release.j
 
 The server rechecks the current grants, participants, dependencies and tested revisions. Verify the resulting Live revision with `project state` using read access. A Harness or Chatflow publication includes a recoverable version SHA. A Dashflow publication freezes the checked snapshot with its existing team audience. No command in this workflow creates a public link.
 
+## Archive, restore and delete a dashboard
+
+These commands apply to a team dashboard. They are the CLI path for the same archive, restore and permanent delete steps in [Dashflows](./dashflows.md). Archive remains the reversible retirement step. Permanent delete is allowed only after the dashboard is archived.
+
+`project state` still returns only the live and draft hashes and still refuses an archived dashboard. Use `project lifecycle` to read the title, whether the dashboard is archived, and the numeric revision, including after a dashboard was archived in Studio.
+
+```bash
+cuttlely project lifecycle "${TARGET_ID:?}" --kind DASHFLOW --server "${CUTTLELY_URL:?}"
+cuttlely project archive "${TARGET_ID:?}" --kind DASHFLOW --revision "${REVISION:?}" --server "${CUTTLELY_URL:?}"
+cuttlely project restore "${TARGET_ID:?}" --kind DASHFLOW --revision "${REVISION:?}" --server "${CUTTLELY_URL:?}"
+cuttlely project delete "${TARGET_ID:?}" --kind DASHFLOW --revision "${REVISION:?}" --yes --server "${CUTTLELY_URL:?}"
+```
+
+`--revision` is required on archive, restore and delete. Take the value from `project lifecycle`, or from the revision returned by the previous archive or restore. After a stale-revision refusal, run `project lifecycle` again and retry with the new revision.
+
+`delete` requires `--yes`. Without it, the command changes nothing and exits nonzero with `Pass --yes to permanently delete this archived dashboard.` There is no interactive prompt. Deleting a dashboard that is not archived fails and tells you to archive it first. On success the command prints the dashboard id and `deleted: true`.
+
+Archive and restore need `project:publish` with `chatflows:view`, `dashflows:design`, `dashflows:publish` and an exact grant for that dashboard. Delete needs the separate `project:delete` scope, the same dashboard permissions, and an exact grant. Publish, write or create grants do not imply delete. A browser sign-in CLI session cannot archive, restore or delete. See [Access keys](../reference/access-keys.md#scoped-cli-projects).
+
 ## Verify a private Agentflow separately
 
 The remote write workflow accepts a raw `AGENTFLOW` canvas up to 64 KiB with a chat-message Start connected to a single static Direct Reply. Keep the template's IDs, handles and node metadata. Leave out tools, credentials, expressions, file references, schedules, webhooks, API overrides, analytics and chatbot settings, including post-processing. You'll import a private draft and ask Anchor to check every answer. After separate approval, a release principal can publish the exact checked draft on **the same server**.

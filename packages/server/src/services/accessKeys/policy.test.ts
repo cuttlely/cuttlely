@@ -1,4 +1,13 @@
-import { authoringConflict, missingPolicyPermissions, readPolicy, callerPolicyAllows, expiry, parseGrants, parsePolicy } from './policy'
+import {
+    authoringConflict,
+    missingPolicyPermissions,
+    operationAppliesTo,
+    readPolicy,
+    callerPolicyAllows,
+    expiry,
+    parseGrants,
+    parsePolicy
+} from './policy'
 import { credentialActive, principalActive } from './credentials'
 import { ApiKey } from '../../database/entities/ApiKey'
 import { ApiKeyCredential } from '../../database/entities/ApiKeyCredential'
@@ -56,7 +65,7 @@ describe('access key policy', () => {
 })
 
 it('does not inherit project rights from legacy or wildcard keys', () => {
-    const scopes = ['project:read', 'project:write', 'project:check', 'project:publish', 'project:trace']
+    const scopes = ['project:read', 'project:write', 'project:check', 'project:publish', 'project:delete', 'project:trace']
     for (const patch of [{ legacy: true }, { allResources: true }]) {
         expect(readPolicy({ ...parsePolicy({ scopes: [...scopes, 'api:read'] }), ...patch }).scopes).toEqual(['api:read'])
     }
@@ -68,6 +77,13 @@ it('does not inherit project rights from legacy or wildcard keys', () => {
     ).toEqual(['project:publish needs dashflows:publish'])
     expect(authoringConflict(read, [{ resourceType: 'HARNESS_REF', resourceId: 'H' }])).toBeTruthy()
     expect(authoringConflict(parsePolicy({ scopes: ['project:publish', 'project:read'] }), [dashboard])).toBeUndefined()
+    expect(
+        missingPolicyPermissions(parsePolicy({ scopes: ['project:delete'] }), ['chatflows:view', 'dashflows:design'], [dashboard])
+    ).toEqual(['project:delete needs dashflows:publish'])
+    expect(authoringConflict(parsePolicy({ scopes: ['project:publish', 'project:delete'] }), [dashboard])).toBeTruthy()
+    expect(authoringConflict(parsePolicy({ scopes: ['project:delete', 'project:read'] }), [dashboard])).toBeUndefined()
+    expect(operationAppliesTo('project:delete', dashboard)).toBe(true)
+    expect(operationAppliesTo('project:delete', { resourceType: 'HARNESS', resourceId: 'H' })).toBe(false)
 })
 
 it.each(['chatflow', 'harness', 'dashflow'])('limits project creation to an explicit %s author and tester', (kind) => {

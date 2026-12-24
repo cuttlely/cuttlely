@@ -548,6 +548,17 @@ router.delete(
         res.sendStatus(204)
     })
 )
+router.delete(
+    '/:id',
+    publish,
+    action(async (req, res, ws) => {
+        if (!Number.isSafeInteger(req.body?.revision) || req.body.revision < 1)
+            throw new AppError(400, 'Reload this dashboard before deleting it.')
+        const result = await (await runtime()).dashStore().remove(req.params.id, ws, req.body.revision)
+        await auditDashboard(req, ws, req.params.id, 'delete')
+        return res.json(result)
+    })
+)
 export default router
 
 export { default as publicDashflowsRouter } from './public'

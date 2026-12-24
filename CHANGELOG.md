@@ -6,8 +6,13 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Added
 
+-   Archive a dashboard, restore it, or permanently delete it after archive, from **My dashboards**, the open dashboard menu, or the CLI `project lifecycle`, `project archive`, `project restore` and `project delete` commands. Delete requires `--yes`. CLI delete needs the `project:delete` scope and an exact dashboard grant.
 -   A saved harness canvas offers **Schedule** in Settings. The dialog reuses the existing schedule controls and the saved harness name. A draft-only harness asks you to finish and publish first. Unsaved canvases and other canvas types do not show Schedule.
 -   Bulk **Test pinned queries** can ask the saved Harness Prime model for missing sample dates, numbers, and booleans before testing against PostgreSQL.
+
+### Fixed
+
+-   A refused delete on an open archived dashboard keeps the confirmation dialog open and shows the server message inside it. Cancel stays available.
 
 ### Changed
 

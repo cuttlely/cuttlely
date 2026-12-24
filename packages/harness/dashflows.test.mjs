@@ -93,7 +93,33 @@ async function storeTest(backend, fn) {
             identity: async (id) =>
                 (await pg.source.query('SELECT owner, last_editor FROM cuttlely_dashflows.dash_flow WHERE id=$1', [id]))[0],
             setInterval: (id, intervalSeconds) =>
-                set('definition=$1,next_refresh=1 WHERE id=$2', [JSON.stringify({ ...definition, intervalSeconds }), id])
+                set('definition=$1,next_refresh=1 WHERE id=$2', [JSON.stringify({ ...definition, intervalSeconds }), id]),
+            holdLease: (id) => set('lease_until=$1 WHERE id=$2', [Date.now() + 60000, id]),
+            leftovers: async (id) => ({
+                row: Number((await pg.source.query('SELECT COUNT(*) AS n FROM cuttlely_dashflows.dash_flow WHERE id=$1', [id]))[0].n),
+                cache: Number(
+                    (
+                        await pg.source.query('SELECT COUNT(*) AS n FROM cuttlely_dashflows.dash_flow_query_cache WHERE dashboard=$1', [id])
+                    )[0].n
+                ),
+                status: Number(
+                    (
+                        await pg.source.query('SELECT COUNT(*) AS n FROM cuttlely_dashflows.dash_flow_refresh_status WHERE dashboard=$1', [
+                            id
+                        ])
+                    )[0].n
+                )
+            }),
+            seedLifecycle: async (id) => {
+                await pg.source.query(
+                    `INSERT INTO cuttlely_dashflows.dash_flow_query_cache(dashboard,workspace,cache_key,value,expires) VALUES($1,'team-a','k','{}',$2)`,
+                    [id, Date.now() + 60000]
+                )
+                await pg.source.query(
+                    `INSERT INTO cuttlely_dashflows.dash_flow_refresh_status(dashboard,workspace,token,progress) VALUES($1,'team-a','run','{}')`,
+                    [id]
+                )
+            }
         })
     }
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dashflow-'))
@@ -129,7 +155,31 @@ async function storeTest(backend, fn) {
                 }
             },
             setInterval: (id, intervalSeconds) =>
-                run('UPDATE dash_flow SET definition=?,next_refresh=1 WHERE id=?', JSON.stringify({ ...definition, intervalSeconds }), id)
+                run('UPDATE dash_flow SET definition=?,next_refresh=1 WHERE id=?', JSON.stringify({ ...definition, intervalSeconds }), id),
+            holdLease: (id) => run('UPDATE dash_flow SET lease_until=? WHERE id=?', Date.now() + 60000, id),
+            leftovers: (id) => {
+                const db = new DatabaseSync(file)
+                try {
+                    return {
+                        row: db.prepare('SELECT COUNT(*) AS n FROM dash_flow WHERE id=?').get(id).n,
+                        cache: db.prepare('SELECT COUNT(*) AS n FROM dash_flow_query_cache WHERE dashboard=?').get(id).n,
+                        status: db.prepare('SELECT COUNT(*) AS n FROM dash_flow_refresh_status WHERE dashboard=?').get(id).n
+                    }
+                } finally {
+                    db.close()
+                }
+            },
+            seedLifecycle: (id) => {
+                run(
+                    'INSERT INTO dash_flow_query_cache(dashboard,workspace,cache_key,value,expires) VALUES(?,?,?,?,?)',
+                    id,
+                    'team-a',
+                    'k',
+                    '{}',
+                    Date.now() + 60000
+                )
+                run('INSERT INTO dash_flow_refresh_status(dashboard,workspace,token,progress) VALUES(?,?,?,?)', id, 'team-a', 'run', '{}')
+            }
         })
     } finally {
         store.close()
@@ -1186,6 +1236,33 @@ backendTest('archive revokes publication, pauses refresh, and retains isolated r
     const restored = await store.archive(first.id, 'team-a', archived.revision, false)
     assert.equal(restored.published, false)
     assert.equal(restored.definition.archived, undefined)
+})
+
+backendTest('permanent delete is refused until the dashboard is archived, then removes only that dashboard', async (store, ctx) => {
+    const first = await store.save(null, 'team-a', 'creator', definition)
+    const other = await store.save(null, 'team-a', 'creator', { ...definition, title: 'Sibling dashboard' })
+    await assert.rejects(async () => store.remove(first.id, 'team-a', first.revision), /Archive this dashboard before deleting it/)
+    assert.equal((await store.get(first.id, 'team-a')).revision, first.revision)
+    await assert.rejects(async () => store.remove('missing-dashboard', 'team-a', 1), /not found/i)
+    const archived = await store.archive(first.id, 'team-a', first.revision, true)
+    await assert.rejects(async () => store.remove(first.id, 'team-a', first.revision), /Reload this dashboard before deleting it/)
+    if (ctx.seedLifecycle) await ctx.seedLifecycle(first.id)
+    await ctx.holdLease(first.id)
+    await assert.rejects(async () => store.remove(first.id, 'team-a', archived.revision), /Reload this dashboard before deleting it/)
+    await ctx.expire(first.id)
+    const current = await store.get(first.id, 'team-a')
+    const removed = await store.remove(first.id, 'team-a', current.revision)
+    assert.deepEqual(removed, { id: first.id, deleted: true })
+    await assert.rejects(async () => store.get(first.id, 'team-a'), /not found/i)
+    assert.equal((await store.get(other.id, 'team-a')).definition.title, 'Sibling dashboard')
+    await store.settle(other.id, 'team-a', await store.claim(other.id, 'team-a'), { cards: [] }, null)
+    assert.equal((await store.get(other.id, 'team-a')).definition.title, 'Sibling dashboard')
+    if (ctx.leftovers) {
+        const leftover = await ctx.leftovers(first.id)
+        assert.equal(leftover.row, 0)
+        assert.equal(leftover.cache, 0)
+        assert.equal(leftover.status, 0)
+    }
 })
 
 test('keeps the source observation range distinct from event dates and refresh timestamps', () => {

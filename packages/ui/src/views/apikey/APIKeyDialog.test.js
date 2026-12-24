@@ -157,6 +157,7 @@ async function openAuthoringDialog(resources, harnessReferences = []) {
                 'project:check',
                 'project:write',
                 'project:publish',
+                'project:delete',
                 'project:create:chatflow',
                 'project:create:harness',
                 'project:create:dashflow'
@@ -242,6 +243,7 @@ it('opens project access with no defaults and keeps a dependency separate from d
     const read = await screen.findByRole('checkbox', { name: 'project:read' })
     expect(read.checked).toBe(false)
     expect(screen.getByRole('checkbox', { name: 'project:publish' }).checked).toBe(false)
+    expect(screen.getByRole('checkbox', { name: 'project:delete' }).checked).toBe(false)
     fireEvent.click(read)
     expect(screen.queryByRole('checkbox', { name: /All resources in this workspace/ })).toBeNull()
     fireEvent.click(screen.getByRole('checkbox', { name: board.name }))
