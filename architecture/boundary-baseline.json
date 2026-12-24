@@ -2014,6 +2014,21 @@
             "reason": "Orchestrate adapter runs a published chatflow through prediction, session ownership, and the SSE encoder"
         },
         {
+            "from": "packages/server/src/services/pinned-queries/sample-model.test.ts",
+            "to": "packages/server/src/services/credentials/index.ts",
+            "reason": "The model adapter test mocks the existing workspace credential guard."
+        },
+        {
+            "from": "packages/server/src/services/pinned-queries/sample-model.ts",
+            "to": "packages/server/src/services/credentials/index.ts",
+            "reason": "Bulk pinned-query sample suggestions use the existing workspace guard for the harness model credential."
+        },
+        {
+            "from": "packages/server/src/services/pinned-queries/sample-model.ts",
+            "to": "packages/server/src/services/pinned-queries/sql.ts",
+            "reason": "Bulk pinned-query sample suggestions use the existing read-only pin JSON parser."
+        },
+        {
             "from": "packages/server/src/services/query-lab/catalog.ts",
             "to": "packages/components/src/index.ts",
             "reason": "Query Lab authoring services load workspace chatflows, credentials, draft helpers and shared request utilities that live outside the Harness subsystem; keep these recorded edges rather than duplicating those modules."
