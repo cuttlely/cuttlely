@@ -63,8 +63,8 @@ const start = '/quickstart/'
         text-decoration: none;
         white-space: nowrap;
     }
-    .cl-header-links a:hover,
-    .cl-header-links a[aria-current='page'],
+    .cl-header-links a:not(.cl-nav-start):hover,
+    .cl-header-links a:not(.cl-nav-start)[aria-current='page'],
     .cl-platform-menu summary:hover,
     .cl-platform-menu[open] summary {
         color: var(--sl-color-text-accent);
@@ -116,7 +116,7 @@ const start = '/quickstart/'
         padding: 0.55rem 0.65rem;
         border-radius: 0.45rem;
     }
-    .cl-menu-panel a:hover {
+    .cl-menu-panel a:not(.cl-nav-start):hover {
         background: var(--sl-color-gray-6);
     }
     .cl-menu-towers span {
