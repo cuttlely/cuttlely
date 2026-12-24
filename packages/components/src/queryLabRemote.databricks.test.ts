@@ -54,7 +54,7 @@ const metadataNames = [
     'data_type',
     'is_nullable'
 ]
-const metadataRow = (schema = 'sales', field = 'Id', ordinal = '1') => [
+const metadataRow = (schema = 'sales', field = 'Id', ordinal = '0') => [
     data.catalog,
     schema,
     'orders',
@@ -205,8 +205,9 @@ it('queries only opted-in information schema tables and columns, with requested 
     expect(JSON.stringify({ ...catalog, details: [...catalog.details] })).not.toMatch(/synthetic-client-secret|synthetic-access-token/)
 })
 
-it.each(['schema', 'catalog'])('fails closed on metadata outside the requested %s', async (boundary) => {
+it.each(['schema', 'catalog'])('fails closed on metadata outside the requested %s even for unsupported tables', async (boundary) => {
     const row = metadataRow()
+    row[2] = 'unsupported-table'
     row[boundary === 'catalog' ? 0 : 1] = boundary === 'catalog' ? 'other' : 'reporting'
     respond(result(metadataNames, [row]))
     await expect(readRemoteCatalog('databricks', data, ['sales'])).rejects.toThrow('remote read failed')
@@ -223,21 +224,174 @@ it('reports missing schema visibility explicitly instead of returning an empty o
     await expect(readRemoteCatalog('databricks', data, [])).rejects.toBeInstanceOf(QueryLabPermissionError)
 })
 
-it('assembles multiple chunks in order using constructed paths and validates row offsets', async () => {
+it.each(['', '?row_offset=1'])('assembles multiple chunks using constructed paths with link suffix %s', async (suffix) => {
     const first = result(metadataNames, [metadataRow()])
     first.manifest.total_row_count = 2
     first.manifest.total_chunk_count = 2
     first.manifest.chunks.push({ chunk_index: 1, row_offset: 1, row_count: 1 })
     Object.assign(first.result, {
         next_chunk_index: 1,
-        next_chunk_internal_link: '/api/2.0/sql/statements/' + statementId + '/result/chunks/1'
+        next_chunk_internal_link: '/api/2.0/sql/statements/' + statementId + '/result/chunks/1' + suffix
     })
     respond(first)
-    respond({ chunk_index: 1, row_offset: 1, row_count: 1, data_array: [metadataRow('sales', 'amount', '2')] })
+    respond({ chunk_index: 1, row_offset: 1, row_count: 1, data_array: [metadataRow('sales', 'amount', '1')] })
     const catalog = await readRemoteCatalog('databricks', data, ['sales'])
     expect(catalog.details.get('sales.orders')?.columns.map((column) => column.name)).toEqual(['Id', 'amount'])
+    expect(catalog.details.get('sales.orders')?.columns.map((column) => column.ordinal)).toEqual([1, 2])
     expect(remote.mock.calls[2][0]).toBe(api + '/' + statementId + '/result/chunks/1')
 })
+
+it.each([
+    '?row_offset=2',
+    '?row_offset=01',
+    '?row_offset=1&extra=1',
+    '?row_offset=1#fragment',
+    '#fragment',
+    '?row_offset=-1',
+    '?row_offset=1.0',
+    'other-statement',
+    'absolute'
+])('refuses an inconsistent next chunk link: %s', async (suffix) => {
+    const first = result(['Id'], [['1']])
+    first.manifest.total_row_count = 2
+    first.manifest.total_chunk_count = 2
+    first.manifest.chunks.push({ chunk_index: 1, row_offset: 1, row_count: 1 })
+    const path = '/api/2.0/sql/statements/' + statementId + '/result/chunks/1'
+    Object.assign(first.result, {
+        next_chunk_index: 1,
+        next_chunk_internal_link:
+            suffix === 'other-statement'
+                ? path.replace(statementId, '00000000-0000-0000-0000-000000000000')
+                : suffix === 'absolute'
+                ? origin + path
+                : path + suffix
+    })
+    respond(first)
+    await expect(read('sales.orders', ['Id'], 2)).rejects.toThrow('remote read failed')
+    expect(remote.mock.calls.filter(([url, init]) => String(url).includes('/result/chunks/') && init?.method === 'GET')).toHaveLength(0)
+    expect(cancelled()).toHaveLength(1)
+})
+
+it('omits unsupported tables and whole tables with unsupported columns, and includes shallow clones', async () => {
+    const named = (name: string, field = 'Id', ordinal = '0', type = 'BASE TABLE') => {
+        const row = metadataRow('sales', field, ordinal)
+        row[2] = name
+        row[3] = type
+        return row
+    }
+    respond(
+        result(metadataNames, [
+            named('orders'),
+            named('hyphenated-table'),
+            named('__proto__'),
+            named('constructor'),
+            named('prototype'),
+            named('bad_columns'),
+            named('bad_columns', 'column with space', '1'),
+            named('bad_columns', 'later', '2'),
+            named('unknown_type', 'Id', '0', 'FUTURE_TABLE'),
+            named('managed_clone', 'Id', '0', 'MANAGED_SHALLOW_CLONE'),
+            named('external_clone', 'Id', '0', 'EXTERNAL_SHALLOW_CLONE')
+        ])
+    )
+    const catalog = await readRemoteCatalog('databricks', data, ['sales'])
+    expect(catalog.relations.map(({ name, kind }) => ({ name, kind }))).toEqual([
+        { name: 'sales.orders', kind: 'table' },
+        { name: 'sales.managed_clone', kind: 'table' },
+        { name: 'sales.external_clone', kind: 'table' }
+    ])
+    expect([...catalog.details.keys()]).toEqual(['sales.orders', 'sales.managed_clone', 'sales.external_clone'])
+})
+
+it.each(['table', 'column', 'type'])('counts schema visibility when its only table has an unsupported %s', async (kind) => {
+    const row = metadataRow()
+    row[kind === 'table' ? 2 : kind === 'column' ? 4 : 3] = kind === 'type' ? 'FUTURE_TABLE' : 'unsupported-name'
+    respond(result(metadataNames, [row]))
+    const catalog = await readRemoteCatalog('databricks', data, ['sales'])
+    expect(catalog.relations).toEqual([])
+    expect(catalog.details.size).toBe(0)
+})
+
+it.each(['table_schema', 'table_name', 'table_type', 'column_name', 'data_type', 'is_nullable', 'ordinal_position'])(
+    'fails closed on malformed %s even when the table is unsupported',
+    async (field) => {
+        const row: Array<string | null> = metadataRow()
+        row[2] = 'unsupported-table'
+        row[metadataNames.indexOf(field)] = null
+        respond(result(metadataNames, [row]))
+        await expect(readRemoteCatalog('databricks', data, ['sales'])).rejects.toThrow('remote read failed')
+    }
+)
+
+it.each(['1', '2', '-1', '1.5', '', 'NaN'])('refuses a catalog ordinal that does not start at zero: %s', async (ordinal) => {
+    respond(result(metadataNames, [metadataRow('sales', 'Id', ordinal)]))
+    await expect(readRemoteCatalog('databricks', data, ['sales'])).rejects.toThrow('remote read failed')
+})
+
+it('refuses gaps and inconsistent table types even when both types map to table', async () => {
+    respond(result(metadataNames, [metadataRow(), metadataRow('sales', 'amount', '2')]))
+    await expect(readRemoteCatalog('databricks', data, ['sales'])).rejects.toThrow('remote read failed')
+    const changed = metadataRow('sales', 'amount', '1')
+    changed[3] = 'EXTERNAL'
+    respond(result(metadataNames, [metadataRow(), changed]))
+    await expect(readRemoteCatalog('databricks', data, ['sales'])).rejects.toThrow('remote read failed')
+})
+
+it.each([false, true])('bounds discovered relations including unsupported tables: %s', async (unsupported) => {
+    const rows = Array.from({ length: 2001 }, (_, index) => {
+        const row = metadataRow()
+        row[2] = (unsupported ? 'unsupported-' : 'table_') + index
+        return row
+    })
+    respond(result(metadataNames, rows))
+    await expect(readRemoteCatalog('databricks', data, ['sales'])).rejects.toThrow('remote read failed')
+})
+
+it.each(['omitted', 'null', 'empty', 'zero-chunk', 'null-zero-chunk', 'no-result', 'no-chunk-count'])(
+    'accepts an empty projection with optional result fields: %s',
+    async (shape) => {
+        const body: any = result(['Id'], [])
+        delete body.result.data_array
+        if (!shape.includes('zero-chunk')) {
+            body.manifest.total_chunk_count = 0
+            if (shape === 'null') body.manifest.chunks = null
+            else if (shape === 'empty') body.manifest.chunks = []
+            else delete body.manifest.chunks
+            if (shape === 'no-result') delete body.result
+            if (shape === 'no-chunk-count') delete body.manifest.total_chunk_count
+        }
+        if (shape === 'null-zero-chunk') body.result.data_array = null
+        respond(body)
+        await expect(read()).resolves.toEqual([])
+    }
+)
+
+it('keeps empty catalog metadata as an explicit missing-visibility permission error', async () => {
+    const body: any = result(metadataNames, [])
+    delete body.manifest.chunks
+    delete body.manifest.total_chunk_count
+    delete body.result
+    respond(body)
+    await expect(readRemoteCatalog('databricks', data, ['sales'])).rejects.toBeInstanceOf(QueryLabPermissionError)
+    expect(cancelled()).toHaveLength(1)
+})
+
+it.each(['missing-data', 'missing-chunks', 'non-array-empty-data', 'empty-link'])(
+    'fails closed on invalid optional result fields: %s',
+    async (shape) => {
+        const body: any = result()
+        if (shape === 'missing-data') delete body.result.data_array
+        if (shape === 'missing-chunks') delete body.manifest.chunks
+        if (shape === 'non-array-empty-data' || shape === 'empty-link') {
+            body.manifest.total_row_count = 0
+            body.manifest.total_chunk_count = 0
+            body.manifest.chunks = []
+            body.result = shape === 'empty-link' ? { next_chunk_internal_link: '/unexpected' } : { data_array: {} }
+        }
+        respond(body)
+        await expect(read()).rejects.toThrow('remote read failed')
+    }
+)
 
 it.each(['missing', 'offset', 'next', 'link', 'external', 'count', 'overflow', 'truncated', 'rows', 'fields', 'id', 'values'])(
     'fails closed for inconsistent or excessive results: %s',
@@ -291,6 +445,62 @@ it.each(['PERMISSION_DENIED', 'UNAUTHORIZED', 'UNAUTHENTICATED', 'INSUFFICIENT_P
         expect(cancelled()).toHaveLength(1)
     }
 )
+
+it.each(['projection', 'catalog'])('maps the documented BAD_REQUEST denial for a %s read without exposing diagnostics', async (kind) => {
+    respond({
+        statement_id: statementId,
+        status: {
+            state: 'FAILED',
+            error: {
+                error_code: 'BAD_REQUEST',
+                message:
+                    '[INSUFFICIENT_PERMISSIONS] Insufficient privileges: User does not have SELECT on Table ' + secret + ' SQLSTATE: 42501'
+            },
+            sql_state: '42501'
+        }
+    })
+    const error = await (kind === 'catalog' ? readRemoteCatalog('databricks', data, ['sales']) : read()).catch((error) => error)
+    expect(error).toBeInstanceOf(QueryLabPermissionError)
+    expect(error.message).toBe(QUERY_LAB_PERMISSION_MESSAGE)
+    expect(error.message).not.toContain(secret)
+    expect(cancelled()).toHaveLength(1)
+})
+
+it.each([
+    { message: '  \n[INSUFFICIENT_PERMISSIONS] ' + secret },
+    { message: '\t[PERMISSION_DENIED] ' + secret },
+    { message: secret, sql_state: '42501' },
+    { message: null, sql_state: '42501' }
+])('maps only leading permission classes or FAILED SQLSTATE 42501 to the fixed error: %j', async ({ message, ...status }) => {
+    respond({ statement_id: statementId, status: { state: 'FAILED', error: { error_code: 'BAD_REQUEST', message }, ...status } })
+    await expect(read()).rejects.toMatchObject({ message: QUERY_LAB_PERMISSION_MESSAGE })
+    expect(cancelled()).toHaveLength(1)
+})
+
+it.each([
+    '[PARSE_SYNTAX_ERROR] ' + secret,
+    '[TABLE_OR_VIEW_NOT_FOUND] ' + secret,
+    '[PARSE_SYNTAX_ERROR] quoted [INSUFFICIENT_PERMISSIONS] ' + secret,
+    'quoted [PERMISSION_DENIED] ' + secret,
+    '[INSUFFICIENT_PERMISSIONS_EXTRA] ' + secret
+])('keeps other BAD_REQUEST classes generic and private: %s', async (message) => {
+    respond({ statement_id: statementId, status: { state: 'FAILED', error: { error_code: 'BAD_REQUEST', message } } })
+    const error = await read().catch((error) => error)
+    expect(error).not.toBeInstanceOf(QueryLabPermissionError)
+    expect(error.message).toBe('Query Lab remote read failed. Check the credential, scope and result size.')
+    expect(error.message).not.toContain(secret)
+    expect(cancelled()).toHaveLength(1)
+})
+
+it('ignores permission markers and SQLSTATE on successful statements', async () => {
+    const body = result()
+    Object.assign(body.status, {
+        error: { error_code: 'BAD_REQUEST', message: '[INSUFFICIENT_PERMISSIONS] ' + secret },
+        sql_state: '42501'
+    })
+    respond(body)
+    await expect(read()).resolves.toEqual([{ Id: '9007199254740993' }])
+})
 
 it('polls a pending statement inside the same read deadline', async () => {
     jest.useFakeTimers()

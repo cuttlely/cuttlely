@@ -732,6 +732,13 @@ async function databricksRows(request: Request, data: Credential, statement: str
         check(result.statement_id === statementId)
         if (DATABRICKS_PERMISSION_CODES.has(result.status?.error?.error_code)) throw new QueryLabPermissionError()
         const value = result.status?.state
+        const message = result.status?.error?.message
+        if (
+            value === 'FAILED' &&
+            (result.status.sql_state === '42501' ||
+                (typeof message === 'string' && /^\s*\[(INSUFFICIENT_PERMISSIONS|PERMISSION_DENIED)\]/.test(message)))
+        )
+            throw new QueryLabPermissionError()
         if (value === 'CANCELED' || value === 'CLOSED') throw new QueryLabTimeoutError()
         check(value === 'PENDING' || value === 'RUNNING' || value === 'SUCCEEDED')
         return value
@@ -745,11 +752,12 @@ async function databricksRows(request: Request, data: Credential, statement: str
     if (manifest.truncated === true) throw new QueryLabResultBudgetError()
     check(manifest.truncated === false)
     const count = manifest.total_row_count
-    const chunks = manifest.chunks
+    const chunks = manifest.chunks ?? (count === 0 ? [] : undefined)
+    const chunkCount = manifest.total_chunk_count === undefined && count === 0 && chunks?.length === 0 ? 0 : manifest.total_chunk_count
     check(Number.isSafeInteger(count) && count >= 0)
-    if (count > rowLimit || manifest.total_chunk_count > 64) throw new QueryLabResultBudgetError()
-    check(Number.isInteger(manifest.total_chunk_count) && manifest.total_chunk_count >= 0 && Array.isArray(chunks))
-    check(chunks.length === manifest.total_chunk_count)
+    if (count > rowLimit || chunkCount > 64) throw new QueryLabResultBudgetError()
+    check(Number.isInteger(chunkCount) && chunkCount >= 0 && Array.isArray(chunks))
+    check(chunks.length === chunkCount)
     const columns = manifest.schema?.columns
     check(Array.isArray(columns) && columns.length === names.length && manifest.schema.column_count === names.length)
     check(columns.every((column, index) => column.position === index && column.name === names[index]))
@@ -763,7 +771,12 @@ async function databricksRows(request: Request, data: Credential, statement: str
     check(offset === count && (count === 0 || chunks.length > 0))
     if (!chunks.length) {
         check(
-            !result.result || (!result.result.external_links && !result.result.data_array?.length && result.result.next_chunk_index == null)
+            result.result == null ||
+                (!result.result.external_links &&
+                    (result.result.data_array == null ||
+                        (Array.isArray(result.result.data_array) && result.result.data_array.length === 0)) &&
+                    result.result.next_chunk_index == null &&
+                    result.result.next_chunk_internal_link == null)
         )
         return []
     }
@@ -773,12 +786,20 @@ async function databricksRows(request: Request, data: Credential, statement: str
         if (index > 0) page = await request(base + '/result/chunks/' + index)
         const chunk = chunks[index]
         check(page && !page.external_links && page.chunk_index === index && page.row_offset === chunk.row_offset)
-        check(page.row_count === chunk.row_count && Array.isArray(page.data_array) && page.data_array.length === chunk.row_count)
+        const valuesArray = page.data_array ?? (chunk.row_count === 0 ? [] : undefined)
+        check(page.row_count === chunk.row_count && Array.isArray(valuesArray) && valuesArray.length === chunk.row_count)
         const next = index + 1 < chunks.length ? index + 1 : null
         check(next === null ? page.next_chunk_index == null : page.next_chunk_index === next)
         // Links are checked for consistency, never used as request destinations.
-        check(page.next_chunk_internal_link == null || (next !== null && page.next_chunk_internal_link === base + '/result/chunks/' + next))
-        for (const values of page.data_array) {
+        if (page.next_chunk_internal_link != null) {
+            check(next !== null)
+            const nextPath = base + '/result/chunks/' + next
+            check(
+                page.next_chunk_internal_link === nextPath ||
+                    page.next_chunk_internal_link === nextPath + '?row_offset=' + chunks[next].row_offset
+            )
+        }
+        for (const values of valuesArray) {
             check(Array.isArray(values) && values.length === names.length)
             rows.push(
                 Object.fromEntries(
@@ -792,6 +813,10 @@ async function databricksRows(request: Request, data: Credential, statement: str
     }
     check(rows.length === count)
     return rows
+}
+
+function supportedDatabricksIdentifier(value: string) {
+    return /^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(value) && !['__proto__', 'constructor', 'prototype'].includes(value)
 }
 
 async function describeDatabricks(request: Request, data: Credential, requested: string[]): Promise<Details> {
@@ -822,30 +847,56 @@ async function describeDatabricks(request: Request, data: Credential, requested:
     if (rows.length > 50000) throw new QueryLabResultBudgetError()
     const details: Details = new Map()
     const visible = new Set<string>()
+    const discovered = new Map<string, { tableType: string; columnCount: number; supported: boolean }>()
     for (const row of rows) {
         check(row.table_catalog === config.catalog)
-        const schema = id(row.table_schema, 'databricks'),
-            table = id(row.table_name, 'databricks')
-        check(schemas.includes(schema))
+        const schema = row.table_schema,
+            table = row.table_name
+        check(typeof schema === 'string' && schemas.includes(schema))
         visible.add(schema)
+        check(typeof table === 'string' && typeof row.table_type === 'string' && typeof row.column_name === 'string')
         const name = schema + '.' + table
-        check(
-            ['BASE TABLE', 'MANAGED', 'EXTERNAL', 'VIEW', 'MATERIALIZED_VIEW', 'STREAMING_TABLE', 'FOREIGN'].includes(
-                String(row.table_type)
-            )
-        )
-        const kind = row.table_type === 'VIEW' ? 'view' : row.table_type === 'MATERIALIZED_VIEW' ? 'materialized_view' : 'table'
-        if (!details.has(name)) details.set(name, newDetail(schema, table, kind))
-        check(details.size <= 2000)
-        const detail = details.get(name)!
-        check(detail.relation.kind === kind)
+        if (!discovered.has(name)) {
+            discovered.set(name, {
+                tableType: row.table_type,
+                columnCount: 0,
+                supported:
+                    supportedDatabricksIdentifier(table) &&
+                    [
+                        'BASE TABLE',
+                        'MANAGED',
+                        'EXTERNAL',
+                        'VIEW',
+                        'MATERIALIZED_VIEW',
+                        'STREAMING_TABLE',
+                        'FOREIGN',
+                        'MANAGED_SHALLOW_CLONE',
+                        'EXTERNAL_SHALLOW_CLONE'
+                    ].includes(row.table_type)
+            })
+        }
+        check(discovered.size <= 2000)
+        const found = discovered.get(name)!
+        check(row.table_type === found.tableType)
+        check(typeof row.ordinal_position === 'string' && /^(0|[1-9][0-9]*)$/.test(row.ordinal_position))
         const ordinal = Number(row.ordinal_position)
-        check(Number.isSafeInteger(ordinal) && ordinal === detail.columns.length + 1)
+        check(Number.isSafeInteger(ordinal) && ordinal === found.columnCount)
+        found.columnCount++
         check(typeof row.data_type === 'string' && /^[A-Z][A-Z0-9_]{0,127}$/.test(row.data_type))
         check(row.is_nullable === 'YES' || row.is_nullable === 'NO')
+        found.supported = found.supported && supportedDatabricksIdentifier(row.column_name)
+        if (!found.supported) {
+            details.delete(name)
+            continue
+        }
+        const kind = row.table_type === 'VIEW' ? 'view' : row.table_type === 'MATERIALIZED_VIEW' ? 'materialized_view' : 'table'
+        if (!details.has(name)) details.set(name, newDetail(schema, table, kind))
+        const detail = details.get(name)!
+        check(ordinal === detail.columns.length)
         detail.columns.push({
-            name: id(row.column_name, 'databricks'),
-            ordinal,
+            name: row.column_name,
+            // Databricks metadata is zero-based; catalog details use one-based positions across sources.
+            ordinal: ordinal + 1,
             type: row.data_type,
             nullable: row.is_nullable === 'YES',
             ...noComment

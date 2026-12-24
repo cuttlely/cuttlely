@@ -7,7 +7,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 ### Added
 
 -   BigQuery Query Lab source with explicit project, dataset and location opt-in, an encrypted service-account credential, selected read-only projections and a scan-byte budget. Tests use mocks; a live BigQuery check is outstanding.
--   Databricks Query Lab source with explicit SQL warehouse, catalog and schema opt-in, an encrypted service-principal credential, bounded read-only projections, result chunks, timeout and best-effort cancellation. Tests use mocks; a live Databricks check is outstanding.
+-   Databricks Query Lab source with explicit SQL warehouse, catalog and schema opt-in, an encrypted service-principal credential, bounded read-only projections, result chunks, timeout and best-effort cancellation. Catalog discovery omits tables with unsupported table or column names or unsupported table types, lists shallow clones as tables and converts 0-based metadata ordinals to 1-based catalog ordinals. Unity Catalog `BAD_REQUEST` denials with a leading `[INSUFFICIENT_PERMISSIONS]` marker return an explicit permission error. Empty result fields and validated chunk-link row offsets are accepted. Tests use mocks; a live Databricks check is outstanding.
 -   A saved harness canvas offers **Schedule** in Settings. The dialog reuses the existing schedule controls and the saved harness name. A draft-only harness asks you to finish and publish first. Unsaved canvases and other canvas types do not show Schedule.
 -   Bulk **Test pinned queries** can ask the saved Harness Prime model for missing sample dates, numbers, and booleans before testing against PostgreSQL.
 
