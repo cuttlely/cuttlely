@@ -1,7 +1,8 @@
 /**
  * @jest-environment <rootDir>/src/__mocks__/jsdomCanvasEnvironment.js
  */
-const mockAllowed = { delete: true }
+const mockAllowed = { delete: true, update: true }
+const mockNavigate = jest.fn()
 
 jest.mock('@/api/harnesses', () => ({
     __esModule: true,
@@ -15,7 +16,7 @@ jest.mock('@/api/harnesses', () => ({
 }))
 jest.mock('@/store/context/ErrorContext', () => ({ useError: () => ({ setError: () => {}, handleError: () => {} }) }))
 jest.mock('react-router-dom', () => ({
-    useNavigate: () => jest.fn(),
+    useNavigate: () => mockNavigate,
     useParams: () => ({ name: 'navi-harness' }),
     useSearchParams: () => [new URLSearchParams(), jest.fn()]
 }))
@@ -29,7 +30,7 @@ jest.mock('@/ui-component/cards/MainCard', () => ({
 }))
 jest.mock('@/ui-component/cards/ItemCard', () => ({
     __esModule: true,
-    default: ({ data }) => require('react').createElement('article', null, `${data.name} ${data.description}`)
+    default: ({ data, headerActions }) => require('react').createElement('article', null, headerActions, `${data.name} ${data.description}`)
 }))
 jest.mock('@/ui-component/flow/WhichFlow', () => ({ __esModule: true, default: () => null }))
 jest.mock('@/ui-component/flow/TryTheDemo', () => ({ __esModule: true, default: () => null }))
@@ -50,7 +51,11 @@ jest.mock('@/ui-component/button/RBACButtons', () => {
     }
     return { PermissionButton: gate('button'), StyledPermissionButton: gate('button'), PermissionIconButton: gate('button') }
 })
-jest.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ hasPermission: () => true }) }))
+jest.mock('@/hooks/useAuth', () => ({
+    useAuth: () => ({
+        hasPermission: (permissionId) => (String(permissionId).includes('chatflows:update') ? mockAllowed.update : true)
+    })
+}))
 jest.mock('react-redux', () => ({ useSelector: (selector) => selector({ customization: { isDarkMode: false } }) }))
 jest.mock('@/ui-component/button/FlowListMenu', () => ({ __esModule: true, default: () => null }))
 jest.mock('@microsoft/fetch-event-source', () => ({ fetchEventSource: jest.fn() }))
@@ -116,6 +121,8 @@ async function submitDeleteForm() {
 
 beforeEach(() => {
     mockAllowed.delete = true
+    mockAllowed.update = true
+    mockNavigate.mockReset()
     harnessesApi.listHarnesses.mockResolvedValue({ data: teams })
     harnessesApi.deleteHarness.mockReset()
     harnessesApi.deleteIncompleteHarness.mockReset()
@@ -290,6 +297,32 @@ describe('Agent Team card delete', () => {
         })
         expect(document.querySelector('[role="dialog"]')).toBeNull()
         expect(container.textContent).not.toContain('NAVI-B')
+    })
+})
+
+describe('Query Lab on a saved harness page', () => {
+    it('opens Query Lab when the viewer can update', async () => {
+        harnessesApi.getHarness.mockResolvedValue({
+            data: { name: 'navi-harness', chatflowId: 'c2', specialists: [{}] }
+        })
+        harnessesApi.listRuns.mockResolvedValue({ data: [] })
+        await render(HarnessHome)
+        await act(async () => fireEvent.click(document.querySelector('[data-testid="harness-home-query-lab"]')))
+        expect(mockNavigate).toHaveBeenCalledWith('/harnesscanvas/c2?studio=queryLab')
+    })
+
+    it('keeps Query Lab closed for a viewer without update permission', async () => {
+        mockAllowed.update = false
+        harnessesApi.getHarness.mockResolvedValue({
+            data: { name: 'navi-harness', chatflowId: 'c2', specialists: [{}] }
+        })
+        harnessesApi.listRuns.mockResolvedValue({ data: [] })
+        await render(HarnessHome)
+        const queryLab = document.querySelector('[data-testid="harness-home-query-lab"]')
+        expect(queryLab.disabled).toBe(true)
+        expect(document.body.textContent).toContain('Changing Query Lab needs update permission.')
+        await act(async () => fireEvent.click(queryLab))
+        expect(mockNavigate).not.toHaveBeenCalledWith('/harnesscanvas/c2?studio=queryLab')
     })
 })
 

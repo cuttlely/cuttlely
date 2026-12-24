@@ -3502,6 +3502,11 @@
         },
         {
             "from": "packages/ui/src/views/harnesses/HarnessHome.jsx",
+            "to": "packages/ui/src/hooks/useAuth.jsx",
+            "reason": "The Agent Team list and saved harness page check chatflows:update before opening Query Lab, using the same role check as the Schedule card."
+        },
+        {
+            "from": "packages/ui/src/views/harnesses/HarnessHome.jsx",
             "to": "packages/ui/src/layout/MainLayout/ViewHeader.jsx"
         },
         {
@@ -3544,6 +3549,11 @@
         {
             "from": "packages/ui/src/views/harnesses/index.jsx",
             "to": "packages/ui/src/hooks/useApi.jsx"
+        },
+        {
+            "from": "packages/ui/src/views/harnesses/index.jsx",
+            "to": "packages/ui/src/hooks/useAuth.jsx",
+            "reason": "The Agent Team list and saved harness page check chatflows:update before opening Query Lab, using the same role check as the Schedule card."
         },
         {
             "from": "packages/ui/src/views/harnesses/index.jsx",

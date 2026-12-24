@@ -20,6 +20,7 @@ import {
 } from '@mui/material'
 import queryLabApi, { normalizeQueryLabError } from '@/api/queryLab'
 import ContractReviewDialog from './ContractReviewDialog'
+import { QUERY_LAB_CONTRACT_EXPLAIN } from './copy'
 import {
     EMPTY_CONTRACT,
     cloneContract,
@@ -524,6 +525,9 @@ const HarnessContractEditor = forwardRef(function HarnessContractEditor(
                     )}
                     {contract?.approval?.stale && <Chip size='small' color='warning' label='Stale approval' />}
                 </Stack>
+                <Typography variant='body2' color='text.secondary' sx={{ mb: 1 }} data-testid='ql-contract-explain'>
+                    {QUERY_LAB_CONTRACT_EXPLAIN}
+                </Typography>
                 <FormControlLabel
                     control={
                         <Switch

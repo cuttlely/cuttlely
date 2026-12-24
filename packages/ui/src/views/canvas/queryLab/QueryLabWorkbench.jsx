@@ -11,6 +11,15 @@ import SyncPreview from './SyncPreview'
 import ContractEditor from './ContractEditor'
 import useQueryLab from './useQueryLab'
 import { applyLocalScopePlan } from './model'
+import {
+    QUERY_LAB_CHECKED_TABLES_EXPLAIN,
+    QUERY_LAB_MAPPING_EXPLAIN,
+    QUERY_LAB_NO_SPECIALIST,
+    QUERY_LAB_SCOPE_EXPLAIN,
+    queryLabAppliedSavePublish,
+    queryLabOrderedPath,
+    queryLabSaveUpdatesLive
+} from './copy'
 
 const connectionDialects = {
     postgreSQLMCP: 'postgres',
@@ -38,6 +47,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
         onApplyGraphUpdate,
         onSaveHarness,
         onConnectCredential,
+        onAddSpecialist,
         onPendingSelectionEditsChange,
         onPendingContractEditsChange,
         currentUserId = ''
@@ -46,6 +56,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
 ) {
     const theme = useTheme()
     const catalogOnly = queryLabSettings?.catalogOnly === true
+    const saveUpdatesLive = queryLabSaveUpdatesLive(draftStatus)
     const isNarrow = useMediaQuery(theme.breakpoints.down('lg'))
     const [assistantDrawerOpen, setAssistantDrawerOpen] = useState(false)
     const contractEditorRef = useRef(null)
@@ -228,15 +239,40 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                         </Button>
                     )}
                 </Stack>
-                <Typography variant='body2' color='text.secondary' sx={{ mt: 0.75 }}>
-                    {interactionBlocked
+                <Typography variant='body2' color='text.secondary' sx={{ mt: 0.75 }} data-testid='ql-ordered-path'>
+                    {queryLabOrderedPath({ saveUpdatesLive })}
+                </Typography>
+                <Typography variant='body2' color='text.secondary' sx={{ mt: 0.5 }} data-testid='ql-mapping-scope-explain'>
+                    {QUERY_LAB_MAPPING_EXPLAIN} {QUERY_LAB_SCOPE_EXPLAIN}
+                </Typography>
+                <Typography variant='body2' color='text.secondary' sx={{ mt: 0.5 }} data-testid='ql-workbench-status'>
+                    {ql.specialists.length === 0
+                        ? QUERY_LAB_NO_SPECIALIST
+                        : interactionBlocked
                         ? 'On Canvas, connect one database node with a saved read-only credential to the specialist you want to configure.'
                         : pendingSelectionEdits
-                        ? 'Review the selected tables, apply your changes, then save the harness.'
+                        ? QUERY_LAB_CHECKED_TABLES_EXPLAIN
                         : ql.appliedNeedsSave
-                        ? 'Save your changes on Canvas. Dashflows uses only published PostgreSQL connections approved for team datasets.'
+                        ? queryLabAppliedSavePublish({
+                              postgresSource: Boolean(ql.activePostgresNode && !ql.activePostgresNode.requiresManagedScope),
+                              saveUpdatesLive
+                          })
                         : 'Pick a specialist and inspect its tables. Select only the data it needs. Browsing reads the catalog without sampling business rows.'}
                 </Typography>
+                {ql.specialists.length === 0 && (
+                    <Stack direction='row' spacing={1} sx={{ mt: 1 }} flexWrap='wrap' useFlexGap>
+                        <Button
+                            size='small'
+                            variant='contained'
+                            onClick={() => onAddSpecialist?.()}
+                            disabled={!onAddSpecialist}
+                            data-testid='ql-add-specialist'
+                            sx={{ textTransform: 'none' }}
+                        >
+                            Add a specialist
+                        </Button>
+                    </Stack>
+                )}
             </Box>
 
             {/* Main 3-pane body */}
@@ -251,6 +287,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                     onSelectPostgresNode={ql.setSelectedPostgresNodeId}
                     onRefreshCatalog={(nodeId) => ql.loadCatalog({ nodeId, refresh: true })}
                     onConnectCredential={onConnectCredential}
+                    onAddSpecialist={onAddSpecialist}
                     catalogLoading={ql.catalogLoading}
                 />
 
@@ -376,6 +413,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                 isDirty={isDirty}
                 saveBusy={saveBusy}
                 draftStatus={draftStatus}
+                postgresSource={Boolean(ql.activePostgresNode && !ql.activePostgresNode.requiresManagedScope)}
                 pinJobRunning={pinJobRunning}
                 hasVerifiedPreview={ql.hasVerifiedPreview}
                 activeSpecialistMultipleConnections={ql.activeSpecialist?.status === 'multiple-connections'}
@@ -409,6 +447,7 @@ QueryLabWorkbench.propTypes = {
     onApplyGraphUpdate: PropTypes.func,
     onSaveHarness: PropTypes.func,
     onConnectCredential: PropTypes.func,
+    onAddSpecialist: PropTypes.func,
     onPendingSelectionEditsChange: PropTypes.func,
     onPendingContractEditsChange: PropTypes.func,
     currentUserId: PropTypes.string
